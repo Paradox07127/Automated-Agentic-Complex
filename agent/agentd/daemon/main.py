@@ -17,8 +17,9 @@ from personal.commitments import Commitments
 from daemon import (start_agent, start_behavior, start_character, start_motion, start_observation, start_sessions,
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
-from daemon.arguments import parse_args
+from daemon.arguments import carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
+from daemon.lifecycle import remove_judge_logs
 from daemon.optional import start_optional
 from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
 from traces.trace_store import TURN_TRACE
@@ -29,7 +30,7 @@ from models import plugin_state
 from plugins.store import UserPlugins
 from infra import paths, plugins
 from infra.localtime import wall
-from infra.platform import make_private_tree, watch_parent as watch_parent_process
+from infra.platform import lock_file, make_private_tree, watch_parent as watch_parent_process
 from infra.store import NewerStoreError, open_store
 from infra.tokens import ensure_state_dir, read_token, write_secret
 
@@ -66,6 +67,7 @@ class TimestampedStderr:
         return getattr(self.stream, name)
 
 
+LOCK_WAIT = 10  # seconds a previous agentd may take to end
 DISK_ROOM = 8 << 20  # bytes; with less the stores fail to open one after the other
 
 
@@ -73,6 +75,21 @@ def refuse(code, detail):
     """Ends agentd; the shell reads this last `error:` line as the failure. For what a restart cannot help."""
     print(f"error: {code}: {detail}", file=sys.stderr, flush=True)
     raise SystemExit(2)
+
+
+def hold_state_dir(state_dir):
+    """The open file whose lock keeps every other agentd out of state_dir until it closes."""
+    file = open(state_dir / "agentd.lock", "a", encoding="utf-8")
+    deadline = time.monotonic() + LOCK_WAIT
+    while True:
+        try:
+            lock_file(file, blocking=False)
+            return file
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                LOG.error("another agentd is still running on %s", state_dir)
+                raise SystemExit(1) from None
+            time.sleep(.1)
 
 
 def main(secret_store=None):
@@ -101,7 +118,9 @@ def main(secret_store=None):
     free = shutil.disk_usage(state_dir).free
     if free < DISK_ROOM:
         refuse("no_disk_space", f"{free} bytes free")
+    state_lock = hold_state_dir(state_dir)  # noqa: F841 -- held to the end of the process
     make_private_tree(state_dir)
+    remove_judge_logs(state_dir)
     from infra.platform import secret_store as system_store
     if secret_store is None:
         secret_store = system_store(state_dir)
@@ -118,7 +137,8 @@ def main(secret_store=None):
         store_db = open_store(db)
     except NewerStoreError as error:
         refuse(error.code, error)
-    store_lock = store_db._idle_lock
+    store_lock = store_db.lock
+    carry_over_silence(args, store_db)
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
@@ -149,8 +169,7 @@ def main(secret_store=None):
         except ValueError:
             return []
         return catalog.phrases(catalog.playable(root))
-    factory = lambda cid: Mouth(persona=repository.card_file(cid), lore=repository.lore_file(cid),
-                                motion_phrases=motion_phrases(cid))  # noqa: E731
+    factory = lambda cid: Mouth(lore=repository.lore_file(cid), motion_phrases=motion_phrases(cid))  # noqa: E731
     chat = light or plugins.on("harness_bridge")
     mouth = factory(args.character) if chat and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
@@ -174,7 +193,6 @@ def main(secret_store=None):
     server.errors = errors
     threading.Thread(target=flush_errors, args=(server,), daemon=True).start()
     server.inbox.keep(state_dir / "inbox.json", os.environ.get("AGENTD_SHELL_LAUNCH"))
-    threading.Thread(target=server.inbox.follow, args=(server.feed, server._stopped), name="inbox", daemon=True).start()
     threading.Thread(target=server.stack_view.follow, args=(server.feed, server._stopped), name="stack", daemon=True).start()
     enter("init")
     # a previous run's files would hand clients its tokens
@@ -189,7 +207,7 @@ def main(secret_store=None):
     start_character.start(server, args, store_db, mouth)
     server.egress, server.usage = egress, usage
     egress.on_masked = server.egress_masked
-    usage.language = server.reply_language_code
+    usage.language = server.word_language
     usage.on_near_cap = lambda headline: server.announce({
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
         "session_id": None, "detail": None, "origin": None})

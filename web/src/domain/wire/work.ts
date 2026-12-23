@@ -1,6 +1,6 @@
 // agentd wire shapes for tasks, pending items, deliveries, sessions, goals and runs (see index.ts).
 import type {
-  AgentDeliveriesResponse, AgentInteractionsResponse, AgentRunItemsResponse, AgentRunsResponse, AgentTaskResponse, AgentTasksResponse,
+  AgentDeliveriesResponse, AgentInteractionsResponse, AgentRunItemsResponse, AgentRunsResponse, AgentTaskDetailResponse, AgentTasksResponse,
   ApprovalsResponse, SessionsResponse, TasksResponse,
 } from '../../bridge/agentd-routes.generated';
 
@@ -24,6 +24,6 @@ export type WireSession = SessionsResponse['sessions'][number];
 
 export type WireRun = AgentRunsResponse['runs'][number];
 
-export type WireStep = AgentTaskResponse['steps'][number];
+export type WireTaskDetail = AgentTaskDetailResponse;
 
 export type WireRunItem = AgentRunItemsResponse['items'][number];

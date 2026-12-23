@@ -70,7 +70,6 @@ class GateDaemonTest(unittest.TestCase):
         self.write('tools/qa/gate.py', STUB)
         self.write('tools/qa/gate_daemon.py', DAEMON.read_text(encoding='utf-8'))
         self.write('tools/platform/fifo_lock.py', FIFO.read_text(encoding='utf-8'))
-        self.write('tools/qa/main_moved.py', (DAEMON.parent / 'main_moved.py').read_text(encoding='utf-8'))
         for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py'):
             self.write('tools/release/' + name, (RELEASE / name).read_text(encoding='utf-8'))
         self.write('app/packaging/release.json', json.dumps(dict(
@@ -215,13 +214,14 @@ class GateDaemonTest(unittest.TestCase):
             self.daemon.checkout(self.daemon.gr, self.c0)
         self.assertEqual((self.repo / 'characters/library/current.json').read_text(encoding='utf-8'), '{"edited": true}')
 
-    def test_ensure_keeps_a_hook_it_did_not_install(self):
+    def test_ensure_removes_only_the_hook_an_older_ensure_installed(self):
         hook = self.repo / '.git/hooks/reference-transaction'
-        hook.write_text('#!/bin/sh\necho mine\n', encoding='utf-8')
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(gate_daemon.ensure(self.daemon), 1)
-        self.assertEqual(hook.read_text(encoding='utf-8'), '#!/bin/sh\necho mine\n')
-        self.assertIn(str(hook), err.getvalue())
+        with mock.patch.object(self.daemon, 'running_pid', return_value=1):
+            for text, kept in (('#!/bin/sh\necho mine\n', True),
+                               ('#!/bin/sh\n# Installed by tools/qa/gate_daemon.py ensure.\n', False)):
+                hook.write_text(text, encoding='utf-8')
+                self.assertEqual(gate_daemon.ensure(self.daemon), 0)
+                self.assertEqual(hook.exists(), kept)
 
     def commit_file(self, name, text, subject):
         self.write(name, text)

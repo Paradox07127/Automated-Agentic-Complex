@@ -12,7 +12,7 @@ from observation import summary  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import KEEP_S, SEGMENT_S, Timeline  # noqa: E402
 from infra.store import open_store  # noqa: E402
-from models.usage import OWN_HOUR_CAPS, UsageMeter  # noqa: E402
+from models.usage import PURPOSES, UsageMeter  # noqa: E402
 
 T0 = 1_800_000_000.0  # a segment start
 
@@ -140,7 +140,7 @@ class SummarizerTest(unittest.TestCase):
         return len(self.server.asked)
 
     def test_each_closed_segment_is_summarized_once_and_the_usage_meter_caps_the_hour(self):
-        hour = OWN_HOUR_CAPS["observation_summary"]
+        hour = PURPOSES["observation_summary"].hour
         self.segments(*(T0 + i * SEGMENT_S for i in range(16)))
         self.segments(T0 - SEGMENT_S, records=summary.MIN_RECORDS - 1)
         self.assertEqual(self.drained(), hour)

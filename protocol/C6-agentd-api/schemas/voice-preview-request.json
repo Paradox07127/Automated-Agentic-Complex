@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "properties": {
+    "character": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "\\S"
+    },
+    "tuning": {
+      "$ref": "character-voice-request.json#/properties/tuning"
+    },
+    "emotion": {
+      "enum": [
+        "happy",
+        "sad",
+        "angry",
+        "surprised",
+        "afraid",
+        "shy",
+        "worried",
+        "puzzled",
+        "serious",
+        "confident",
+        "sulky",
+        "disdain",
+        "hurt",
+        "sleepy",
+        "calm"
+      ]
+    }
+  },
+  "required": [
+    "character",
+    "text",
+    "tuning"
+  ],
+  "examples": [
+    {
+      "character": "voice_a",
+      "text": "你好",
+      "tuning": {
+        "profile": null,
+        "postprocess": null,
+        "reference_id": null,
+        "temperature": null,
+        "top_k": null,
+        "sample_steps": null,
+        "cfg_rate": null,
+        "loudness_db": null
+      }
+    }
+  ]
+}

@@ -4,39 +4,22 @@ import type { WireBriefError, WireBriefReminder } from '../../domain/wire';
 /** 决定简报显示哪些块的开关，各对应设置里的一行；sites：read 开着且允许读网页正文。 */
 export type BriefSwitch = 'scr' | 'read' | 'sites' | 'shot' | 'code' | 'agent' | 'voice';
 
-export type BriefItemId = 'done' | 'err' | 'turn' | 'line' | 'fg' | 'say' | 'motion' | 'touch' | 'voice' | 'mem' | 'cost' | 'code' | 'shot' | 'mask' | 'rem';
-
-export const ITEM_ORDER: BriefItemId[] = ['done', 'err', 'turn', 'line', 'fg', 'say', 'motion', 'touch', 'voice', 'mem', 'cost', 'code', 'shot', 'mask', 'rem'];
-
-/** brief_day.py NEED: an item counts while any of its switches is on; none means always. */
-export const ITEM_NEED: Record<BriefItemId, BriefSwitch[]> = {
-  done: ['agent', 'code'],
-  err: [],
-  turn: [],
-  line: [],
-  fg: ['scr'],
-  say: [],
-  motion: [],
-  touch: [],
-  voice: ['voice'],
-  mem: [],
-  cost: [],
-  code: ['code'],
-  shot: ['shot'],
-  mask: ['scr', 'shot'],
-  rem: [],
-};
-
-export interface BriefItem {
-  /** false：它要的开关关着，这一天没有记录。 */
-  enabled: boolean;
-  /** 当天总数；fg 单位分钟，voice 单位秒，cost 单位美元，其余是次数。 */
+/** 前 7 天（不含这一天）的日均；没有记录为 null。 */
+interface Averaged {
   today: number;
-  /** 0–23 点每小时的数，长 24；今天还没到的小时是 0；只按天记的项为 null。 */
-  hours: number[] | null;
-  /** 前 7 天（不含这一天）的日均；没有记录为 null。 */
   avg7: number | null;
-  yesterday: number | null;
+}
+
+/** `enabled` false：它要的开关关着，这一天没有记录。voice 单位秒，cost 单位美元，其余是次数。 */
+interface BriefItems {
+  done: Averaged & { enabled: boolean; yesterday: number | null };
+  err: { today: number };
+  /** 0–23 点每小时在电脑前的分钟数，长 24。 */
+  fg: { hours: number[] };
+  voice: { enabled: boolean; today: number };
+  mem: Averaged;
+  cost: Averaged;
+  mask: { enabled: boolean; today: number };
 }
 
 /** `at`：unix 秒。kind：self 她主动且你回了，miss 她主动你没回，reply 她回你。 */
@@ -44,12 +27,6 @@ export interface BriefLine {
   at: number;
   kind: 'self' | 'reply' | 'miss';
   text: string;
-}
-
-export interface BriefCount {
-  key: string;
-  label: string;
-  count: number;
 }
 
 /** Her stances in the rollup (Spatial.stance). */
@@ -73,15 +50,11 @@ export interface BriefCategory {
 export interface BriefDay {
   /** 本地日期 YYYY-MM-DD。 */
   date: string;
-  partial: boolean;
   switches: Record<BriefSwitch, boolean>;
-  items: Record<BriefItemId, BriefItem>;
+  items: BriefItems;
   /** 屏幕感知的读数；enabled 跟 switches.scr，关着时下面都是空的。时间都是 unix 秒。 */
   focus: {
     enabled: boolean;
-    away_min: number;
-    longest: { start: number; minutes: number } | null;
-    pauses: Array<[number, number]>;
     /** 前台分钟数按应用，降序，最多 6 个。 */
     apps: Array<{ name: string; minutes: number }>;
     /** 浏览器前台分钟数按域名，降序，最多 6 个；无痕窗口不记；switches.read 关着时为空。 */
@@ -94,22 +67,16 @@ export interface BriefDay {
     away: Array<[number, number]>;
   };
   her: {
-    said: { total: number; self: number; replied: number };
+    said: { total: number; self: number };
     /** 最多 3 句：self、reply、miss 各一句，缺哪类就少一句。 */
     lines: BriefLine[];
     touch: { pat: number; pinch: number; drag: number; wheel: number };
-    why: BriefCount[];
-    motions: BriefCount[];
-    /** 桌面行为：坐窗顶、屏幕边缘陪你按分钟，让路、迎接按次数。 */
-    desk: Array<BriefCount & { minutes: number | null }>;
-    /** enabled 跟 switches.agent。 */
-    tools: { enabled: boolean; by_name: BriefCount[]; files_changed: number; run_minutes: number; asked: number };
-    /** [unix 秒, 精力, 心情]，取值同 /character/state/history，按时间升序。 */
-    mood: Array<[number, number, number]>;
+    /** 她主动说话的缘由，按次数降序。 */
+    why: Array<{ key: string; count: number }>;
+    /** 给前台窗口让路的次数。 */
+    give_way: number;
     /** 她在桌面上的分钟数；没有来源时为 null。 */
     on_desk_min: number | null;
-    /** Where each behaviour sent her that day (a renewal not counted), most first. */
-    places: Array<{ type: string; target: string | null; variant: string | null; count: number }>;
     clips: BriefClip[];
     /** Minutes in each stance; null while the brief has no rollup. */
     states: Record<Stance, number> | null;
@@ -131,10 +98,8 @@ export interface BriefRangeDay {
   date: string;
   /** False when agentd kept no record of the day: the app did not run, or the day is past history_retention. */
   recorded: boolean;
-  /** By hour, length 24: minutes at the computer, lines with her, tasks done. */
+  /** Minutes at the computer by hour, length 24. */
   active_min: number[];
-  said: number[];
-  tasks: number[];
   total: { active_min: number; said: number; self: number; replied: number; done: number; err: number };
 }
 
@@ -142,10 +107,8 @@ export interface BriefRangeDay {
 export interface BriefRange {
   from: string;
   to: string;
-  partial: boolean;
   switches: Record<BriefSwitch, boolean>;
   days: BriefRangeDay[];
-  categories: BriefCategory[];
   /** Foreground apps from `apps_from` on only: the window records are kept 7 days. */
   apps: Array<{ name: string; minutes: number }>;
   apps_from: string | null;

@@ -175,9 +175,6 @@
         "enabled": {
           "type": "boolean"
         },
-        "companion_mode": {
-          "type": "boolean"
-        },
         "quiet_hours": {
           "type": "array",
           "items": {
@@ -232,7 +229,6 @@
       },
       "required": [
         "enabled",
-        "companion_mode",
         "quiet_hours",
         "quiet_now",
         "meeting",
@@ -275,12 +271,6 @@
           "type": [
             "string",
             "null"
-          ]
-        },
-        "held": {
-          "enum": [
-            "companion_off",
-            null
           ]
         },
         "last_judge": {
@@ -345,7 +335,6 @@
       "required": [
         "focus",
         "next_judge_at",
-        "held",
         "last_judge",
         "misses",
         "factor",
@@ -1227,15 +1216,6 @@
             },
             "mode": {
               "type": "string"
-            },
-            "state": {
-              "type": "string"
-            },
-            "evidence": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
             }
           },
           "required": [
@@ -1243,9 +1223,7 @@
             "confidence",
             "corrected",
             "until",
-            "mode",
-            "state",
-            "evidence"
+            "mode"
           ],
           "additionalProperties": false
         },
@@ -1632,12 +1610,6 @@
         "name": {
           "type": "string"
         },
-        "model_every": {
-          "type": "number"
-        },
-        "proactive_speech": {
-          "type": "boolean"
-        },
         "threshold": {
           "type": "number"
         },
@@ -1653,8 +1625,6 @@
       },
       "required": [
         "name",
-        "model_every",
-        "proactive_speech",
         "threshold",
         "need_rate",
         "focus_walk_probability",
@@ -1801,7 +1771,6 @@
       },
       "gate": {
         "enabled": false,
-        "companion_mode": false,
         "quiet_hours": [
           [
             1320,
@@ -1835,7 +1804,6 @@
           "dwell_s": 240.0
         },
         "next_judge_at": "2026-11-03T04:31:36.372-05:00",
-        "held": null,
         "last_judge": {
           "backend": "rules",
           "answers": [
@@ -2090,11 +2058,7 @@
           "confidence": 0.9,
           "corrected": false,
           "until": null,
-          "mode": "coding",
-          "state": "unknown",
-          "evidence": [
-            "front_coding"
-          ]
+          "mode": "coding"
         },
         "rejected": {
           "request_id": "1a3cde56c4a8",
@@ -2181,8 +2145,6 @@
       },
       "interaction": {
         "name": "balanced",
-        "model_every": 180.0,
-        "proactive_speech": true,
         "threshold": 0.5,
         "need_rate": 1.0,
         "focus_walk_probability": 0.5,

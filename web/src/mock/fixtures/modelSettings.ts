@@ -9,7 +9,7 @@ export const MODELS: WireModelSettings = {
     xai: { model: '', base_url: 'https://api.x.ai/v1', has_key: false, max_output_tokens: 4096, reasoning_effort: '' },
     openai: { model: '', base_url: 'https://api.openai.com/v1', has_key: false, max_output_tokens: 4096, reasoning_effort: '' },
     compatible: { model: '', has_key: false, max_output_tokens: 4096, reasoning_effort: '', supports_images: false, context_window: 128000, reasoning: false },
-    pi_catalog: { model: '', base_url: '', pi_provider: '', has_key: false, max_output_tokens: 4096, reasoning_effort: '' },
+    pi_catalog: { model: '', base_url: '', pi_provider: '', has_key: false, user_key: false, max_output_tokens: 4096, reasoning_effort: '' },
     chatgpt: { model: '', base_url: 'https://api.openai.com/v1', has_key: false, max_output_tokens: 4096, reasoning_effort: '' },
   },
   error: null,

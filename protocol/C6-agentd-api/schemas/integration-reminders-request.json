@@ -2,13 +2,16 @@
   "type": "object",
   "properties": {
     "text": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "\\S"
     },
     "due_at": {
       "type": "number"
     },
     "source": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,40}(?![\\s\\S])"
     }
   },
   "required": [

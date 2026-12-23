@@ -1,3 +1,4 @@
+import datetime
 from functools import cache
 import json
 import os
@@ -56,10 +57,14 @@ def _why(state, detail):
 
 
 class DiagnosticsMixin:
+    def _diag_gate(self):
+        midnight = datetime.datetime.combine(datetime.datetime.fromtimestamp(self.clock()), datetime.time()).timestamp()
+        return {**self.gate.diag(), "today": self.proactive_log.count_since(midnight) if self.proactive_log is not None else 0}
+
     def diag_state(self, with_text=False, block=None):
         """Every block, or only the one named `block`; KeyError when there is none of that name."""
         observation, scene = cache(self._diag_observation), cache(self.activity)
-        readers = {"hooks": self._diag_hooks, "turn": self._diag_turn, "mouth_voice": self._diag_voice, "gate": self.gate.diag,
+        readers = {"hooks": self._diag_hooks, "turn": self._diag_turn, "mouth_voice": self._diag_voice, "gate": self._diag_gate,
                    "proactive": self._diag_proactive, "observation": lambda: observation()[0],
                    "body": lambda: {"activity": self.registry.activity, "mood": self.registry.mood},
                    "sessions": lambda: {"sessions": [{"display_session": s["display_session"],
@@ -162,11 +167,10 @@ class DiagnosticsMixin:
     def _diag_proactive(self):
         run = self.attention.dwell() if self.attention is not None else None
         proactive = self.proactive
-        held = "companion_off" if self.gate.check("comment") == "companion_off" else None
         asks = run is not None and proactive is not None and proactive.judge is not None and proactive._asked != run[0]
         return {"focus": run and {"category": category(run[2]), "dwell_s": round(run[1], 1)},
-                "next_judge_at": wall(run[0] + DWELL) if asks and held is None else None,
-                "held": held, "last_judge": self._last_judge,
+                "next_judge_at": wall(run[0] + DWELL) if asks and self.gate.enabled else None,
+                "last_judge": self._last_judge,
                 "misses": proactive and proactive.misses, "factor": proactive and proactive.factor}
 
     def _diag_rituals(self):
@@ -249,7 +253,7 @@ class DiagnosticsMixin:
                                             "expires_at": wall(selection["ts"] + SELECTION_FRESH)},
                 "activity": scene and {"activity": scene["activity"], "confidence": scene["confidence"],
                                        "corrected": scene["corrected"], "until": until and wall(until),
-                                       "mode": scene["mode"], "state": scene["state"], "evidence": scene["evidence"]},
+                                       "mode": scene["mode"]},
                 "rejected": self._rejected(records),
                 "sources": {"screenshots": connected(capture is not None and capture.vision is not None),
                             "window_text": connected(capture is not None and capture.share_text),

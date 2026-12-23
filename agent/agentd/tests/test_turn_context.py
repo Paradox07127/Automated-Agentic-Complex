@@ -3,11 +3,13 @@ import json
 from pathlib import Path
 import sys
 import threading
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
+from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
 
 
@@ -49,6 +51,29 @@ class TurnContextTests(unittest.TestCase):
             self.assertNotIn(raw, prompt)
         self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] now: 起草', prompt)
         self.assertIn('- Mail — 收件箱: 回电 [已遮蔽:电话]，周五交稿 (id obs-1)', prompt)
+
+    def test_the_front_windows_text_is_whole_and_once_when_observation_also_holds_the_window(self):
+        body = '预算第一段。' + '数' * 3500
+        front = {'app': 'Mail', 'title': '收件箱', 'text': body}
+        observed = {'available': True, 'current_sources': [
+            {'id': 'obs-1', 'origin': 'native_ax', 'metadata': {'app': 'Mail', 'title': '收件箱'}, 'preview': body[:1200],
+             'total_chars': len(body)},
+            {'id': 'obs-2', 'origin': 'native_ax', 'metadata': {'app': 'Notes', 'title': '清单'}, 'preview': '买牛奶'}]}
+        capture = MagicMock(window_text=lambda: front, view=lambda: None, observations_snapshot=lambda: [])
+        with patch.object(self.c.observations, 'context', lambda: observed), patch.object(self.server, 'capture', capture):
+            self.prepare('帮我看看')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn(body[:3000], prompt)
+        self.assertEqual((prompt.count('预算第一段'), prompt.count('收件箱')), (1, 1))
+        self.assertIn('- Notes — 清单: 买牛奶 (id obs-2)', prompt)
+
+    def test_a_voice_that_reads_english_is_not_asked_to_avoid_it(self):
+        for provider, avoided in (("openai_speech", False), ("breeze_cpp", False), ("gsv_cpp", True)):
+            with self.subTest(provider=provider), \
+                    patch.object(self.server, 'speech', SpeechRelay(
+                        None, 1, 'voice', 'zh', engine=lambda _: SimpleNamespace(provider=provider))):
+                self.prepare('你好')
+                self.assertEqual('to English abbreviations' in self.sessions[-1].calls[-1]['system_prompt'], avoided)
 
     def test_another_window_or_a_new_preference_keeps_the_cached_prompt_and_a_forgotten_one_leaves_it(self):
         def turn(index):
@@ -92,6 +117,11 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('alice@example.com', prompt); self.assertNotIn('13812345678', prompt)
         self.prepare('再说说', quote={'text': '第二段', 'app': None})
         self.assertIn('(from an unknown app): "第二段"', self.sessions[-1].calls[-1]['prompt'])
+        self.prepare('接着说', quote={'text': '第三段', 'app': '备忘录'},
+                     reply_to={'kind': 'turn', 'id': 'turn-1', 'speaker': 'user', 'text': '这段什么意思'})
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn('\nEarlier conversation (quoted reply): {"speaker": "user", "text": "这段什么意思"}', prompt)
+        self.assertIn('\nQuoted selection (from 备忘录): "第三段"', prompt)
         self.prepare('今天天气怎么样')
         self.assertNotIn('Quoted selection', self.sessions[-1].calls[-1]['prompt'])
 
@@ -126,13 +156,16 @@ class TurnContextTests(unittest.TestCase):
     def test_another_conversation_ends_the_resident_session(self):
         def switch():
             self.server.history.conversations.create()
-            self.c.delivered(self.server.mouth.history, 'turn-in-b')
+            self.c.delivered('turn-in-b')
         self.assert_a_new_resident_session_after(switch)
+
+    def said(self, user, reply):
+        self.server.history.record(turn_id='earlier', source='text', character_id=self.server.character, persona_revision='1',
+                                   user_text=user, reply=reply, state='completed', started_at=0)
 
     def test_the_openings_of_her_event_lines_pass_egress(self):
         from brain.persona import cue
-        self.server.mouth.history = [[{'role': 'user', 'content': cue('back', '管理员 came back.', 'Welcome them back.')},
-                                      {'role': 'assistant', 'content': 'token=42，测试还开着。'}]]
+        self.said(cue('back', '管理员 came back.', 'Welcome them back.'), 'token=42，测试还开着。')
         answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), threading.Event(),
                                 self.server.turn_generation, 'proactive', {'remember': True, 'reset': -1})
         self.assertIsNone(answer.error)
@@ -141,9 +174,7 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn('Your last lines on an event opened with: "token=[已', tail)
 
     def test_history_keeps_the_users_own_phone_and_masks_her_retelling(self):
-        self.server.mouth.history = [
-            [{'role': 'user', 'content': '我的电话是 13812345678'},
-             {'role': 'assistant', 'content': '屏幕上那个号码是 13987654321'}]]
+        self.said('我的电话是 13812345678', '屏幕上那个号码是 13987654321')
         self.prepare('记住了吗')
         [[user, assistant]] = self.sessions[-1].calls[-1]['history']
         self.assertEqual(user['content'], '我的电话是 13812345678')

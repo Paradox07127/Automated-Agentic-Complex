@@ -109,12 +109,12 @@
       "local_runtime_missing": "Local AI engine program not found",
       "bundled_runtime_missing": "The bundled AI engine is incomplete",
       "runtime_discovery_pending": "Looking for AI engines",
-      "runtime_probe_pending": "Checking the AI engine program",
       "local_node_missing": "Local Node.js not found",
       "runtime_protocol_unavailable": "The Operator’s entry point is unavailable",
       "codex_model_catalog_unavailable": "Can’t read the AI engine’s model list",
       "native_login_required": "Not signed in to the AI engine",
       "pi_connection_missing": "Pi has no model connection",
+      "pi_models_unreadable": "Pi’s models.json cannot be read; check the file’s format",
       "acp_agent_missing": "No ACP agent selected",
       "acp_auth_required": "ACP agent not signed in",
       "product_login_required": "AI engine not signed in within the app",
@@ -268,34 +268,11 @@
       "fullscreen": "Full-screen app in front, important notices only",
       "quietHours": "In Do Not Disturb hours"
     },
-    "cond": {
-      "switch": {
-        "name": "Proactive Speech",
-        "ok": "On",
-        "held": "Off"
-      },
-      "meeting": {
-        "name": "Meeting",
-        "ok": "None",
-        "held": "In Meeting"
-      },
-      "fullscreen": {
-        "name": "Full-Screen App",
-        "ok": "None",
-        "held": "In Front"
-      },
-      "speaking": {
-        "name": "Voice Input",
-        "ok": "None",
-        "held": "Speaking"
-      }
-    },
     "waitsFor": "Waiting for {{what}}",
     "today": "Proactive Lines Today",
     "blockedCount": "Held back <num>{{n}}</num>",
     "quiet": {
       "name": "Do Not Disturb Hours",
-      "now": "Active",
       "set": "Set",
       "unset": "Not Set"
     },
@@ -358,8 +335,6 @@
       "observation_summary": "Observation summaries",
       "user_vision": "Reading your images",
       "proactive_decide": "Proactive",
-      "facing_decide": "Facing",
-      "review": "Review",
       "thought": "Thoughts",
       "look": "Looking at the screen",
       "repeat": "Spotting repeated work",

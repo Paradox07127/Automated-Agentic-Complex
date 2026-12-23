@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from infra.schema import problems
+from infra.schema import load, problems
 from infra.secrets import MemorySecrets
 from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
@@ -57,6 +57,7 @@ from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
 from test_worklog_http import seed_worklog
 from plugins.store import UserPlugins  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
+from voice.base_model import recognizer_model  # noqa: E402
 from voice.breeze_models import BreezeModels  # noqa: E402
 from voice.credential import TtsCredential  # noqa: E402
 from voice.tuning import VoiceTuning  # noqa: E402
@@ -77,7 +78,7 @@ PROFILE = "00000000-0000-4000-8000-000000000001"
 
 
 def schema(name):
-    return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
+    return load(SCHEMAS / name)
 
 
 def at(value, path):
@@ -99,10 +100,12 @@ BAD_BODIES = {
     "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
     "reset-request.json": ({"confirm": "yes"}, "confirm"),
+    "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
+    "observation-quiet-request.json": ({"until": float("inf")}, "until"),
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
-              "/character/models", "/voice/base", "/voice/models", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
+              "/character/models", "/voice/base", "/voice/models", "/recognizer/model", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
               CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
@@ -127,12 +130,13 @@ def fitting(schema, rng, root, key=None):
                                   else ["null", "boolean", "integer", "string"])
     kind = rng.choice(kind) if isinstance(kind, list) else kind
     if kind in ("integer", "number"):
-        low, high = schema.get("minimum", -1), schema.get("maximum", 10 ** 6)
+        low, high = schema.get("minimum", schema.get("exclusiveMinimum", -2) + 1), schema.get("maximum", 10 ** 6)
         value = min(max(rng.choice((low, low + 1, 0, 1, 60, 1000, rng.randint(int(low), int(high)))), low), high)
         return value + 0.5 if kind == "number" and value + 0.5 <= high and rng.random() < 0.3 else value
     if kind == "string":
         text = str(root / rng.choice(("", "missing", "missing/a.txt"))) if key in PATH_KEYS \
-            else "http://127.0.0.1:9" if key in URL_KEYS else rng.choice(STRINGS)
+            else "http://127.0.0.1:9" if key in URL_KEYS \
+            else rng.choice([t for t in STRINGS if not any(problems(schema, t))] or STRINGS)
         return text[:schema.get("maxLength")]
     if kind == "array":
         low = schema.get("minItems", 0)
@@ -239,7 +243,6 @@ class C6SchemaTest(unittest.TestCase):
         "observation-briefs.json": ("reports", "attempts"),
         "observation-sources.json": ("items",),
         "observation-state.json": ("tasks", "observed_facts"),
-        "plugins-table.json": ("plugins",),
         "schedules.json": ("schedules",),
         "session-lines.json": ("lines",),
         "sessions.json": ("sessions",),
@@ -304,11 +307,9 @@ class C6SchemaTest(unittest.TestCase):
         server.usage.limits = controller.settings.snapshot
         # A logged-in local Codex row as DiscoveryService._inspect builds it, so selected_runtime and
         # installed_runtimes are filled without probing this Mac.
-        controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [
+        controller.engine.discovery = SimpleNamespace(check_login=lambda **_: None, scan=lambda refresh=False, *, wait=True: {"runtimes": [
             {"backend": "codex", "runtime_source": "local_cli", "path": "/synthetic/codex", "version": "0.50.0",
-             "entry_supported": True, "boundary_verified": None, "reason": None,
-             "compatibility": {"strategy": "runtime_capabilities", "version_required": False,
-                               "policy_verification": "on_session_start"},
+             "entry_supported": True, "reason": None,
              "authenticated": True, "auth_mode": "existing_login", "auth_method": "chatgpt"}], "scanned_at": 0})
         conversation = server.history.conversations.active
         server.history.record(turn_id="tr1", source="text", character_id=server.character, persona_revision="1",
@@ -327,6 +328,9 @@ class C6SchemaTest(unittest.TestCase):
         server.commitments.add("提醒喝水", time.time() + 3600)
         server.schedules_store().add('日报', '总结仓库变化',
             {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]}, enabled=True)
+        schedules = server.schedules_store()
+        failed = schedules.add('周报', '汇总本周完成的任务', {'kind': 'weekly', 'at': '17:00', 'weekday': 5}, scope_id='scope-1')
+        schedules.submitted(schedules.run_now(failed['schedule_id']), error='workspace_missing')
         runs = controller.store
         runs.begin("run-1", conversation, server.character, 1, delivery_eligible=True)
         runs.finish("run-1", "completed", task_id="a" * 32, result={"artifacts": [
@@ -354,7 +358,7 @@ class C6SchemaTest(unittest.TestCase):
                            episode_id=str(episode), run_id="run-1", job_id=jobs.list()[0]["job_id"])
         # /agent/tasks/:task_id names a canonical task, not the work log card /memory/tasks/:task_id names.
         canonical = {"task_id": "task:" + "a" * 32}
-        self.route_params = {"/agent/tasks/:task_id/steps": canonical,
+        self.route_params = {"/agent/tasks/:task_id/detail": canonical,
                              "/agent/runs/:run_id/items": {"run_id": "run-1"},
                              "/characters/:character_id/mod-settings": {"character_id": server.character},
                              "/characters/:character_id/profile": {"character_id": server.character}}
@@ -472,7 +476,7 @@ class C6SchemaTest(unittest.TestCase):
                           "plugin_id": PLUGIN_EXAMPLE["id"]}
                 path = re.sub(r":(\w+)", lambda m: values[m[1]], template)
                 if route.request is None:
-                    cases = [("-", None if route.no_body or route.method == "DELETE" else {})]
+                    cases = [("-", None if route.method == "DELETE" else {})]
                 else:
                     cases = [("example", body) for body in schema(route.request)["examples"]] + [
                         (seed, fitting_body(REQUEST_SCHEMAS[route.request], random.Random(f"{key}#{seed}"), picked))
@@ -508,6 +512,7 @@ class C6SchemaTest(unittest.TestCase):
         server.bindings = Bindings(state, server.characters, lambda: "game")
         server.voice_tuning = VoiceTuning(state)
         server.breeze_models = BreezeModels(state / "support", lambda: None)
+        server.recognizer_model = recognizer_model(None, state / "recognizer")
         server.gsv_base = gsv_base(SimpleNamespace(state_dir=state, gsv_variant="v5turbo", privacy_config=None))
         self.errors = []
         catch = patch.object(server, "handle_error", lambda *_: self.errors.append(
@@ -571,6 +576,7 @@ class C6SchemaTest(unittest.TestCase):
         server.character_agent.store.item({"run_id": "run-1", "item_id": "item-1", "seq": 1, "kind": "assistant_text",
                                            "status": "completed", "text": "周报已整理"})
         server.character_agent.workspace.create_scope([self.tmp.name])
+        server.dispatcher.propose("codex", self.tmp.name, "整理周报")
         server.trace.emit("gate.decided", self.params["trace_id"], turn_id="tr1", turn_generation=1, attrs={"decision": "speak"})
         blacklist = Blacklist(deny_blacklist(self.dir / "blacklist.json"))
         attention = server.attention = AttentionStore(self.dir / "attention.sqlite", blacklist)
@@ -581,7 +587,7 @@ class C6SchemaTest(unittest.TestCase):
                               "asleep": False, "focus_role": None, "secure_input": False})
         attention.ingest_browser({"type": "heartbeat", "ts": now, "url_host": "github.com", "title": "CI results"})
         # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
-        server.capture = CaptureManager(server.feed, blacklist, lambda: front, None, share_text=False, budget_db=self.db)
+        server.capture = CaptureManager(server.feed, blacklist, lambda: front, None, self.db, share_text=False)
         request_id = server.capture._request(101, "text", "look")
         test_integration_routes.IntegrationRoutesTest.performer(self)
         timeline = server.timeline = Timeline(self.dir / "timeline.sqlite", blacklist)

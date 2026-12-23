@@ -46,12 +46,11 @@ class MemoryTest(unittest.TestCase):
 
         def shown():
             return ({f["fact_id"] for f in memory.active()}, {f["fact_id"] for f in memory.visible("aster")},
-                    {f["fact_id"] for f in memory.candidates()}, {i for i, _ in memory.search("周末 长篇")},
-                    {f["fact_id"] for f in memory.similar("周末在写长篇小说", "fact", k=9)})
-        everything = ({drawn, kept, said},) * 2 + ({guess}, {drawn, kept, said}, {drawn, guess, kept, said})
+                    {f["fact_id"] for f in memory.candidates()}, {i for i, _ in memory.search("周末 长篇")})
+        everything = ({drawn, kept, said},) * 2 + ({guess}, {drawn, kept, said})
         self.assertEqual(shown(), everything)
         lists.add("app_names", "secret")
-        self.assertEqual(shown(), ({kept, said},) * 2 + (set(),) + ({kept, said},) * 2)
+        self.assertEqual(shown(), ({kept, said},) * 2 + (set(), {kept, said}))
         # k of those it shows, past a hidden one among the first k it reads.
         self.assertEqual([i for i, _ in memory.search("写长篇", k=2)], [said, kept])
         lists.remove("app_names", "secret")

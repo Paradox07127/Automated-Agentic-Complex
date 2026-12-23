@@ -6,6 +6,7 @@ import time
 from infra.store import open_derived
 from observation import now as now_rules
 from observation.blacklist import HIDDEN
+from personal.history import match_query, terms
 
 SCHEMA_VERSION = 2
 SEGMENT_S = 600
@@ -15,6 +16,7 @@ SCREEN = ("tree_mode IS NOT NULL"
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
 COLUMNS = ("ts", "segment", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "target",
            "keys", "text", "tree_mode", "tree_text")
+SUMMARY = ("text", "screen", "typed", "windows")
 WINDOW = ("app", "bundle_id", "url_host", "window_title")
 
 
@@ -30,8 +32,17 @@ class Timeline:
         self.db.execute("CREATE INDEX IF NOT EXISTS timeline_segment_ts ON timeline (segment, ts)")
         self.db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
         # rowid: the segment's start. Summaries go with their records or windows.
-        self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS summaries USING fts5(text, screen UNINDEXED, typed UNINDEXED,"
-                        " windows UNINDEXED, tokenize='unicode61')")
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            columns = [c[1] for c in self.db.execute("PRAGMA table_info(summaries)")]
+            rows = []
+            if columns and "words" not in columns:  # raising SCHEMA_VERSION would lose summaries whose records are gone
+                rows = self.db.execute(f"SELECT rowid, {', '.join(SUMMARY)} FROM summaries").fetchall()
+                self.db.execute("DROP TABLE summaries")
+            self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS summaries USING fts5(words, text UNINDEXED,"
+                            " screen UNINDEXED, typed UNINDEXED, windows UNINDEXED, tokenize='unicode61')")
+            for row in rows:
+                self._insert_summary(*row)
         row = self.db.execute("SELECT state FROM now").fetchone()
         self.state = json.loads(row[0]) if row else now_rules.EMPTY
         self.tree_generation = 0
@@ -208,10 +219,13 @@ class Timeline:
             with self.db:
                 if self.db.execute("DELETE FROM summaries WHERE rowid = ?", (segment,)).rowcount:
                     self._revision += 1
-                self.db.execute("INSERT INTO summaries (rowid, text, screen, typed, windows) VALUES (?, ?, ?, ?, ?)",
-                                (segment, text, int(bool(screen or before[0])), int(bool(typed or before[1])),
-                                 json.dumps(sorted(windows, key=str), ensure_ascii=False)))
+                self._insert_summary(segment, text, int(bool(screen or before[0])), int(bool(typed or before[1])),
+                                     json.dumps(sorted(windows, key=str), ensure_ascii=False))
         return True
+
+    def _insert_summary(self, segment, text, *rest):
+        self.db.execute(f"INSERT INTO summaries (rowid, words, {', '.join(SUMMARY)}) VALUES (?, ?, ?, ?, ?, ?)",
+                        (segment, " ".join(terms(text)), text, *rest))
 
     def summarized(self):
         with self.lock:
@@ -239,10 +253,8 @@ class Timeline:
                            float("inf") if before is None else before), limit)
 
     def search_summaries(self, query, limit=10):
-        words = " ".join('"' + w.replace('"', '""') + '"' for w in query.split())
-        if not words:
-            return []
-        return self._read("summaries MATCH ? ORDER BY rank", (words,), limit)
+        match = match_query(query, " AND ")
+        return self._read("summaries MATCH ? ORDER BY rank", (match,), limit) if match else []
 
     def _read(self, where, args, limit=None):
         with self.lock:

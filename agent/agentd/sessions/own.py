@@ -11,6 +11,7 @@ import threading
 import time
 
 from sessions.events import command_text, tool_summary
+from sessions.tasks import delivery_id
 from infra.platform import cli_command, new_group_options, release_group, signal_group, track_group
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
@@ -45,18 +46,16 @@ TEXT = {
     "zh-Hans": {"turn_failed": "codex 回合启动失败（{error}）", "start_failed": "{target} 启动失败（{error}）",
                 "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
                 "dispatch_failed": "{target} 的任务失败了", "session_failed": "{target} 的会话出错了",
-                "succeeded": "{target} 的任务完成了，验证通过", "failed": "{target} 的任务验证没过",
-                "needs_review": "{target} 回话了，结果待你确认"},
+                "exited": "{target} 意外退出了（代码 {code}）", "needs_review": "{target} 回话了，结果待你确认"},
     "en": {"turn_failed": "codex turn failed to start ({error})", "start_failed": "{target} failed to start ({error})",
            "missing": "{target} was not found on this computer. Install its command line program, then try again",
            "dispatch_failed": "{target}'s task failed", "session_failed": "{target}'s session hit an error",
-           "succeeded": "{target}'s task is done and passed verification",
-           "failed": "{target}'s task did not pass verification",
+           "exited": "{target} exited unexpectedly (code {code})",
            "needs_review": "{target} replied; the result needs your review"},
     "ja": {"turn_failed": "codex のターンを開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
            "missing": "このコンピューターに {target} が見つかりません。コマンドラインプログラムをインストールしてから、もう一度お試しください",
            "dispatch_failed": "{target} のタスクが失敗しました", "session_failed": "{target} のセッションでエラーが起きました",
-           "succeeded": "{target} のタスクが完了し、検証を通りました", "failed": "{target} のタスクは検証を通りませんでした",
+           "exited": "{target} が予期せず終了しました（コード {code}）",
            "needs_review": "{target} から返事がありました。結果を確認してください"}}
 
 log = logging.getLogger(__name__)
@@ -517,6 +516,7 @@ class SessionManager:
         self.sessions, self.lock, self.store = {}, threading.RLock(), store
         self.tasks = None  # TaskLedger the dispatched sessions' tasks are in; None keeps no task rows
         self.on_change = lambda event: None
+        self.on_codex_done = lambda session_id: None
         self.codex_checked = False
         self.closed = False
         self.resetting = False
@@ -578,7 +578,7 @@ class SessionManager:
         # A session stop_all forgot may still report its end; its row stays deleted.
         if self.sessions.get(session.session_id) is not session:
             return
-        with self.lock, self.store._idle_lock:
+        with self.lock, self.store.lock:
             self.store.execute(f"INSERT OR REPLACE INTO own_sessions ({', '.join(COLUMNS)})"
                                f" VALUES ({', '.join('?' * len(COLUMNS))})",
                                tuple(getattr(session, column) for column in COLUMNS))
@@ -604,7 +604,7 @@ class SessionManager:
                 return 200, session.to_dict()
             self.sessions.pop(session_id)
             backend, session.backend = session.backend, None
-            with self.store._idle_lock:
+            with self.store.lock:
                 for table in ("own_session_lines", "own_sessions", "session_management"):
                     self.store.execute(f"DELETE FROM {table} WHERE session_id=?", (session_id,))
                 self.store.commit()
@@ -625,7 +625,7 @@ class SessionManager:
             self.move_task(origin, "running", session_id=session.session_id)  # before its turn can end
         result = self.message(session.session_id, prompt)
         if origin is not None and result not in ("started", "interrupted", "failed"):
-            self.move_task(origin, "cancelled", result={"reason": result})
+            self.move_task(origin, "cancelled", result={"reason": "not_started"})
             raise RuntimeError(f"dispatched session not started: {result}")
         return session
 
@@ -690,7 +690,7 @@ class SessionManager:
                 missing = getattr(e, "spawning", False) and Path(session.cwd).is_dir()
                 line = self.text("missing" if missing else "start_failed", target=session.target, error=type(e).__name__)
                 self.error_line(session, line)
-                self.turn_ended(session, "failed", tail or line, run=run)
+                self.turn_ended(session, "failed", tail or line, run=run, result={"reason": "start_failed"})
                 return "failed"
         finally:
             run.started.set()
@@ -754,7 +754,7 @@ class SessionManager:
         with self.lock:
             session.seq += 1
             if self.sessions.get(session.session_id) is session:
-                with self.store._idle_lock:
+                with self.store.lock:
                     self.store.execute("INSERT INTO own_session_lines (session_id, seq, role, text, ts)"
                                        " VALUES (?, ?, ?, ?, ?)",
                                        (session.session_id, session.seq, role, text, time.time()))
@@ -804,7 +804,7 @@ class SessionManager:
                 session.native_id = native_id
                 self.save(session)
 
-    def turn_ended(self, session, status, text, backend=None, run=None):
+    def turn_ended(self, session, status, text, backend=None, run=None, result=None):
         with self.lock:
             if self.closed:
                 return
@@ -826,15 +826,16 @@ class SessionManager:
         self.cancel_computer(session, "own_turn_end")
         if dispatched and status == "interrupted":
             self.move_task(session.origin, "cancelled", result={"reason": "interrupted"})
-        if status == "interrupted" or (status == "completed" and not dispatched):
+        if status == "interrupted":
             return
         if status == "completed":
-            # A finished turn is only the CLI's answer; its verification decides, off the reader thread.
-            if self.move_task(session.origin, "returned"):
-                threading.Thread(target=self._verify, args=(session, text), daemon=True).start()
+            if dispatched and self.move_task(session.origin, "needs_review", result={"delivery_id": delivery_id(session.origin)}):
+                self._tell(session, "P2", "dispatch_review", "needs_review", text)
+            if session.target == "codex":  # a Claude turn's end arrives through its hooks
+                self.on_codex_done(session.session_id)
             return
         if dispatched:
-            self.move_task(session.origin, "failed")
+            self.move_task(session.origin, "failed", result=result)
             kind = "dispatch_failed"
         else:
             kind = "session_failed"
@@ -857,12 +858,6 @@ class SessionManager:
             return False
         return True
 
-    def _verify(self, session, text):
-        state = self.tasks.verify(session.origin)["state"]
-        kind, level = {"succeeded": ("dispatch_done", "P0"), "failed": ("dispatch_failed", "P1"),
-                       "needs_review": ("dispatch_review", "P2")}[state]
-        self._tell(session, level, kind, state, text)
-
     def exited(self, session, backend):
         rc = backend.proc.returncode
         with self.lock:  # message() cannot put a successor in between
@@ -874,7 +869,7 @@ class SessionManager:
             if session.busy and tail:
                 log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
                 self.error_line(session, tail)
-        self.turn_ended(session, "failed", tail or None, backend=backend)
+        self.turn_ended(session, "failed", tail or self.text("exited", target=session.target, code=rc), backend=backend)
 
     def cancel_cards(self, session):
         # A Claude hook opens cards under the CLI's own session id; Codex cards are opened under the own id.
@@ -913,7 +908,7 @@ class SessionManager:
                 self.resetting = False
 
     def clear(self):
-        with self.lock, self.store._idle_lock:
+        with self.lock, self.store.lock:
             deleted = self.store.execute("DELETE FROM own_sessions").rowcount
             self.store.execute("DELETE FROM own_session_lines")
             self.store.execute("DELETE FROM session_management")

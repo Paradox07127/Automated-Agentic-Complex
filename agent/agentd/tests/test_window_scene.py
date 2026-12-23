@@ -51,7 +51,6 @@ class WindowSceneCase(unittest.TestCase):
         self.sp = Spatial(lambda: dict(SITUATION), self.registry.publish_event, lambda: 1, 7, clock=lambda: DAY + self.now,
                           monotonic=lambda: self.now, rng=rng,
                           routine=Routine(rng=rng))
-        self.sp.begin()
         self.seq = 0
 
     def switches(self, **over):
@@ -161,6 +160,16 @@ class DepthTest(WindowSceneCase):
         self.switches(bust_framing=True)
         bust = [self.post(0.2 + n * 0.1, scene([REAR])) for n in range(3)]
         self.assertEqual([(r["why"], r["mask"]) for r in bust], [("rest", [])] * 3, "she cannot walk out in bust")
+
+
+class SupportTest(WindowSceneCase):
+    def test_her_hand_rests_on_a_window_side_only_while_the_edge_hold_is_on(self):
+        for on in (True, False):
+            with self.subTest(on=on):
+                self.setUp()
+                self.switches(hold_window_edge=on)
+                whys = {self.post(n * 0.1, scene([REAR]))["why"] for n in range(6)}
+                self.assertEqual("support" in whys, on)
 
 
 if __name__ == "__main__":

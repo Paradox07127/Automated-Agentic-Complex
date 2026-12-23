@@ -12,13 +12,12 @@ test('a plug-in that is off starts nothing here and is off for agentd', () => {
   const args = agentdArguments(config, { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac', uid: 501 });
   for (const id of PLUGIN_IDS) assert.equal(args[args.indexOf(id) - 1], config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
 
-  const watching = ['activity', 'timeline', 'context', 'control', 'attention', 'reading', 'hooks', 'sessions', 'pushToTalk'] as const;
-  const started = (on: Partial<Plugins>) => {
-    const plan = shellPlan({ ...Object.fromEntries(PLUGIN_IDS.map((id) => [id, false])) as Plugins, ...on });
-    return watching.filter((s) => plan.has(s));
-  };
+  const started = (on: Partial<Plugins>) =>
+    [...shellPlan({ ...Object.fromEntries(PLUGIN_IDS.map((id) => [id, false])) as Plugins, ...on })].sort();
   assert.deepEqual(started({}), []);
-  assert.deepEqual(started({ screen_reading: true }), ['context', 'reading']);
-  assert.deepEqual(started({ computer_use: true }), ['control']);
+  // As agentd resolves them: without either chat plug-in the look hot key has nothing to ask.
+  const asking = { screen_reading: true, personal_agent: true, external_access: true };
+  assert.deepEqual(started(asking), []);
+  assert.deepEqual(started({ ...asking, harness_bridge: true }), ['context', 'reading']);
   assert.deepEqual(started({ voice: true }), ['pushToTalk']);
 });

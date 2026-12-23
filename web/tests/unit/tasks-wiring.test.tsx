@@ -92,8 +92,8 @@ describe('deciding a delivery', () => {
 
   it.each([['驳回', 'reject'], ['验收', 'accept']])('%s of a coding result is sent to that task', async (name, verdict) => {
     const id = '9c0d1e2f3a4b5c6d';
-    const task = { task_id: id, requested_by: null, target: 'codex', cwd: '/w/app', title: '修重连测试', mode: 'workspace_write', state: 'needs_review', verify_cmd: null, session_id: null, created_at: NOW / 1000 - 600, updated_at: NOW / 1000 - 60,
-      result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd', delivery_id: 'delivery-c0' } };
+    const task = { task_id: id, requested_by: null, target: 'codex', cwd: '/w/app', title: '修重连测试', mode: 'workspace_write', state: 'needs_review', session_id: null, created_at: NOW / 1000 - 600, updated_at: NOW / 1000 - 60,
+      result: { exit_code: null, output_tail: null, reason: null, delivery_id: 'delivery-c0' } };
     const { writes } = installBridge((m, p) => (m === 'GET' && p === '/tasks' ? { status: 200, body: { tasks: [task] } } : p.startsWith('/tasks/') ? { status: 200, body: { task } } : null));
     mountTasksPage(`&sel=task:${id}`);
     fireEvent.click(await key(name));

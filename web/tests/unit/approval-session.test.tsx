@@ -1,11 +1,10 @@
 import { cleanup, fireEvent, render, screen, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { fromInteraction, type Approval } from '../../src/domain';
-import { ApprovalCard, roleView } from '../../src/features/approval';
-import { APPROVALS, NOW, pick } from '../../src/mock/fixtures';
+import type { Approval } from '../../src/domain';
+import { ApprovalCard } from '../../src/features/approval';
+import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A1, A2 } from '../../src/mock/fixtures/ids';
 import { useCountdown } from '../../src/ui/useCountdown';
-import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 
 afterEach(cleanup);
 
@@ -14,14 +13,9 @@ it.each([
   ['not offered', false, false],
   ['for a dangerous call', true, false],
 ])('本对话都允许 %s', (offer, dangerous, given) => {
-  const offered = offer !== 'not offered';
-  const labels = offered ? ['允许', '本对话都允许', '拒绝'] : ['允许', '拒绝'];
-  const item = fromInteraction({ ...WIRE_INTERACTION_APPROVAL, data: {
-    ...WIRE_INTERACTION_APPROVAL.data!, dangerous, questions: [{ id: 'decision', question: '允许？', options: labels.map((label) => ({ label })) }],
-    approval_answers: offered ? ['allow', 'allow_session', 'deny'] : ['allow', 'deny'],
-  } }, NOW);
+  const approval = { ...pick(APPROVALS, A2), dangerous, scope_ok: offer !== 'not offered' };
   const decide = vi.fn();
-  render(<ApprovalCard view={roleView(item)} onDecide={decide} />);
+  render(<ApprovalCard approval={approval} onDecide={decide} />);
   const box = screen.queryByRole('checkbox');
   expect(box != null).toBe(given);
   if (!box) return;

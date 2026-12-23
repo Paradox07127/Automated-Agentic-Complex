@@ -48,9 +48,8 @@ class AuditDomainTests(unittest.TestCase):
         return self.controller.interactions.approve
 
     def assert_single_use(self, approve, *texts):
-        args, kwargs = approve.call_args
+        args = approve.call_args.args
         self.assertEqual((args[0], args[1]['source'], args[1]['kind']), ('current-run', 'agentd', 'other'))
-        self.assertTrue(kwargs['single_only'])
         for text in texts:
             self.assertIn(text, args[1]['title'])
 

@@ -100,7 +100,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
               PluginsMixin):
     protocol_version = "HTTP/1.1"
     _unread_body = False
-    _checked_body = ()
+    _read_body = ()
     _replied = False
     _error_recorded = False
 
@@ -113,7 +113,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def parse_request(self):
         self._error_recorded = False  # one handler serves every request of a keep-alive connection
-        self._checked_body = ()
+        self._read_body = ()
         if not super().parse_request():
             return False
         hosts = self.headers.get_all("Host", [])
@@ -157,7 +157,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if path is not None:
             self.json(400, {"error": "invalid_payload", "path": path})
             return False
-        self._checked_body = (body,)
         return True
 
     def _route_name(self):
@@ -226,11 +225,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return True
 
     def body(self):
-        if self._checked_body:
-            return self._checked_body[0]
+        if self._read_body:
+            return self._read_body[0]
         size = int(self.headers.get("Content-Length", "0"))
         # RFC 9112 §6.1: a request with both Transfer-Encoding and Content-Length must end the connection.
-        if not 0 < size <= MAX_BODY or self.headers.get("Transfer-Encoding"):
+        if not 0 <= size <= MAX_BODY or self.headers.get("Transfer-Encoding"):
             self.close_connection = True
             raise ValueError("invalid_body_size")
         self._unread_body = False
@@ -239,16 +238,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         except TimeoutError as error:
             raise RequestReadTimeout() from error
         try:
-            return json.loads(raw)
+            self._read_body = (json.loads(raw) if raw else {},)
         except ValueError:  # JSONDecodeError and UnicodeDecodeError: the text would reach the client as its code
             raise ValueError("invalid_payload") from None
-
-    def body_or_none(self):
-        """The JSON body, or None for a missing, oversized or malformed one."""
-        try:
-            return self.body()
-        except ValueError:
-            return None
+        return self._read_body[0]
 
     def do_GET(self):
         self._replied = False
@@ -298,6 +291,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 return
             if path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
                 self.server.sync_privacy()
+        if self.command == "POST":
+            try:
+                body = self.body()
+            except ValueError as e:
+                return self.json(400, {"error": str(e)})
         if route.owner != SERVER:
             return import_module(route.owner).route(self, self.command, path)
         action, groups = getattr(self, route.action), self.route_match.groups() if self.route_match else ()
@@ -305,10 +303,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return action(*groups)
         if self.server.closing and route.action in ("_sessions_post", "_say_post"):
             return self.json(503, {"error": "shutting_down"})
-        try:
-            body = None if route.no_body else self.body()
-        except ValueError as e:
-            return self.json(400, {"error": str(e)})
         failure = path == "/context/image" and not any(f in body for f in IMAGE_FIELDS)
         if route.observes and self.server.screen_paused() and not failure and not (
                 path in ("/context/image", "/context/text") and self.server.capture is not None
@@ -330,11 +324,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, policy)
 
     def _agent_snapshot(self):
-        # Read the locked watermark before any body so changes during collection remain replayable.
-        state = self.server.feed.stream_state()
-        snapshot = {"stream_epoch": state["stream_epoch"], "seq": state["latest_seq"]}
+        snapshot = {}
         from character_agent.routes import http as agent_http
-        import control_panel
 
         def read_part(part, route_path, fn):
             route, _ = _find("GET", route_path)
@@ -342,13 +333,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 snapshot[part] = None
                 return
             code, body = fn()
-            unavailable = code == 503 or code == 409 and (
-                body.get("error") == "plugin_off" or part == "conversations" and body.get("error") == "no_character")
-            snapshot[part] = None if unavailable else body
+            snapshot[part] = None if code == 503 else body
 
-        read_part("conversations", "/conversations", lambda: control_panel.conversations_snapshot(self.server))
         for part, route_path in (("interactions", "/agent/interactions"),
-                                 ("jobs", "/agent/tasks"),
                                  ("personal_tasks", "/agent/tasks"),
                                  ("deliveries", "/agent/deliveries")):
             read_part(part, route_path, lambda p=part: agent_http.snapshot_part(self.server, p))
@@ -500,7 +487,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, {"target": target, "installed": False})
 
     def _hook_detail(self, error):
-        return localized(HOOK_DETAILS, self.server.reply_language_code())[error]
+        return localized(HOOK_DETAILS, self.server.ui_language)[error]
 
     def _privacy_sync(self, body):
         if body.get("dry_run"):
@@ -561,7 +548,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
         except KeyError:
             return self.json(404, {"error": "unknown_fact"})
-        self.server._memories_changed([fact_id])
+        self.server.feed.publish("memory", {"action": "corrected", "fact_id": fact_id})
         self.json(200, {"version": version})
 
     def _character_state_delete(self):
@@ -590,12 +577,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if getattr(controller, "observations", None) is not None:
                 controller.observations.clear()
             elif self.server.memory is not None:
-                forget_rescoped(self.server.memory, None)
+                forget_rescoped(self.server.memory, None, self.server._stopped)
             if getattr(controller, "observation_briefs", None) is not None:
                 controller.observation_briefs.clear()
             elif self.server.memory is not None:
                 self._forget_stored_briefs()
-            self._forget_judged()
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
             if controller is None:
@@ -638,7 +624,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                     db.execute("INSERT OR REPLACE INTO idempotency_receipts (key, request, answer, at)"
                                " VALUES (?, ?, ?, ?)",
                                (key, request, json.dumps(receipt["answer"], ensure_ascii=False), time.time()))
-                    # length(request) = 64: an HTTP receipt; character-reminder receipts (sha256:…) are not pruned here.
+                    # length(request) = 64: an HTTP receipt; character-reminder receipts (empty request) are not pruned here.
                     db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64 AND rowid NOT IN"
                                " (SELECT rowid FROM idempotency_receipts WHERE length(request) = 64"
                                " ORDER BY rowid DESC LIMIT ?)", (RECEIPTS_KEPT,))

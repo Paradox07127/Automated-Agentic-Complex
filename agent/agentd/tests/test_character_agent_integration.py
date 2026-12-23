@@ -90,6 +90,7 @@ class IntegrationTests(IntegrationFixture):
         goal = self.controller.jobs.store.create_goal('持续目标', '核对资料')
         one, _ = self.line('first native conversation')
         self.assertEqual(self.controller.store.get(one['run_id'])['conversation_id'], first['id'])
+        until(self, lambda: not self.server._live_lines)
         code, second = self.request('POST', '/conversations', {})
         self.assertEqual(code, 201)
         two, _ = self.line('second native conversation')
@@ -98,6 +99,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('示例甲', self.sessions[-1].calls[-1]['system_prompt'])
         self.assertEqual(self.request('GET', '/agent/goals')[1]['goals'][0]['goal_id'], goal['goal_id'])
         first = self.server.history.conversations.get(first['id'])
+        until(self, lambda: not self.server._live_lines)
         code, _ = self.request('POST', '/conversations/' + first['id'] + '/activate', {'expected_version': first['revision']})
         self.assertEqual(code, 200)
         self.line('continue first')
@@ -153,8 +155,7 @@ class IntegrationTests(IntegrationFixture):
     def test_after_history_clear_her_next_turn_starts_a_session_without_the_cleared_lines(self):
         self.line('第一句清掉的话')
         self.server.clear_history()
-        with self.server._mouth_lock:  # a line of hers that added nothing to the emptied window, as a scripted one
-            self.controller.delivered(self.server.mouth.history, 'her-line')
+        self.controller.delivered('her-line')  # a line of hers that added nothing to the emptied window
         self.line('清空之后的话')
         self.assertEqual(len(self.sessions), 2)
         self.assertNotIn('第一句清掉的话', str(self.sessions[-1].calls))
@@ -170,6 +171,24 @@ class IntegrationTests(IntegrationFixture):
         submitted, _ = self.line('在后台查一下资料，先询问用途')
         [question] = until(self, lambda: self.request('GET', '/agent/interactions')[1]['requests'], 3)
         return submitted, self.controller.jobs.store.list()[0], question
+
+    def test_switching_question_cards_off_cancels_only_the_jobs_that_wait_for_an_answer(self):
+        _, asking, question = self.background_question()
+        gate, started = threading.Event(), []
+        self.addCleanup(gate.set)
+        def script(session, prompt, options):
+            started.append(options['run_id'])
+            while not gate.wait(.01) and not options['cancelled'](): pass
+            yield from chat(session, prompt, options)
+        self.script = script
+        jobs = [self.controller.submit_job('整理', '整理资料', '整理资料') for _ in range(3)]
+        until(self, lambda: len(started) == 2, 3)
+        before = [self.controller.jobs.store.get(job['job_id'])['state'] for job in jobs]
+        self.assertEqual(before, ['running', 'running', 'queued'])
+        self.controller.configure({'interactive_tools': False})
+        self.assertEqual([self.controller.jobs.store.get(job['job_id'])['state'] for job in jobs], before)
+        self.assertEqual(self.controller.jobs.store.get(asking['job_id'])['state'], 'cancelled')
+        self.assertEqual(self.request('GET', '/agent/interactions')[1]['requests'], [])
 
     def test_delete_conversation_removes_owned_background_text_and_preserves_other_jobs(self):
         active = self.server.history.conversations.active
@@ -193,24 +212,18 @@ class IntegrationTests(IntegrationFixture):
         for table in ('personal_job_events', 'personal_job_leases'):
             self.assertEqual(self.db.execute('SELECT COUNT(*) FROM ' + table + ' WHERE job_id=?', (job['job_id'],)).fetchone()[0], 0)
 
-    def test_job_still_leased_at_restart_ends_interrupted_with_its_task_once_the_lease_expires(self):
+    def test_a_job_running_at_the_crash_ends_interrupted_with_its_task_as_agentd_starts_again(self):
         job = self.controller.jobs.store.submit('未完成任务', {'user_request': '核查资料'})
-        self.controller.jobs.store.claim('crashed-owner')
-        self.controller.store.begin(job['run_id'], 'c' * 32, self.server.character, 0)
+        self.controller.jobs.store.claim()
+        self.controller.store.begin(job['run_id'], 'conversation', self.server.character, 0)
         task = self.server.tasks.create('e' * 32, 'character', self.tmp.name, '核查', 'read_only')
         self.server.tasks.transition(task['task_id'], 'approved'); self.server.tasks.transition(task['task_id'], 'running')
         runs = self.controller.store
         with runs.lock:
             runs.db.execute('UPDATE character_runs SET task_id=? WHERE run_id=?', (task['task_id'], job['run_id'])); runs.db.commit()
-        try:
-            self.controller.job_runner._recover_jobs()
-            self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'running')
-            with self.server.memory.lock:
-                self.db.execute('UPDATE personal_job_leases SET expires_at=0'); self.db.commit()
-            until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'interrupted', timeout=8)
-            self.assertEqual(self.server.tasks.get(task['task_id'])['state'], 'interrupted')
-        finally:
-            self.controller.jobs.close()
+        self.controller.job_runner.recover()
+        self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'interrupted')
+        self.assertEqual(self.server.tasks.get(task['task_id'])['state'], 'interrupted')
 
     def test_memory_change_revokes_retained_generation_details(self):
         self.line('查一下生成记录中已授权的来源')
@@ -221,7 +234,7 @@ class IntegrationTests(IntegrationFixture):
     def test_context_change_redacts_a_run_that_read_observations_without_deliveries(self):
         self.controller.deliveries = None
         store = self.controller.store
-        store.begin('observed-run', 'c' * 32, self.server.character, 0)
+        store.begin('observed-run', 'conversation', self.server.character, 0)
         store.item({'run_id': 'observed-run', 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
                     'summary': 'the editor shows a failing build', 'text': 'the editor shows a failing build'})
         self.server.tasks.create('character-observed-run', 'character', str(self.root), 'PRIVATE OBSERVED TEXT', 'workspace_write')
@@ -238,12 +251,29 @@ class IntegrationTests(IntegrationFixture):
         return fact, [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
 
     def take_back(self, fact):
-        self.server.memory.correct(fact, '更正资料')
+        self.server.memory.delete(fact)
         self.server._memories_changed([fact])
+
+    def test_correcting_a_fact_leaves_the_work_that_used_it_as_it_was(self):
+        fact, used = self.read_fact()
+        store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active
+        self.server.history.record(turn_id='read-it', source='text', character_id=self.server.character, persona_revision='v1',
+                                   user_text='问', reply='旧资料', raw_reply='旧资料', state='completed', started_at=time.time())
+        self.server.memory.record_uses([(fact, 1)], 'read-it', 'mentioned')
+        self.server.tasks.create('read-task', 'character', str(self.root), 'Task title', 'workspace_write')
+        for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'):
+            self.server.tasks.transition('read-task', state)
+        store.begin('read-run', active, self.server.character, 0, delivery_eligible=True)
+        store.finish('read-run', 'completed', task_id='read-task', dependencies=used)
+        delivery = deliveries.produce('read-run', summary='SUMMARY')['delivery_id']
+        read = lambda: (self.server.tasks.get('read-task'), deliveries.get(delivery), self.server.history.page()[0])  # noqa: E731
+        before = read()
+        status, reply = self.request('PATCH', f'/memory/facts/{fact}', {'text': '更正资料', 'expected_version': 1})
+        self.assertEqual((status, reply), (200, {'version': 2}))
+        self.assertEqual(read(), before)
 
     def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
         from api.stack import ServerSources
-        from observation.desktop_presence import snapshot
         fact, used = self.read_fact()
         store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
         def run(ident, title=None, dependencies=()):
@@ -283,19 +313,42 @@ class IntegrationTests(IntegrationFixture):
         with patch.dict(plugins.resolved, {'personal_agent': True}):
             readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False),
                        'coding': json.dumps(ServerSources(self.server).coding(), ensure_ascii=False),
-                       'desktop presence': json.dumps(snapshot(self.server)['pending']['tasks'], ensure_ascii=False),
                        'work memory': json.dumps(work.tasks(), ensure_ascii=False)}
-        self.assertIn('Recent tasks:', prompt)
-        self.assertIn('Background jobs:', prompt)
         for reader, text in readers.items():
             with self.subTest(reader=reader):
                 for private in ('PRIVATE TASK TEXT', 'PRIVATE JOB TEXT', 'PRIVATE DISPATCHED TEXT'):
                     self.assertNotIn(private, text)
-                self.assertIn('Visible job' if reader == 'desktop presence' else 'Visible task', text)
-        # Both model readers: the daemon's recent tasks and the turn's own task list name the kept task.
-        self.assertIn('"Visible task" awaiting approval', prompt)
-        self.assertIn('- Visible task (proposed)', prompt)
-        self.assertIn('- Visible job (needs_review)', prompt)
+                self.assertIn('Visible task', text)
+
+    def test_a_turn_names_each_piece_of_her_work_once_with_a_readable_state(self):
+        store, tasks, active = self.controller.store, self.server.tasks, self.server.history.conversations.active
+        jobs = self.controller.jobs.store
+        def task(task_id, title, states, **options):
+            tasks.create(task_id, options.pop('target', 'character'), str(self.root), title, 'workspace_write', **options)
+            for state in states: tasks.transition(task_id, state)
+        waiting = jobs.submit('整理发票', {'user_request': 'x'}, conversation_id=active)
+        store.begin(waiting['run_id'], active, self.server.character, 0)
+        task('character-job', '整理发票', ('approved', 'running'))
+        store.checkpoint(waiting['run_id'], 'character-job', {})
+        store.begin('done-run', active, self.server.character, 0)
+        task('character-done', '写周报', ('approved', 'running', 'returned', 'verifying', 'succeeded'))
+        store.finish('done-run', 'completed', task_id='character-done')
+        self.server.stored_worklog().upsert_task({'id': 'task-role-character-done', 'project': '', 'title': '写周报', 'goal': '',
+            'goal_authority': '', 'status': 'done', 'status_authority': 'tool_verified', 'progress': 'ok', 'next_step': '',
+            'blockers': [], 'first_at': time.time(), 'last_at': time.time(), 'requires': []})
+        task('coding', '修登录页', ('approved', 'running'), target='claude',
+             requested_by={'kind': 'agent', 'character_id': self.server.character, 'conversation_id': 'other', 'run_id': 'r'})
+        old = jobs.submit('上周的事', {'user_request': 'x'}, conversation_id=active)
+        jobs.settle(old['job_id'], 'failed', {}, from_states=('queued',))
+        self.server.memory.db.execute('UPDATE personal_jobs SET updated_at=updated_at-2*86400 WHERE job_id=?', (old['job_id'],))
+        card = {'run_id': waiting['run_id'], 'title': '发送邮件', 'waited_s': 130}
+        with patch.object(self.controller.interactions, 'pending_approvals', lambda *_: [card]):
+            self.line('忙完了吗？')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertEqual([line for line in prompt.split('\n') if any(t in line for t in ('整理发票', '修登录页', '写周报', '上周的事'))],
+                         ['- 整理发票 (waiting for the user to approve "发送邮件", 2 min) (this conversation)',
+                          '- 修登录页 → claude (running)', '- 写周报 (done) (this conversation)'])
+        self.assertEqual(prompt.count('发送邮件'), 1)
 
     def test_taken_back_words_keep_a_work_card_title_the_user_wrote(self):
         fact, used = self.read_fact()
@@ -488,6 +541,7 @@ class IntegrationTests(IntegrationFixture):
         system = self.sessions[-1].calls[-1]['system_prompt']
         self.assertNotIn('<main_session>', system)
         self.assertNotIn('task_plan', system)
+        self.assertNotIn('app_', system)  # no tool of the app guide is offered here
 
     def test_forget_clears_private_runs_and_scopes_but_preserves_user_files(self):
         self.line()
@@ -556,11 +610,71 @@ class IntegrationTests(IntegrationFixture):
         call = self.sessions[1].calls[0]
         self.assertIn('整理资料 TASK', call['prompt'])
         self.assertNotIn('<main_session>', call['system_prompt'])
+        self.assertIn('app_guide_action', call['system_prompt'])
+        self.assertNotIn('app_config_propose', call['system_prompt'])
         self.assertEqual(results['task_plan']['error']['code'], 'tool_not_allowed_in_mode')
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
         self.assertEqual(len(history_rows(self.server.history)), 2)
-        self.assertEqual(len(self.server.mouth.history), 2)
+        self.assertEqual(len(self.server.window()), 2)
+
+    def test_a_character_switch_keeps_the_side_spare_and_its_line_speaks_as_the_new_character(self):
+        self.controller._fill_side_spare()
+        spare = self.sessions[-1]
+        self.server.character, self.server.mouth = 'birch', Mouth(**dev_character('birch'))
+        self.controller.restart_lines()
+        self.assertEqual(spare.closed, 0)
+        conn, response = self.open_feed(); self.addCleanup(conn.close)
+        self.busy_foreground()
+        _, side = self.request('POST', '/say', {'text': '顺便问一下今天几号'})
+        self.assertEqual(self.reply_of(response, side['line_id'])[0], 'Hello')
+        self.assertIn(self.server.characters.load_card('birch')['name'], spare.calls[0]['system_prompt'])
+
+    def test_a_side_reply_is_told_which_step_failed_and_how_many_are_done(self):
+        for remember in (True, False):
+            with self.subTest(remember=remember):
+                conn, response = self.open_feed()
+                gate, begun, command = threading.Event(), threading.Event(), 'make ' + 'x' * 195
+                def script(session, prompt, options):
+                    if prompt.endswith('TASK'):
+                        for ident, ok in (('one', True), ('two', False)):
+                            step = {'type': 'item', 'item_id': ident, 'kind': 'tool_call', 'name': 'shell', 'summary': command}
+                            yield {**step, 'status': 'started'}
+                            yield {**step, 'status': 'completed', 'ok': ok}
+                        begun.set(); gate.wait(HANG)
+                    yield from chat(session, prompt, options)
+                self.script = script
+                status, task = self.server.say('整理资料 TASK', remember=remember)
+                self.assertEqual(status, 202, task)
+                try:
+                    self.assertTrue(begun.wait(HANG))
+                    status, side = self.request('POST', '/say', {'text': '做到哪了'})
+                    self.assertEqual(status, 202, side)
+                    self.reply_of(response, side['line_id'])
+                    prompt = [c['prompt'] for s in self.sessions for c in s.calls if c['prompt'].endswith('做到哪了')][-1]
+                finally:
+                    gate.set(); conn.close()
+                until(self, lambda: not self.server._live_lines, timeout=HANG)
+                brief = json.JSONDecoder().raw_decode(prompt.split('Work under way for the user (state at query time): ')[1])[0]
+                self.assertEqual((brief['latest_step'], brief['steps_done']),
+                                 ({'tool': 'shell', 'summary': command if remember else None, 'state': 'failed'}, 1))
+
+    def test_only_a_setting_her_session_is_built_from_stops_a_running_reply(self):
+        task = self.busy_foreground()
+        put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
+        runtime = self.controller.runtime
+        for change in ({'daily_budget_usd': 5}, {'daily_token_cap': 1000000}, {'max_budget_usd': 2.5},
+                       {'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': 'small', 'effort': None}}}):
+            with self.subTest(change=change):
+                put(change)
+                self.assertEqual((self.state(task['run_id']), self.sessions[0].closed), ('running', 0))
+        self.gates['TASK'].set()
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
+        # The next reply runs under the new limit for one run.
+        self.assertIsNot(self.controller._ensure_runtime(), runtime)
+        task = self.busy_foreground()
+        put({'model': 'another-model'})
+        until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=HANG)
 
     def test_a_key_in_input_steered_into_the_foreground_is_masked(self):
         from character_agent.integration import STEER_NOTE
@@ -689,7 +803,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_saved_or_unreadable_configuration_is_never_replaced(self):
         found = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/codex', 'version': 'test',
-                 'entry_supported': True, 'boundary_verified': True, 'authenticated': True}
+                 'entry_supported': True, 'authenticated': True}
         self.controller.engine.discovery = SimpleNamespace(
             scan=lambda refresh=False, *, wait=True: {'runtimes': [found], 'scanned_at': 0})
         self.controller.engine.session_factory_override = None  # with one, nothing is chosen by itself
@@ -836,6 +950,14 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(self.sessions['next'].interrupted, 0)
         self.release.set(); self.wait(lambda: not runtime.busy())
         self.assertEqual(self.c.store.get('next')['state'], 'completed')
+
+    def test_turning_question_cards_off_leaves_background_jobs_alone(self):
+        jobs = [self.job(self.a), *(self.job(self.a, running=False) for _ in range(4))]
+        states = lambda: [self.c.jobs.store.get(job['job_id'])['state'] for job in jobs]  # noqa: E731
+        self.wait(lambda: states()[-1] == 'queued' and len(self.sessions) == states().count('running'))
+        before = states()
+        self.c.configure({'interactive_tools': False})
+        self.assertEqual(states(), before)
 
     def test_scoped_cancel_stops_only_owned_desktop_client(self):
         self.addCleanup(self.c.tools.desktop._held.clear)

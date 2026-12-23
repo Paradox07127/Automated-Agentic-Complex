@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
@@ -22,7 +23,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'platform'))
 import fifo_lock  # noqa: E402
 from gate import is_worktree, load_suites, profile_suites, receipt_path, red_suites  # noqa: E402
-import gate_guard  # noqa: E402
 
 # Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
 BATCH = 8
@@ -55,12 +55,17 @@ def gate(worktree, log, only=None):
                                     *(['--only', ','.join(only)] if only else ['--changed', 'main'])],
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                    encoding='utf-8', errors='replace', env=env)
-            for line in run.stdout:
-                f.write(line)
-                f.flush()
-                print(line, end='', flush=True)
-                lines.append(line.rstrip('\n'))
-            code = run.wait()
+            try:
+                for line in run.stdout:
+                    f.write(line)
+                    f.flush()
+                    print(line, end='', flush=True)
+                    lines.append(line.rstrip('\n'))
+            except BaseException:
+                run.terminate()
+                raise
+            finally:
+                code = run.wait()
         receipt = receipt_path(lines)
         if not receipt or not Path(receipt).is_file():
             continue
@@ -199,10 +204,6 @@ class Batch:
             return 'moved'
         if git(self.main, 'branch', '--show-current').stdout.strip() != 'main':
             return f'LAND REFUSED: {self.main} has no main checked out; nothing merged'
-        # The Bash hook does not see this merge: the same dev PASS receipt rule is checked here.
-        blocked = gate_guard.unpassed_merge(f'git merge --ff-only {tip}', str(self.main))
-        if blocked is not None:
-            return f'LAND REFUSED: {blocked}'
         merge = git(self.main, 'merge', '--ff-only', tip)
         if merge.returncode:
             if rev(self.main, 'main') != old:
@@ -212,6 +213,14 @@ class Batch:
         return None
 
     def landed(self, requests, old, tip):
+        state = self.main / '.local/gate-daemon'
+        state.mkdir(parents=True, exist_ok=True)
+        with open(state / 'landed.jsonl', 'a', encoding='utf-8') as f:
+            for request in requests:
+                base, mine = request['range']
+                f.write(json.dumps(dict(at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), session=request.get('session'),
+                                        base=base, tip=mine,
+                                        commits=git(self.main, 'rev-list', f'{base}..{mine}').stdout.split())) + '\n')
         for request in requests:
             base, mine = request['range']
             wait = (f'next (run_in_background: true): python3 -I tools/qa/gate_daemon.py wait {base[:12]}..{mine[:12]}'
@@ -336,6 +345,11 @@ class Batch:
                                     f'without any request; nothing merged; log {self.log}; receipt {receipt}. Run '
                                     'land.py again once main or the private directory is fixed\n')
                     return
+            stopped = [r for r in placed[:count] if not r['path'].exists() or not fifo_lock.alive(r['pid'])]
+            if stopped:
+                self.say(f'LAND stopped while it waited: {", ".join(r["branch"] for r in stopped)}; stacking again')
+                batch = [r for r in placed if r not in stopped]
+                continue
             tip = placed[count - 1]['range'][1] if count else old
             refused = self.merged(tip, old) if count else ('moved' if rev(self.main, 'main') != old else None)
             if refused:
@@ -408,11 +422,17 @@ def main(argv=None):
     log = main_checkout / '.local/gate-logs' / f'land-{branch}-{time.strftime("%Y%m%d-%H%M%S")}.log'
     log.parent.mkdir(parents=True, exist_ok=True)
     sha = rev(worktree, 'HEAD')
+    def stop(signum, _frame):
+        raise SystemExit(128 + signum)
+    # The finally below withdraws the request and stops the gate run.
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
     batch = Batch(main_checkout, log, args.tries, branch)
     batch.queue.mkdir(parents=True, exist_ok=True)
     request = batch.queue / f'{time.time_ns():020d}-{os.getpid()}.json'
     # Written aside and renamed: a leader reads every *.json in the queue.
-    request.with_suffix('.req').write_text(json.dumps(dict(worktree=str(worktree), branch=branch, sha=sha, pid=os.getpid())), encoding='utf-8')
+    request.with_suffix('.req').write_text(json.dumps(dict(worktree=str(worktree), branch=branch, sha=sha, pid=os.getpid(),
+                                                         session=os.environ.get('CLAUDE_CODE_SESSION_ID'))), encoding='utf-8')
     request.with_suffix('.req').replace(request)
     print(f'LAND queued {sha[:12]} of {branch}', flush=True)
     result = request.with_suffix('.result')

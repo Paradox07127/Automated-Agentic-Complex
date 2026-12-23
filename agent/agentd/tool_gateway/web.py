@@ -1,6 +1,7 @@
 """What a model sends and what comes back pass egress."""
 from collections import namedtuple
 import json
+import logging
 from pathlib import Path
 import tempfile
 import threading
@@ -14,10 +15,13 @@ from brain.language import localized
 from character_agent.services import documents
 from character_agent.services.interactions import REFUSED
 from fsutil import atomic_write_json
+from infra.schema import first_problem
 from infra.secrets import setting_secret
+from infra.set_aside import load_json
 from tool_gateway import net_guard
-from tool_gateway.policy import POLICY
 from tool_gateway.registry import tool, tool_error
+
+LOG = logging.getLogger(__name__)
 
 
 def _trafilatura():
@@ -94,11 +98,11 @@ class WebSearchSettings:
     def __init__(self, state_dir, secrets):
         self.secrets, self.path = secrets, Path(state_dir) / "web-search.json"
         self._lock = threading.RLock()
-        try:
-            saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
-            saved = {}
-        saved = saved if isinstance(saved, dict) else {}
+        self._load()
+
+    def _load(self):
+        saved, self._refused = load_json(self.path, LOG)
+        saved = saved or {}
         self.provider = saved.get("provider") if saved.get("provider") in PROVIDERS else None
         self.url = saved.get("url") if isinstance(saved.get("url"), str) else None
         self.key_ref = saved.get("key_ref") if isinstance(saved.get("key_ref"), str) else None
@@ -117,6 +121,10 @@ class WebSearchSettings:
         if "key" in body and len(key) > MAX_KEY:
             raise ValueError("invalid_search_key")
         with self._lock:
+            if self._refused:
+                self._load()
+                if self._refused:
+                    raise PermissionError("web_search_settings_unreadable")
             saved = {"provider": body.get("provider", self.provider), "url": body.get("url", self.url)}
             if key is None and saved["provider"] != self.provider:
                 key = ""  # a key is for the provider that issued it
@@ -150,8 +158,10 @@ def search(backend, query, count=5, *, transport=None):
     else:
         request = ("GET", backend.url.rstrip("/") + "/search", {"params": {"q": query, "format": "json"}})
     method, url, options = request
+    direct = transport is not None or net_guard.local_name(urllib.parse.urlsplit(url).hostname)
     try:
-        with httpx.Client(trust_env=False, follow_redirects=False, timeout=TIMEOUT, transport=transport) as client:
+        with httpx.Client(proxy=None if direct else net_guard.proxy_for(url), trust_env=False, follow_redirects=False,
+                          timeout=TIMEOUT, transport=transport) as client:
             with client.stream(method, url, **options) as response:
                 if response.status_code in (401, 403):
                     raise WebError("search_auth_failed")
@@ -210,19 +220,6 @@ def fetch_page(url, *, fetch=net_guard.fetch):
     return result.url, result.content_type, title, text, truncated
 
 
-def _valid(args, schema):
-    if not isinstance(args, dict) or set(args) - set(schema["properties"]) or set(schema["required"]) - set(args):
-        return False
-    for name, value in args.items():
-        rule = schema["properties"][name]
-        if rule["type"] == "string":
-            if not isinstance(value, str) or not rule.get("minLength", 0) <= len(value) <= rule["maxLength"]:
-                return False
-        elif type(value) is not int or value < rule["minimum"] or value > rule.get("maximum", value):
-            return False
-    return True
-
-
 class WebTurn:
     """observed(text) is the egress for text bound to the model."""
 
@@ -246,35 +243,33 @@ class WebTurn:
         body = self.observed(text).replace("</external_content", "<\\/external_content")
         return f'<external_content source={json.dumps(self.observed(source), ensure_ascii=False)}>\n{body}\n</external_content>'
 
-    def call(self, name, args, report=lambda verdict: None):
+    def call(self, name, args):
         if name not in self.names:
             return tool_error("tool_not_available")
-        if not _valid(args, (SEARCH_TOOL if name == "web_search" else FETCH_TOOL)["input_schema"]):
+        if first_problem((SEARCH_TOOL if name == "web_search" else FETCH_TOOL)["input_schema"], args) is not None:
             return tool_error("invalid_arguments")
         try:
-            return self._search(args, report) if name == "web_search" else self._fetch(args, report)
+            return self._search(args) if name == "web_search" else self._fetch(args)
         except WebError as error:
             return tool_error(error.code, **error.detail)
 
-    def _search(self, args, report):
-        report(POLICY.web("web_search"))
+    def _search(self, args):
         query = self.observed(args["query"])
         results = search(self.backend, query, args.get("count", 5), transport=self.transport)
         return {"query": query, "provider": self.backend.provider, "trust": "external_untrusted", "notice": NOTICE,
                 "results": [{key: self.observed(value) for key, value in item.items()} for item in results]}
 
-    def _fetch(self, args, report):
+    def _fetch(self, args):
         url = self.observed(args["url"])
         try:
             host = net_guard.host(url)
         except net_guard.NetGuardError as error:
             raise WebError(error.code) from error
         with self._lock:
-            verdict = POLICY.web("web_fetch", host, self.allowed)
-        report(verdict)
-        if verdict.method == "card" and not self.ask:
+            allowed = host in self.allowed
+        if not allowed and not self.ask:
             raise WebError("site_not_allowed")
-        if verdict.method == "card":
+        if not allowed:
             outcome = self.approve(localized(FETCH_CARD, self.language).format(host=host), {"url": url, "host": host})
             if outcome != "allowed":
                 raise WebError(REFUSED[outcome])

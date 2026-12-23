@@ -1,4 +1,5 @@
 import json
+import re
 
 from character_agent.harness.codex_runner import CLIENT_INFO
 from character_agent.services.observation import clip
@@ -10,6 +11,29 @@ OWN_ORIGINATORS = ("agentd", CLIENT_INFO["name"])
 # Codex adds these user-role messages itself; they are not what the user typed.
 _CONTEXT_PREFIXES = ("<environment_context>", "<user_instructions>", "# AGENTS.md instructions",
                      "<user_shell_command>", "<turn_aborted>")
+
+
+_LITERAL = r"""(["'`])((?:\\.|(?!\1)[^\\])*)\1"""
+_EXEC_CMD = re.compile(r"\btools\.exec_command\(\s*\{[^{}]*?\bcmd\s*:\s*" + _LITERAL, re.S)
+_TEMPLATE = re.compile(r"(`)((?:\\.|[^`\\])*)`", re.S)
+_CODE_TOOLS = {"apply_patch": "apply_patch", "web__run": "web_search"}
+
+
+def _code_call(code):
+    """(tool name, tool input) of an `exec` call, whose input is JavaScript that calls the tools."""
+    called = set(re.findall(r"\btools\.(\w+)", code))
+    if len(called) == 1 and called <= _CODE_TOOLS.keys():
+        return _CODE_TOOLS[called.pop()], code
+    literal = _EXEC_CMD.search(code) or _TEMPLATE.search(code)
+    command = code if literal is None else re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m[1], m[1]), literal[2],
+                                                  flags=re.S)
+    return "exec_command", {"cmd": command}
+
+
+def _output(output):
+    if not isinstance(output, list):
+        return output
+    return "\n".join(part["text"] for part in output if isinstance(part, dict) and isinstance(part.get("text"), str))
 
 
 def thread_name(record):
@@ -79,15 +103,18 @@ class CodexLog:
                     tool_input = json.loads(tool_input)
                 except (TypeError, ValueError):
                     pass
-            self.calls[payload.get("call_id")] = (payload.get("name"), tool_input)
+            tool_name = payload.get("name")
+            if tool_name == "exec" and isinstance(tool_input, str):
+                tool_name, tool_input = _code_call(tool_input)
+            self.calls[payload.get("call_id")] = (tool_name, tool_input)
             return self._start(base) + [{**base, "hook_event_name": "PreToolUse", "turn_id": self.turn_id,
-                                         "tool_name": payload.get("name"), "tool_input": tool_input}]
+                                         "tool_name": tool_name, "tool_input": tool_input}]
         if kind == "response_item" and item in ("function_call_output", "custom_tool_call_output"):
             call = self.calls.pop(payload.get("call_id"), None)
             if call is None:
                 return []
             return [{**base, "hook_event_name": "PostToolUse", "turn_id": self.turn_id, "tool_name": call[0],
-                     "tool_input": call[1], "tool_response": clip(payload.get("output"))}]
+                     "tool_input": call[1], "tool_response": clip(_output(payload.get("output")))}]
         if kind == "event_msg" and item == "task_complete":
             return self._start(base) + [{**base, "hook_event_name": "Stop", "turn_id": payload.get("turn_id"),
                                          "last_assistant_message": payload.get("last_agent_message")}]

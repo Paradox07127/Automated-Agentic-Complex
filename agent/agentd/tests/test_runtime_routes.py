@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from support import enable_plugins, model_services
+from support import enable_plugins, model_services, until
 
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
@@ -46,8 +46,9 @@ class RuntimeRouteTests(unittest.TestCase):
         self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.server.server_close)
         self.rows = [self.found('codex', True)]
+        self.discovery = self.controller.engine.discovery
         self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0},
-            inspect_runtime=lambda path, backend, refresh=False, *, wait=True: next((r for r in self.rows if r['path'] == path), None))
+            check_login=lambda **_: None)
         # Without a bundled pi, the unsaved default auto-selects the logged-in local Codex these tests drive.
         missing = str(self.root / 'no-pi')
         pi = patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(missing, missing))
@@ -64,7 +65,64 @@ class RuntimeRouteTests(unittest.TestCase):
     @staticmethod
     def found(backend, authenticated):
         return {'backend': backend, 'runtime_source': 'local_cli', 'path': '/synthetic/local_cli/' + backend,
-                'version': 'test', 'entry_supported': True, 'boundary_verified': True, 'authenticated': authenticated}
+                'version': 'test', 'entry_supported': True, 'authenticated': authenticated}
+
+    def real_discovery(self):
+        """agentd's own discovery over one fake Codex; returns its probes so far, its clock and its sign-in."""
+        cli = self.root / 'codex'; cli.write_text('', encoding='utf-8'); cli.chmod(0o755)
+        probes, clock, signed_in = [], [1e9], [True]
+        def probe(argv, backend, timeout, env=()):
+            probes.append((argv[0], argv[1]))
+            return SimpleNamespace(returncode=0 if argv[1] != 'login' or signed_in[0] else 1, stderr='',
+                                   stdout={'--version': 'codex-cli 1.0.0', 'app-server': '--listen'}.get(argv[1], 'ChatGPT'))
+        for patched in (patch('character_agent.harness.discovery._probe', probe),
+                        patch('character_agent.harness.discovery.time', SimpleNamespace(time=lambda: clock[0])),
+                        patch('character_agent.harness.discovery.shutil.which', lambda name, path=None: str(cli) if name == 'codex' else None),
+                        patch('character_agent.harness.discovery._runnable', lambda path: path.is_file() and self.root in path.parents)):
+            patched.start(); self.addCleanup(patched.stop)
+        self.controller.engine.discovery = self.discovery
+        self.discovery.scan()
+        probes.clear()
+        return probes, clock, signed_in
+
+    def quiet(self):
+        until(self, lambda: self.discovery._background is None)
+
+    def test_only_a_look_at_the_settings_checks_the_sign_in_again(self):
+        probes, clock, _ = self.real_discovery()
+        for _ in range(10):
+            clock[0] += 30
+            self.assertTrue(self.controller.engine.public()['routes']['chat']['ready'])
+            self.controller.engine.runtime_snapshot()  # what every POST reads after it
+            self.quiet()
+        self.assertEqual(probes, [])
+        for _ in range(3):
+            self.request('GET'); self.quiet()
+        self.assertEqual([argument for _, argument in probes], ['login'])
+
+    def test_a_message_right_after_signing_in_elsewhere_is_not_refused(self):
+        probes, clock, signed_in = self.real_discovery()
+        self.server.history = SimpleNamespace(conversations=SimpleNamespace(active='now'))
+        self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local'})
+        signed_in[0] = False
+        clock[0] += 60; self.request('GET'); self.quiet()
+        said = lambda: self.server.say('你好', conversation_id='other')[1]['error']  # noqa: E731
+        self.assertEqual(said(), 'native_login_required')
+        signed_in[0] = True
+        self.assertEqual(said(), 'conversation_not_active')
+
+    def test_a_picked_program_is_found_by_one_scan_in_the_background(self):
+        probes, _, _ = self.real_discovery()
+        picked = self.root / 'picked' / 'codex'; picked.parent.mkdir()
+        picked.write_text('', encoding='utf-8'); picked.chmod(0o755)
+        self.controller.settings.save({**self.controller.settings.snapshot(), 'backend': 'codex', 'runtime_source': 'local',
+                                       'executable': str(picked)})
+        with self.discovery._scanning:  # the scan it starts waits
+            self.assertEqual(self.request('GET')[1]['error'], 'runtime_discovery_pending')
+        self.quiet(); probes.clear()
+        found = self.request('GET')[1]
+        self.assertEqual((found['error'], found['selected_runtime']['path']), (None, str(picked)))
+        self.assertEqual(probes, [])
 
     def test_partial_runtime_put_preserves_every_omitted_effective_setting(self):
         for setup in (None, {'model': 'chosen-model', 'executable': '/synthetic/local_cli/codex',
@@ -159,7 +217,7 @@ class SemanticRouteTests(unittest.TestCase):
                 self.c.semantic.run('proactive_decide', '返回JSON', {})
             rows.append(RuntimeRouteTests.found('claude', False))
             with self.assertRaisesRegex(ValueError, '^native_login_required$'):
-                self.c.semantic.run('facing_decide', '返回JSON', {})
+                self.c.semantic.run('thought', '返回JSON', {})
             self.assertEqual(self.c.engine.public()['routes']['judge']['error'], 'native_login_required')
             self.assertEqual(configs, [])
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'codex')

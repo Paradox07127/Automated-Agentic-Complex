@@ -17,7 +17,7 @@ A schema uses only this subset of JSON Schema (`agent/agentd/infra/schema.py` re
 | `const` | the value is exactly this |
 | `anyOf` | the value fits at least one of these schemas (unions) |
 | `examples` | at least one real value, at the top level; tests check that each fits |
-| `description` | text for a model or a reader; it checks nothing |
+| `description` `default` | text or a value for a model or a reader; they check nothing |
 | `minimum` `maximum` `exclusiveMinimum` | a number's bounds |
 | `minLength` `maxLength` | a string's length in characters |
 | `maxBytes` | (this project's) a string's length in UTF-8 bytes, without a NUL: the renderer keeps it as a C string of that size |
@@ -28,7 +28,7 @@ A schema uses only this subset of JSON Schema (`agent/agentd/infra/schema.py` re
 | `maxProperties` `propertyNames` | a map's size, and the schema every key fits |
 | `dependentRequired` | `{"a": ["b"]}`: an object with `a` has `b` too |
 | `x-capability` | (this project's) a capability the sender's hello must list when its message holds this place |
-| `$ref` | a JSON file relative to the one naming it, read by `schema.load` in its place; keywords beside it replace its own, but `properties` and `required` join it. C12's `ops.json` refers to its own `types` as `#/types/<name>` |
+| `$ref` | a JSON file relative to the one naming it, or a part of it as `file.json#/properties/<name>`, read by `schema.load` in its place; keywords beside it replace its own, but `properties` and `required` join it. C12's `ops.json` refers to its own `types` as `#/types/<name>` |
 
 A schema with none of these keywords (`{}`) accepts any value; the schema `false` accepts none, which as a property's schema
 says the key is absent.

@@ -38,9 +38,7 @@ const installed = (backend: 'codex', path: string, version: string) => ({
   path,
   version,
   entry_supported: true,
-  boundary_verified: null,
   reason: null,
-  compatibility: { strategy: 'runtime_capabilities', version_required: false, policy_verification: 'on_session_start' },
   authenticated: true,
   auth_mode: 'existing_login',
   auth_method: 'existing_login',
@@ -146,7 +144,6 @@ export const WIRE_DIAG_BUDGET: WireDiagBudget = {
 /** `/diag/state` gate block; waiting lists only categories with refused lines. */
 export const WIRE_DIAG_GATE: WireDiagGate = {
   enabled: true,
-  companion_mode: true,
   quiet_hours: [[22 * 60, 8 * 60]],
   quiet_now: false,
   meeting: false,
@@ -156,7 +153,7 @@ export const WIRE_DIAG_GATE: WireDiagGate = {
   fullscreen: false,
   user_speaking: false,
   threshold: 0.5,
-  waiting: { break: ['typing_stops'], comment: ['user_turn'] },
+  waiting: { back: ['typing_stops'], comment: ['user_turn'] },
   today: 6,
   blocked_today: 3,
   updated_at: isoAt(14, 31, 2),

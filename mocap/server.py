@@ -8,7 +8,7 @@ Origin, or one naming a Host other than loopback to a service listening on loopb
 - GET /v1/stream (WebSocket, query param engine): live frames, one at a time. The client sends a frame as a binary message,
   HEAD then the JPEG, and the next once this one is answered; the text message {"face": bool} sets the option of the
   frames after it. A frame is answered with its pose, or with {"status", "error"}, after which the service closes the
-  stream. Closing it drops the stream's tracking state.
+  stream. Each stream tracks on its own.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -18,7 +18,6 @@ import ipaddress
 import json
 import math
 import os
-import secrets
 import signal
 import socket
 import stat
@@ -293,8 +292,8 @@ def _decode(jpeg):
     return img
 
 
-def _answer_frames(ws, worker, backend, stream):
-    face = True
+def _answer_frames(ws, worker, backend):
+    stream, face = backend.new_stream(), True
     timeout = ANALYZE_TIMEOUT_S  # of the first frame, which may find the models not loaded: over a minute once on a Mac
     for message in ws:
         try:
@@ -312,7 +311,7 @@ def _answer_frames(ws, worker, backend, stream):
             ws.close(1007, type(exc).__name__)
             return
         status, result = worker.run(lambda: backend.step_frame(
-            _decode(message[HEAD.size:]), stream_id=stream, include_face=face, dt=min(max(dt, 1.0 / 60.0), 0.25),
+            stream, _decode(message[HEAD.size:]), include_face=face, dt=min(max(dt, 1.0 / 60.0), 0.25),
             region=(left, top, right, bottom)), timeout)
         timeout = FRAME_TIMEOUT_S
         ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
@@ -393,13 +392,9 @@ def make_handler(backends, token, uploads=None):
                 self._json(400, {'error': str(exc)})
                 return
             self.close_connection = True
-            stream = secrets.token_hex(8)
             try:
                 with _websocket(self) as ws:
-                    try:
-                        _answer_frames(ws, worker, backend, stream)
-                    finally:  # the backends' stream dicts are only touched on the worker
-                        worker.pool.submit(backend.reset_stream, stream)
+                    _answer_frames(ws, worker, backend)
             except (InvalidHandshake, ConnectionClosed):
                 pass  # not a WebSocket request, which has its answer, or the client is gone
 

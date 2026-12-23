@@ -2,28 +2,38 @@
   "type": "object",
   "properties": {
     "session_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "capture_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
     },
     "pid": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "jpeg_base64": {
       "type": "string"
     },
     "width": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2560
     },
     "height": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2560
     },
     "window_id": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "window": {
       "type": "object",
@@ -35,10 +45,12 @@
           "type": "number"
         },
         "width": {
-          "type": "number"
+          "type": "number",
+          "exclusiveMinimum": 0
         },
         "height": {
-          "type": "number"
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "required": [
@@ -53,16 +65,20 @@
       "type": "number"
     },
     "change_ratio": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
     },
     "moved_from": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "regions": {
       "type": "object",
       "properties": {
         "base_seq": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "changed": {
           "type": "string"
@@ -77,9 +93,6 @@
     "gap": {
       "const": true
     },
-    "capture_ms": {
-      "type": "number"
-    },
     "screens": {
       "type": "array",
       "items": {
@@ -92,10 +105,12 @@
             "type": "number"
           },
           "width": {
-            "type": "number"
+            "type": "number",
+            "exclusiveMinimum": 0
           },
           "height": {
-            "type": "number"
+            "type": "number",
+            "exclusiveMinimum": 0
           }
         },
         "required": [
@@ -105,7 +120,8 @@
           "height"
         ],
         "additionalProperties": false
-      }
+      },
+      "minItems": 1
     },
     "focus": {
       "anyOf": [
@@ -122,10 +138,12 @@
               "type": "number"
             },
             "width": {
-              "type": "number"
+              "type": "number",
+              "exclusiveMinimum": 0
             },
             "height": {
-              "type": "number"
+              "type": "number",
+              "exclusiveMinimum": 0
             }
           },
           "required": [
@@ -144,16 +162,18 @@
         "type": "object",
         "properties": {
           "x": {
-            "type": "number"
+            "type": "integer"
           },
           "y": {
-            "type": "number"
+            "type": "integer"
           },
           "width": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0
           },
           "height": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0
           }
         },
         "required": [
@@ -164,54 +184,6 @@
         ],
         "additionalProperties": false
       }
-    },
-    "left": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "pid": {
-              "type": "integer"
-            },
-            "window_id": {
-              "type": "integer"
-            },
-            "bounds": {
-              "type": "object",
-              "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
-                "width": {
-                  "type": "number"
-                },
-                "height": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "x",
-                "y",
-                "width",
-                "height"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "pid",
-            "window_id",
-            "bounds"
-          ],
-          "additionalProperties": false
-        }
-      ]
     }
   },
   "required": [

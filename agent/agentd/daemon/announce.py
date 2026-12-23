@@ -3,7 +3,8 @@ import time
 
 from infra import plugins
 from infra.loop_failures import LoopFailures
-from brain.language import SUPPORTED, localized
+from infra.store import truncate_owed
+from brain.language import localized
 from character import dispatch_report
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
@@ -42,21 +43,17 @@ class AnnounceMixin:
     _reports_marker = None
     _reports_retry_at = 0.0  # time.monotonic() when a report held back by then is tried again
 
-    def reply_language_code(self):
-        """The picked reply language, else the display language; None (Chinese) under "harness"."""
-        agent = self.character_agent
-        setting = None if agent is None else agent.settings.snapshot()['reply_language']
-        if setting in (None, 'auto'):
-            return self.ui_language
-        return setting if setting in SUPPORTED else None
-
     def reply_language_now(self):
         """The one "auto" pinned included; None under "harness" or without a character agent."""
         agent = self.character_agent
         return None if agent is None else agent.reply_language.current(agent.settings.snapshot()['reply_language'])
 
+    def word_language(self):
+        """The language of the ready-made texts she says."""
+        return self.reply_language_now() or self.ui_language
+
     def _headlines(self):
-        return localized(HEADLINES, self.reply_language_code())
+        return localized(HEADLINES, self.word_language())
 
     def _tick_loop(self, interval):
         second = expiry = 0.0  # time.monotonic() when each is due
@@ -88,10 +85,12 @@ class AnnounceMixin:
                     marker = self._schedules_waiting() if plugins.on("personal_agent") else None
                     if marker is not None:
                         self._schedules_due(marker)
-                if self.timeline is not None and now >= expiry:
+                if now >= expiry:
                     expiry = now + EXPIRE_EVERY
-                    with FAILURES("timeline.expire"):
-                        self.timeline.expire(self.clock())
+                    truncate_owed()
+                    if self.timeline is not None:
+                        with FAILURES("timeline.expire"):
+                            self.timeline.expire(self.clock())
                 if summaries is not None:
                     with FAILURES("summaries.tick"):
                         summaries.tick()
@@ -446,13 +445,13 @@ class AnnounceMixin:
         return self._claim_report(task_id, instruction, recheck, line_id=f'report-{task_id}', reason=reason,
                                   material=material)
 
-    def _voice_announcement(self, seq, headline, kind, text_language=None):
+    def _voice_announcement(self, seq, headline, kind):
         if not self.voice.voiced():
             self._text_announcement(seq, headline, kind)
             return
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
-        self._speaking = self.speech.add_clause(utterance, headline, text_language=text_language
-                                                or TEXT_LANGUAGES[self.reply_language_code() or "zh-Hans"])
+        self._speaking = self.speech.add_clause(utterance, headline,
+                                                text_language=TEXT_LANGUAGES[self.word_language()])
         self.speech.end_utterance(utterance)
 
     def _text_announcement(self, seq, headline, kind):
@@ -504,7 +503,7 @@ class AnnounceMixin:
         for item in self.commitments.expire():
             self.feed.publish("commitment", {"action": "missed", "commitment": item})
             self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_wait"].format(
-                text=item['text'], awaited=awaited(item['trigger'], self.reply_language_code())), item["id"], silent=off)
+                text=item['text'], awaited=awaited(item['trigger'], self.word_language())), item["id"], silent=off)
         self._announce_missed(self.commitments.miss_late())
         items = self.commitments.due()
         if not items:

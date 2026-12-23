@@ -1,4 +1,4 @@
-"""Import, probe, list, rename and remove one character's motions, edit its motion chains and keep the shared MMD
+"""Import, list, rename and remove one character's motions, edit its motion chains and keep the shared MMD
 library; the shell runs it by script path. Each edit publishes the character rebuilt with it.
 
 On success stdout ends with one JSON result line; import, mmd-media and mmd-sync first emit progress lines. On failure
@@ -106,8 +106,8 @@ def pack_folder(package):
 
 
 def vmd_reports(package):
-    reports = map(read_json, sorted((package.root / "provenance").glob("vmd-*.json"), key=lambda p: p.name))
-    return {report["action"]: report for report in reports}
+    read = motion_import(".take").read_report
+    return {report["action"]["id"]: report for report in map(read, (package.root / "provenance").glob("vmd-*.json"))}
 
 
 def animation_rows(package): return read_json(pack_folder(package)[1] / "animation/actions.json")["actions"]
@@ -116,16 +116,15 @@ def animation_rows(package): return read_json(pack_folder(package)[1] / "animati
 def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
-def precheck(package, source, fmt, take):
+def precheck(package, source):
     runtime, pack = pack_folder(package)
     rows = sum(len(read_json(pack / section / "actions.json")["actions"]) for section in ("animation", "interaction"))
     if rows >= HOST_ROWS: fail("too_many_actions", "%s already has %d action rows; the host loads at most %d" % (package.id, rows, HOST_ROWS))
     media = pack / "animation/motion-media.json"
     tracks = len(read_json(media)["tracks"]) if media.exists() else 0
     if tracks >= HOST_TRACKS: fail("too_many_media", "%s already has %d motion media tracks; the host loads at most %d" % (package.id, tracks, HOST_TRACKS))
-    if fmt == "auto":
-        try: fmt = motion_import(".formats").detect(source)
-        except ValueError as error: fail("unsupported_format", error)
+    try: fmt = motion_import(".formats").detect(source)
+    except ValueError as error: fail("unsupported_format", error)
     if fmt == "vmd":
         try: motion = content_module("import_vmd").checked_vmd(source)
         except ValueError as error: fail("bad_vmd", error)
@@ -134,7 +133,7 @@ def precheck(package, source, fmt, take):
         if seconds > limit: fail("too_long", "the motion lasts %.1f s; at most %d s" % (seconds, limit))
         if seconds <= 0: fail("bad_vmd", "the motion has a single frame")
     else:
-        try: motion_import(".pipeline").probe_file(source, fmt, take)
+        try: motion_import(".pipeline").probe_file(source, fmt)
         except ValueError as error: source_failure(error)
     if fmt == "generated": return fmt
     rig = read_json(package.root / read_json(runtime / package.native_entry["actor_archive"]["file"])["rig"]["file"])
@@ -229,7 +228,8 @@ def mmd_rows(package):
 
 
 def music_changed(report, entry):
-    baked = (report["bgm"]["source"], report["bgm"]["source_start_seconds"]) if report["bgm"] else None
+    audio = report["tracks"]["audio"]
+    baked = (audio["source"], audio["offset_s"]) if audio else None
     named = (entry["bgm"]["file"], 0.0 if entry["bgm"]["offset_s"] is None else entry["bgm"]["offset_s"]) if entry["bgm"] else None
     return baked != named
 
@@ -332,19 +332,19 @@ def mmd_detail(args):
     package = next((p for p in ([current] if current else []) + library.packages()
                     if p.render_enabled and args.action in mmd_rows(p)), None)
     if package is None: fail("not_baked", args.action)
-    report = vmd_reports(package)[args.action]
+    tracks = vmd_reports(package)[args.action]["tracks"]
     pack = pack_folder(package)[1]
-    face = read_json(pack / report["face"]["file"]) if report.get("face") else None
-    camera = read_json(pack / report["camera"]["file"]) if report.get("camera") else None
+    face = read_json(pack / tracks["face"]["file"]) if tracks["face"] else None
+    camera = read_json(pack / tracks["camera"]["file"]) if tracks["camera"] else None
     media = pack / "animation/motion-media.json"
     track = next((t for t in read_json(media)["tracks"] if t["action"] == args.action), {}) if media.exists() else {}
     bins, duration = MMD_BINS, entry["duration_s"]
     mids = [(i + .5) * duration / bins for i in range(bins)]
     return dict(ok=True, detail=dict(
         id=entry["id"], source=entry["source"]["name"] if entry["source"] else None,
-        face=dict(mapped=report["face"]["mapped"], unmapped=report["face"]["unmapped"], blink_from_dance=face["pause_auto_blink"])
+        face=dict(mapped=tracks["face"]["mapped"], unmapped=tracks["face"]["unmapped"], blink_from_dance=face["pause_auto_blink"])
         if face else None,
-        camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in report["camera"]["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])])
+        camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in tracks["camera"]["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])])
         if camera else None,
         bgm=dict(name=entry["bgm"]["name"], offset_s=entry["bgm"]["offset_s"]) if entry["bgm"] else None,
         lanes=dict(bins=bins, mouth=mouth_lane(face, mids) if face else None,
@@ -390,7 +390,7 @@ def mmd_sync(args):
                         staged = on_stage(current, output)
                         if operation == "baked":
                             paths = entry_paths(library, entry)
-                            precheck(staged, paths["source"], "vmd", 0)
+                            precheck(staged, paths["source"])
                             try:
                                 motion_import(".pipeline").import_file(staged, paths["source"], "vmd", output,
                                     title=entry["title"], bgm=paths["bgm"], bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None,
@@ -439,7 +439,7 @@ def run(args):
     zipped = args.source.suffix.lower() == ".zip"
     if not zipped:
         body, morph, camera, bgm, bgm_start, ignored = inputs(args, [args.source, *args.extra])
-        fmt = precheck(package, body, args.format, args.take)
+        fmt = precheck(package, body)
     title = args.title or args.source.stem
     take = motion_import(".take")
     with import_lock(library) as stages:
@@ -452,7 +452,7 @@ def run(args):
         try:
             if zipped:
                 body, morph, camera, bgm, bgm_start, ignored = inputs(args, [*extract(args.source, unpacked), *args.extra])
-                fmt = precheck(package, body, args.format, args.take)
+                fmt = precheck(package, body)
             if fmt in ("gltf", "vrma"):
                 glb.mkdir()
                 try: body = motion_import(".gltf").packed(body, glb)
@@ -469,7 +469,7 @@ def run(args):
                        for row in read_json(pack_folder(package)[1] / section / "actions.json")["actions"]}
             if fmt == "vmd":
                 given = dict(source=name(body), morph=name(morph), camera=name(camera),
-                             bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=not args.no_foot_lock)
+                             bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=True)
                 same = next((e for e in shared["entries"] if e["removed_at"] is None and inputs_of(e, VMD_INPUTS) == given), None)
                 if same is not None and same["id"] in present: fail("already_imported", "%s already has %s" % (package.id, same["id"]))
                 copy = content_module("package_copy")
@@ -487,16 +487,15 @@ def run(args):
                     music_source = sources / keep(bgm, sources)
                     kept_music = music_source if fresh else None
             else:
-                given = dict(format=fmt, source=name(body), camera=name(camera), take=args.take,
-                             bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=not args.no_foot_lock)
+                given = dict(format=fmt, source=name(body), camera=name(camera), take=0,
+                             bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=True)
                 if any(e["removed_at"] is None and e["action"] in present and inputs_of(e, TAKE_INPUTS) == given for e in imports["imports"]):
                     fail("already_imported", "%s already has an import of %s" % (package.id, body.name))
             staged = on_stage(package, stage)
             try:
                 parts = motion_import(".pipeline").import_file(
-                    staged, body, fmt, stage, take=args.take, title=title, bgm=music_source, bgm_start=bgm_start,
-                    foot_lock=not args.no_foot_lock, camera=camera,
-                    morph=morph, progress=progress, identity=identity)
+                    staged, body, fmt, stage, title=title, bgm=music_source, bgm_start=bgm_start,
+                    camera=camera, morph=morph, progress=progress, identity=identity)
             except ValueError as error:
                 if "motion_already_imported" in str(error): fail("already_imported", error)
                 source_failure(error)
@@ -506,13 +505,13 @@ def run(args):
             if fmt == "vmd":
                 record = dict(id=parts["action"]["id"], title=title, duration_s=parts["action"]["duration_s"], created_at=created,
                               removed_at=None, source=kept(body), morph=kept(morph), camera=kept(camera),
-                              bgm=dict(file=music_source.name, name=bgm.name, offset_s=bgm_start) if bgm else None, foot_lock=not args.no_foot_lock,
+                              bgm=dict(file=music_source.name, name=bgm.name, offset_s=bgm_start) if bgm else None, foot_lock=True,
                               has_face=parts["tracks"]["face"] is not None,
                               project=dict(title=args.project, role=args.role, place_frame=placed(body)[1]) if args.project is not None else None,
                               failures={})
             else:
                 record = dict(action=parts["action"]["id"], clip=parts["action"]["clip"], format=parts["format"], title=title,
-                              source=kept(body), take=args.take, foot_lock=not args.no_foot_lock,
+                              source=kept(body), take=0, foot_lock=True,
                               bgm=dict(kept(bgm), offset_s=bgm_start) if bgm else None,
                               camera=kept(camera), zip=kept(args.source) if zipped else None, morphs_mapped=[], morphs_unmapped=[],
                               created_at=created, removed_at=None)
@@ -651,21 +650,14 @@ def chain(args):
     return dict(ok=True, character=package.id, version=package.version)
 
 
-def probe(args):
-    try: return dict(ok=True, **motion_import(".pipeline").probe_file(args.source, args.format, args.take))
-    except ValueError as error: source_failure(error)
-
-
 def list_motions(args):
     library = Library(args.library)
     package = find(library, args.character)
     reports = {}
     take = motion_import(".take")
     for path in sorted((package.root / "provenance").glob("*.json"), key=lambda p: p.name):
-        report = read_json(path)
-        if report.get("schema") == take.VMD_SCHEMA:
-            reports[report["action"]] = dict(clip=report["clip"], format="vmd", has_bgm=report["bgm"] is not None, warnings=[])
-        elif report.get("schema") == take.RESULT_SCHEMA:
+        report = take.read_report(path)
+        if report.get("schema") == take.RESULT_SCHEMA:
             reports[report["action"]["id"]] = dict(clip=report["action"]["clip"], format=report["format"],
                                                    has_bgm=report["tracks"]["audio"] is not None, warnings=report["warnings"])
     created = {}
@@ -689,11 +681,9 @@ def main():
         for key in ids: sub.add_argument("--" + key, required=True)
         return sub
 
-    def take(sub):
-        sub.add_argument("--format", default="auto"); sub.add_argument("--take", type=int, default=0)
     sub = command("import", "library", "source")
-    sub.add_argument("--bgm", type=Path); sub.add_argument("--title"); take(sub)
-    sub.add_argument("--bgm-start", type=float); sub.add_argument("--no-foot-lock", action="store_true")
+    sub.add_argument("--bgm", type=Path); sub.add_argument("--title")
+    sub.add_argument("--bgm-start", type=float)
     sub.add_argument("--extra", type=Path, action="append", default=[])
     sub.add_argument("--morph", type=Path); sub.add_argument("--camera", type=Path)
     sub.add_argument("--project"); sub.add_argument("--role")
@@ -702,7 +692,6 @@ def main():
     music = sub.add_mutually_exclusive_group(required=True)
     music.add_argument("--bgm", type=Path); music.add_argument("--no-bgm", action="store_true")
     sub.add_argument("--bgm-start", type=float)
-    take(command("probe", "source", ids=()))
     for name in ("list", "mmd-sync"): command(name, "library")
     command("mmd-list", "library", ids=())
     for name in ("mmd-detail", "remove"): command(name, "library", ids=("character", "action"))
@@ -710,7 +699,7 @@ def main():
     command("chain", "library", "proposal").add_argument("--check", action="store_true")
     args = parser.parse_args()
     try:
-        print(json.dumps({"import": run, "probe": probe, "list": list_motions, "rename": edit, "remove": edit,
+        print(json.dumps({"import": run, "list": list_motions, "rename": edit, "remove": edit,
                           "chain": chain, "mmd-sync": mmd_sync, "mmd-list": mmd_list,
                           "mmd-detail": mmd_detail, "mmd-scan": mmd_scan, "mmd-media": mmd_media}[args.command](args), ensure_ascii=False))
         return 0

@@ -10,8 +10,8 @@ from character_agent.engine import KernelNotReady
 from brain.language import localized
 from infra import plugins
 from infra.secrets import ModelError
-from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_STEPS_PATH, CHARACTER_TASK_PATH,
-                            DELIVERY_OPENED_PATH, INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH,
+from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_DETAIL_PATH, CHARACTER_TASK_PATH,
+                            DELIVERY_OPENED_PATH, INTERACTION_PATH, JOB_ACTION_PATH,
                             MEMORY_RUN_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
 
 CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
@@ -49,10 +49,8 @@ def snapshot_part(server, part):
         if part == 'interactions':
             return 200, {'requests': [row for row in controller.interactions.list()
                                       if row['kind'] == 'approval' or plugins.on('personal_agent')]}
-        if part == 'jobs':
-            return 200, {'jobs': _jobs(controller).store.list()}
         if part == 'personal_tasks':
-            return 200, _deliveries(controller).tasks_page(cursor=None, limit=50)
+            return 200, _deliveries(controller).tasks_page(limit=50, waiting=True)
         if part == 'deliveries':
             return 200, _deliveries(controller).list(cursor=None, limit=50)
     except DeliveryError as error:
@@ -66,12 +64,11 @@ def route(handler, method, path):
     task, scope = CHARACTER_TASK_PATH.fullmatch(path), SCOPE_REVOKE_PATH.fullmatch(path)
     memory_run = MEMORY_RUN_PATH.fullmatch(path)
     interaction = INTERACTION_PATH.fullmatch(path)
-    job_action = JOB_ACTION_PATH.fullmatch(path)
-    job = JOB_PATH.fullmatch(path) or job_action
+    job = JOB_ACTION_PATH.fullmatch(path)
     run = RUN_CANCEL_PATH.fullmatch(path)
     run_items = RUN_ITEMS_PATH.fullmatch(path)
     canonical = path.split('/')[2:] if any(p.fullmatch(path) for p in (
-        CANONICAL_TASK_STEPS_PATH, CANONICAL_TASK_DECISION_PATH)) else None
+        CANONICAL_TASK_DETAIL_PATH, CANONICAL_TASK_DECISION_PATH)) else None
     delivery = path.split('/')[3] if DELIVERY_OPENED_PATH.fullmatch(path) else None
     h, server = handler, handler.server
     def reply(status, data):
@@ -96,7 +93,7 @@ def route(handler, method, path):
                 filters = {key: query[key][0] for key in ('conversation_id', 'character_id') if key in query}
                 if path == '/agent/tasks': return reply(200, service.tasks_page(**options, **filters))
                 if path == '/agent/deliveries': return reply(200, service.list(**options, **filters))
-                return reply(200, service.steps(ident, language=controller.semantic.reply(), **options))
+                return reply(200, service.detail(ident))
             body = h.body()
             if delivery:
                 return reply(200, {'delivery': service.opened(delivery, body['artifact_id'])})
@@ -104,11 +101,7 @@ def route(handler, method, path):
                                              **{key: body[key] for key in ('expected_revision', 'generation')}))
         if method == "GET":
             if path == '/agent/interactions': return reply(*snapshot_part(server, 'interactions'))
-            if path == '/agent/goals' or job:
-                jobs = _jobs(controller)
-                if path == '/agent/goals': return reply(200, {'goals': jobs.store.goals()})
-                value = jobs.store.get(job[1])
-                return reply(200, value) if value else reply(404, {'error': 'not_found'})
+            if path == '/agent/goals': return reply(200, {'goals': _jobs(controller).store.goals()})
             if path == "/character/local-kernels":
                 return reply(200, controller.engine.local_kernels())
             if path == "/character/acp/agents":
@@ -145,9 +138,10 @@ def route(handler, method, path):
                 return reply(200, {"runs": controller.memory_journal.list(limit, kinds),
                                    "paused": server.usage.capped('memory_extract')})
             if path == "/character/runtime":
-                refresh = parse_qs(urlparse(h.path).query).get("refresh") == ["1"]
-                return reply(200, controller.engine.public(discover=True) if refresh
-                             else controller.engine.runtime_snapshot())
+                if parse_qs(urlparse(h.path).query).get("refresh") == ["1"]:
+                    return reply(200, controller.engine.public(discover=True))
+                controller.engine.check_login(stale_only=True)
+                return reply(200, controller.engine.runtime_snapshot())
             if path == "/agent/scopes":
                 return reply(200, {"scopes": controller.workspace.list_scopes()})
             if path == "/agent/web-search":
@@ -199,7 +193,7 @@ def route(handler, method, path):
                         return 503, {'error': error.code, 'runtime': error.runtime}
                 h._idempotent(submit, body)
                 return True
-            if job_action[2] == 'cancel':
+            if job[2] == 'cancel':
                 if body: raise ValueError('invalid_payload')
                 return reply(202, {'job_id': job[1], 'cancelled': controller.jobs.cancel(job[1])})
             return reply(202, controller.job_runner.resume_job(
@@ -251,8 +245,6 @@ def route(handler, method, path):
             return reply(202, {"task_id": task[1], "cancellation_requested": True})
         if item["state"] == "accepted":
             return reply(409, {"error": "task_already_accepted"})
-        if len(body.get("text", "")) > 8000:
-            return reply(400, {"error": "invalid_payload"})
         for background in controller.jobs.store.list(limit=None):
             run = controller.store.get(background['run_id'])
             if run and run.get('task_id') == task[1]:

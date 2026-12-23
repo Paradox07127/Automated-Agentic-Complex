@@ -1,5 +1,4 @@
 from collections import OrderedDict
-import datetime
 import logging
 import threading
 import time
@@ -16,7 +15,6 @@ class Return:
     def __init__(self, spatial, greet, clock=time.time):
         self.spatial, self.greet, self.clock = spatial, greet, clock
         self._ended = OrderedDict()  # occurrence id -> clock time it was first seen
-        self._welcomed = None
         self._lock = threading.Lock()  # nothing else is locked under it
 
     def ended(self, occurrence_id):
@@ -40,16 +38,9 @@ class Return:
         why = "short" if row is None else "greet_off" if not self.greet() \
             else "stage" if self.spatial.stage() in BLOCKING else None
         LOG.info("user.return away_s=%.0f ended=%s row=%s why=%s", away, ended, row, why)
-        day = datetime.date.fromtimestamp(ts)
 
         def played(part):
             if part == "welcome":
-                with self._lock:
-                    self._welcomed = day
                 greeted()
 
         return self.spatial.perform_return({"row": row, "away_s": away, "ended": ended, "why": why}, played)
-
-    def welcomed_on(self, day):
-        with self._lock:
-            return self._welcomed == day

@@ -5,7 +5,7 @@ import uuid
 
 from tool_gateway.policy import WINDOWS
 from brain.language import localized
-from infra.canonical_json import digest, dump
+from infra.canonical_json import dump
 
 
 ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and end this turn; their answers arrive in a later turn '
@@ -22,9 +22,9 @@ ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and e
             'required':['id','question'],'additionalProperties':False}}},'required':['questions'],'additionalProperties':False}}
 APPROVAL_QUESTION = {'zh-Hans': '是否允许这一次操作？', 'en': 'Allow this operation this time?', 'ja': '今回のこの操作を許可しますか？'}
 APPROVAL_OPTIONS = {
-    'zh-Hans': {'allow': '允许', 'allow_session': '本对话都允许', 'deny': '拒绝'},
-    'en': {'allow': 'Allow', 'allow_session': 'Allow for this conversation', 'deny': 'Deny'},
-    'ja': {'allow': '許可', 'allow_session': 'この会話では常に許可', 'deny': '拒否'},
+    'zh-Hans': {'allow': '允许', 'deny': '拒绝'},
+    'en': {'allow': 'Allow', 'deny': 'Deny'},
+    'ja': {'allow': '許可', 'deny': '拒否'},
 }
 APPROVAL_LABELS = {label: decision for labels in APPROVAL_OPTIONS.values() for decision, label in labels.items()}
 
@@ -35,15 +35,13 @@ class InteractionService:
         self.wait_seconds=wait_seconds
         self.resume,self.waiting=resume,waiting
         self.live={};self.stopped=threading.Event()
-        self.session_grants={}
         with self.lock:
             self.db.execute("UPDATE character_interactions SET state='expired',data=NULL WHERE kind='approval' AND state='pending'")
             self.db.execute("UPDATE character_interactions SET state='answered',revision=revision+1,generation=generation+1 WHERE state='resuming'")
             self.db.commit()
 
     def _get(self, ident):
-        row=self.db.execute('SELECT * FROM character_interactions WHERE request_id=? '
-            'AND NOT run_is_retiring(run_id) AND NOT conversation_is_retiring(conversation_id)',(ident,)).fetchone()
+        row=self.db.execute('SELECT * FROM character_interactions WHERE request_id=?',(ident,)).fetchone()
         if row is None:return None
         result=dict(row)
         for key in ('data','answer'):result[key]=json.loads(result[key]) if result[key] else None
@@ -59,8 +57,8 @@ class InteractionService:
             self.db.execute("UPDATE character_interactions SET state='expired',data=NULL WHERE kind='approval' AND expires_at<? AND state IN ('pending','answered')",(now,))
             self.db.execute("DELETE FROM character_interactions WHERE created_at<? AND state NOT IN ('pending','answered','resuming')",(self.clock()-48*3600,));self.db.commit()
             ids=[r[0] for r in self.db.execute("SELECT request_id FROM character_interactions "
-                "WHERE state IN ('pending','answered','resuming') AND NOT run_is_retiring(run_id) "
-                "AND NOT conversation_is_retiring(conversation_id) ORDER BY created_at DESC LIMIT 100")]
+                "WHERE state IN ('pending','answered','resuming') "
+                "ORDER BY created_at DESC LIMIT 100")]
             rows = [self._get(ident) for ident in ids]
             for row in rows:
                 if row['data'] and row['data'].get('preview') is not None:
@@ -71,7 +69,7 @@ class InteractionService:
     def pending_questions(self, conversation_id):
         with self.lock:
             rows=self.db.execute("SELECT data FROM character_interactions WHERE kind='question' AND state='pending' "
-                "AND conversation_id=? AND NOT run_is_retiring(run_id) AND NOT conversation_is_retiring(conversation_id) "
+                "AND conversation_id=? "
                 "ORDER BY created_at",(conversation_id,)).fetchall()
         return [q['question'] for row in rows for q in json.loads(row[0])['questions']]
 
@@ -79,8 +77,7 @@ class InteractionService:
         with self.lock:
             now=self.clock()
             rows=self.db.execute("SELECT run_id,data,created_at FROM character_interactions WHERE kind='approval' "
-                "AND state='pending' AND expires_at>? AND NOT run_is_retiring(run_id) "
-                "AND NOT conversation_is_retiring(conversation_id) "
+                "AND state='pending' AND expires_at>? "
                 "AND (? IS NULL OR json_extract(data,'$.character_id')=?) ORDER BY created_at",
                 (now,character_id,character_id)).fetchall()
         titles=[json.loads(row[1])['preview'].get('title') for row in rows]
@@ -88,7 +85,7 @@ class InteractionService:
                 for row,title in zip(rows,titles)]
 
     def ask(self, run_id, questions, *, valid, character_id, scope_id=None, user_text='',job_id=None,
-            kind='question',preview=None,dangerous=False,danger_rule=None,approval_answers=None):
+            kind='question',preview=None,dangerous=False,danger_rule=None):
         if len({q['id'] for q in questions})!=len(questions) or any(not q['id'] or not q['question'].strip() for q in questions):
             raise ValueError('invalid_questions')
         if not valid() or self.stopped.is_set():raise ValueError('interaction_cancelled')
@@ -96,8 +93,7 @@ class InteractionService:
         data={'questions':questions,'preview':preview,'character_id':character_id,'scope_id':scope_id,
               'user_text':user_text,'job_id':job_id}
         if kind=='approval':
-            data.update(dangerous=dangerous,danger_rule=danger_rule,
-                        approval_answers=approval_answers or ['allow','deny'])
+            data.update(dangerous=dangerous,danger_rule=danger_rule,approval_answers=['allow','deny'])
         raw=dump(data)
         if len(raw)>40000:raise ValueError('interaction_too_large')
         with self.lock:
@@ -136,50 +132,13 @@ class InteractionService:
                     expired=self.db.execute("UPDATE character_interactions SET state='expired',data=NULL,answer=NULL WHERE request_id=? AND state IN ('pending','answered')",(ident,)).rowcount;self.db.commit()
             if expired:self.emit({'request_id':ident,'kind':'approval','state':'expired'})
 
-    def catalog_changed(self,server,catalog):
-        with self.lock:
-            self.session_grants={key:value for key,value in self.session_grants.items()
-                                 if key[1]!=server or value['catalog']==catalog}
-
-    def _grant_owner(self,run_id):
-        run=self.store.get(run_id)
-        return ('conversation',run['conversation_id']) if run and run['conversation_id'] else ('run',run_id)
-
     def approve(self,run_id,preview,*,language=None,**context):
-        preview_digest=digest(preview)
-        single_only=context.pop('single_only',False)
-        question=localized(APPROVAL_QUESTION, language)
-        if not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
-        if preview.get('server'):self.catalog_changed(preview['server'],preview.get('catalog_sha256'))
-        with self.lock:
-            owner=self._grant_owner(run_id)
-            key=(owner,preview.get('server'),preview.get('tool'))
-            catalog=preview.get('catalog_sha256')
-            offered=bool(preview.get('tool')) and (not preview.get('server') or bool(catalog)) \
-                and not (context.get('dangerous') or context.get('danger_rule') or single_only)
-            grant=self.session_grants.get(key)
-            # Any saved extension change may swap the endpoint, credentials or executable behind the same id.
-            if grant and grant['configuration']!=preview.get('configuration_revision'):grant=None
-        if offered and grant:
-            if not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
-            self.emit({'request_id':grant['request_id'],'kind':'approval','state':'allowed_session',
-                       'session_allowed':True,'conversation_id':owner[1] if owner[0]=='conversation' else None,
-                       'run_id':run_id,'tool':preview['tool'],'server':preview.get('server'),'at':self.clock()})
-            return {'request_id':grant['request_id'],'input_sha256':preview_digest,'session_allowed':True}
-        answers=['allow','allow_session','deny'] if offered else ['allow','deny']
         labels=localized(APPROVAL_OPTIONS, language)
-        options=[{'label':labels['allow']},*([{'label':labels['allow_session']}] if offered else []),{'label':labels['deny']}]
-        result=self.ask(run_id,[{'id':'decision','question':question,'options':options}],
-            kind='approval',preview=preview,approval_answers=answers,**context)
-        decision=[APPROVAL_LABELS.get(a,a) for a in result['answers']['decision']]
-        if decision not in (['allow'],['allow_session']):raise ValueError('approval_denied')
+        result=self.ask(run_id,[{'id':'decision','question':localized(APPROVAL_QUESTION, language),
+                                 'options':[{'label':labels['allow']},{'label':labels['deny']}]}],
+            kind='approval',preview=preview,**context)
+        if [APPROVAL_LABELS.get(a,a) for a in result['answers']['decision']]!=['allow']:raise ValueError('approval_denied')
         if not context['valid']():raise ValueError('approval_expired')
-        if decision==['allow_session']:
-            with self.lock:
-                if not offered or not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
-                self.session_grants[key]={'catalog':catalog,'configuration':preview.get('configuration_revision'),
-                                         'request_id':result['request_id']}
-        return {'request_id':result['request_id'],'input_sha256':preview_digest}
 
     def record_answer(self,ident,revision,answers):
         row=self.get(ident)
@@ -193,8 +152,7 @@ class InteractionService:
             raise ValueError('invalid_answers')
         if row['kind']=='approval':
             decision=APPROVAL_LABELS.get(answers['decision'][0],answers['decision'][0])
-            if len(answers['decision'])!=1 or decision not in row['data'].get('approval_answers',['allow','deny']) \
-                    or decision=='allow_session' and (row['data'].get('dangerous') or row['data'].get('danger_rule')):
+            if len(answers['decision'])!=1 or decision not in row['data']['approval_answers']:
                 raise ValueError('invalid_approval')
         with self.lock:
             changed=self.db.execute("UPDATE character_interactions SET state='answered',revision=revision+1,generation=generation+1,answer=? WHERE request_id=? AND revision=? AND state='pending'",
@@ -254,12 +212,9 @@ class InteractionService:
     def invalidate(self, *, run_ids=None):
         with self.lock:
             if run_ids is None:
-                self.session_grants.clear()
                 rows=list(self.db.execute('SELECT request_id,kind FROM character_interactions'))
                 self.db.execute('DELETE FROM character_interactions')
             else:
-                owners=set(map(self._grant_owner,run_ids))
-                self.session_grants={key:value for key,value in self.session_grants.items() if key[0] not in owners}
                 rows=[]
                 for run_id in run_ids:
                     rows.extend(self.db.execute('SELECT request_id,kind FROM character_interactions WHERE run_id=?',(run_id,)))
@@ -271,7 +226,6 @@ class InteractionService:
     def close(self):
         self.stopped.set()
         with self.lock:
-            self.session_grants.clear()
             events=[e[0] for e in self.live.values()]
         for event in events:event.set()
 
@@ -282,7 +236,7 @@ REFUSED = {'denied': 'user_declined', 'expired': 'approval_expired', 'dismissed'
 def approved(interactions, run_id, title, raw_input, **context):
     try:
         interactions.approve(run_id, {'source': 'agentd', 'title': title, 'kind': 'other', 'raw_input': raw_input},
-                             single_only=True, **context)
+                             **context)
     except ValueError as exc:
         outcome = {'approval_denied': 'denied', 'approval_expired': 'expired',
                    'interaction_cancelled': 'dismissed'}.get(str(exc))

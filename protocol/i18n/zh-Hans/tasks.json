@@ -300,8 +300,7 @@
     },
     "code": {
       "title": "验收智能体结果",
-      "pendingReview": "{{check}}，结果待复核",
-      "noCheck": "无检查结果",
+      "pendingReview": "结果待复核",
       "accept": "验收"
     },
     "numerals": "零一二三四五六七八九十",

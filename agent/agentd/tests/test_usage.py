@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 MODEL = "claude-haiku-5-5"  # priced in models.usage.PRICES
 from infra.store import open_store  # noqa: E402
-from models.usage import DAY_CAP, HOUR_CAP, NO_LIMITS, UsageMeter  # noqa: E402
+from models.usage import HOUR_CAP, NO_LIMITS, PURPOSES, UsageMeter  # noqa: E402
 
 NOON = time.mktime((2026, 10, 19, 12, 0, 0, 0, 0, -1))  # local noon: a day boundary is far either way
 def usage(input_tokens=0, output_tokens=0, cache_creation_input_tokens=0, cache_read_input_tokens=0, split=None):
@@ -38,10 +38,10 @@ class UsageMeterTest(unittest.TestCase):
     def test_daily_budget_stops_background_calls_and_only_marks_the_foreground(self):
         meter = self.meter(daily_budget_usd=0.001)
         meter.record(MODEL, "mouth", usage(1000, 500))  # 0.00035
-        self.assertTrue(meter.admit("judge"))
+        self.assertTrue(meter.admit("memory_extract"))
         self.assertFalse(meter.today()["over_daily_cap"])
         meter.record(MODEL, "character_agent", usage(10000, 0))  # 0.001
-        self.assertFalse(meter.admit("judge"))
+        self.assertFalse(meter.admit("memory_extract"))
         self.assertEqual(meter.attempt("memory_extract", "admitted")[1], "usage_cap")
         self.assertTrue(meter.admit("character_agent"))
         self.assertEqual(meter.attempt("user_vision", "admitted")[1], "admitted")
@@ -50,17 +50,18 @@ class UsageMeterTest(unittest.TestCase):
     def test_daily_token_cap_counts_every_token_of_every_call(self):
         meter = self.meter(daily_token_cap=1000)
         meter.record(MODEL, "character_agent", usage(400, 100, 200, 200, split=(200, 0)))
-        meter.record("elephant-1", "judge", usage(0, 99), local=True)
+        meter.record("elephant-1", "memory_extract", usage(0, 99), local=True)
         self.assertTrue(meter.admit("observation_brief"))
         meter.record("gateway-model", "review", usage(1, 0), provider="compatible")
         self.assertFalse(meter.admit("observation_brief"))
         self.assertTrue(meter.admit("mouth"))
+        self.assertEqual(meter.today()["by_call"]["review"]["calls"], 1)  # a purpose no code uses any more still counts
         self.assertTrue(meter.today()["over_daily_cap"])
 
     def test_unpriced_calls_are_estimated_at_the_configured_rate(self):
         from models.usage import UNPRICED_USD_PER_MTOK
         meter = self.meter()
-        meter.record("gateway-model", "review", usage(600_000, 100_000, 300_000, 100_000), provider="compatible")
+        meter.record("gateway-model", "memory_extract", usage(600_000, 100_000, 300_000, 100_000), provider="compatible")
         today = meter.today()
         self.assertEqual((today["cost_usd"], today["unpriced"]), (0, 1))
         self.assertAlmostEqual(today["estimated_usd"], UNPRICED_USD_PER_MTOK["input"] + UNPRICED_USD_PER_MTOK["output"] / 10)
@@ -70,16 +71,16 @@ class UsageMeterTest(unittest.TestCase):
         self.assertAlmostEqual(meter.today()["estimated_usd"], today["estimated_usd"])
         cheap = self.meter(unpriced_usd_per_mtok={"input": 1, "output": 2}, daily_budget_usd=2)
         self.assertAlmostEqual(cheap.today()["estimated_usd"], today["estimated_usd"])  # recorded at the rate then
-        cheap.record("gateway-model", "judge", usage(1_000_000, 0), provider="openai")
+        cheap.record("gateway-model", "memory_extract", usage(1_000_000, 0), provider="openai")
         self.assertAlmostEqual(cheap.today()["by_channel"]["openai_api"]["estimated_usd"], 1)
-        self.assertFalse(cheap.admit("judge"))
+        self.assertFalse(cheap.admit("memory_extract"))
 
     def test_the_daily_caps_clear_at_local_midnight(self):
         meter = self.meter(daily_budget_usd=1, daily_token_cap=10**9)
-        meter.record("gateway-model", "review", usage(1_000_000, 0), provider="compatible")
-        self.assertFalse(meter.admit("judge"))
+        meter.record("gateway-model", "memory_extract", usage(1_000_000, 0), provider="compatible")
+        self.assertFalse(meter.admit("memory_extract"))
         self.now += 86400
-        self.assertTrue(meter.admit("judge"))
+        self.assertTrue(meter.admit("memory_extract"))
         self.assertEqual((meter.today()["calls"], meter.today()["over_daily_cap"]), (0, False))
 
     def test_cache_writes_are_priced_by_ttl(self):
@@ -94,31 +95,26 @@ class UsageMeterTest(unittest.TestCase):
     def test_background_calls_stop_at_the_hourly_cap_for_an_hour(self):
         meter = self.meter()
         for _ in range(HOUR_CAP - 1):
-            meter.record(MODEL, "judge", None)
-        self.assertTrue(meter.admit("judge"))
-        self.assertTrue(meter.admit("judge"))  # admitting spends nothing
-        meter.record(MODEL, "capture_judge", None, "failed")
-        for call in ("judge", "behavior", "capture_judge"):
+            meter.attempt("memory_extract", "admitted")
+        self.assertTrue(meter.admit("memory_extract"))
+        self.assertTrue(meter.admit("memory_extract"))  # admitting spends nothing
+        ident, _ = meter.attempt("worklog_deep", "admitted")
+        meter.finish_attempt(ident, "failed", counted=True)
+        for call in ("memory_extract", "worklog_deep", "proactive_decide"):
             self.assertFalse(meter.admit(call))
-        for call in ("mouth", "vision"):
+        for call in ("mouth", "thought"):
             self.assertTrue(meter.admit(call))
         self.now += 61 * 60
-        self.assertTrue(meter.admit("judge"))
-
-    def test_local_calls_do_not_spend_the_paid_caps(self):
-        meter = self.meter()
-        for _ in range(HOUR_CAP):
-            meter.record("elephant-1", "judge", None, local=True)
-        self.assertTrue(meter.admit("judge"))
+        self.assertTrue(meter.admit("memory_extract"))
 
     def test_background_calls_stop_at_the_daily_cap_until_local_midnight(self):
         meter = self.meter()
         self.now = time.mktime((2026, 10, 19, 9, 0, 0, 0, 0, -1))
-        for _ in range(DAY_CAP):
-            meter.record(MODEL, "behavior", None)
+        for _ in range(PURPOSES["proactive_decide"].day):
+            meter.attempt("proactive_decide", "admitted")
             self.now += 10 * 60  # six an hour: the hourly cap never binds
         self.assertTrue(meter.admit("mouth"))
-        self.assertFalse(meter.admit("behavior"))
-        self.assertFalse(self.meter().admit("behavior"))  # the day's count survives a restart
+        self.assertFalse(meter.admit("proactive_decide"))
+        self.assertFalse(self.meter().admit("proactive_decide"))  # the day's count survives a restart
         self.now = time.mktime((2026, 10, 20, 0, 5, 0, 0, 0, -1))
-        self.assertTrue(meter.admit("behavior"))
+        self.assertTrue(meter.admit("proactive_decide"))

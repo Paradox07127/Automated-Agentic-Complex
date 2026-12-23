@@ -28,12 +28,12 @@ export function releaseMailRoutes(): MockRoute[] {
   let read = RELEASES.slice(1).map((r) => `release:${r.tag}`);
   let checkedAt = isoAt(9, 5);
   const state = () => pageAsks('inbox', 'state');
-  const view = (): ReleaseMailResponse => ({ releases: state() ? [] : RELEASES.map((r) => ({ ...r })), read: [...read], checked_at: checkedAt });
+  const view = (): ReleaseMailResponse => ({ releases: state() ? [] : RELEASES.map((r) => ({ ...r })), notices: [], read: [...read], checked_at: checkedAt });
   return [
     { method: 'GET', path: '/release-mail', handler: () => ({ status: 200, body: view() }) },
-    { method: 'POST', path: '/release-mail/sync', handler: () => {
+    { method: 'POST', path: '/release-mail/sync', handler: ({ body }) => {
       if (state() === 'loading') return new Promise<never>(() => {});
-      checkedAt = isoWithOffset(appNow());
+      if ((body as { source: string }).source === 'releases') checkedAt = isoWithOffset(appNow());
       return { status: 200, body: { ok: state() !== 'error', offline: state() === 'error', ...view() } };
     } },
     { method: 'POST', path: '/release-mail/read', handler: ({ body }) => {

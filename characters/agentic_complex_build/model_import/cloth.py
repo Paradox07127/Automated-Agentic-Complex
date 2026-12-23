@@ -3,7 +3,9 @@ import re
 
 import numpy as np
 
-from .skeleton import RIG, SIDES, quaternions, swing, unit
+from ..mmd.rig_math import unit
+from ..mmd.rotation import from_matrix
+from .skeleton import RIG, SIDES, swing
 
 FILE = 'interaction/actor-cloth.json'
 # What a chain is by its name, the first that matches; the solver knows a team's part by the same words in the team's name.
@@ -150,7 +152,7 @@ class Shape:
     def document(self, fit):
         """A capsule runs along -X of its own frame."""
         into = np.linalg.inv(fit.bind[self.node]); size = np.linalg.norm(fit.bind[self.node][:3, 0]); a, b = ((into@np.append(p, 1))[:3] for p in (self.start, self.end)); length = float(np.linalg.norm(b-a))
-        turn = quaternions(swing(np.array([-1., 0, 0]), b-a)[None])[0] if length > 1e-6 else (0, 0, 0, 1); ra, rb = (r/size for r in self.radii)
+        turn = from_matrix(swing(np.array([-1., 0, 0]), b-a)) if length > 1e-6 else (0, 0, 0, 1); ra, rb = (r/size for r in self.radii)
         out = dict(type='BeyondBoneCapsuleCollider' if length > 1e-6 else 'BeyondBoneSphereCollider', enabled=True, bone=node_name(fit, self.node),
                    offsets=[dict(localPosition=exact(a), localRotation=exact(turn), localScale=[1, 1, 1])], center=[0, 0, 0], size=exact((ra, rb, length+ra+rb) if length > 1e-6 else (ra, 0, 0)))
         return dict(out, direction=0, reverseDirection=False, radiusSeparation=True, alignedOnCenter=False) if length > 1e-6 else out
@@ -317,7 +319,7 @@ def drivers(model, fit, moves, skirts):
         rows = []
         for n, w in by:
             local = np.linalg.inv(fit.bind[n])@fit.bind[node]; rows.append(dict(driver=node_name(fit, n), weight=float(w), baked=True, bakedLocalPosition=exact(local[:3, 3]),
-                                                                              bakedLocalRotation=exact(quaternions((local[:3, :3]/np.linalg.norm(local[:3, :3], axis=0))[None])[0])))
+                                                                              bakedLocalRotation=exact(from_matrix(local[:3, :3]/np.linalg.norm(local[:3, :3], axis=0)))))
         setups.append(dict(driven=node_name(fit, node), drivers=rows))
         back.append(dict(script='CamilleRibbonSolver', enabled=True, bExcute=True, bIsExcuteAfterMC=False, armour=node_name(fit, fit.rest[node]['parent']), maxLocalOffsetFromBake=[0, 0, 0], maxLocalPositionSpeed=0, maxLocalRotationSpeed=0,
                          chain=[dict(bone=node_name(fit, node), bakedLocalPosition=fit.rest[node]['position'], bakedLocalRotation=[0, 0, 0, 1], rotationBaked=False)]))

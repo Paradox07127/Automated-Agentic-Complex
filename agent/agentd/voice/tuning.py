@@ -7,7 +7,6 @@ import io
 import json
 import logging
 import math
-import os
 from pathlib import Path
 import re
 import threading
@@ -16,6 +15,7 @@ import wave
 
 from brain.markers import SOUND
 from fsutil import atomic_write_json
+from infra.set_aside import load_json
 from voice.reasons_generated import TIMEOUT, UNREACHABLE
 from voice.speech import connect, get, read_capped
 
@@ -117,20 +117,12 @@ class VoiceTuning:
     def __init__(self, state_dir):
         self.path = Path(state_dir) / "voice-tuning.json"
         self._lock = threading.Lock()
-        try:
-            saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            saved = {"characters": {}}
-        except (OSError, ValueError):
-            saved = None
-        if not isinstance(saved, dict) or not isinstance(saved.get("characters"), dict):
-            aside = self.path.with_name(self.path.name + ".unreadable")
-            try:
-                os.replace(self.path, aside)
-                LOG.warning("voice-tuning.json unreadable; moved to %s, starting without tuning", aside.name)
-            except OSError as error:
-                LOG.warning("voice-tuning.json unreadable and not moved aside (%s); starting without tuning", error)
-            saved = {"characters": {}}
+        self._load()
+
+    def _load(self):
+        saved, self._refused = load_json(
+            self.path, LOG, lambda saved: isinstance(saved, dict) and isinstance(saved.get("characters"), dict))
+        saved = saved or {"characters": {}}
         breeze = saved.get("breeze")
         self._saved = {"characters": _held(saved["characters"], EMPTY, valid),
                        "breeze": _held(breeze if isinstance(breeze, dict) else {}, EMPTY_BREEZE, valid_breeze)}
@@ -149,6 +141,10 @@ class VoiceTuning:
 
     def _put(self, engine, cid, tuning):
         with self._lock:
+            if self._refused:
+                self._load()
+                if self._refused:
+                    raise PermissionError("voice_tuning_unreadable")
             saved = {**self._saved, engine: {**self._saved[engine], cid: deepcopy(tuning)}}
             atomic_write_json(self.path, saved)
             self._saved = saved

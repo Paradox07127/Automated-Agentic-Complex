@@ -293,7 +293,6 @@ export function labelOf(id: string): string {
 /** Setting keys with no row of their own, by the row whose control writes them: a link, a highlight or a group lookup lands there. */
 const WRITTEN_BY: Readonly<Record<string, string>> = {
   agent_sessions: 'plugins.coding_sessions',
-  brief_daily: 'plugins.daily_brief',
   grain: 'wintext',
   proactive: 'speakWhen',
   speakUp: 'speakWhen',

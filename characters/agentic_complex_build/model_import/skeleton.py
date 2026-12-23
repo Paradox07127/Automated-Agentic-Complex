@@ -5,7 +5,8 @@ import re
 import numpy as np
 
 from ..common import need
-from ..motion_import.gltf import _quat_matrix
+from ..mmd.rig_math import unit
+from ..mmd.rotation import as_matrix, from_matrix
 from .model import bad_model
 
 # Model axes -> the rig's: Y up, facing +Z, her left at -X. A mirror.
@@ -27,12 +28,8 @@ HELPERS = re.compile(r'Bip001(?:[ _].*)?|.*_ty_(?:plus|minus)|(?:.*_)?Root')
 OWN_IDS = 1000
 
 
-def unit(v):
-    return v/max(np.linalg.norm(v), 1e-9)
-
-
 def swing(a, b):
-    """The smallest rotation that turns direction a to b."""
+    """The smallest rotation that turns direction a to b. Not rig_math's: near half a turn the two take different axes."""
     a, b = unit(a), unit(b); v, c = np.cross(a, b), a@b
     if c < -.9999:axis = unit(np.cross(a, np.eye(3)[np.argmin(abs(a))])); return 2*np.outer(axis, axis)-np.eye(3)
     k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3)+k+k@k/(1+c)
@@ -42,19 +39,11 @@ def matrix(rotation, position):
     out = np.eye(4); out[:3, :3], out[:3, 3] = rotation, position; return out
 
 
-def quaternions(r):
-    """(n, 4) unit quaternions (x, y, z, w) of (n, 3, 3) rotations, each from its largest component."""
-    x, y, z = r[:, 0, 0], r[:, 1, 1], r[:, 2, 2]; a, b, c = r[:, 2, 1]-r[:, 1, 2], r[:, 0, 2]-r[:, 2, 0], r[:, 1, 0]-r[:, 0, 1]
-    d, e, f = r[:, 0, 1]+r[:, 1, 0], r[:, 0, 2]+r[:, 2, 0], r[:, 1, 2]+r[:, 2, 1]
-    ways = np.stack([np.stack(q, 1) for q in ((1+x-y-z, d, e, a), (d, 1-x+y-z, f, b), (e, f, 1-x-y+z, c), (a, b, c, 1+x+y+z))], 1)
-    q = ways[np.arange(len(r)), np.argmax(np.stack([x-y-z, y-x-z, z-x-y, x+y+z], 1), 1)]; return q/np.linalg.norm(q, axis=1, keepdims=True)
-
-
 def world(nodes):
     """Each node's rest matrix, nodes with a parent before its children."""
     out = []
     for n in nodes:
-        local = matrix(_quat_matrix(np.array(n['rotation'], float))*np.array(n['scale'], float), n['position'])
+        local = matrix(as_matrix(np.array(n['rotation'], float))*np.array(n['scale'], float), n['position'])
         out.append(local if n['parent'] < 0 else out[n['parent']]@local)
     return np.array(out)
 
@@ -118,7 +107,7 @@ class Fit:
         for i, n in enumerate(self.nodes):
             slot, p = slot_of.get(i), n['parent']; local = np.array(n['position'], float)
             parent = self.bind[p] if p >= 0 else np.eye(4)
-            rotation = parent[:3, :3]@_quat_matrix(np.array(n['rotation'], float))*np.array(n['scale'], float)
+            rotation = parent[:3, :3]@as_matrix(np.array(n['rotation'], float))*np.array(n['scale'], float)
             if slot is not None:
                 position = self.at[slot]; local = np.linalg.solve(parent[:3, :3], position-parent[:3, 3])
                 if slot in UPRIGHT:rotation = self.old[i][:3, :3]
@@ -162,7 +151,7 @@ class Fit:
         size = np.linalg.norm(local[:3, :3], axis=0)*np.sign(np.linalg.det(local[:3, :3])); turn = local[:3, :3]/size
         need(np.allclose(turn.T@turn, np.eye(3), atol=1e-4), 'unsupported_base:shear:'+self.rest[parent]['path'].rsplit('/', 1)[-1])
         self.rest.append(dict(index=i, parent=parent, path=self.rest[parent]['path']+'/'+name, source_id=str(source), gltf_node_index=i, position=local[:3, 3].tolist(),
-                              rotation=quaternions(turn[None])[0].tolist(), scale=size.tolist()))
+                              rotation=from_matrix(turn).tolist(), scale=size.tolist()))
         self.bind = np.concatenate([self.bind, at[None]]); return i
 
     def carriers(self, own=None):

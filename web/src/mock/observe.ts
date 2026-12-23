@@ -37,7 +37,7 @@ const WORK_SOURCE = {
 };
 
 /** observation_briefs.py DEFAULTS. */
-const SETTINGS: ObservationBriefsSettingsResponse = { enabled: true, daily: true, weekly: true, minute: 9 * 60, timezone: 'America/New_York' };
+const SETTINGS: ObservationBriefsSettingsResponse = { weekly: true, minute: 9 * 60, timezone: 'America/New_York' };
 
 const SEGMENTS = ['timeline_summary:1793196000', 'timeline_summary:1792765200'];
 const refs = SEGMENTS.map((source_id) => ({ source_id, quote: '预算报告' }));

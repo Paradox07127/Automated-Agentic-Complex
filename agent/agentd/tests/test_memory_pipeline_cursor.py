@@ -33,7 +33,7 @@ class MemoryCursorTests(unittest.TestCase):
     def test_usage_cap_holds_the_batch_until_the_current_caps_admit_it(self):
         self.source()
         meter=self.c.semantic.usage
-        meter.record('custom-model','judge',SimpleNamespace(input_tokens=1000,output_tokens=0,cache_creation_input_tokens=0,cache_read_input_tokens=0))
+        meter.record('custom-model','thought',SimpleNamespace(input_tokens=1000,output_tokens=0,cache_creation_input_tokens=0,cache_read_input_tokens=0))
         limits={'daily_budget_usd':None,'daily_token_cap':500,'unpriced_usd_per_mtok':{'input':3.0,'output':15.0}}
         with patch.object(meter,'limits',lambda:limits):
             with self.assertRaisesRegex(ValueError,'usage_cap'):self.pipeline.run_once()

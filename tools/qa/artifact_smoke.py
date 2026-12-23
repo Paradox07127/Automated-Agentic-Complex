@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Smoke check of a signed release app (release.py runs it after signing).
 
-Usage: artifact_smoke.py --app <Agentic Complex.app> --fingerprint <F> [--port N] [--output <json>]
+Usage: artifact_smoke.py --app <Agentic Complex.app> --fingerprint <F> [--package <file>] [--port N] [--output <json>]
 Checks the signature, the build fingerprint and the bundled tools, then launches the app under the gpu lock on a temporary
-support dir, with the component archives of components/ beside the app installed. Prints the result JSON; exits 1 on FAIL,
-which keeps the temporary directory for its logs.
+support dir, with the component archives of components/ beside the app installed. The app ships no character: --package
+names one to install, and her renderer must then say hello. Prints the result JSON; exits 1 on FAIL, which keeps the
+temporary directory for its logs.
 """
 import argparse
 import http.client
@@ -20,7 +21,6 @@ import sys
 import tarfile
 import tempfile
 import time
-import zipfile
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -32,8 +32,6 @@ FORBIDDEN_PORT = 48800
 ELECTRON_ARGUMENTS = ['--no-push-to-talk', '--no-attention']
 # Import roots as the VMD import helper sets them: payload/, payload/content, payload/agentd.
 CONTENT_PROBE = 'import sys; sys.path[:0] = sys.argv[1:4]; import numpy, content.import_vmd'
-# A character package file, a zip: agent/agentd/character_library.py SUFFIX.
-PACKAGE_SUFFIX = '.acchar'
 
 
 class SmokeFailure(Exception):
@@ -58,13 +56,6 @@ def content_import_error(config):
     agentd = Path(config['agentd_dir'])
     return probe_error('bundled python cannot import numpy and content.import_vmd', [config['python'], '-c', CONTENT_PROBE,
                        str(agentd.parent), str(agentd.parent / 'content'), str(agentd)], 120)
-
-
-def payload_package(payload):
-    """The one package file at the root of a characters.<id> payload, as app/electron/src/main/packaged.ts takes it."""
-    found = sorted(path for path in payload.iterdir() if path.name.endswith(PACKAGE_SUFFIX))
-    if len(found) != 1: raise SmokeFailure('%s holds %d package files, not one' % (payload, len(found)))
-    return found[0]
 
 
 def install_downloads(app, store):
@@ -119,10 +110,9 @@ def base_config(app, parts, support, port):
         system_notifications=False)
 
 
-def build_config(app, support, port=PORT):
-    parts = components(app, support)
-    config = base_config(app, parts, support, port)
-    compose(config, [payload_package(parts[id][0]) for id in sorted(parts) if id.startswith('characters.')])
+def build_config(app, support, port=PORT, package=None):
+    config = base_config(app, components(app, support), support, port)
+    compose(config, [] if package is None else [package])
     return config
 
 
@@ -175,15 +165,6 @@ def agentd_from_bundle(lines, agentd_dir):
     return 'agentd does not run from %s: %s' % (inside, outside[0]) if outside else None
 
 
-def default_has_renderer(catalog):
-    catalog = Path(catalog)
-    library = json.loads(catalog.read_text(encoding='utf-8'))
-    if 'default_character' not in library: return False
-    row = next(row for row in library['characters'] if row['id'] == library['default_character'])
-    with zipfile.ZipFile(catalog.parent / row['package']) as package:
-        return 'render' in json.loads(package.read('character.json'))['components']
-
-
 def quit_and_reap(pid, proc, support, seconds):
     """SIGTERMs Companion, waits up to seconds for every process of the run to end, SIGKILLs the rest and returns them."""
     if pid is not None:
@@ -206,12 +187,12 @@ def quit_and_reap(pid, proc, support, seconds):
     return left
 
 
-def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, quit_s=12, start_s=900):
+def smoke(app, fingerprint, package=None, port=PORT, label=None, status_s=90, hello_s=180, quit_s=12, start_s=900):
     """Runs the check; start_s bounds the wait for the gpu lock and the STARTED line, the others count from STARTED."""
     if port == FORBIDDEN_PORT: raise ValueError('artifact smoke must not use Companion port %d' % FORBIDDEN_PORT)
     app = Path(os.path.realpath(app))
     result = dict(schema='agentic-complex-artifact-smoke/v1', app=str(app), fingerprint=fingerprint, port=port,
-        result='FAIL', error=None, leftover=[], support_dir=None, layout=None)
+        result='FAIL', error=None, leftover=[], support_dir=None, layout=None, renderer='not checked')
     try:
         error = probe_error('codesign --verify --strict --deep', ['codesign', '--verify', '--strict', '--deep', str(app)],
                             None)
@@ -222,8 +203,7 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
         result['layout'] = manifest['layout']
         support = Path(os.path.realpath(tempfile.mkdtemp(prefix='agentic-complex-smoke-')))
         result['support_dir'] = str(support)
-        settings = build_config(app, support, port)
-        has_renderer = default_has_renderer(settings['character_catalog'])
+        settings = build_config(app, support, port, package)
         error = content_import_error(settings) or probe_error(
             'fbx-motion --version', [str(Path(settings['agentd_dir']).parent / 'tools/fbx-motion'), '--version'], 30)
         if error: raise SmokeFailure(error)
@@ -239,10 +219,11 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
             ready = wait_log(log, r'STATUS agentd=running|ERROR config[^\n]*', status_s, proc)
             if ready and ready.group().startswith('ERROR config'): raise SmokeFailure('companion.log: ' + ready.group())
             if not ready: raise SmokeFailure('no STATUS agentd=running within %d s' % status_s)
-            hello = wait_log(log, r'HOSTLINK hello character=(\S+)', max(0, t0 + hello_s - time.monotonic()), proc) if has_renderer else None
+            hello = wait_log(log, r'HOSTLINK hello character=(\S+)', max(0, t0 + hello_s - time.monotonic()), proc) if package else None
             errors = [line for line in log.read_text(errors='replace', encoding='utf-8').splitlines() if 'ERROR config' in line or 'dev_resources' in line]
             if errors: raise SmokeFailure('companion.log: ' + errors[0])
-            if has_renderer and not hello: raise SmokeFailure('no HOSTLINK hello character= within %d s' % hello_s)
+            if package and not hello: raise SmokeFailure('no HOSTLINK hello character= within %d s' % hello_s)
+            if hello: result['renderer'] = hello.group()
             if not health_ok(settings['agentd_port']): raise SmokeFailure('GET /health on port %d is not status ok' % settings['agentd_port'])
             error = agentd_from_bundle(processes(support), settings['agentd_dir'])
             if error: raise SmokeFailure(error)
@@ -265,10 +246,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--app', type=Path, required=True)
     parser.add_argument('--fingerprint', required=True, help='Source fingerprint the app must carry')
+    parser.add_argument('--package', type=Path, help='A character package (.acchar) whose renderer must say hello')
     parser.add_argument('--port', type=int, default=PORT)
     parser.add_argument('--output', type=Path, help='Also write the result JSON here')
     args = parser.parse_args(argv)
-    try: result = smoke(args.app, args.fingerprint, port=args.port)
+    try: result = smoke(args.app, args.fingerprint, args.package, port=args.port)
     except ValueError as e: parser.error(str(e))
     text = json.dumps(result, indent=2) + '\n'
     if args.output: args.output.write_text(text, encoding='utf-8')

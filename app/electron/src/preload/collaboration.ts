@@ -308,6 +308,7 @@ export function installCollaboration() {
         return;
       }
       if (code === 'answer') {
+        setActive();
         if (recording || reviewToken || !manual.hidden || !request) return;
         if (retry && request.token === retry.id) {
           submitted = retry.id;
@@ -317,12 +318,12 @@ export function installCollaboration() {
         }
         if (request.token !== submitted) return;
         finished = true;
-        setActive();
         status(request.label, 'reply');
         return;
       }
-      if (code === 'ready' && (recording || draft || finished) && !reviewToken && manual.hidden && !activeToken) {
+      if (code === 'ready' && (recording || finished || (draft && !activeToken)) && !reviewToken && manual.hidden) {
         parked = null;
+        setActive();
         return;
       }
       if ([...RESPONDING_PHASES, 'responding'].includes(code)) {
@@ -366,7 +367,8 @@ export function installCollaboration() {
       if (code === 'sent' && (activeToken || reviewToken || !manual.hidden)) return;
       parked = null;
       finished = !['ready', 'acting', 'yielding', 'sent', 'review', 'manual'].includes(code);
-      setActive((code === 'acting' || code === 'yielding') && !recording ? request?.token : '', true);
+      // A refused request changes nothing about what she is doing: only agentd's own notices take Stop away.
+      if (id !== 'refused') setActive(code === 'acting' || code === 'yielding' ? request?.token : '', true);
       if (!manual.hidden) clearOriginal();
       if (recording && request && (code === 'manual' ? request.label : code === 'review' && request.token)) {
         parked = { code, request };
@@ -427,7 +429,6 @@ export function installCollaboration() {
     form.onsubmit = event => {
       event.preventDefault();
       if (offline || sending || recording || reviewToken || !manual.hidden || !input.value.trim()) return;
-      setActive();
       finished = false;
       status(labels.sending, 'progress');
       // A response can be lost after a successful dispatch. Retrying the same text must not repeat that input.
@@ -454,7 +455,6 @@ export function installCollaboration() {
     /** `tap`: the recording ends on the silence after speech. */
     const start = (tap = false) => {
       if (offline || draft || sending || reviewToken || !manual.hidden || recording) return;
-      setActive();
       submitted = '';
       retry = null;
       finished = false;

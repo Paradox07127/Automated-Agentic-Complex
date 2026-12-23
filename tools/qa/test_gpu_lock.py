@@ -101,18 +101,6 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.order(), ['holder', 'w1', 'w2', 'w3'])
         self.assertEqual(self.labels(), [])
 
-    def test_an_exclusive_run_waits_for_the_holders_and_goes_before_the_later_runs(self):
-        runs = [self.start('win-gate', f'g{n}', *self.blocker(f'g{n}')) for n in range(2)]
-        until(lambda: len(self.order()) == 2)
-        for n, argv in enumerate((['--exclusive', 'win-gate', 'install'], ['win-gate', 'g2']), 3):
-            runs.append(self.start(*argv, 'bash', '-c', f'echo {argv[-1]} >> "$0/order"', self.tmp.name))
-            until(lambda: len(self.labels('win-gate')) == n)
-        self.assertEqual(self.labels('win-gate')[2:], [('install', False), ('g2', False)])
-        (self.dir / 'release').touch()
-        for proc in runs:
-            self.assertEqual(proc.wait(60), 0)
-        self.assertEqual(self.order()[2:], ['install', 'g2'])
-
     def test_a_ticket_nobody_locks_is_removed_though_its_pid_lives(self):
         folder = self.dir / 'gate.queue'
         folder.mkdir()

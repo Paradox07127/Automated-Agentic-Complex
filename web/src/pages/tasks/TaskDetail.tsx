@@ -21,7 +21,7 @@ import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
 import { Steps } from './Steps';
 import type { TaskDesk } from './useTaskDesk';
-import { useJobReason, useSessionLines, useTaskExtras } from './useTasksData';
+import { useSessionLines, useTaskExtras } from './useTasksData';
 import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
@@ -49,7 +49,6 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const view = desk.view!;
   const actions = desk.actions!;
   const extras = useTaskExtras(task).data;
-  const jobReason = useJobReason(task);
   const { stopped, asks, questions, latest, review, codeReview } = waitsOf(view, task);
   const eff = view.effective[task.id];
   const decideFail = desk.decideFailFor(task.id);
@@ -131,7 +130,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           : t('detail.notStarted');
   const v = task.verify;
   const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
-  const checkText = codeReview ? (v ? (v.reason === 'no_verify_cmd' ? t('papers.code.pendingReview', { check: verifyText(v) }) : ran) : t('papers.code.noCheck')) : ran;
+  const checkText = codeReview ? t('papers.code.pendingReview') : ran;
   const checkTitle = codeReview ? t('papers.code.title') : t('detail.check');
   const summary = task.summary ? unmarked(task.summary, true).trim() : undefined;
 
@@ -176,7 +175,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
         )}
         {task.status === 'interrupted' && (
           <p className={styles.desc} data-dim="" role="status">
-            <Trans t={t} i18nKey={jobReason === 'plugin_off' ? 'detail.interruptedPluginOff' : 'detail.interrupted'} values={{ time }} components={{ num: <span className="num" /> }} />
+            <Trans t={t} i18nKey={extras?.interruptedReason === 'plugin_off' ? 'detail.interruptedPluginOff' : 'detail.interrupted'} values={{ time }} components={{ num: <span className="num" /> }} />
           </p>
         )}
         {task.status === 'queued' && (
@@ -222,7 +221,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           </>
         )}
         <Steps steps={steps} decision={decision} folded={ended && eff !== 'failed'} />
-        {/* A coding task's result with only a reason is a check that did not run; another task's reason says why it ended. */}
+        {/* A task that is not coding work says why it ended elsewhere. */}
         {(codeReview || (v && (code || v.output_tail || v.exit_code != null))) && (
           v?.output_tail ? (
             <Fold variant="head" id="check" label={checkTitle} right={checkText}>

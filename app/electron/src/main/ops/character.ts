@@ -354,10 +354,7 @@ export function catalogGender(catalog: string, id: string): CharacterGender | un
 /** Her live outfit and motion imports; undefined when a record cannot be read. */
 function importsOf(pkg: CharacterPackage, outfits: unknown, motions: unknown, dances: unknown) {
   // An MMD dance's action is mmd_<identity>, its report provenance/vmd-<identity>.json (import_vmd.py).
-  const baked = (action: string) => {
-    const report = `provenance/vmd-${action.slice('mmd_'.length)}.json`;
-    return action.startsWith('mmd_') && pkg.has(report) && readEntryJson(pkg, report).action === action;
-  };
+  const baked = (action: string) => action.startsWith('mmd_') && pkg.has(`provenance/vmd-${action.slice('mmd_'.length)}.json`);
   try {
     return importCounts(outfits, motions, dances, baked) ?? undefined;
   } catch {

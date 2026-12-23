@@ -62,22 +62,6 @@ export type C12Focus = {
   caret_offset?: number;
 };
 export type C12AxHit = { role: string | null; subrole: string | null; frame: C12Rect | null };
-export type C12AxNode = {
-  id: number;
-  parent: number;
-  role: string;
-  label?: string | null;
-  value?: string | null;
-  selection?: string | null;
-  bounds?: C12Rect | null;
-};
-export type C12Coverage = {
-  status: 'complete' | 'truncated';
-  scope: string;
-  reasons: string[];
-  captured_nodes: number;
-  captured_chars: number;
-};
 export type C12AxElement = {
   role: string | null;
   subrole: string | null;
@@ -153,7 +137,7 @@ export interface HelperResults {
   'ax.dialog_buttons': { buttons: C12Rect[] };
   'ax.overlays': { banners: C12Rect[]; ime: C12Rect[] };
   'ax.hit_chain': { pid: number | null; chain: C12AxHit[] };
-  'ax.window_text': { snapshot_id: string; matched: boolean; text: string; nodes: C12AxNode[]; coverage: C12Coverage };
+  'ax.window_text': { matched: boolean; text: string; text_rects?: C12Rect[] };
   'ax.window_tree': {
     matched: boolean;
     tree_id: string;
@@ -205,7 +189,6 @@ export interface HelperResults {
     image_sensitive?: boolean;
   };
   'control.act': { effect: 'confirmed' | 'unverifiable' };
-  'control.read': { value: string | null; title: string | null };
   'control.listen': { endpoint: string };
   'control.respond': { sent: boolean };
   'permissions.status': {
@@ -252,8 +235,6 @@ const isC12InputCounters = (v: unknown): v is C12InputCounters => isObject(v) &&
 const isC12InputIdles = (v: unknown): v is C12InputIdles => isObject(v) && typeof v.key === 'number' && typeof v.pointer === 'number' && typeof v.scroll === 'number' && typeof v.click === 'number';
 const isC12Focus = (v: unknown): v is C12Focus => isObject(v) && Number.isInteger(v.pid) && (typeof v.role === 'string' || v.role === null) && (typeof v.subrole === 'string' || v.subrole === null) && isC12Rect(v.frame) && (v.caret === null || isC12Rect(v.caret)) && typeof v.editable === 'boolean' && (v.element_key === undefined || (typeof v.element_key === 'string' || v.element_key === null)) && (v.selection_empty === undefined || typeof v.selection_empty === 'boolean') && (v.caret_offset === undefined || Number.isInteger(v.caret_offset));
 const isC12AxHit = (v: unknown): v is C12AxHit => isObject(v) && (typeof v.role === 'string' || v.role === null) && (typeof v.subrole === 'string' || v.subrole === null) && (v.frame === null || isC12Rect(v.frame));
-const isC12AxNode = (v: unknown): v is C12AxNode => isObject(v) && Number.isInteger(v.id) && Number.isInteger(v.parent) && typeof v.role === 'string' && (v.label === undefined || (typeof v.label === 'string' || v.label === null)) && (v.value === undefined || (typeof v.value === 'string' || v.value === null)) && (v.selection === undefined || (typeof v.selection === 'string' || v.selection === null)) && (v.bounds === undefined || (v.bounds === null || isC12Rect(v.bounds)));
-const isC12Coverage = (v: unknown): v is C12Coverage => isObject(v) && (['complete', 'truncated'] as unknown[]).includes(v.status) && typeof v.scope === 'string' && Array.isArray(v.reasons) && v.reasons.every((i1: unknown) => typeof i1 === 'string') && Number.isInteger(v.captured_nodes) && Number.isInteger(v.captured_chars);
 const isC12AxElement = (v: unknown): v is C12AxElement => isObject(v) && (typeof v.role === 'string' || v.role === null) && (typeof v.subrole === 'string' || v.subrole === null) && (typeof v.label === 'string' || v.label === null) && (Number.isInteger(v.value_length) || v.value_length === null) && (typeof v.window_title === 'string' || v.window_title === null) && (v.doc === undefined || (typeof v.doc === 'string' || v.doc === null)) && (v.selected_text === undefined || (typeof v.selected_text === 'string' || v.selected_text === null)) && (v.element_key === undefined || typeof v.element_key === 'string') && (v.value === undefined || (typeof v.value === 'string' || v.value === null));
 const isC12AxWindow = (v: unknown): v is C12AxWindow => isObject(v) && (typeof v.title === 'string' || v.title === null) && (typeof v.doc === 'string' || v.doc === null);
 const isC12Image = (v: unknown): v is C12Image => isObject(v) && (['png', 'jpeg'] as unknown[]).includes(v.format) && Number.isInteger(v.width) && Number.isInteger(v.height) && typeof v.data === 'string';
@@ -286,7 +267,7 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'ax.dialog_buttons': (v) => Array.isArray(v.buttons) && v.buttons.every((i1: unknown) => isC12Rect(i1)),
   'ax.overlays': (v) => Array.isArray(v.banners) && v.banners.every((i1: unknown) => isC12Rect(i1)) && Array.isArray(v.ime) && v.ime.every((i1: unknown) => isC12Rect(i1)),
   'ax.hit_chain': (v) => (Number.isInteger(v.pid) || v.pid === null) && Array.isArray(v.chain) && v.chain.every((i1: unknown) => isC12AxHit(i1)),
-  'ax.window_text': (v) => typeof v.snapshot_id === 'string' && typeof v.matched === 'boolean' && typeof v.text === 'string' && Array.isArray(v.nodes) && v.nodes.every((i1: unknown) => isC12AxNode(i1)) && isC12Coverage(v.coverage),
+  'ax.window_text': (v) => typeof v.matched === 'boolean' && typeof v.text === 'string' && (v.text_rects === undefined || Array.isArray(v.text_rects) && v.text_rects.every((i1: unknown) => isC12Rect(i1))),
   'ax.window_tree': (v) => typeof v.matched === 'boolean' && typeof v.tree_id === 'string' && (['full', 'diff', 'no_change'] as unknown[]).includes(v.mode) && typeof v.text === 'string' && Number.isInteger(v.lines) && typeof v.truncated === 'boolean' && typeof v.secure === 'boolean',
   'ax.selected_text': (v) => (typeof v.text === 'string' || v.text === null) && (v.refused === undefined || typeof v.refused === 'boolean'),
   'ax.video_rect': (v) => (v.rect === null || isC12Rect(v.rect)),
@@ -307,7 +288,6 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'ptt.unregister': (v) => typeof v.unregistered === 'boolean',
   'control.observe': (v) => typeof v.snapshot_id === 'string' && isC12ControlTarget(v.target) && typeof v.tree === 'string' && (['full', 'diff'] as unknown[]).includes(v.mode) && Number.isInteger(v.lines) && typeof v.truncated === 'boolean' && Array.isArray(v.elements) && v.elements.every((i1: unknown) => isC12ControlElement(i1)) && (typeof v.focused === 'string' || v.focused === null) && (typeof v.selected_text === 'string' || v.selected_text === null) && (typeof v.pointer === 'string' || v.pointer === null) && (v.image === undefined || isC12Image(v.image)) && (v.selection_start === undefined || Number.isInteger(v.selection_start)) && (v.selection_length === undefined || Number.isInteger(v.selection_length)) && (v.ax_startup_ms === undefined || typeof v.ax_startup_ms === 'number') && (v.ax_tree_ms === undefined || typeof v.ax_tree_ms === 'number') && (v.image_sensitive === undefined || typeof v.image_sensitive === 'boolean'),
   'control.act': (v) => (['confirmed', 'unverifiable'] as unknown[]).includes(v.effect),
-  'control.read': (v) => (typeof v.value === 'string' || v.value === null) && (typeof v.title === 'string' || v.title === null),
   'control.listen': (v) => typeof v.endpoint === 'string',
   'control.respond': (v) => typeof v.sent === 'boolean',
   'permissions.status': (v) => (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.accessibility) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.screenRecording) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.microphone) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.automation) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.inputMonitoring) && (v.speech === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.speech)) && (v.notifications === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.notifications)) && (v.browserAutomation === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.browserAutomation)),

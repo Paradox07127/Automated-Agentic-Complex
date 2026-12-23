@@ -78,7 +78,7 @@ class Effects:
         if self.saved and (command.op in ("insert", "fill") or _formats_after(command) or _saves(command)):
             raise Refused("missing_steps")
         if command.op != "format" or len(self.styles) < 2:
-            if self.pending and command.op not in ("say", "wait"):
+            if self.pending and command.op != "say":
                 raise Refused("missing_steps")
             yield command
             return

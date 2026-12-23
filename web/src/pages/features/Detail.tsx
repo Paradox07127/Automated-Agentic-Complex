@@ -15,7 +15,7 @@ import { useCopy } from '../../features/trace/CodeBlock';
 import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute } from '../../shell/switches';
+import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute, unmet } from '../../shell/switches';
 import { openHelp } from '../../features/help';
 import { guideOf, SHOWCASE_ITEMS } from '../../features/codex/showcase';
 import { startTour } from '../../guide/GuideLayer';
@@ -33,7 +33,7 @@ import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
 import { featureRows, groupOf, labelOf, OFF_ROWS } from '../settings/registry';
 import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
-import { TAG_TONE, unmet, type FeatureGraph } from './graph';
+import { TAG_TONE, type FeatureGraph } from './graph';
 import styles from './board.module.css';
 
 interface DetailProps {

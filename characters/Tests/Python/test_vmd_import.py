@@ -6,13 +6,14 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import wave
 
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(CHARACTERS))
 from agentic_complex_build.import_vmd import checked_vmd,prepare_music
-from agentic_complex_build.mmd.io import Vmd,BoneKey
+from agentic_complex_build.mmd.io import Vmd,BoneKey,MorphKey
 from mmd_fixtures import write_vmd
 from agentic_complex_build.mmd.reference import build_pmd
 from agentic_complex_build.mmd.native_rig import NativeRig
@@ -126,6 +127,23 @@ class VmdImportTests(unittest.TestCase):
         from agentic_complex_build.package_copy import overlay_stage
         stage=self.root/('stage%d'%len(list(self.root.glob('stage*'))))
         return stage,import_motion(overlay_stage(package,stage),vmd,stage,**options)
+    def testADanceWhoseFaceIsTooLargeSaysThatItWasLeftOut(self):
+        from agentic_complex_build.mmd import morph
+        from agentic_complex_build.motion_import import pipeline
+        from agentic_complex_build.package_copy import overlay_stage
+        body=self.root/'body.vmd'
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))],
+                      morphs=[MorphKey('あ',0,0.),MorphKey('あ',30,1.)]),body)
+        package=self.package();face=dict(
+            controls=[dict(name='mouth',bones=['b'])],poses=[dict(name='A',weights=[dict(control='mouth',weight=1)])],
+            lipsync_groups=[dict(label='normal',vowels=dict(a='A'))])
+        for name,limit,warnings in (('small',morph.TOLERANCES,[]),('large',(),['face_budget'])):
+            stage=overlay_stage(package,self.root/name)
+            for file,doc in (('original-face-controls',face),('emotion-lipsync',dict(default='normal'))):
+                path=stage.overlay/f'animation/{file}.json';path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(doc),encoding='utf-8')
+            with self.subTest(name),mock.patch.object(morph,'TOLERANCES',limit):
+                parts=pipeline.import_file(stage,body,'vmd',stage.overlay)
+                self.assertEqual((parts['warnings'],parts['tracks']['face'] is None),(warnings,name=='large'))
     def testCameraCutsKeepTheirTimeAtAnySampleOrSourceRate(self):
         """The camera VMD counts 30 fps frames whatever the body's source fps or the sample rate: its cut from frame 30 to 31
         stays at 31/30 s and the distance ramp of frames 0..30 is halfway at 0.5 s."""
@@ -138,7 +156,7 @@ class VmdImportTests(unittest.TestCase):
         for options in (dict(sample_rate=60),dict(source_fps=60)):
             with self.subTest(**options):
                 stage,report=self.imported(package,body,duration=2,camera=camera,**options)
-                doc=json.loads((stage/report['camera']['file']).read_text(encoding='utf-8'))
+                doc=json.loads((stage/report['tracks']['camera']['file']).read_text(encoding='utf-8'))
                 rate=doc['frame_rate'];self.assertEqual((rate,len(doc['cuts']),doc['frames']),(30,1,61))
                 self.assertAlmostEqual(doc['cuts'][0]/rate,31/30,delta=.5/rate)
                 self.assertAlmostEqual(doc['distance'][round(.5*rate)],5.0,places=6)
@@ -150,9 +168,9 @@ class VmdImportTests(unittest.TestCase):
         with wave.open(str(music),'wb')as w:
             w.setparams((2,2,48000,0,'NONE','not compressed'));w.writeframes(bytes(4*48000*3))
         stage,report=self.imported(self.package(),body,duration=2,camera=camera,bgm=music,preroll=.5)
-        doc=json.loads((stage/report['camera']['file']).read_text(encoding='utf-8'))
+        doc=json.loads((stage/report['tracks']['camera']['file']).read_text(encoding='utf-8'))
         self.assertEqual((doc['frames'],doc['cuts']),(76,[46]));self.assertAlmostEqual(doc['distance'][15],0.0)
-        self.assertEqual(report['bgm']['source_start_seconds'],-.5)
+        self.assertEqual(report['tracks']['audio']['offset_s'],-.5)
 
 
 if __name__=='__main__':unittest.main()

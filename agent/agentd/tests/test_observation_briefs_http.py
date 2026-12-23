@@ -42,8 +42,9 @@ class BriefHTTPFixture(test_server.FeedServerCase):
         self.c=CharacterAgentController(self.server,self.root,session_factory=factory)
         self.c.settings.save({'backend':'codex','runtime_source':'local'})
         self.service=self.c.observation_briefs
-        # Set up manual generation before the ticker can start an automatic report on the system clock.
-        self.service.configure({'timezone':'America/New_York','daily':False,'weekly':False})
+        # The ticker starts no automatic report on the system clock.
+        self.service.last_tick=float('inf')
+        self.service.configure({'timezone':'America/New_York'})
         self.service.clock=lambda:dt.datetime(2026,10,31,2,tzinfo=ZoneInfo('America/New_York')).timestamp()
         # The run journal purges runs older than 30 days by its own clock; the fixture's runs are on 10-29 and 10-30.
         self.c.memory_journal.clock=self.service.clock

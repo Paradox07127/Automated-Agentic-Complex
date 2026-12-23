@@ -27,23 +27,23 @@ class SemanticAdmissionTests(unittest.TestCase):
             raise ValueError('fixture_failed')
         self.during = fail
         with self.assertRaisesRegex(ValueError,'fixture_failed'):
-            self.c.semantic.run('review','private-instructions',{'source':'private-evidence'})
+            self.c.semantic.run('worklog_deep','private-instructions',{'source':'private-evidence'})
         self.assertFalse('private-' in str(stored),'pending request is persisted as plaintext')
 
     def test_saturated_hour_survives_restart_and_resets_at_boundary(self):
         meter = self.meter()
-        for _ in range(HOUR_CAP): meter.record('fixture','review',None)
-        self.assertFalse(meter.admit('review'))
+        for _ in range(HOUR_CAP): meter.attempt('memory_extract','admitted')
+        self.assertFalse(meter.admit('memory_extract'))
         with contextlib.closing(open_store(self.root/'domain.sqlite')) as db:
             restarted = UsageMeter(db,clock=lambda:self.now)
-            self.assertFalse(restarted.admit('review'))
+            self.assertFalse(restarted.admit('memory_extract'))
             self.now += 3600
-            self.assertTrue(restarted.admit('review'))
+            self.assertTrue(restarted.admit('memory_extract'))
 
     def test_only_a_users_look_passes_the_spent_background_caps(self):
         from character_agent.services.semantic import SemanticVision
         meter = self.meter()
-        for _ in range(HOUR_CAP): meter.record('fixture','observation_vision',None)
+        for _ in range(HOUR_CAP): meter.attempt('observation_vision','admitted')
         self.reply = {'description':'一个终端窗口'}
         with self.assertRaisesRegex(ValueError,'usage_cap'):
             SemanticVision(self.c.semantic).describe(b'png')

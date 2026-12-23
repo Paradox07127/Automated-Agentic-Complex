@@ -5,8 +5,9 @@ from components.store import Store as ComponentStore
 from daemon.remote_services import ensurer
 from infra import paths, plugins
 from infra.platform import MODEL_MEMORY
+from infra.service_http import ServiceError
 from infra.urls import is_loopback
-from motion.provider import HttpMotionProvider, ServiceError
+from motion.provider import HttpMotionProvider
 from voice.providers.breeze_cpp_proc import list_devices
 from voice.voice_provider import VramHandoff
 
@@ -66,6 +67,7 @@ def start(server, args, motion_settings, mocap_settings):
     server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
+                                state_dir / "motion-cache",
                                 service_url=args.mocap_url,
                                 ensurer=ensurer(args, "mocap"),
                                 installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(COMPONENT))

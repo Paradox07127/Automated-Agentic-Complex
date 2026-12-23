@@ -26,54 +26,37 @@ class GateGuardTest(unittest.TestCase):
                 self.assertIn('npm ci', result.stderr)
 
 
-class MergeNeedsPassTest(unittest.TestCase):
-    """A fast-forward of main needs a dev receipt that is PASS for the commit it moves main to."""
-
+class MainMovesOnlyByLandTest(unittest.TestCase):
     def setUp(self):
-        self.repo = Path(tempfile.mkdtemp(prefix='gate-guard-merge.')).resolve()
+        self.repo = Path(tempfile.mkdtemp(prefix='gate-guard-move.')).resolve()
         self.addCleanup(shutil.rmtree, self.repo)
-        git = lambda *a: subprocess.run(['git', '-C', str(self.repo), *a], check=True, capture_output=True, text=True)
-        git('init', '-q', '-b', 'main')
-        git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base')
-        git('checkout', '-q', '-b', 'work')
-        git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'tip')
-        self.tip = git('rev-parse', 'HEAD').stdout.strip()
-        git('checkout', '-q', 'main')
-        self.git = git
-        self.receipts = self.repo / '.local/gate-receipts/dev'
-        self.receipts.mkdir(parents=True)
         (self.repo / 'tools/qa').mkdir(parents=True)
-        (self.repo / 'tools/qa/suites.json').write_text('{}', encoding='utf-8')
+        (self.repo / 'tools/qa/land.py').touch()
+        self.wt = self.repo / 'wt'
+        for command in ('init -q -b main', 'add tools', '-c user.name=t -c user.email=t@t commit -q -m base',
+                        f'worktree add -q -b work {self.wt}'):
+            subprocess.run(['git', '-C', str(self.repo), *command.split()], check=True, capture_output=True)
 
-    def receipt(self, name, head, result):
-        (self.receipts / f'{name}.json').write_text(json.dumps(dict(profile='dev', head=head, result=result)), encoding='utf-8')
-
-    def hook(self, command):
+    def code(self, command, cwd):
         return subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, text=True, input=json.dumps(dict(
-            hook_event_name='PreToolUse', cwd=str(self.repo), tool_input=dict(command=command))))
+            hook_event_name='PreToolUse', cwd=str(cwd), tool_input=dict(command=command)))).returncode
 
-    def test_without_a_pass_for_the_tip_the_merge_is_blocked(self):
-        for receipts in ([], [('a', self.tip, 'FAIL')], [('a', 'f' * 40, 'PASS')]):
-            with self.subTest(receipts=receipts):
-                for path in self.receipts.iterdir():
-                    path.unlink()
-                for receipt in receipts:
-                    self.receipt(*receipt)
-                # A receipt still being written.
-                (self.receipts / 'x.json').write_text('', encoding='utf-8')
-                for command in ('git merge --ff-only work', f'cd /x && git -C {self.repo} merge --ff-only work'):
-                    result = self.hook(command)
-                    self.assertEqual(result.returncode, 2, command)
-                    self.assertIn('GATE PASS', result.stderr)
-                    self.assertIn(self.tip[:12], result.stderr)
+    def test_moving_main_by_hand_is_blocked(self):
+        for command in ('git merge work', 'git merge --ff-only work', 'git pull', 'git cherry-pick work', 'git rebase work',
+                        'git update-ref refs/heads/main work', 'git push . work:main'):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(command, self.repo), 2)
+        for command in (f'cd {self.repo} && git merge work', f'git -C {self.repo} merge work',
+                        f'git push {self.repo} HEAD:refs/heads/main', 'git update-ref refs/heads/main work'):
+            with self.subTest(command=command, cwd='worktree'):
+                self.assertEqual(self.code(command, self.wt), 2)
 
-    def test_a_pass_for_the_tip_or_a_branch_other_than_main_lets_it_through(self):
-        self.receipt('a', self.tip, 'FAIL')
-        self.receipt('b', self.tip, 'PASS')
-        self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
-        (self.receipts / 'b.json').unlink()
-        self.git('checkout', '-q', '-b', 'side')
-        self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
+    def test_other_branches_and_the_public_remote_pass(self):
+        for command, cwd in (('git merge main', self.wt), ('git rebase main', self.wt), ('cd wt && git merge main', self.repo),
+                             ('git merge --abort', self.repo), ('git merge-base main work', self.repo),
+                             ('git push origin work:main', self.repo), ('git commit -m "x; git merge work"', self.repo)):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(command, cwd), 0)
 
 
 if __name__ == '__main__':

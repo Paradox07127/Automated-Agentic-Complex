@@ -29,14 +29,18 @@ class JobRunner:
     def recover(self):
         server, memory = self.server, self.server.memory
         if self.controller.jobs:
-            memory.set_setting('personal_agent_started_at', repr(self.controller.jobs.store.clock()))
+            started = self.controller.jobs.store.clock()
             self._recover_jobs()
             with self.store.lock:
                 runs = [row[0] for row in self.store.db.execute(
                     "SELECT run_id FROM character_runs WHERE task_id IS NOT NULL AND delivery_eligible=1 "
-                    "AND delivery_revoked=0 AND state IN ('completed','failed') ORDER BY started_at")]
+                    "AND delivery_revoked=0 AND state IN ('completed','failed') AND ended_at>=? ORDER BY started_at",
+                    (float(memory.setting('personal_agent_started_at') or 0),))]
+            with memory.lock:
+                delivered = {row[0] for row in memory.db.execute('SELECT run_id FROM personal_deliveries')}
             for ident in runs:
-                self.controller.deliveries.produce(ident)
+                if ident not in delivered: self.controller.deliveries.produce(ident)
+            memory.set_setting('personal_agent_started_at', repr(started))
             off = memory.setting('personal_agent_off_at')
             if off is not None:
                 server.schedules_store().skip_missed(float(off))
@@ -50,7 +54,7 @@ class JobRunner:
             if reason == 'plugin_off' and started is not None:
                 store.retag_last_shutdown('plugin_off', since=float(started))
             for job in store.list(states=('running',), limit=None):
-                if not store.leased(job['job_id']): self._recover_job(job, store, reason)
+                self._recover_job(job, store, reason)
 
     def _job_event(self, event):
         job = self.controller.jobs.store.get(event['job_id'], private=True)
@@ -104,13 +108,9 @@ class JobRunner:
             store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
 
     def _recover_jobs(self):
-        leased = False
         for job in self.controller.jobs.store.list(states=('running',), limit=None):
-            if self.controller.jobs.store.leased(job['job_id']):
-                leased = True; continue
             self._recover_job(job)
-        # Only the heartbeat settles a job once the previous process's lease expires.
-        if leased or self.controller.jobs.store.list(states=('queued',), limit=1): self.controller.jobs.start()
+        if self.controller.jobs.store.list(states=('queued',), limit=1): self.controller.jobs.start()
         self.controller.jobs.publish()
         for parent_id in self.controller.jobs.store.source_parents():
             self._settle_background_parent(parent_id)

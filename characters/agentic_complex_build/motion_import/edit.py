@@ -6,7 +6,7 @@ from pathlib import Path
 from character import pack_rows
 from character_library import PackageError, need, read_json, relative, write_json
 from ..motion_graph import FILE as GRAPH, pack_graph, write_graph
-from .take import RESULT_SCHEMA, VMD_SCHEMA
+from .take import RESULT_SCHEMA, audio_track, read_report, report_document
 
 EDIT_SCHEMA = 'endfield-motion-edit/v1'
 MAP = 'intent-motion-map.json'
@@ -20,11 +20,10 @@ def write_document(path, value):
 
 
 def imported_report(package, action):
-    """The entry name of the provenance report of the import that added action and its clip name, or (None, None)."""
+    """The entry name of the provenance report of the import that added action and the report, or (None, None)."""
     for path in package.root.glob('provenance/*.json'):
-        doc = read_json(path)
-        if doc.get('schema') == VMD_SCHEMA and doc.get('action') == action: return 'provenance/'+path.name, doc['clip']
-        if doc.get('schema') == RESULT_SCHEMA and doc['action']['id'] == action: return 'provenance/'+path.name, doc['action']['clip']
+        doc = read_report(path)
+        if doc.get('schema') == RESULT_SCHEMA and doc['action']['id'] == action: return 'provenance/'+path.name, doc
     return None, None
 
 
@@ -39,11 +38,12 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
     root, stage = package.root, Path(stage)
     rows = read_json(root/'animation/actions.json')['actions']
     need(any(x['id'] == action for x in rows), 'unknown_action')
-    report_name, clip = imported_report(package, action)
+    report_name, report = imported_report(package, action)
     need(report_name is not None, 'not_imported')
+    clip = report['action']['clip']
     op = 'remove' if remove else 'music' if music is not None else 'rename'
     if op == 'music':
-        need(read_json(root/report_name)['schema'] == VMD_SCHEMA, 'not_imported')
+        need(report['format'] == 'vmd', 'not_imported')
     if op == 'rename':
         title = (title or '').strip(); need(1 <= len(title) <= 64, 'bad_title')
     # Package JSON names the files this rewrites and deletes; an absolute or .. path would reach the user's own files.
@@ -99,7 +99,6 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
             else: (stage/media_name).unlink(missing_ok=True); unlisted(media_name)
     elif op == 'music':
         from ..import_vmd import finish_media, load_media, prepare_music, set_audio
-        report = read_json(root/report_name)
         [length] = [x['length'] for x in palette['clips'] if x['name'] == clip]
         media = load_media(root)
         track = next((x for x in media['tracks'] if x['action'] == action), None)
@@ -109,8 +108,11 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
             for name in ('audio', 'sample_rate', 'channels'): track.pop(name)
         info = None
         if music['source'] is not None:
+            start = music['start']
+            if start is None:
+                [item] = [x for x in read_json(root/archive_name)['clips'] if x['name'] == clip]
+                start = read_json(root/listed(item['file']))['curve_provenance']['source_start_seconds']
             wav = 'animation/music/'+action[len('mmd_'):]+'.wav'
-            start = report['provenance']['source_start_seconds'] if music['start'] is None else music['start']
             info = prepare_music(music['source'], stage/wav, start, length)
             set_audio(track, wav)
         # A VMD import is a dance, whose track the stage preview plays with or without music (import_vmd's clip dance).
@@ -118,7 +120,9 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
         write_json(stage/media_name, media)
         if not pack_rows.listed(pack, 'animation', 'motion-media.json'): pack['animation']['data'].append(dict(file=media_name))
         change('interaction/blend-times.json', lambda d: d['clips'][clip].update(blend_in_s=0 if info else .25))
-        change(report_name, lambda d: d.update(bgm=info))
+        write_json(stage/report_name, report_document(character=report['character'], format='vmd', source=report['source'],
+            action=dict(report['action'], has_bgm=info is not None), tracks=dict(report['tracks'], audio=audio_track(info, action[len('mmd_'):])),
+            warnings=report['warnings']))
     else:
         change('animation/actions.json', lambda d: [x.update(name=title) for x in d['actions'] if x['id'] == action])
     write_json(stage/palette_name, palette)

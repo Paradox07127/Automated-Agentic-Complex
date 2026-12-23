@@ -15,7 +15,7 @@ def ensurer(args, service):
 
 
 def service_endpoint(args, service):
-    return {"url": getattr(args, f"{service}_url") or "", "ssh_host": getattr(args, f"{service}_ssh_host") or ""}
+    return {"url": getattr(args, f"{service}_url") or ""}
 
 
 def clear_moved_credentials(state_dir, services):
@@ -30,7 +30,7 @@ def clear_moved_credentials(state_dir, services):
         LOG.warning("service-endpoints.json unreadable; taken as absent")
         recorded = {}
     for service, (endpoint, clear) in services.items():
-        if service in recorded and recorded[service] != endpoint:
+        if service in recorded and recorded[service]["url"] != endpoint["url"]:
             if not clear():
                 LOG.warning("%s endpoint changed; credential kept until its settings read", service)
                 continue

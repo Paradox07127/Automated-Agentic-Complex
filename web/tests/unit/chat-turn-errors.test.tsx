@@ -1,6 +1,5 @@
 import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { ErrorRecordRow } from '../../src/bridge/logs';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_RUNTIME } from '../../src/mock/fixtures';
@@ -11,7 +10,7 @@ import { pluginsReset } from './plugins';
 const SEND = `/conversations/${C1}/messages`;
 /** The run's failure, then the end of its line, as agentd sends them. */
 const fail = (b: ReturnType<typeof chatBridge>, code: string, detail?: string) => {
-  b.emit('agent_run', { run_id: 'run-1', phase: 'failed', conversation_id: C1, work_kind: 'foreground', error: code, code, retryable: true, public_message: '-', detail });
+  b.emit('agent_run', { run_id: 'run-1', phase: 'failed', conversation_id: C1, work_kind: 'foreground', error: code, code, detail });
   b.emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, run_id: 'run-1', error: code, cancelled: false });
 };
 
@@ -29,16 +28,14 @@ describe('a failed reply says why and what to do', () => {
     expect(window.location.hash).toContain('item=apikey');
   });
 
-  it('read back from the history, with the reason logged for its model; only his own words are sent again', async () => {
+  it('read back from the history, with the reason agentd keeps with the turn; only his own words are sent again', async () => {
     const at = NOW / 1000 - 60;
-    const turn = { event_id: 'e', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', state: 'failed' };
+    const turn = { event_id: 'e', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', state: 'failed', failure: { code: 'network', detail: 'ECONNRESET' } };
     const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
       { ...turn, id: 1, turn_id: 'line-old', source: 'text', user_text: '早上好' },
       { ...turn, id: 2, turn_id: 'line-cue', source: 'proactive', user_text: '<event kind="idle"/>' },
     ] } }) };
-    const record: ErrorRecordRow = { source: 'agentd', component: 'provider', message: '', detail: null, trace_id: null, req: null, count: 1, at: NOW, code: 'network', turn_id: 'line-old' };
-    const errors = async () => ({ records: [record, { ...record, turn_id: 'line-cue' }, { ...record, at: NOW + 1, code: 'speech_failed' }] });
-    const b = chatBridge([stored, takesLines()], (base) => ({ logs: { ...base.logs, errors } }));
+    const b = chatBridge([stored, takesLines()], (base) => ({ logs: { ...base.logs, errors: async () => ({ records: [] }) } }));
     const thread = await mountChat('', '早上好');
     expect(await within(thread).findAllByText(/连不上需要的网络服务/)).toHaveLength(2);
     fireEvent.click(within(thread).getByRole('button', { name: '重试' }));

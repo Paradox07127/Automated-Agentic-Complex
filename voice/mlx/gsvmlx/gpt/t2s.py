@@ -14,8 +14,6 @@ import math
 import mlx.core as mx
 import mlx.nn as nn
 
-from .mixed_gemv import _launch as launch_mixed_gemv, supports as supports_mixed_gemv
-
 
 class SinePositionalEmbedding:
     """AR/modules/embedding.py SinePositionalEmbedding (scale=False, alpha=True)."""
@@ -42,10 +40,8 @@ class T2SBlock:
         self.hidden_dim = hidden_dim
         self.head_dim = hidden_dim // num_heads
         self.norm_eps = 1e-5
-        self._projection_cache = {}
 
     def weights(self, p: dict, i: int):
-        self._projection_cache.clear()
         g = p.__getitem__
         pre = f"block.{i}."
         self.qkv_w = g(pre + "qkv_w")
@@ -62,30 +58,13 @@ class T2SBlock:
         self.norm2_b = g(pre + "norm2.b")
         return self
 
-    def _linear(self, x: mx.array, weight: str, bias: str, *,
-                relu: bool = False, residual=None) -> mx.array:
-        w, b = getattr(self, weight), getattr(self, bias)
-        if supports_mixed_gemv(x, w, b, residual):
-            return launch_mixed_gemv(x, w, b, relu=relu, residual=residual)
-        dtype = mx.result_type(x.dtype, w.dtype)
-        if w.dtype != dtype:
-            key = (weight, dtype)
-            if key not in self._projection_cache:
-                # Mixed streams otherwise recast the full matrix at every token.
-                self._projection_cache[key] = w.astype(dtype)
-            w = self._projection_cache[key]
-        out = x @ w.T + b
-        if residual is not None:
-            out = out + residual
-        return nn.relu(out) if relu else out
-
     def _mlp_residual(self, x: mx.array) -> mx.array:
-        h = self._linear(x, "linear1_w", "linear1_b", relu=True)
-        return self._linear(h, "linear2_w", "linear2_b", residual=x)
+        h = nn.relu(x @ self.linear1_w.T + self.linear1_b)
+        return h @ self.linear2_w.T + self.linear2_b + x
 
     def _attn(self, x: mx.array, mask: mx.array):
         b, t, d = x.shape
-        qkv = self._linear(x, "qkv_w", "qkv_b")
+        qkv = x @ self.qkv_w.T + self.qkv_b
         q, k, v = qkv[..., :d], qkv[..., d : 2 * d], qkv[..., 2 * d :]
 
         def split_heads(t4: mx.array) -> mx.array:
@@ -94,8 +73,7 @@ class T2SBlock:
         out = mx.fast.scaled_dot_product_attention(
             split_heads(q), split_heads(k), split_heads(v), scale=1.0 / math.sqrt(self.head_dim), mask=mask)
         out = out.transpose(0, 2, 1, 3).reshape(b, t, d)
-        out = self._linear(out, "out_w", "out_b")
-        return out, k, v
+        return out @ self.out_w.T + self.out_b, k, v
 
     def run(self, x: mx.array, mask: mx.array):
         """The prefill pass over the whole prompt: (x, keys, values) of this block."""

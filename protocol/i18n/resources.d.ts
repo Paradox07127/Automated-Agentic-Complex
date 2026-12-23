@@ -182,11 +182,7 @@ export interface Resources {
       "approvalSource": "角色 │ 请求批准",
       "operator": "角色",
       "taskSource": "角色任务 │ {{title}}",
-      "coding": {
-        "no_verify_cmd": "未配置校验命令，请人工复核结果。",
-        "verify_rejected": "所选运行模式不允许运行校验命令，本次未做校验，请人工复核结果。",
-        "unknown": "执行异常，请查看详情"
-      },
+      "coding": "请人工复核结果。",
       "voice": {
         "listening": "正在录音",
         "sent": "已发送",
@@ -277,13 +273,9 @@ export interface Resources {
       "practice": "轮到你，我来核对",
       "computer_use_off": "请在「功能」页开启电脑操作",
       "frame_timeout": "画面超时，请重新显示",
-      "audio_timeout": "识别超时，请重新说明",
-      "audio_pending": "上段录音确认中",
-      "audio_reconnect": "语音未确认，请打字",
       "transcription_failed": "未能识别，请重新说明",
       "response_timeout": "回复超时，请再问",
       "short_audio": "录音过短，请重试",
-      "audio_backlog": "网络较慢，录音已停止",
       "stale_review": "确认已失效",
       "review": "核对操作和目标",
       "confirm": "执行",
@@ -642,9 +634,6 @@ export interface Resources {
       "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
       "actConfirmed": "已读回确认结果，后续操作需重新观察",
       "actSent": "操作已发送，结果待验证，请重新观察确认",
-      "verifying": "正在读取控件状态以核验结果",
-      "verified": "已读回确认预期结果",
-      "unsatisfied": "当前读数不符合预期；没有自动重放动作",
       "chipWindow": "窗口 {{id}}",
       "chipSession": "会话 {{id}}",
       "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
@@ -693,7 +682,6 @@ export interface Resources {
       "inputMonitor": "输入监听尚未就绪，暂不执行操作，请稍后重试；macOS 上还请检查辅助功能或输入监控权限",
       "cooldown": "操作间隔过短，请先检查执行结果",
       "actionStopped": "操作已停止",
-      "verifyNeedsElement": "结果核验需要最新观察中的目标控件标识",
       "readOff": "「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项",
       "actOff": "「电脑操作」未开启，无法代为执行操作：请在「功能」页开启「电脑操作」"
     },
@@ -745,7 +733,7 @@ export interface Resources {
     },
     "motionImport": {
       "done": "已导入「{{title}}」（{{format}}）",
-      "doneWithNotes_other": "已导入「{{title}}」（{{format}}），有 {{count}} 条提示"
+      "doneWithNotes": "已导入「{{title}}」（{{format}}）。{{words}}"
     },
     "outfitImport": {
       "done": "已导入「{{name}}」",
@@ -973,6 +961,7 @@ export interface Resources {
       "unkeep": "取消收藏",
       "addToTable": "加入动作库",
       "added": "「{{title}}」已加入动作库",
+      "oldBody": "为角色的旧模型生成，只能删除",
       "remove": "确认删除此动作？",
       "removeNote": "删除后将无法恢复，{{ta}}也不会再触发此动作。",
       "failed": {
@@ -1415,6 +1404,7 @@ export interface Resources {
       "saveFailed": "保存声线失败：{{error}}",
       "line": "试听台词",
       "linePlaceholder": "输入一句台词试听",
+      "emotion": "试听情绪",
       "preview": "试听",
       "cached": "已缓存",
       "firstAudio": "首音 <b>{{seconds}} s</b>",
@@ -1918,9 +1908,6 @@ export interface Resources {
       "front": "↑ 触发时前台：{{title}}",
       "note": "旁路只读，不修改文件"
     },
-    "tool": {
-      "allowed": "已按本对话设置允许"
-    },
     "taskCard": {
       "view": "查看任务"
     },
@@ -2217,12 +2204,12 @@ export interface Resources {
         "local_runtime_missing": "未找到本地 AI 引擎程序",
         "bundled_runtime_missing": "应用内置 AI 引擎不完整",
         "runtime_discovery_pending": "正在检测 AI 引擎",
-        "runtime_probe_pending": "正在检查 AI 引擎程序",
         "local_node_missing": "未找到本地 Node.js",
         "runtime_protocol_unavailable": "角色入口不可用",
         "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录",
         "native_login_required": "尚未登录 AI 引擎",
         "pi_connection_missing": "Pi 无可用模型连接",
+        "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
         "acp_agent_missing": "未选择 ACP 智能体",
         "acp_auth_required": "ACP 智能体尚未登录",
         "product_login_required": "尚未在应用内登录 AI 引擎",
@@ -2373,34 +2360,11 @@ export interface Resources {
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
         "quietHours": "免打扰时段中"
       },
-      "cond": {
-        "switch": {
-          "name": "主动发言开关",
-          "ok": "已开启",
-          "held": "已关闭"
-        },
-        "meeting": {
-          "name": "会议状态",
-          "ok": "无",
-          "held": "会议中"
-        },
-        "fullscreen": {
-          "name": "前台全屏",
-          "ok": "否",
-          "held": "全屏中"
-        },
-        "speaking": {
-          "name": "语音输入状态",
-          "ok": "无",
-          "held": "语音输入中"
-        }
-      },
       "waitsFor": "等待{{what}}",
       "today": "今天主动发言",
       "blockedCount": "被拦 <num>{{n}}</num>",
       "quiet": {
         "name": "免打扰时段",
-        "now": "生效中",
         "set": "已设置",
         "unset": "未设置"
       },
@@ -2460,8 +2424,6 @@ export interface Resources {
         "observation_summary": "观察摘要",
         "user_vision": "识读你的图片",
         "proactive_decide": "主动判断",
-        "facing_decide": "朝向判断",
-        "review": "审阅",
         "thought": "内心想法",
         "look": "查看屏幕",
         "repeat": "重复操作识别",
@@ -2515,6 +2477,7 @@ export interface Resources {
         "runtime_protocol_unavailable": "AI 引擎入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
         "api_error": "AI 引擎调用失败，请在「设置 › AI 引擎」重新检测",
         "pi_connection_missing": "尚未配置模型连接，请前往「设置 › AI 引擎」填写 API Key",
+        "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
         "product_login_required": "AI 引擎尚未在应用内登录，请前往「设置 › AI 引擎」登录后重试",
         "acp_auth_required": "ACP 智能体尚未登录，请登录后在「设置 › AI 引擎」重新检测",
         "missing_provider_api_key": "尚未填写模型服务的 API Key，请前往「设置 › AI 引擎」填写",
@@ -2542,7 +2505,6 @@ export interface Resources {
         "unknown_task": "该记录已不存在，请刷新后查看",
         "unknown_run": "该运行记录已不存在，请刷新后查看",
         "unknown_character_task": "该记录已不存在，请刷新后查看",
-        "invalid_verify_cmd": "校验命令未通过安全检查，请改用只读或安全命令",
         "invalid_state": "任务当前状态不支持此操作",
         "no_tasks": "后台服务未启用任务记录",
         "invalid_query": "查询参数无效，未被后台服务接受",
@@ -2593,13 +2555,11 @@ export interface Resources {
       },
       "verify": {
         "reason": {
-          "no_verify_cmd": "没有设置检查命令",
-          "timeout": "检查命令超时",
-          "not_started": "检查命令未能启动，请检查命令与工作目录",
+          "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
+          "not_started": "任务没能开始，请再交代一次",
           "interrupted": "当前轮次已中断",
           "restart": "后台服务重启时已中断",
-          "stop_task": "已被停止",
-          "verify_rejected": "所选运行模式不允许运行检查命令，未做检查"
+          "stop_task": "已被停止"
         },
         "unfinished": "检查未完成",
         "passed": "检查通过",
@@ -2803,8 +2763,6 @@ export interface Resources {
       "category": {
         "comment": "评论",
         "back": "回来问候",
-        "break": "休息提醒",
-        "water": "喝水提醒",
         "stuck": "遇阻时询问",
         "thought": "想法",
         "session": "会话提醒",
@@ -2824,8 +2782,7 @@ export interface Resources {
         "subject_changes": "出现新话题",
         "scene_changes": "当前画面可以打断",
         "unmuted": "取消静音",
-        "proactive_on": "开启主动发言",
-        "companion_on": "开启陪伴模式"
+        "proactive_on": "开启主动发言"
       }
     },
     "pending": {
@@ -3606,7 +3563,8 @@ export interface Resources {
         "bone_moves_ignored": "动作中骨骼的缩放或位移未应用",
         "look_at_ignored": "动作中的视线未应用",
         "fingers_rest": "动作不含手指动作，手指保持自然姿势",
-        "other": "动作中有一项内容未能按原样导入"
+        "other": "动作中有一项内容未能按原样导入",
+        "ignored_file": "有 {{count}} 个文件没有用上：{{files}}"
       },
       "motionImport": {
         "too_many_actions": "动作表已满（192 条），请先删除不用的动作再导入",
@@ -3662,7 +3620,6 @@ export interface Resources {
         "texture_size": "模组贴图文件大小异常，文件可能已损坏；请重新下载或更换模组",
         "buffer_size": "模组模型缓冲区文件大小异常，文件可能已损坏；请重新下载或更换模组",
         "mod_too_large": "模组文件体积超出导入上限；请更换体积较小的模组",
-        "duplicate_appearance": "该模组已导入，外观列表中已存在此项目",
         "busy": "另一项外观导入尚未完成，请稍后再试",
         "validate_failed": "导入结果没有通过角色检查，未对角色做出更改；请更换模组或等待后续版本支持",
         "not_imported": "该外观并非用户导入项"
@@ -4750,6 +4707,7 @@ export interface Resources {
       "quoted": "「{{title}}」",
       "imported": "已导入{{titles}}",
       "importedHints_other": "已导入{{titles}}，有 {{count}} 条提示",
+      "faceTooLarge": "。{{titles}}的表情数据太大，没有导入表情",
       "partial": "已导入{{titles}}，「{{stuck}}」未完成：{{reason}}",
       "importFailed": "导入未完成：{{reason}}",
       "parseFailed": "未能解析此 MMD 工程：{{reason}}",
@@ -5055,7 +5013,6 @@ export interface Resources {
       "unknown_chain": "角色包中不存在以 {{x}} 起始的动作链",
       "bad_index": "位置无效：动作链首段不可替换或前置插入",
       "bad_hold": "保持时长仅适用于循环段，且不可小于 0",
-      "bad_blend": "混合时长须位于 0–2 s 之间",
       "source_return": "{{x}} 的后续衔接由片段自带回位动作决定，不可在此修改",
       "cycle": "以 {{x}} 起始的动作链会形成自身闭环",
       "no_return": "以 {{x}} 起始的动作链末端无法回到起始站姿",
@@ -6697,7 +6654,6 @@ export interface Resources {
       "mode": "名单过滤模式",
       "title": "排除的应用与网站",
       "descIncognito": "列表内应用与网站及无痕窗口不读取、不外发，视频动捕中你选的画面除外；已记下的记录只是不显示，移除名单项后会重新出现",
-      "desc": "列表内的应用与网站不读取、不外发，视频动捕中你选的画面除外；已记下的记录只是不显示，移除名单项后会重新出现",
       "type": "排除类型",
       "value": "要排除的内容",
       "purge": "同时删除既有记录",
@@ -7110,7 +7066,6 @@ export interface Resources {
       "runtime_missing": "未安装",
       "plugin_off": "需重启后台服务后生效",
       "runtime_discovery_pending": "正在检测本地 AI 引擎…",
-      "runtime_probe_pending": "正在检查所选可执行文件…",
       "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
       "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
       "product_login_checking": "正在检查登录状态…",
@@ -7128,6 +7083,7 @@ export interface Resources {
       "local_node_missing": "未找到本机 Node 可执行文件",
       "pi_provider_model_required": "Pi 需要同时指定服务提供方与模型",
       "pi_connection_missing": "Pi 缺少可用连接：请填写服务提供方，或在 设置 › AI 引擎 中配置 ChatGPT 订阅或 API Key",
+      "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
       "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
       "acp_auth_required": "该 ACP 智能体尚未登录",
       "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
@@ -7697,6 +7653,7 @@ export interface Resources {
     },
     "apiKey": {
       "stored": "密钥仅保存于后台服务，不予回显",
+      "fromPi": "正在使用你的 Pi 配置（models.json）里的密钥；在此保存的密钥优先使用",
       "notSaved": "尚未保存",
       "tooShort": "API Key 长度过短，未保存",
       "saved": "API Key 已保存",
@@ -8155,9 +8112,7 @@ export interface Resources {
         "info": "开启后，Pi 在执行 bash、PowerShell 或使用 write、edit 修改文件前会弹出审批卡，经允许后方可执行；read、grep、find、ls 仅为只读操作，无需审批。关闭后上述四项工具将直接执行。"
       },
       "maxCost": {
-        "unpriced": "当前模型无目录定价，此费用上限不生效",
-        "desc": "超出上限时将自动中止本次运行；无目录定价的模型不受此限制",
-        "unpricedShort": "当前模型无目录定价"
+        "desc": "超出上限时将自动中止本次运行；无公开定价的模型按估算单价计费，本机模型不计费"
       },
       "toolsLabel": "Pi 的工具",
       "tool": "工具",
@@ -8220,6 +8175,7 @@ export interface Resources {
     },
     "model": {
       "piCatalog": "{{name}}（Pi 目录）",
+      "piUserKey": "{{name}}（Pi 目录：用 Pi 配置里的密钥）",
       "noKeyNeeded": "本机连接无需配置密钥",
       "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
       "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
@@ -8535,7 +8491,6 @@ export interface Resources {
       "rangeDelete": "删除时段 {{n}}"
     },
     "voiceTest": {
-      "invalid_url": "地址格式无效：须以 http:// 或 https:// 开头",
       "bad_stream": "返回值非有效语音流",
       "no_voice": "当前角色没有声线",
       "passed": "通过 │ 首包延迟 {{ms}} ms │ 只测了连接和合成，不会出声",
@@ -8569,9 +8524,6 @@ export interface Resources {
     "speakWhen": {
       "asked": "仅响应对话",
       "speakUp": "主动发言",
-      "companionOnFailed": "未能开启主动提示：{{error}}",
-      "companionOffFailed": "未能关闭主动提示：{{error}}",
-      "withSaveFailed": "未能保存「{{names}}」；{{message}}",
       "descActive": "检测到可辅助的场景或关联思考时主动提示",
       "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
       "info": "均衡：只说较有价值的话。高频：门槛更低，主动发言更多，走动等主动动作也更频繁。两档下同一件事在你再次开口前都不会重复提起。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
@@ -8749,7 +8701,6 @@ export interface Resources {
         "bust": "半身"
       },
       "interaction_preset": {
-        "quiet": "静默",
         "balanced": "均衡",
         "active": "高频"
       },
@@ -9106,9 +9057,6 @@ export interface Resources {
       "adjustLimit": "调整上限",
       "snooze15": "15 分钟后再提醒",
       "voicePreparing": "语音准备中",
-      "think": "想",
-      "talkMeta": "{{time}} │ {{count}} 句",
-      "expandPast": "展开全文：{{text}}",
       "reply": "回复",
       "feedbackFailed": "反馈没有发出去（{{reason}}），可以再点一次。",
       "vote": {
@@ -9840,8 +9788,7 @@ export interface Resources {
       },
       "code": {
         "title": "验收智能体结果",
-        "pendingReview": "{{check}}，结果待复核",
-        "noCheck": "无检查结果",
+        "pendingReview": "结果待复核",
         "accept": "验收"
       },
       "numerals": "零一二三四五六七八九十",

@@ -54,8 +54,8 @@ const waits = (item: PendingItem) => (item.kind === 'review' ? 'review' : item.k
 
 export function reasonText(reason: string | null, dev: boolean): string {
   if (!reason) return '';
-  const brief = `observe:health.error.${reason}`;
-  const text = codeText(reason) ?? tKey(i18next.exists(brief) ? brief : 'overview:errors.reasonUnknown');
+  const known = [`observe:health.error.${reason}`, `domain:errorText.verify.reason.${reason}`].find((key) => i18next.exists(key));
+  const text = codeText(reason) ?? tKey(known ?? 'overview:errors.reasonUnknown');
   return dev ? `${text} │ ${reason}` : text;
 }
 

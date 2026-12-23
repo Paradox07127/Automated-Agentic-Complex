@@ -112,6 +112,7 @@ class Routine:
         self.state, self.rng = state, rng or random.Random()
         self.needs = {"boredom": 0.3, "comfort": 0.6, "social": 0.3, "drowsy": 0.0, "nod": 0.0}
         self.share = SIT_TARGET
+        # the activity she plays: {name, act, since, at, over, id: its behavior, end: clock time of the loop boundary it ends at}
         self.plan = None
         self._recent = deque(maxlen=RECENT)
         self._held = None
@@ -139,21 +140,18 @@ class Routine:
         self._at = now if self._at is None else max(self._at, now)
 
     def doing(self, now):
-        """The activity she does now, or None; each call past its least time may end it (END_RATE)."""
+        """Whether her activity goes on; each call past its least time may end it (END_RATE)."""
         plan = self.plan
-        if plan is None or plan["over"]:
-            return None
+        if plan["over"]:
+            return False
         least, most = (plan["since"] + seconds for seconds in plan["act"].duration)
         past = lambda at: max(0.0, at - least) ** 2  # noqa: E731
         if now >= most or now > least and self.rng.random() >= math.exp(
                 -END_RATE * (past(now) - past(plan["at"])) / (2 * (most - least) ** 2)):
             plan["over"] = True
-            return None
+            return False
         plan["at"] = max(plan["at"], now)
-        return plan["name"]
-
-    def over(self, name):
-        return self.plan is not None and self.plan["name"] == name and self.plan["over"]
+        return True
 
     def urge(self, relaxing):
         """The one-shot her needs call for now, yawn or fidget, or None."""
@@ -178,19 +176,19 @@ class Routine:
         need = ACTS[name].need
         return (1.0 - self.needs["comfort"] if need == "unrest" else self.needs[need]) >= NEED_FLOOR
 
-    def take(self, now, name):
+    def take(self, now, name, behavior_id):
+        self.end(now)
         self._start(name, ACTS[name], now)
+        self.plan["id"] = behavior_id
 
-    def end(self, now, name):
-        if self.plan is not None and self.plan["name"] == name:
-            if now <= self.plan["since"]:
-                self.withdraw(name)
-            self.plan = None
+    def end(self, now):
+        if self.plan is not None and now <= self.plan["since"]:
+            self.withdraw()
+        self.plan = None
 
-    def withdraw(self, name):
-        if self.plan is not None and self.plan["name"] == name:
-            self.needs, recent, self._treat = self._undo
-            self._recent, self.plan = deque(recent, maxlen=RECENT), None
+    def withdraw(self):
+        self.needs, recent, self._treat = self._undo
+        self._recent, self.plan = deque(recent, maxlen=RECENT), None
 
     def after_celebration(self, now):
         self._treat = now
@@ -200,7 +198,7 @@ class Routine:
         state = facts["focus_state"]
         needs = facts.get("needs_user", False)
         if needs and self.plan is not None and self.plan["name"] == "guard":
-            self.plan = None
+            self.plan.update(over=True, end=now)
         busy = state in BUSY
         pick = None
         if facts.get("scene") != "gaming":
@@ -269,7 +267,7 @@ class Routine:
 
     def _start(self, name, act, now):
         self._undo = (dict(self.needs), list(self._recent), self._treat)
-        self.plan = {"name": name, "act": act, "since": now, "at": now, "over": False}
+        self.plan = {"name": name, "act": act, "since": now, "at": now, "over": False, "id": None, "end": None}
         if name in ACTS:
             self._recent.append(name)
             self.needs["boredom"] = clamp(self.needs["boredom"] - NOVELTY.get(name, 0.0))

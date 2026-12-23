@@ -1,5 +1,5 @@
 """Exercise the packaged Breeze server on loopback. Device discovery needs no model.
-BREEZE_MODEL supplies an optional GGUF, BREEZE_REFERENCE its optional reference clip.
+The model and the reference clip are the main checkout's; BREEZE_MODEL and BREEZE_REFERENCE name others.
 """
 from array import array
 import http.client
@@ -20,10 +20,12 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'tools/release'))
 import build_components  # noqa: E402
 
+MAIN = Path(subprocess.check_output(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=REPO,
+                                    text=True, encoding='utf-8').strip()).parent
 MODEL = Path(os.environ.get('BREEZE_MODEL')
-             or str(REPO / '.local/cache/breeze-runtimes/breeze-tts-2-cpp/models/breeze-tts-2-q8_0.gguf'))
+             or str(MAIN / '.local/cache/breeze-runtimes/breeze-tts-2-cpp/models/breeze-tts-2-q8_0.gguf'))
 REFERENCE = Path(os.environ.get('BREEZE_REFERENCE')
-                 or str(REPO / '.local/inputs/breeze-si-finetune/参考音频.wav'))
+                 or str(MAIN / '.local/inputs/breeze-si-finetune/参考音频.wav'))
 REFERENCE_TEXT = '嗯，可你沉睡的这十年，除了几个来公干的家伙，我几乎没让其他人进来过。'
 BUILDS = {'darwin': build_components.breeze_server_macos, 'win32': build_components.breeze_server_windows}
 NOT_BUILT = 'Breeze server builds are available on macOS and Windows only'
@@ -115,7 +117,7 @@ class Server:
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = Server(cls)
+        cls.server = Server(cls, '--cpu', '--no-warmup')
         cls.server.wait_loaded()
 
     def test_every_route_answers_401_without_the_token(self):

@@ -1,203 +1,156 @@
-"""Vertex and index codecs for importing an EFMI mod's geometry: packed TBN (ch1, laid out as the game's character vertex shader
-decodes it), outline normals (ch6), weights, indices. Buffers go in as bytes (native-endian items) or arrays. Standard
-library only: this module ships in the app's content.
-"""
-from array import array
-import math
+"""Vertex and index codecs for importing a mod's or a model's geometry: packed TBN (ch1, laid out as the game's character vertex
+shader decodes it), outline normals (ch6), weights, indices. Buffers go in as bytes or arrays of their interleaved components."""
+import numpy as np
 
 PACKED = 1 << 30
-SIGN = 1 << 31
 WELD_CELLS = 1.0/1e-4  # grid cells per metre
-INFLUENCES = 4
 # A ch1 field is a 10-bit two's complement value over 511.
-FIELD = [(v - 1024 if v >= 512 else v)/511.0 for v in range(1024)]
+FIELD = np.array([(v - 1024 if v >= 512 else v)/511.0 for v in range(1024)])
 
 
-def _array(data, code):
-    """`data` as an array of typecode `code`; bytes-like data is read as its items."""
-    if isinstance(data, array) and data.typecode == code:return data
-    if isinstance(data, (bytes, bytearray, memoryview)):
-        out = array(code); out.frombytes(data)
-        return out
-    return array(code, data)
+def _array(data, dtype):return np.frombuffer(data, dtype) if isinstance(data, (bytes, bytearray, memoryview)) else np.asarray(data, dtype)
 
 
-def _columns(data, code, width):
-    """The `width` interleaved components of `data` as separate lists."""
-    a = _array(data, code)
-    return [a[k::width].tolist() for k in range(width)]
+def _columns(data, width):return _array(data, np.float32).reshape(-1, width).astype(np.float64).T
 
 
-def _interleave(columns, code):
-    out = array(code, bytes(array(code).itemsize*len(columns)*len(columns[0])))
-    for k, column in enumerate(columns):out[k::len(columns)] = array(code, column)
-    return out
+def _rounded(values):
+    """The nearest integers, ties to even."""
+    if not np.isfinite(values).all():raise ValueError('not_finite')
+    return np.rint(values).astype(np.int64)
+
+
+def _dot(a, b):return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
+
+
+def _cross(a, b):return np.stack([a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]])
+
+
+def _sums(at, values, count):
+    """The sum over `values` (3, k) of those whose `at` is each of 0..count-1, added in their order."""
+    return np.stack([np.bincount(at, v, count) for v in values])
+
+
+def _unfold(x, y, z):
+    """x and y of the octahedral map, its lower half (z < 0) folded out."""
+    return (np.where(z < 0.0, (1.0 - np.abs(y))*np.where(x >= 0.0, 1.0, -1.0), x),
+            np.where(z < 0.0, (1.0 - np.abs(x))*np.where(y >= 0.0, 1.0, -1.0), y))
+
+
+def _frame(fx, fy):
+    """(normal n, r = (n.y-n.z, n.z-n.x, n.x-n.y), b = n×r) of the two octahedral fields; the shader's tangent basis is r, b."""
+    z = 1.0 - np.abs(fx) - np.abs(fy)
+    n = np.stack([*_unfold(fx, fy, z), z])
+    n = n*(1.0/np.sqrt(_dot(n, n)))
+    r = np.stack([n[1] - n[2], n[2] - n[0], n[0] - n[1]])
+    r = r*(1.0/np.sqrt(_dot(r, r)))
+    return n, r, _cross(n, r)
 
 
 def is_packed_tbn(ch1):
     """Whether every ch1 word carries the packed flag (bit 30), so the shader decodes it rather than reading ch1/ch2 as floats."""
-    return all(w & PACKED for w in _array(ch1, 'I'))
+    return bool((_array(ch1, np.uint32) & PACKED).all())
 
 
 def decode_tbn(ch1):
-    """(normals xyz, tangents xyz, signs ±1) of packed ch1 words, decoded as the game's vertex shader does."""
-    words = _array(ch1, 'I')
+    """(normals, tangents, signs ±1) of packed ch1 words, the vectors as (3, n), decoded as the game's vertex shader does."""
+    words = _array(ch1, np.uint32)
     if not is_packed_tbn(words):raise ValueError('unpacked_tbn')
-    sqrt = math.sqrt; field = FIELD
-    normals = []; tangents = []
-    for w in words:
-        x = field[w & 1023]; y = field[(w >> 10) & 1023]; z = field[(w >> 20) & 1023]
-        nz = 1.0 - abs(x) - abs(y)
-        if nz < 0.0:x, y = (1.0 - abs(y))*(1.0 if x >= 0.0 else -1.0), (1.0 - abs(x))*(1.0 if y >= 0.0 else -1.0)
-        l = 1.0/sqrt(x*x + y*y + nz*nz); nx = x*l; ny = y*l; nz *= l
-        # Basis r = (n.y-n.z, n.z-n.x, n.x-n.y) and b = n×r; z picks a direction in it on a diamond.
-        rx = ny - nz; ry = nz - nx; rz = nx - ny
-        l = 1.0/sqrt(rx*rx + ry*ry + rz*rz); rx *= l; ry *= l; rz *= l
-        s = -1.0 if z < 0.0 else 1.0
-        a = 1.0 - 2.0*z*s; c = s*(1.0 - abs(a))
-        l = 1.0/sqrt(a*a + c*c); a *= l; c *= l
-        normals += (nx, ny, nz)
-        tangents += (rx*a + (ny*rz - nz*ry)*c, ry*a + (nz*rx - nx*rz)*c, rz*a + (nx*ry - ny*rx)*c)
-    return array('d', normals), array('d', tangents), array('b', [(w >> 31)*2 - 1 for w in words])
+    n, r, b = _frame(FIELD[words & 1023], FIELD[(words >> 10) & 1023])
+    # The third field picks a direction in the basis on a diamond.
+    z = FIELD[(words >> 20) & 1023]
+    s = np.where(z < 0.0, -1.0, 1.0)
+    a = 1.0 - 2.0*z*s; c = s*(1.0 - np.abs(a))
+    l = 1.0/np.sqrt(a*a + c*c)
+    return n, r*(a*l) + b*(c*l), np.where(words >> 31, 1, -1)
 
 
 def encode_tbn(normals, tangents, signs):
     """The inverse of `decode_tbn`; the tangent is coded against the basis of the quantized normal, the one the shader rebuilds."""
-    sqrt = math.sqrt; field = FIELD
-    n = _array(normals, 'd'); t = _array(tangents, 'd')
-    out = []
-    for nx, ny, nz, tx, ty, tz, sign in zip(n[0::3], n[1::3], n[2::3], t[0::3], t[1::3], t[2::3], signs):
-        l = abs(nx) + abs(ny) + abs(nz); x = nx/l; y = ny/l
-        if nz < 0.0:x, y = (1.0 - abs(y))*(1.0 if x >= 0.0 else -1.0), (1.0 - abs(x))*(1.0 if y >= 0.0 else -1.0)
-        qx = round(x*511.0); qy = round(y*511.0)
-        x = field[qx & 1023]; y = field[qy & 1023]
-        z = 1.0 - abs(x) - abs(y)
-        if z < 0.0:x, y = (1.0 - abs(y))*(1.0 if x >= 0.0 else -1.0), (1.0 - abs(x))*(1.0 if y >= 0.0 else -1.0)
-        l = 1.0/sqrt(x*x + y*y + z*z); x *= l; y *= l; z *= l
-        rx = y - z; ry = z - x; rz = x - y
-        l = 1.0/sqrt(rx*rx + ry*ry + rz*rz); rx *= l; ry *= l; rz *= l
-        a = tx*rx + ty*ry + tz*rz
-        c = tx*(y*rz - z*ry) + ty*(z*rx - x*rz) + tz*(x*ry - y*rx)
-        l = abs(a) + abs(c)
-        qz = 0
-        if l > 0.0:
-            qz = round((1.0 - a/l)*255.5)
-            if c < 0.0:qz = -qz
-        out.append((qx & 1023) | (qy & 1023) << 10 | (qz & 1023) << 20 | PACKED | (SIGN if sign > 0 else 0))
-    return array('I', out)
+    l = np.abs(normals[0]) + np.abs(normals[1]) + np.abs(normals[2])
+    qx, qy = (_rounded(v*511.0) for v in _unfold(normals[0]/l, normals[1]/l, normals[2]))
+    _, r, b = _frame(FIELD[qx & 1023], FIELD[qy & 1023])
+    a, c = _dot(tangents, r), _dot(tangents, b)
+    l = np.abs(a) + np.abs(c)
+    qz = _rounded((1.0 - np.divide(a, l, out=np.ones_like(a), where=l > 0.0))*255.5)
+    qz = np.where(c < 0.0, -qz, qz)
+    return ((qx & 1023) | (qy & 1023) << 10 | (qz & 1023) << 20 | PACKED | np.where(np.asarray(signs) > 0, 1 << 31, 0)).astype(np.uint32)
 
 
 def weld(positions):
-    """(group of each vertex, group count): vertices whose xyz round to the same cell share a group."""
-    table = {}
-    keys = zip(*([round(v*WELD_CELLS) for v in column] for column in _columns(positions, 'f', 3)))
-    groups = array('I', [table.setdefault(key, len(table)) for key in keys])
-    return groups, len(table)
+    """The group of each vertex: vertices whose xyz round to the same cell share one."""
+    return np.unique(_rounded(_columns(positions, 3)*WELD_CELLS), axis=1, return_inverse=True)[1].reshape(-1)
 
 
-def _unit(ax, ay, az):
-    """Normalizes the vectors of three component lists in place; a zero one becomes +Z."""
-    for k, (x, y, z) in enumerate(zip(ax, ay, az)):
-        l = math.sqrt(x*x + y*y + z*z)
-        if l > 0.0:ax[k] = x/l; ay[k] = y/l; az[k] = z/l
-        else:az[k] = 1.0
+def _unit(v):
+    """The (3, n) vectors normalized; a zero one becomes +Z."""
+    l = np.sqrt(_dot(v, v))
+    out = np.divide(v, l, out=np.zeros_like(v), where=l > 0.0)
+    out[2][~(l > 0.0)] = 1.0
+    return out
 
 
-def recompute_normals(positions, indices, groups):
-    """Unit vertex normals xyz: the area-weighted sum of cross(p1-p0, p2-p0) over the triangles at each of weld's groups; +Z for a
-    group no triangle reaches."""
-    xs, ys, zs = _columns(positions, 'f', 3)
-    g = list(groups); count = max(g, default=-1) + 1
-    i = _array(indices, 'I')
-    ax = [0.0]*count; ay = [0.0]*count; az = [0.0]*count
-    for a, b, c in zip(i[0::3], i[1::3], i[2::3]):
-        x0 = xs[a]; y0 = ys[a]; z0 = zs[a]
-        ux = xs[b] - x0; uy = ys[b] - y0; uz = zs[b] - z0
-        vx = xs[c] - x0; vy = ys[c] - y0; vz = zs[c] - z0
-        fx = uy*vz - uz*vy; fy = uz*vx - ux*vz; fz = ux*vy - uy*vx
-        a = g[a]; ax[a] += fx; ay[a] += fy; az[a] += fz
-        b = g[b]; ax[b] += fx; ay[b] += fy; az[b] += fz
-        c = g[c]; ax[c] += fx; ay[c] += fy; az[c] += fz
-    _unit(ax, ay, az)
-    return _interleave([[ax[k] for k in g], [ay[k] for k in g], [az[k] for k in g]], 'd')
+def _triangles(indices):return np.asarray(indices)[:len(indices)//3*3].reshape(-1, 3)
+
+
+def recompute_normals(positions, indices):
+    """Unit vertex normals (3, n): the area-weighted sum of cross(p1-p0, p2-p0) over the triangles at each vertex; +Z for a vertex
+    no triangle reaches."""
+    p = _columns(positions, 3); tri = _triangles(indices); a, b, c = tri.T
+    faces = _cross(p[:, b] - p[:, a], p[:, c] - p[:, a])
+    return _unit(_sums(tri.ravel(), np.repeat(faces, 3, 1), p.shape[1]))
 
 
 def recompute_tangents(positions, uvs, indices, normals):
-    """(unit tangents xyz, signs ±1): per vertex, the triangles' dP/dU summed and made orthogonal to the normal, and the sign of
+    """(unit tangents (3, n), signs ±1): per vertex, the triangles' dP/dU summed and made orthogonal to the normal, and the sign of
     (N×T)·dP/dV; a vertex with no usable UV area gets the shader's zero-code tangent of its normal."""
-    xs, ys, zs = _columns(positions, 'f', 3)
-    us, vs = _columns(uvs, 'f', 2)
-    nx, ny, nz = _columns(normals, 'd', 3)
-    n = len(xs); i = _array(indices, 'I')
-    sx = [0.0]*n; sy = [0.0]*n; sz = [0.0]*n; tx = [0.0]*n; ty = [0.0]*n; tz = [0.0]*n
-    for a, b, c in zip(i[0::3], i[1::3], i[2::3]):
-        x0 = xs[a]; y0 = ys[a]; z0 = zs[a]; u0 = us[a]; v0 = vs[a]
-        e1x = xs[b] - x0; e1y = ys[b] - y0; e1z = zs[b] - z0
-        e2x = xs[c] - x0; e2y = ys[c] - y0; e2z = zs[c] - z0
-        du1 = us[b] - u0; dv1 = vs[b] - v0; du2 = us[c] - u0; dv2 = vs[c] - v0
-        det = du1*dv2 - du2*dv1
-        if det == 0.0:continue
-        r = 1.0/det
-        px = (e1x*dv2 - e2x*dv1)*r; py = (e1y*dv2 - e2y*dv1)*r; pz = (e1z*dv2 - e2z*dv1)*r
-        qx = (e2x*du1 - e1x*du2)*r; qy = (e2y*du1 - e1y*du2)*r; qz = (e2z*du1 - e1z*du2)*r
-        sx[a] += px; sy[a] += py; sz[a] += pz; tx[a] += qx; ty[a] += qy; tz[a] += qz
-        sx[b] += px; sy[b] += py; sz[b] += pz; tx[b] += qx; ty[b] += qy; tz[b] += qz
-        sx[c] += px; sy[c] += py; sz[c] += pz; tx[c] += qx; ty[c] += qy; tz[c] += qz
-    sqrt = math.sqrt; signs = []
-    for k in range(n):
-        x = nx[k]; y = ny[k]; z = nz[k]; px = sx[k]; py = sy[k]; pz = sz[k]
-        d = x*px + y*py + z*pz; px -= x*d; py -= y*d; pz -= z*d
-        l = sqrt(px*px + py*py + pz*pz)
-        if l > 0.0:px /= l; py /= l; pz /= l
-        else:
-            px = y - z; py = z - x; pz = x - y; l = sqrt(px*px + py*py + pz*pz); px /= l; py /= l; pz /= l
-        sx[k] = px; sy[k] = py; sz[k] = pz
-        signs.append(-1 if (y*pz - z*py)*tx[k] + (z*px - x*pz)*ty[k] + (x*py - y*px)*tz[k] < 0.0 else 1)
-    return _interleave([sx, sy, sz], 'd'), array('b', signs)
+    p, (u, v), n = _columns(positions, 3), _columns(uvs, 2), normals
+    tri = _triangles(indices); a, b, c = tri.T
+    du1, dv1, du2, dv2 = u[b] - u[a], v[b] - v[a], u[c] - u[a], v[c] - v[a]
+    det = du1*dv2 - du2*dv1
+    used = det != 0.0
+    tri = tri[used]; a, b, c = tri.T; du1, dv1, du2, dv2 = du1[used], dv1[used], du2[used], dv2[used]; r = 1.0/det[used]
+    e1, e2 = p[:, b] - p[:, a], p[:, c] - p[:, a]
+    along_u, along_v = (_sums(tri.ravel(), np.repeat(f, 3, 1), p.shape[1]) for f in ((e1*dv2 - e2*dv1)*r, (e2*du1 - e1*du2)*r))
+    t = along_u - n*_dot(n, along_u)
+    l = np.sqrt(_dot(t, t))
+    zero = np.stack([n[1] - n[2], n[2] - n[0], n[0] - n[1]])
+    t = np.where(l > 0.0, np.divide(t, l, out=np.zeros_like(t), where=l > 0.0), zero/np.sqrt(_dot(zero, zero)))
+    return t, np.where(_dot(_cross(n, t), along_v) < 0.0, -1, 1)
 
 
-def outline_normals(positions, ch1, groups):
-    """ch6 xy of each vertex: its weld group's summed unit ch1 normals, normalized, in the vertex's ch1 TBN, rounded to 1/127;
-    the shader takes z ≥ 0."""
-    normals, tangents, signs = decode_tbn(ch1)
-    g = list(groups); count = max(g, default=-1) + 1
-    nx, ny, nz = _columns(normals, 'd', 3)
-    ax = [0.0]*count; ay = [0.0]*count; az = [0.0]*count
-    for k, x, y, z in zip(g, nx, ny, nz):ax[k] += x; ay[k] += y; az[k] += z
-    _unit(ax, ay, az)
-    out = []
-    for k, x, y, z, tx, ty, tz, w in zip(g, nx, ny, nz, tangents[0::3], tangents[1::3], tangents[2::3], signs):
-        px = ax[k]; py = ay[k]; pz = az[k]
-        out += (round((px*tx + py*ty + pz*tz)*127.0)/127.0,
-                round((px*(y*tz - z*ty) + py*(z*tx - x*tz) + pz*(x*ty - y*tx))*w*127.0)/127.0)
-    return array('f', out)
+def outline_normals(positions, ch1):
+    """ch6 xy of each vertex as (n, 2): the summed unit ch1 normals of the vertices welded with it, normalized, in its ch1 TBN,
+    rounded to 1/127; the shader takes z ≥ 0."""
+    n, t, signs = decode_tbn(ch1)
+    groups = weld(positions)
+    p = _unit(_sums(groups, n, groups.max(initial=-1) + 1))[:, groups]
+    return np.stack([_rounded(_dot(p, t)*127.0)/127.0, _rounded(_dot(p, _cross(n, t))*signs*127.0)/127.0], 1).astype(np.float32)
 
 
 def normalize_weights(weights):
     """(weights scaled to sum 1 per vertex, number of all-zero vertices); an all-zero vertex becomes (1, 0, 0, 0)."""
-    columns = _columns(weights, 'f', INFLUENCES)
-    sums = [sum(row) for row in zip(*columns)]
-    inverse = [1.0/s if s else 0.0 for s in sums]
-    columns = [[v*r for v, r in zip(column, inverse)] for column in columns]
-    columns[0] = [1.0 if r == 0.0 else v for v, r in zip(columns[0], inverse)]
-    return _interleave(columns, 'f'), inverse.count(0.0)
+    columns = _columns(weights, 4)
+    sums = columns[0] + columns[1] + columns[2] + columns[3]
+    columns = columns*np.divide(1.0, sums, out=np.zeros_like(sums), where=sums != 0.0)
+    columns[0][sums == 0.0] = 1.0
+    return columns.T.astype(np.float32).ravel(), int((sums == 0.0).sum())
 
 
 def widen_indices(data, component_bytes):
     """u16 or u32 index bytes as u32."""
-    if component_bytes == 4:return _array(data, 'I')
-    if component_bytes == 2:return array('I', _array(data, 'H'))
-    raise ValueError(f'index_component_bytes:{component_bytes}')
+    if component_bytes not in (2, 4):raise ValueError(f'index_component_bytes:{component_bytes}')
+    return np.frombuffer(data, np.uint16 if component_bytes == 2 else np.uint32).astype(np.uint32)
 
 
 def concat_ranges(indices, ranges, vertex_count):
     """The (first, count, base_vertex) ranges of `indices` joined, each index plus its base vertex and checked < `vertex_count`."""
-    indices = _array(indices, 'I'); out = array('I')
+    parts = [np.empty(0, np.uint32)]
     for first, count, base in ranges:
         if first < 0 or count < 0 or first + count > len(indices):raise ValueError(f'range {first}+{count} exceeds {len(indices)} indices')
-        part = indices[first:first + count]
         if base < 0:raise ValueError(f'base vertex {base} is negative')
-        if part and max(part) + base >= vertex_count:raise ValueError(f'index {max(part) + base} is not below the vertex count {vertex_count}')
-        if base:part = array('I', [v + base for v in part])
-        out += part
-    return out
+        part = indices[first:first + count]
+        if not count:continue
+        if int(part.max()) + base >= vertex_count:raise ValueError(f'index {int(part.max()) + base} is not below the vertex count {vertex_count}')
+        parts.append(part + np.uint32(base))
+    return np.concatenate(parts)

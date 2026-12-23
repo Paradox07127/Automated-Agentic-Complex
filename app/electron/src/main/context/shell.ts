@@ -1,5 +1,4 @@
 // The screen context capturer as index.ts starts it: its ports over agentd's client, the blacklist file and config.json.
-import { randomUUID } from 'node:crypto';
 import { i18n } from '../../common/i18n.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { postSay } from '../../common/desktop-say.ts';
@@ -58,7 +57,6 @@ export function shellContext(o: ShellContextOptions): ContextCapturer {
       const a = o.attention();
       return a === null ? NO_ANSWER : a.reading ? a.user : { ...a.user, paused: true };
     },
-    newId: () => randomUUID().toUpperCase(),
     now: Date.now,
     after: (ms, fn) => afterSeconds(ms / 1000, fn),
     ...o.clock,

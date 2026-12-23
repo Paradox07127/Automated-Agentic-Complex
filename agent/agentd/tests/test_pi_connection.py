@@ -32,9 +32,7 @@ for line in sys.stdin:
              builtin_tools=["read", "write"] if native else [], builtin_tools_unavailable={"grep": "rg_not_found"} if native else {},
              shell={"bash": "/bin/bash" if native else None, "powershell": None},
              tool_approval=native and message["config"]["tool_approval"],
-             workspace_dir=message["config"]["workspace_dir"] if native else None,
-             capabilities={"cancel": "native", "tool_injection": "in_process", "builtin_tools": "disabled_verified",
-                           "system_prompt": "native", "usage": "tokens", "event_scope": "session", "native_questions": False})
+             workspace_dir=message["config"]["workspace_dir"] if native else None)
     elif message["type"] == "query":
         emit(type="result", run_id=message["run_id"], success=True, subtype="success", final_text="ok")
     elif message["type"] == "close":
@@ -77,7 +75,7 @@ class PiConnectionCase(unittest.TestCase):
         c.harness_sites = {"harness.pi": str(site)}
         c.session_factory_override = None
         c._auto_chosen = False
-        c._pi_facts, c._pi_prices = None, {}
+        c._pi_facts = None
         c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": self.rows, "scanned_at": 0})
 
     def tearDown(self):
@@ -125,6 +123,14 @@ class SavedProviderTests(PiConnectionCase):
 
 
 class SessionTests(PiConnectionCase):
+    def test_only_a_model_on_this_computer_is_free_toward_the_limit_of_a_run(self):
+        self.use("compatible", api_key="fake-key", model="m")
+        rate = lambda: self.engine._session_factory([], self.config()).config.unpriced_usd_per_mtok  # noqa: E731
+        self.assertEqual(rate(), {"input": 0, "output": 0})
+        self.models.llm_url = "https://gateway.example/v1"
+        self.use("compatible", api_key="fake-key", model="m")
+        self.assertEqual(rate(), DEFAULTS["unpriced_usd_per_mtok"])
+
     def test_every_query_carries_the_current_token_and_nothing_reads_pi_login(self):
         self.use("chatgpt", model="gpt-5.5")
         runner = self.root / "fake_runner.py"; runner.write_text(FAKE_RUNNER, encoding="utf-8")

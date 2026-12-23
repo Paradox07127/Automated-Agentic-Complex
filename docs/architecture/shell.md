@@ -25,7 +25,7 @@
 | `src/preload/` | 在页面世界里装桥；主窗口里还接收预览帧 |
 | `test/` | `node --test` 单测；`e2e-headless.test.ts` 只在设了 `AAC_ELECTRON_E2E=1` 时运行 |
 
-`tools/qa/xplat_guard.py` 检查两条分层规则：`src/common/` 不 import `electron` 和 `node:*`；只有 `src/main/platform/` 读当前平台。
+`tools/qa/layer_guard.py` 检查两条分层规则：`src/common/` 不 import `electron` 和 `node:*`；只有 `src/main/platform/` 读当前平台。
 
 ## 构建产物
 

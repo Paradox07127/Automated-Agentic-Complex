@@ -5,6 +5,7 @@ It answers control requests; mcp_set_servers starts its agentic_complex server a
 claude-fake-1, the MCP tools, the built-in agents and plugin the real CLI lists) before its reply. Each turn starts with
 system/init again, as the real CLI's does. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
+own_tools  runs its own Bash, then a Read that fails, and answers;
 permission  asks the --permission-prompt-tool about a Bash call and answers with the behavior it returned;
 offline  reports retries of a request that got no answer, and no result; blip  four of them, then answers;
 busy  ten retries of a 529, then answers.
@@ -111,6 +112,15 @@ def turn():
             "parent_tool_use_id": None})
         text_message("msg_2", "world")
         result(result="world")
+    elif SCRIPT == "own_tools":
+        for ident, name, args, failed in (("toolu_1", "Bash", {"command": "sleep 300"}, False),
+                                          ("toolu_2", "Read", {"file_path": "/missing"}, True)):
+            assistant("msg_1", [{"type": "tool_use", "id": ident, "name": name, "input": args}])
+            send({"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": ident, "content": "output", "is_error": failed}]},
+                "parent_tool_use_id": None})
+        text_message("msg_2", "Done")
+        result(result="Done")
     elif SCRIPT == "permission":
         tool = sys.argv[sys.argv.index("--permission-prompt-tool") + 1].removeprefix("mcp__agentic_complex__")
         reply = state["mcp"].call("tools/call", {"name": tool, "arguments": {

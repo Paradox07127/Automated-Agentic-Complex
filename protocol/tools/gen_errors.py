@@ -28,6 +28,7 @@ ROW = strict(
     user_reason=CHINESE, user_next=CHINESE, severity={"enum": SEVERITIES}, retry={"const": True},
     actions={"type": "array", "items": TEXT, "uniqueItems": True})
 ROW["required"].remove("retry")
+ROW["properties"]["package"] = {"const": True}
 SHAPE = strict(schema={"const": SCHEMA}, detail_max={"type": "integer", "minimum": 1}, actions=ACTIONS,
                errors={"type": "array", "items": ROW})
 
@@ -60,7 +61,8 @@ def render_ts(errors):
         "  | { label: string; kind: 'op'; target: string };",
         "",
         "/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `retry` set where sending",
-        " *  the same message again can help, `actions` its fixes in order. */",
+        " *  the same message again can help, `actions` its fixes in order; `package` marks the renderer's codes for a character's package",
+        " *  it does not load, which a restart loads no better. */",
         "export interface FailureEntry {",
         "  code: FailureCode;",
         "  component: FailureComponent;",
@@ -69,6 +71,7 @@ def render_ts(errors):
         "  severity: FailureSeverity;",
         "  retry?: true;",
         "  actions: FailureActionId[];",
+        "  package?: true;",
         "}",
         "",
         "/** protocol/errors/errors.json; `detail_max` is the longest `detail` in characters. */",
@@ -84,7 +87,7 @@ def render_ts(errors):
 
 
 def render_py(errors):
-    rows = {e["code"]: {k: v for k, v in e.items() if k != "code"} for e in errors["errors"]}
+    rows = {e["code"]: {k: v for k, v in e.items() if k not in ("code", "package")} for e in errors["errors"]}
     return (f"# {NOTICE}\n# The longest `detail` in characters.\nDETAIL_MAX = {errors['detail_max']}\n"
             f"# action id -> label, kind, target.\nACTIONS = {pprint.pformat(errors['actions'], sort_dicts=False, width=110)}\n"
             f"# code -> component, user_reason, user_next, severity, retry when a repeat can help, actions; a code ending in `_` stands for every code that"

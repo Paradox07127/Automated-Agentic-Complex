@@ -643,11 +643,14 @@ class SpeechRelay:
         stopped.append(speech)
 
     def _request(self, text, text_language=None, ids={}, v2=None, emotion=None):
-        language = text_language or self.text_language()
-        shaper = spoken_breeze if ENGINE_INFO[self.engine.provider].breeze else spoken_zh
-        spoken = shaper(text) if (language or self.language or "").startswith("zh") else text
-        return ClauseRequest(spoken, self.character, self.language, ids, v2, int(time.time() * 1000) + EXPIRES_MS,
-                             self.tuning(), language, self.on_screen(), self.package, emotion)
+        return self.request_for(text, self.character, self.language, self.tuning(), self.on_screen(), self.package,
+                                text_language=text_language or self.text_language(), ids=ids, v2=v2, emotion=emotion)
+
+    def request_for(self, text, voice, language, tuning, character, package, *, text_language=None, ids, v2=None, emotion=None):
+        shaper = spoken_breeze if ENGINE_INFO[self.engine.provider].reads_english else spoken_zh
+        spoken = shaper(text) if (text_language or language or "").startswith("zh") else text
+        return ClauseRequest(spoken, voice, language, ids, v2, int(time.time() * 1000) + EXPIRES_MS,
+                             tuning, text_language, character, package, emotion)
 
     def _clause_request(self, speech, text):
         return self._request(text, speech.text_language, self._ids(speech), speech.v2, speech.emotion)

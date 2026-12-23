@@ -23,9 +23,9 @@ class KernelWebTests(unittest.TestCase):
         for mode, value in (('off', 'disabled'), ('search', 'live'), ('search_and_fetch', 'live')):
             with self.subTest(mode=mode):
                 config = {'model': 'default', 'native_tools': True, 'web_access': mode, 'auth_mode': 'existing_login'}
-                self.assertEqual(policy_settings(Path('/fixture/state'), None, config)['web_search'], value)
+                self.assertEqual(policy_settings(Path('/fixture/state'), Path('/fixture/shared'), None, config)['web_search'], value)
         config = {'model': 'default', 'native_tools': False, 'web_access': 'search_and_fetch', 'auth_mode': 'existing_login'}
-        self.assertEqual(policy_settings(Path('/fixture/state'), Path('/fixture/catalog'), config)['web_search'], 'disabled')
+        self.assertEqual(policy_settings(Path('/fixture/state'), Path('/fixture/shared'), Path('/fixture/catalog'), config)['web_search'], 'disabled')
 
 
 if __name__ == '__main__': unittest.main()

@@ -132,13 +132,13 @@ After the client disconnects, synthesis stops at the next write, before the next
 
 ## MLX gsv service
 
-`voice/mlx/gsv_mlx_server.py` runs gsv.cpp's models with MLX on Apple Silicon, with the same HTTP API and command line as gsv.cpp's `gsv_server` (`GET /health`, `GET /set_gpt_weights`, `POST /tts`). Its packages install from `voice/mlx/requirements.lock` (Python 3.12):
+`voice/mlx/gsv_mlx_server.py` runs gsv.cpp's models with MLX on Apple Silicon, with the same HTTP API as gsv.cpp's `gsv_server` (`GET /health`, `GET /set_gpt_weights`, `POST /tts`). Its packages install from `voice/mlx/requirements.lock` (Python 3.12):
 
 ```sh
 cd voice/mlx && python -I gsv_mlx_server.py --models <gsv base directory> [--port 9880] [--sidecar 127.0.0.1:9882] [--token <token>] [--allow-path <dir>]
 ```
 
-`--models` is the gsv base directory: the base GGUFs (`gsv-bert-f16.gguf` and the rest) in it, each voice in `voices/<name>/manifest.json` beside them. `--sidecar` points at an already running gsv.cpp text sidecar (`tools/text_sidecar.py`); this service does not start it. With a non-empty `--token`, every request but `/health` must carry `Authorization: Bearer <token>`; a `--host` other than loopback needs a token. `ref_audio_path` must lie under one of the `--allow-path` directories, or, when none is given, under the working directory or `<system temporary directory>/gsv_refs`. `--device` takes only `gpu` and `gpu:0`. Only voices whose manifest has `version` `v5turbo` are served. agentd connects to it as the voice provider `gsv_api`: `--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`.
+`--models` is the gsv base directory: the base GGUFs (`gsv-bert-f16.gguf` and the rest) in it, each voice in `voices/<name>/manifest.json` beside them. `--sidecar` points at an already running gsv.cpp text sidecar (`tools/text_sidecar.py`); this service does not start it. With a non-empty `--token`, every request but `/health` must carry `Authorization: Bearer <token>`; a `--host` other than loopback needs a token. `ref_audio_path` must lie under one of the `--allow-path` directories, or, when none is given, under the working directory or `<system temporary directory>/gsv_refs`. Only voices whose manifest has `version` `v5turbo` are served. agentd connects to it as the voice provider `gsv_api`: `--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`.
 
 ## The local Breeze engine
 

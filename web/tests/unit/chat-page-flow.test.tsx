@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { describe, expect, it } from 'vitest';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
-import { HANDOVER } from '../../src/mock/fixtures/chatDemo';
+import { C1_TURNS, HANDOVER } from '../../src/mock/fixtures/chatDemo';
 import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
 import { openTaskChat } from '../../src/shell/chatInput';
 import { box, chatBridge, live, mountChat, press, sendLive, tab, takesLines, type } from './chatPage';
@@ -19,6 +19,18 @@ const attach = async (thread: HTMLElement) => {
   fireEvent.click(screen.getByRole('menuitem', { name: '添加文件或图片' }));
   await within(thread).findByText(FILE.displayName);
 };
+
+it('a reply names the memories taken from it, also those taken later, and opens the first', async () => {
+  const learned = [{ id: 'fact-1', text: '喜欢按项目分组' }];
+  let taken = false;
+  const b = chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: C1_TURNS.map((t) => ({ ...t, learned: taken && t.turn_id === 'tr7' ? learned : undefined })), before: null } }) }]);
+  const thread = await mountChat();
+  expect(within(thread).queryByRole('button', { name: /新增记忆/ })).toBeNull();
+  taken = true;
+  b.emit('memory', { action: 'extracted', count: 1 });
+  fireEvent.click(await within(thread).findByRole('button', { name: '新增记忆 1 条' }));
+  expect(window.location.hash).toContain('fact-1');
+});
 
 describe('a line and its files are never lost or sent unasked', () => {
   it('⌘N on an archived topic, which has no input, puts the words typed in ⌘K into her active one, unsent', async () => {

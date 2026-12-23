@@ -34,7 +34,7 @@ class CharacterSwitchMixin:
 
     def user_title(self):
         title = None if self.memory is None else self.memory.title()
-        card = persona.localized(self.characters.load_card(self.character), self.reply_language_code())
+        card = persona.localized(self.characters.load_card(self.character), self.word_language())
         return persona.prompt_user(persona.called(card, title))
 
     def history_retention(self):
@@ -92,11 +92,7 @@ class CharacterSwitchMixin:
         return True
 
     def _new_mouth(self, cid):
-        if self.mouth_factory is None:
-            return None
-        mouth = self.mouth_factory(cid)
-        mouth.refresh_system(effective(self, cid), service_available=motion_service_available(self))
-        return mouth
+        return None if self.mouth_factory is None else self.mouth_factory(cid)
 
     def _leave_table(self, reason):
         if self.card_table is not None:
@@ -156,9 +152,6 @@ class CharacterSwitchMixin:
             committed[switch_id] = (now, done)
         with self._write_lock:
             state = self.state
-            next_mouth = mouth or self.mouth
-            turns = self._read_window(cid, next_mouth) if self.history and next_mouth else []
-            window = [turn for _, turn in turns]
             if self.history is not None:
                 # history and character state share the store: commit the new topic with the outgoing state
                 def ensure_topic():
@@ -174,12 +167,8 @@ class CharacterSwitchMixin:
             elif state is not None:
                 state.use(cid)
             self.character_voice_enabled = voice is not None
-            self.fence_conversation()
             if mouth is not None:
                 self.mouth = mouth
-            if next_mouth is not None:
-                next_mouth.history = window
-                self._line_entries.update(turns)
             if voice is not None and self.speech is not None:
                 self.speech.character, self.speech.language, self.speech.package = speaker, language, package
             self.character = cid

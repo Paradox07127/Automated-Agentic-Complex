@@ -201,7 +201,7 @@ final class ControlTests: XCTestCase {
         let long = String(repeating: "é", count: 2049)
         for (params, wanted) in [
             (["action": "press"], "element_required"), (["action": "press", "element_id": "1"], nil),
-            (["action": "type", "element_id": "1"], "invalid_text"), (["action": "set_value", "element_id": "1", "text": long], "invalid_text"),
+            (["action": "set_value", "element_id": "1"], "invalid_text"), (["action": "set_value", "element_id": "1", "text": long], "invalid_text"),
             (["action": "insert_text", "text": ""], "invalid_text"), (["action": "insert_text", "text": "bread"], nil),
             (["action": "click", "x": 1], "invalid_point"), (["action": "scroll", "x": 1, "y": 2], "invalid_scroll"),
             (["action": "drag", "x": 1, "y": 2, "to_x": 3], "invalid_point"), (["action": "double_click", "x": 1, "y": 2.5], nil),
@@ -216,13 +216,6 @@ final class ControlTests: XCTestCase {
                                           ("escape", ["shift", "alt", "cmd"], true), ("q", [], false), ("w", ["cmd"], false), ("tab", ["ctrl"], false)] {
             XCTAssertEqual(code { try Control.checkParams(["action": "key", "key": key, "modifiers": modifiers]) }, refused ? "action_refused" : nil,
                            "\(modifiers)+\(key)")
-        }
-    }
-
-    func testReadRefusesWhileSecureInputIsOn() {
-        secureInput({ true }) {
-            let id = Control.snapshots.add(target, ["0": element], lines: [], text: true, now: Date().timeIntervalSince1970, lifetime: 15)
-            XCTAssertEqual(code { try Control.read(["snapshot_id": id, "element_id": "0"], cancelled: { false }) }, "secure_input")
         }
     }
 

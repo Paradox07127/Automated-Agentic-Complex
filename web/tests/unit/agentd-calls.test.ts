@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { AgentdCallError, get, post } from '../../src/bridge/agentd';
+import { AgentdCallError, get } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock/types';
 
@@ -10,13 +10,6 @@ function install(routes: MockRoute[]) {
 afterEach(() => {
   delete window.agenticComplex;
   vi.restoreAllMocks();
-});
-
-it('sends no body to a route agentd does not read one from: it would stay on the connection', async () => {
-  const echo = (path: string): MockRoute => ({ method: 'POST', path, handler: ({ body }) => ({ status: 200, body: { got: body ?? null } }) });
-  install([echo('/x'), echo('/voice/reset')]);
-  expect(await post('/x')).toEqual({ got: {} });
-  expect(await post('/voice/reset')).toEqual({ got: null });
 });
 
 it.each([

@@ -41,7 +41,7 @@ export function dropSayOf(act: DropAct, kind: DropKind, items: DropItem[], scope
     act === 'explain' || act === 'translate'
       ? selectionSay(act, item?.kind === 'text' ? item.text : '')
       : act === 'readPage'
-        ? { text: i18next.t('surfaces:bubble.drop.say.readPage', { url }), attachWindow: false, readUrl: url }
-        : { text: i18next.t(`surfaces:bubble.drop.say.${act}${kind === 'folder' ? 'Folder' : ''}`), attachWindow: false, ...(scopeId && { scopeId }) };
+        ? { text: i18next.t('surfaces:bubble.drop.say.readPage', { url }), read_url: url }
+        : { text: i18next.t(`surfaces:bubble.drop.say.${act}${kind === 'folder' ? 'Folder' : ''}`), ...(scopeId && { scope_id: scopeId }) };
   return { ...r, text: [...r.text].slice(0, MAX_MESSAGE).join('') };
 }

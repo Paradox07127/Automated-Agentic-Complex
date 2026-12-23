@@ -75,7 +75,7 @@ class BindingsTest(BindingCase):
         self.path.write_bytes(b"\xff damaged again")
         with self.assertLogs("character.binding", "WARNING"):
             loaded = self.load()
-        self.assertEqual((aside.read_bytes(), (self.state_dir / "character-bindings.json.unreadable.1").read_bytes()),
+        self.assertEqual((aside.read_bytes(), (self.state_dir / "character-bindings.json.unreadable-2").read_bytes()),
                          (damaged, b"\xff damaged again"))
         loaded.set("birch", persona=self.PERSONA)
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
@@ -84,7 +84,7 @@ class BindingsTest(BindingCase):
     def test_a_refused_read_leaves_the_file_in_place_and_a_save_keeps_every_choice(self):
         whole = json.dumps(self.SAVED).encode()
         self.path.write_bytes(whole)
-        with mock.patch.object(Path, "read_text", side_effect=PermissionError(13, "denied")):
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError(13, "denied")):
             with self.assertLogs("character.binding", "WARNING"):
                 loaded = self.load()
             with self.assertLogs("character.binding", "WARNING"), \
@@ -119,7 +119,6 @@ class BindingRoutesTest(BindingCase):
         self.server.speech = helpers.FakeRelay()
         self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth = helpers.FakeMouth([])
-        self.server.mouth.history = [["user", "context", "reply"]]
 
     def test_put_saves_motion_and_persona_overrides_and_answers_the_effective_binding(self):
         path = "/characters/aster/binding"

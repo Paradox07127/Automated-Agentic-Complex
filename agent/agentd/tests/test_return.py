@@ -10,7 +10,6 @@ import unittest
 import support
 import test_spatial
 
-from character.gate import Gate  # noqa: E402
 from character.returning import Return  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
@@ -45,7 +44,7 @@ class RowTest(test_spatial.SpatialCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
-        self.spatial.set_capabilities("aster", {"face": None})
+        self.connect("aster", {"face": None})
         self.returning = Return(self.spatial, lambda: self.greet, clock=lambda: self.now)
         self.spatial.consumed.seen = self.returning.ended
         self.run_clock(1)
@@ -91,6 +90,7 @@ class ServerCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.server.spatial.observe = lambda: test_spatial.situation()
         self.server.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
+        self.server.spatial.body_report(test_spatial.BODY)
         self.server.spatial.stage = lambda: "engaged"
         self.server.spatial.motion_step()
         self.config = Path(tmp.name) / "config.json"
@@ -127,16 +127,16 @@ class HiddenTest(ServerCase):
 
     def test_hidden_she_admits_no_proactive_line_and_plays_no_return_until_shown(self):
         self.server.spatial.stage = lambda: self.server.user_now.snapshot()["stage"]  # as main() wires it
-        self.server.gate = Gate(enabled=True)
+        self.server.gate.enabled = True
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         self.assertEqual(shown(False), 200)
         self.assertEqual((self.server.gate.stage, self.server.registry.quiet), ("offstage", True))
-        self.assertEqual(self.server.gate.admit("back", "P2", commit=False), (False, "offstage"))
+        self.assertEqual(self.server.gate.admit("back", "P2"), (False, "offstage"))
         record = self.back()
         self.assertEqual((record["row"], record["why"], record["played"]), ("welcome", "stage", []))
         self.assertEqual(shown(True), 200)
         self.assertNotEqual(self.server.gate.stage, "offstage")
-        self.assertNotEqual(self.server.gate.admit("back", "P2", commit=False)[1], "offstage")
+        self.assertNotEqual(self.server.gate.admit("back", "P2")[1], "offstage")
         self.assertEqual(self.back(ts=time.time() + 1)["played"], ["welcome"])
 
 

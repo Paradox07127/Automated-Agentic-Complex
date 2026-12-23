@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "character": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "character"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "path": "/Users/me/voice_a.zip",
+      "character": "voice_a"
+    }
+  ]
+}

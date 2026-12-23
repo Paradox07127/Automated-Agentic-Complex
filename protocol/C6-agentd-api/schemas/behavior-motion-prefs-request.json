@@ -8,6 +8,11 @@
       "type": "object",
       "additionalProperties": {
         "type": "boolean"
+      },
+      "maxProperties": 192,
+      "propertyNames": {
+        "minLength": 1,
+        "maxBytes": 128
       }
     },
     "motion_overrides": {
@@ -17,6 +22,11 @@
           "type": "object",
           "additionalProperties": {
             "type": "boolean"
+          },
+          "maxProperties": 512,
+          "propertyNames": {
+            "minLength": 1,
+            "maxBytes": 128
           }
         },
         "pools": {
@@ -27,10 +37,14 @@
               "type": "object",
               "properties": {
                 "clip": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1,
+                  "maxBytes": 128
                 },
                 "weight": {
-                  "type": "integer"
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
                 }
               },
               "required": [
@@ -38,13 +52,27 @@
                 "weight"
               ],
               "additionalProperties": false
-            }
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "maxProperties": 64,
+          "propertyNames": {
+            "minLength": 1,
+            "maxBytes": 128
           }
         },
         "blend_in": {
           "type": "object",
           "additionalProperties": {
-            "type": "number"
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "maxProperties": 512,
+          "propertyNames": {
+            "minLength": 1,
+            "maxBytes": 128
           }
         }
       },

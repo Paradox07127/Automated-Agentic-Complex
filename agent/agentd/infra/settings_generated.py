@@ -12,7 +12,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
  {'key': 'sound_output_device', 'kind': 'text', 'default': '', 'restart': 'none'},
  {'key': 'interaction_preset',
   'kind': 'dropdown',
-  'options': ['quiet', 'balanced', 'active'],
+  'options': ['balanced', 'active'],
   'default': 'balanced',
   'restart': 'none'},
  {'key': 'proactive_speech', 'kind': 'toggle', 'default': True, 'restart': 'none'},

@@ -72,7 +72,7 @@ const round1 = (v: number) => String(+v.toFixed(1));
 
 function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
   const it = day.items;
-  const fgMin = sum(it.fg.hours ?? []);
+  const fgMin = sum(it.fg.hours);
   const her = day.her;
   const reply = her.said.total - her.said.self;
   const last = day.errors.at(-1);
@@ -114,8 +114,8 @@ function HourPanel({ day, day0, avg, events }: Pick<DayViewProps, 'day' | 'avg' 
   const quiet: Span[] = f.quiet.map((q) => ({ kind: q.kind, a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
   const marks: LaneMark[] = events.filter((e) => LANE_KINDS.has(e.kind)).map((e) => ({ key: e.key, at: frac(e.at), kind: e.kind, title: `${formatClock(e.at)} ${e.title}` }));
   // Without 屏幕感知 the bars are her minutes on the desktop by stance, in place of yours at the computer.
-  const stack = f.enabled ? hourStack(f.categories, day.items.fg.hours ?? []) : stanceStack(day.her.state_hours);
-  const hours = f.enabled ? (day.items.fg.hours ?? []) : stack!.rows.map(sum);
+  const stack = f.enabled ? hourStack(f.categories, day.items.fg.hours) : stanceStack(day.her.state_hours);
+  const hours = f.enabled ? day.items.fg.hours : stack!.rows.map(sum);
   const mean = f.enabled ? avg : null;
   const band = f.enabled ? stanceBand(day.her.state_hours) : null;
   const quietOf = (kind: 'pause' | 'meeting') => f.quiet.filter((q) => q.kind === kind);
@@ -176,7 +176,7 @@ function whyNote(why: BriefDay['her']['why']): string {
   const by = new Map<string, number>();
   for (const c of why) {
     const g = WHY_GROUP[c.key];
-    const name = g ? t(`why.${g}`) : c.label;
+    const name = g ? t(`why.${g}`) : c.key;
     by.set(name, (by.get(name) ?? 0) + c.count);
   }
   const rank = (name: string) => {
@@ -189,7 +189,6 @@ function whyNote(why: BriefDay['her']['why']): string {
 function HerRows({ day }: { day: BriefDay }) {
   const her = day.her;
   const touches = (['drag', 'wheel', 'pat', 'pinch'] as const).filter((k) => her.touch[k] > 0);
-  const giveWay = her.desk.find((d) => d.key === 'give_way')?.count ?? 0;
   const voice = day.items.voice;
   return (
     <>
@@ -198,7 +197,7 @@ function HerRows({ day }: { day: BriefDay }) {
       <Tally name={t('her.reply')} note="" value={t('lines', { count: her.said.total - her.said.self })} />
       {voice.enabled && <Tally name={t('her.spoken')} note="" value={ms(voice.today)} />}
       <Tally name={t('her.touch')} note={touches.map((k) => `${t(`touch.${k}`)} ${her.touch[k]}`).join(' · ')} value={t('times', { count: sum(Object.values(her.touch)) })} />
-      <Tally name={t('her.giveWay')} note={t('her.giveWayNote')} value={t('times', { count: giveWay })} />
+      <Tally name={t('her.giveWay')} note={t('her.giveWayNote')} value={t('times', { count: her.give_way })} />
     </>
   );
 }

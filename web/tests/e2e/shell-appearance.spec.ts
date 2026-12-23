@@ -23,7 +23,7 @@ for (const [entry, ready] of [
 for (const [asked, entry, part] of [
   ['switch', 'main.html#/overview?plugins=all', '[data-stub="GameSeg"] button'],
   ['system', 'main.html#/overview?plugins=all', '[data-stub="GameSeg"] button'],
-  ['system', 'stack.html#/bubble?demo=thought', '[data-bubble]'],
+  ['system', 'stack.html#/bubble?demo=thought', '[data-talk]'],
 ] as const) {
   test(`less motion asked by the ${asked} stops ${entry}, also while it is open`, async ({ page }) => {
     const moves = () => page.locator(part).first().evaluate((el) => getComputedStyle(el).transitionDuration !== '0s');

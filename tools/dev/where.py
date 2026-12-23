@@ -7,8 +7,6 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-GREEN_REFS = ("refs/endfield/green", "refs/endfield/green-mac")
-
 
 def run(args, cwd, timeout=20):
     try:
@@ -44,18 +42,6 @@ def worktrees(repo):
 RUNNER = {".claude/worktrees/gr", ".claude/worktrees/gm", ".claude/worktrees/pk"}
 
 
-def main_section(repo):
-    lines = [f"main: {git(repo, 'log', '-1', '--format=%h %s', 'main') or '?'}"]
-    for ref in GREEN_REFS:
-        sha = git(repo, "rev-parse", "--verify", "-q", ref)
-        if not sha:
-            lines.append(f"  {ref}: 无")
-            continue
-        n = git(repo, "rev-list", "--count", f"{sha}..main")
-        lines.append(f"  {ref}: {sha[:12]}  main 领先 green {n} 个提交")
-    return lines
-
-
 def worktree_line(repo, wt):
     path = wt.get("worktree", "")
     branch = wt.get("branch", "").replace("refs/heads/", "") or "(detached)"
@@ -78,12 +64,6 @@ def worktree_line(repo, wt):
     return "  ".join(parts)
 
 
-def tool_lines(repo, rel, limit=None):
-    rc, out = run([sys.executable, "-I", os.path.join(repo, rel), "status"], repo)
-    lines = out.splitlines()[:limit]
-    return lines or ["(无输出)"]
-
-
 def landed_section(repo):
     try:
         with open(os.path.join(repo, ".local/gate-daemon/landed.jsonl"), encoding="utf-8") as f:
@@ -101,7 +81,7 @@ def landed_section(repo):
 
 
 def report(repo, show_all=False):
-    out = main_section(repo)
+    out = [f"main: {git(repo, 'log', '-1', '--format=%h %s', 'main') or '?'}"]
     if show_all:
         out.append(f"  主检出未提交文件: {count_lines(git(repo, 'status', '--porcelain'))}")
     out += ["", "工作树:"]
@@ -113,8 +93,7 @@ def report(repo, show_all=False):
     out += ["  " + r for r in rows if not r.endswith("已合入无改动")] or ["  (无)"]
     if clean:
         out.append(f"  已合入无改动 {len(clean)} 个（可能仍有会话在用）: " + " ".join(os.path.basename(c) for c in clean))
-    out += ["", "Runner:"] + ["  " + l for l in tool_lines(repo, "tools/qa/gate_daemon.py", 8)]
-    out += ["", "锁:"] + ["  " + l for l in tool_lines(repo, "tools/platform/fifo_lock.py")]
+    out += ["", "Runner:"] + ["  " + l for l in run([sys.executable, "-I", os.path.join(repo, "tools/qa/gate_daemon.py"), "status"], repo)[1].splitlines()]
     out += ["", "最近落地:"] + ["  " + l for l in landed_section(repo)]
     return "\n".join(out)
 

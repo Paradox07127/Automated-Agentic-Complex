@@ -245,6 +245,49 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(package.version, "1.0.0")
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
 
+    def test_other_bytes_of_the_same_version_get_their_own_overlay_or_leave_the_package_as_it_was(self):
+        import outfit_tool
+        library = self.installed_with_an_outfit()
+        stage = self.root / "edited"
+        stage.mkdir()
+        lighting = read_json(library.package("fixture").root / "lighting/lighting.json")
+        imported_overlay(library.package("fixture"), stage, "mod_a")
+        write_json(stage / "lighting/lighting.json", {**lighting, "edited": True})
+        presentation = read_json(library.package("fixture").root / "presentation.json")
+        write_json(stage / "presentation.json", {**presentation, "stale": True})
+        library.publish_overlay("fixture", stage)
+        source, before = published(self.root / "rebuilt", snapshot="fixture-v2"), tree(library.root / "user")
+
+        def documents():
+            package = library.package("fixture")
+            shown = read_json(package.root / "presentation.json")
+            return (package.document["source_identity"]["snapshot"], read_json(package.root / "lighting/lighting.json").get("edited"),
+                    shown.get("stale"), [a["id"] for a in shown["appearances"]])
+        with mock.patch.object(outfit_tool, "graft", side_effect=OSError(28, "No space left on device")), \
+                self.assertRaises(OSError):
+            library.install(source, replace=True)
+        old = ("fixture-v1", True, True, ["default", "mod_a"])
+        self.assertEqual((documents(), tree(library.root / "user")), (old, before))
+        with mock.patch("character_library.fsutil.atomic_write_text", side_effect=OSError(28, "No space left on device")), \
+                self.assertRaises(OSError):
+            library.install(source, replace=True)
+        self.assertEqual((documents(), tree(library.root / "user")), (old, before))
+        with mock.patch.object(outfit_tool, "graft", lambda package, donor, overlay, appearances: [
+                imported_overlay(package, overlay, appearance) for appearance in appearances]):
+            _, lost, _ = library.install(source, replace=True)
+        self.assertEqual((lost, documents()), ([], ("fixture-v2", None, None, ["default", "mod_a"])))
+        self.assertEqual(tree(library.root / "user"), before[:before.index("fixture/1.0.0/lighting")]
+                         + before[before.index("fixture/1.0.0/presentation.json"):])
+
+    def test_an_install_stopped_after_it_set_the_overlay_aside_gives_it_back_at_the_next_start(self):
+        import os
+        library = Library(self.root / "character-libraries" / "main")
+        library.install(published(self.root / "base"))
+        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
+        os.rename(library.root / "user/fixture/1.0.0", library.root / "user/fixture/.replaced-1.0.0")
+        self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
+        self.assertEqual(tree(library.root / "user/fixture"), ["1.0.0", "1.0.0/presentation.json"])
+
     def test_an_outfit_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         import outfit_tool
         library = Library(self.root / "library"); library.install(published(self.root / "base"))
@@ -257,6 +300,16 @@ class CharacterLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(PackageError, "upgrade_base_changed"):
             outfit_tool.locked(library, library.package("fixture"), build)
         self.assertTrue((library.package("fixture").root / "provenance/vmd-dance.json").is_file())
+
+    def test_a_package_whose_card_makes_no_prompt_does_not_open(self):
+        for change in ({"tone_rules": None}, {"user_title": ""}, {"knowledge": {}}, {"i18n": {"en": {"name": 1}}}):
+            with self.subTest(change):
+                root = self.root / next(iter(change))
+                text_fixture(root)
+                card = read_json(root / "persona/card.json") | change
+                write_json(root / "persona/card.json", {k: v for k, v in card.items() if v is not None})
+                with self.assertRaisesRegex(PackageError, "invalid_persona_or_lore"):
+                    Package(pack(root))
 
     def test_the_protocol_package_and_installed_library_open_the_same_persona(self):
         packed = Package(pack(PROTOCOL / "package", self.root / ("fixture" + SUFFIX)))

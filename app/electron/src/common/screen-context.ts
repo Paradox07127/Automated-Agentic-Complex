@@ -1,7 +1,7 @@
 import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
-import type { C12ClipItem, C12Window, HelperResults } from './ops.generated.ts';
+import type { C12ClipItem, C12Window } from './ops.generated.ts';
 import { type AttentionSample, type BlacklistRules, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
-import { type CaptureWindow, captureBlockReason, isSecureNode, readGate } from './capture-rules.ts';
+import { type CaptureWindow, captureBlockReason, readGate } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { cut, int, parseJson, str } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -189,88 +189,21 @@ export function feedRequest(e: { event: string; data: string }): FeedRequest | n
   return { seq, requestId, windowId, mode, reason };
 }
 
-/** `bounds` is `[x, y, width, height]`; in its wire names, what the node lacks undefined, so JSON leaves it out. */
-interface ObservationNode { id: number; parent: number; role: string; label?: string; value?: string; selection?: string; bounds?: number[] }
-
-/** What was actually read, not what a transport page fits. */
-interface ObservationCoverage {
-  status: string; scope: string; reasons: string[]; captured_nodes: number; captured_chars: number;
-}
-
-export interface Observation { snapshotId: string; text: string; nodes: ObservationNode[]; coverage: ObservationCoverage }
-
-/** An `ax.window_text` answer: the text and the node texts redacted when `redact`, password-like
- *  nodes (and what hangs under them) left out, the counts taken after both. */
-export function axObservation(result: HelperResults['ax.window_text'], redact: boolean): { matched: boolean; observation: Observation } {
-  const safe = (v: string | null | undefined) => (v == null ? undefined : redact ? redactText(v) : v);
-  const dropped = new Set<number>();
-  const nodes: ObservationNode[] = [];
-  for (const n of result.nodes) {
-    if (dropped.has(n.parent) || isSecureNode(n.role, null, n.label ?? null)) {
-      dropped.add(n.id);
-      continue;
-    }
-    nodes.push({ id: n.id, parent: n.parent, role: n.role, label: safe(n.label), value: safe(n.value), selection: safe(n.selection),
-      bounds: n.bounds ? [n.bounds.x, n.bounds.y, n.bounds.width, n.bounds.height] : undefined });
-  }
-  const text = safe(result.text)!, { status, scope, reasons } = result.coverage;
-  return {
-    matched: result.matched,
-    observation: { snapshotId: result.snapshot_id, text, nodes,
-      coverage: { status, scope, reasons, captured_nodes: nodes.length, captured_chars: scalarCount(text) } },
-  };
-}
-
-/** An `ocr.recognize` answer: the text and each line redacted when `redact`, the counts taken after. The helper's line
- *  boxes are normalized with the origin at the top left; agentd reads them with the origin at the bottom left. */
-export function ocrObservation(result: HelperResults['ocr.recognize'], snapshotId: string, redact: boolean): Observation {
-  const safe = (v: string) => (redact ? redactText(v) : v);
-  const nodes = result.lines.map(({ text, bounds: b }, id): ObservationNode => ({ id, parent: -1, role: 'OCRText', value: safe(text),
-    bounds: [b.x, 1 - b.y - b.height, b.width, b.height] }));
-  const text = safe(result.text);
-  return {
-    snapshotId, text, nodes,
-    coverage: { status: 'partial', scope: 'window_image_ocr_normalized_bottom_left', reasons: ['ocr_can_miss_visual_content'],
-      captured_nodes: nodes.length, captured_chars: scalarCount(text) },
-  };
-}
-
-const PAGE_SCALARS = 64_000;
-
-/** Transport pages keep every Unicode scalar; an empty text is one empty page. */
-function textPages(text: string): string[] {
-  const all = [...text];
-  const pages: string[] = [];
-  for (let i = 0; i < all.length; i += PAGE_SCALARS) pages.push(all.slice(i, i + PAGE_SCALARS).join(''));
-  return pages.length === 0 ? [''] : pages;
-}
-
 export const TITLE_MAX = 512;
 
-/** The pages of `POST /context/text`, and the signature an automatic read is deduplicated by; null
- *  when the window has no id or is blocked. The title is redacted when `redact` and cut to 512 scalars; `observation` is
- *  redacted already. */
-export function contextTextBodies(w: CaptureWindow, source: 'ax' | 'ocr', requestId: string | null,
-  observation: Observation, redact: boolean, rules: BlacklistRules, ownPids: readonly number[]): { bodies: Obj[]; signature: string } | null {
+/** `POST /context/text` and the signature an automatic read is deduplicated by; null when the window has no id or is
+ *  blocked. The title is redacted when `redact` and cut to 512 scalars; `text` is redacted already. */
+export function contextTextBody(w: CaptureWindow, source: 'ax' | 'ocr', requestId: string | null,
+  text: string, redact: boolean, rules: BlacklistRules, ownPids: readonly number[]): { body: Obj; signature: string } | null {
   const windowId = w.window.windowId;
   if (windowId === null || captureBlockReason(w, rules, ownPids) !== null) return null;
   const title = w.window.title === null ? null : cut(redact ? redactText(w.window.title) : w.window.title, TITLE_MAX);
-  // The nodes' structure only: a frame whose bounds alone moved is not sent again.
-  const signature = `${title ?? ''}\u0000${observation.text}\u0000${observation.nodes.length}\u0000${observation.nodes.map((n) => n.role).join('\u0001')}`;
-  const pages = textPages(observation.text);
-  const bodies = pages.map((page, index) => {
-    const body: Obj = {
-      window_id: windowId, app: w.window.app ?? '', bundle_id: w.window.bundleId, title, text: page, source,
-      secure_input: w.secureInput, incognito: w.incognito ?? true, url_host: w.window.urlHost,
-      request_id: index === 0 ? requestId : null,
-      // agentd keeps the metadata of the page that completes its snapshot, the last one sent.
-      coverage: observation.coverage, nodes: index === pages.length - 1 ? observation.nodes : [], snapshot_id: observation.snapshotId,
-      snapshot_page: index, snapshot_pages: pages.length,
-    };
-    if (w.window.pid !== null) body.pid = w.window.pid;
-    return body;
-  });
-  return { bodies, signature };
+  const body: Obj = {
+    window_id: windowId, app: w.window.app ?? '', bundle_id: w.window.bundleId, title, text, source,
+    secure_input: w.secureInput, incognito: w.incognito ?? true, url_host: w.window.urlHost, request_id: requestId,
+  };
+  if (w.window.pid !== null) body.pid = w.window.pid;
+  return { body, signature: `${title ?? ''}\u0000${text}` };
 }
 
 /** `POST /context/image` with the JPEG; null when the window has no id or is blocked. */

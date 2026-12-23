@@ -37,9 +37,8 @@ IDENTITY = ("browser_session", "tab_id", "document_id", "revision")
 CHROMIUM = {"com.google.Chrome", "com.google.Chrome.canary", "com.microsoft.edgemac", "com.brave.Browser",
             "company.thebrowser.Browser", "chrome.exe", "msedge.exe", "brave.exe"}
 RAW_COLUMNS = ("ts", "kind", "app", "bundle_id", "window", "url_host", "doc", "role", "subrole", "label", "value",
-               "value_len", "shrink", "edits", "input_near")
+               "value_len", "shrink", "edits")
 AGENT_KINDS = ("agent", "prompt")
-NEAR = 2.0  # seconds
 
 
 class AttentionStore:
@@ -75,7 +74,6 @@ class AttentionStore:
         self._idle = None
         self._input_at = None
         self._ring = collections.deque()
-        self._last_inputs = collections.deque()
         self._front = (None, None)
         self._hidden_front_wid = None
         self.typed_generation = 0  # +1 at each clear: a batch checked before it keeps no typed text
@@ -90,7 +88,6 @@ class AttentionStore:
         self._gaze_since = None
         self._gaze_seen = None
         self._open_flush_ts = float("-inf")
-        self._has_pending_raw_near = bool(self.db.execute("SELECT 1 FROM events_raw WHERE input_near IS NULL LIMIT 1").fetchone())
 
     def close(self):
         # SQLite may release the GIL in a read: closing must serialize with it
@@ -154,19 +151,6 @@ class AttentionStore:
         since = self.clock() - RING_S
         while self._ring and self._ring[0]["ts"] < since:
             self._ring.popleft()
-        while self._last_inputs and self._last_inputs[0][0] < since:
-            self._last_inputs.popleft()
-
-    def _input_near(self, ts):
-        """1, 0, or None while no beat NEAR s after ts has come."""
-        if any(abs(last - ts) <= NEAR for _, last in self._last_inputs):
-            return 1
-        after = next((last for beat_ts, last in self._last_inputs if beat_ts >= ts + NEAR), None)
-        if after is None:
-            return None
-        if after < ts - NEAR or self._last_inputs[0][0] <= ts:
-            return 0
-        return None
 
     def ingest(self, beat, absent=None):
         ts, idle = float(beat["ts"]), beat["idle_s"]
@@ -224,25 +208,8 @@ class AttentionStore:
                     entry.pop("input", None)
             if sensed:
                 self._ring.append({"ts": ts, **sensed})
-            if last_input is not None:
-                self._last_inputs.append((ts, last_input))
             self._trim()
             self._prune()
-            if self._last_inputs and self._has_pending_raw_near:
-                since = min(beat_ts for beat_ts, _ in self._last_inputs) - NEAR
-                pending = self.db.execute("SELECT id, ts FROM events_raw WHERE input_near IS NULL AND ts >= ?",
-                                          (since,)).fetchall()
-                updates = []
-                unresolved = False
-                for rowid, event_ts in pending:
-                    near = self._input_near(event_ts)
-                    if near is None:
-                        unresolved = True
-                    else:
-                        updates.append((near, rowid))
-                if updates:
-                    self.db.executemany("UPDATE events_raw SET input_near = ? WHERE id = ?", updates)
-                self._has_pending_raw_near = unresolved
             self._heartbeat("window", ts, front if kind is None else {**front, "app_category": kind})
             self._afk(ts, 0.0 if idle is None else idle, afk)
             if not afk:
@@ -323,24 +290,20 @@ class AttentionStore:
             self.db.commit()
 
     def ingest_events(self, events, typed_generation=None, agent_generation=None):
+        """The rows it kept, each with its events_raw id and its value as stored."""
         with self.lock:
             self._prune()
             stale = typed_generation is not None and typed_generation != self.typed_generation
             revoked = agent_generation is not None and agent_generation != self.agent_generation
-            kept = [event for event in events if event["ts"] > self.raw_floor and not self._raw_hidden(event)
+            kept = [{**event, "value": None if self._secure or stale else event.get("value")}
+                    for event in events if event["ts"] > self.raw_floor and not self._raw_hidden(event)
                     and not (revoked and event["kind"] in AGENT_KINDS)]
-            self._trim()
-            rows = [tuple(self._input_near(event["ts"]) if column == "input_near"
-                          else None if column == "value" and (self._secure or stale) else event.get(column)
-                          for column in RAW_COLUMNS)
-                    for event in kept]
-            if rows:
-                self.db.executemany(f"INSERT INTO events_raw ({', '.join(RAW_COLUMNS)})"
-                                    f" VALUES ({', '.join('?' * len(RAW_COLUMNS))})", rows)
-                if any(row[-1] is None for row in rows):
-                    self._has_pending_raw_near = True
-                self.db.commit()
-        return len(kept), len(events) - len(kept)
+            for event in kept:
+                event["id"] = self.db.execute(
+                    f"INSERT INTO events_raw ({', '.join(RAW_COLUMNS)}) VALUES ({', '.join('?' * len(RAW_COLUMNS))})",
+                    [event.get(column) for column in RAW_COLUMNS]).lastrowid
+            self.db.commit()
+        return kept
 
     def recent_events(self, since, kinds=None, limit=500):
         sql = f"SELECT id, {', '.join(RAW_COLUMNS)} FROM events_raw WHERE ts >= ?"
@@ -600,18 +563,22 @@ class AttentionStore:
         return data if duration >= GAZE_MIN and self.clock() - (start + duration) <= PULSE \
             and not self._now_hidden(data) else None
 
-    def front_window(self, app):
-        """None unless app, a display name or bundle id in any case, is the front app of a live beat and not hidden."""
+    def _live_front(self):
+        """{} when beats stopped or the front window is hidden."""
         with self.lock:
             last = self._last("window")
-        if last is None or self.clock() - (last[1] + last[2]) > PULSE:
-            return None
-        data = last[3]
-        if self._now_hidden(data):
-            return None
+        if last is None or self.clock() - (last[1] + last[2]) > PULSE or self._now_hidden(last[3]):
+            return {}
+        return last[3]
+
+    def front_window_id(self):
+        return self._live_front().get("window_id")
+
+    def front_window(self, app):
+        """None unless app, a display name or bundle id in any case, is the front app of a live beat and not hidden."""
+        data = self._live_front()
         names = {v.casefold() for v in (data.get("app"), data.get("bundle_id")) if isinstance(v, str)}
-        window_id = data.get("window_id")
-        return window_id if app.casefold() in names and type(window_id) is int else None
+        return data.get("window_id") if app.casefold() in names else None
 
     def focus_snapshot(self):
         with self.lock:
@@ -656,7 +623,6 @@ class AttentionStore:
             self._open.clear()
             self._open_flush_ts = float("-inf")
             self._ring = collections.deque(e for e in self._ring if e["ts"] < cutoff)
-            self._last_inputs = collections.deque(e for e in self._last_inputs if e[0] < cutoff)
         return events, context
 
     def delete_hidden(self, hides):
@@ -696,9 +662,7 @@ class AttentionStore:
             self.db.truncate_wal()
             self._open.clear()
             self._open_flush_ts = float("-inf")
-            self._has_pending_raw_near = False
             self._ring.clear()
-            self._last_inputs.clear()
         return deleted
 
     def clear_browser_text(self, dry=False):

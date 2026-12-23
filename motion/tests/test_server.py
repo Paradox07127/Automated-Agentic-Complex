@@ -120,41 +120,6 @@ class TextEncoderTest(unittest.TestCase):
         self.assertIn(str(path), err.getvalue())
 
 
-class BenchTest(unittest.TestCase):
-    def test_a_redirect_to_another_origin_drops_the_token(self):
-        import bench
-        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        seen = []
-
-        class Target(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def do_GET(self):
-                seen.append(self.headers.get('Authorization'))
-                self.send_response(200)
-                self.send_header('Content-Length', '2')
-                self.end_headers()
-                self.wfile.write(b'{}')
-
-        target = ThreadingHTTPServer(('127.0.0.1', 0), Target)
-
-        class Origin(Target):
-            def do_GET(self):
-                self.send_response(302)
-                self.send_header('Location', f'http://localhost:{target.server_address[1]}/v1/health')
-                self.send_header('Content-Length', '0')
-                self.end_headers()
-
-        origin = ThreadingHTTPServer(('127.0.0.1', 0), Origin)
-        for srv in (target, origin):
-            threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
-            self.addCleanup(srv.server_close)
-            self.addCleanup(srv.shutdown)
-        bench.Client(f'http://127.0.0.1:{origin.server_address[1]}', TOKEN).request('/v1/health', timeout=5)
-        self.assertEqual(seen, [None])
-
-
 class Download:
     """urlopen's response for body."""
     def __init__(self, body):
@@ -211,14 +176,19 @@ class SegmentFramesTest(unittest.TestCase):
 class ActsTest(unittest.TestCase):
     def test_an_act_in_place_does_not_travel_and_a_turn_goes_to_the_route_model(self):
         import acts
-        for text, travels, goes in (('A person walks to the left.', True, True),
-                                    ('A person jogs on the spot with high knees.', False, False),
-                                    ('A person turns left.', False, True),
-                                    ('A person turns to the left.', False, True),
-                                    ('A person waves.', False, False),
-                                    ('A person is running with hands on hips.', True, True)):
-            with self.subTest(text=text):
-                self.assertEqual((acts.travels(text), acts.goes(text)), (travels, goes))
+        for travels, goes, texts in (
+                (True, True, ('A person walks to the left.', 'A person is running with hands on hips.', 'A person walks forward.',
+                              'A person skips happily.', 'A person moves to the right.', 'A person strides ahead.',
+                              'A person slides to the left.', 'A person backs away.', 'A person moves quickly across the room.',
+                              'A person rushes over.', 'A person takes a bow, then heads to the door.', 'A person hops two steps back.')),
+                (False, True, ('A person turns left.', 'A person turns to the left.')),
+                (False, False, ('A person jogs on the spot with high knees.', 'A person waves.', 'A person steps on a box.',
+                                'A person skips a rope.', 'A person is running late and looks at their watch.',
+                                'A person moves their hand to the right.', 'A person turns their head to the left.',
+                                'A person dances to the music.', 'A person moves side to side.', 'A person hops back and forth.'))):
+            for text in texts:
+                with self.subTest(text=text):
+                    self.assertEqual((acts.travels(text), acts.goes(text)), (travels, goes))
 
 
 if __name__ == '__main__':

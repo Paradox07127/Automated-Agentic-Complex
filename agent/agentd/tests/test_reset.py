@@ -17,19 +17,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 import support  # noqa: E402
-from support import add_episode, deny_blacklist, HANG, NO_LOG  # noqa: E402
+from support import deny_blacklist, HANG, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
-from personal.schedules import Schedules
 from personal.commitments import Commitments  # noqa: E402
-from personal.episodes import Episodes  # noqa: E402
-from personal.worklog import WorkLog  # noqa: E402
-from character.proactive_log import ProactiveLog  # noqa: E402
-from character.gate import Gate  # noqa: E402
 from personal.history import History  # noqa: E402
-from personal import conversation_deletion
-from character.judge import Judge, RulesBackend  # noqa: E402
+from character.judge import Judge  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from personal.rituals import Rituals
 from character.proactive import Proactive  # noqa: E402
@@ -39,7 +33,6 @@ from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
 from infra import paths  # noqa: E402
 from infra.store import checkpoint, open_store  # noqa: E402
-from sessions.tasks import TaskLedger  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
 from test_server import KernelLines  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
@@ -54,18 +47,10 @@ from test_motion_library import seed  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 CONFIRM = {"confirm": "delete all local data"}
-CLEARED = {"agentd.sqlite": ("history_turns", "own_sessions", "trace_events", "facts", "fact_uses", "fact_sightings", "fact_marks", "ritual_log", "character_state", "character_state_log",
-                            "desk_log",
-                            "tasks", "task_events", "commitments", "schedules", "schedule_runs", "own_session_lines",
-                            "idempotency_receipts", "episodes",
-                            "session_summaries", "task_cards", "day_summaries", "proactive_log",
-                            "agent_memory_processed", "memory_tombstones", "memory_agent_runs", "memory_agent_events", "personal_goals", "personal_jobs",
-                            "personal_job_events", "personal_job_leases", "conversations", "conversation_turns",
-                            "conversation_settings", "session_management", "personal_job_runs", "personal_deliveries",
-                            "personal_delivery_events", "observation_briefs", "observation_brief_failures", "observation_content", "observation_frames", "observation_analyses", "observation_work_events", "observation_processed", "observation_input_identity", "observation_aliases"),
-           "attention.sqlite": ("events", "context", "events_raw")}
-KEPT = ("memory_settings", "capture_budget", "model_usage", "gate_day")
-LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
+KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "semantic_attempts", "proactive_settings"}
+ATTENTION = {"events", "context", "events_raw"}
+CHECKED = {"period": "day", "trigger_kind": "daily", "created_from": "user", "state": "started",
+           "status": "active"}  # columns a CHECK limits
 LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
 
 
@@ -119,19 +104,18 @@ class ResetTest(unittest.TestCase):
         server.history = History(open_store(self.db), character_id=server.character)
         server.memory = Memory(open_store(self.db))
         server.rituals = Rituals(open_store(self.db), memory=server.memory, character=lambda: server.character,
-                                 on_change=lambda: None, greeted=lambda day: False)
+                                 on_change=lambda: None)
         server.trace = TraceStore(open_store(self.db), producer_epoch=server.registry.epoch)
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK, hook_timeout=10,
             argv=fake_argv, store=open_store(self.db))
         server.attention = AttentionStore(state / "attention.sqlite", Blacklist(deny_blacklist(state / "blacklist.json")))
         server.capture = CaptureManager(server.feed, server.attention.blacklist, server.attention.focus,
-                                        state / "capture.jsonl", judge_log=state / "capture-judge.jsonl",
-                                        budget_db=open_store(self.db))
+                                        state / "capture.jsonl", open_store(self.db))
         server.proactive = Proactive(server.attention, server.gate, server.feed.publish, server.busy,
                                      claim=server.claim_line, activity=lambda: None,
                                      sessions=server.registry.snapshot, log=NO_LOG,
-                                     judge=Judge(RulesBackend({}), state / "proactive-judge.jsonl"))
+                                     judge=Judge(None))
         server.egress = EgressPolicy()
         server.state = CharacterState(open_store(self.db), lambda cid: None)
         server.state.use("aster")
@@ -169,7 +153,7 @@ class ResetTest(unittest.TestCase):
         server.memory.record_uses([(fact,1)],"seed-memory-line","injected")
         server.memory.set_mark(fact, "locked", True)
         with server.memory.lock:
-            server.memory._sight(fact, [{"source_id": "seed", "at": 1}], 0.9); server.memory.db.commit()
+            server.memory.db.execute("INSERT INTO fact_sightings VALUES(?,'seed','2026-01-01',0.9)", (fact,)); server.memory.db.commit()
         server.rituals.begin("morning","seed-ritual")
         server.rituals.settled("seed-ritual","completed")
         server.memory.set_paused(False)
@@ -178,59 +162,8 @@ class ResetTest(unittest.TestCase):
                                          "text": "正文"})
         server.attention.ingest_events([{"ts": now, "kind": "value", "app": "Xcode", "value": "写一半"}])
         server.capture.budget.reserve("budget-1")
-        db = open_store(self.db)
-        TaskLedger(db).create("task-1", "claude", self.tmp.name, "看一下仓库", "read_only")
-        Commitments(db).add("喝水", now + 600)
-        schedules = Schedules(db)
-        schedule = schedules.add('日报', '总结提交', {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]})
-        schedules.run_now(schedule['schedule_id'])
-        Gate(db=db).commit()
-        episodes = Episodes(db)
-        edited = add_episode(episodes, now - 600, now, "写代码", "你在写代码。", apps=["Xcode"])
-        db.execute("UPDATE episodes SET title = ?, description = ?, edited = 1 WHERE id = ?", ("改过", "你改过了。", edited))
-        db.commit()
-        ProactiveLog(db).shown("line-p", "line", "comment", None, "在忙什么", None, None, now)
-        work = WorkLog(db, lambda: "aster")
-        ses = work.add_segment("agent_session", "sid-1", now - 600, now, input_sha256="h", requires=[], sources=["obs-1"])
-        work.complete_segment(ses, {"title": "写代码", "goal": "g", "goal_authority": "user_said", "did": [], "outcome": "o",
-                                    "status": "done", "blockers": [], "next_steps": [], "task_hint": None,
-                                    "project": None, "user_facts": []})
-        work.upsert_task({"project": None, "title": "写代码", "goal": "g", "goal_authority": "inferred", "status": "active",
-                          "status_authority": "inferred", "progress": "p", "next_step": None, "blockers": [],
-                          "first_at": now, "last_at": now, "requires": []})
-        work.put_day("day", "2026-11-04", {"timezone": "UTC", "headline": "h", "body": {}, "inject": "i", "partial": True,
-                                           "sources": [], "requires": []})
-        from character_agent.services.jobs import JobStore
-        jobs = JobStore(Memory(db))
-        goal = jobs.create_goal('测试目标', '保留来源并验证删除')
-        jobs.submit('测试后台工作', {'user_request': '测试数据'}, goal['goal_id'])
-        jobs.claim()
-        db.execute("INSERT INTO personal_deliveries(delivery_id,canonical_task_id,run_id,character_id,generation,revision,state,outcome,verification_source,title,payload,produced_at) VALUES('delivery-reset','task:task-1','reset-run','aster',1,1,'produced','needs_review','unverified','synthetic result','{}',?)", (now,))
-        db.execute("INSERT INTO personal_delivery_events VALUES('delivery-reset',1,'produced',?,'product')", (now,))
-        db.execute("INSERT INTO observation_briefs VALUES('brief-reset','aster','daily','2026-10-30','America/New_York',?,?,?,'completed',1,'{}','[]',0)", (now-86400,now,now))
-        db.execute("INSERT INTO observation_brief_failures VALUES('brief-reset','invalid_brief_shape','observed_details[0].detail',?)", (now,))
-        db.execute("INSERT INTO observation_content VALUES('hash-reset','complete evidence',NULL,?)",(now,))
-        db.execute("INSERT INTO observation_frames VALUES('obs-reset','aster',?,'native_ax','editor','v1',1,'[]','{}','hash-reset',NULL)",(now,))
-        db.execute("INSERT INTO observation_analyses VALUES('analysis-reset','aster',?,'run-reset','{}','[]')",(now,))
-        db.execute("INSERT INTO observation_processed VALUES('obs-reset','analysis-reset',?)",(now,))
-        db.execute("INSERT INTO observation_input_identity VALUES('event-reset','obs-reset')")
-        db.execute("INSERT INTO observation_aliases VALUES('alias-reset','obs-reset')")
-        db.execute("INSERT INTO observation_work_events VALUES('work-reset','aster',?,'task','{}','[]','analysis-reset')",(now,))
-        db.execute("INSERT INTO agent_memory_processed VALUES('synthetic-source','digest')")
-        db.execute("INSERT INTO memory_tombstones VALUES('digest',?)",(now,))
-        db.execute("INSERT INTO desk_log (kind, at) VALUES ('pat', ?)", (now,))
-        db.execute("INSERT INTO memory_agent_runs VALUES('memory-run','codex','native','aster',?,NULL,'running','v1','digest','{}',NULL)", (now,))
-        db.execute("INSERT INTO memory_agent_events VALUES('memory-run',1,?,'proposal','{}')", (now,))
-        db.execute("INSERT INTO model_usage (day, model, call, calls, input_tokens, cache_creation_input_tokens,"
-                   " cache_read_input_tokens, output_tokens, cost_usd) VALUES ('2026-10-19', 'm', 'mouth', 1, 1, 0,"
-                   " 0, 1, 0.1)")
-        db.commit()
-        db.close()
         server.capture._log("deny", 7, "daily_cap")
         server._proactive_lines.append("old-line")
-        server.proactive._judge_lines["old-line"] = "j2"
-        server.capture.judge.feedback("j1", "useful")
-        server.proactive.judge.feedback("j2", "useful")
         server.state.on_event("dispatch_done")
         server.state.flush()
         conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
@@ -240,29 +173,38 @@ class ResetTest(unittest.TestCase):
         conn.getresponse().read()
         conn.close()
 
+    def fill(self):
+        """A row in every agentd.sqlite table seed() left empty; the names of all of them."""
+        now = time.time()
+        with closing(sqlite3.connect(self.db)) as db, db:
+            tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+                      if not name.startswith("sqlite_") and "_fts" not in name}
+            for table in tables:
+                if db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is None:
+                    row = {name: b"x" if kind == "BLOB" else now if kind == "REAL" else int(now) if kind == "INTEGER"
+                           else CHECKED.get(name, "{}") for _, name, kind, *_ in db.execute(f"PRAGMA table_info({table})")}
+                    db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", (*row.values(),))
+        return tables
+
     def test_reset_empties_every_store_and_log_and_keeps_settings(self):
         self.seed()
         self.server.trace.flush()
-        for name, tables in CLEARED.items():
-            for table in tables:
-                self.assertGreater(self.count(name, table), 0, table)
-        for log in LOGS:
-            self.assertGreater((self.state / log).stat().st_size, 0, log)
+        tables = self.fill()
+        for table in ATTENTION:
+            self.assertGreater(self.count("attention.sqlite", table), 0, table)
+        self.assertGreater((self.state / "capture.jsonl").stat().st_size, 0)
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertFalse(self.server.feedback("old-line", "useful"))
-        self.assertEqual(body["rows"], {t: 0 for tables in CLEARED.values() for t in tables})
+        self.assertEqual(body["rows"], dict.fromkeys((tables | ATTENTION) - KEPT, 0))
         self.assertEqual(set(body["deleted"]), set(body["rows"]))
         self.assertTrue(all(n > 0 for n in body["deleted"].values()), body["deleted"])
-        self.assertEqual(sorted(body["logs"]), sorted(LOGS))
+        self.assertEqual(body["logs"], ["capture.jsonl"])
         self.server.trace.flush()
-        for name, tables in CLEARED.items():
-            for table in tables:
-                self.assertEqual(self.count(name, table), 0, table)
-        for log in LOGS:
-            self.assertEqual((self.state / log).stat().st_size, 0, log)
-        for table in KEPT:
-            self.assertGreater(self.count("agentd.sqlite", table), 0, table)
+        self.assertEqual({table for table in tables if self.count("agentd.sqlite", table)}, KEPT)
+        for table in ATTENTION:
+            self.assertEqual(self.count("attention.sqlite", table), 0, table)
+        self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
         self.assertEqual(self.server.sessions.sessions, {})
         self.assertFalse(self.server.sessions.closed)
         self.assertEqual(self.server.rituals.today(),[])
@@ -299,7 +241,7 @@ class ResetTest(unittest.TestCase):
 
     def test_reset_deletes_the_mocap_clips_and_her_motion_library(self):
         self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
-                                         self.state / "mocap-cache")
+                                         self.state / "mocap-cache", self.state / "motion-cache")
         clip = "mc-0000000000000000"
         self.server.mocap.store.put(clip, b"{}", b"keys", generation=self.server.mocap.store.generation)
         performer = self.server.motion = Performer(
@@ -329,7 +271,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertFalse((self.state / "mocap-cache").exists())
 
-    def test_a_history_clear_cut_off_before_the_run_ledger_forgot_its_runs_is_finished_on_the_next_start(self):
+    def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
         from character_agent.integration import CharacterAgentController
         controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
         self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
@@ -342,11 +284,12 @@ class ResetTest(unittest.TestCase):
 
         def ledger():
             return {r[0] for r in runs.db.execute("SELECT run_id FROM character_runs")}
-        with patch.object(runs, "forget_runs", side_effect=RuntimeError), patch.object(self.server, "handle_error"):
+        with patch("personal.history.forget_index", side_effect=RuntimeError), patch.object(self.server, "handle_error"):
             self.request("DELETE", "/memory?scope=history")  # as a process that ends between the two stores' commits
-        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (0, {"t", job['run_id']}))
-        conversation_deletion.recover(history.db, history.lock, None, runs=runs)  # as a start does
-        self.assertEqual(ledger(), {job['run_id']})
+        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (1, {job['run_id']}))
+        self.request("DELETE", "/memory?scope=history")
+        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (0, {job['run_id']}))
+        runs.begin('again', conversation, 'aster', 0)  # the kept job may start another run
 
     def test_unknown_shared_table_cannot_be_silently_skipped(self):
         self.seed()
@@ -406,7 +349,7 @@ class ResetTest(unittest.TestCase):
         entered, release = threading.Event(), threading.Event()
 
         class SlowMouth:
-            history = []
+            max_turns = 8
 
             def pick_facts(self, *_args, **_kwargs):
                 return {"trusted": [], "low_trust": []}
@@ -482,6 +425,11 @@ class ResetTest(unittest.TestCase):
         for _ in range(20):
             self.turn(marker)
         wal = Path(f"{self.db}-wal")
+        # The reader never lets go, so a longer wait for it changes nothing.
+        connect = sqlite3.connect
+        self.enterContext(patch.object(sqlite3, "connect", lambda *args, **options: connect(*args, **{**options, "timeout": 0.2})))
+        for store in (self.server.history, self.server.memory):
+            store.db.execute("PRAGMA busy_timeout=200")
         reader = sqlite3.connect(self.db)
         self.addCleanup(reader.close)
         reader.execute("BEGIN")
@@ -513,6 +461,7 @@ class ResetLocalDataTest(unittest.TestCase):
         (self.state / "agentd.sqlite").write_bytes(b"not a database " * 512)
         (self.state / "agentd.sqlite-wal").write_bytes(b"junk")
         (self.state / "capture.jsonl").write_text('{"ts": 1}\n', encoding="utf-8")
+        (self.state / "proactive-judge.jsonl").write_text('{"state": {"title": "SECRET"}}', encoding="utf-8")
         (self.state / "trace-archive").mkdir()
         (self.state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
         paths.focus(self.state).write_text('{"ends_at": 1}', encoding="utf-8")
@@ -528,7 +477,7 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertFalse((self.state / "agentd.sqlite-wal").exists())
         self.assertEqual(self.count("attention.sqlite", "events_raw"), 0)
         self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
-        for gone in (self.state / "inbox.json", self.state / "trace-archive", paths.focus(self.state)):
+        for gone in (self.state / "inbox.json", self.state / "proactive-judge.jsonl", self.state / "trace-archive", paths.focus(self.state)):
             self.assertFalse(gone.exists(), gone)
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
 

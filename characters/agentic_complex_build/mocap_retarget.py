@@ -145,7 +145,7 @@ class MocapRetarget:
         self.rig = rig = NativeRig(self.rig_doc, package_humanoid(package))
         self.secondary = secondary_fit.load(package, cache_dir)
         ids, rest = rig.humanoid, rig.rest[:, :3, 3]
-        reference = style_retarget.load_reference(package, cache_dir)
+        reference = style_retarget.rig_reference(package)
         self.idle_hip_R = np.array(reference['rotations'][rig.nodes[rig.hips]['name']], float) if reference else rig.restR[rig.hips]
 
         pack = read_json(package.resolve(package.native_entry['presentation']))

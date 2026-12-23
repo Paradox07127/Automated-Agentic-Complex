@@ -42,10 +42,8 @@ class DayTest(unittest.TestCase):
     def spatial(self, rng):
         self.registry, self.now = Registry(epoch=7), support.local(19, 9)
         self.s = test_spatial.situation(activity="editing_code", idle_s=1.0)
-        made = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
+        return Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
                        rng=rng, routine=Routine(rng=rng))
-        made.begin()
-        return made
 
     def test_she_climbs_a_window_only_while_it_is_open_and_the_user_is_not_busy(self):
         tops = [{"window_id": 202, "generation": 1, "sit": True, "climb": True, "why": None}]

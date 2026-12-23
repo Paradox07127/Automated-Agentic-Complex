@@ -1,5 +1,5 @@
 // The stack a desktop page shows: agentd's cards (`GET /stack`, feed `stack`) worded for the page, then the shell's own (`stack.onCards`).
-import i18next, { tKey } from '../i18n';
+import i18next from '../i18n';
 import { AgentdCallError, get, post, seg } from './agentd';
 import type { StackResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
@@ -8,9 +8,6 @@ import type { StackPayload, Unsubscribe } from './protocol';
 type Card = StackPayload['cards'][number];
 type Json = Record<string, unknown>;
 
-/** The reasons agentd puts on a coding review card (sessions/tasks.py verify) with words of their own; any other reads as `unknown`. */
-const CODING_REASONS = new Set(['no_verify_cmd', 'verify_rejected']);
-
 /** What this page knows of agentd's cards beyond agentd's view: the ones it decided, which it no longer shows, and the ids
  *  agentd listed last (their steps go to agentd, any other card's to the shell). */
 const settled = new Set<string>();
@@ -18,7 +15,7 @@ let agentdIds = new Set<string>();
 const watchers = new Set<() => void>();
 const changed = () => { for (const w of watchers) w(); };
 
-/** One of agentd's cards in the page's words: a question's and a review's origin line and a coding result's reason. */
+/** One of agentd's cards in the page's words: a question's and a review's origin line and what a coding result asks for. */
 function worded(card: Json): Json {
   const item = card.item as Json | undefined;
   if (card.kind === 'question' && item) {
@@ -27,8 +24,8 @@ function worded(card: Json): Json {
   if (card.kind === 'review' && card.source === 'delivery' && item) {
     return { ...card, item: { ...item, source: i18next.t('appCommon:cards.taskSource', { title: (card.delivery as Json).title as string }) } };
   }
-  if (card.kind === 'review' && card.source === 'coding' && typeof card.reason === 'string') {
-    const summary = tKey(`appCommon:cards.coding.${CODING_REASONS.has(card.reason) ? card.reason : 'unknown'}`);
+  if (card.kind === 'review' && card.source === 'coding') {
+    const summary = i18next.t('appCommon:cards.coding');
     return { ...card, summary, delivery: { ...(card.delivery as Json), summary } };
   }
   return card;

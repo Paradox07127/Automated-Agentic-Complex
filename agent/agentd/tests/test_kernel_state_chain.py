@@ -22,7 +22,7 @@ from personal.memory import Memory
 from sessions.tasks import TaskLedger
 from tool_gateway.gateway import ToolGateway
 from test_claude_runner import fake_cli
-from test_character_agent_pi import HAS_SDK, NODE, RUNTIME, FixtureModel
+from test_character_agent_pi import HAS_SDK, NO_SDK, NODE, RUNTIME, FixtureModel
 
 
 class Chain:
@@ -114,7 +114,7 @@ class ClaudeChainTest(Chain, unittest.TestCase):
             self.assertEqual(self.tool_calls(phase, self.first_tool), ['toolu_1'])
 
 
-@unittest.skipUnless(HAS_SDK, 'Pinned Pi SDK unavailable; run python3 -I agent/agentd/character_agent/harness/pi_install_runtime.py --destination .local/pi-runtime --npm "$(which npm)" first')
+@unittest.skipUnless(HAS_SDK, NO_SDK)
 class PiChainTest(Chain, unittest.TestCase):
     backend = 'pi'
 

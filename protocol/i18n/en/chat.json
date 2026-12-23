@@ -200,9 +200,6 @@
     "front": "↑ Running then: {{title}}",
     "note": "Side replies are read-only and don’t change files"
   },
-  "tool": {
-    "allowed": "Allowed by this chat’s setting"
-  },
   "taskCard": {
     "view": "View Task"
   },

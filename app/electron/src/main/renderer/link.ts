@@ -99,7 +99,9 @@ export type ClickEvent = { kind: 'left'; at: { x: number; y: number }; region: s
 export interface RightDragEvent { phase: 'down' | 'move' | 'up'; at: { x: number; y: number } }
 /** What the renderer asks of the surface source. */
 export type SurfaceTrackEvent = { kind: 'track'; trackId: string; windowId: number; generation: number | null }
-  | { kind: 'untrack'; trackId: string } | { kind: 'attach'; trackId: string | null };
+  | { kind: 'untrack'; trackId: string }
+  /** `windowId`: she follows the window by herself (Windows). */
+  | { kind: 'attach'; trackId: string | null; windowId: number | null };
 /** The items as she sent them, `x` and `y` in global points. */
 export interface DropEvent { items: Record<string, string>[]; x: number; y: number; truncated: boolean }
 export interface PoseState { character: string; id: string | null; locked: boolean }
@@ -264,15 +266,19 @@ function body<M extends A2cMessage>({ v: _v, type: _type, ...rest }: M): Body<M>
   return rest;
 }
 
-/** A `play_action` the user asked for, through playAction or playListed. */
+/** A play the user asked for, through playAction, playListed or playChain. */
 interface SentPlay {
-  message: C2a['play_action'];
+  playId: string;
+  /** The action's id, or the chain's start. */
+  id: string;
+  /** Sends it, again with the same id; false when it is not sent. */
+  send(): boolean;
   /** A `busy` answer is asked again with the same id until then, while no newer play was sent. */
   until: number;
   /** The wait before it is asked again, and the `busy` answer held back meanwhile. */
   retry: ReturnType<typeof setTimeout> | null;
   busy: A2c['action_played'] | null;
-  /** playAction's; null for a setlist play, whose answers come as messages. */
+  /** playAction's; null for a setlist play or a chain, whose answers come as messages. */
   waiter: { resolve(): void; reject(e: Error): void } | null;
 }
 
@@ -576,7 +582,7 @@ export class HostLink {
         break;
       case 'attach':
         o.log(`attach track_id=${m.track_id}`);
-        o.onSurfaceTrack?.({ kind: 'attach', trackId: m.track_id });
+        o.onSurfaceTrack?.({ kind: 'attach', trackId: m.track_id, windowId: m.window_id ?? null });
         break;
       case 'drop': o.onDrop?.({ items: m.items, x: m.x, y: m.y, truncated: m.truncated === true }); break;
       case 'reaction': o.onReaction?.(m.trigger); break;
@@ -902,8 +908,8 @@ export class HostLink {
   /** The pass-through rects of setHitExclusions. */
   get passThrough(): Box[] { return this.conn?.passThrough ?? []; }
 
-  /** The rects over which `cursor.hit` is false from the next sample, in global points: `above` of the attached track's latest
-   *  `surface` and the current pass-through ones. For this connection; false without one. */
+  /** The rects over which `cursor.hit` is false from the next sample, in global points: those in front of the window she is
+   *  attached to and the current pass-through ones. For this connection; false without one. */
   setHitExclusions(rects: { above: Box[]; passThrough: Box[] }): boolean {
     if (this.conn === null) return false;
     this.conn.above = rects.above;
@@ -981,7 +987,7 @@ export class HostLink {
     }
   }
 
-  /** False while a setlist play's `busy` answer is held back: it comes once the play is given up. */
+  /** False while a setlist play's or a chain's `busy` answer is held back: it comes once the play is given up. */
   private handlePlayed(m: A2c['action_played']): boolean {
     if (this.abandoned.has(m.play_id)) {
       if (m.phase === 'started') this.send({ v: 1, type: 'stop_action', play_id: m.play_id });
@@ -992,14 +998,14 @@ export class HostLink {
       play.busy = m;
       play.retry = this.after(LINK_TIMING.playRetry, () => {
         play.retry = null;
-        if (this.send(play.message)) play.busy = null;
+        if (play.send()) play.busy = null;
         else this.giveUp(play, rejected('busy'));
       });
       return play.waiter !== null;
     }
     if (play !== undefined) {
       this.sent.delete(m.play_id);
-      if (m.phase === 'started') this.live = { playId: m.play_id, id: play.message.id, stopping: false };
+      if (m.phase === 'started') this.live = { playId: m.play_id, id: play.id, stopping: false };
       this.settlePlay();
       if (m.phase === 'rejected') play.waiter?.reject(rejected(m.reason ?? ''));
       else play.waiter?.resolve();
@@ -1020,14 +1026,13 @@ export class HostLink {
 
   /** Each play sent and not answered yet, and the one she plays; `stopAction(playId)` ends any of them. */
   get livePlays(): { playId: string; id: string }[] {
-    const sent = [...this.sent.values()].map((p) => ({ playId: p.message.play_id, id: p.message.id }));
+    const sent = [...this.sent.values()].map(({ playId, id }) => ({ playId, id }));
     return this.live === null ? sent : [this.live, ...sent];
   }
 
   /** The newest play sent until her answer to it, else the one she plays. */
   private get shown(): { playId: string; id: string } | null {
-    const p = this.newest;
-    return p === undefined ? this.live : { playId: p.message.play_id, id: p.message.id };
+    return this.newest ?? this.live;
   }
 
   private get newest(): SentPlay | undefined { return [...this.sent.values()].at(-1); }
@@ -1070,7 +1075,7 @@ export class HostLink {
     await this.linked();
     let timer: ReturnType<typeof setTimeout> | undefined;
     return new Promise((resolve, reject) => {
-      const play = this.sendPlay(character, id, speed, loop, { resolve: () => { clearTimeout(timer); resolve(); },
+      const play = this.sendAction(character, id, speed, loop, { resolve: () => { clearTimeout(timer); resolve(); },
         reject: (e) => { clearTimeout(timer); reject(e); } });
       if (play === null) return reject(unsupported());
       timer = setTimeout(() => {
@@ -1083,31 +1088,34 @@ export class HostLink {
   /** playAction for the setlist, which follows the `action_played` messages itself: sends at once and returns the play id,
    *  null when nothing was sent. Only the answer after the `busy` ones comes as a message. */
   playListed(character: string, id: string, speed: ActionSpeed, loop: boolean): string | null {
-    return this.sendPlay(character, id, speed, loop, null)?.message.play_id ?? null;
+    return this.sendAction(character, id, speed, loop, null)?.playId ?? null;
   }
 
-  /** A user `play_action`, after agentd gives her body up; the plays waiting out `busy` are given up first. Null when not sent. */
-  private sendPlay(character: string, id: string, speed: ActionSpeed, loop: boolean, waiter: SentPlay['waiter']): SentPlay | null {
+  private sendAction(character: string, id: string, speed: ActionSpeed, loop: boolean, waiter: SentPlay['waiter']): SentPlay | null {
     if (!this.capabilities.includes('actions')) return null;
+    const playId = `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
+    return this.sendPlay(playId, id, () => this.send({ v: 1, type: 'play_action', play_id: playId, character, id, speed, ...(loop && { loop }) }), waiter);
+  }
+
+  /** A user play, after agentd gives her body up; the plays waiting out `busy` are given up first. Null when not sent. */
+  private sendPlay(playId: string, id: string, send: SentPlay['send'], waiter: SentPlay['waiter']): SentPlay | null {
     for (const p of [...this.sent.values()]) if (p.busy !== null) this.giveUp(p, rejected('busy'));
-    const message: C2a['play_action'] = { v: 1, type: 'play_action', play_id: `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`,
-      character, id, speed, ...(loop && { loop }) };
     this.holding = true;
     this.options.onUserPlay?.(true);
-    const play: SentPlay = { message, until: Date.now() + LINK_TIMING.playBusy * 1000 * (this.options.timeScale ?? 1),
+    const play: SentPlay = { playId, id, send, until: Date.now() + LINK_TIMING.playBusy * 1000 * (this.options.timeScale ?? 1),
       retry: null, busy: null, waiter };
-    const sent = this.send(message);
-    if (sent) this.sent.set(message.play_id, play);
+    const sent = send();
+    if (sent) this.sent.set(playId, play);
     this.settlePlay();
     return sent ? play : null;
   }
 
-  /** `play` will not start, its playAction failing with `failure`: one on the line is stopped if it starts, and a setlist
-   *  play's held `busy` answer comes as a message. */
+  /** `play` will not start, its playAction failing with `failure`: one on the line is stopped if it starts, and the held
+   *  `busy` answer of a setlist play or a chain comes as a message. */
   private giveUp(play: SentPlay, failure: Error): void {
-    this.sent.delete(play.message.play_id);
+    this.sent.delete(play.playId);
     clearTimeout(play.retry ?? undefined);
-    if (play.busy === null) this.abandoned.add(play.message.play_id);
+    if (play.busy === null) this.abandoned.add(play.playId);
     else if (play.waiter === null) this.emit({ kind: 'message', message: play.busy });
     play.waiter?.reject(failure);
   }
@@ -1203,7 +1211,7 @@ export class HostLink {
   /** Stops the play shown, or `playId` when it is a play sent or the one she plays; does nothing otherwise. Plays sent and
    *  not started yet, every one when no `playId` is given, are given up instead; the one she plays then stays shown. */
   stopAction(playId?: string): void {
-    const plays = [...this.sent.values()].filter((p) => playId === undefined || p.message.play_id === playId);
+    const plays = [...this.sent.values()].filter((p) => playId === undefined || p.playId === playId);
     const live = this.live !== null && (playId === undefined ? plays.length === 0 : playId === this.live.playId) ? this.live : null;
     // A play waiting out `busy` is not on the line; one that is needs a stop if it starts.
     if ((live !== null || plays.some((p) => p.busy === null)) && !this.capabilities.includes('actions')) throw unsupported();
@@ -1329,10 +1337,14 @@ export class HostLink {
     return { ...receipt, truncated: receipt.truncated === true };
   }
 
-  /** The chain from `start` once; `action_played` with `chain` follows an ok `ack`. */
+  /** The chain from `start` once, a user play as playListed's; `action_played` with `chain` follows an ok `ack`. */
   playChain(playId: string, character: string, start: string, speed?: ActionSpeed, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('actions');
-    return c !== null && this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed }, onResult);
+    if (c === null) return false;
+    return this.sendPlay(playId, start, () => this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed }, (r) => {
+      if (!r.ok && this.sent.delete(playId)) this.settlePlay();
+      onResult?.(r);
+    }), null) !== null;
   }
 
   /** Her `captured` file name and pixel size. Fails with code `unsupported`, `busy`, `failed` or `timeout`. */

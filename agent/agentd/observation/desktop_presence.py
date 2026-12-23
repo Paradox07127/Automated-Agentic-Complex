@@ -1,7 +1,6 @@
 """Small desktop read model. No transcripts, tool arguments or model reasoning."""
 import logging
 import time
-from pathlib import PurePath
 
 from sessions.events import tool_category
 from sessions.registry import DESKTOP_DONE_SECONDS, agent_state, own_app_wait
@@ -25,19 +24,6 @@ LABELS = {
     'ja': {'thinking': '考え中', 'running_tool': '実行中', 'awaiting_approval': '承認待ち',
            'awaiting_input': '回答待ち', 'compacting': 'コンテキスト整理中', 'subagent': 'サブタスクを依頼中',
            'done': '完了', 'background': 'バックグラウンドで作業中', 'error': 'エラー', 'stale': '待っているかも', 'idle': '待機中'}}
-TOOL_VERBS = {
-    'zh-Hans': {'Edit': '编辑', 'MultiEdit': '编辑', 'NotebookEdit': '编辑', 'apply_patch': '编辑',
-                'Write': '写入', 'Read': '读取', 'Bash': '执行', 'shell': '执行',
-                'exec_command': '执行', 'local_shell': '执行', 'WebFetch': '访问',
-                'WebSearch': '搜索', 'Glob': '查找', 'Grep': '搜索'},
-    'en': {'Edit': 'Edit', 'MultiEdit': 'Edit', 'NotebookEdit': 'Edit', 'apply_patch': 'Edit',
-           'Write': 'Write', 'Read': 'Read', 'Bash': 'Run', 'shell': 'Run',
-           'exec_command': 'Run', 'local_shell': 'Run', 'WebFetch': 'Open',
-           'WebSearch': 'Search', 'Glob': 'Find', 'Grep': 'Search'},
-    'ja': {'Edit': '編集', 'MultiEdit': '編集', 'NotebookEdit': '編集', 'apply_patch': '編集',
-           'Write': '書き込み', 'Read': '読み込み', 'Bash': '実行', 'shell': '実行',
-           'exec_command': '実行', 'local_shell': '実行', 'WebFetch': 'アクセス',
-           'WebSearch': '検索', 'Glob': '探索', 'Grep': '検索'}}
 ACTIVITIES = {
     'zh-Hans': {'think': '思考中', 'wait': '等待回应', 'sleep': '休息中', 'relax': '空闲',
                 'read': '阅读中', 'reading': '阅读中', 'sit': '伴随待机', 'observe': '观察周围',
@@ -78,37 +64,29 @@ INTENTIONS = {
            'awaiting_approval': 'この手順にはあなたの承認が必要です。', 'completed': 'このラウンドは終わりました。'}}
 TOOL_INTENTIONS = {
     'zh-Hans': {'knowledge_search': '正在检索相关记录。', 'knowledge_read': '正在核对检索到的资料。',
-                'behavior_context': '正在确认当前场景上下文。', 'artifact_verify': '正在检查产物是否符合要求。',
+                'artifact_verify': '正在检查产物是否符合要求。',
                 'memory_propose': '正在整理待记录内容。',
-                'desktop_observe': '正在读取已授权窗口。', 'desktop_act': '正在操作已授权窗口。',
-                'desktop_verify': '正在确认上一步操作结果。'},
+                'desktop_observe': '正在读取已授权窗口。', 'desktop_act': '正在操作已授权窗口。'},
     'en': {'knowledge_search': "I'm checking the records about you first.", 'knowledge_read': "I'm checking what I found.",
-           'behavior_context': "I'm confirming what is in front of me.",
            'artifact_verify': "I'm checking whether the result meets the requirements.",
            'memory_propose': "I'm sorting out what is worth remembering.",
            'desktop_observe': "I'm looking at the window you authorized first.",
-           'desktop_act': "I'm operating the window you authorized.",
-           'desktop_verify': "I'm checking the result of that action."},
+           'desktop_act': "I'm operating the window you authorized."},
     'ja': {'knowledge_search': 'まずあなたに関する記録を調べます。', 'knowledge_read': '見つけた資料を確かめています。',
-           'behavior_context': '目の前の状況を確認しています。', 'artifact_verify': '結果が要件を満たすか確認しています。',
+           'artifact_verify': '結果が要件を満たすか確認しています。',
            'memory_propose': '覚えておくべきことを整理しています。',
-           'desktop_observe': 'まず許可されたウィンドウを見てみます。', 'desktop_act': '許可されたウィンドウを操作しています。',
-           'desktop_verify': 'さっきの操作の結果を確かめています。'}}
+           'desktop_observe': 'まず許可されたウィンドウを見てみます。', 'desktop_act': '許可されたウィンドウを操作しています。'}}
 ROLE_DOING = {
     'zh-Hans': {'command': '执行命令中', 'read': '读取文件中', 'write': '编辑文件中', 'search': '检索资料中'},
     'en': {'command': 'Running a command', 'read': 'Reading a file', 'write': 'Editing a file', 'search': 'Looking things up'},
     'ja': {'command': 'コマンド実行中', 'read': 'ファイルを読んでいる', 'write': 'ファイルを編集中', 'search': '調べ物中'}}
 PHRASES = {
-    'zh-Hans': {'unknown': '状态未知', 'use': '使用 {tool}', 'use_of': '使用 {server} 的 {name}', 'subtask': '{place} │ 子任务',
-                'background': '后台任务', 'working': '正在处理当前请求。', 'review': '待复核',
-                'passed': '结果已通过验证。', 'approval': '操作需要确认', 'stale': '{minutes} 分钟无活动'},
-    'en': {'unknown': 'Unknown state', 'use': 'Using {tool}', 'use_of': 'Using {name} from {server}',
-           'subtask': '{place} · sub-task', 'background': 'Background task', 'working': "I'm working on this request.",
-           'review': 'Needs your review', 'passed': 'The result passed its check.',
-           'approval': 'An action needs your approval', 'stale': 'Quiet for {minutes} min'},
-    'ja': {'unknown': '状態不明', 'use': '{tool} を使用', 'use_of': '{server} の {name} を使用', 'subtask': '{place} · サブタスク',
-           'background': 'バックグラウンドタスク', 'working': 'この依頼に取り組んでいます。', 'review': 'あなたの確認待ち',
-           'passed': '結果は確認を通りました。', 'approval': '操作の承認が必要です', 'stale': '{minutes} 分間動きなし'}}
+    'zh-Hans': {'unknown': '状态未知', 'background': '后台任务', 'working': '正在处理当前请求。',
+                'passed': '结果已通过验证。', 'approval': '操作需要确认'},
+    'en': {'unknown': 'Unknown state', 'background': 'Background task', 'working': "I'm working on this request.",
+           'passed': 'The result passed its check.', 'approval': 'An action needs your approval'},
+    'ja': {'unknown': '状態不明', 'background': 'バックグラウンドタスク', 'working': 'この依頼に取り組んでいます。',
+           'passed': '結果は確認を通りました。', 'approval': '操作の承認が必要です'}}
 STATUSES = ('needs_you', 'error', 'done', 'running', 'stale')
 SESSIONS_SHOWN = 8
 REMINDERS_SHOWN = 5
@@ -118,35 +96,9 @@ def _reminders(commitments, now):
     t = time.localtime(now)
     today = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
     tomorrow = time.mktime((t.tm_year, t.tm_mon, t.tm_mday + 1, 0, 0, 0, 0, 0, -1))
-    return [{'id': c['id'], 'text': c['text'], 'due_at': c['due_at'], 'state': c['state']}
+    return [{'due_at': c['due_at'], 'state': c['state']}
             for c in commitments.list(('armed', 'triggered'))
             if c['due_at'] is not None and c['due_at'] < tomorrow and (c['due_at'] >= today or c['state'] == 'triggered')]
-
-
-def _action(row):
-    if not row:
-        return None, None
-    if row['tool_name']:
-        return row['tool_name'], row['tool_target']
-    return row['last_tool_name'], row['last_tool_target']
-
-
-def _doing(state, tool, target, language):
-    phrases = localized(PHRASES, language)
-    label = localized(LABELS, language).get(state, phrases['unknown'])
-    if state == 'awaiting_approval':
-        return ' '.join(part for part in (label, target) if part)
-    if state != 'running_tool' or not tool:
-        return label
-    if tool in ('Bash', 'Task', 'Agent') and target and (tool != 'Bash' or ' ' in target):
-        return target
-    if tool.startswith('mcp__'):
-        server, _, name = tool[5:].partition('__')
-        if server.startswith('ccd_') or server == 'agentic_complex':
-            return label
-        return phrases['use_of'].format(server=server, name=name) if name else phrases['use'].format(tool=server)
-    return ' '.join(part for part in (localized(TOOL_VERBS, language).get(tool, phrases['use'].format(tool=tool)), target)
-                    if part)
 
 
 def _role_doing(state, tool, language):
@@ -158,14 +110,6 @@ def _role_doing(state, tool, language):
     return labels.get(state, localized(PHRASES, language)['unknown'])
 
 
-def _place(cwd, language):
-    parts = PurePath(cwd).parts
-    for i in range(1, len(parts) - 2):
-        if parts[i:i + 2] == ('.claude', 'worktrees'):
-            return localized(PHRASES, language)['subtask'].format(place=parts[i - 1])
-    return PurePath(cwd).name
-
-
 def _status(row):
     if row['approvals'] or row['state'] in ('awaiting_approval', 'awaiting_input'):
         return 'needs_you'
@@ -174,11 +118,10 @@ def _status(row):
     return 'done' if row['state'] == 'done' else 'running'
 
 
-def _session_rows(server, language):
+def _session_rows(server):
     with server.registry.cv:
         registry = server.registry.snapshot()
         retired = list(server.registry.desktop_retired.values())
-        titles = server.registry.titles() if server.consent.snapshot()[0]['typed_text'] else {}
     manager = server.sessions
     native = manager.native_ids() if manager else {}
     hooks, sessions, observed_waiting = {}, [], 0
@@ -191,7 +134,6 @@ def _session_rows(server, language):
         own_app = own_app_wait(row) is not None
         if own_app:
             observed_waiting += 1
-        tool, target = _action(row)
         state, updated = row['effective_state'], row['since']
         if state == 'idle' and row.get('completed_at') is not None:
             state, updated = 'done', row['completed_at']
@@ -199,27 +141,20 @@ def _session_rows(server, language):
             state, updated = 'error', row['failed_at']
         elif state == 'stale':
             updated = row['observed_at']
-        sessions.append({'id': row['display_session'], 'backend': row['source'],
-                         'title': titles.get(row['display_session']) or
-                         (_place(row['cwd'], language) if row.get('cwd') else row['source']),
-                         'state': state, 'updated_at': updated, 'started_at': row.get('started_at'),
-                         'tool': tool, 'target': target, 'own_app': own_app})
+        sessions.append({'id': row['display_session'], 'state': state, 'updated_at': updated, 'own_app': own_app})
     if manager:
         for session in list(manager.sessions.values()):
             row = session.to_dict()
             hook = hooks.get(row['session_id'], {})
-            tool, target = _action(hook)
-            sessions.append({'id': row['session_id'], 'backend': row['target'],
-                             'title': row.get('title') or (_place(row['cwd'], language) if row.get('cwd') else row['target']),
+            sessions.append({'id': row['session_id'],
                              'state': 'awaiting_approval' if hook.get('effective_state') == 'awaiting_approval' else row['state'],
-                             'updated_at': row['updated_at'], 'started_at': row.get('started_at'),
-                             'tool': tool, 'target': target, 'own_app': False})
+                             'updated_at': row['updated_at'], 'own_app': False})
     return sessions, observed_waiting
 
 
 def acknowledge(server, session_id, updated_at=None):
     with server.registry.cv:
-        sessions, _ = _session_rows(server, server.reply_language_code())
+        sessions, _ = _session_rows(server)
         row = next((s for s in sessions if s['id'] == session_id and s['state'] in ('done', 'error', 'stale')), None)
         if row is None or updated_at is not None and row['updated_at'] != updated_at:
             return False
@@ -231,21 +166,18 @@ def acknowledge(server, session_id, updated_at=None):
 
 def snapshot(server, now=None):
     now = time.time() if now is None else now
-    language = server.reply_language_code()
+    language = server.ui_language
     labels, intentions, phrases = localized(LABELS, language), localized(INTENTIONS, language), localized(PHRASES, language)
-    sessions, observed_waiting = _session_rows(server, language)
+    sessions, observed_waiting = _session_rows(server)
     seen = server.registry.desktop_seen
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
     sessions = [s for s in sessions if s['state'] in ACTIVE or seen.get(s['id']) != s['updated_at'] and (
                 s['state'] == 'stale'
                 or s['state'] in ('done', 'error') and now - s['updated_at'] < DESKTOP_DONE_SECONDS)]
-    character = server.character_state()
-    character_id = character.get('character_id') or server.character
+    character_id = server.character_state().get('character_id') or server.character
     activities = localized(ACTIVITIES, language)
-    role = {'state': 'idle', 'activity': activities.get(server.registry.activity, labels['idle']),
-            'doing': activities.get(server.registry.activity, labels['idle']),
-            'intention': None, 'backend': None, 'mood': (character.get('labels') or {}).get('mood'), 'background_runs': 0,
-            'background': [],
+    role = {'state': 'idle', 'doing': activities.get(server.registry.activity, labels['idle']),
+            'intention': None, 'background_runs': 0, 'background': [],
             'body': {'activity': server.registry.activity, 'mood': server.registry.mood}}
     controller = server.character_agent
     from character_agent.services.embodiment import project
@@ -254,25 +186,22 @@ def snapshot(server, now=None):
     if run:
         titles = {job['run_id']: job['title'] for job in jobs.store.list(states=('running',), limit=None)} if jobs else {}
         role['background'] = [{**r, 'title': ' '.join(titles.get(r['run_id'], phrases['background']).split())[:80]} for r in run['background']]
-        role.update(state=run['state'], activity=labels.get(run['state'], phrases['unknown']), backend=run['backend'],
-                    doing=_role_doing(run['state'], run['tool_name'], language),
+        role.update(state=run['state'], doing=_role_doing(run['state'], run['tool_name'], language),
                     intention=intentions.get(run['phase'], phrases['working']),
-                    run_id=run['run_id'], conversation_id=run['conversation_id'],
-                    generation=run['run_generation'], phase=run['phase'], outcome=run['outcome'],
-                    additional_runs=run['additional_runs'], background_runs=run['background_runs'], since=run['since'])
+                    run_id=run['run_id'], background_runs=run['background_runs'], since=run['since'])
         ended_at = controller.store.get(run['run_id'])['ended_at'] if run['state'] in ('done', 'error') else None
         work.append({'effective_state': run['state'], 'since': ended_at or run['since']})
         if run['phase'] == 'tool_started':
             role['intention'] = localized(TOOL_INTENTIONS, language).get(run['tool_name'], intentions['tool_started'])
         if run['outcome'] == 'needs_review':
-            role.update(activity=phrases['review'], intention=intentions['needs_review'])
+            role['intention'] = intentions['needs_review']
         elif run['outcome'] == 'failed':
             role['intention'] = intentions['verification_failed']
         elif run['outcome'] == 'succeeded':
             role['intention'] = phrases['passed']
     elif server._mouth_lock.locked() or server._streaming_lines > 0:
-        role.update(state='thinking', activity=labels['thinking'], doing=labels['thinking'], intention=intentions['running'])
-    pending = {kind: [] for kind in ('questions', 'approvals', 'tasks', 'results')}
+        role.update(state='thinking', doing=labels['thinking'], intention=intentions['running'])
+    pending = {kind: [] for kind in ('questions', 'approvals', 'results')}
     interactions = getattr(controller, 'interactions', None)
     if interactions:
         for row in interactions.list():
@@ -294,17 +223,6 @@ def snapshot(server, now=None):
         row['approvals'] = approvals.get(row['id'], [])
         row['status'] = _status(row)
     sessions.sort(key=lambda s: (STATUSES.index(s['status']), -s['updated_at'], s['id']))
-    for row in sessions:
-        row['title'] = ' '.join(str(row['title']).split())[:80]
-        row['activity'] = labels.get(row['state'], phrases['unknown'])
-        if row['target'] is not None:
-            row['target'] = ' '.join(row['target'].split())
-        row['doing'] = (phrases['stale'].format(minutes=max(1, int(now - row['updated_at']) // 60))
-                        if row['state'] == 'stale' else _doing(row['state'], row['tool'], row['target'], language))
-    if jobs:
-        for row in jobs.store.list(states=('queued', 'running', 'interrupted', 'needs_review'), limit=None):
-            pending['tasks'].append({'id': row['job_id'], 'generation': row['generation'],
-                'title': row['title'], 'since': row['created_at'], 'state': row['state']})
     deliveries = getattr(controller, 'deliveries', None)
     for row in deliveries.pending(character_id=character_id) if deliveries else ():
         pending['results'].append({'id':row['delivery_id'], 'generation':row['generation'],
@@ -328,16 +246,14 @@ def snapshot(server, now=None):
                 ritual = {'kind': server._ritual_kinds[0], 'since': server._ritual_since}
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
     thoughts = server.thoughts
-    observation_paused = server.observation_paused()
-    proactive = plugins.on('light_ai') and server.interaction.proactive_speech and server.gate.enabled
+    proactive = plugins.on('light_ai') and server.gate.enabled
     return {'sampled_at': now, 'character_id': character_id, 'role': role,
             'sessions': sessions[:SESSIONS_SHOWN],
             'pending': pending, 'ritual': ritual, 'agent': agent_state({'sessions': work}, waiting, ended, now),
             'focus': server.focus.presence(), 'proactive_speech': proactive,
             'thought': thoughts.latest() if proactive and thoughts is not None else None,
-            'voice': {'state': server.voice.state().state, 'muted': server.muted},
-            'observation': {'paused': observation_paused,
-                            'active': server.attention is not None and not observation_paused}}
+            'voice': {'muted': server.muted},
+            'observation': {'active': server.attention is not None and not server.observation_paused()}}
 
 
 class PresenceFeed:
@@ -357,11 +273,13 @@ class PresenceFeed:
         if server.resetting or server.closing:
             return None
         value = snapshot(server, now)
-        del value['sampled_at']
-        if value == self._last:
+        shown = {k: v for k, v in value.items() if k != 'sampled_at'}
+        if shown == self._last:
             return None
-        self._last = value
-        return server.feed.publish('presence', {})
+        self._last = shown
+        # A reader needs only the newest: the replay keeps no older titles or thoughts, which a deletion may have taken.
+        server.feed.redact(lambda item: {**item, 'data': {'seq': item['seq']}} if item.get('event') == 'presence' else item)
+        return server.feed.publish('presence', value)
 
     def run(self, stopped):
         feed = self.server.feed

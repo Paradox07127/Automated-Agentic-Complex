@@ -16,18 +16,6 @@
     "no_memory": {
       "type": "boolean"
     },
-    "cwd": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "verify_cmd": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "voice_timing": {
       "anyOf": [
         {
@@ -37,7 +25,8 @@
           "type": "object",
           "properties": {
             "pressed_ms": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             },
             "released_ms": {
               "type": "integer"
@@ -103,7 +92,8 @@
               ]
             },
             "id": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": [
@@ -123,10 +113,12 @@
           "type": "object",
           "properties": {
             "window_id": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             },
             "pid": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             },
             "app": {
               "type": [

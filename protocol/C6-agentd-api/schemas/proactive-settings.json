@@ -1,9 +1,6 @@
 {
   "type": "object",
   "properties": {
-    "companion_mode": {
-      "type": "boolean"
-    },
     "quiet_enabled": {
       "type": "boolean"
     },
@@ -18,14 +15,12 @@
     }
   },
   "required": [
-    "companion_mode",
     "quiet_enabled",
     "quiet_ranges"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "companion_mode": false,
       "quiet_enabled": true,
       "quiet_ranges": [
         [

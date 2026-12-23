@@ -17,7 +17,9 @@
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "minLength": 1,
+      "maxBytes": 64
     }
   },
   "required": [

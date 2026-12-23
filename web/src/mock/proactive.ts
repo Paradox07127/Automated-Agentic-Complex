@@ -3,7 +3,7 @@ import type { ProactiveStats } from '../pages/settings/api';
 import { ok } from './respond';
 import type { MockRoute } from './types';
 
-const DEFAULTS = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
+const DEFAULTS = { quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
 let settings = DEFAULTS;
 const changed = () => ({ rows: settings.quiet_enabled ? ['quiet_hours'] : [] });
 

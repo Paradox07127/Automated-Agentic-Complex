@@ -11,7 +11,7 @@ import {
   WIRE_LEDGER,
   WIRE_RUNS,
   WIRE_SESSIONS,
-  WIRE_STEPS,
+  WIRE_TASK_RUN_IDS,
   WIRE_TASK_ROWS,
 } from './fixtures';
 import { CODE_FAILED, CODE_REVIEW, S_C07A, T1, T3, T4, T6 } from './fixtures/ids';
@@ -30,16 +30,18 @@ const hex32 = (n: number) => n.toString(16).padStart(32, '0');
 
 /** What `result` a finished task run stores (store.py finish: `{error, failure}` or verify_run's checks). */
 const RESULTS: Record<string, unknown> = {
-  'run-0f11': { error: 'scope_revoked', failure: { code: 'unknown', retryable: false, public_message: '本次请求失败，请稍后再试。' } },
+  'run-0f11': { error: 'scope_revoked', failure: { code: 'unknown' } },
   'run-5b20': { ok: true, self_checked: true, artifacts: [], checks: [{ check: 'required_artifact', ok: true }, { check: 'artifact_verified', ok: true }, { check: 'effects_reconciled', ok: true }] },
   'run-71a2': { ok: true, self_checked: true, artifacts: [], checks: [{ check: 'required_artifact', ok: true }, { check: 'artifact_verified', ok: true }] },
 };
 const RUNS: WireRun[] = WIRE_RUNS.map((r) => (RESULTS[r.run_id] ? { ...r, result: RESULTS[r.run_id] } : r));
 
+const planOf = (taskId: string) => (TASKS.find((t) => t.id === taskId)?.steps ?? []).map((s) => ({ text: s.text, status: s.status }));
+
 /** The plan item a run keeps (runtime.py plan sink): the steps the fixtures' tasks show. */
 const PLAN_RUN: Record<string, string> = { [T1]: 'run-8d03', [T3]: 'run-9c1e', [T4]: 'run-5b20', [T6]: 'run-0f11' };
 function planItem(taskId: string, runId: string): WireRunItem | null {
-  const steps = (TASKS.find((t) => t.id === taskId)?.steps ?? []).map((s) => ({ text: s.text, status: s.status }));
+  const steps = planOf(taskId);
   const run = RUNS.find((r) => r.run_id === runId);
   if (steps.length === 0 || !run) return null;
   const status = steps.every((s) => s.status === 'completed') ? 'completed' : 'in_progress';
@@ -67,7 +69,7 @@ const CODE_LEDGER: WireLedgerTask[] = [
     state: 'needs_review',
     created_at: atS(13, 40),
     updated_at: atS(13, 58),
-    result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd', delivery_id: 'delivery-d439477959f613d1dcc65d3caa7701ac' },
+    result: { exit_code: null, output_tail: null, reason: null, delivery_id: 'delivery-d439477959f613d1dcc65d3caa7701ac' },
   }),
   ledgerRow({
     task_id: CODE_FAILED.slice('task:'.length),
@@ -76,7 +78,6 @@ const CODE_LEDGER: WireLedgerTask[] = [
     title: '修 Supervisor 端口冲突重试',
     mode: 'workspace_write',
     state: 'failed',
-    verify_cmd: 'swift test --filter SupervisorTests',
     created_at: atS(11, 20),
     updated_at: atS(11, 41),
     result: {
@@ -155,10 +156,19 @@ export const routes: MockRoute[] = [
   { method: 'GET', path: '/agent/runs', handler: ({ query }) => ok({ runs: query.has('run_id') ? RUNS.filter((r) => query.getAll('run_id').includes(r.run_id)) : RUNS }) },
   {
     method: 'GET',
-    path: '/agent/tasks/:id/steps',
+    path: '/agent/tasks/:id/detail',
     handler: ({ params }) => {
-      if (!rowOf(params.id ?? '')) return bad('unknown_task', 404);
-      return ok({ steps: WIRE_STEPS[params.id ?? ''] ?? [], next_cursor: null });
+      const id = params.id ?? '';
+      if (!rowOf(id)) return bad('unknown_task', 404);
+      const runIds = WIRE_TASK_RUN_IDS[id] ?? [];
+      const last = RUNS.find((r) => r.run_id === runIds[0]);
+      const result = obj(last?.result);
+      return ok({
+        run_ids: runIds,
+        steps: planOf(id),
+        failed: last?.state === 'failed' ? { error: result.error ?? null, failure: result.failure ?? null } : null,
+        interrupted_reason: null,
+      });
     },
   },
   {

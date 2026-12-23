@@ -49,8 +49,8 @@ overflow is reported as a failure, not silently truncated.
 
 Turn and budget limits are enforced; background tasks also have a deadline, while
 conversation turns end at their result or a cancel. Provider catalog cost is an estimate
-checked after each response. Custom endpoint prices are unknown and return
-`total_cost_usd: null` plus `cost_tracking: unpriced_custom_endpoint`; the USD limit
-cannot constrain an unpriced endpoint. API credentials reach the runner only through
+checked after each response. A model without catalog prices returns `cost_usd: null`;
+the USD limit counts its tokens at the estimated rates of the settings, and a model on
+a loopback address counts as free. API credentials reach the runner only through
 a private inherited pipe, with an allowlisted child environment. No auth values
 appear in the public configuration, readiness metadata, or this manifest.

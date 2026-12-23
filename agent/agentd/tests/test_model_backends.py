@@ -42,6 +42,11 @@ class ModelsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.settings = ModelSettings(self.tmp.name, MemorySecrets())
         self.addCleanup(self.settings.auth.cancel)
+        self.pi_models = Path(self.tmp.name) / "pi" / "models.json"
+        self.pi_models.parent.mkdir()
+        environment = patch.dict(os.environ, {"PI_CODING_AGENT_DIR": str(self.pi_models.parent)})
+        environment.start()
+        self.addCleanup(environment.stop)
 
     def reload(self, **options):
         """The settings as the next start reads them."""
@@ -54,15 +59,15 @@ class ModelsTest(unittest.TestCase):
 
     def test_a_moved_llm_endpoint_clears_only_the_compatible_key(self):
         from daemon.remote_services import clear_moved_credentials
-        tunnel = {"url": "http://127.0.0.1:11434/v1", "ssh_host": "gpu"}
-        other_host = {**tunnel, "ssh_host": "gpu2"}
-        direct = {"url": "https://llm.example/v1", "ssh_host": ""}
-        off = {"url": "", "ssh_host": ""}
+        local = {"url": "http://127.0.0.1:11434/v1"}
+        by_ssh = {**local, "ssh_host": "gpu"}  # an earlier version's record
+        direct = {"url": "https://llm.example/v1"}
+        off = {"url": ""}
         endpoints = Path(self.tmp.name) / "service-endpoints.json"
         clear = lambda: self.settings.clear_key("compatible")  # noqa: E731
         # (endpoint at the last start or None for a first start, endpoint now, whether the key stays)
-        for last, now, kept in ((None, tunnel, True), (tunnel, tunnel, True), (tunnel, other_host, False),
-                                (tunnel, direct, False), (tunnel, off, False)):
+        for last, now, kept in ((None, local, True), (local, local, True), (by_ssh, local, True),
+                                (local, direct, False), (local, off, False)):
             with self.subTest(last=last, now=now):
                 endpoints.unlink(missing_ok=True)
                 self.config("compatible", api_key="compatible-key")
@@ -253,6 +258,35 @@ class ModelsTest(unittest.TestCase):
         self.settings.save({"provider": "pi_catalog", "pi_provider": "openrouter"})
         self.assertEqual(self.settings.connection()[2], "openrouter-key")
 
+    def test_a_provider_without_a_key_in_the_app_uses_the_one_in_the_users_pi_config(self):
+        self.pi_models.write_text('''{ // written by a switcher
+          "providers": {
+            "relay": {"baseUrl": "https://relay.example/v1", "apiKey": "relay-file-key"},
+            "groq": {"apiKey": "groq-file-key"},
+            "elsewhere": {"apiKey": "$RELAY_KEY"},
+            "anthropic": {"baseUrl": "https://relay.example", "apiKey": "anthropic-file-key"},
+          }}''', encoding="utf-8")
+        for name in ("relay", "groq"):
+            self.settings.save({"provider": "pi_catalog", "pi_provider": name})
+            public = self.settings.public()["backends"]["pi_catalog"]
+            self.assertEqual((public["has_key"], public["user_key"]), (True, True))
+            _, config, key = self.settings.connection()
+            self.assertEqual((config["user_key"], key), (True, ""))
+        self.settings.save({"provider": "pi_catalog", "api_key": "groq-app-key"})
+        self.assertFalse(self.settings.public()["backends"]["pi_catalog"]["user_key"])
+        self.assertEqual(self.settings.connection()[2], "groq-app-key")
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "elsewhere"})
+        self.assertFalse(self.settings.public()["backends"]["pi_catalog"]["has_key"])
+        self.settings.save({"provider": "anthropic"})
+        with self.assertRaisesRegex(ModelError, "missing_api_key"):
+            self.settings.connection()
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "relay"})
+        self.pi_models.write_text('{"providers": {"relay": {"apiKey": "relay-file-key" oops', encoding="utf-8")
+        with self.assertRaises(ModelError) as failed:
+            self.settings.connection()
+        self.assertEqual((str(failed.exception), failed.exception.detail), ("pi_models_unreadable", None))
+        self.assertFalse(self.settings.public()["backends"]["pi_catalog"]["has_key"])
+
     def test_the_model_list_of_a_compatible_api_on_this_machine_skips_the_environment_s_proxy(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         seen = []
@@ -415,15 +449,15 @@ class ModelEndpointsTest(unittest.TestCase):
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
             for _ in range(HOUR_CAP):
                 self.assertTrue(handler._model_test()["ok"])
-            self.assertTrue(meter.admit("review"))
+            self.assertTrue(meter.admit("memory_extract"))
             today = meter.today()
             self.assertEqual(today["by_call"]["model_test"]["calls"], HOUR_CAP)
             self.assertAlmostEqual(today["cost_usd"], 0.01 * HOUR_CAP)
             capped = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 0.1})
-            self.assertEqual((capped.today()["over_daily_cap"], capped.admit("review")), (True, False))
+            self.assertEqual((capped.today()["over_daily_cap"], capped.admit("memory_extract")), (True, False))
             for _ in range(HOUR_CAP):
-                meter.record("gateway-model", "review", None)
-            self.assertFalse(meter.admit("review"))
+                meter.attempt("memory_extract", "admitted")
+            self.assertFalse(meter.admit("memory_extract"))
 
 
 if __name__ == "__main__":

@@ -148,8 +148,8 @@ export const CAP_REASON: Readonly<Record<string, string>> = labelTable(
   [
     'missing_api_key', 'sign_in_required', 'plan_usage_not_enabled', 'secret_store_unavailable', 'credential_permissions', 'settings_unreadable',
     'no_tts', 'no_llm', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'runtime_missing', 'local_runtime_missing',
-    'bundled_runtime_missing', 'runtime_discovery_pending', 'runtime_probe_pending', 'local_node_missing',
-    'runtime_protocol_unavailable', 'codex_model_catalog_unavailable', 'native_login_required', 'pi_connection_missing', 'acp_agent_missing', 'acp_auth_required',
+    'bundled_runtime_missing', 'runtime_discovery_pending', 'local_node_missing',
+    'runtime_protocol_unavailable', 'codex_model_catalog_unavailable', 'native_login_required', 'pi_connection_missing', 'pi_models_unreadable', 'acp_agent_missing', 'acp_auth_required',
     'product_login_required', 'product_login_checking', 'pi_provider_model_required', 'character_context_unavailable',
     'missing_provider_api_key', 'local_no_auth_requires_compatible', 'unauthenticated_provider_requires_loopback',
     'native_login_requires_native_provider', 'exited', 'timeout', 'plugin_off', 'not_configured', 'start_failed',

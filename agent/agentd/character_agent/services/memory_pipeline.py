@@ -24,29 +24,19 @@ FORGET_REQUEST = re.compile(r"^\s*(?:请)?(?:忘记|删除.{0,12}记忆|更正.{
                             r"\b(?:please|(?:can|could|would|will) you(?: please)?)\s+forget\b|"
                             r"(?:忘れて|記憶から消して)(?:ください|下さい|ほしい|欲しい|くれ)?[ねよ]?\s*[。！!]*$", re.I)
 
-INSTRUCTIONS = '''Extract from sources the memories that will be useful later. The reader is the character days or weeks from now: it relies on projects to carry on the user's work and on memories to remember who the user is, what they like and what they agreed on with the character. Empty lines like "you are using some app" or "opened some page" are of no use to it.
-projects keep the project's goal, constraints, decisions and their reasons, actual results, commits, test results, temporary paths, open issues and next steps; these are not copied into memories again. Write each project so whoever takes it over can continue directly, such as "the export endpoint now pages because a single request timed out; the paged version passes its tests, the front end is not wired yet", not "worked on the export". Leave fields without evidence empty.
-memories hold only lasting content: stable personal facts, clear preferences, recurring habits and agreements. Tell lasting from one-off:
-- Worth keeping: the user says "write code review comments in Chinese from now on" (preference); "we agreed to run the full tests before every release" (agreement).
-- Not kept: what they had for lunch today, asking you to open the terminal this time, a window title, a one-off command or temporary path, a behavior seen once.
-An observed habit can become a memory with kind=preference, such as "still writing code after 11 pm"; when it matches a habit in existing, use same_as and the system counts it across days. fact and experience do not need the user to say "remember"; a lasting fact backed by source text can be written; the work process itself still goes into the results, experience and context of projects.
-Set scope=shared for general facts about the user's preferences, schedule, work, people and life. Set scope=character only for things between this character and the user: their nicknames, promises, private jokes, or private instructions about how she should treat them. Cite her conversation for a character memory.
-How the user asks to be called, such as "叫我小林就行", is kind=name with scope=shared, since every character calls them so: text is only the bare title (小林, not "the user wants to be called 小林"), and the quote is the user's own sentence that asks for it, with the title in it. A name the assistant or someone else uses, or another person's name, is not one.
+INSTRUCTIONS = '''Write down what happened in sources. The reader is the character days or weeks from now, who relies on it to carry on the user's work. Empty lines like "you are using some app" or "opened some page" are of no use to it.
+projects keep the project's goal, constraints, decisions and their reasons, actual results, commits, test results, temporary paths, open issues and next steps. Write each project so whoever takes it over can continue directly, such as "the export endpoint now pages because a single request timed out; the paged version passes its tests, the front end is not wired yet", not "worked on the export". Leave fields without evidence empty.
+A conversation that states preferences, habits, agreements or facts about the user is a matter too: put them in its summary and its project as the user said them.
 Do not widen time ranges: one "Friday" cannot become "every Friday", and one agreement cannot become periodic, daily or a lasting habit; keep a period only when the source states it.
-The text states the content directly, with no notes like "maybe", "unverified" or "this is not a preference"; what you are unsure of is not written.
-When sources contradict each other, recent outweighs old, and the user's own words beat the assistant's words and observations; when the user changes their mind or their situation changes, write the new version, put the fact_id of the fact in existing that it replaces in its supersedes field, and do not point same_as at the old fact.
+When sources contradict each other, recent outweighs old, and the user's own words beat the assistant's words and observations.
 Do not record credentials such as passwords, tokens, keys, verification codes or ID numbers, nor other people's private matters. Do not guess personality, health or mood.
 Return JSON: {"title":"concrete matter","summary":"informative complete summary",
 "projects":[{"subject":"matter","goal":"goal","constraints":["constraint"],
 "decisions":[{"decision":"decision","reason":"reason"}],"outcome":"result",
 "unresolved":["open issue"],"next_steps":["next step"],"evidence":["source_id"]}],
-"memories":[{"scope":"shared|character","kind":"fact|preference|experience|agreement|name","text":"complete knowledge","confidence":0.0,
-"evidence":[{"source_id":"source id","quote":"verbatim text from that source"}]}],
 "no_new_knowledge":false}.
-Projects and every memory cite ids from sources. A memory's quote is checked verbatim and a memory whose quote does not match is dropped: copy one continuous span from that source's original text as it is, without translating, rewording or joining; for preferences and agreements prefer the user's own words. confidence is the 0-1 confidence of the evidence.
-When a new memory means the same as a fact in existing, return that fact_id in its same_as field; otherwise omit same_as.
-When brief activity has no lasting value, return no_new_knowledge=true, projects=[], memories=[].
-Otherwise title, summary and projects all need content, and each project gives at least one of goal, constraints, decisions, unresolved or next_steps, or the whole extraction is void; when there are only preferences or agreements, write the conversation they came up in as one matter in projects.'''
+Projects cite ids from sources. When brief activity has no lasting value, return no_new_knowledge=true, projects=[].
+Otherwise title, summary and projects all need content, and each project gives at least one of goal, constraints, decisions, unresolved or next_steps, or the whole extraction is void.'''
 
 
 # A batch call waits for BATCH_MIN sources, a source BATCH_WAIT_S old, or QUIET_S after the last pending conversation line.
@@ -68,44 +58,11 @@ Keep what a good assistant would note after a day beside the user, even when it 
 Keep a memory only when it would still help in an unrelated conversation a month from now. Do not keep: task progress, counts of items done, commits and test results (episodes hold those already); an instruction or judgment that applies to one task, such as "push this build without asking", unless it shows a general taste, which you then write in general terms; a window title, a one-off command or temporary path; credentials, other people's private matters, or guesses about personality, health or mood.
 Write each memory as one plain statement about the user, specific enough to use without the source, such as "prefers capsule-shaped buttons in the app's UI", not "worked on buttons".
 When a memory means the same as one in existing, return its fact_id in same_as; when the user changed their mind, write the new version and put the old fact_id in supersedes. Do not repeat existing memories otherwise.
-Set scope=shared for facts about the user; scope=character only for things between this character and the user, and cite her conversation for those. How the user asks to be called is kind=name with scope=shared, text only the bare title, quoting the user's own sentence.
+Set scope=shared for facts about the user; scope=character only for things between this character and the user, and cite her conversation for those. How the user asks to be called is kind=name with scope=shared, text only the bare title, quoting the user's own sentence with the title in it; 叫我 with an action (叫我开会) asks for a reminder or a call and is no name, and neither is what someone else is called.
 Each memory cites evidence: a source_id from sources and a quote copied as one continuous span of that source's text, without translating or rewording; a memory whose quote does not match is dropped.
-Return JSON: {"memories":[{"scope":"shared|character","kind":"fact|preference|experience|agreement|name","text":"memory","confidence":0.0,
+Return JSON: {"memories":[{"scope":"shared|character","kind":"fact|preference|experience|agreement|name","text":"memory",
 "evidence":[{"source_id":"source id","quote":"verbatim text"}]}],"no_new_knowledge":false}.
 When the day holds nothing worth remembering, return {"memories":[],"no_new_knowledge":true}.'''
-
-HEDGE = re.compile(r'不是[^，。；、\s]{1,8}?的?(偏好|授权|决定|证据)|不(能|足以)?(代表|证明)|仅为推断|未经(验证|证实)|证据(不足|有限)|not (?:evidence|a preference|a decision|verified|confirmed)', re.I)
-
-
-RECURRENCE = {
-    'daily': re.compile(r'每(?:天|日|晚|早)|\bdaily\b|\bevery\s+(?:day|night|morning)\b', re.I),
-    'weekly': re.compile(r'每(?:个)?(?:周|星期)|\bweekly\b|\bevery\s+(?:week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b', re.I),
-    'monthly': re.compile(r'每(?:个)?月|\bmonthly\b|\bevery\s+month\b', re.I),
-    'yearly': re.compile(r'每年|\b(?:yearly|annually)\b|\bevery\s+year\b', re.I),
-    'recurring': re.compile(r'定期|周期性|每隔|\b(?:regularly|periodically|recurring|recurrent)\b|\bevery\s+\d+\s+(?:days?|weeks?|months?)\b', re.I),
-}
-
-
-def recurrence_claims(text):
-    claims=set()
-    for period, pattern in RECURRENCE.items():
-        for match in pattern.finditer(text):
-            before=text[max(0,match.start()-12):match.start()]
-            negated=bool(re.search(r'(?:不是|并非|而非|不要|不需要|无需|not|never)\s*$',before,re.I))
-            claims.add((period,negated))
-    return claims
-
-
-def unsupported_recurrence(text, quotes):
-    supported=set().union(*(recurrence_claims(quote) for quote in quotes))
-    for period,negated in recurrence_claims(text):
-        if (period,negated) in supported: continue
-        if negated:
-            if (period,False) in supported or period=='recurring' and any(not polarity for _,polarity in supported): return True
-        elif period!='recurring' or not any(not polarity for _,polarity in supported):
-            return True
-    return False
-
 
 def text_values(value):
     if isinstance(value, str):
@@ -123,58 +80,6 @@ def asserted_user_quote(source, text, quote):
     norm_text = normalized_text(text).strip(' 。.!?！？，,、；;：:"\'')
     norm_quote = normalized_text(quote).strip(' 。.!?！？，,、；;：:"\'')
     return bool(norm_quote) and norm_text == norm_quote
-
-
-SELF_NAMED = re.compile(r'(?:叫我|我叫|我是|我的?名字(?:叫|是)|称呼我为?|call me|my name is|i[\'’]m|i am)\s*["“「『\']?\s*$', re.I)
-CALL_ME_AFTER = re.compile(r'^\s*["”」』\']?\s*(?:と|って)\s*(?:呼んで|よんで)(?!ほしくない|欲しくない)')
-NEGATED = re.compile(r'(?:别|不要|不用|不许|不准|不能|甭|勿|don[\'’]?t|do not|never|not)'
-                     r'(?:\s*(?:ever|again|you|再也?|也|还|老是?|总是?|一直))*\s*$', re.I)
-# A letter of a Latin name: a title followed by one is cut from a longer name (Chris of Christopher).
-LATIN = re.compile(r'[0-9A-Za-z\u00C0-\u024F]')
-I_AM_BEFORE = re.compile(r'(?:私|わたし|僕|ぼく|俺|おれ)(?:の名前)?は\s*[「『]?\s*$')
-I_AM_AFTER = re.compile(r'^\s*[」』]?\s*です')
-CALL_ME = (
-    re.compile(r'^(?:以后|那|就|你|可以|请|还是|算了[，,]?)*(?:叫我|称呼我为?)\s*["“「『]?([^\s，。！？!?,.、"”」』]{1,12}?)["”」』]?'
-               r'\s*(?:就行|就好|就可以|好了|吧|啦|呀|哦|喔|嘛|了)*\s*[。！!.~～]*$'),
-    re.compile(r'^(?:please\s+|just\s+|you\s+can\s+|from\s+now\s+on,?\s+)*call\s+me\s+([a-z][\w\'-]*(?:\s+(?!(?:please|instead|now)\b)[a-z][\w\'-]*)?)'
-               r'(?:,?\s+(?:please|instead|from\s+now\s+on))*\s*[.!]*$', re.I),
-    re.compile(r'^["「『]?([^\s「『」』"]{1,12}?)["」』]?\s*(?:と|って)\s*(?:呼んで|よんで)(?:ください|下さい|ね|よ)?\s*[。！!]*$'),
-)
-# Your relation to her is not your name: 我是你爸爸, call me your friend.
-NOT_A_TITLE = re.compile(r'^(?:[去来起做吃回别不0-9一二三四五六七八九十两]|[明今昨][天早晚]|[早晚][上点饭]|[上下中]午)|'
-                         r'^(?:later|back|tomorrow|tonight|now|anytime|sometime|soon|when|if|a|an|the|at|in|on|by|after|before|around|maybe|your)\b|'
-                         r'^[你您]', re.I)
-# 叫我妈 / 叫我老公来 can mean "call my mom / my husband"; a whole kinship title alone (哥哥, 老公) cannot.
-ZH_KIN_START = re.compile(r'[妈爸娘爹爷奶姥哥姐弟妹叔伯舅姨姑婶嫂兄母父]|阿姨|外[公婆]|儿子|女儿|孙[子女]|老[公婆爸妈爹娘]')
-ZH_KIN_TITLE = re.compile(r'([妈爸娘爹爷奶姥哥姐弟妹叔伯舅姨姑婶嫂公婆])\1|阿姨|外[公婆]|儿子|女儿|孙[子女]|老[公婆爸妈爹娘]')
-ZH_TITLE_TAIL = re.compile(r'[^\s，。！？!?,.、"”」』~～]*?(?=(?:就行|就好|就可以|好了|吧|啦|呀|哦|喔|嘛|了)*(?:[\s，。！？!?,.、"”」』~～]|$))')
-
-
-def unclear_kin(text):
-    return bool(ZH_KIN_START.match(text)) and not ZH_KIN_TITLE.fullmatch(text)
-
-
-def called_as(text):
-    """The title text, the user's whole message, asks to be called, else None."""
-    for i, pattern in enumerate(CALL_ME):
-        match = pattern.match(text.strip())
-        if match and not NOT_A_TITLE.match(match.group(1)) and not (i == 0 and unclear_kin(match.group(1))): return match.group(1)
-    return None
-
-
-def names_self(quote, title, message=None):
-    if NOT_A_TITLE.match(title): return False
-    cut = message.find(quote) if message else -1
-    lead, tail = (message[:cut], message[cut + len(quote):]) if cut >= 0 else ('', '')
-    start = quote.find(title)
-    while start >= 0:
-        before, after = lead + quote[:start], quote[start + len(title):] + tail
-        named = not (LATIN.match(title[-1:]) and LATIN.match(after)) and SELF_NAMED.search(before)
-        if named and not named.group()[:1].isascii() and (unclear_kin(title) or unclear_kin(title + ZH_TITLE_TAIL.match(after).group())): named = None
-        if named and not NEGATED.search(before[:named.start()]) or CALL_ME_AFTER.match(after): return True
-        if I_AM_BEFORE.search(before) and I_AM_AFTER.match(after): return True
-        start = quote.find(title, start + 1)
-    return False
 
 
 def current_name(db):
@@ -216,19 +121,6 @@ class MemoryPipeline:
     def close(self):
         self.stopped.set()
         if self.worker: self.worker.join(timeout=1)
-
-    def heard(self, text, line_id):
-        title, memory = called_as(text), self.server.memory
-        if title is None or memory is None or DENY_WRITE.search(text) or FORGET_REQUEST.search(text): return
-        with memory.lock:
-            db = memory.db
-            old = current_name(db)
-            if memory._paused() or memory._suppressed(title) or old and (old[2] == title or memory._locked(old[0])): return
-            if old:
-                memory._supersede(old[0])
-            ident, version = (old[0], old[1]+1) if old else (str(uuid.uuid4()), 1)
-            memory._insert(ident, version, 'name', title, 'confirmed_by_user', json.dumps(['role_run:'+line_id]), self.clock(), by='pipeline')
-            db.commit(); memory.revision += 1
 
     def candidates(self):
         s, c = self.server, self.controller
@@ -332,22 +224,16 @@ class MemoryPipeline:
             nonlocal findings
             try: findings = self.validate(value, sources)
             except ValueError as exc: findings = exc
-        text = '\n'.join(content for source in sources for content in text_values(
-            [source.get('user',''), source.get('assistant',''), source.get('content',{})]))
         character_id = sources[0].get('character_id')
         if character_id not in s.characters.ids():
             self._quarantine(sources, 'unknown_character')
             return {'run_id': None, 'state': 'rejected', 'reason': 'unknown_character'}
         if not s.characters.available(character_id):
             return None
-        with s.memory.lock:
-            trust = dict(s.memory.db.execute("SELECT fact_id,source FROM facts WHERE state IN ('active','candidate')"))
-        existing = [fact for kind in ('fact','preference','experience','agreement') for fact in s.memory.similar(text, kind, character_id=character_id)
-                    if c._permitted('memory', {'source':trust.get(fact['fact_id'])})]
         shown = [{k:({f:x for f,x in v.items() if f!='dependencies'} if k=='content' and source['kind']=='authorized_observation' else v)
                   for k,v in source.items() if k!='version'} for source in sources]
         try:
-            run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown, 'existing':existing},
+            run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown},
                                  valid=valid, validate_output=validate_output, character_id=character_id)
         except ValueError as exc:
             if str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
@@ -477,14 +363,14 @@ class MemoryPipeline:
 
     def validate(self, value, sources):
         by_id = {s['source_id']:s for s in sources}
-        projects, proposed = value.get('projects'), value.get('memories')
+        projects = value.get('projects')
         if type(value.get('no_new_knowledge')) is not bool: raise ValueError('invalid_memory_shape')
-        if not isinstance(projects,list) or len(projects)>12 or not isinstance(proposed,list) or len(proposed)>16:
+        if not isinstance(projects,list) or len(projects)>12:
             raise ValueError('invalid_memory_shape')
-        if value.get('no_new_knowledge') is True:
-            if projects or proposed: raise ValueError('conflicting_memory_noop')
+        if value['no_new_knowledge']:
+            if projects: raise ValueError('conflicting_memory_noop')
             return {'projects':[], 'accepted':[], 'rejected':[], 'noop':True}
-        if (not projects and not proposed) or not isinstance(value.get('title'),str) or not isinstance(value.get('summary'),str) or not value['title'].strip() or not value['summary'].strip():
+        if not projects or not isinstance(value.get('title'),str) or not isinstance(value.get('summary'),str) or not value['title'].strip() or not value['summary'].strip():
             raise ValueError('insufficient_memory_information')
         for p in projects:
             if not isinstance(p,dict) or not isinstance(p.get('subject'),str) or not p['subject'].strip() or \
@@ -496,8 +382,7 @@ class MemoryPipeline:
                 raise ValueError('invalid_project_shape')
             if not any(p.get(k) for k in ('goal','constraints','decisions','unresolved','next_steps')):
                 raise ValueError('insufficient_memory_information')
-        accepted, rejected = self._memories(proposed, by_id)
-        return {'projects':projects,'accepted':accepted,'rejected':rejected,'noop':False}
+        return {'projects':projects,'accepted':[],'rejected':[],'noop':False}
 
     def validate_day(self, value, sources):
         proposed = value.get('memories')
@@ -505,8 +390,7 @@ class MemoryPipeline:
             raise ValueError('invalid_memory_shape')
         if value['no_new_knowledge'] and proposed: raise ValueError('conflicting_memory_noop')
         accepted, rejected = self._memories(proposed, {s['source_id']:s for s in sources})
-        return {'projects':[], 'accepted':[{**item, 'state':'active'} for item in accepted], 'rejected':rejected,
-                'noop':value['no_new_knowledge']}
+        return {'projects':[], 'accepted':accepted, 'rejected':rejected, 'noop':value['no_new_knowledge']}
 
     def _memories(self, proposed, by_id):
         accepted, rejected = [], []
@@ -515,8 +399,6 @@ class MemoryPipeline:
             if not isinstance(item,dict) or item.get('scope') not in ('shared','character') or item.get('kind') not in ('fact','preference','experience','agreement','name') \
                     or not isinstance(item.get('text'),str) or not 2 <= len(item['text'].strip()) <= 2000:
                 reason = 'invalid_memory_record'
-            elif HEDGE.search(item['text']):
-                reason = 'hedge_memory_text'
             else:
                 refs = item.get('evidence')
                 if not isinstance(refs,list) or len(refs)>8: refs = []
@@ -530,23 +412,18 @@ class MemoryPipeline:
                 if not supports and reason is None: reason = 'missing_memory_evidence'
                 if reason is None and item['scope'] == 'character' and not any(src['kind'] == 'conversation' for src, _ in supports):
                     reason = 'missing_character_evidence'
-                if reason is None and unsupported_recurrence(item['text'], [quote for _,quote in supports]):
-                    reason = 'unsupported_memory_recurrence'
                 if reason is None and item['kind'] == 'name':
                     if item['scope'] != 'shared':
                         reason = 'name_not_shared'
-                    elif not any(asserted_user_quote(src,quote,quote) and names_self(quote, item['text'].strip(), src['user']) for src,quote in supports):
+                    elif not any(quote in src.get('user','') and item['text'].strip() in quote for src,quote in supports):
                         reason = 'name_not_from_user'
             if reason:
                 rejected.append({'proposal':item,'reason':reason}); continue
             named = item['kind'] == 'name'
             user_assertion = named or any(asserted_user_quote(src,item['text'],quote) for src,quote in supports)
-            observed = any(src.get('kind') in ('authorized_observation', 'episode') for src,quote in supports)
+            observed = any(src['kind'] == 'episode' for src,quote in supports)
             source = 'confirmed_by_user' if named else 'asserted_by_user' if user_assertion else 'observed_context' if observed else 'inferred_hypothesis'
-            state = 'active' if user_assertion else 'candidate'
-            confidence = item.get('confidence')
-            confidence = confidence if type(confidence) in (int,float) and 0 <= confidence <= 1 else 0
-            accepted.append({**item,'authority':source,'source':source,'state':state,'confidence':confidence})
+            accepted.append({**item,'source':source})
         names = [item for item in accepted if item['kind'] == 'name']
         if names:
             newest = max(names, key=lambda item: max(by_id[ref['source_id']]['at'] for ref in item['evidence']))
@@ -554,6 +431,80 @@ class MemoryPipeline:
                 if item['text'].strip() != newest['text'].strip():
                     accepted.remove(item); rejected.append({'proposal':item,'reason':'superseded_name'})
         return accepted, rejected
+
+    def _keep_episode(self, run, sources, projects):
+        """Under memory.lock, inside the caller's transaction, as _keep_memories."""
+        db = self.server.memory.db
+        requirements = sorted({r for item in sources for r in item.get('requires',[])})
+        scopes = sorted({item['scope_id'] for item in sources if item.get('scope_id')})
+        apps = list({item['content']['app'] for item in sources if item['kind']=='authorized_observation' and item['content'].get('app')})
+        titles = list({item['content']['title'] for item in sources if item['kind']=='authorized_observation' and item['content'].get('title')})
+        threads = [{**p,'requires':requirements, 'scope_ids':scopes, 'topic':p['subject'],'session':p['subject'],'status':'unknown',
+                    'progress':p.get('outcome') or p.get('goal') or '', 'blocked':False} for p in projects]
+        title, summary = run['value']['title'], run['value']['summary']
+        start, end = min(p['at'] for p in sources), max(p['at'] for p in sources)+.001
+        values = (start,end,title,summary,json.dumps(threads,ensure_ascii=False),
+            json.dumps([q for p in projects for q in p.get('unresolved',[])],ensure_ascii=False),json.dumps(apps),'[]',
+            self.clock(),json.dumps(titles),int('typed_text' in requirements),'unknown','[]','[]',3,run['run_id'],0,sources[0].get('character_id'))
+        episode = db.execute('INSERT INTO episodes(start,end,title,description,threads,open_questions,apps,hosts,created_at,titles,typed,presence,user_actions,agent_actions,version,run_id,edited,owner) VALUES('+','.join('?' for _ in values)+')',values).lastrowid
+        db.execute('INSERT INTO episodes_fts(rowid,body) VALUES(?,?)',(episode,_body(title, summary, threads)))
+        return episode
+
+    def _keep_memories(self, run, sources, findings):
+        memory, commits = self.server.memory, []
+        db = memory.db
+        for item in findings['accepted']:
+            text = item['text'].strip()
+            if memory._suppressed(text):
+                findings['rejected'].append({'proposal':item,'reason':'previously_forgotten'}); continue
+            owner = sources[0]['character_id'] if item['scope'] == 'character' else None
+            named = item['kind'] == 'name'
+            same_as = None if named else item.get('same_as')
+            old = db.execute("SELECT fact_id,version FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
+                             (same_as,item['kind'],owner)).fetchone() if isinstance(same_as,str) else None
+            if old is None:
+                old = next((row for row in db.execute("SELECT fact_id,version,text,state FROM facts WHERE kind=? AND owner IS ? AND state IN ('active','candidate')", (item['kind'],owner))
+                            if (row[2] == text if named else normalized_text(row[2]) == normalized_text(text))), None)
+            renamed = occurred = None
+            supported = {ref['source_id'] for ref in item['evidence']}
+            sightings = [src for src in sources if src['source_id'] in supported]
+            said = max(src['at'] for src in sightings)
+            if old is None and named:
+                current, occurred = current_name(db), said
+                if current and current[3] > said:
+                    findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
+                old = renamed = current[:2] if current else None
+            elif old is None and isinstance(item.get('supersedes'),str):
+                replaced = db.execute("SELECT fact_id,version,source,recorded_at FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
+                                      (item['supersedes'],item['kind'],owner)).fetchone()
+                if replaced and replaced[3] > said:
+                    findings['rejected'].append({'proposal':item,'reason':'stale_supersede'}); continue
+                # An observation or inference never retires what the user said.
+                if replaced and (replaced[2] not in TRUSTED or item['source'] in TRUSTED):
+                    old = renamed = replaced[:2]
+            elif old and item['source'] in TRUSTED and db.execute("SELECT source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (old[0],)).fetchone()[0] not in TRUSTED:
+                renamed = old[:2]
+            if old and memory._locked(old[0]):
+                findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
+            # A memory cites the episodes it quotes, so forgetting one of them forgets it too.
+            evidence = [f'episode:{src["id"]}@{dt.date.fromtimestamp(src["at"]).isoformat()}' for src in sightings if src['kind'] == 'episode'] \
+                + ['agent_run:'+run['run_id']]
+            if old and not renamed:
+                ident, version = old[:2]
+                prior, trust = db.execute("SELECT evidence,source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()
+                # Forgetting an episode forgets what cites it; a confirmed fact it only reinforced stays.
+                if trust in TRUSTED: evidence = [ref for ref in evidence if not ref.startswith('episode:')]
+                db.execute("UPDATE facts SET state='active',evidence=?,reinforcement=reinforcement+1,reinforced_at=? WHERE fact_id=? AND state IN ('active','candidate')",
+                           (json.dumps(list(dict.fromkeys(json.loads(prior)+evidence))), self.clock(), ident))
+            else:
+                ident, version = (renamed[0], renamed[1]+1) if renamed else (str(uuid.uuid4()), 1)
+                if renamed: memory._supersede(ident)
+                memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,owner=owner,by='pipeline')
+                db.executemany('INSERT INTO fact_sightings VALUES(?,?,?,1)',
+                               [(ident, src['source_id'], dt.date.fromtimestamp(src['at']).isoformat()) for src in sightings])
+            [source] = db.execute("SELECT source FROM facts WHERE fact_id=? AND state='active'", (ident,)).fetchone()
+            commits.append({'fact_id':ident,'version':version,'text':text,'source':source,'state':'active','evidence':item['evidence']})
+        return commits
 
     def commit(self, run, sources, findings, valid, day=None):
         s, memory = self.server, self.server.memory
@@ -565,86 +516,15 @@ class MemoryPipeline:
                 marks = [day] if day else [(r['source_id'], r['version']) for r in sources]
                 if any(db.execute('SELECT version FROM agent_memory_processed WHERE source_id=?',(ident,)).fetchone() == (version,) for ident, version in marks):
                     raise ValueError('memory_sources_already_processed')
-                episode = None
-                requirements = sorted({r for item in sources for r in item.get('requires',[])})
-                if day is None and not findings['noop'] and (findings['projects'] or findings['accepted'] and not requirements):
-                    projects = findings['projects']
-                    scopes = sorted({item['scope_id'] for item in sources if item.get('scope_id')})
-                    apps = list({item['content']['app'] for item in sources if item['kind']=='authorized_observation' and item['content'].get('app')})
-                    titles = list({item['content']['title'] for item in sources if item['kind']=='authorized_observation' and item['content'].get('title')})
-                    threads = [{**p,'requires':requirements, 'scope_ids':scopes, 'topic':p['subject'],'session':p['subject'],'status':'unknown',
-                                'progress':p.get('outcome') or p.get('goal') or '', 'blocked':False} for p in projects]
-                    title, summary = run['value']['title'], run['value']['summary']
-                    start, end = min(p['at'] for p in sources), max(p['at'] for p in sources)+.001
-                    body = _body(title, summary, threads, [])
-                    values = (start,end,title,summary,json.dumps(threads,ensure_ascii=False),
-                        json.dumps([q for p in projects for q in p.get('unresolved',[])],ensure_ascii=False),json.dumps(apps),'[]',
-                        self.clock(),json.dumps(titles),int('typed_text' in requirements),'unknown','[]','[]',3,run['run_id'],0,sources[0].get('character_id'))
-                    episode = db.execute('INSERT INTO episodes(start,end,title,description,threads,open_questions,apps,hosts,created_at,titles,typed,presence,user_actions,agent_actions,version,run_id,edited,owner) VALUES('+','.join('?' for _ in values)+')',values).lastrowid
-                    db.execute('INSERT INTO episodes_fts(rowid,body) VALUES(?,?)',(episode,body))
-                commits = []
-                for item in findings['accepted']:
-                    text = item['text'].strip()
-                    if memory._suppressed(text):
-                        findings['rejected'].append({'proposal':item,'reason':'previously_forgotten'}); continue
-                    owner = sources[0]['character_id'] if item['scope'] == 'character' else None
-                    named = item['kind'] == 'name'
-                    same_as = None if named else item.get('same_as')
-                    old = db.execute("SELECT fact_id,version FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
-                                     (same_as,item['kind'],owner)).fetchone() if isinstance(same_as,str) else None
-                    if old is None:
-                        old = next((row for row in db.execute("SELECT fact_id,version,text,state FROM facts WHERE kind=? AND owner IS ? AND state IN ('active','candidate')", (item['kind'],owner))
-                                    if (row[2] == text if named else normalized_text(row[2]) == normalized_text(text))), None)
-                    renamed = occurred = None
-                    supported = {ref['source_id'] for ref in item['evidence']}
-                    sightings = [src for src in sources if src['source_id'] in supported]
-                    said = max(src['at'] for src in sightings)
-                    if old is None and item['kind'] == 'name':
-                        current, occurred = current_name(db), said
-                        if current and current[3] > said:
-                            findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
-                        old = renamed = current[:2] if current else None
-                    elif old is None and isinstance(item.get('supersedes'),str):
-                        replaced = db.execute("SELECT fact_id,version,source,recorded_at FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
-                                              (item['supersedes'],item['kind'],owner)).fetchone()
-                        if replaced and day and replaced[3] > said:
-                            findings['rejected'].append({'proposal':item,'reason':'stale_supersede'}); continue
-                        # An observation or inference never retires what the user said.
-                        if replaced and (replaced[2] not in TRUSTED or item['source'] in TRUSTED):
-                            old = renamed = replaced[:2]
-                    elif old and item['source'] in TRUSTED and db.execute("SELECT source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (old[0],)).fetchone()[0] not in TRUSTED:
-                        renamed = old[:2]
-                    if old and memory._locked(old[0]):
-                        findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
-                    # A daily memory cites the episodes it quotes, so forgetting one of them forgets it too.
-                    cited = [f'episode:{src["id"]}@{dt.date.fromtimestamp(src["at"]).isoformat()}' for src in sightings if day and src['kind'] == 'episode']
-                    needed = [f'requires:{kind}' for kind in sorted({kind for src in sightings for kind in src.get('requires', [])})]
-                    evidence = cited + ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + needed + ['agent_run:'+run['run_id']]
-                    if old and not renamed:
-                        ident, version = old[:2]
-                        memory._sight(ident, sightings, item['confidence'])
-                        prior, trust = db.execute("SELECT evidence,source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()
-                        # Forgetting an episode forgets what cites it; a confirmed fact it only reinforced stays.
-                        if trust in TRUSTED: evidence = [ref for ref in evidence if not ref.startswith('episode:')]
-                        db.execute("UPDATE facts SET evidence=?,reinforcement=reinforcement+1,reinforced_at=? WHERE fact_id=? AND state IN ('active','candidate')",
-                                   (json.dumps(list(dict.fromkeys(json.loads(prior)+evidence))), self.clock(), ident))
-                        if item['state'] == 'active':
-                            db.execute("UPDATE facts SET state='active' WHERE fact_id=? AND state='candidate'", (ident,))
-                    else:
-                        ident, version = (renamed[0], renamed[1]+1) if renamed else (str(uuid.uuid4()), 1)
-                        if renamed: memory._supersede(ident)
-                        memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,state=item['state'],owner=owner,by='pipeline')
-                        memory._sight(ident, sightings, item['confidence'])
-                    source, state = db.execute("SELECT source,state FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()
-                    commits.append({'fact_id':ident,'version':version,'text':text,'source':source,'state':state,'evidence':item['evidence']})
+                commits = self._keep_memories(run, sources, findings) if day else []
+                episode = self._keep_episode(run, sources, findings['projects']) if findings['projects'] else None
                 db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', marks)
                 history_ids = [item['_history_id'] for item in sources if '_history_id' in item]
                 if history_ids:
                     db.execute("INSERT OR REPLACE INTO memory_settings VALUES('agent_memory_history_cursor',?)", (str(max(history_ids)),))
                 proposals = [{'proposal':{'operation':'add','text':item['text'],
                     'evidence_quote':'\n'.join(ref['quote'] for ref in item['evidence'])},
-                    'receipt':{'outcome':'candidate' if item['state']=='candidate' else 'stored',
-                        'fact_id':item['fact_id'],'version':item['version']}} for item in commits]
+                    'receipt':{'outcome':'stored','fact_id':item['fact_id'],'version':item['version']}} for item in commits]
                 outcome = run['journal'].commit_extraction({'episode_id':episode,'projects':findings['projects'],
                     'accepted':commits,'rejected':findings['rejected'],'no_new_knowledge':findings['noop']},proposals)
                 if not valid(): raise ValueError('memory_sources_changed')

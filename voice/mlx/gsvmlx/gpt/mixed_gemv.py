@@ -57,20 +57,8 @@ if (lane == 0) {
 _KERNEL = None
 
 
-def supports(x, w, b, residual=None):
-    """Match the stock fp32 GEMV row tile; exclude prefill and tail shapes."""
-    return (mx.default_device() == mx.gpu and x.dtype == mx.float32
-            and w.dtype == mx.float16 and w.ndim == 2
-            and x.size == w.shape[1] and b is not None and b.size == w.shape[0]
-            and 16 <= w.shape[0] < 4096 and w.shape[0] % 16 == 0
-            and w.shape[1] > 64 and w.shape[1] % 128 == 0
-            and w.shape[1] < 16 * w.shape[0]
-            and (residual is None or (residual.dtype == mx.float32
-                                     and residual.size == w.shape[0])))
-
-
 def _launch(x, w, b, *, relu=False, residual=None, bm=4):
-    """Internal hot path; caller has already checked the geometry and device."""
+    """x fp32 [.., K], w fp16 [N, K], on the GPU. N a multiple of 16, K of 128, as every matrix of the AR blocks is."""
     global _KERNEL
     if _KERNEL is None:
         _KERNEL = mx.fast.metal_kernel(

@@ -15,11 +15,10 @@ from personal.rituals import Rituals  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import SessionManager  # noqa: E402
-from infra.platform import command_line  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 import test_server  # noqa: E402
-from support import deny_blacklist, enable_plugins, serve_in_thread, until  # noqa: E402
+from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -76,14 +75,13 @@ class TaskServerTest(unittest.TestCase):
             time.sleep(0.01)
         self.fail(f"{task_id} is {task and task['state']}")
 
-    def dispatch(self, verify_cmd=None, mode=None):
+    def dispatch(self):
         """propose → card → allow; the task once it runs and its session."""
-        req = self.server.dispatcher.propose("claude", self.tmp.name, "改一下 README", source="text", verify_cmd=verify_cmd)
+        req = self.server.dispatcher.propose("claude", self.tmp.name, "改一下 README", source="text")
         request_id = req.request_id
         [card] = self.request("GET", "/approvals")[1]["approvals"]
-        self.assertEqual(card["dispatch"]["verify_cmd"], verify_cmd)
         self.assertEqual(self.tasks()[request_id]["state"], "proposed")
-        decision = {"decision": "allow", "generation": card["generation"], **({"mode": mode} if mode else {})}
+        decision = {"decision": "allow", "generation": card["generation"]}
         self.assertEqual(self.request("POST", f"/approvals/{request_id}/decision", decision)[0], 200)
         task = self.until(request_id, "running")
         session = self.server.sessions.sessions[task["session_id"]]
@@ -91,28 +89,6 @@ class TaskServerTest(unittest.TestCase):
 
     def end_turn(self, session, status, text=None):
         self.server.sessions.turn_ended(session, status, text, backend=session.backend)
-
-    def verified(self, code):
-        calls = []
-
-        def runner(argv, cwd, timeout):
-            calls.append((argv, cwd))
-            return code, b"out"
-        with unittest.mock.patch("sessions.tasks.run_verify", runner):
-            before = len(self.announced())
-            task, session = self.dispatch(verify_cmd="git status --short", mode="workspace_write")
-            self.assertEqual(task["mode"], "workspace_write")
-            self.end_turn(session, "completed", "改好了")
-            task = self.until(task["task_id"], "succeeded", "failed")
-            until(self, lambda: len(self.announced()) > before, message="the result was never announced")
-        self.assertEqual(calls, [(command_line("git status --short"), self.tmp.name)])
-        return task, self.announced()
-
-    def test_only_a_passing_verify_cmd_makes_the_task_done(self):
-        for code, state, kind in ((0, "succeeded", "dispatch_done"), (1, "failed", "dispatch_failed")):
-            with self.subTest(code=code):
-                task, announced = self.verified(code)
-                self.assertEqual((task["state"], announced[-1]["kind"]), (state, kind))
 
     def test_a_restart_interrupts_a_running_task_with_one_announcement(self):
         task, _ = self.dispatch()
@@ -150,8 +126,7 @@ class TaskServerTest(unittest.TestCase):
         db = open_store(self.path)
         self.addCleanup(db.close)
         ritual = Rituals(db, clock=lambda: at.replace(hour=20).timestamp(), summary=self.server.day_session_summary,
-                         memory=Memory(db), character=lambda: self.server.character, on_change=lambda: None,
-                         greeted=lambda day: False)
+                         memory=Memory(db), character=lambda: self.server.character, on_change=lambda: None)
 
         def report():
             kind, data = ritual.pick()

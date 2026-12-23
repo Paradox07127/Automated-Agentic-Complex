@@ -23,6 +23,9 @@ sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
 from character_agent.services.observation import ObservationService
 from daemon.agentd_server import AgentdServer
+if os.environ.get("TEST_LOCK_WAIT"):
+    import daemon.main
+    daemon.main.LOCK_WAIT = float(os.environ["TEST_LOCK_WAIT"])
 release = os.environ.get("TEST_RELEASE")
 if release:
     recover = AgentdServer.recover_tasks
@@ -125,14 +128,15 @@ class MainStartupTest(unittest.TestCase):
         release = Path(tempfile.mkdtemp()) / "release"
         self.addCleanup(lambda: (release.unlink(missing_ok=True), release.parent.rmdir()))
         runtime = ("ui-runtime.json", "events-runtime.json", "integration-runtime.json")
-        self.start(runtime, TEST_RELEASE=str(release))
+        judge_logs = ("capture-judge.jsonl", "proactive-judge.jsonl")  # an earlier version's, with window titles
+        self.start(runtime + judge_logs, TEST_RELEASE=str(release))
         deadline = time.monotonic() + 10
         while request(self.port, "GET", "/health")[1].get("stage") != "recovery" and time.monotonic() < deadline:
             time.sleep(.02)
         self.assertEqual(request(self.port, "GET", "/health"),
                          (200, {"status": "starting", "stage": "recovery", "degraded": [], "c6_contract": "v1"}))
         # A previous run's runtime files are gone before serving: no client starts with their stale tokens.
-        self.assertEqual([name for name in runtime if (self.state / name).exists()], [])
+        self.assertEqual([name for name in runtime + judge_logs if (self.state / name).exists()], [])
         # Any token, stale or none, waits: the ui token is not published until ready.
         self.assertEqual(request(self.port, "GET", "/state"), (503, {"error": "starting"}))
         self.assertEqual(request(self.port, "GET", "/state", "previous-run-token"), (503, {"error": "starting"}))
@@ -145,6 +149,18 @@ class MainStartupTest(unittest.TestCase):
         self.stop()
         self.assertEqual(self.process.returncode, 0, self.output)
         self.assertEqual([name for name in runtime if (self.state / name).exists()], [])
+
+    def test_a_second_agentd_on_the_same_folder_ends_and_leaves_the_first_ones_files(self):
+        self.start()
+        self.ready()
+        files = {path.name: path.read_bytes() for path in self.state.glob("*-runtime.json")}
+        second = subprocess.run([sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state)],
+                                env={**os.environ, "HOME": self.tmp.name, "TEST_AGENTD": str(AGENTD), "TEST_LOCK_WAIT": "0.2"},
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+        self.assertEqual(second.returncode, 1, second.stdout)
+        self.assertIn(b"another agentd is still running", second.stdout)
+        self.assertEqual({path.name: path.read_bytes() for path in self.state.glob("*-runtime.json")}, files)
+        self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
 
     def test_observation_start_failure_leaves_agentd_running_and_named_in_health(self):
         self.start(TEST_BREAK_OBSERVATIONS="1")

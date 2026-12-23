@@ -26,9 +26,7 @@ class DevCatalogTest(unittest.TestCase):
     def test_the_release_library_is_never_written_and_the_copy_keeps_imports(self):
         release = self.tmp / 'library'
         shutil.copytree(FIXTURE_LIBRARY, release)
-        doc = json.loads((release / 'current.json').read_text(encoding='utf-8'))
-        doc['unpacked'] = False
-        (release / 'current.json').write_text(json.dumps(doc), encoding='utf-8')
+        before = (release / 'current.json').read_bytes()
         with mock.patch.object(dc, 'PYTHON', sys.executable):
             catalog = Path(dc.dev_catalog())
             self.assertEqual(catalog, dc.DEV_LIBRARY / 'current.json')
@@ -36,7 +34,7 @@ class DevCatalogTest(unittest.TestCase):
             dc.dev_catalog()
             self.assertTrue((dc.DEV_LIBRARY / 'mmd-library').is_dir())
             self.assertEqual(sorted(p.name for p in release.iterdir()), ['current.json', 'packages'])
-            self.assertIs(json.loads((release / 'current.json').read_text(encoding='utf-8'))['unpacked'], False)
+            self.assertEqual((release / 'current.json').read_bytes(), before)
 
 
 class RefusalTest(unittest.TestCase):
@@ -97,6 +95,32 @@ class GateTest(unittest.TestCase):
         for refused in ('/etc/passwd', str(dc.GATE_DAEMON_LOGS / '..' / '..' / '..' / '.git/config'),
                         str(self.gate_logs / '..' / 'other' / 'x.log'), str(self.gate_logs / '..' / '..' / '..' / 'etc/passwd')):
             self.assertFalse(dc.gate_log_allowed(refused), refused)
+
+    def test_a_red_run_whose_receipt_is_pruned_still_names_its_suites(self):
+        gone = dc.GATE_DAEMON_LOGS / 'abc-rerun'
+        red = {'sha': 'abc', 'suites': ['web-unit'], 'receipt': str(gone / 'receipt.json'), 'logs': {'web-unit': str(gone / 'web-unit.log')}}
+        status = self.gate_logs / 'status.json'
+        status.write_text(json.dumps({'last_red': red, 'last_mac_red': red}), encoding='utf-8')
+        with mock.patch.object(dc, 'GATE_STATUS', status), mock.patch.object(dc, 'LAND_LOGS', self.gate_logs):
+            runs = dc.gate_state()['daemon_runs']
+        self.assertEqual([(r['key'], [(s['id'], s['status'], s['log']) for s in r['suites']]) for r in runs],
+                         [(key, [('web-unit', 'FAIL', str(gone / 'web-unit.log'))]) for key in ('last_red', 'last_mac_red')])
+
+
+class ShellTest(unittest.TestCase):
+    def test_a_build_is_not_shown_as_waiting_for_the_gpu(self):
+        shell = dc.Component('shell')
+        shell.proc = mock.Mock(pid=1, poll=lambda: None)
+        with mock.patch.object(dc.fifo_lock, 'holders', return_value=[{'label': 'gate'}]):
+            shell.phase = 'preparing'
+            self.assertEqual(shell.snapshot()['phase'], 'preparing')
+            shell.phase = 'running'
+            self.assertEqual(shell.snapshot()['phase'], 'gpuHold')
+
+    def test_a_new_profile_leaves_the_users_switches_to_the_shells_defaults(self):
+        with mock.patch.object(dc, 'PYTHON', sys.executable):
+            config = dc.shell_config(None, dc.ROOT, dc.ROOT)
+        self.assertEqual({'proactive_speech', 'system_notifications', 'sense_input_counts', 'plugins'} & config.keys(), set())
 
 if __name__ == '__main__':
     unittest.main()

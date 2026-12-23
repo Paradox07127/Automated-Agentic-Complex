@@ -86,7 +86,7 @@ export interface PanelPlacement { frame: Rect; side: PanelSide; docked: DockReas
 
 export const EDGE = 8;
 export const GAP = 8;
-/** CSS px: HeadBubble `.acts` is 8 off the card, Bubble `.act` 24 high. */
+/** CSS px: Talk `.acts` is 8 off the card, Bubble `.act` 24 high. */
 const ACTS_ROW = 32;
 const HYSTERESIS = 40;
 const SIDE_DELAY = 0.5;

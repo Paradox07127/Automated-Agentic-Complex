@@ -8,7 +8,6 @@ import struct
 import time
 import wave
 
-from character_library import PackageError
 from fsutil import atomic_write_json
 from infra.platform import plain_path
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError
@@ -47,8 +46,7 @@ def reference_id(reference):
 
 def voice_clip(repository, package, language, reference=None, emotion=None):
     """(path, text) of the reference clip in language of the package whose id is package: its first whose emotions list
-    emotion, else the one whose id is reference, else its first; None without one or in a library that keeps no unpacked
-    entries."""
+    emotion, else the one whose id is reference, else its first; None without one."""
     if package is None or not repository.available(package):
         return None
     found = repository.package(package)
@@ -57,10 +55,7 @@ def voice_clip(repository, package, language, reference=None, emotion=None):
         return None
     clip = next((c for c in clips if emotion is not None and emotion in c.get("emotions", ())),
                 next((c for c in clips if reference_id(c) == reference), clips[0]))
-    try:
-        return found.unpacked_path(clip), clip["text"]
-    except PackageError:  # not_unpacked
-        return None
+    return found.unpacked_path(clip), clip["text"]
 
 
 def package_profile(repository, package, language, variant):

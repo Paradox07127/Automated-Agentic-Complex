@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character.gate import LESS_STEP, Gate  # noqa: E402
+from character.gate import LESS_STEP, UNSEEN, Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
@@ -14,9 +14,7 @@ NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
 
 class GateTest(unittest.TestCase):
     def gate(self, **config):
-        gate = Gate(enabled=True, **{"spawn": lambda fn: fn(), **config})
-        gate.set_companion(True)
-        return gate
+        return Gate(enabled=True, **{"spawn": lambda fn: fn(), **config})
 
     def test_a_dismissed_subject_is_not_offered_again_and_less_raises_the_bar_of_its_category(self):
         g = self.gate()
@@ -49,6 +47,12 @@ class GateTest(unittest.TestCase):
         g.meeting_manual = True
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "meeting"))
         g.focus = g.meeting_manual = False
+        g.user = lambda: {**UNSEEN, "stage": "quiet"}
+        self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
+        self.assertEqual(g.admit("comment", "P2", NOON), (False, "quiet"))
+        g.user = lambda: {**UNSEEN, "stage": "offstage"}
+        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "offstage"))
+        g.user = lambda: UNSEEN
         self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
 
@@ -66,7 +70,6 @@ class GateStoreTest(unittest.TestCase):
     def test_a_muted_kind_is_held_back_until_unmuted_also_after_a_restart(self):
         self.restarted().set_muted({"comment"})
         g = self.restarted()
-        g.set_companion(True)
         self.assertEqual(g.admit("comment", "P2", NOON), (False, "muted"))
         self.assertEqual(g.check("comment", NOON), "muted")
         self.assertEqual(g.admit("back", "P2", NOON), (True, None))
@@ -74,13 +77,17 @@ class GateStoreTest(unittest.TestCase):
         g.set_muted(set())
         self.assertIsNone(self.restarted().check("comment", NOON))
 
+    def test_a_mute_of_water_reminders_from_an_earlier_version_mutes_breaks(self):
+        with self.restarted().db as db:
+            db.execute("INSERT INTO gate_mute (kind) VALUES ('water')")
+        self.assertEqual(self.restarted().muted, {"break"})
+
     def test_quiet_hours_hold_lines_in_each_range_also_after_a_restart(self):
         g = self.restarted()
         self.assertIsNone(g.check("comment", NOON.replace(hour=23)))  # off at first
         ranges = [[22 * 60, 8 * 60], [12 * 60, 13 * 60]]
         g.set_quiet(True, ranges)
         g = self.restarted()
-        g.set_companion(True)
         self.assertEqual(g.quiet_settings, (True, ranges))
         for hour, minute, reason in ((23, 0, "quiet_hours"), (7, 59, "quiet_hours"), (8, 0, None),
                                      (12, 30, "quiet_hours"), (13, 0, None)):
@@ -94,17 +101,16 @@ class GateStoreTest(unittest.TestCase):
 
     def test_a_reset_clears_what_the_user_set_and_taught_also_after_a_restart(self):
         g = self.restarted()
-        g.set_companion(False)
         g.set_quiet(True, [[0, 60]])
         g.set_muted({"back"})
         g.admit("comment", "P0", NOON, key="line", subject="build")
         g._lines["line"] = ("comment", "build")
         g.feedback("line", "less")
-        self.assertEqual(g.changed_settings(), ["speakWhen", "quiet_hours", "less"])
+        self.assertEqual(g.changed_settings(), ["quiet_hours", "less"])
         g.reset_settings()
         for gate in (g, self.restarted()):
             self.assertEqual(gate.changed_settings(), [])
-            self.assertEqual((gate.companion, gate.quiet, gate.muted, gate.bar("comment")), (True, [], frozenset(), .5))
+            self.assertEqual((gate.quiet, gate.muted, gate.bar("comment")), ([], frozenset(), .5))
 
 
 if __name__ == "__main__":

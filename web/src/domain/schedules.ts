@@ -21,10 +21,7 @@ export interface Schedule {
   last_error: string | null;
 }
 
-export type WireSchedule = Omit<SchedulesResponse['schedules'][number], 'scope_id' | 'last_error'> & {
-  scope_id?: string | null;
-  last_error?: string | null;
-};
+export type WireSchedule = SchedulesResponse['schedules'][number];
 
 /** Weekday ids by ISO day number (1 = Monday). */
 const WEEKDAY_ID = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -53,8 +50,8 @@ export function fromSchedule(w: WireSchedule): Schedule {
     next_run_at: secToMsOrNull(w.next_run_at),
     last_run_at: secToMsOrNull(w.last_run_at),
     last_job_id: w.last_job_id,
-    scope_id: w.scope_id ?? null,
+    scope_id: w.scope_id,
     conversation_id: w.conversation_id,
-    last_error: w.last_error ?? null,
+    last_error: w.last_error,
   };
 }

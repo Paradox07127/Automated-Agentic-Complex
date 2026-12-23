@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import tempfile
 import threading
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -192,7 +191,7 @@ class RuntimeTests(unittest.TestCase):
     def report_script(self):
         def script(session, prompt, options):
             yield from session.use(options, 'task_plan', {'title': 'Compare sources', 'outputs': ['report.md']})
-            yield from session.use(options, 'personal_profile', {})
+            yield from session.use(options, 'knowledge_search', {})
             yield from session.use(options, 'artifact_write', {'path': 'report.md',
                 'content': '# Conclusion\nQuiet room.\nSource: source.md'})
             yield from session.use(options, 'artifact_verify', {'path': 'report.md'})
@@ -215,7 +214,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn(ident, [f['fact_id'] for f in reply.facts['trusted']])
         self.assertEqual(len(self.sessions), 1)
         names = [r[0] for r in self.sessions[0].responses]
-        self.assertIn('artifact_verify', names); self.assertIn('personal_profile', names)
+        self.assertIn('artifact_verify', names); self.assertIn('knowledge_search', names)
 
     def test_files_a_kernel_writes_with_its_own_tools_are_the_tasks_output_files(self):
         def script(session, prompt, options):
@@ -229,7 +228,7 @@ class RuntimeTests(unittest.TestCase):
             yield from chat(session, prompt, options)
         self.script = script
         reply = self.run_agent()
-        self.assertEqual([a['path'] for a in reply.result['artifacts']], ['data/sheet.xlsx', 'report.md'])
+        self.assertEqual([a['path'] for a in reply.result['artifacts']], ['data/sheet.xlsx', 'huge.md', 'report.md'])
         self.assertTrue(reply.result['ok'], reply.result['checks'])
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'needs_review')
 
@@ -246,7 +245,7 @@ class RuntimeTests(unittest.TestCase):
             yield from session.use(options, 'task_plan', {'title': 'Compare sources', 'outputs': ['report.md']})
             checkpoint = self.runtime.store.load_checkpoint(run_id=options['run_id'])
             self.assertEqual(checkpoint['planned_outputs'], ['report.md'])
-            yield from session.use(options, 'personal_profile', {})
+            yield from session.use(options, 'knowledge_search', {})
             yield from session.use(options, 'artifact_write', {'path': 'report.md',
                 'content': '# Conclusion\nQuiet room.\nSource: source.md'})
             raise SystemExit('synthetic process interruption')
@@ -323,6 +322,34 @@ class RuntimeTests(unittest.TestCase):
             self.assertIsNone(self.run_agent(f'run-{index}', scope_id=scope).error)
         self.assertEqual([len(session.calls) for session in self.sessions], [3, 1])
 
+    def test_planned_files_of_any_kind_and_size_are_listed_and_a_missing_one_fails(self):
+        files = {'report.pdf': b'%PDF-1.7\xff\x00', 'data.csv': b'a,b\n' * 500_000, 'chart.png': b'\x89PNG\x00'}
+        written = {**files, **{f'part-{i:02d}.bin': b'\x00' * 10 for i in range(17)}}
+
+        def script(session, prompt, options):
+            yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': list(files)})
+            folder = Path(self.workspace.output_folder(self.scope, options['run_id']))
+            folder.mkdir(parents=True)
+            for name, data in written.items(): (folder / name).write_bytes(data)
+            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+        self.script = script
+        reply = self.run_agent()
+        self.assertIsNone(reply.error)
+        self.assertEqual(len(reply.result['artifacts']), 20)
+        self.assertEqual((reply.result['ok'], self.tasks.get(reply.task_id)['state']), (True, 'needs_review'))
+        written = {'report.pdf': files['report.pdf']}
+        reply = self.run_agent('run-2')
+        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
+
+    def test_a_refused_plan_leaves_no_task(self):
+        def script(session, prompt, options):
+            with self.assertRaisesRegex(ValueError, 'invalid_path'):
+                options['tool_handler']('task_plan', {'title': 'Report', 'outputs': ['../report.md']})
+            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+        self.script = script
+        reply = self.run_agent()
+        self.assertEqual((reply.error, reply.task_id), (None, None))
+
     def test_scope_revoked_during_run_prevents_writes(self):
         def script(session, prompt, options):
             yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': ['report.md']})
@@ -384,7 +411,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_a_native_command_summary_is_stored_and_published_without_its_secret(self):
         def commanded(session, prompt, options):
-            yield {'type': 'item', 'item_id': 'cmd', 'kind': 'tool_call', 'status': 'completed', 'name': 'shell',
+            yield {'type': 'item', 'item_id': 'cmd', 'kind': 'tool_call', 'status': 'completed', 'ok': True, 'name': 'shell',
                    'summary': 'curl -H "Authorization: Bearer sk-test-1234567890abcdefghij" https://example.test'}
             yield from chat(session, prompt, options)
         self.script = commanded
@@ -395,7 +422,7 @@ class RuntimeTests(unittest.TestCase):
         for summary in [row['summary'], *published]:
             self.assertIn('[已遮蔽:密钥]', summary); self.assertNotIn('sk-test-1234567890', summary)
 
-    def test_directive_lines_stay_out_of_the_answer_its_history_and_speech(self):
+    def test_directive_lines_stay_out_of_the_answer_and_its_speech(self):
         from character_agent.presentation import StreamedReply
         final = 'Saved it.\n::browser-complete{title="Q3"}\nUse `std::vector`.\n::before{content:""}'
         def script(session, prompt, options):
@@ -403,14 +430,13 @@ class RuntimeTests(unittest.TestCase):
                 yield {'type': 'text_delta', 'item_id': 'i1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'delta', 'text': part}
             yield {'type': 'result', 'success': True, 'final_text': final, 'text': final}
         self.script = script
-        mouth = SimpleNamespace(history=[], max_turns=2)
-        streamed = StreamedReply(mouth); streamed.history_lock = threading.Lock()
+        streamed = StreamedReply()
         cancel = threading.Event(); cancel.answer = streamed
         reply = self.run_agent(scope_id=None, cancelled=cancel)
-        streamed.prepared(PreparedReply(mouth, reply.text, 'test'))
+        streamed.prepared(PreparedReply(reply.text, 'test'))
         spoken = ''.join(streamed.stream('Question', ''))
         clean = 'Saved it.\nUse `std::vector`.\n::before{content:""}'
-        self.assertEqual((reply.text, spoken, mouth.history[-1][1]['content']), (clean, clean, clean))
+        self.assertEqual((reply.text, spoken), (clean, clean))
         self.assertNotIn('browser-complete', json.dumps(self.events))
 
     def test_required_outputs_are_checked_even_without_any_tool_call(self):
@@ -420,17 +446,16 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(reply.result['ok'])
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
 
-    def test_unrelated_verification_cannot_resolve_an_unknown_native_effect(self):
+    def test_an_unrelated_observation_cannot_resolve_an_unknown_native_effect(self):
         self.runtime.native_tools = [dict(name=name, description='fixture', input_schema={'type': 'object'})
-                                 for name in ('desktop_act', 'desktop_verify')]
+                                 for name in ('desktop_act', 'desktop_observe')]
         self.runtime.native_handler = lambda name, args, **kw: {
             'effect': 'unknown' if name == 'desktop_act' else 'confirmed'}
 
         def script(session, prompt, options):
             yield from session.use(options, 'desktop_act', {
                 'snapshot_id': 'app-A', 'action': 'press', 'element_id': 'send-A'})
-            yield from session.use(options, 'desktop_verify', {
-                'snapshot_id': 'app-B', 'element_id': 'unrelated-B', 'expected_title': 'Already existed'})
+            yield from session.use(options, 'desktop_observe', {'target': {'bundle_id': 'app-B'}})
             yield {'type': 'result', 'success': True, 'final_text': 'complete'}
 
         self.script = script
@@ -442,6 +467,46 @@ class RuntimeTests(unittest.TestCase):
         resumed = self.run_agent(run='run-2', scope_id=None, resume_run_id='run-1')
         self.assertEqual(resumed.error, 'effect_unknown')
         self.assertEqual(sum(len(session.calls) for session in self.sessions), 1)
+
+    def test_a_kept_session_is_told_what_changed_since_the_turn_before(self):
+        def sent(run, *jobs, window=''):
+            context = 'Local time: 10:00' + ('\nBackground jobs:\n' + '\n'.join('- ' + job for job in jobs) if jobs else '')
+            self.run_agent(run=run, context=context, quoted=window)
+            return self.sessions[0].calls[-1]['prompt']
+        both = 'Text in the window:\n- 买牛奶\n- 交周报'
+        sent('run-1', 'scan (running)', window=both)
+        self.assertNotIn('scan', sent('run-2', window='Text in the window:\n- 交周报'))
+        third = sent('run-3', 'scan (running)', window=both)
+        self.assertIn('- scan (running)', third)
+        self.assertIn(both, third)
+        added = sent('run-4', 'scan (running)', 'build (queued)')
+        self.assertIn('- build (queued)', added); self.assertNotIn('scan', added)
+        same = sent('run-5', 'scan (running)', 'build (queued)')
+        self.assertIn('Background jobs: (unchanged)', same); self.assertNotIn('- build', same)
+        gone = sent('run-6', 'build (queued)')
+        self.assertIn('- build (queued)', gone); self.assertNotIn('(unchanged)', gone)
+
+    def test_her_acts_on_the_desktop_settle_the_task_by_what_each_was_seen_to_do(self):
+        self.runtime.native_tools = [dict(name='desktop_act', description='fixture', input_schema={'type': 'object'})]
+        refused = {'error': {'code': 'stale_snapshot', 'dispatched': False}}
+        for run, (acts, state) in enumerate((
+                (['confirmed', 'confirmed'], 'succeeded'), (['confirmed', 'unverifiable'], 'needs_review'),
+                ([refused, 'confirmed'], 'needs_review'), (['confirmed', 'unknown'], 'failed'))):
+            answers = iter(acts)
+            self.runtime.native_handler = lambda name, args, **kw: (
+                lambda answer: answer if isinstance(answer, dict) else {'effect': answer})(next(answers))
+
+            def script(session, prompt, options):
+                for step in acts:
+                    yield from session.use(options, 'desktop_act', {'action': 'press'})
+                yield {'type': 'result', 'success': True, 'final_text': 'complete'}
+
+            self.script = script
+            self.runtime._session_key = None
+            reply = self.run_agent(run=f'run-{run}', scope_id=None)
+            with self.subTest(acts=acts):
+                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+                self.assertEqual(reply.text == 'complete', state != 'failed')
 
     def test_reset_during_task_creation_cannot_recreate_private_goal(self):
         """A reset may wait for a short admitted write; it must win over every late write."""

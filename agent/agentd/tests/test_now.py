@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock
 
 import json
 import time
@@ -89,6 +90,22 @@ class NowContextTest(unittest.TestCase):
         self.assertIn(" click; ", line)
         for title in ("server.py", "Run", "Message"):
             self.assertNotIn(title, json.dumps(self.server.activity()["now"], ensure_ascii=False))
+
+    def test_the_front_window_its_page_and_the_selection_are_named_once(self):
+        title, page = "Budget — Chrome", {"url_host": "docs.example.com", "title": "Budget", "text": "Rent 900.  Food 300."}
+        t = time.time()
+        self.server.timeline.ingest([rec(t, "window", app="Chrome", window_id=5, title=title, target=None),
+                                     rec(t, "selection", app="Chrome", window_id=5, title=title, target=None,
+                                         text="Food 300.")])
+        attention = self.server.attention
+        attention.current_page = lambda: page
+        attention.latest_selection = lambda: {"url_host": "docs.example.com", "text": "Food 300."}
+        self.server.capture = MagicMock(
+            window_text=lambda: {"app": "Chrome", "title": title, "text": "Back Reload\nRent 900. Food 300.\n"},
+            view=lambda: None, observations_snapshot=lambda: [])
+        text = self.server._attention_context()
+        self.assertEqual((text.count("Budget"), text.count("Rent 900."), text.count("Food 300.")), (1, 1, 2), text)
+        self.assertIn("docs.example.com", text)
 
     def test_paused_observation_leaves_it_out(self):
         self.assertIsNotNone(self.now_line())  # control

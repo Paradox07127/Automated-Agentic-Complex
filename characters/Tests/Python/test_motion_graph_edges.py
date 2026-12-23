@@ -48,13 +48,10 @@ class ChainProposalTest(unittest.TestCase):
                 return [p["reason"] for p in error.problems]
         return stage
 
-    def test_an_imported_clip_takes_a_new_hold_and_blend(self):
-        stage = self.chain({"op": "set", "clip": "own_loop", "hold": 3.0},
-                           {"op": "blend", "clip": "own_loop", "seconds": 0.5})
+    def test_an_imported_clip_takes_a_new_hold(self):
+        stage = self.chain({"op": "set", "clip": "own_loop", "hold": 3.0})
         motion = json.loads((stage / "animation/intent-motion-map.json").read_text(encoding="utf-8"))
-        blends = json.loads((stage / "interaction/blend-times.json").read_text(encoding="utf-8"))
         self.assertEqual(motion["clips"]["own_loop"]["hold_seconds"], 3.0)
-        self.assertEqual(blends["clips"]["own_loop"]["blend_in_s"], 0.5)
 
     def test_inserting_a_clip_the_chain_already_plays_is_a_cycle(self):
         self.assertEqual(self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "b"}), ["cycle:b"])
@@ -87,14 +84,15 @@ class ChainProposalTest(unittest.TestCase):
     def test_a_change_the_renderer_refuses_to_load_is_refused(self):
         """The rules of the renderer's motion_graph.cpp read: a package that breaks one does not load."""
         held = {"hold_policy": "while_requested"}
+        insert = lambda chain, clip: {"op": "insert", "chain": chain, "index": 1, "clip": clip}
         for rows, edit, reason in (
-                ({"own_loop": dict(held, next="b", exit="b")}, {"clip": "own_loop", "next": "c"}, "held_exit:own_loop"),
-                ({"own_loop": dict(held, idle_variants=["b"]), "b": {"next": "own_loop"}}, {"clip": "b", "next": "c"}, "variant_return:b"),
-                ({"own_loop": dict(held, exit="b"), "game_loop": dict(held, exit="c")}, {"clip": "b", "next": "game_loop"}, "held_reentry:own_loop"),
-                ({"own_loop": {"complete_on_enter": True}}, {"clip": "own_loop", "next": "c"}, "resting_loop:own_loop"),
-                ({"own_loop": {"complete_on_enter": True}}, {"clip": "own_loop", "hold": 3.0}, "resting_loop:own_loop")):
+                ({"own_loop": dict(held, next="b", exit="b")}, {"op": "set", "clip": "own_loop", "next": "c"}, "held_exit:own_loop"),
+                ({"own_loop": dict(held, idle_variants=["b"]), "b": {"next": "own_loop"}}, insert("b", "c"), "variant_return:b"),
+                ({"own_loop": dict(held, exit="b"), "game_loop": dict(held, exit="c")}, insert("b", "game_loop"), "held_reentry:own_loop"),
+                ({"own_loop": {"complete_on_enter": True}}, insert("own_loop", "c"), "resting_loop:own_loop"),
+                ({"own_loop": {"complete_on_enter": True}}, {"op": "set", "clip": "own_loop", "hold": 3.0}, "resting_loop:own_loop")):
             with self.subTest(reason=reason, edit=edit):
-                self.assertEqual(self.edited(rows, dict(edit, op="set")), [reason])
+                self.assertEqual(self.edited(rows, edit), [reason])
 
 
 if __name__ == "__main__":

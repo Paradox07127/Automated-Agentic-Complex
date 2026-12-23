@@ -1,5 +1,6 @@
 """Fault injection at the native boundary, with a real lease and a streaming provider."""
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -9,16 +10,17 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
-from character.guide import Guide
+from character.guide import MARKS, Guide
 from infra import plugins
 from live import provider
 from live.commands import Command, Lines
 from live.desktop import Refused, resolve
 from live.journal import Journal
+from brain.request_bounds import wants_confirmation  # noqa: E402
 from live.session import LiveSessions
 from live import turn as turns
 from live.turn import message
-from test_live_session import ScriptedSession, arm
+from test_live_session import ACT, FakeRouter, ScriptedSession, arm, opens
 from tool_gateway.gateway import ToolGateway
 
 BOUNDS = dict(x=-800, y=45, width=800, height=520)
@@ -119,7 +121,7 @@ print('linear')
 class DesktopStream(unittest.TestCase):
     def setUp(self):
         self.events, self.dispatches, self.calls = [], [], []
-        self.monitor = True
+        self.monitor, self.router = True, FakeRouter(always=ACT)
         self.state = "待处理"
         self.actions = {"1": "保存草稿", "2": "发送", "3": "审核"}
         self.guide = Guide(self.publish)
@@ -133,7 +135,8 @@ class DesktopStream(unittest.TestCase):
             mock.start()
             self.addCleanup(mock.stop)
         self.live = LiveSessions(self.guide, self.publish, lambda: False, lambda: "local",
-                                 lambda: "zh-Hans", lambda: None, controller=lambda: self.controller)
+                                 lambda: "zh-Hans", lambda: None, controller=lambda: self.controller,
+                                 router=lambda key: self.router)
         self.session = self.live.start()[1]["session_id"]
         self.addCleanup(self.live.stop)
         self.frame(1)
@@ -168,7 +171,10 @@ class DesktopStream(unittest.TestCase):
 
     def request(self, text, mode="act", **extra):
         self.revision += 1
-        return self.live.input(dict(phase="text", session_id=self.session, mode=mode, text=text, **extra), None)
+        result = self.live.input(dict(phase="text", session_id=self.session, mode=mode, text=text, **extra), None)
+        if self.router.go.is_set():
+            self.assertTrue(support.wait_for(lambda: self.live._live is None or not self.live._live.waiting))
+        return result
 
     def emit(self, op, *args):
         self.provider.emit(Command(op, args, 1, self.revision))
@@ -178,8 +184,8 @@ class DesktopStream(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: any(e == "live.notice" and d["code"] == "ready" for e,d in self.events)))
         return "".join(d["text_delta"] for e,d in self.events if e == "line")
 
-    def form(self, value=""):
-        """A Name field holding value, and the Review and Public buttons. A dispatched fill writes its text."""
+    def form(self, value="", buttons=("Review", "Public")):
+        """A Name field holding value, and two buttons. A dispatched fill writes its text."""
         self.field = value
         def read(method, args, **kw):
             self.calls.append((method, args))
@@ -191,7 +197,7 @@ class DesktopStream(unittest.TestCase):
                     if "text" in args:
                         self.field = args["text"]
             elements = [control("1", "AXTextField", 10), control("2", "AXButton", 60), control("3", "AXButton", 110)]
-            rows = [f"1 text field Name, Value: {self.field}", "2 button Review", "3 button Public"]
+            rows = [f"1 text field Name, Value: {self.field}", *(f"{n} button {title}" for n, title in enumerate(buttons, 2))]
             return dict(mode="full", target=TARGET, snapshot_id=str(len(self.calls)), elements=elements,
                         tree="\n".join(rows), user_inputs=0, **result)
         self.client.call = read
@@ -207,7 +213,7 @@ class DesktopStream(unittest.TestCase):
         self.addCleanup(mock.stop)
         return seen
 
-    def test_wizard_rebinds_next_after_real_progress_and_ignores_replayed_line(self):
+    def test_wizard_rebinds_next_after_real_progress(self):
         self.actions = {"3": "下一步"}
         def update(_):
             self.state = f"第{len(self.dispatches) + 1}步"
@@ -215,10 +221,8 @@ class DesktopStream(unittest.TestCase):
         self.state = "第1步"
         self.after = update
         self.request("请点击「下一步」两次", request_id="wizard")
-        first = Command("click", ("下一步",), 1, self.revision, line=1, response="one")
-        self.provider.emit(first)
-        self.provider.emit(first)
-        self.provider.emit(Command("click", ("下一步",), 1, self.revision, line=2, response="one"))
+        self.emit("click", "下一步")
+        self.emit("click", "下一步")
         self.assertIn("核对好了", self.done())
         self.request("请点击「下一步」两次", request_id="wizard")
         self.assertEqual((self.dispatches, self.state), (["3", "3"], "第3步"))
@@ -319,12 +323,10 @@ class DesktopStream(unittest.TestCase):
         self.done()
         self.assertEqual(self.dispatches, ["1", "3"])
 
-    def test_disabled_acting_does_not_spend_a_response_or_accept_recording(self):
+    def test_disabled_acting_does_not_spend_a_response(self):
         with patch.dict(plugins.resolved, computer_use=False):
             with self.assertRaises(provider.ProviderError):
                 self.request("点击保存草稿")
-            result = self.live.input(dict(phase="begin", mode="act", session_id=self.session), None)
-            self.assertEqual(result, (409, {"error": "computer_use_off"}))
             self.assertFalse(self.provider.texts)
 
     def test_changed_selection_without_a_key_event_cannot_be_overwritten(self):
@@ -343,19 +345,17 @@ class DesktopStream(unittest.TestCase):
         self.assertFalse(self.dispatches)
 
     def speak(self, text):
-        for phase in ("begin", "pcm", "commit"):
-            data = dict(session_id=self.session, phase=phase, mode="auto")
-            if phase == "pcm":
-                data["pcm"] = "AAAA" * 1800
-            self.assertEqual(self.live.input(data, None)[0], 200)
-        self.revision += 1
-        self.provider.emit(provider.Transcript(text, "auto", self.revision))
+        draft = dict(session_id=self.session, mode="auto", draft_id=f"draft-{self.revision}")
+        for phase in ("draft_begin", "draft_ready"):
+            self.assertEqual(self.live.input(dict(draft, phase=phase), None)[0], 200)
+        self.assertEqual(self.live.input(dict(draft, phase="text", text=text, request_id=draft["draft_id"]), None)[0], 200)
+        self.revision = self.provider.revision
 
     def test_a_spoken_stop_phrase_stops_her_work_and_keeps_the_session(self):
         with patch("live.turn.Turn.start"):
             self.request("点击审核")
             self.speak("等等")
-            self.assertEqual(self.events[-2][1]["code"], "interrupted")
+            self.assertIn("interrupted", [d["code"] for name, d in self.events if name == "live.notice"])
             self.request("点击审核")
             self.speak("停")
             self.assertTrue(self.live.state()["on"])
@@ -399,8 +399,44 @@ class DesktopStream(unittest.TestCase):
         self.done()
         self.assertEqual(self.dispatches, ["2"])
 
-    def test_delegation_uses_only_a_confirmed_user_request_and_no_screen_or_chat_history(self):
-        goal = "请在后台整理以下会议要点，周三评估，周五复盘"
+    def test_a_request_to_ask_first_cards_an_ordinary_press_and_a_fill(self):
+        def answered(phase, sent):
+            review = self.notice("review")
+            self.assertEqual(self.dispatches, [])
+            self.assertEqual(self.live.input(dict(session_id=self.session, phase=phase, mode="act", token=review["token"]), None)[0], 200)
+            self.done()
+            self.assertEqual(self.dispatches, sent)
+
+        self.actions = {"1": "保存", "2": "Save"}
+        for goal, title in (("先问我，再点保存", "保存"), ("点保存，不过先问我一下", "保存"), ("点保存，确认后再做", "保存"),
+                            ("Click Save, but ask me first", "Save"), ("Click Save after I confirm", "Save")):
+            with self.subTest(goal=goal):
+                self.events.clear()
+                self.request(goal)
+                self.emit("click", title)
+                answered("decline", [])
+        for phase, sent in (("decline", []), ("confirm", ["1"])):
+            with self.subTest(phase=phase):
+                self.events.clear()
+                self.form()
+                self.request('Fill Name with "Ada", but ask me first')
+                self.emit("fill", "Ada")
+                answered(phase, sent)
+
+    def test_the_words_ask_first_inside_a_quote_or_a_plain_request_card_nothing(self):
+        self.assertFalse(wants_confirmation("在备注填入「先问我」，再点保存"))
+        self.assertFalse(wants_confirmation("点确认后再点保存"))
+        for text in ("先跟我确认一下，再点击审核", "先让我看一眼再提交", "等我同意再发送", "问过我再删", "Check with me, then click Send"):
+            self.assertTrue(wants_confirmation(text), text)
+        self.after = lambda _: dict(verified=True)
+        self.request("点保存草稿")
+        self.emit("click", "保存草稿")
+        self.done()
+        self.assertEqual(self.dispatches, ["1"])
+        self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+
+    def test_delegation_uses_only_the_users_request_and_no_screen_or_chat_history(self):
+        goal = "请在后台整理以下会议要点，整理前先问我，周五复盘"
         self.controller.jobs = Mock()
         self.controller.jobs.store.get.return_value = {"state": "queued"}
         self.controller.submit_job = Mock(return_value={"job_id": "task"})
@@ -421,6 +457,7 @@ class DesktopStream(unittest.TestCase):
         self.live.job_updated("task", "succeeded")
         self.live.job_updated("task", "succeeded")
         lines = "".join(d["text_delta"] for name, d in self.events if name == "line")
+        self.assertIn("「" + goal + "」已交给后台", lines)
         self.assertEqual(lines.count("有结果了"), 1)
         self.assertNotIn("没完成", lines)
 
@@ -457,6 +494,81 @@ class DesktopStream(unittest.TestCase):
         self.assertIn("(540, 68)", label)
         self.assertNotIn("Continue", label)
 
+    def test_a_title_named_in_a_request_is_filled_in_the_front_window_and_never_sent(self):
+        for goal in ("把左边的标题复制到右边", "Copy the title from the left window into the right one", "把左侧标题填入右侧草稿，不要发送"):
+            with self.subTest(goal=goal):
+                self.events.clear()
+                self.dispatches.clear()
+                self.provider.texts.clear()
+                self.form(buttons=("Review", "发送"))
+                self.live._live.router = FakeRouter({"route": "act", "view": True})
+                self.request(goal, "auto")
+                self.assertTrue(support.wait_for(lambda: self.provider.texts))
+                self.emit("fill", "季度回顾")
+                if "不要发送" in goal:
+                    self.emit("click", "发送")
+                self.done()
+                self.assertEqual((self.dispatches, self.field), (["1"], "季度回顾"))
+
+    def confirm(self):
+        """Approves the card that shows."""
+        token = self.notice("review")["token"]
+        self.events.clear()
+        self.assertEqual(self.live.input(dict(session_id=self.session, phase="confirm", mode="act", token=token), None)[0], 200)
+
+    def test_a_moving_key_repeats_and_return_does_not(self):
+        self.form()
+        self.request("往下按三次")
+        for _ in range(3):
+            self.emit("key", "down")
+        for _ in range(3):
+            self.confirm()
+        self.done()
+        self.assertEqual(self.dispatches, ["key"] * 3)
+        self.events.clear()
+        self.dispatches.clear()
+        results = self.results()
+        self.request("按回车")
+        self.emit("key", "return")
+        self.emit("key", "return")
+        self.confirm()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["key"], ["duplicate"]))
+
+    def test_the_same_text_goes_into_two_fields_but_not_twice_into_one(self):
+        def read(method, args, **kw):
+            self.calls.append((method, args))
+            if method == "desktop_act":
+                self.dispatches.append(args["element_id"])
+            return dict(mode="full", target=TARGET, snapshot_id=str(len(self.calls)), user_inputs=0,
+                        elements=[control("1", "AXTextField", 10), control("2", "AXTextField", 60)],
+                        tree="1 text field Name\n2 text field Note",
+                        **(dict(action_id="local", verified=True) if method == "desktop_act" else {}))
+        self.client.call = read
+        results = self.results()
+        self.request('Type "Bob" in both fields')
+        for y in (56, 156, 56):
+            self.emit("fill", 1080, y, "Bob")
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((self.dispatches, results), (["1", "2"], ["duplicate"]))
+
+    def test_a_reply_keeps_its_first_marks_when_it_draws_more_than_stay_up(self):
+        steps = []
+        self.live.trace = lambda kind, trace, status, attrs: steps.append(attrs)
+        def shown():
+            return [a["text"] for a in [d for e, d in self.events if e == "annotations"][-1]["annotations"]]
+        self.request("标注这些按钮", "ask")
+        for n in range(MARKS + 2):
+            self.emit("label", f"m{n}", 100, 60 * n + 10, 80, 30, f"第{n}")
+        self.emit("label", "m0", 100, 10, 80, 30, "改过")
+        self.emit("say", "看这里。")
+        self.done()
+        self.assertEqual(sorted(shown()), sorted(["改过", *(f"第{n}" for n in range(1, MARKS))]))
+        self.assertEqual([s["reason"] for s in steps if s["stage"] == "ignored"], ["mark_limit"] * 2)
+        self.request("再标一个", "ask")
+        self.emit("label", "new", 100, 10, 80, 30, "新的")
+        self.assertTrue(support.wait_for(lambda: "新的" in shown()))
+
     def test_a_masked_placeholder_is_never_typed(self):
         self.form()
         results = self.results()
@@ -475,23 +587,70 @@ class DesktopStream(unittest.TestCase):
                 ("计算器", "/Applications/Calculator.app", "com.apple.calculator"),
                 ("計算機", "/Applications/Calculator.app", "com.apple.calculator"),
                 ("Notes", "/Applications/Notes.app", "com.apple.notes")]
+        self.router.always = None
         for excluded in ("Calculator", "计算器", "計算機"):
             self.live.blacklist = Blacklist(Path(folder.name) / f"{excluded}.json")
             self.live.blacklist.add("app_names", excluded)
-            for said in ("打开计算器", "open Calculator", "計算機を開いて"):
+            for said, name in (("打开计算器", "计算器"), ("open Calculator", "Calculator"), ("計算機を開いて", "計算機")):
                 with self.subTest(excluded=excluded, said=said):
-                    results = self.results()
-                    with patch("live.turn.applications", return_value=apps), patch("live.turn.launch") as launch:
+                    results, self.router.always = self.results(), opens("app", name)
+                    with patch("live.intent.applications", return_value=apps), patch("live.turn.launch") as launch:
                         self.request(said, "auto")
                         self.assertTrue(support.wait_for(lambda: results))
                     launch.assert_not_called()
                     self.assertEqual(results, ["blocked"])
             # Another app still opens.
-            results = self.results()
-            with patch("live.turn.applications", return_value=apps), patch("live.turn.launch") as launch:
+            results, self.router.always = self.results(), opens("app", "Notes")
+            with patch("live.intent.applications", return_value=apps), patch("live.turn.launch") as launch:
                 self.request("open Notes", "auto")
                 self.assertTrue(support.wait_for(lambda: results))
             launch.assert_called_once_with("/Applications/Notes.app", website=False)
+
+    def test_a_question_after_a_step_is_asked_and_a_claimed_success_is_not_spoken(self):
+        self.after = lambda _: dict(verified=True)
+        for said, spoken in (("要哪个套餐？", True), ("保存成功了", False), ("done", False)):
+            with self.subTest(said=said):
+                self.events.clear()
+                self.request("点击审核")
+                self.emit("click", "审核")
+                self.emit("say", said)
+                self.assertEqual(said in self.done(), spoken)
+
+    def test_what_she_says_without_acting_never_stands_as_done(self):
+        for goal, said, asks in (("点击审核", "这个按钮是灰色的，点不了", False), ("点击审核", "要哪个套餐？", True),
+                                 ("点击审核", "已完成。", False), ("帮我弄好这个窗口", "已打开设置。", False),
+                                 ("帮我弄好这个窗口", "I clicked Review.", False)):
+            with self.subTest(said=said):
+                self.events.clear()
+                self.request(goal, "auto")
+                self.emit("say", said)
+                spoken = self.done()
+                self.assertTrue(spoken.startswith(said))
+                self.assertEqual(spoken.endswith(message("no_action", "zh-Hans")), not asks)
+        self.assertEqual(self.dispatches, [])
+
+    def test_an_app_opens_only_for_a_request_that_names_it_and_asks_nothing_more(self):
+        apps = [("System Settings", "/S.app", "s"), ("Notes", "/N.app", "n")]
+        with patch("live.intent.applications", return_value=apps), patch("live.turn.launch") as launch:
+            self.request("打开设置把深色模式关掉", "auto")
+            self.assertTrue(support.wait_for(lambda: self.provider.texts))
+            self.router.always = opens("app", "Notes")
+            self.request("等等", "auto")
+            self.request("把这个文件打开", "auto")
+            self.assertTrue(support.wait_for(lambda: len(self.provider.texts) == 2))
+        launch.assert_not_called()
+
+    def test_every_code_the_shell_refuses_an_act_with_has_its_own_words(self):
+        # No user can act on these: they mean a broken bridge or a bad command.
+        internal = {"native_error", "unsupported", "invalid_text", "invalid_point", "invalid_scroll", "invalid_key",
+                    "invalid_range", "image_too_large", "unknown_method"}
+        source = "".join((Path(__file__).resolve().parents[3] / "app/electron/src" / name).read_text(encoding="utf-8")
+                         for name in ("common/computer-control.ts", "main/control/host.ts"))
+        codes = set(re.findall(r"new ControlError\('(\w+)'", source))
+        codes |= set(re.findall(r"^  \w+: \['(\w+)', '\w+'\]", source, re.M))
+        self.assertIn("elevated_window", codes)
+        vague = {code for code in codes if message(code, "en") == message("unavailable", "en")}
+        self.assertEqual(vague - internal, set())
 
 
 class SessionRecord(unittest.TestCase):
@@ -561,6 +720,86 @@ class StepLoop(unittest.TestCase):
     def end(self):
         self.s.provider.emit(provider.Say("", True, 1, self.s.revision))
 
+    def typing_refusals(self, count):
+        """The Name form whose first count fills are refused because the user types in the bar."""
+        s = self.s
+        s.form()
+        plain, refusals = s.client.call, [None] * count
+
+        def call(method, args, **kw):
+            if method == "desktop_act" and refusals:
+                refusals.pop()
+                return {"error": {"code": "user_typing", "dispatched": False}}
+            return plain(method, args, **kw)
+        s.client.call = call
+        results = s.results()
+        s.request('Fill Name with "Bob"')
+        return results
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .05))
+    def test_a_step_refused_while_the_user_types_goes_out_once_after_the_pause(self):
+        s = self.s
+        results = self.typing_refusals(2)
+        for asked in range(3):
+            self.picture()
+            s.provider.emit(Command("fill", ("Bob",), self.seq, s.revision))
+            if asked < 2:
+                self.assertTrue(support.wait_for(lambda: len(self.asked) == asked + 1, timeout=5))
+        s.provider.emit(provider.Say("", True, self.seq, s.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, results), (["1"], ["verified"]))
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .05))
+    @patch.object(turns, "HANDOVER", .1)
+    def test_typing_that_goes_on_hands_the_work_to_the_user(self):
+        s = self.s
+        results = self.typing_refusals(9)
+        s.emit("fill", "Bob")
+        self.assertTrue(support.wait_for(lambda: self.asked, timeout=5))
+        self.picture()
+        s.provider.emit(Command("fill", ("Bob",), self.seq, s.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, results), ([], ["user_paused"]))
+
+    def test_more_steps_than_one_reply_holds_go_on(self):
+        s = self.s
+        s.form()
+        plain = s.client.call
+
+        def call(method, args, **kw):
+            if method == "desktop_act":
+                self.picture()
+            return plain(method, args, **kw)
+        s.client.call = call
+        s.router.always = dict(ACT, steps="many")
+        results = s.results()
+        s.request("帮我把这些名字逐个填完", "auto")
+        for n in range(1, 71):
+            s.provider.emit(Command("fill", (str(n),), self.seq, s.revision))
+            if n % 7 == 0:
+                s.provider.emit(provider.Say("", True, self.seq, s.revision))
+                self.assertTrue(support.wait_for(lambda: len(self.resumed) == n // 7 or results), results)
+            else:
+                self.assertTrue(support.wait_for(lambda: len(s.dispatches) == n or results), results)
+        self.assertEqual((len(s.dispatches), results), (70, []))
+
+    def test_only_a_question_or_a_reply_without_a_step_ends_a_task_of_many_steps(self):
+        s = self.s
+        self.wizard(9)
+        s.router.always = dict(ACT, steps="many")
+        for said in ("Clicked Next, which opens the license page.", "正在加载，需要等几秒。"):
+            with self.subTest(said=said):
+                self.resumed.clear()
+                s.events.clear()
+                s.request("Finish this setup", "auto")
+                s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
+                s.provider.emit(Command("say", (said,), self.seq, s.revision))
+                self.end()
+                self.assertTrue(support.wait_for(lambda: self.resumed or not s.live._live.turn))
+                self.assertTrue(self.resumed)
+                s.provider.emit(Command("say", ("需要你先登录。",), self.seq, s.revision))
+                self.assertTrue(s.done().endswith("需要你先登录。"))
+
     def test_the_loop_ends_at_its_cap_with_its_own_message(self):
         s = self.s
         self.wizard(60)
@@ -617,6 +856,7 @@ class StepLoop(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor is not None))
         self.assertEqual(s.live.input(dict(req, phase="draft_ready"), None)[0], 200)
         self.assertEqual(s.live.input(dict(req, phase="text", text="输入「周三」", request_id="dictated"), None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn))
         turn = s.live._live.turn
         self.assertTrue(support.wait_for(lambda: turn.yields))
         focus[0] = "2"

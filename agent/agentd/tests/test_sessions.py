@@ -7,13 +7,16 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 import unittest.mock
 
 from support import deny_blacklist, enable_plugins, exists, kill, serve_in_thread, until
 
 from sessions.approvals import ApprovalBroker
+from daemon import start_sessions
 from daemon.agentd_server import AgentdServer
+from personal.commitments import Commitments
 from sessions.own import IDLE_AFTER, OwnSession, SessionManager, child_env
 from infra.store import open_store
 from sessions.tasks import TaskLedger
@@ -264,6 +267,24 @@ class SessionsTest(unittest.TestCase):
         task = tasks.get(card["request_id"])
         self.assertEqual((task["state"], task["session_id"]), ("needs_review", own[0]["session_id"]))
         self.assertEqual(own[0]["task_id"], card["request_id"])
+
+    def test_a_reminder_for_codex_comes_due_when_her_own_codex_is_done(self):
+        enable_plugins(self, "personal_agent")
+        db = open_store(Path(self.tmp.name) / "started.sqlite")
+        self.addCleanup(db.close)
+        start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None, hook_timeout=10), db, HOOK)
+        manager = self.server.sessions
+        self.addCleanup(manager.close)
+        manager.argv = fake_argv
+        reminders = self.server.commitments = Commitments(db)
+        waiting = reminders.add("看看结果", None, trigger={"kind": "session_done", "agent": "codex"})
+        # The stored time, not due(): the server's own tick may take the reminder first.
+        due_at = lambda: db.execute("SELECT due_at FROM commitments WHERE id = ?", (waiting["id"],)).fetchone()[0]
+        for target in ("claude", "codex"):
+            self.assertIsNone(due_at())
+            session = manager.create(target, self.tmp.name, "看看测试")
+            self.wait(lambda: not session.busy)
+        self.wait(due_at)
 
     def scripted(self, mode):
         tmp = Path(self.tmp.name)

@@ -11,7 +11,7 @@ import { HerMotions } from '../../src/pages/character/HerMotions';
 import { pluginsOn, pluginsReset } from './plugins';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
-type Row = { id: string; prompt: string; source: 'chat' | 'ambient' | 'try'; length_s: number; created: number; plays: number; kept: boolean };
+type Row = { id: string; prompt: string; source: 'chat' | 'ambient' | 'try'; length_s: number; created: number; plays: number; kept: boolean; playable: boolean };
 
 let bridge: AgenticComplexBridge;
 let library: Row[];
@@ -22,7 +22,7 @@ const inQuery = (ui: ReactElement, client = createQueryClient()) => <QueryClient
 const render = (ui: ReactElement) => mount(inQuery(ui));
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
-const row = (id: string, prompt: string, source: Row['source'], kept = false): Row => ({ id, prompt, source, length_s: 2.5, created: 0, plays: 0, kept });
+const row = (id: string, prompt: string, source: Row['source'], kept = false): Row => ({ id, prompt, source, length_s: 2.5, created: 0, plays: 0, kept, playable: true });
 
 function routes(): MockRoute[] {
   const seen = (method: string, path: string, body: unknown) => calls.push([method, path, body]);
@@ -108,6 +108,16 @@ describe('角色的动作', () => {
     library = library.filter((r) => r.id !== 'gm-000000000000000c');
     await click(within(item('gm-000000000000000b')).getByRole('button', { name: '收藏' }));
     await waitFor(() => expect(picked).toHaveBeenLastCalledWith(null));
+  });
+
+  it('leaves a motion made for an older body only to delete', async () => {
+    library[0]!.playable = false;
+    render(<Her />);
+    await list();
+    const old = within(item('gm-000000000000000c'));
+    expect(old.queryByRole('button', { name: /A girl waves/ })).toBeNull();
+    expect(old.getByRole('button', { name: '收藏' }).getAttribute('aria-disabled')).toBe('true');
+    expect(old.getByRole('button', { name: '删除' }).getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('keeps the row picked while a delete of another one was out', async () => {

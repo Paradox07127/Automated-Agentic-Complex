@@ -1,4 +1,4 @@
-// control.observe, control.act, control.read. The grants, the blacklist and the redaction are the main process's.
+// control.observe, control.act. The grants, the blacklist and the redaction are the main process's.
 #define _CRT_RAND_S
 #include <stdlib.h>
 
@@ -41,7 +41,7 @@ constexpr int64_t kMinLifetimeMs = limits::control_observe_min_lifetime_ms,
                   kMaxLifetimeMs = limits::control_observe_max_lifetime_ms;
 constexpr size_t kKept = limits::control_observe_snapshots_kept;
 // Waits for the UIA thread, inside the ops' timeout_ms with room for the image and kFrontMs.
-constexpr DWORD kObserveMs = 2500, kActMs = 1500, kReadMs = 1500;
+constexpr DWORD kObserveMs = 2500, kActMs = 1500;
 // Between a Chromium process's first read and the one observe answers.
 constexpr DWORD kSettleMs = 1000;
 constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window
@@ -533,35 +533,6 @@ Outcome act_on(IUIAutomation* automation, const Snapshot& snapshot, const std::s
     }
     if (std::optional<Outcome> refused = set_value(pattern.Get(), text, reads, request)) return *refused;
     return effect(has_value(pattern.Get(), text, reads) ? "confirmed" : "unverifiable");
-}
-
-Outcome read_on(IUIAutomation* automation, const Snapshot& snapshot, const std::string& id) {
-    Reads reads{snapshot.target.pid};
-    Outcome why;
-    ComPtr<IUIAutomationElement> element = checked(automation, snapshot, id, reads, why);
-    if (!element) return why;
-    Info i = uia::info(element.Get());
-    bool is_text = i.type == UIA_TextControlTypeId;
-    json::Value value = json::null();
-    if (is_text) {
-        value = json::str(win32::utf8(i.name));
-    } else if (i.type != UIA_DocumentControlTypeId || uia::page_clear(automation, element.Get(), i, reads)) {
-        // The text of a Document that holds a password control holds that control's.
-        value = uia::value_text(element.Get(), i, uia::kMaxTextUnits, reads);
-    }
-    // A check box's, switch's or radio button's value is its state, as its line shows it.
-    ComPtr<IUIAutomationCacheRequest> states = tree::cache_request(automation, TreeScope_Element);
-    ComPtr<IUIAutomationElement> stated;
-    if (value.type == json::Type::Null && !reads.timed_out && states &&
-        reads.ok(element->BuildUpdatedCache(states.Get(), &stated)) && stated) {
-        std::string state = tree::state(stated.Get(), i.type);
-        if (!state.empty()) value = json::str(state);
-    }
-    if (reads.timed_out) return late(true);
-    return success(json::object({
-        {"value", std::move(value)},
-        {"title", is_text ? json::null() : json::str(win32::utf8(i.name))},
-    }));
 }
 
 bool screen_point(const RECT& bounds, double x, double y, POINT& out) {
@@ -1438,20 +1409,6 @@ Outcome control_act(const json::Value& params) {
             IsWindowVisible(was) && !win32::is_cloaked(was)) {
             give_back(was, focus);
         }
-    }
-    return *out;
-}
-
-Outcome control_read(const json::Value& params) {
-    std::shared_ptr<Snapshot> snapshot = snapshots().find(params.get("snapshot_id")->s);
-    if (!snapshot) return stale();
-    if (!uia::available()) return failure("internal", "UI Automation could not start");
-    std::string id = params.get("element_id")->s;
-    auto out = std::make_shared<Outcome>();
-    if (!uia::call(kReadMs, snapshot->target.pid, [=](IUIAutomation* automation) {
-            *out = read_on(automation, *snapshot, id);
-        })) {
-        return late(true);
     }
     return *out;
 }

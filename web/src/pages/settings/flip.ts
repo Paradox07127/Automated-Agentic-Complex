@@ -1,51 +1,15 @@
 import { createElement, Fragment } from 'react';
-import { AgentdCallError } from '../../bridge/agentd';
 import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';
 import { pluginSaveChanges } from '../../shell/switches';
-import { failure, readBriefSettings, saveBriefSettings } from './api';
 import { useSettings, type RuntimeView, type SettingsCtxValue } from './ctx';
 import type { Vals } from './fields';
 import { firstUse, saveChoice } from './firstUse';
-import type { SettingsModel, ToastSpec } from './model';
+import type { SettingsModel } from './model';
 import { labelOf } from './registry';
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
-
-const BRIEF_RETRY_MS = 2000;
-const BRIEF_WAIT_MS = 60_000;
-
-/** agentd holds the daily report only while 每日简报 runs: the one running at the save answers it has none, or none answers,
- *  until the backend restarted with the switch on. */
-async function readBriefsAfterRestart() {
-  const until = Date.now() + BRIEF_WAIT_MS;
-  for (;;) {
-    try {
-      return await readBriefSettings();
-    } catch (e: unknown) {
-      const restarting = e instanceof AgentdCallError && (e.code === 'observation_briefs_unavailable' || e.code === 'offline');
-      if (!restarting || Date.now() >= until) throw e;
-      await new Promise((r) => setTimeout(r, BRIEF_RETRY_MS));
-    }
-  }
-}
-
-/** 每日简报 saved on (`saved` resolves true) also turns on the daily report agentd holds, when agentd holds it off. */
-function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t: ToastSpec) => void }) {
-  void Promise.resolve(saved).then(async (ok) => {
-    if (ok !== true) return;
-    try {
-      const b = await readBriefsAfterRestart();
-      if (b.daily !== false) return;
-      // The switch's own notice stays.
-      await saveBriefSettings({ daily: true });
-    } catch (e: unknown) {
-      const label = labelOf(pluginKey('daily_brief'));
-      model.notify({ message: i18next.t('settingsGroups:see.notSaved', { label, error: failure(e).text }), severity: 'danger' });
-    }
-  });
-}
 
 /** The plug-ins whose switch was saved and whose backend restart has not come back yet, and which way each went. */
 export const switchingOf = (model: Pick<SettingsModel, 'pending' | 'vals'>): { id: PluginId; on: boolean }[] =>
@@ -97,7 +61,6 @@ export function pluginFlip({ model, runtime, goRow }: Pick<SettingsCtxValue, 'mo
     const extra: Vals = Object.assign({}, id === 'coding_sessions' ? { agent_sessions: next } : undefined, prereqs);
     const write = () => {
       const saved = model.set(pluginKey(id), next, Object.keys(extra).length ? extra : undefined);
-      if (id === 'daily_brief' && next) dailyOnAfter(saved, model);
       return Promise.resolve(saved).then((ok) => ok !== false);
     };
     if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, () => saveChoice({ ...extra, [pluginKey(id)]: true }, labelOf(pluginKey(id))));

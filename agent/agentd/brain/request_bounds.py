@@ -82,6 +82,15 @@ def forbids_live(text):
     return bool(_NO_LIVE.search(outside(text)))
 
 
+_ASK_FIRST = re.compile(r"先(?:问|跟|和|让)(?:一?下|过|问)?我|问过我|问我一下再|(?:经|等)(?:过)?我(?:确认|同意)|我确认了再|(?<![点按击])确认后再|"
+                        r"\bask me first\b|\bask (?:me )?before\b|\b(?:check|confirm) with me\b|\bafter i confirm\b|"
+                        r"先に(?:聞い|確認)|確認してから", re.I)
+
+
+def wants_confirmation(text):
+    return bool(_ASK_FIRST.search(outside(text)))
+
+
 _PRESS_BEFORE = re.compile(r"(?:点(?:击)?|按(?:下)?|click|press)(?:一下|[两二三四五六七八九十2-9][次下])?$", re.I)
 _PRESS_AFTER = re.compile(r"を(?:[2-9二三四五六七八九十]回)?(?:クリック|押し)")
 
@@ -100,30 +109,6 @@ def click_words(text):
             return match[0]
         return " … "
     return _NO_BOTH.sub("", _LITERAL.sub(replace, text))
-
-
-_RIGHT = (r"(?:右(?:边|侧|側)?(?:的|の)?(?:窗口|窗|ウィンドウ)?(?:的|の)?(?:名为)?|"
-          r"\bright(?:[- ]hand)?\b(?:\s+(?:window|pane))?(?:\s+the)?)\s*")
-_DRAFT = r"(?:草稿|下書き|\bdraft\b)"
-_DRAFT_NAME = r"[\w .·-]{0,32}?" + _DRAFT
-
-
-def draft_name(text):
-    """Only a field label can come from quotes. Source, direction, verb and no-submit stay outside."""
-    def label(match):
-        value = match[0][1:-1].strip()
-        if re.search(_RIGHT + r"$", text[:match.start()], re.I) and re.fullmatch(_DRAFT_NAME, value, re.I):
-            return value
-        return " … "
-    words = _LITERAL.sub(label, text or "")
-    names = re.findall(_RIGHT + "(" + _DRAFT_NAME + r")(?=$|[\s,，.。！!、]|里|中|内|に|へ|を|不|别)", words, re.I)
-    names += re.findall(r"\b(?:to|into|in)\s+(?:the\s+)?(" + _DRAFT_NAME +
-                        r")\s+(?:on|in)\s+(?:the\s+)?right\b", words, re.I)
-    return names[0].strip() if len(names) == 1 else None
-
-
-def wants_help(text):
-    return bool(_GUIDE.search(outside(text)))
 
 
 def _joined(s, m, other, other_effect):

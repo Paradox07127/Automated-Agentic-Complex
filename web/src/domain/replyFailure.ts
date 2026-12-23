@@ -2,10 +2,9 @@
 import errors from '../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureTable } from '../../../protocol/errors/errors.generated.ts';
 import i18next from '../i18n';
-import type { ErrorRecordRow } from '../bridge/logs';
 import type { NavTarget } from '../shell/nav';
 import { failureReason } from './adapt/runs';
-import { codeText, failureEntry } from './errorText';
+import { failureEntry } from './errorText';
 import { runtimeError } from './runtimeError';
 
 /** A failure the manual's 模型连不上 covers: the error table fixes it in AI 引擎 settings or by testing the model. */
@@ -54,14 +53,6 @@ export function canRetry(code: string | null | undefined, failedAt: number, mend
 
 /** Why a reply failed (failureReason over its run's failure and its line's error; with no sentence, the one its stored
  *  turn shows); detail is the model service's own text for it, untranslated. */
-export function failedOf(r: { failure?: { code: string | null; public_message: string | null; detail?: string | null } | undefined; error: string | null; detail?: string | null }): { reason: string; code: string | null; detail: string | null } {
+export function failedOf(r: { failure?: { code: string | null; detail?: string | null } | undefined; error: string | null; detail?: string | null }): { reason: string; code: string | null; detail: string | null } {
   return { ...failureReason(r.failure, r.error, i18next.t('chat:turn.failedUnknown')), detail: r.failure?.detail ?? r.detail ?? null };
-}
-
-/** Why a stored reply failed, read from agentd's error log record of its turn (the newest one); null when the log
- *  has none or its code has no sentence. Speech failures are skipped: her speech of a failed reply can fail after it. */
-export function storedFailure(records: readonly ErrorRecordRow[], turnId: string): { reason: string; code: string; detail: string | null } | null {
-  const r = records.reduce<ErrorRecordRow | null>((found, x) => (x.turn_id === turnId && x.code !== 'speech_failed' && (!found || x.at > found.at) ? x : found), null);
-  const reason = r && codeText(r.code);
-  return r && reason ? { reason, code: r.code, detail: r.detail } : null;
 }

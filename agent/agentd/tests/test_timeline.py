@@ -10,6 +10,7 @@ import unittest
 
 import support
 from support import UI, deny_blacklist
+from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import SCHEMA_VERSION, Timeline  # noqa: E402
@@ -59,6 +60,24 @@ class TimelineTest(unittest.TestCase):
         self.assertIsNone(timeline.now()["app"])
         self.assertEqual(timeline.delete_hidden(lambda window: False), 0)
 
+    def test_a_word_of_a_stored_summary_finds_it_until_it_is_deleted(self):
+        path, segment, text = self.root / "words.sqlite", int(T0), "# 修复导出分页\n用户在修复 parser 的分页问题，测试已经通过"
+        db = Timeline(path, self.timeline.blacklist, clock=lambda: self.now).db
+        db.execute("DROP TABLE summaries")  # the table of a file whose summaries were found by whole runs of Chinese
+        db.execute("CREATE VIRTUAL TABLE summaries USING fts5(text, screen UNINDEXED, typed UNINDEXED, windows UNINDEXED,"
+                   " tokenize='unicode61')")
+        db.execute("INSERT INTO summaries (rowid, text, screen, typed, windows) VALUES (?, ?, 1, 0, '[]')", (segment, text))
+        db.commit()
+        db.close()
+        timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
+        self.addCleanup(timeline.close)
+        for query in ("分页", "导出", "测试", "修复导出分页", "Parser", "parser 分页"):
+            self.assertEqual(timeline.search_summaries(query), [{"segment": segment, "text": text}], query)
+        self.assertEqual(timeline.search_summaries("parser 预算"), [])
+        timeline.clear_trees()
+        self.assertEqual(timeline.summaries(), [])
+        self.assertNotIn("分页".encode(), path.read_bytes() + Path(f"{path}-wal").read_bytes())
+
     def test_a_cleared_span_takes_no_late_record(self):
         self.timeline.clear(since=T0)
         self.assertEqual(self.timeline.ingest([row(self.now - 1), row(self.now + 1)]), 1)
@@ -96,7 +115,7 @@ class TimelineTest(unittest.TestCase):
                 wal = Path(f"{path}-wal")
                 self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
                 reader.close()
-                timeline.db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
+                truncate_owed()  # as the daemon does each minute
                 self.assertFalse(marker.encode() in (wal.read_bytes() if wal.exists() else b""), "left in the -wal")
                 self.assertFalse(marker.encode() in path.read_bytes(), "left in the main file")
 

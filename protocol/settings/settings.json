@@ -3,7 +3,7 @@
   {"key": "voice_volume", "id": "voice_volume", "page": "features/chat", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "format": "percent", "default": 1, "restart": "none", "live": "agentd"},
   {"key": "mic_device", "id": "micDevice", "page": "features/chat", "kind": "text", "default": "", "restart": "none"},
   {"key": "sound_output_device", "id": "soundOutput", "page": "features/chat", "kind": "text", "default": "", "restart": "none"},
-  {"key": "interaction_preset", "id": "proactive", "kind": "dropdown", "options": ["quiet", "balanced", "active"], "default": "balanced", "restart": "none", "live": "agentd"},
+  {"key": "interaction_preset", "id": "proactive", "kind": "dropdown", "options": ["balanced", "active"], "default": "balanced", "restart": "none", "live": "agentd"},
   {"key": "proactive_speech", "id": "speakUp", "kind": "toggle", "default": true, "restart": "none", "live": "agentd"},
   {"key": "notify_done", "id": "n_done", "page": "general/notifications", "kind": "choice", "options": ["sound", "card", "silent"], "default": "card", "restart": "none"},
   {"key": "notify_approval", "id": "n_appr", "page": "general/notifications", "kind": "choice", "options": ["sound", "card", "silent"], "default": "sound", "restart": "none"},

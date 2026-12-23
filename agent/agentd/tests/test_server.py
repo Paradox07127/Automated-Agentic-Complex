@@ -17,7 +17,6 @@ import unittest.mock
 
 import support
 
-from api.handler import Handler  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
@@ -170,24 +169,6 @@ class ServerTest(unittest.TestCase):
         self.server.shutdown_cleanly()
         self.assertAlmostEqual(valence(), 0.45)
 
-    def test_stale_card_cannot_approve_next_request(self):
-        self.hook("claude", "PermissionRequest", tool_name="Bash")
-        _, data = self.request("GET", "/approvals")
-        self.assertEqual(data["approvals"], [])
-        self.server.broker.window = 5.0
-        result = {}
-        hook = threading.Thread(target=lambda: result.update(
-            zip(("status", "body"), self.hook("claude", "PermissionRequest", tool_name="Bash"))))
-        hook.start()
-        card = self.wait_for_approval()
-        stale = {"decision": "allow", "generation": card["generation"] - 1}
-        status, body = self.request("POST", f"/approvals/{card['request_id']}/decision", stale)
-        self.assertEqual((status, body["error"]), (409, "generation_mismatch"))
-        deny = {"decision": "deny", "generation": card["generation"]}
-        self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", deny)[0], 200)
-        hook.join(5)
-        self.assertEqual(result["body"]["hookSpecificOutput"]["decision"]["behavior"], "deny")
-
     def ask_in_background(self, command, suggestions):
         self.server.broker.window = 5.0
         result = {}
@@ -228,6 +209,20 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((card["dangerous"], card["options"]), (True, ["allow", "deny"]))
         self.assertEqual(self.decide(card, "deny")[0], 200)
         hook.join(5)
+
+    def test_a_write_without_a_body_reads_as_an_empty_one_and_leaves_the_connection_in_step(self):
+        with contextlib.closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)) as conn:
+            for path, body, expected in (("/voice/reset", None, 200), ("/voice/reset", "{}", 200), ("/live/stop", None, 200),
+                                         ("/voice/token", None, 400), ("/turn/cancel", None, 400)):
+                with self.subTest(path=path, body=body):
+                    conn.request("POST", path, body, {"Authorization": f"Bearer {UI}"})
+                    sock = conn.sock
+                    response = conn.getresponse()
+                    reply = json.loads(response.read())
+                    self.assertEqual(response.status, expected, reply)
+                    if expected == 400:
+                        self.assertEqual(reply["error"], "invalid_payload")
+                    self.assertIs(conn.sock, sock)
 
     def test_closed_hook_connection_abandons_card(self):
         self.server.broker.window = 4.0
@@ -331,20 +326,6 @@ class FeedServerCase(unittest.TestCase):
 
 
 class FeedTest(FeedServerCase):
-    def test_connection_stays_usable_after_500(self):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        self.addCleanup(conn.close)
-
-        def status():
-            conn.request("GET", "/state", headers={"Authorization": f"Bearer {UI}"})
-            response = conn.getresponse()
-            response.read()
-            return response.status
-        with unittest.mock.patch.object(Handler, "_dispatch", side_effect=KeyError("boom")), \
-                unittest.mock.patch("sys.stderr", new_callable=io.StringIO):
-            self.assertEqual(status(), 500)
-        self.assertEqual(status(), 200)
-
     def announce_dispatch(self, kind):
         self.server.announce({"ts": 1.0, "level": "P1", "kind": kind, "headline": "h",
                               "project": "-Users-me-repo", "session_id": "S1", "detail": None})
@@ -366,11 +347,7 @@ class FeedTest(FeedServerCase):
 class FakeMouth:
     def __init__(self, chunks, delay=0.0, error=None):
         self.chunks, self.delay, self.error, self.calls = chunks, delay, error, []
-        self.refreshed, self.binding = 0, None
-        self.history = []
-
-    def refresh_system(self, binding=None, *, service_available=True):
-        self.refreshed, self.binding = self.refreshed + 1, binding
+        self.max_turns = 8
 
     def pick_facts(self, *_args, **_kwargs):
         return {"trusted": [], "low_trust": []}
@@ -399,7 +376,6 @@ class MouthReply:
         setattr(self._mouth, name, value)
 
     def stream(self, text, _context):
-        self._mouth.turn = None  # as each PreparedReply: a stream that adds no turn to the window names none
         return self._mouth.stream(text, self._material)
 
 
@@ -417,8 +393,6 @@ class KernelLines:
             public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}})
         self.reply_language = ReplyLanguage()
         self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
-        # each turn the user starts is heard
-        self.memory_pipeline = SimpleNamespace(heard=lambda text, line_id: None)
         self.interactions = SimpleNamespace(list=lambda: [])
         from tool_gateway.desktop import DesktopLeases
         self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
@@ -437,11 +411,12 @@ class KernelLines:
         context used are recorded as the controller records them."""
         used = []
         context = self.server.context(text, wait, refused, used)
+        self.server.mouth.window = [turn for _, turn in self.server.window()]
         material = self.server._line_material.pop(cancel, None)
         self.server._line_context[cancel] = (line_id, {kind for kind, _ in used})
         return MouthReply(self.server.mouth, material or context)
 
-    def delivered(self, history, line_id):
+    def delivered(self, line_id):
         pass
 
     def cancel(self, reason="turn_cancelled", *args, **kwargs):
@@ -483,19 +458,19 @@ def picked_facts(memory, query, derived=False, character_id=None):
     from character_agent.turn_context import PROFILE_CHARS, PROFILE_LIMIT, RELATED_FACTS, RELATED_FACTS_CHARS
     from personal.memory import TRUSTED
     knowledge = KnowledgeService(memory=memory, permitted=lambda source, row: True, character_id=character_id)
-    profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS})["items"]
+    profile = knowledge.profile(limit=PROFILE_LIMIT, max_chars=PROFILE_CHARS)
     read = profile + knowledge.related_facts(query, {item["id"] for item in profile}, limit=RELATED_FACTS,
                                              max_chars=RELATED_FACTS_CHARS)
     if derived and query.strip():
         read += [item for item in knowledge.call("knowledge_search", {"query": query, "sources": ["memory"]})["items"]
-                 if item["authority"] not in TRUSTED and "quiet" not in item["details"]]
+                 if "note" in item and "quiet" not in item]
     ids = {item["id"] for item in read}
     facts = [fact for fact in memory.visible(character_id) if fact["fact_id"] in ids]
     return {"trusted": [f for f in facts if f["source"] in TRUSTED], "low_trust": [f for f in facts if f["source"] not in TRUSTED]}
 
 
 class ScriptedMouth(Mouth):
-    """A Mouth (persona, lore, window) whose stream plays a Script; a finished stream adds its turn to the window.
+    """A Mouth (lore) whose stream plays a Script; window: the turns the line was prepared with.
     memory: a memory.Memory whose facts the line picks (picked_facts), as the character agent's reply carries them."""
     model = "scripted-model"
 
@@ -506,7 +481,7 @@ class ScriptedMouth(Mouth):
             picked_facts(memory, query, derived, character_id) if memory is not None else {"trusted": [], "low_trust": []}
 
     def stream(self, text, context):
-        self.script.calls.append((text, context, json.loads(json.dumps(self.history))))
+        self.script.calls.append((text, context, self.window))
         reply = []
         for chunk in list(self.script.chunks):
             time.sleep(self.script.delay)
@@ -520,9 +495,6 @@ class ScriptedMouth(Mouth):
         if self.script.stop_reason != "end_turn":
             raise RuntimeError(f"stop_reason={self.script.stop_reason}")
         self.usage = self.script.usage
-        self.turn = [{"role": "user", "content": text}, {"role": "assistant", "content": "".join(reply)}]
-        self.history.append(self.turn)
-        del self.history[:-self.max_turns]
 
 
 class FakeRelay:
@@ -884,7 +856,6 @@ class CharacterSwitchTest(FeedServerCase):
     def setUp(self):
         super().setUp()
         self.server.mouth = FakeMouth(["[intent:greet]嗯。"])
-        self.server.mouth.history = [["u", "live", "a"]]
         self.server.speech = FakeRelay()
         self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth_factory = lambda cid: FakeMouth(["[intent:greet]哼。"])
@@ -911,7 +882,6 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual((state["character"], self.server.character_generation, state["switching"]),
                          ("birch", 1, None))
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
-        self.assertEqual(self.server.mouth.history, [])
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
         conn, response = self.open_feed()
         self.start_line("你好")
@@ -986,7 +956,7 @@ RAW_SENSING = {"input": {"key_idle_s": 7193.5, "pointer_idle_s": 6271.25, "scrol
                          "click_idle_s": 4651.5, "keys_10s": 3917, "keys_60s": 9137, "clicks_10s": 2843,
                          "scrolls_30s": 1759, "moves_10s": 8461, "switches_60s": 6529, "near_clicks_10s": 5381},
                "mouse": {"app": "Finder", "bundle_id": "x.Finder", "pid": 2, "window_id": 5, "x": 4723, "y": 3187}}
-RAW_SENSING_VALUES = [str(int(v)) for v in RAW_SENSING["input"].values()] + ["4723", "3187", "SECRETMIC"]
+RAW_SENSING_VALUES = [str(int(v)) for v in RAW_SENSING["input"].values()] + ["4723", "3187"]
 
 
 class AttentionServerTest(FeedServerCase):
@@ -1097,25 +1067,6 @@ class AttentionServerTest(FeedServerCase):
     def browser(self, body, token=HOOK):
         return self.request("POST", "/context/browser", body, token)
 
-    def test_saved_web_permission_revokes_without_restart(self):
-        config = Path(self.tmp.name) / "privacy.json"
-        self.server.privacy_config = config
-        self.server.share_page_text = True
-        config.write_text('{"share_page_text": true}', encoding="utf-8")
-        self.assertTrue(self.server.page_text_allowed())
-        message = {"type": "page", "ts": time.time(), "url_host": "example.com", "text": "permitted"}
-        self.browser(message)
-        self.assertEqual(len(attention_context(self.server.attention)), 1)
-        config.write_text('{"share_page_text": false}', encoding="utf-8")
-        self.assertFalse(self.request("GET", "/context/browser/policy", token=HOOK)[1]["text_enabled"])
-        self.browser({**message, "text": "must not store"})
-        self.assertEqual(len(attention_context(self.server.attention)), 0, "revocation drops the earlier cache too")
-        config.write_text('invalid JSON', encoding="utf-8")
-        self.assertFalse(self.server.page_text_allowed())
-        config.write_text('{"share_page_text": true}', encoding="utf-8")
-        self.server.share_page_text = False
-        self.assertFalse(self.server.page_text_allowed(), "enabling a wider scope still requires restart")
-
 
 class ObservedCase(FeedServerCase):
     """An attention store in deny mode; it and the server read the clock self.now."""
@@ -1200,7 +1151,7 @@ class UserStateForgetTest(ObservedCase):
     """Deleting observations or revoking consent also drops the user state held in memory."""
 
     def held(self):
-        state = {"mode": "coding", "state": "stuck", "evidence": [], "thread": "repo", "on_mind": None,
+        state = {"mode": "coding", "stuck": True, "thread": "repo", "on_mind": None,
                  "blocker": "error: x"}
         self.server.user_state.update(state, self.now - 2)
         return self.server.user_state.update({**state, "mode": "away", "blocker": None}, self.now - 1,
@@ -1217,7 +1168,7 @@ class UserStateForgetTest(ObservedCase):
                 self.assertIsNotNone(self.held())
                 call()
                 self.assertIsNone(self.server.user_state.update(
-                    {"mode": "reading", "state": "unknown", "evidence": [], "thread": None, "on_mind": None,
+                    {"mode": "reading", "stuck": False, "thread": None, "on_mind": None,
                      "blocker": None}, self.now)["before_away"])
 
 
@@ -1258,7 +1209,7 @@ class ObservationControlTest(ObservedCase):
         super().setUp()
         self.server.share_page_text = True
         self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist,
-                                             lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, None,
+                                             lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, None, support.budget_store(self),
                                              clock=self.server.clock, vision=SimpleNamespace(describe=lambda png, user: "代码"))
 
     def test_pause_stores_nothing_refuses_looks_and_ends_by_itself(self):

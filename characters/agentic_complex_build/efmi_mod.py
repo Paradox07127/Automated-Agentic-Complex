@@ -1,6 +1,7 @@
 """Read an EFMI mod folder as data; nothing in the mod is ever executed. Standard library only: this ships in the app's content."""
 from dataclasses import dataclass, field
 import functools
+import itertools
 import json
 import operator
 import os
@@ -106,15 +107,6 @@ class Buffer:
 
 
 @dataclass
-class Draw:
-    # None for `INDEX_COUNT, FIRST_INDEX`: the original geometry passed through.
-    count: int | None
-    first: int | None
-    entry: Entry
-    base: int = 0
-
-
-@dataclass
 class Override:
     section: str
     hash: str
@@ -123,7 +115,6 @@ class Override:
     index_count: int | None
     keys: dict
     lines: list[Entry]
-    draws: list[Draw]
 
 
 @dataclass
@@ -310,12 +301,12 @@ def is_draw(key, value):
 
 
 def draw_call(entry):
-    """drawindexed = count, first, base; drawindexedinstanced = count, INSTANCE_COUNT, first, base, FIRST_INSTANCE."""
-    if entry.key == 'draw':return Draw(None, None, entry)
+    """(first, count) of drawindexed = count, first, base or drawindexedinstanced = count, INSTANCE_COUNT, first, base,
+    FIRST_INSTANCE; (None, None) for `INDEX_COUNT, FIRST_INDEX`, the original geometry passed through."""
     values = [v.strip() for v in entry.value.split(',')]+['', '', '']
     count, first, base = (values[0], values[1], values[2]) if entry.key == 'drawindexed' else (values[0], values[2], values[3])
-    if count.isdigit() and first.isdigit() and (base.isdigit() or not base):return Draw(int(count), int(first), entry, int(base or 0))
-    return Draw(None, None, entry)
+    if count.isdigit() and first.isdigit() and (base.isdigit() or not base):return int(first), int(count)
+    return None, None
 
 
 def excluded(name):
@@ -943,8 +934,7 @@ def load_mod(root):
         cid = next((int(e.value) for e in s.entries+lines if e.key == '$\\efmiv1\\component_id' and e.value.isdigit()), None)
         if cid is None and (match := re.search(r'component(\d+)', lower)):cid = int(match.group(1))
         count = own.get('match_index_count')
-        override = Override(s.name, '%08x' % (number & 0xffffffff), cid, int(count) if count and count.isdigit() else None, own, lines,
-                            [draw_call(e) for e in lines if is_draw(e.key, e.value)])
+        override = Override(s.name, '%08x' % (number & 0xffffffff), cid, int(count) if count and count.isdigit() else None, own, lines)
         overrides.append(override)
         if own.get('this') and target(own['this']) in resources:textures.append((override.hash, resources[target(own['this'])]))
         slots += [(slot, resources[target(e.value)]) for e in lines
@@ -953,6 +943,10 @@ def load_mod(root):
     if (root/'Meshes').is_dir() and (path := checked_path(root, 'Meshes/Components.buf')).is_file() and path.stat().st_size <= MAX_FILE_BYTES:
         try:layouts = json.loads(path.read_bytes())
         except ValueError:layouts = None
+    # A section that draws or binds buffers without an id gets the next one no other section or skeleton row has.
+    free = itertools.count(max([-1, *skeleton, *(o.component for o in overrides if o.component is not None)])+1)
+    for o in overrides:
+        if o.component is None and any(is_draw(e.key, e.value) or STREAM.fullmatch(phase_key(e.key)) for e in o.lines):o.component = next(free)
     # EFMI's guide says there is no merged skeleton, but its template and exporter emit these pools and remap buffers.
     merged = any(s.name.lower().startswith('pool_mergedskeleton') or
                  (s.name.lower().startswith('resource_') and s.name.lower().endswith('_blendremap')) for s in sections) or \
@@ -992,13 +986,6 @@ def load_mod(root):
     mod.custom_shaders = {by_name[n].name: kind for n, kind in mod.scene.kinds.items()}
     mod.defaults = startup(mod.scene).values
     return mod
-
-
-def read_buffer(mod, name):
-    buffer = mod.buffers[name]
-    raw = mod.files[buffer.filename].read_bytes()
-    if buffer.stride <= 0 or len(raw) % buffer.stride:raise ValueError('buffer_size')
-    return raw, buffer.stride
 
 
 def mip_size(rd_format_name, width, height):

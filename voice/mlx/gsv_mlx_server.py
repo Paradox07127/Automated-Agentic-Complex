@@ -1,6 +1,6 @@
-"""gsv_server's HTTP API and command line over the resident MLX engine; agentd's gsv_api provider (--voice-provider
+"""gsv_server's HTTP API over the resident MLX engine; agentd's gsv_api provider (--voice-provider
 gsv_api --tts_api-url) speaks through it: GET /health, GET /set_gpt_weights, POST /tts (stream = chunked 48 kHz s16le
-mono WAV, PCM per segment), GET --list-devices output in gsv_server's format."""
+mono WAV, PCM per segment)."""
 import argparse
 import hmac
 import itertools
@@ -10,7 +10,6 @@ import os
 import struct
 import sys
 import tempfile
-import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
@@ -19,8 +18,6 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves the script's directory off sys.path
 from engine import SR, Engine  # noqa: E402
-
-LOG_ROTATE_BYTES = 20 * 1024 * 1024  # the shell's limit for each log under logs/: past it, the log moves to .1 at start
 
 
 def wav_header(n_bytes=0xFFFFFFFF):
@@ -58,15 +55,11 @@ def params(body):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models")
-    ap.add_argument("--device", default="gpu:0")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=9880)
     ap.add_argument("--sidecar", default="127.0.0.1:9882")
     ap.add_argument("--token", default="")
     ap.add_argument("--allow-path", action="append", default=[])
-    ap.add_argument("--log-dir")
-    ap.add_argument("--parent-pid", type=int)
-    ap.add_argument("--list-devices", action="store_true")
     ap.add_argument("--idle-unload", type=float, default=float(os.environ.get("GSV_MLX_IDLE_UNLOAD_S", 600)),
                     help="seconds without a request before the models are released; 0 keeps them loaded")
     ap.add_argument("--cache-mb", type=int, default=int(os.environ.get("GSV_MLX_CACHE_MB", 512)),
@@ -74,28 +67,10 @@ def main():
     a = ap.parse_args()
     if a.host not in ("127.0.0.1", "::1", "localhost") and not a.token:
         ap.error("a --host other than loopback needs --token")
-    if a.device not in ("gpu", "gpu:0"):
-        ap.error("--device must be gpu:0: the AR decoder runs Metal kernels")
-    if a.list_devices:
-        info = mx.device_info()
-        gib = info["memory_size"] / 2**30
-        print(f"  #0 iGPU {info['device_name']} Metal ({gib:.1f}/{gib:.1f} GiB free)")
-        return
     mx.set_cache_limit(a.cache_mb << 20)
-    log_file = None
-    if a.log_dir:
-        os.makedirs(a.log_dir, exist_ok=True)
-        log_path = os.path.join(a.log_dir, "gsv_mlx_server.log")
-        if os.path.isfile(log_path) and os.path.getsize(log_path) > LOG_ROTATE_BYTES:
-            os.replace(log_path, log_path + ".1")
-        log_file = open(log_path, "a", encoding="utf-8")
 
     def log(msg):
-        line = f"[gsv_mlx {time.strftime('%H:%M:%S')}] {msg}"
-        print(line, flush=True)
-        if log_file:
-            log_file.write(line + "\n")
-            log_file.flush()
+        print(f"[gsv_mlx {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
     host, port = a.sidecar.rsplit(":", 1)
     engine = Engine(a.models, (host, int(port)), a.idle_unload, log)
@@ -211,15 +186,6 @@ def main():
             self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
             self.wfile.flush()
 
-    if a.parent_pid:
-        def watch():
-            while True:
-                time.sleep(1)
-                try:
-                    os.kill(a.parent_pid, 0)
-                except ProcessLookupError:
-                    os._exit(0)
-        threading.Thread(target=watch, daemon=True).start()
     server = ThreadingHTTPServer((a.host, a.port), Handler)
     log(f"listening on {a.host}:{a.port}")
     server.serve_forever()

@@ -374,17 +374,15 @@ test('on Windows the link dials the renderer\'s pipe until it is there and after
     send({ type: 'hello', role: 'avatar', pid, protocol: 1, character: 'aster', capabilities: ['heartbeat'] });
   });
   const beat = setInterval(() => send({ type: 'heartbeat', seq: 1, click_through: true, render: 'active', frames: 1 }), 100);
-  // The link's clock past the watchdog's startup grace.
-  const clock = performance.now.bind(performance);
-  let later: { mock: { restore(): void } } | undefined;
+  const limits = WATCHDOG as { -readonly [K in keyof typeof WATCHDOG]: number }, saved = { ...WATCHDOG };
+  Object.assign(limits, { receiving: .6, clickThrough: .6, startupGrace: 0 });
   try {
     await link.start();
     link.rendererStarted();
-    later = mock.method(performance, 'now', () => clock() + (WATCHDOG.startupGrace + 1) * 1000);
     await sleep(100);
     server.listen(path);
     assert.ok(await until(3, () => link.hello?.pid === 700));
-    await sleep(1200);
+    await sleep(800);
     assert.deepEqual(kills, []);
     pid = 701;
     socket!.destroy();
@@ -395,7 +393,7 @@ test('on Windows the link dials the renderer\'s pipe until it is there and after
     assert.deepEqual(kills, [{ kind: 'watchdog', pid: 701, reason: 'heartbeat_timeout' }]);
   } finally {
     clearInterval(beat);
-    later?.mock.restore();
+    Object.assign(limits, saved);
     link.stop();
     socket!.destroy();
     server.close();

@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 from tool_gateway.desktop import DesktopLeases
 from tool_gateway.ledger import EffectLedger
-from tool_gateway.policy import POLICY
 
 
 @dataclass(frozen=True)
@@ -19,7 +18,7 @@ class SessionKey:
 class ToolGateway:
     def __init__(self, run_store, *, computer_control=lambda: None, egress=lambda: None,
                  report=lambda kind, attrs, key: None, user_input=lambda: None):
-        self.policy, self.ledger, self.report = POLICY, EffectLedger(run_store), report
+        self.ledger, self.report = EffectLedger(run_store), report
         self.desktop = DesktopLeases(computer_control, egress, report, user_input=user_input)
 
     @contextmanager
@@ -29,6 +28,3 @@ class ToolGateway:
             yield
         finally:
             self.desktop.release(key.run_id, "run_end")
-
-    def verdict(self, run_id, tool, verdict):
-        self.report("tool.verdict", verdict.attrs(tool), run_id)

@@ -1,14 +1,26 @@
 {
   "type": "object",
   "properties": {
+    "source": {
+      "enum": [
+        "releases",
+        "notices"
+      ]
+    },
     "force": {
       "type": "boolean"
     }
   },
+  "required": [
+    "source"
+  ],
   "additionalProperties": false,
   "examples": [
-    {},
     {
+      "source": "notices"
+    },
+    {
+      "source": "releases",
       "force": true
     }
   ]

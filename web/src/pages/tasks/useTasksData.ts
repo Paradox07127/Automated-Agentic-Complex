@@ -3,14 +3,14 @@ import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-quer
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
-import type { AgentJobResponse, SessionLinesResponse } from '../../bridge/agentd-routes.generated';
+import type { SessionLinesResponse } from '../../bridge/agentd-routes.generated';
 import { useRuntimePublic } from '../../data/runtime';
 import { type RunTools, toolsAfter } from '../../data/runTools';
 import { joinLater, loadRestOfList, tasksPage, type TasksListPage } from '../../data/tasksBase';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
-import { fromRuntimePublic, isAgentdTask, runFailure, type PlanStep, type Task, type WireRun, type WireRunItem, type WireRuntimePublic, type WireStep } from '../../domain';
+import { fromRuntimePublic, isAgentdTask, runFailure, type PlanStep, type Task, type WireRuntimePublic, type WireTaskDetail } from '../../domain';
 import type { FeedPlan } from './model';
 
 /** The first page of tasks and deliveries, then every other page in the background; `data` is the first page with the later pages last read after it, `key` the first's query key. */
@@ -51,25 +51,16 @@ export interface TaskExtras {
   steps: PlanStep[];
   /** Why the last run failed. */
   failure: ReturnType<typeof runFailure>;
+  /** Why an interrupted job stopped: process_restarted, shutdown, plugin_off. */
+  interruptedReason: string | null;
 }
 
 /** A plan's steps as the page holds them: none has a start time yet. */
 const planSteps = (steps: unknown) => (steps as PlanStep[]).map((s) => ({ text: s.text, status: s.status, since: null }));
 
 export async function loadTaskExtras(taskId: string): Promise<TaskExtras> {
-  const { steps } = await get<{ steps: WireStep[] }>(`/agent/tasks/${seg(taskId)}/steps`);
-  const runIds = [...new Set(steps.flatMap((s) => (s.run_id ? [s.run_id] : [])))];
-  if (runIds.length === 0) return { runIds, steps: [], failure: null };
-  const { runs } = await get<{ runs: WireRun[] }>(`/agent/runs?${runIds.map((r) => `run_id=${encodeURIComponent(r)}`).join('&')}`);
-  const newest = [...runs].sort((a, b) => b.started_at - a.started_at);
-  let plan: WireRunItem | undefined;
-  for (const r of newest) {
-    // A run whose items cannot be read still leaves the failure of the last one to show.
-    const { items } = await get<{ items: WireRunItem[] }>(`/agent/runs/${seg(r.run_id)}/items`).catch(() => ({ items: [] }));
-    plan = items.filter((i) => i.kind === 'plan' && i.steps).sort((a, b) => b.updated_at - a.updated_at)[0];
-    if (plan) break;
-  }
-  return { runIds, steps: planSteps(plan?.steps ?? []), failure: runFailure(newest[0]) };
+  const d = await get<WireTaskDetail>(`/agent/tasks/${seg(taskId)}/detail`);
+  return { runIds: d.run_ids, steps: planSteps(d.steps), failure: runFailure(d.failed), interruptedReason: d.interrupted_reason };
 }
 
 export function useTaskExtras(task: Pick<Task, 'id'>) {
@@ -79,20 +70,6 @@ export function useTaskExtras(task: Pick<Task, 'id'>) {
     enabled: isAgentdTask(task.id),
     staleTime: Number.POSITIVE_INFINITY,
   });
-}
-
-/** Why an interrupted job stopped (`/agent/jobs/:id` result.reason: process_restarted, shutdown, plugin_off); null for any other task. */
-export function useJobReason(task: Pick<Task, 'job_id' | 'status' | 'updated_at'>): string | null {
-  return useQuery({
-    // A resumed job keeps its job_id; updated_at tells a later interruption from the first.
-    queryKey: ['job-reason', task.job_id, task.updated_at],
-    queryFn: async () => {
-      const reason = asObject((await get<AgentJobResponse>(`/agent/jobs/${seg(task.job_id!)}`)).result)?.reason;
-      return typeof reason === 'string' ? reason : null;
-    },
-    enabled: task.status === 'interrupted' && task.job_id != null,
-    staleTime: Number.POSITIVE_INFINITY,
-  }).data ?? null;
 }
 
 /** Display name of the selected role kernel (`/character/runtime`). */

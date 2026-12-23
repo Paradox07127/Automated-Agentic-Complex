@@ -43,11 +43,11 @@ class PluginStateTest(unittest.TestCase):
     def test_a_missing_prerequisite(self):
         with running("external_access"):
             access = collect(server())["external_access"]
-        self.assertEqual((access["state"], access["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
+        self.assertEqual((access["state"], access["unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
         # Its hot key asks through /say, which only these two serve.
         with running("screen_reading"):
             reading = collect(server())["screen_reading"]
-        self.assertEqual((reading["state"], reading["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
+        self.assertEqual((reading["state"], reading["unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
         for caller in ("light_ai", "harness_bridge"):
             with self.subTest(caller=caller), running("screen_reading", caller):
                 self.assertEqual(collect(server())["screen_reading"]["state"], "usable")

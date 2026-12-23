@@ -96,7 +96,7 @@ class World:
         server.state.use("aster")
         server.attention = AttentionStore(paths.attention_db(root), lists)
         server.timeline = Timeline(paths.timeline_db(root), server.attention.blacklist)
-        server.capture = build_capture(server.feed, server.attention, root, True, budget_db=db, budget_lock=lock)
+        server.capture = build_capture(server.feed, server.attention, root, True, db)
         server.egress = EgressPolicy()
         support.model_services(server, root, db, lock)
         server.share_page_text = server.share_typed_text = True
@@ -171,7 +171,7 @@ class World:
             places[f"GET {route}"] = CLOCK.sub("", json.dumps(self.request("GET", route)[1], ensure_ascii=False))
         places["feed"] = json.dumps(self.server.feed.since(0), ensure_ascii=False, default=str)
         places["diag"] = json.dumps(self.server.diag.since(0), ensure_ascii=False, default=str)
-        places["mouth window"] = json.dumps(self.server.mouth.history, ensure_ascii=False, default=str)
+        places["mouth window"] = json.dumps(self.server.window(), ensure_ascii=False, default=str)
         return places
 
 
@@ -312,9 +312,8 @@ class Run:
         pipeline, quote = world.controller.memory_pipeline, f"记住{mark}"
         world.server.history.record(turn_id=mark, source="text", character_id="aster", persona_revision="v1",
                                     user_text=quote, reply="好", state="completed", started_at=time.time() - 660)
-        world.replies = [json.dumps({"title": "偏好", "summary": "s", "projects": [], "no_new_knowledge": False,
-                                     "memories": [{"scope": "shared", "kind": "preference", "text": quote, "evidence": [
-                                         {"source_id": f"history:{mark}", "quote": quote}]}]}, ensure_ascii=False)]
+        world.replies = [json.dumps({"title": "偏好", "summary": quote, "no_new_knowledge": False, "projects": [
+            {"subject": quote, "goal": quote, "evidence": [f"history:{mark}"]}]}, ensure_ascii=False)]
         world.hold = threading.Event()
         world.entered.clear()
         pipeline.clock = lambda: time.time() + QUIET

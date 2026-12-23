@@ -1,11 +1,10 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopInboxResponse, DesktopPresenceResponse } from '../agentd-routes.generated';
 import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, Unsubscribe } from '../protocol';
-import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSION_PRESENCE, SESSIONS, WIRE_TASK_ROWS } from '../../mock/fixtures';
+import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSION_STATUS, SESSIONS } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { atS, NOW } from '../../mock/fixtures/clock';
 import type { MockRoute } from '../../mock/types';
-import { C1 } from '../../mock/fixtures/ids';
 import { pluginState } from '../../shell/plugins';
 import { pageAsks } from '../../ui/pageQuery';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -45,8 +44,9 @@ export function inboxRoutes(publish: (inbox: DesktopInboxResponse) => void): Moc
   ];
 }
 
-/** `demo=thought`: her thought with an offer, for the bubble. */
+/** `demo=thought`: her thought with an offer, for the bubble; `demo=passage`: one longer than the bubble holds. */
 const THOUGHT: DesktopPresenceResponse['thought'] = { id: 'd-bubble-thought', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错', reason: 'error', at: 0, session_id: null };
+const PASSAGE = { ...THOUGHT, id: 'd-bubble-passage', text: '那份日志我看完了，'.repeat(14), offer: null, reply: null };
 
 /**
  * She stands settled at the right of one screen; the bubble and her hover buttons sit on her left, the command layer
@@ -92,20 +92,16 @@ export function createFakeDesktop(
     const of = <K extends PendingItem['kind']>(kind: K) =>
       (empty ? [] : PENDING.filter((p): p is Extract<PendingItem, { kind: K }> => p.kind === kind)).sort((a, b) => b.since - a.since);
     const row = (p: { id: string; generation: number; title: string; since: number }) => ({ id: p.id, generation: p.generation, title: p.title, since: p.since / 1000 });
-    // agentd lists the jobs in these states (desktop_presence.py `snapshot`).
-    const jobs = empty ? [] : WIRE_TASK_ROWS.filter((t) => t.job_id && ['queued', 'running', 'interrupted', 'needs_review'].includes(t.state)).sort((a, b) => b.created_at - a.created_at);
     const questions = of('question');
     const approvals = of('approval');
     const results = of('review');
     const pending: DesktopPresenceResponse['pending'] = {
       questions: questions.slice(0, 3).map(row),
       approvals: approvals.slice(0, 3).map(row),
-      tasks: jobs.slice(0, 3).map((t) => ({ id: t.job_id ?? '', generation: t.generation, title: t.title, since: t.created_at, state: t.state })),
       results: results.slice(0, 3).map((p) => ({ ...row(p), id: p.delivery_id, revision: p.revision, state: 'presented', canonical_task_id: p.task_id })),
       reminders: [],
       questions_more: Math.max(0, questions.length - 3),
       approvals_more: Math.max(0, approvals.length - 3),
-      tasks_more: Math.max(0, jobs.length - 3),
       results_more: Math.max(0, results.length - 3),
       reminders_more: 0,
       observed_waiting: 0,
@@ -114,25 +110,24 @@ export function createFakeDesktop(
       sampled_at: NOW / 1000,
       character_id: CHARACTERS.find((c) => c.active)?.id ?? null,
       role: empty && !running ? {
-        state: 'idle', activity: '空闲', doing: '空闲', intention: null, backend: null, mood: null, background_runs: 0, background: [],
+        state: 'idle', doing: '空闲', intention: null, background_runs: 0, background: [],
         body: { activity: 'idle', mood: 'normal' },
       } : {
-        ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, doing: PRESENCE_ROLE.activity,
-        intention: '我在处理任务所需的资料和操作。', backend: 'codex', mood: null,
-        conversation_id: C1, generation: 1, outcome: null, additional_runs: 0, background_runs: 0, background: [],
+        ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000,
+        intention: '我在处理任务所需的资料和操作。', background_runs: 0, background: [],
         body: { activity: 'think', mood: 'normal' },
       },
       sessions: sessions.slice(0, 3).map((s) => ({
-        id: s.id, backend: s.target, title: s.title, state: s.state, updated_at: s.since / 1000, tool: null, target: null, approvals: [], ...SESSION_PRESENCE[s.id]!, started_at: null, own_app: false,
+        id: s.id, state: s.state, updated_at: s.since / 1000, approvals: [], status: SESSION_STATUS[s.id]!, own_app: false,
       })),
       pending,
       ritual: null,
       agent: { state: 'working', since: PRESENCE_ROLE.since / 1000, count: 1 },
       focus: null,
       proactive_speech: true,
-      thought: demo() === 'thought' ? THOUGHT : null,
-      voice: { state: 'off', muted: false },
-      observation: { paused: false, active: false },
+      thought: demo() === 'thought' ? THOUGHT : demo() === 'passage' ? PASSAGE : null,
+      voice: { muted: false },
+      observation: { active: false },
     };
   };
   const commands = new Set<(c: DesktopCommand) => void>();

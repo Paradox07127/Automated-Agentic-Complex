@@ -61,9 +61,8 @@ class ReminderToolsTests(unittest.TestCase):
                 today = time.localtime(self.now)
                 self.now = time.mktime((today.tm_year, today.tm_mon, today.tm_mday, *start, 0, 0, -1))
                 result = self.turn(f'run-{label}').call('reminder_create', {'text': '喝水', 'due_in_seconds': 90})
-                due = result['reminder']['due_at']
-                self.assertEqual(due, self.now + 90)
-                at = datetime.fromtimestamp(due)
+                at = datetime.fromisoformat(result['reminder']['due_at'])
+                self.assertEqual(at.timestamp(), self.now + 90)
                 days = (at.date() - datetime.fromtimestamp(self.now).date()).days
                 self.assertEqual((days, at.hour, at.minute, at.second), local)
 
@@ -80,9 +79,10 @@ class ReminderToolsTests(unittest.TestCase):
 
     def test_snoozing_a_repeating_reminder_moves_only_this_occurrence(self):
         item = self.store.add('喝水', self.now + 600, repeat='daily')
-        result = self.turn().call('reminder_update', {'reminder_id': item['id'], 'expected_revision': 1,
+        [listed] = self.turn().call('reminders_list', {})['items']
+        result = self.turn().call('reminder_update', {'reminder_id': listed['id'], 'expected_revision': listed['revision'],
                                                       'action': 'snooze', 'due_at': self.iso(1800)})
-        self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 1800, result)
+        self.assertEqual(datetime.fromisoformat(result['reminder']['due_at']).timestamp(), self.now + 1800)
         self.now += 1800
         self.store.due()
         self.assertEqual(self.store.fulfill(item['id'], None)['due_at'], occurrence(item['due_at'], 'daily', self.now))
@@ -96,7 +96,7 @@ class EmbodiedResponseTests(unittest.TestCase):
         try:
             calls = []
             case.runtime.native_tools = [{'name': n, 'input_schema': {'type': 'object'}}
-                                        for n in ('avatar_face', 'avatar_facing_status', 'desktop_act')]
+                                        for n in ('avatar_face', 'desktop_act')]
             case.runtime.native_handler = lambda name, args, **kw: calls.append(name) or {'accepted': True, 'completed': False}
             # Offered to every mode but refused here, or never offered to this turn.
             refused = {'desktop_act': 'tool_not_allowed_in_mode', 'artifact_write': 'tool_not_allowed_in_mode',

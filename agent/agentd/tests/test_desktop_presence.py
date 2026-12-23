@@ -4,7 +4,6 @@ import unittest
 
 import test_server
 from sessions.events import normalize_codex
-from observation.desktop_presence import snapshot
 
 
 class DesktopPresenceTests(unittest.TestCase):
@@ -30,24 +29,21 @@ class DesktopPresenceTests(unittest.TestCase):
         self.assertEqual(status, 200)
         sessions = {s['id']: s for s in value['sessions']}
         self.assertEqual(sessions['claude:a']['state'], 'thinking')
-        self.assertEqual(sessions['codex:b']['activity'], '工具执行中')
-        self.assertEqual((sessions['codex:b']['tool'], sessions['codex:b']['target']), ('Bash', 'make'))
+        self.assertEqual(sessions['codex:b']['state'], 'running_tool')
         encoded = json.dumps(value)
         for private in ('private prompt', 'SECRET_COMMAND', 'tool_input', 'last_line'):
             self.assertNotIn(private, encoded)
 
-    def test_session_title_is_its_first_prompt_kept_only_with_typed_text(self):
-        self.server.share_typed_text = True
-        self.log('UserPromptSubmit', session='a', prompt='  修一下\n  构建 ' + 'x' * 100)
-        self.log('UserPromptSubmit', session='a', prompt='second prompt')
-        self.codex_log('PreToolUse', 'b', cwd='/work/orbit', tool_name='Bash')
-        titles = lambda: {s['id']: s['title'] for s in snapshot(self.server)['sessions']}  # noqa: E731
-        self.assertEqual(titles(), {'claude:a': ('修一下 构建 ' + 'x' * 100)[:60], 'codex:b': 'orbit'})
-        self.server.share_typed_text = False  # revoked: the kept title is no longer shown
-        self.assertEqual(titles(), {'claude:a': 'w', 'codex:b': 'orbit'})
-        self.log('UserPromptSubmit', session='c', prompt='not kept')
-        self.server.share_typed_text = True
-        self.assertEqual(titles()['claude:c'], 'w')
+    def test_the_feed_carries_the_value_the_route_answers_and_keeps_only_the_newest(self):
+        self.addCleanup(self.server.broker.cancel_all)
+        for tool in ('Edit', 'Bash'):
+            card = self.server.broker.open('claude', 'a', tool, tool_summary=tool + ' titled', window=90)
+            self.server.presence_feed.check()
+        events = [item['data'] for item in self.server.feed.since(0) if item['event'] == 'presence']
+        volatile = lambda value: {k: v for k, v in value.items() if k not in ('seq', 'sampled_at')}  # noqa: E731
+        self.assertEqual(volatile(events[-1]), volatile(self.request('GET', '/desktop/presence')[1]))
+        self.assertIn(card.request_id, {r['id'] for r in events[-1]['pending']['approvals']})
+        self.assertNotIn('titled', json.dumps(events[:-1]))
 
     def test_a_session_with_a_pending_approval_needs_you_and_shows_only_a_clipped_summary(self):
         for session in ('a', 'b'):

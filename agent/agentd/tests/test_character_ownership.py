@@ -44,7 +44,7 @@ class OwnershipTest(unittest.TestCase):
         self.assertEqual(self.server.history_generation, generation)
         self.assertIs(self.c._ensure_runtime(), before)
 
-    def test_pending_deletion_survives_a_role_switch_without_affecting_the_new_role(self):
+    def test_deleting_a_role_s_topic_after_a_switch_leaves_the_new_role_s(self):
         from traces.trace_store import TraceStore
         server = self.server
         server.trace = TraceStore(self.db, server.registry.epoch, lock=server.history.lock)
@@ -62,15 +62,13 @@ class OwnershipTest(unittest.TestCase):
         server.memory.add('independent fact', 'asserted_by_user', manual=True)
         target, retained = topics['aster'], topics['birch']
         path, body = '/conversations/' + target['id'], {'expected_version': target['revision']}
-        with server._switch_lock, server._write_lock:
-            server.history.conversations.begin_delete(target['id'], body, runs=self.c.store)
         status, prepared = server.prepare_switch('birch')
         self.assertEqual(status, 200)
         self.assertEqual(server.commit_switch(prepared['switch_id'])[0], 200)
+        self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
         self.assertIsNone(self.c.store.get('aster'))
         self.assertIsNone(self.c.memory_journal.get('aster'))
         self.assertNotIn('targetword', str(server.trace.turn(traces['aster'], with_text=True)))
-        self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
         self.assertEqual(self.topics('birch')['conversations'][0]['id'], retained['id'])
         self.assertEqual(len(server.history.search('retainedword', 'birch', 5)), 1)
         self.assertIsNotNone(self.c.store.get('birch'))
@@ -93,7 +91,7 @@ class OwnershipTest(unittest.TestCase):
         self.server.memory.correct(private['fact_id'], 'tea is our secret nickname')
         for cid, expected in [('aster', {private['fact_id'], shared['fact_id']}), ('birch', {shared['fact_id']})]:
             knowledge = self.c.knowledge(character_id=cid)
-            profile = knowledge.call('personal_profile', {})['items']
+            profile = knowledge.profile(limit=12, max_chars=4000)
             related = knowledge.related_facts('tea', set(), limit=5, max_chars=4000)
             for rows in (profile, related):
                 self.assertEqual({row['id'] for row in rows}, expected)

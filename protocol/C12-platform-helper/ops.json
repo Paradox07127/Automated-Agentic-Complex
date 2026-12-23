@@ -127,30 +127,6 @@
       },
       "required": ["role", "subrole", "frame"]
     },
-    "ax_node": {
-      "type": "object",
-      "properties": {
-        "id": {"type": "integer", "minimum": 0},
-        "parent": {"type": "integer"},
-        "role": {"type": "string"},
-        "label": {"type": ["string", "null"]},
-        "value": {"type": ["string", "null"]},
-        "selection": {"type": ["string", "null"]},
-        "bounds": {"$ref": "#/types/rect", "type": ["object", "null"]}
-      },
-      "required": ["id", "parent", "role"]
-    },
-    "coverage": {
-      "type": "object",
-      "properties": {
-        "status": {"type": "string", "enum": ["complete", "truncated"]},
-        "scope": {"type": "string"},
-        "reasons": {"type": "array", "items": {"type": "string"}},
-        "captured_nodes": {"type": "integer", "minimum": 0},
-        "captured_chars": {"type": "integer", "minimum": 0}
-      },
-      "required": ["status", "scope", "reasons", "captured_nodes", "captured_chars"]
-    },
     "ax_element": {
       "type": "object",
       "properties": {
@@ -552,7 +528,7 @@
     "ax.window_text": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 3000,
-      "description": "One read of the window through control.observe's walk and trimming, password controls and what is under them left out: text is its tree (window level) or the focused control's line and its selection (focused level), nodes one per numbered line with the line number as id. truncated when the lines or scalars ran out or the walk did not finish.",
+      "description": "One read of the window through control.observe's walk and trimming, password controls and what is under them left out: text is its tree (window level) or the focused control's line and its selection (focused level). text_rects: the bounds of the lines without a line under them that have a label or value; absent when no line has bounds.",
       "params": {
         "type": "object",
         "properties": {
@@ -566,13 +542,11 @@
       "result": {
         "type": "object",
         "properties": {
-          "snapshot_id": {"type": "string", "minLength": 1},
           "matched": {"type": "boolean"},
           "text": {"type": "string"},
-          "nodes": {"type": "array", "items": {"$ref": "#/types/ax_node"}},
-          "coverage": {"$ref": "#/types/coverage"}
+          "text_rects": {"type": "array", "items": {"$ref": "#/types/rect"}}
         },
-        "required": ["snapshot_id", "matched", "text", "nodes", "coverage"]
+        "required": ["matched", "text"]
       },
       "errors": ["permission_denied", "ax_timeout", "ax_unavailable", "process_gone"]
     },
@@ -844,7 +818,8 @@
       "errors": []
     },
     "speech.fetch": {
-      "platforms": ["macos", "windows"],
+      "platforms": ["macos"],
+      "description": "On Windows agentd downloads the model speech.model looks for (C6 /recognizer/model).",
       "timeout_ms": 1800000,
       "params": {
         "type": "object",
@@ -873,7 +848,7 @@
     "control.observe": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 5000,
-      "description": "lifetime_ms (min_lifetime_ms to max_lifetime_ms, else bad_request): how long the snapshot answers control.act and control.read and stays a base for previous; the main process sends the lifetime it gives the snapshot.",
+      "description": "lifetime_ms (min_lifetime_ms to max_lifetime_ms, else bad_request): how long the snapshot answers control.act and stays a base for previous; the main process sends the lifetime it gives the snapshot.",
       "params": {
         "type": "object",
         "properties": {
@@ -935,7 +910,6 @@
             "enum": [
               "press",
               "set_value",
-              "type",
               "click",
               "scroll",
               "key",
@@ -1057,21 +1031,6 @@
         "own_shortcut",
         "wheel_route"
       ]
-    },
-    "control.read": {
-      "platforms": ["macos", "windows"],
-      "timeout_ms": 2000,
-      "params": {
-        "type": "object",
-        "properties": {"snapshot_id": {"type": "string", "minLength": 1}, "element_id": {"type": "string", "minLength": 1}},
-        "required": ["snapshot_id", "element_id"]
-      },
-      "result": {
-        "type": "object",
-        "properties": {"value": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}},
-        "required": ["value", "title"]
-      },
-      "errors": ["stale_snapshot", "element_gone", "target_changed", "secure_element", "secure_input"]
     },
     "control.listen": {
       "platforms": ["macos", "windows"],
@@ -1349,7 +1308,7 @@
     "ptt.up": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {"type": "object"}},
     "ptt.typed": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {"type": "object"}},
     "speech.download": {
-      "platforms": ["macos", "windows"],
+      "platforms": ["macos"],
       "after": [],
       "during": ["speech.fetch"],
       "data": {

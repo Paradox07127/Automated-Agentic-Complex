@@ -59,16 +59,11 @@ class RunStore:
         self.db = open_private_db(path, RUN_STORE_SCHEMA)
         self.lock = threading.RLock()
         self.db.execute("INSERT OR IGNORE INTO character_metadata VALUES('conversation_id',?)", (str(uuid.uuid4()),))
-        self.db.execute("UPDATE character_runs SET state='interrupted',ended_at=? "
-                        "WHERE state IN ('queued','running','awaiting_approval')", (time.time(),))
+        self.db.execute("UPDATE character_runs SET state='interrupted',ended_at=? WHERE state='running'", (time.time(),))
         self.db.execute("UPDATE character_effects SET state='unknown' WHERE state='prepared'")
         self.db.commit()
         self._closed = False
         self._role_projection = None
-        self._retiring_runs = set()
-        self._retiring_conversations = set()
-        self.db.create_function("run_is_retiring", 1, self._retiring_runs.__contains__)
-        self.db.create_function("conversation_is_retiring", 1, self._retiring_conversations.__contains__)
         self._redacted_runs = {row[0] for row in self.db.execute('SELECT run_id FROM character_runs WHERE delivery_revoked=1')}
         self._expire_items()
 
@@ -98,7 +93,6 @@ class RunStore:
             if not self.db.execute("SELECT 1 FROM character_runs WHERE run_id=?", (value['run_id'],)).fetchone():
                 return
             text = (value.get('text') or '') if value['kind'] in ('assistant_text', 'reasoning_summary') else ''
-            text = text.encode('utf-8')[:65536].decode('utf-8', errors='ignore')
             summary = value.get('summary')
             steps = json.dumps(value['steps']) if value.get('steps') is not None else None
             if value['run_id'] in self._redacted_runs:
@@ -126,8 +120,6 @@ class RunStore:
 
     def items(self, run_id):
         with self.lock:
-            if run_id in self._retiring_runs:
-                return []
             rows = [dict(row) for row in self.db.execute(
                 "SELECT * FROM character_run_items WHERE run_id=? ORDER BY seq", (run_id,))]
             for row in rows:
@@ -136,8 +128,6 @@ class RunStore:
 
     def tool_events(self, run_id):
         with self.lock:
-            if run_id in self._retiring_runs:
-                return []
             rows = self.db.execute("SELECT kind,metadata FROM character_run_events WHERE run_id=? "
                                    "AND kind IN ('tool_started','tool_finished') ORDER BY seq", (run_id,)).fetchall()
         return [{'kind': kind, 'tool': value.get('tool'), 'tool_call_id': value.get('tool_call_id'),
@@ -168,7 +158,7 @@ class RunStore:
     def load_checkpoint(self, run_id=None, task_id=None):
         with self.lock:
             row = self.db.execute("SELECT run_id,data FROM character_checkpoints WHERE " +
-                ("run_id=?" if run_id else "task_id=?") + " AND NOT run_is_retiring(run_id) ORDER BY at DESC, rowid DESC LIMIT 1",
+                ("run_id=?" if run_id else "task_id=?") + " ORDER BY at DESC, rowid DESC LIMIT 1",
                 (run_id or task_id,)).fetchone()
         return {"run_id": row[0], **json.loads(row[1])} if row else None
 
@@ -213,37 +203,20 @@ class RunStore:
 
     def get(self, run_id):
         with self.lock:
-            if run_id in self._retiring_runs:
-                return None
             row = self.db.execute("SELECT * FROM character_runs WHERE run_id=?", (run_id,)).fetchone()
         return None if row is None else _run(row)
 
     def list(self):
         with self.lock:
-            rows = self.db.execute("SELECT * FROM character_runs WHERE NOT run_is_retiring(run_id) "
+            rows = self.db.execute("SELECT * FROM character_runs "
                                    "ORDER BY started_at DESC LIMIT 50").fetchall()
         return [_run(row) for row in rows]
 
-    def tasks_since(self, character_id, since):
-        """since: epoch seconds."""
-        with self.lock:
-            rows = self.db.execute("SELECT task_id,conversation_id,MAX(started_at) AS started_at FROM character_runs "
-                                   "WHERE character_id=? AND task_id IS NOT NULL AND started_at>=? AND NOT run_is_retiring(run_id) "
-                                   "GROUP BY task_id ORDER BY started_at DESC", (character_id, since)).fetchall()
-        return [dict(row) for row in rows]
-
-    def hide_conversation_deletion(self, conversation_id, run_ids):
-        with self.lock:
-            self._retiring_conversations.add(conversation_id)
-            self._retiring_runs.update(run_ids)
-            self._role_projection = None
-
     def forget_runs(self, run_ids, *, conversation_id=None):
         with self.lock:
-            # A conversation's deletion receipt is in another database: this commit reaches the disk before it.
+            # Before the caller deletes the conversation in another database: a crash then leaves no run without one.
             synchronous = self.db.execute("PRAGMA synchronous").fetchone()[0]
-            if conversation_id is not None:
-                self.db.execute("PRAGMA synchronous=FULL")
+            self.db.execute("PRAGMA synchronous=FULL")
             try:
                 with self.db:
                     if conversation_id is not None:
@@ -254,10 +227,8 @@ class RunStore:
                         for table in RUN_TABLES:
                             self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))
             finally:
-                if conversation_id is not None:
-                    self.db.execute(f"PRAGMA synchronous={synchronous}")
-            self._retiring_conversations.discard(conversation_id)
-            self._retiring_runs.difference_update(run_ids)
+                self.db.execute(f"PRAGMA synchronous={synchronous}")
+            self._role_projection = None
             self._redacted_runs.difference_update(run_ids)
 
     def guide_actions_for_runs(self, run_ids):
@@ -268,6 +239,16 @@ class RunStore:
             rows = self.db.execute("SELECT run_id,json_extract(result,'$.guide_actions') FROM character_runs WHERE run_id IN "
                                    f"({','.join('?' * len(ids))})", ids).fetchall()
         return {run_id: json.loads(actions) for run_id, actions in rows if actions not in (None, "[]")}
+
+    def results_of_runs(self, run_ids):
+        """{run id: (state, result)}"""
+        ids = list(run_ids)
+        with self.lock:
+            if self._closed:
+                return {}
+            rows = self.db.execute("SELECT run_id,state,result FROM character_runs WHERE run_id IN "
+                                   f"({','.join('?' * len(ids))})", ids).fetchall()
+        return {run_id: (state, json.loads(result) if result else {}) for run_id, state, result in rows}
 
     def forget(self):
         with self.lock:

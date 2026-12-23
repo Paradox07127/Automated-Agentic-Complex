@@ -6,13 +6,13 @@ import { WIRE_SESSIONS } from './wire/work';
 
 export const SESSIONS: Session[] = WIRE_SESSIONS.map(fromSession);
 
-/** Presence role line (desktop_presence.py:63-68), mirrors the foreground run of T1. */
-export const PRESENCE_ROLE = { state: 'running_tool' as const, phase: 'tool_started' as const, run_id: 'run-8d03', since: at(14, 31, 30), activity: '工具执行中' };
+/** The foreground run of T1 as desktop_presence.py's `role` has it. */
+export const PRESENCE_ROLE = { state: 'running_tool' as const, run_id: 'run-8d03', since: at(14, 31, 30), doing: '工具执行中' };
 
-/** The `/desktop/presence` words agentd sends for each SESSIONS row, which has no tool or target. */
-export const SESSION_PRESENCE: Readonly<Record<string, { status: string; activity: string; doing: string }>> = {
-  [S_5E10]: { status: 'needs_you', activity: '待批准', doing: '待批准' },
-  [S_9A41]: { status: 'running', activity: '工具执行中', doing: '工具执行中' },
-  [S_D0C2]: { status: 'running', activity: '空闲', doing: '空闲' },
-  [S_C07A]: { status: 'needs_you', activity: '待批准', doing: '待批准' },
+/** desktop_presence.py `_status` of each SESSIONS row. */
+export const SESSION_STATUS: Readonly<Record<string, string>> = {
+  [S_5E10]: 'needs_you',
+  [S_9A41]: 'running',
+  [S_D0C2]: 'running',
+  [S_C07A]: 'needs_you',
 };

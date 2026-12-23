@@ -19,22 +19,13 @@ from api.views import _window_id
 
 RAW_AHEAD = 5.0  # seconds past now a raw event's ts may be
 LOG = logging.getLogger(__name__)
-MAX_WINDOW_TEXT = 2_000_000
 MAX_IMAGE_EDGE = 16384
 IMAGE_FIELDS = ("png_base64", "jpeg_base64")
-EVENTS_MAX = 200
-RECORDS_MAX = 200
 RAW_COUNTS = ("value_len", "shrink", "edits")
 TIMELINE_KINDS = ("window", "click", "context_menu", "shortcut", "submit", "text_input", "selection")
 TIMELINE_TEXT = {"app": None, "bundle_id": None, "window_title": 500, "keys": 64, "text": 2000}
 TARGET_TEXT = {"role": 200, "subrole": 200, "title": 200, "description": 200, "identifier": 200, "value": 2000}
 TREE_MAX = 32000
-
-
-def idle(body):
-    """idle_s is seconds since the last input, or null when the helper could not read it."""
-    value = body.get("idle_s", False)
-    return value is None or finite_number(value) and value >= 0
 
 
 def _url_host(value):
@@ -106,33 +97,24 @@ def _without_input(server, body):
 
 class ContextInputMixin:
     def _user_coarse(self, body):
-        if not (finite_number(body["ts"]) and idle(body)
-                and (body.get("front_gpu") is None or finite_number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
-                and all(finite_number(v) and v >= 0 for v in body.get("input", {}).values())):
-            return self.json(400, {"error": "invalid_coarse"})
         body = _without_input(self.server, body)
         user_now = self.server.user_now
         user_now.coarse(body)
-        now, gate = user_now.snapshot(), self.server.gate
+        now = user_now.snapshot()
         logged = (now["presence"], now["stage"], now["doing"])
         if logged != self.server.coarse_logged:
             self.server.coarse_logged = logged
             LOG.info("/user/coarse idle_s=%s presence=%s stage=%s doing=%s", body["idle_s"], now["presence"],
                      now["stage"], now["doing"])
-        gate.fullscreen, gate.user_speaking = now["flags"]["fullscreen"], now["flags"]["user_speaking"]
-        gate.meeting, gate.typing = now["doing"] in ("meeting", "sharing"), now["typing"]
         self.json(200, {"presence": now["presence"], "stage": now["stage"], "doing": now["doing"],
                          "absence": now["absence"] and dict(now["absence"]), "revision": now["revision"],
-                         "typing": gate.typing, "paused": self.server.screen_paused()})
+                         "typing": now["typing"], "paused": self.server.screen_paused()})
 
     def _attention_beat(self, body):
         store = self.server.attention
         if store is None:
             return self.json(503, {"error": "no_attention"})
-        if not (finite_number(body["ts"]) and idle(body) and _url_host(body["front"].get("url_host"))
-                and (body.get("mouse") is None or _url_host(body["mouse"].get("url_host")))
-                and all(finite_number(n) and n >= 0 for n in body.get("input", {}).values())
-                and (body.get("front_gpu") is None or finite_number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)):
+        if not all(_url_host(at.get("url_host")) for at in (body["front"], body.get("mouse") or {})):
             return self.json(400, {"error": "invalid_attention"})
         body = _without_input(self.server, body)
         if not store.ingest(body, absent=self.server.user_now.snapshot()["presence"] in ABSENT):
@@ -151,22 +133,20 @@ class ContextInputMixin:
         store = self.server.attention
         if store is None:
             return self.json(503, {"error": "no_attention"})
-        if not body["events"]:
-            return self.json(400, {"error": "invalid_events"})
-        if len(body["events"]) > EVENTS_MAX:
-            return self.json(400, {"error": "too_many_events"})
-        generation = store.typed_generation  # before consent, so a revocation in between drops the values
+        # Before consent, so a revocation or a deletion in between drops the values.
+        generation, floor = store.typed_generation, store.raw_floor
         now, typed = self.server.clock(), self.server.consent.snapshot()[0]["typed_text"]
         kept = [row for row in (_raw_event(event, now) for event in body["events"])
                 if row is not None and not self.server.paused_at(row["ts"])]
         if not typed:
             for row in kept:
                 row["value"] = None
-        stored, _ = store.ingest_events(kept, typed_generation=generation)
+        stored = store.ingest_events(kept, typed_generation=generation)
         agent = self.server.character_agent
         observations = agent and agent.observations
-        if observations and stored: observations.ingest_inputs(store.recent_events(now-RAW_PAST,limit=200))
-        self.json(200, {"stored": stored, "dropped": len(body["events"]) - stored})
+        if observations:
+            observations.ingest_inputs(stored, capture_valid=lambda: (store.typed_generation, store.raw_floor) == (generation, floor))
+        self.json(200, {"stored": len(stored), "dropped": len(body["events"]) - len(stored)})
 
     def _timeline_post(self, body):
         timeline = self.server.timeline
@@ -178,10 +158,6 @@ class ContextInputMixin:
             return self.server.observation_paused() or (config is not None and not saved_switch(config, "share_actions"))
         if off():
             return self.json(200, {"paused": True})
-        if not body["records"]:
-            return self.json(400, {"error": "invalid_records"})
-        if len(body["records"]) > RECORDS_MAX:
-            return self.json(400, {"error": "too_many_records"})
         tree_generation = timeline.tree_generation
         generation = timeline.typed_generation  # before consent, so a revocation in between drops the text
         now, typed = self.server.clock(), self.server.consent.snapshot()[0]["typed_text"]
@@ -205,15 +181,8 @@ class ContextInputMixin:
         self.json(200, {"stored": stored, "dropped": len(body["records"]) - stored})
 
     def _context_text(self, body):
-        if not (len(body["text"]) <= MAX_WINDOW_TEXT and _url_host(body.get("url_host"))):
+        if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
-        if ("text_area_ratio" in body) != ("window_area" in body) or "text_area_ratio" in body and not (
-                finite_number(body["text_area_ratio"]) and 0 <= body["text_area_ratio"] <= 1
-                and finite_number(body["window_area"]) and body["window_area"] > 0):
-            return self.json(400, {"error": "invalid_payload"})
-        count,page=body.get('snapshot_pages',1),body.get('snapshot_page',0)
-        if not 1<=count<=10000 or not 0<=page<count or count>1 and not isinstance(body.get('snapshot_id'),str):
-            return self.json(400,{'error':'invalid_observation_pages'})
         paused = self.server.screen_paused()
         result = self.server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
         agent = self.server.character_agent

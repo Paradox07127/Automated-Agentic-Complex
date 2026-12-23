@@ -3,7 +3,7 @@
 import { appNow } from '../bridge/clock';
 import { dayKey } from '../domain/time';
 import type { WireBriefError } from '../domain/wire';
-import { ITEM_NEED, ITEM_ORDER, type BriefClip, type BriefDay, type BriefItemId, type BriefRange, type BriefRangeDay, type BriefSwitch, type Stance } from '../pages/overview/briefDay';
+import type { BriefClip, BriefDay, BriefRange, BriefRangeDay, BriefSwitch, Stance } from '../pages/overview/briefDay';
 import { seeded } from './fixtures';
 import type { MockRoute } from './types';
 import { hashQuery } from '../ui/pageQuery';
@@ -11,22 +11,17 @@ import { hashQuery } from '../ui/pageQuery';
 const SWITCHES: BriefSwitch[] = ['scr', 'read', 'sites', 'shot', 'code', 'agent', 'voice'];
 const z = (n: number) => Array.from({ length: n }, () => 0);
 // 一天的模板，下标是钟点；8 点前和 22 点后是 0。
-const SHAPE: Record<BriefItemId, number[]> = {
+// out：她在桌面上的钟点。
+const SHAPE = {
   done: [...z(10), 1, 2, 0, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0],
   err: [...z(10), 1, ...z(13)],
   turn: [...z(8), 1, 4, 3, 2, 1, 5, 4, 3, 2, 1, 0, 2, 3, 1, 0, 0],
-  line: [...z(9), 4, 3, 5, 0, 6, 8, 5, 3, 2, 0, 2, 4, 1, 0, 0],
   fg: [...z(8), 12, 48, 55, 52, 20, 35, 58, 54, 50, 41, 18, 0, 22, 35, 10, 0],
   say: [...z(9), 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0],
-  motion: [...z(8), 3, 6, 5, 7, 2, 6, 8, 9, 6, 5, 2, 0, 3, 4, 1, 0],
-  touch: [...z(9), 2, 0, 1, 3, 1, 2, 0, 1, 0, 0, 1, 0, 0, 0, 0],
+  out: [...z(8), 3, 6, 5, 7, 2, 6, 8, 9, 6, 5, 2, 0, 3, 4, 1, 0],
   voice: [...z(9), 50, 40, 60, 0, 70, 120, 80, 30, 20, 0, 20, 30, 0, 0, 0],
   mem: [...z(9), 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0],
-  cost: [...z(24)],
-  code: [...z(9), 2, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-  shot: [...z(8), 2, 6, 7, 5, 0, 4, 8, 5, 4, 3, 1, 0, 2, 3, 0, 0],
   mask: [...z(9), 2, 3, 1, 0, 2, 3, 1, 1, 0, 0, 1, 0, 0, 0, 0],
-  rem: [...z(15), 1, ...z(5), 1, 0, 0],
 };
 // `errors` takes these in turn, one per error `items.err` counts.
 const FAILED: Array<Omit<WireBriefError, 'at'>> = [
@@ -34,9 +29,9 @@ const FAILED: Array<Omit<WireBriefError, 'at'>> = [
   { kind: 'task', id: 'task-mock-err1', title: '整理 11 月发票', reason: 'verify_failed', task_id: 'task-mock-err1', run_id: 'run-mock-err1', turn_id: null, trace_id: null, session_id: null },
   { kind: 'session', id: 'claude:mock-session', title: null, reason: 'error', task_id: null, run_id: null, turn_id: null, trace_id: null, session_id: 'claude:mock-session' },
 ];
-// The day's reminders by hour, the same hours SHAPE.rem counts.
+// The day's reminders by hour.
 const REMINDERS: Array<[number, string]> = [[15, '交报销单'], [21, '给绿萝浇水']];
-const AVG: Record<BriefItemId, number> = { done: 5.1, err: 0.6, turn: 18, line: 27, fg: 340, say: 7, motion: 52, touch: 6, voice: 300, mem: 3.4, cost: 1.12, code: 4.3, shot: 41, mask: 9, rem: 1.6 };
+const AVG = { done: 5.1, mem: 3.4, cost: 1.12 };
 
 const APPS: Array<[string, number]> = [['Visual Studio Code', 150], ['Terminal', 80], ['Chrome', 70], ['飞书', 40], ['Finder', 20], ['其他', 20]];
 const APP_TOTAL = APPS.reduce((a, [, m]) => a + m, 0);
@@ -64,15 +59,20 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const end = today ? now / 1000 : day0 + 86400;
   const r = seeded(Number(date.replaceAll('-', '')));
   const k = today ? 1 : 0.6 + r() * 0.7;
-  const has = (id: BriefItemId) => ITEM_NEED[id].length === 0 || ITEM_NEED[id].some((s) => on[s]);
-  const items = Object.fromEntries(
-    ITEM_ORDER.map((id) => {
-      const hours = SHAPE[id].map((v, h) => (today && h > nowHour ? 0 : Math.round(v * k * (today ? 1 : 0.7 + r() * 0.6))));
-      const enabled = has(id);
-      const total = id === 'cost' ? +(1.31 * (today ? 0.64 : k)).toFixed(2) : hours.reduce((a, b) => a + b, 0);
-      return [id, { enabled, today: enabled ? total : 0, hours: id === 'cost' || id === 'mask' ? null : enabled ? hours : z(24), avg7: AVG[id], yesterday: +(AVG[id] * 1.1).toFixed(id === 'cost' ? 2 : 0) }];
-    }),
-  ) as BriefDay['items'];
+  const hourly = (shape: number[]) => shape.map((v, h) => (today && h > nowHour ? 0 : Math.round(v * k * (today ? 1 : 0.7 + r() * 0.6))));
+  const count = (shape: number[]) => hourly(shape).reduce((a, b) => a + b, 0);
+  const errHours = hourly(SHAPE.err);
+  const self = count(SHAPE.say);
+  const items: BriefDay['items'] = {
+    done: { enabled: on.agent || on.code, today: on.agent || on.code ? count(SHAPE.done) : 0, avg7: AVG.done, yesterday: Math.round(AVG.done * 1.1) },
+    err: { today: errHours.reduce((a, b) => a + b, 0) },
+    fg: { hours: on.scr ? hourly(SHAPE.fg) : z(24) },
+    voice: { enabled: on.voice, today: on.voice ? count(SHAPE.voice) : 0 },
+    mem: { today: count(SHAPE.mem), avg7: AVG.mem },
+    cost: { today: +(1.31 * (today ? 0.64 : k)).toFixed(2), avg7: AVG.cost },
+    mask: { enabled: on.scr || on.shot, today: on.scr || on.shot ? count(SHAPE.mask) : 0 },
+  };
+  const fgMin = items.fg.hours.reduce((a, b) => a + b, 0);
   const share = today ? Math.min(1, nowHour / 22) : k;
   const quiet = (
     [
@@ -86,7 +86,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const maskTotal = items.mask.today;
   // She is out the hours the user is at the computer: most of the hour in one stance, a little in the next.
   const stanceHours = Object.fromEntries(STANCE_NAMES.map((st) => [st, z(24)])) as Record<Stance, number[]>;
-  SHAPE.motion.forEach((v, h) => {
+  SHAPE.out.forEach((v, h) => {
     if (v === 0 || (today && h > nowHour)) return;
     const main = STANCE_AT(h);
     stanceHours[main][h] = 44;
@@ -94,25 +94,21 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   });
   return {
     date,
-    partial: today,
     switches: on,
     items,
     focus: {
       enabled: on.scr,
-      away_min: on.scr ? 65 : 0,
-      longest: on.scr ? { start: day0 + 14 * 3600, minutes: 98 } : null,
-      pauses: on.scr ? quiet.map((q): [number, number] => [q.start, q.end]) : [],
-      apps: on.scr ? APPS.map(([name, m]) => ({ name, minutes: Math.round((m * items.fg.today) / APP_TOTAL) })) : [],
+      apps: on.scr ? APPS.map(([name, m]) => ({ name, minutes: Math.round((m * fgMin) / APP_TOTAL) })) : [],
       sites: on.scr && on.sites ? SITES.map(([host, m]) => ({ host, minutes: Math.round(m * k) })) : [],
       categories: on.scr ? CATEGORIES.map(([key, f]) => {
-        const hours = (items.fg.hours ?? z(24)).map((m) => Math.floor(m * f));
+        const hours = items.fg.hours.map((m) => Math.floor(m * f));
         return { key, minutes: hours.reduce((a, b) => a + b, 0), hours };
       }) : [],
       quiet: on.scr ? quiet : [],
       away: on.scr ? ([[day0 + 12.1 * 3600, day0 + 12.9 * 3600]] as Array<[number, number]>).filter(([a]) => a < end).map(([a, b]): [number, number] => [a, Math.min(b, end)]) : [],
     },
     her: {
-      said: { total: items.line.today, self: items.say.today, replied: Math.round(items.say.today * 0.6) },
+      said: { total: self + count(SHAPE.turn), self },
       lines: [
         { at: day0 + 13.08 * 3600, kind: 'self', text: '发票归好了，7 张，都在「报销 11 月」。要我顺手把金额加一下吗？' },
         { at: day0 + 11.37 * 3600, kind: 'reply', text: 'pypdfium2 是 Apache-2.0，商用没问题。我记在笔记里了。' },
@@ -120,57 +116,19 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
       ].filter((l) => l.at <= end) as BriefDay['her']['lines'],
       touch: { pat: 3, pinch: 1, drag: 3, wheel: 2 },
       why: [
-        { key: 'dispatch_review', label: 'dispatch_review', count: 2 },
-        { key: 'stuck', label: 'stuck', count: 1 },
-        { key: 'break', label: 'break', count: 1 },
-        { key: 'comment', label: 'comment', count: 1 },
+        { key: 'dispatch_review', count: 2 },
+        { key: 'stuck', count: 1 },
+        { key: 'break', count: 1 },
+        { key: 'comment', count: 1 },
       ],
-      motions: [
-        { key: 'idle_screen', label: '看屏幕（待机）', count: 12 },
-        { key: 'stretch', label: '伸懒腰', count: 7 },
-        { key: 'sit_top', label: '坐窗顶', count: 6 },
-        { key: 'wave', label: '挥手', count: 5 },
-        { key: 'chin', label: '托腮', count: 4 },
-        { key: 'type', label: '打字', count: 4 },
-      ],
-      desk: [
-        { key: 'window_top', label: '停靠窗口顶部', count: 3, minutes: 40 },
-        { key: 'edge', label: '停靠屏幕边缘', count: 2, minutes: 25 },
-        { key: 'give_way', label: '避让前台窗口', count: 4, minutes: null },
-        { key: 'greet', label: '欢迎交互', count: 2, minutes: null },
-      ],
-      tools: {
-        enabled: on.agent,
-        by_name: on.agent
-          ? [
-              { key: 'shell', label: '运行命令', count: 42 },
-              { key: 'read', label: '读文件', count: 31 },
-              { key: 'edit', label: '改文件', count: 12 },
-              { key: 'browser', label: '浏览网页', count: 6 },
-              { key: 'mcp', label: 'MCP 工具', count: 4 },
-            ]
-          : [],
-        files_changed: on.agent ? 19 : 0,
-        run_minutes: on.agent ? 72 : 0,
-        asked: on.agent ? 3 : 0,
-      },
-      mood: Array.from({ length: Math.floor((today ? nowHour : 24) * 4) + 1 }, (_, q) => {
-        const t = q / 4;
-        return [day0 + t * 3600, +(0.55 + 0.25 * Math.sin((t - 9) / 4)).toFixed(3), +(0.2 + 0.15 * Math.sin((t - 6) / 5)).toFixed(3)];
-      }),
+      give_way: 4,
       on_desk_min: Math.round(448 * share),
-      places: [
-        { type: 'sit', target: 'window', variant: 'tea', count: 3 },
-        { type: 'sit', target: 'edge', variant: null, count: 2 },
-        { type: 'short_walk', target: 'edge', variant: null, count: 9 },
-        { type: 'perform', target: null, variant: null, count: 4 },
-      ],
       clips: CLIPS.map(([key, label, plays, seconds]): BriefClip => ({ key, label, plays: Math.max(1, Math.round(plays * share)), seconds: Math.round(seconds * share) })),
       states: Object.fromEntries(STANCE_NAMES.map((st) => [st, stanceHours[st].reduce((a, b) => a + b, 0)])) as Record<Stance, number>,
       state_hours: stanceHours,
       seats: [{ start: day0 + 13.37 * 3600, end: Math.min(end, day0 + 14.1 * 3600) }].filter((x) => x.start < end),
     },
-    errors: (items.err.hours ?? []).flatMap((count, h) => Array.from({ length: count }, () => h)).map((h, i) => ({ ...FAILED[i % FAILED.length]!, at: day0 + h * 3600 + 17 * 60 })),
+    errors: errHours.flatMap((count, h) => Array.from({ length: count }, () => h)).map((h, i) => ({ ...FAILED[i % FAILED.length]!, at: day0 + h * 3600 + 17 * 60 })),
     memories: [
       { at: day0 + 11.4 * 3600, text: '周报按项目分组，不按日期', pending: false },
       { at: day0 + 14.2 * 3600, text: '周末想去看展', pending: true },
@@ -193,12 +151,11 @@ function day(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const none = <T extends object>(o: T) => Object.fromEntries(Object.keys(o).map((k) => [k, 0])) as T;
   return {
     ...d,
-    items: Object.fromEntries(Object.entries(d.items).map(([id, it]) => [id, { ...it, today: 0, hours: it.hours && z(24) }])) as BriefDay['items'],
-    focus: { ...d.focus, away_min: 0, longest: null, pauses: [], apps: [], sites: [], categories: [], quiet: [], away: [] },
+    items: { ...(Object.fromEntries(Object.entries(d.items).map(([id, it]) => [id, { ...it, today: 0 }])) as unknown as BriefDay['items']), fg: { hours: z(24) } },
+    focus: { ...d.focus, apps: [], sites: [], categories: [], quiet: [], away: [] },
     her: {
       ...d.her,
-      said: none(d.her.said), lines: [], touch: none(d.her.touch), why: [], motions: [], desk: [],
-      tools: { ...d.her.tools, by_name: [], files_changed: 0, run_minutes: 0, asked: 0 }, mood: [], on_desk_min: 0, places: [], clips: [],
+      said: none(d.her.said), lines: [], touch: none(d.her.touch), why: [], give_way: 0, on_desk_min: 0, clips: [],
       states: d.her.states && none(d.her.states), state_hours: d.her.state_hours && (Object.fromEntries(STANCE_NAMES.map((st) => [st, z(24)])) as Record<Stance, number[]>), seats: [],
     },
     errors: [], masked: [], reminders: [], memories: [],
@@ -206,16 +163,13 @@ function day(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
 }
 
 function rangeDay(d: BriefDay): BriefRangeDay {
-  if (UNRECORDED(d.date)) return { date: d.date, recorded: false, active_min: z(24), said: z(24), tasks: z(24), total: { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 } };
-  const at = (id: BriefItemId) => d.items[id].hours ?? z(24);
-  const said = at('say').map((v, h) => v + (at('turn')[h] ?? 0));
+  if (UNRECORDED(d.date)) return { date: d.date, recorded: false, active_min: z(24), total: { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 } };
+  const { total: said, self } = d.her.said;
   return {
     date: d.date,
     recorded: true,
-    active_min: at('fg'),
-    said,
-    tasks: at('done'),
-    total: { active_min: d.items.fg.today, said: d.items.say.today + d.items.turn.today, self: d.items.say.today, replied: d.items.turn.today, done: d.items.done.today, err: d.items.err.today },
+    active_min: d.items.fg.hours,
+    total: { active_min: d.items.fg.hours.reduce((a, b) => a + b, 0), said, self, replied: said - self, done: d.items.done.today, err: d.items.err.today },
   };
 }
 
@@ -226,8 +180,6 @@ function range(from: string, to: string, on: Record<BriefSwitch, boolean>): Brie
   const recent = days.filter((d) => d.date >= appsFrom);
   const apps = new Map<string, number>();
   for (const d of recent) for (const a of d.focus.apps) apps.set(a.name, (apps.get(a.name) ?? 0) + a.minutes);
-  const cats = new Map<string, number[]>();
-  for (const d of days) for (const c of d.focus.categories) cats.set(c.key, (cats.get(c.key) ?? z(24)).map((v, h) => v + (c.hours[h] ?? 0)));
   const clips = new Map<string, BriefClip>();
   for (const d of days) {
     for (const c of d.her.clips) {
@@ -239,10 +191,8 @@ function range(from: string, to: string, on: Record<BriefSwitch, boolean>): Brie
   return {
     from,
     to,
-    partial: days.at(-1)?.partial ?? false,
     switches: on,
     days: days.map(rangeDay),
-    categories: [...cats].map(([key, hours]) => ({ key, minutes: hours.reduce((a, b) => a + b, 0), hours })).sort((a, b) => b.minutes - a.minutes),
     apps: on.scr ? [...apps].map(([name, minutes]) => ({ name, minutes })).sort((a, b) => b.minutes - a.minutes).slice(0, 6) : [],
     apps_from: appsFrom > from ? appsFrom : from,
     states,

@@ -1,19 +1,24 @@
 // AgentStore and AgentdClient against a fake agentd's /feed.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { AgentdClient } from '../src/main/agentd/client.ts';
+import type { SSEEvent } from '../src/common/c6.ts';
+import { agentdSwitchPorts } from '../src/common/switch.ts';
+import { AgentdClient, FeedClient } from '../src/main/agentd/client.ts';
 import { AgentStore } from '../src/main/agentd/store.ts';
 import { until } from './wait.ts';
 
-async function agentd(handler: RequestListener, run: (runtime: string, port: number, write: (base: string) => void) => Promise<void>) {
+async function agentd(handler: RequestListener, run: (runtime: string, port: number, write: (base: string, token?: string) => void) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'store-')), runtime = join(dir, 'ui-runtime.json'), server = createServer(handler);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address() as { port: number };
-  const write = (base: string) => writeFileSync(runtime, JSON.stringify({ base_url: base, ui_token: 'token' }));
+  const write = (base: string, token = 'token') => {
+    writeFileSync(`${runtime}.tmp`, JSON.stringify({ base_url: base, ui_token: token }));
+    renameSync(`${runtime}.tmp`, runtime);
+  };
   write(`http://127.0.0.1:${port}`);
   try {
     await run(runtime, port, write);
@@ -67,5 +72,71 @@ test('the token goes to no base_url but http on 127.0.0.1 or [::1] with a port',
     assert.equal(requests, 0);
     write(`http://127.0.0.1:${port}/`);
     assert.equal((await new AgentdClient(runtime).request('GET', '/state')).status, 200);
+  });
+});
+
+test('a request agentd refuses while it restarts is sent once more with its new token', async () => {
+  let restart = () => {};
+  await agentd((req, res) => {
+    if (req.headers.authorization === 'Bearer new') return res.writeHead(200).end('{}');
+    restart();
+    res.writeHead(401).end('{}');
+  }, async (runtime, port, write) => {
+    restart = () => write(`http://127.0.0.1:${port}`, 'new');
+    assert.equal((await new AgentdClient(runtime).request('POST', '/speech/cancel', {})).status, 200);
+  });
+});
+
+test('a DELETE body goes with its Content-Length, which agentd reads the body by', async () => {
+  const seen: string[] = [];
+  await agentd((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      seen.push(`${req.method} ${req.headers['content-length']} ${Buffer.concat(chunks).toString('utf8')}`);
+      res.writeHead(200).end('{}');
+    });
+  }, async (runtime) => {
+    const client = new AgentdClient(runtime);
+    await client.request('DELETE', '/blacklist', { field: 'app', value: '删' });
+    const sent = JSON.stringify({ field: 'app', value: '删' });
+    assert.deepEqual(seen, [`DELETE ${Buffer.byteLength(sent)} ${sent}`]);
+  });
+});
+
+test('the feed reconnects after the stream ends and resumes from the last event id', async () => {
+  const connections: (string | undefined)[] = [];
+  await agentd((req, res) => {
+    connections.push(req.headers['last-event-id'] as string | undefined);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (connections.length === 1) {
+      res.end('event: stream\ndata: {"stream_epoch":"e1","latest_seq":4}\n\nevent: line\nid: e1-5\ndata: {"seq":5}\r\n\r\n');
+    } else {
+      res.write('event: line\nid: e1-6\ndata: {"seq":6}\n\n');
+    }
+  }, async (runtime) => {
+    const feed = new FeedClient(runtime);
+    const events: SSEEvent[] = [];
+    await new Promise<void>((resolve) => {
+      feed.start((e) => {
+        events.push(e);
+        if (e.id === 'e1-6') resolve();
+      });
+    });
+    feed.stop();
+    assert.deepEqual(connections, [undefined, 'e1-5']);
+    assert.deepEqual(events.map((e) => e.data), ['{"stream_epoch":"e1","latest_seq":4}', '{"seq":5}', '{"seq":6}']);
+  });
+});
+
+test('a request agentd never answers fails after the idle timeout, so a switch commit or abort ends as failed', { timeout: 10_000 }, async () => {
+  await agentd(() => {}, async (runtime) => {
+    const client = new AgentdClient(runtime, 0.3);
+    const started = Date.now();
+    await assert.rejects(client.request('POST', '/speech/cancel', {}), /timed out/);
+    assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
+    const ports = agentdSwitchPorts(client);
+    assert.equal((await ports.commit('sw-1')).kind, 'failed');
+    assert.equal((await ports.abort('sw-1')).kind, 'failed');
   });
 });

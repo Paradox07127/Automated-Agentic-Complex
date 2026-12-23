@@ -43,7 +43,7 @@ function mocapTestNote(reason: string | undefined, app: boolean, unpublished: bo
   return i18next.t(`settingsGroups:secrets.mocapFailNote.${known === 'no_service' && app ? (unpublished ? 'no_service_unpublished' : 'no_service_app') : known}`);
 }
 
-/** A service's secrets read while its plug-in `on` runs, and its token saved through `write` with the rest of `src`. */
+/** A service's secrets read while its plug-in `on` runs, and its token saved through `write`. */
 function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: () => Promise<S>, write: (src: S, body: { token: string }) => Promise<S>) {
   const { model, agentdOff } = useSettings();
   const [src, setSrc] = useState<S | null>(null);
@@ -80,7 +80,7 @@ function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: (
     void write(src, body)
       .then(
         (r) => {
-          setSrc(r);
+          setSrc((s) => s && { ...s, token_set: r.token_set });
           setToken('');
           setSaves((n) => n + 1);
           model.notify({ message: done, severity: 'success' });
@@ -136,12 +136,12 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
-  /** The switch being saved. Every save sends the backend: the others wait, so none sends the old one after it. */
-  const [saving, setSaving] = useState<'backend' | 'ambient' | null>(null);
+  /** The switches being saved. An answer sets only what its save sent: it can land after a newer save's. */
+  const [saving, setSaving] = useState({ backend: false, ambient: false });
   const [refused, setRefused] = useState<MotionSource['parameters']>({});
   /** The numbers last sent: an earlier save's answer is older than what the fields show. */
   const latest = useRef<MotionSource['parameters']>(null);
-  const { src, setSrc, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (s, body) => saveMotion({ backend: s.backend, ...body }));
+  const { src, setSrc, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (_, body) => saveMotion(body));
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const typed = token.trim();
     const r = await testMotion(typed ? { token: typed } : {});
@@ -156,26 +156,24 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     return () => clearInterval(timer);
   }, [awaiting, setSrc]);
   const saveFailed = (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger' });
-  const flip = (which: 'backend' | 'ambient', body: Parameters<typeof saveMotion>[0], done: string) => {
-    setSaving(which);
+  const flip = (body: Pick<MotionSource, 'backend'> | Pick<MotionSource, 'ambient'>, done: string) => {
+    const busy = (on: boolean) => setSaving((s) => ({ ...s, ['backend' in body ? 'backend' : 'ambient']: on }));
+    busy(true);
     void saveMotion(body)
-      .then((r) => {
-        setSrc(r);
+      .then(({ ranges }) => {
+        setSrc((s) => s && { ...s, ...body, ranges });
         model.notify({ message: done, severity: 'success' });
       }, saveFailed)
-      .finally(() => setSaving(null));
+      .finally(() => busy(false));
   };
   const saveParameters = (parameters: MotionSource['parameters'], done: string) => {
     if (!src) return;
     latest.current = parameters;
     setSrc({ ...src, parameters });
-    void saveMotion({ backend: src.backend, parameters }).then(
-      (r) => {
-        if (latest.current === parameters) setSrc(r);
-        model.notify({ message: done, severity: 'success' });
-      },
+    void saveMotion({ parameters }).then(
+      () => model.notify({ message: done, severity: 'success' }),
       (e) => {
-        if (latest.current === parameters) void readMotion().then(setSrc, (err) => console.error('reading motion settings failed', err));
+        if (latest.current === parameters) void readMotion().then((r) => setSrc((s) => s && { ...s, parameters: r.parameters }), (err) => console.error('reading motion settings failed', err));
         saveFailed(e);
       },
     );
@@ -207,9 +205,9 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
           <Switch
             label={t('secrets.realtime')}
             checked={generated}
-            disabled={off || !configured || pending || saving !== null || savingToken}
+            disabled={off || !configured || pending || saving.backend}
             disabledReason={backendReason}
-            onChange={(on) => flip('backend', { backend: on ? 'generated' : 'game' }, on ? t('secrets.motionOn') : t('secrets.motionOff'))}
+            onChange={(on) => flip({ backend: on ? 'generated' : 'game' }, on ? t('secrets.motionOn') : t('secrets.motionOff'))}
           />
         }
       />
@@ -222,9 +220,9 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
           <Switch
             label={t('secrets.ambient')}
             checked={generated && src.ambient}
-            disabled={ambientReason !== undefined || saving !== null}
+            disabled={ambientReason !== undefined || saving.ambient}
             disabledReason={ambientReason}
-            onChange={(ambient) => flip('ambient', { backend: 'generated', ambient }, ambient ? t('secrets.ambientOn') : t('secrets.ambientOff'))}
+            onChange={(ambient) => flip({ ambient }, ambient ? t('secrets.ambientOn') : t('secrets.ambientOff'))}
           />
         }
       />
@@ -251,7 +249,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
                 int={int}
                 format={int ? undefined : (n) => n.toFixed(1)}
                 snap
-                disabled={reason !== undefined || saving === 'backend'}
+                disabled={reason !== undefined}
                 onChange={(n) => n != null && setParameter(key, labelOf(id), n)}
               />
             }
@@ -267,7 +265,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
         desc={resetReason ? undefined : t('secrets.parametersDesc')}
         control={
           <Btn
-            disabled={resetReason !== undefined || Object.keys(src?.parameters ?? {}).length === 0 || saving === 'backend'}
+            disabled={resetReason !== undefined || Object.keys(src?.parameters ?? {}).length === 0}
             disabledReason={resetReason}
             onClick={() => {
               setRefused({});
@@ -287,7 +285,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
         saved={src?.token_set === true}
         token={token}
         setToken={setToken}
-        off={off || saving === 'backend'}
+        off={off}
         pending={pending}
         saving={savingToken}
         save={save}

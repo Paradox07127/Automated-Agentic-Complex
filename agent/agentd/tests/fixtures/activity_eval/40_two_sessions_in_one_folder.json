@@ -1,0 +1,15 @@
+{
+  "name": "40_two_sessions_in_one_folder",
+  "platform": "macos",
+  "why": "两个会话在同一个目录里，第三个在别处：编辑器只和前两个有关",
+  "events": [
+    {"t": 0, "every": 2, "until": 38, "kind": "coarse", "ramp": {"input.key_idle_s": 1.0}, "body": {"idle_s": 0.4, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 38, "kind": "attention", "ramp": {"input.key_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 508, "window_id": 108, "title": "module_a.py — project-a", "url_host": null}, "mouse": null, "idle_s": 0.4, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "scroll_idle_s": 0.5, "click_idle_s": 1.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 75, "moves_10s": 15, "switches_60s": 0}, "front_video": false, "screen_captured": false}},
+    {"t": 0, "kind": "sessions", "body": {"session_id": "own-a", "target": "claude", "cwd": "/Users/dev/projects/project-a", "state": "running_tool", "title": "Task A"}},
+    {"t": 0, "kind": "sessions", "body": {"session_id": "own-b", "target": "claude", "cwd": "/Users/dev/projects/project-a", "state": "thinking", "title": "Task B"}},
+    {"t": 0, "kind": "sessions", "body": {"session_id": "own-c", "target": "claude", "cwd": "/Users/dev/projects/project-c", "state": "thinking", "title": "Task C"}}
+  ],
+  "checks": [
+    {"t": 30, "activity": "editing_code", "can_interrupt": true, "related_session_ids": ["own-a", "own-b"]}
+  ]
+}

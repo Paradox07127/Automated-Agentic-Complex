@@ -2,6 +2,8 @@ import logging
 import threading
 import time
 
+from character_agent.services.deliveries import awaits_review
+
 LOG = logging.getLogger(__name__)
 AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex", "agentd": "Agentic Complex"}
 ELSEWHERE = "已在别处处理"
@@ -11,7 +13,6 @@ HISTORY_LIMIT = 20
 DONE_LIFE = 20.0
 BRIEF_LIFE = 30.0
 DELIVERY_LIFE = 30.0
-ANNOUNCED_KEEP = 512
 NOTES_KEEP = 512
 SAFETY_READ = 30.0  # seconds between full reads without an event
 COMMITMENT_STATES = ("armed", "triggered", "fulfilled", "cancelled")
@@ -59,7 +60,7 @@ def approval_card(a, fetched_at):
         "session_scope": {"kind": scope["kind"], "detail": scope.get("detail") or ""} if scope else None,
         "dispatch": {"target": d.get("target") or "", "cwd": d.get("cwd") or "", "prompt": d.get("prompt") or "",
                      "source": d.get("source") or "", "utterance": d.get("utterance"), "modes": d.get("modes") or [],
-                     "mode": d.get("mode") or "", "verify_cmd": d.get("verify_cmd")} if d else None,
+                     "mode": d.get("mode") or ""} if d else None,
         "status": a["status"], "window_s": a["window_s"], "seconds_left": a["seconds_left"], "fetched_at": ms(fetched_at),
         "scope_ok": "allow_session" in a["options"],
     }
@@ -145,24 +146,21 @@ def delivery_card(row, d):
 def coding_card(t):
     ident, task, title, since = f"c-{t['task_id']}", f"task:{t['task_id']}", t.get("title") or "", ms(t.get("updated_at"))
     result = t.get("result") or {}
-    summary = "" if result.get("reason") is not None else result.get("output_tail") or ""
     agent = AGENT_NAMES.get(t["target"], t["target"])
     item = {"id": ident, "kind": "review", "task_id": task, "delivery_id": "", "title": title, "source": f"{agent} │ {title}",
             "since": since, "revision": 0, "generation": 0, "verification_source": "unverified"}
     delivery = {"id": "", "task_id": task, "version": 1, "revision": 0, "generation": 0, "run_id": result.get("run_id") or "",
-                "job_id": None, "title": title, "summary": summary, "outcome": "", "redacted": False, "state": "produced",
+                "job_id": None, "title": title, "summary": "", "outcome": "", "redacted": False, "state": "produced",
                 "verification_source": "unverified", "produced_at": since, "presented_at": None, "viewed_at": None,
                 "decided_at": None, "artifacts": _artifacts(result.get("artifacts"))}
-    card = {"id": ident, "kind": "review", "source": "coding", "item": item, "delivery": delivery, "summary": summary,
+    return {"id": ident, "kind": "review", "source": "coding", "item": item, "delivery": delivery, "summary": "",
             "lifeS": 60, "lifeTotalS": 60}
-    if result.get("reason") is not None:
-        card["reason"] = result["reason"]
-    return card
 
 
 class StackView:
-    def __init__(self, publish, sources, notify, clock=time.time):
+    def __init__(self, publish, sources, notify, inbox, clock=time.time):
         """A source gives a list, None when agentd runs without it, or Unavailable."""
+        self._inbox = inbox
         self._publish = publish
         self._sources = sources
         self._notify = notify
@@ -170,8 +168,6 @@ class StackView:
         self._lock = threading.RLock()
         self._entries = {}
         self._history = []
-        self._announced = {}
-        self._progress = {}
         self._notes = []
         self._note_runs = {}
         self._unlisted = set()
@@ -182,7 +178,6 @@ class StackView:
         self._watched = False
         self._last = None
         self._synced = set()
-        self._cleared = 0
 
 
     def refresh(self, feed=None):
@@ -237,7 +232,7 @@ class StackView:
             if known and known["generation"] == d["generation"] and known["revision"] > d["revision"]:
                 d, row = known, {**row, "delivery": known}
             key, title = f"{d['delivery_id']}#{d['revision']}#{d['generation']}", _delivery_title(row, d)
-            if row["state"] in ("needs_review", "succeeded"):
+            if awaits_review(row):
                 fresh.append((review, key, {"kind": "review", "row": row, "delivery": d}, review_card(row, d),
                               ms(d.get("presented_at") or d.get("produced_at")), f"{title} v{d.get('delivery_version') or 1}"))
             elif d["delivery_id"] not in self._retired and (d["state"] == "produced" or done in self._entries) \
@@ -331,11 +326,12 @@ class StackView:
 
     def announce(self, data):
         with self._lock:
-            if data["seq"] <= self._cleared or data["seq"] in self._announced:
+            replaced = self._inbox.announced(data)
+            if replaced is None:
                 return
-            self._announced[data["seq"]] = True
-            if len(self._announced) > ANNOUNCED_KEEP:
-                del self._announced[next(iter(self._announced))]
+            for ident in replaced:
+                if ident in self._entries and self._entries[ident]["card"].get("variant") == "brief":
+                    del self._entries[ident]
             self._place(data, self._clock())
             self._changed()
 
@@ -343,15 +339,6 @@ class StackView:
         ident, terminal, reminder = f"announce-{a['seq']}", a.get("state") == "terminal", a["kind"].startswith("reminder_")
         kind = "reminder" if reminder else "done" if a["kind"] == "focus_done" else "error" if a["level"] == "P1" \
             else "done" if terminal else "brief"
-        slot = a.get("session_id") or a.get("project") or a["kind"]
-        if terminal:
-            gone = self._progress.pop(slot, [])
-            for old in gone:
-                self._entries.pop(old, None)
-            self._notes = [x for x in self._notes if x not in gone]
-        elif kind == "brief" and a["kind"] != "usage_near_cap":
-            self._progress[slot] = [*(x for x in self._progress.get(slot, ()) if x in self._entries or x in self._notes),
-                                    ident]
         presentation = self._presentation(kind, silent=reminder and a.get("silent") is True)
         if presentation is None:
             return
@@ -452,11 +439,11 @@ class StackView:
 
     def clear(self, seq):
         with self._lock:
-            self._cleared = seq
-            for kept in (self._entries, self._history, self._announced, self._progress, self._notes, self._note_runs,
+            for kept in (self._entries, self._history, self._notes, self._note_runs,
                          self._unlisted, self._retired, self._away, self._unposted, self._presented):
                 kept.clear()
             self._changed()
+            return self._inbox.clear(seq)
 
     def forget_runs(self, run_ids, feed):
         with self._lock:

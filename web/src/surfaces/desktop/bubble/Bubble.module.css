@@ -186,7 +186,7 @@
   align-self: flex-start;
 }
 
-/* 关闭: the game's close key; HeadBubble puts it on the card's top right corner. */
+/* 关闭: the game's close key; Talk puts it on the card's top right corner. */
 .x {
   display: grid;
 }

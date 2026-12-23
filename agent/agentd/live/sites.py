@@ -4,7 +4,6 @@ import secrets
 import threading
 from urllib.parse import urlsplit
 
-from brain.egress import redact
 from infra.secrets import ModelError
 from live.desktop import Refused
 from live.intent import proposed_homepage
@@ -14,34 +13,34 @@ LOG = logging.getLogger(__name__)
 SEARCHING = ("search", "search_and_fetch")
 
 
-def clean_title(value):
+def clean_title(value, egress):
     if not isinstance(value, str):
         return ""
-    title = redact(re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip())[0][:110]
+    title = egress.observed(re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip())[:110]
     start = title.rfind("[已遮蔽:")
     return title[:start] if start >= 0 and "]" not in title[start:] else title
 
 
-def result_row(row, blacklist):
+def result_row(row, blacklist, egress):
     """(URL parts, clean title); None for a row without https or a title, or hidden by the blacklist."""
     try:
         parts = urlsplit(row["url"])
         host = parts.hostname
     except ValueError:
         return None
-    title = clean_title(row.get("title"))
+    title = clean_title(row.get("title"), egress)
     if parts.scheme != "https" or not host or not title or blacklist and any(
             blacklist.hides({"url_host": host, "title": shown}) for shown in (title, row["title"])):
         return None
     return parts, title
 
 
-def candidates(rows, blacklist):
+def candidates(rows, blacklist, egress):
     result = {}
     for row in rows[:8]:
         if not isinstance(row, dict) or not isinstance(row.get("url"), str):
             continue
-        found = result_row(row, blacklist)
+        found = result_row(row, blacklist, egress)
         if not found:
             continue
         parts, title = found
@@ -52,17 +51,20 @@ def candidates(rows, blacklist):
 
 
 def search_backend(controller):
-    """None without a controller, with search off or with none configured."""
+    """None without a controller, with search off or with no provider chosen."""
     if controller is None or controller.settings.snapshot().get("web_access") not in SEARCHING:
         return None
     try:
-        return controller.web_search.backend()
+        backend = controller.web_search.backend()
     except (ModelError, ValueError, OSError) as error:
         LOG.warning("configured web search cannot be used: %s", type(error).__name__)
         raise Refused("search_unavailable") from None
+    if backend is None and controller.web_search.public()["provider"]:
+        raise Refused("search_unavailable")
+    return backend
 
 
-def lookup(controller, query, blacklist):
+def lookup(controller, query, blacklist, egress):
     if controller is None:
         return None
     if controller.settings.snapshot().get("web_access") not in SEARCHING:
@@ -71,7 +73,7 @@ def lookup(controller, query, blacklist):
     if backend is None:
         return None
     try:
-        return candidates(search(backend, query, count=6), blacklist)
+        return candidates(search(backend, query, count=6), blacklist, egress)
     except (WebError, OSError, ValueError, ModelError):
         raise Refused("search_unavailable") from None
 
@@ -98,7 +100,7 @@ class Landing:
         if self.done.is_set() or identity[-1] != self.host or self.previous and identity[:3] == self.previous[:3] or \
                 identity[:3] in self.seen:
             return {}
-        if not loaded or not clean_title(title):
+        if not loaded or not title.strip():
             return {}
         if not self.inspect:
             self.loaded = bool(root and urlsplit(self.url).path in ("", "/") and not urlsplit(self.url).query

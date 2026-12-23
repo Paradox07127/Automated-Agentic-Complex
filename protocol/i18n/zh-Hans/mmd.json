@@ -119,6 +119,7 @@
     "quoted": "「{{title}}」",
     "imported": "已导入{{titles}}",
     "importedHints_other": "已导入{{titles}}，有 {{count}} 条提示",
+    "faceTooLarge": "。{{titles}}的表情数据太大，没有导入表情",
     "partial": "已导入{{titles}}，「{{stuck}}」未完成：{{reason}}",
     "importFailed": "导入未完成：{{reason}}",
     "parseFailed": "未能解析此 MMD 工程：{{reason}}",

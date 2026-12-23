@@ -50,7 +50,7 @@ The actions below first show a card that says what she will do. She does it only
 - Text with line breaks, and most drags
 - Buttons whose name she cannot read or that she cannot tell apart
 - “OK” in dialogs for sending, deleting and the like
-- Handing work to the background, or changing VS Code settings
+- Changing VS Code settings
 
 A confirmation covers only that one step. You can edit the text on the card. After you edit it, she types it only this once and pauses the steps that follow.
 
@@ -135,13 +135,13 @@ Give the field names, the values and the order of buttons in full, for example:
 
 When she can recognize these fields and buttons, the quoted values stay on your computer and are left out of the instructions sent to the model. Tasks that need the picture to find the place still send the picture. Do not have her fill in passwords or verification codes.
 
-### Fill a draft across windows
+### Fill in a field across windows
 
 1. Set “Collaboration Scope” to “All displays” or “Pointer display”, so that both windows are fully visible.
-2. Put the source window on the left and the window with an empty “Draft” field on the right, with the right window in front.
-3. Say “Put the left window’s title into the right window’s draft. Don’t send it”.
+2. Bring the window you want filled in to the front.
+3. Say “Copy the title from the left window into the right one”, or “Put the left window’s title into the right window’s draft. Don’t send it”.
 
-She checks the title twice before typing, types at most 120 characters, and does not send. If the draft field already has text, there is another field with the same name, or the title changed, she stops.
+She reads the text from the picture and types it into a field of the front window. Any field in that window works. If the window has several fields, name the one you mean. If you say “don’t send it”, she does not press Send. She does not change a multi-line field that already has text. She stops instead.
 
 ### Write into a code editor
 
@@ -151,7 +151,7 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 
 - She finds apps by their installed name, and knows common names such as “Calculator”, “Notes” and “Calendar”.
 - Say an address and it opens in your default browser.
-- If you only name an official website, she searches first and gives you a candidate address. It opens only after you confirm.
+- If you only name an official website, she searches first and then opens the site. The collaboration bar shows the address with the note “Search result, not verified as official”.
 - Search words are sent to the search service or Google.
 
 ### Control a web page
@@ -165,7 +165,7 @@ On a web page she can only go back, go forward, reload and scroll, and only when
 
 ### Hand work to the background
 
-Say “Please organize these meeting notes in the background” and add the material. She asks you to confirm first, and hands over only this text, without the screen picture. It needs [Tasks & Schedules](app:features/plugins.personal_agent) and Computer Control turned on. Follow the progress on the [Tasks](app:tasks) page. The cost is that of the model used in the background.
+Say “Please organize these meeting notes in the background” and add the material. She hands it over at once and says what she handed over: only this text, without the screen picture. To check first, add “ask me first” to the request. It needs [Tasks & Schedules](app:features/plugins.personal_agent) and Computer Control turned on. Follow the progress on the [Tasks](app:tasks) page. The cost is that of the model used in the background.
 
 ## Read tables and charts
 
@@ -179,7 +179,7 @@ The text is recognized on your computer. Maximum, minimum, total and average are
 
 ## Look up current information
 
-For example, “Check today’s weather in Shanghai”. If a search service is set up, she uses it. If not, she offers to open a browser or an app to look it up, and opens it only after you confirm. Look at the search words before you confirm.
+For example, “Check today’s weather in Shanghai”. If a search service is set up, she uses it. If not, she opens a browser or an app to look it up, and the collaboration bar shows what she searches for or which app she opens. If you chose a search service but its key or address is missing, she tells you that search is unavailable and does not use the browser instead.
 
 ## Notes and marks
 

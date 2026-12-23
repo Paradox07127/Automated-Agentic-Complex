@@ -18,25 +18,18 @@ import zlib
 
 from infra.localtime import local, wall
 from infra.store import path_of
-from traces.trace_format import ENDS, HEAD_MAX, KINDS, TEXT_MAX, VERSION, validate_event
+from traces.trace_format import ENDS, HEAD_MAX, KINDS, REMOTE, TEXT_MAX, VERSION, validate_event
 
 LOG = logging.getLogger(__name__)
 TURN_TRACE = contextvars.ContextVar("turn_trace", default=None)
 BATCH_MAX = 200
 PAGE_MAX = 200
 REMOTE_PRODUCERS = ("companion", "avatar")
-REMOTE_KINDS = frozenset({"playback.started", "playback.ended", "playback.interrupted", "playback.buffering",
-                          "playback.resumed", "playback.degraded", "motion.started", "motion.ended", "ui.submitted",
-                          "ui.ack", "ui.first_text", "trace.dropped"})
-REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.chooser", "motion.intent", "motion.input",
-                           "motion.prefs", "motion.return", "motion.panel", "user.typing",
-                           "behavior.switches", "behavior.capabilities", "behavior.cancel_all", "interaction.preset",
-                           "body.state"})
 LOCAL_PRODUCERS = ("agentd", "tts")
 PURGE_EVERY = 3600
 HOLD_ROWS = 50
 HOT = 30 * 86400  # seconds an event stays in trace_events before it moves to the cold archive, while history is kept
-DIAG_KINDS = ("body.state", "motion.chosen", "motion.input", "motion.intent", "motion.state")
+DIAG_KINDS = ("body.state", "motion.chosen", "motion.state")
 DIAG_HOT = 7 * 86400
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
 ARCHIVE_CHUNK = 500
@@ -44,7 +37,7 @@ DAILY_CAP = 50000
 DROPPED_EVERY = 1000
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
               "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
-              "pause.changed", "meeting.changed", "glance", *REPLAY_INPUTS}
+              "pause.changed", "meeting.changed", "glance"}
 KEPT_PREFIXES = ("dispatch.", "approval.", "cancel.")
 _UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})
 _UNCAPPED = " OR ".join([f"kind IN ({', '.join('?' * len(_UNCAPPED_KINDS))})",
@@ -281,7 +274,7 @@ class TraceStore:
                     error = errors[0]
                 elif event["producer"] not in REMOTE_PRODUCERS:
                     error = "producer_not_allowed"
-                elif event["kind"] not in REMOTE_KINDS:
+                elif event["kind"] not in REMOTE:
                     error = "kind_not_allowed"
                 elif event["event_id"] in self.held or self.db.execute(
                         "SELECT 1 FROM trace_events WHERE event_id = ?", (event["event_id"],)).fetchone():
@@ -403,6 +396,16 @@ class TraceStore:
             changed = forget_text(self.db, turn_ids)
         forget_archived(self.db, turn_ids)
         return changed
+
+    def error_codes(self, turn_ids):
+        """{turn id: the error code it settled failed with}."""
+        ids = list(turn_ids)
+        self.flush()
+        with self.lock:
+            return {turn_id: code for turn_id, code in self.db.execute(
+                "SELECT i.turn_id, json_extract(s.event,'$.attrs.error_code') FROM trace_events i"
+                " JOIN trace_events s ON s.trace_id=i.trace_id AND s.kind='turn.settled' AND s.status='failed'"
+                f" WHERE i.kind='input.received' AND i.turn_id IN ({', '.join('?' * len(ids))}) ORDER BY s.id", ids) if code}
 
     def turn(self, trace_id, with_text=False):
         self.flush()

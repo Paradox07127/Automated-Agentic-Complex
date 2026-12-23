@@ -12,7 +12,6 @@ import { useComponents } from '../settings/groups/Components';
 import { useServices } from '../settings/groups/ServicesData';
 import { cardOf, useRowShown } from '../settings/registry';
 import { FeatureDetail } from './Detail';
-import { userPlugins } from '../../shell/pluginTable';
 import { effectOf, iconOf, nameOf, type FeatureEntry } from './entries';
 import { PluginDetail } from './PluginDetail';
 import { PluginImport } from './PluginImport';
@@ -56,15 +55,14 @@ function NodeBody({ entry, state }: { entry: FeatureEntry; state: FeatureGraph['
   );
 }
 
-/** The canvas's nodes: the built-ins GET /plugins lists (plugins.json's while agentd has not answered), then the user's own. */
+/** The canvas's nodes: the built-ins, then the user's own. */
 function useFeatureEntries(): FeatureEntry[] {
   const shown = useRowShown();
   const q = usePluginsState();
   return useMemo(() => {
-    const listed = q.data?.plugins.filter((p) => p.kind === 'builtin');
-    const builtins = (listed ?? PLUGINS).filter((p) => shown(pluginKey(p.id as PluginId)))
+    const builtins = PLUGINS.filter((p) => shown(pluginKey(p.id)))
       .map((p): FeatureEntry => ({ id: p.id, icon: p.icon, section: p.section, entries: p.entries, requires: p.requires, user: null }));
-    const users = userPlugins(q.data).map((u): FeatureEntry => ({ id: u.id, icon: u.icon, section: u.section, entries: [], requires: u.requires, user: u }));
+    const users = (q.data?.user ?? []).map((u): FeatureEntry => ({ id: u.id, icon: u.icon, section: u.section, entries: [], requires: u.requires, user: u }));
     return [...builtins, ...users];
   }, [q.data, shown]);
 }

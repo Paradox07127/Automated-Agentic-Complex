@@ -5,12 +5,16 @@ import threading
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import forget_rescoped, read_consent, saved_settings, stored_grants
+from observation.privacy import GONE_ROWID, forget_rescoped, read_consent, saved_settings, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
+# user_now event -> the gate event lines held for it wait for
+GATE_WAKES = {"user.typing_ended": "typing_stops", "user.fullscreen_ended": "fullscreen_ends",
+              "user.user_speaking_ended": "user_speech_ends", "user.leave.meeting": "meeting_ends",
+              "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal", "stage.engaged": "stage_normal"}
 
 
 class SwitchesMixin:
@@ -41,7 +45,7 @@ class SwitchesMixin:
         except (OSError, ValueError, TypeError):
             scope = self._stored_scope
         if revoked or scope != self._stored_scope:
-            forget_rescoped(self.memory, None if revoked else scope)
+            forget_rescoped(self.memory, None if revoked else scope, self._stopped)
             self._stored_scope = scope
 
     def narrowed_since_stored(self):
@@ -122,7 +126,7 @@ class SwitchesMixin:
                     for fact_id in facts:
                         self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
                     checkpoint(self.memory)
-                    threading.Thread(target=self._memories_changed, args=(facts, True), daemon=True).start()
+                    threading.Thread(target=self._memories_changed, args=(facts,), daemon=True).start()
                 self._assembled = None
                 for line in tuple(self._live_lines):
                     self._context_cut.add(line)
@@ -186,7 +190,8 @@ class SwitchesMixin:
             facts, more = self.memory.derived_preview(gone, gone, revoked)
             if not plugins.on("screen_awareness") or getattr(self.character_agent, "observations", None):
                 with self.memory.lock:
-                    counts["task_understanding"] = self.memory.db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
+                    counts["task_understanding"] = self.memory.db.execute(
+                        f"SELECT COUNT(*) FROM observation_frames WHERE rowid>{GONE_ROWID}").fetchone()[0]
         counts["episodes"], counts["facts"] = len({str(ident) for ident in gone} | set(more)), len(facts)
         return counts
 
@@ -220,11 +225,12 @@ class SwitchesMixin:
         if on != self.gate.meeting_manual:
             self._trace("meeting.changed", new_trace_id(), attrs={"on": on})
         self._meetings = self._spans(self._meetings, until if on else None)
+        # before the gate, whose end of a meeting wakes the lines held for it
+        self.user_now.set_overrides(meeting_manual=self._quiet_meeting if self.quiet_until is not None else on,
+                                    dnd_until=self.quiet_until)
         self.gate.meeting_manual = on
         if on:
             self._withdraw_screen("meeting")
-        self.user_now.set_overrides(meeting_manual=self._quiet_meeting if self.quiet_until is not None else on,
-                                    dnd_until=self.quiet_until)
         self.sync_session_logs()
 
     def set_paused_until(self, until):
@@ -291,7 +297,8 @@ class SwitchesMixin:
         self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.quiet_until is not None)
 
     def user_event(self, event):
-        self.gate.stage = self.user_now.snapshot()["stage"]
+        if event["name"] in GATE_WAKES:
+            self.gate.wake(GATE_WAKES[event["name"]])
         if event["name"].startswith("stage."):
             self.refresh_quiet()
             self.spatial.stage_event(event["name"])
@@ -300,10 +307,9 @@ class SwitchesMixin:
         elif event["name"] == "user.return":
             if not self.live.active():
                 self.returning.returned(event, self._greeted)
-            if self.proactive is not None:
-                self.proactive.back(event["data"]["away_s"])
+            told = self.proactive.back(event["data"]["away_s"]) if self.proactive is not None else ()
             if self.signals is not None:
-                self.signals.returned()
+                self.signals.returned(told)
 
     def egress_masked(self, counts):
         self._trace("egress.checked", TURN_TRACE.get() or new_trace_id(), attrs={

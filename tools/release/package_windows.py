@@ -33,8 +33,8 @@ EXECUTABLE = 'Agentic Complex.exe'
 HELPER = 'ac-helper.exe'
 # Where the helper and the renderer go in the portable directory, so that its top holds only the exe a user starts.
 BIN = 'bin'
-# The speech runtime ac-helper.exe loads from its own directory, where build.bat puts it (app/helpers/windows/third_party.ps1).
-HELPER_DLLS = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
+# The speech runtime and the voice activity model ac-helper.exe loads from its own directory, where build.bat puts it (app/helpers/windows/third_party.ps1).
+HELPER_FILES = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll', 'silero_vad.onnx')
 # Their licence texts (sherpa-onnx v2.0.2; ONNX Runtime 1.28.2, the build that release carries), copied into licenses\.
 HELPER_LICENSES = ROOT / 'app/helpers/windows/licenses'
 RENDERER = 'efw.exe'
@@ -69,8 +69,7 @@ RUNTIME_IMPORTS = ('ssl, sqlite3, ctypes, httpx, jwt.algorithms, mcp_types, nump
 # The voice text frontend's imports, but g2p_en: its import downloads NLTK data that is not there.
 VOICE_IMPORTS = ('onnxruntime, opencc, fasttext, jieba.posseg, pyopenjtalk, nltk, pypinyin, cn2an, ToJyutping, wordsegment, '
                  'inflect, fast_langdetect, split_lang, requests')
-# The UI art's square icon, from which the macOS release's AppIcon.icns is made too.
-ICON_SOURCE = 'brand/AppIcon-1024.png'
+ICON = 'brand/AppIcon.ico'
 NOTIFICATION_ICON = 'resources/AppIcon.png'
 # Electron's locales\*.pak the package keeps: Chromium falls back to en-US.pak for any other system language.
 LOCALES = ('en-US', 'ja', 'zh-CN', 'zh-TW')
@@ -101,8 +100,8 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
     build_components.stage_electron_app(host / 'resources/app', electron_dir, VELOPACK_SDK_FILES, product_name, app_version)
     (host / BIN).mkdir()
     shutil.copy2(helper, host / BIN / HELPER)
-    for name in HELPER_DLLS:
-        if not (Path(helper).parent / name).is_file(): raise ValueError('helper_dll_missing: ' + name)
+    for name in HELPER_FILES:
+        if not (Path(helper).parent / name).is_file(): raise ValueError('helper_file_missing: ' + name)
         shutil.copy2(Path(helper).parent / name, host / BIN / name)
     shutil.copytree(HELPER_LICENSES, host / 'licenses')
     for name, source in RENDERER_LICENSES.items(): shutil.copy2(source, host / 'licenses' / name)
@@ -125,9 +124,8 @@ def stage_renderer(renderer, build):
 
 def brand(executable, ui_art, product_name, app_version, build_version):
     """The exe's version resource, described as DESCRIBED names it, and its icon from the UI art when there is one; what reads back."""
-    icon = Path(ui_art) / ICON_SOURCE if ui_art else None
     name = Path(executable).name
-    return windows_exe.brand(executable, icon_png=icon.read_bytes() if icon else None, product_name=product_name,
+    return windows_exe.brand(executable, icon=Path(ui_art) / ICON if ui_art else None, product_name=product_name,
                              app_version=app_version, build_version=build_version, executable=name,
                              description=f'{product_name} {DESCRIBED[name]}' if name in DESCRIBED else product_name)
 
@@ -248,8 +246,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
         if ui_art:
             # The shell registers it for a portable copy's notifications (main/platform/windows-notifications.ts).
-            art_icon = windows_exe.icon((Path(ui_art) / ICON_SOURCE).read_bytes())
-            (host / NOTIFICATION_ICON).write_bytes(art_icon[max(art_icon)])
+            (host / NOTIFICATION_ICON).write_bytes(windows_exe.ico_images((Path(ui_art) / ICON).read_bytes())[256])
             host_paths.append(NOTIFICATION_ICON)
         renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer)
         # What reads the crash dumps of this build's exes; not shipped.
@@ -275,19 +272,12 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
     finally:
         shutil.rmtree(component_stage)
     check_paths(package, MAX_RELATIVE_PATH)
-    # The .ico brand() embeds, for Setup.exe and Update.exe.
-    icon = output / 'AppIcon.ico' if ui_art else None
-    if icon: icon.write_bytes(windows_exe.ico(windows_exe.icon((Path(ui_art) / ICON_SOURCE).read_bytes())))
-    try:
-        releases = vpk_pack(vpk, package, output / 'releases', version, product_name, icon, channel)
-    finally:
-        if icon: icon.unlink()
+    releases = vpk_pack(vpk, package, output / 'releases', version, product_name, Path(ui_art) / ICON if ui_art else None, channel)
     files = [path for path in package.rglob('*') if path.is_file()]
     shipped = resources / 'components/web-ui/payload/ui/art'
     return dict(package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
                 branding=branding, contents=contents(package), downloads=downloads,
-                ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*')),
-                                       manifest_sha256=digest(Path(ui_art) / 'art-manifest.json')),
+                ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*'))),
                 pack_id=PACK_ID, version=version, releases=releases)
 
 
@@ -296,7 +286,7 @@ if __name__ == '__main__':
     for key, help in [('python', 'The CPython 3.12 base prefix, the directory of python.exe'),
                       ('harness-runtime', 'harness_runtime.py --output'), ('web-dist', 'The vite build of web/'),
                       ('electron-runtime', 'electron_runtime.py: the unpacked root holding electron.exe'),
-                      ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, the DLLs of HELPER_DLLS beside it'),
+                      ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, HELPER_FILES beside it'),
                       ('renderer', 'private\\renderer\\windows\\build: efw.exe and its .spv'),
                       ('fbx-tool', 'fbx-motion.exe'),
                       ('music-tool', 'music-decode.exe, which characters\\agentic_complex_build\\motion_import\\native\\build_music.bat builds'),
@@ -307,7 +297,7 @@ if __name__ == '__main__':
                       ('output', 'A new directory; Agentic Complex\\ is written in it'),
                       ('profile', "The release config, as release.py's profile")]:
         parser.add_argument('--' + key, type=Path, required=True, help=help)
-    parser.add_argument('--ui-art', type=Path, help='The UI art: art-manifest.json, the files it lists and ' + ICON_SOURCE)
+    parser.add_argument('--ui-art', type=Path, help='The UI art directory, with ' + ICON)
     parser.add_argument('--game-ui', type=Path, help="The game UI art directory, as release.py's game_ui")
     parser.add_argument('--props', type=Path, help="The card table's props package file, as release.py's props")
     parser.add_argument('--build-version', required=True, help='Dot-separated numbers, greater for each later build: the prerelease of the version vpk packs')

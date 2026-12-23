@@ -16,9 +16,6 @@
         "state": {
           "type": "string"
         },
-        "activity": {
-          "type": "string"
-        },
         "doing": {
           "type": "string"
         },
@@ -28,38 +25,8 @@
             "null"
           ]
         },
-        "backend": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "mood": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "run_id": {
           "type": "string"
-        },
-        "conversation_id": {
-          "type": "string"
-        },
-        "generation": {
-          "type": "number"
-        },
-        "phase": {
-          "type": "string"
-        },
-        "outcome": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "additional_runs": {
-          "type": "number"
         },
         "background_runs": {
           "type": "number"
@@ -115,17 +82,9 @@
       },
       "required": [
         "state",
-        "activity",
         "doing",
         "intention",
-        "backend",
-        "mood",
         "run_id",
-        "conversation_id",
-        "generation",
-        "phase",
-        "outcome",
-        "additional_runs",
         "background_runs",
         "background",
         "since",
@@ -136,144 +95,39 @@
     "sessions": {
       "type": "array",
       "items": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "backend": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string"
-              },
-              "updated_at": {
-                "type": "number"
-              },
-              "started_at": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "tool": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "target": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "own_app": {
-                "type": "boolean"
-              },
-              "approvals": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "status": {
-                "type": "string"
-              },
-              "activity": {
-                "type": "string"
-              },
-              "doing": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "backend",
-              "title",
-              "state",
-              "updated_at",
-              "started_at",
-              "tool",
-              "target",
-              "own_app",
-              "approvals",
-              "status",
-              "activity",
-              "doing"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
           },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "backend": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string"
-              },
-              "updated_at": {
-                "type": "number"
-              },
-              "started_at": {},
-              "tool": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "target": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "own_app": {
-                "type": "boolean"
-              },
-              "approvals": {
-                "type": "array"
-              },
-              "status": {
-                "type": "string"
-              },
-              "activity": {
-                "type": "string"
-              },
-              "doing": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "backend",
-              "title",
-              "state",
-              "updated_at",
-              "started_at",
-              "tool",
-              "target",
-              "own_app",
-              "approvals",
-              "status",
-              "activity",
-              "doing"
-            ],
-            "additionalProperties": false
+          "state": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "number"
+          },
+          "own_app": {
+            "type": "boolean"
+          },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
           }
-        ]
+        },
+        "required": [
+          "id",
+          "state",
+          "updated_at",
+          "own_app",
+          "approvals",
+          "status"
+        ],
+        "additionalProperties": false
       }
     },
     "pending": {
@@ -333,37 +187,6 @@
             "additionalProperties": false
           }
         },
-        "tasks": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "generation": {
-                "type": "number"
-              },
-              "title": {
-                "type": "string"
-              },
-              "since": {
-                "type": "number"
-              },
-              "state": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "generation",
-              "title",
-              "since",
-              "state"
-            ],
-            "additionalProperties": false
-          }
-        },
         "results": {
           "type": "array",
           "items": {
@@ -408,12 +231,6 @@
           "items": {
             "type": "object",
             "properties": {
-              "id": {
-                "type": "string"
-              },
-              "text": {
-                "type": "string"
-              },
               "due_at": {
                 "type": "number"
               },
@@ -422,8 +239,6 @@
               }
             },
             "required": [
-              "id",
-              "text",
               "due_at",
               "state"
             ],
@@ -434,9 +249,6 @@
           "type": "number"
         },
         "approvals_more": {
-          "type": "number"
-        },
-        "tasks_more": {
           "type": "number"
         },
         "results_more": {
@@ -452,12 +264,10 @@
       "required": [
         "questions",
         "approvals",
-        "tasks",
         "results",
         "reminders",
         "questions_more",
         "approvals_more",
-        "tasks_more",
         "results_more",
         "reminders_more",
         "observed_waiting"
@@ -579,15 +389,11 @@
     "voice": {
       "type": "object",
       "properties": {
-        "state": {
-          "type": "string"
-        },
         "muted": {
           "type": "boolean"
         }
       },
       "required": [
-        "state",
         "muted"
       ],
       "additionalProperties": false
@@ -595,15 +401,11 @@
     "observation": {
       "type": "object",
       "properties": {
-        "paused": {
-          "type": "boolean"
-        },
         "active": {
           "type": "boolean"
         }
       },
       "required": [
-        "paused",
         "active"
       ],
       "additionalProperties": false
@@ -630,17 +432,9 @@
       "character_id": "voice_a",
       "role": {
         "state": "awaiting_input",
-        "activity": "待回答",
         "doing": "待回答",
         "intention": "我在等你的回答。",
-        "backend": "codex",
-        "mood": "steady",
         "run_id": "run-8d03",
-        "conversation_id": "0123456789abcdef0123456789abcdef",
-        "generation": 1,
-        "phase": "waiting_user",
-        "outcome": "needs_review",
-        "additional_runs": 1,
         "background_runs": 1,
         "background": [
           {
@@ -658,35 +452,21 @@
       "sessions": [
         {
           "id": "claude:s1",
-          "backend": "claude",
-          "title": "orbit",
           "state": "awaiting_approval",
           "updated_at": 1793503650.1,
-          "started_at": 1793503600.2,
-          "tool": "Read",
-          "target": "README.md",
           "own_app": false,
           "approvals": [
             "5a9a22d4f80890a1"
           ],
-          "status": "needs_you",
-          "activity": "待批准",
-          "doing": "待批准 README.md"
+          "status": "needs_you"
         },
         {
           "id": "codex:s2",
-          "backend": "codex",
-          "title": "orbit",
           "state": "stale",
           "updated_at": 1793503400.0,
-          "started_at": null,
-          "tool": "Bash",
-          "target": "swift test",
           "own_app": false,
           "approvals": [],
-          "status": "stale",
-          "activity": "没有新动静",
-          "doing": "4 分钟没动静"
+          "status": "stale"
         }
       ],
       "pending": {
@@ -706,15 +486,6 @@
             "since": 1793503640.7
           }
         ],
-        "tasks": [
-          {
-            "id": "fedcba9876543210fedcba9876543210",
-            "generation": 0,
-            "title": "整理本周提交",
-            "since": 1793503600.2,
-            "state": "queued"
-          }
-        ],
         "results": [
           {
             "id": "delivery-00112233445566778899aabbccddeeff",
@@ -728,15 +499,12 @@
         ],
         "reminders": [
           {
-            "id": "c0ffee123456",
-            "text": "16:00 组会：带上周报",
             "due_at": 1793520000.0,
             "state": "armed"
           }
         ],
         "questions_more": 0,
         "approvals_more": 0,
-        "tasks_more": 0,
         "results_more": 0,
         "reminders_more": 0,
         "observed_waiting": 0
@@ -765,11 +533,9 @@
         "session_id": "claude:s1"
       },
       "voice": {
-        "state": "unreachable",
         "muted": false
       },
       "observation": {
-        "paused": false,
         "active": true
       }
     }

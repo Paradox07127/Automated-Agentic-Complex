@@ -116,6 +116,17 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertFalse(selection([false]).read, "a password control's selection was read")
     }
 
+    /// The shell judges by them whether a window shows more than text: a container's label is no text on screen.
+    func testTheTextRectsAreTheLabelledLeavesOnly() {
+        func rect(_ x: CGFloat) -> CGRect { CGRect(x: x, y: 0, width: 10, height: 10) }
+        let nodes = [TreeNode(role: "AXWindow", title: "notes", frame: rect(0)), TreeNode(role: "AXStaticText", value: "milk", frame: rect(1)),
+                     TreeNode(role: "AXImage", title: " ", frame: rect(2)), TreeNode(role: "AXButton", description: "Send", frame: rect(3)),
+                     TreeNode(role: "AXButton", title: "no frame")]
+        let lines = nodes.indices.map { TreeLine(depth: $0 == 0 ? 0 : 1, id: $0, head: "", tail: "") }
+        XCTAssertEqual(WindowText.textRects(lines, nodes), [rect(1), rect(3)])
+        XCTAssertNil(WindowText.textRects([lines[4]], nodes))
+    }
+
     /// A focused input inside a password control, or one whose parents do not answer, is not one the walk reaches.
     func testAFocusUnderAPasswordControlIsNotReached() {
         let parents = ["input": "field", "field": "group", "group": "window"], kept = { (name: String) in name != "field" }

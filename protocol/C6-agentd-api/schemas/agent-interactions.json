@@ -89,7 +89,6 @@
                 "items": {
                   "enum": [
                     "allow",
-                    "allow_session",
                     "deny"
                   ]
                 }
@@ -202,57 +201,6 @@
           "generation": 0
         },
         {
-          "request_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "run_id": "run-8d03",
-          "kind": "approval",
-          "state": "pending",
-          "revision": 1,
-          "data": {
-            "questions": [
-              {
-                "id": "decision",
-                "question": "是否允许这一次操作？",
-                "options": [
-                  {
-                    "label": "允许"
-                  },
-                  {
-                    "label": "本对话都允许"
-                  },
-                  {
-                    "label": "拒绝"
-                  }
-                ]
-              }
-            ],
-            "preview": {
-              "server": "remote",
-              "tool": "run",
-              "catalog_sha256": "catalog-a",
-              "arguments": {
-                "command": "ls"
-              }
-            },
-            "preview_text": "{ \"server\": \"remote\", \"tool\": \"run\" }",
-            "dangerous": false,
-            "danger_rule": null,
-            "approval_answers": [
-              "allow",
-              "allow_session",
-              "deny"
-            ],
-            "character_id": "voice_a",
-            "scope_id": null,
-            "user_text": "核查工具结果",
-            "job_id": null
-          },
-          "answer": null,
-          "created_at": 1793503662.4,
-          "expires_at": 1793503842.4,
-          "conversation_id": "0123456789abcdef0123456789abcdef",
-          "generation": 0
-        },
-        {
           "request_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "run_id": "run-8d03",
           "kind": "approval",
@@ -274,14 +222,16 @@
               }
             ],
             "preview": {
-              "server": "remote",
-              "tool": "run",
-              "catalog_sha256": "catalog-a",
-              "arguments": {
+              "source": "claude",
+              "agent": "Claude Code",
+              "title": "rm -rf out",
+              "kind": "execute",
+              "locations": [],
+              "raw_input": {
                 "command": "rm -rf out"
               }
             },
-            "preview_text": "{ \"server\": \"remote\", \"tool\": \"run\" }",
+            "preview_text": "{\n  \"source\": \"claude\",\n  \"agent\": \"Claude Code\",\n  \"title\": \"rm -rf out\",\n  \"kind\": \"execute\",\n  \"locations\": [],\n  \"raw_input\": {\n    \"command\": \"rm -rf out\"\n  }\n}",
             "dangerous": true,
             "danger_rule": "rm_recursive",
             "approval_answers": [

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """First come, first served machine locks shared by the main checkout and its worktrees; a waiter never times out.
 
-Usage: fifo_lock.py run [--yield | --exclusive] <name> <label> <command...>
+Usage: fifo_lock.py run [--yield] <name> <label> <command...>
        fifo_lock.py status
 A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by arrival time and pid. The first
 SLOTS[name] (default 1) live tickets hold it. A lock in BY_LOAD (`gate`) admits its first waiter when nothing holds, or
 when the 1-min load is under LOAD_MAX and the newest admission ADMIT_S old; <ticket>.held marks a holder.
 A ticket's process holds a flock on the ticket file: a ticket nobody locks is dead, whatever its pid.
 run sets LOCK_HELD_<name>=1 for <command>, and with it already 1 runs <command> directly. --yield stops the command while
-a ticket without --yield waits, and starts it again after. --exclusive holds the lock alone, as the first live ticket.
+a ticket without --yield waits, and starts it again after.
 A process whose $AAC_LOCK_FIRST lists the lock queues ahead of the other waiters.
 $AAC_LOCK_DIR, $AAC_LOCK_LOAD_MAX and $AAC_LOCK_ADMIT_S override the lock dir, LOAD_MAX and ADMIT_S.
 """
@@ -98,7 +98,6 @@ def queue(name, directory=None):
             marker(path).unlink(missing_ok=True)
             continue
         found.append(dict(ticket, ticket=path.name))
-    behind_exclusive = False
     # A ticket that acquired the lock holds it until it leaves, under whatever rule the process reading it follows.
     held = sum(1 for ticket in found if ticket.get('acquired'))
     for position, ticket in enumerate(found, 1):
@@ -109,27 +108,23 @@ def queue(name, directory=None):
             except FileNotFoundError:
                 ticket.update(position=position, holding=False)
             continue
-        exclusive = ticket.get('exclusive', False)
         holding = ticket.get('acquired', False)
         if not holding:
-            free = position == 1 and not held if exclusive else held < SLOTS.get(name, 1)
-            holding = free and not behind_exclusive
+            holding = held < SLOTS.get(name, 1)
             held += holding
         ticket.update(position=position, holding=holding)
-        behind_exclusive = behind_exclusive or exclusive
     return found
 
 
 def admits(tickets, mine):
     holding = [t for t in tickets if t['holding']]
-    if next(t for t in tickets if not t['holding']) is not mine or any(t.get('exclusive') for t in holding):
+    if next(t for t in tickets if not t['holding']) is not mine:
         return False
     if not holding:
         return True
     load_max = float(os.environ.get('AAC_LOCK_LOAD_MAX', LOAD_MAX))
     admit_s = float(os.environ.get('AAC_LOCK_ADMIT_S', ADMIT_S))
-    return (not mine.get('exclusive') and os.getloadavg()[0] < load_max
-            and time.time() - max(t['admitted'] for t in holding) >= admit_s)
+    return os.getloadavg()[0] < load_max and time.time() - max(t['admitted'] for t in holding) >= admit_s
 
 
 def holders(name, directory=None):
@@ -146,7 +141,7 @@ def entering(folder):
         yield
 
 
-def enter(folder, label, yields, exclusive=False):
+def enter(folder, label, yields):
     """Writes this process's ticket at the end of the queue, or with $AAC_LOCK_FIRST ahead of the other waiters."""
     name = folder.name[:-len('.queue')]
     first = name in os.environ.get(FIRST_ENV, '').split(',')
@@ -156,10 +151,8 @@ def enter(folder, label, yields, exclusive=False):
         stamp = max(time.time_ns(), last + 1)
         if first:
             tickets = queue(name, folder.parent)
-            # Behind every holder, and behind an exclusive first waiter, which a stream of first tickets would starve.
-            head = next((n for n, t in enumerate(tickets) if not t['holding']), None)
-            wall = head if head is not None and tickets[head].get('exclusive') else -1
-            wall = max([wall] + [n for n, t in enumerate(tickets) if t.get('acquired')])
+            # Behind every holder.
+            wall = max((n for n, t in enumerate(tickets) if t.get('acquired')), default=-1)
             behind = next((n for n, t in enumerate(tickets)
                            if n > wall and not t['holding'] and not t.get('first')), None)
             if behind is not None:
@@ -172,7 +165,7 @@ def enter(folder, label, yields, exclusive=False):
         # Taken before the ticket has its name, so that no reader finds it unlocked; the rename keeps the inode.
         fcntl.flock(ticket, fcntl.LOCK_EX)
         ticket.write(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
-                                 'first': first, 'exclusive': exclusive}))
+                                 'first': first}))
         ticket.flush()
         os.replace(partial, path)
         OWN[path] = ticket
@@ -228,13 +221,13 @@ def wait(name, directory, path, label, on_wait, stop=None):
 
 
 @contextlib.contextmanager
-def held(name, label, directory=None, on_wait=None, exclusive=False, stop=None):
+def held(name, label, directory=None, on_wait=None, stop=None):
     """Holds the lock and yields the seconds waited; None without the lock once stop() is true at a poll."""
     if os.environ.get(variable(name)) == '1':
         yield 0.0
         return
     folder = lock_dir(directory) / f'{name}.queue'
-    path = enter(folder, label, False, exclusive)
+    path = enter(folder, label, False)
     try:
         waited = wait(name, folder.parent, path, label, on_wait, stop)
         if waited is None:
@@ -244,7 +237,7 @@ def held(name, label, directory=None, on_wait=None, exclusive=False, stop=None):
         leave(path)
 
 
-def run(name, label, argv, yields, exclusive=False):
+def run(name, label, argv, yields):
     key = variable(name)
     if os.environ.get(key) == '1':
         os.execvp(argv[0], argv)
@@ -277,7 +270,7 @@ def run(name, label, argv, yields, exclusive=False):
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     try:
-        state['path'] = enter(folder, label, yields, exclusive)
+        state['path'] = enter(folder, label, yields)
         wait(name, folder.parent, state['path'], label, tell)
         while True:
             # A signal while it starts is only noted: the loop below stops the child once state has it.
@@ -321,8 +314,8 @@ def status():
             print(folder.name[:-len('.queue')])
             for t in tickets:
                 place = 'holds' if t['holding'] else f'waits at {t["position"]}'
-                marks = ''.join(f', {mark}' for mark in ('first', 'exclusive') if t.get(mark))
-                print(f'  {place}: {t["label"]} since {t["since"]} (pid {t["pid"]}{marks})')
+                first = ', first' if t.get('first') else ''
+                print(f'  {place}: {t["label"]} since {t["since"]} (pid {t["pid"]}{first})')
     return 0
 
 
@@ -331,12 +324,12 @@ def main(argv):
         return status()
     if argv[:1] == ['run']:
         rest = argv[1:]
-        flags = set()
-        while rest[:1] in (['--yield'], ['--exclusive']):
-            flags.add(rest.pop(0))
-        if len(rest) >= 3 and len(flags) < 2:
-            return run(rest[0], rest[1], rest[2:], '--yield' in flags, '--exclusive' in flags)
-    print('usage: fifo_lock.py run [--yield | --exclusive] <name> <label> <command...> | fifo_lock.py status',
+        yields = rest[:1] == ['--yield']
+        if yields:
+            rest.pop(0)
+        if len(rest) >= 3:
+            return run(rest[0], rest[1], rest[2:], yields)
+    print('usage: fifo_lock.py run [--yield] <name> <label> <command...> | fifo_lock.py status',
           file=sys.stderr)
     return 2
 

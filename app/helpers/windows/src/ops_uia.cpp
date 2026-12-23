@@ -210,9 +210,6 @@ struct TextParams {
     std::optional<RECT> bounds;
 };
 
-// UIA thread only.
-int g_snapshots = 0;
-
 // The one within 2 px of target, or of several (maximized ones) the foreground window.
 HWND matching_window(DWORD pid, const RECT& target) {
     HWND found = nullptr, front = win32::front_root();
@@ -231,36 +228,6 @@ HWND matching_window(DWORD pid, const RECT& target) {
 
 Outcome unavailable() { return failure("ax_unavailable", "the app does not answer UI Automation reads of its window"); }
 
-bool clips(const tree::Items& items, const tree::Walked& walked, size_t value_scalars) {
-    for (size_t at : walked.items) {
-        if (uia::scalars(items.items[at].node.value) > value_scalars) return true;
-    }
-    return false;
-}
-
-json::Value coverage(const char* scope, bool truncated, const std::vector<std::string>& reasons, size_t nodes,
-                     size_t chars) {
-    json::Value list = json::array();
-    for (const std::string& reason : reasons) list.push(json::str(reason));
-    return json::object({
-        {"status", json::str(truncated ? "truncated" : "complete")},
-        {"scope", json::str(scope)},
-        {"reasons", std::move(list)},
-        {"captured_nodes", json::integer(static_cast<int64_t>(nodes))},
-        {"captured_chars", json::integer(static_cast<int64_t>(chars))},
-    });
-}
-
-Outcome text_answer(bool matched, std::string text, json::Value nodes, json::Value covered) {
-    return success(json::object({
-        {"snapshot_id", json::str("s-" + std::to_string(++g_snapshots))},
-        {"matched", json::boolean(matched)},
-        {"text", json::str(std::move(text))},
-        {"nodes", std::move(nodes)},
-        {"coverage", std::move(covered)},
-    }));
-}
-
 bool shows_unread(const tree::Items& items, const tree::Walked& lines, const std::set<std::string>& unread) {
     for (size_t at : lines.items) {
         if (unread.count(tree::key(items.items[at].element.Get()))) return true;
@@ -270,16 +237,14 @@ bool shows_unread(const tree::Items& items, const tree::Walked& lines, const std
 
 // The text is not redacted (the main process does).
 Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request& request) {
-    const char* scope = p.focused_level ? "focused_control" : "visible_window";
     HWND hwnd = p.bounds ? matching_window(p.pid, *p.bounds) : uia::front_window(p.pid);
-    if (!hwnd) return text_answer(false, "", json::array(), coverage(scope, false, {}, 0, 0));
+    if (!hwnd) return success(json::object({{"matched", json::boolean(false)}, {"text", json::str("")}}));
     RECT window = win32::frame_rect(hwnd);
     size_t max_scalars = p.focused_level ? kFocusedScalars : kWindowScalars;
     Reads reads{p.pid};
     tree::Items items;
     ComPtr<IUIAutomationElement> focus;
     size_t focused = tree::kNone;
-    bool skipped = false;
     std::set<std::string> unread;
     if (p.focused_level) {
         // The focused control is in this window only while the window has the foreground.
@@ -295,10 +260,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
             }
         }
         // A password control's inner text field gives no line, as the control itself does.
-        if (focus && uia::secure_or_under(automation, focus.Get(), uia::info(focus.Get()), reads)) {
-            focus.Reset();
-            items.secure = true;
-        }
+        if (focus && uia::secure_or_under(automation, focus.Get(), uia::info(focus.Get()), reads)) focus.Reset();
         if (reads.timed_out) return uia::timeout();
         if (focus) {
             tree::Rules rules;
@@ -317,7 +279,6 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
         if (!walked.ok) return walked.code == "window_gone" ? unavailable() : walked;
         items = std::move(read.items);
         focus = read.focus;
-        skipped = read.skipped;
         unread = std::move(read.unread);
         auto own = focus ? items.keys.find(tree::key(focus.Get())) : items.keys.end();
         if (own != items.keys.end()) focused = own->second;
@@ -339,41 +300,31 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
         parts.push_back(line.text());
         used += uia::scalars(parts.back()) + 1;
     }
-    bool cut = false;
-    json::Value kept_selection = json::null();
     if (selection.type == json::Type::Str) {
         const std::string head = "selected text: ", flat = tree::flat(selection.s);
         used += uia::scalars(head);
         std::string kept = used < max_scalars ? uia::first_scalars(flat, max_scalars - used) : std::string();
-        cut = kept.size() < flat.size();
-        if (used < max_scalars) {
-            parts.push_back(head + kept);
-            kept_selection = json::str(uia::first_scalars(selection.s, max_scalars - used));
-        }
+        if (used < max_scalars) parts.push_back(head + kept);
     }
     std::string text;
     for (const std::string& part : parts) text += (text.empty() ? "" : "\n") + part;
-    json::Value nodes = json::array();
-    for (size_t id = 0; id < lines.items.size(); ++id) {
-        const tree::Item& item = items.items[lines.items[id]];
+    json::Value result = json::object({{"matched", json::boolean(true)}, {"text", json::str(std::move(text))}});
+    std::set<size_t> parents;
+    bool any_bounds = false;
+    for (size_t at : lines.items) {
+        parents.insert(items.items[at].parent);
+        any_bounds = any_bounds || items.items[at].has_bounds;
+    }
+    json::Value rects = json::array();
+    for (size_t at : lines.items) {
+        const tree::Item& item = items.items[at];
         const tree::Node& n = item.node;
         const std::string& label = n.title.empty() ? n.description : n.title;
-        nodes.push(json::object({
-            {"id", json::integer(static_cast<int64_t>(id))},
-            {"parent", json::integer(item.parent == tree::kNone ? -1 : static_cast<int64_t>(lines.line_of[item.parent]))},
-            {"role", json::str(n.role)},
-            {"label", label.empty() ? json::null() : json::str(label)},
-            {"value", n.value.empty() ? json::null() : json::str(uia::first_scalars(n.value, kTextValueScalars))},
-            {"selection", id == focused_line ? kept_selection : json::null()},
-            {"bounds", item.has_bounds ? win32::rect(item.bounds) : json::null()},
-        }));
+        const bool shows = (label + n.value).find_first_not_of(" \t\r\n") != std::string::npos;
+        if (item.has_bounds && !parents.count(at) && shows) rects.push(win32::rect(item.bounds));
     }
-    std::vector<std::string> reasons;
-    if (skipped || reads.timed_out) reasons.push_back("ax_time_slice");
-    if (lines.truncated || cut || clips(items, lines, kTextValueScalars)) reasons.push_back("char_budget");
-    if (shows_unread(items, lines, unread)) reasons.push_back("ax_unreadable_nodes_or_text");
-    json::Value covered = coverage(scope, !reasons.empty(), reasons, lines.items.size(), uia::scalars(text));
-    return text_answer(true, std::move(text), std::move(nodes), std::move(covered));
+    if (any_bounds) result.set("text_rects", std::move(rects));
+    return success(std::move(result));
 }
 
 // ---- ax.window_tree

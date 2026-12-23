@@ -35,7 +35,6 @@ const profile = (id: string, title: string, base_url: string, docs: string) => (
 /** integration.py public() for the selected Codex; provider_profiles is providers.py catalog(). */
 const PUBLIC = {
   ...WIRE_RUNTIME,
-  capability_flags: { catalog_priced: false },
   capabilities: CAPABILITIES as unknown as WireRuntimePublic['capabilities'],
   provider_profiles: [
     profile('xai', 'Grok / xAI', 'https://api.x.ai/v1', 'https://docs.x.ai/developers/tools/function-calling'),

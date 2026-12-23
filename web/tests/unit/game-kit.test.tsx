@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CommFloat, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, PkgRow, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
+import { GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, PkgRow, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
 
 afterEach(() => {
   cleanup();
@@ -73,15 +73,6 @@ it.each([false, true])('LoadBar at 100 %% reports the end once, so the bar goes 
   render(<LoadBar fraction={1} onDone={onDone} />);
   act(() => vi.advanceTimersByTime(calm ? 0 : 2000));
   expect(onDone).toHaveBeenCalledTimes(1);
-});
-
-it('CommFloat: the close key, half outside the window, is a clickable region of its own', () => {
-  render(
-    <CommFloat name="示例乙" close={<button type="button">关闭</button>}>
-      消息
-    </CommFloat>,
-  );
-  expect(screen.getByRole('button', { name: '关闭' }).closest('[data-region]')).not.toBeNull();
 });
 
 const ITEMS: GameWheelItem[] = ['对话页', '待处理', '免打扰', '点穿', '放回原位', '自由活动', '送礼物', '角色页'].map((label, i) => ({ id: `s${i}`, label, icon: 'file' }));

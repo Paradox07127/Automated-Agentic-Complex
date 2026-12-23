@@ -1,58 +1,14 @@
 from urllib.parse import parse_qs, urlparse
 
 import c1
-from infra.numbers import finite_number
 
 
-def _id64(value):
-    return 0 < len(value.encode()) <= 64
+def _pools_ok(pools):
+    return all(len({r["clip"] for r in rows}) == len(rows) for rows in pools.values())
 
 
-def _word_or_none(value):
-    return value is None or value != ""
-
-
-def _key(value):
-    return 0 < len(value.encode()) <= 128
-
-
-def _motion_prefs_ok(body):
-    o = body["motion_overrides"]
-    return all(len(table) <= most and all(map(_key, table)) for table, most in (
-        (body["action_switches"], 192), (o["chains"], 512), (o["pools"], 64), (o["blend_in"], 512))) \
-        and all(1 <= len(rows) <= 64 and len({r["clip"] for r in rows}) == len(rows)
-                and all(_key(r["clip"]) and 1 <= r["weight"] <= 100000 for r in rows) for rows in o["pools"].values()) \
-        and all(finite_number(v) and 0 <= v <= 2 for v in o["blend_in"].values())
-
-
-MAX_COORDINATE = 100000  # C3's bound on a global point
-
-
-def _fraction(value):
-    return finite_number(value, 1) and value >= 0
-
-
-def _box_ok(box):
-    return all(finite_number(v, MAX_COORDINATE) for v in box.values()) and box["w"] > 0 and box["h"] > 0
-
-
-def _window_ok(window):
-    return all(0 < window[k] < 2**31 for k in ("window_id", "generation")) and 0 <= window["display_id"] < 2**32 \
-        and 0 <= window["order"] < 2**31 and _box_ok(window["frame"]) and len(window["edges"]) <= 3 \
-        and all(len(e["segments"]) <= 8 and all(
-            len(g) == 2 and all(finite_number(v, MAX_COORDINATE) for v in g) and g[0] <= g[1] for g in e["segments"])
-            for e in window["edges"])
-
-
-def _scene_ok(scene):
-    front = scene["front"]
-    return (scene["display_id"] is None or 0 <= scene["display_id"] < 2**32) \
-        and _box_ok(scene["body"]) and _box_ok(scene["visual"]) \
-        and (scene["attached_visible"] is None or _fraction(scene["attached_visible"])) \
-        and (front is None or 0 < front["window_id"] < 2**31 and 0 < front["generation"] < 2**31
-             and _fraction(front["fraction"])) \
-        and len(scene["windows"]) <= 16 and len(scene["pointed"]) <= 4 \
-        and all(map(_window_ok, scene["windows"] + scene["pointed"]))
+def _segments_ok(scene):
+    return all(a <= b for w in scene["windows"] + scene["pointed"] for e in w["edges"] for a, b in e["segments"])
 
 
 class CharacterMixin:
@@ -91,10 +47,7 @@ class CharacterMixin:
 
     def _avatar_put(self):
         body = self.body()
-        visible, reason = body["visible"], body.get("reason")
-        if reason is not None and len(reason.encode()) > 64:
-            return self.json(400, {"error": "invalid_payload"})
-        self.json(200, self.server.set_avatar(visible, reason))
+        self.json(200, self.server.set_avatar(body["visible"], body.get("reason")))
 
     def _state_switch_put(self):
         self.server.state_affects = self.body()["affects_behavior"]
@@ -102,7 +55,7 @@ class CharacterMixin:
 
     def _behavior_receipt(self, body):
         phase, reason = body["phase"], body.get("reason")
-        if "" in (reason, body.get("detail")) or phase in c1.PHASE_REASONS and reason not in c1.PHASE_REASONS[phase] \
+        if phase in c1.PHASE_REASONS and reason not in c1.PHASE_REASONS[phase] \
                 or reason in ("connection_lost", "user_play") and phase != "cancelled":
             return self.json(400, {"error": "invalid_receipt"})
         applied, why = self.server.spatial.receipt(body)
@@ -122,20 +75,11 @@ class CharacterMixin:
         self.json(200, {"applied": applied, "why": why})
 
     def _body_state(self, body):
-        places = body["places"]
-        if body["rev"] < 0 or body["at_ms"] < 0 or not finite_number(body.get("facing_yaw", 0)) \
-                or not all(_word_or_none(p["why"]) for p in places["window_tops"] + places["edges"]) \
-                or not all(map(finite_number, places["walk"].values())):
-            return self.json(400, {"error": "invalid_body_state"})
         with self.server._write_lock:
             self.server.spatial.body_report(body, traced=not self.server.resetting)
         self._no_content()
 
     def _body_action(self, body):
-        if body["at_ms"] < 0 or body["behavior_id"] is not None and not _id64(body["behavior_id"]) \
-                or not _word_or_none(body["reason"]) \
-                or not all(body[k] is None or finite_number(body[k]) for k in ("from_x", "to_x")):
-            return self.json(400, {"error": "invalid_body_action"})
         from traces.trace_store import new_trace_id
         spatial = self.server.spatial
         with self.server._write_lock:
@@ -149,17 +93,13 @@ class CharacterMixin:
         self._no_content()
 
     def _unit_state(self, body):
-        if not _id64(body["behavior_id"]) or body["at_ms"] < 0 or len(body["point"]) != 2 \
-                or not all(finite_number(v, MAX_COORDINATE) for v in body["point"]):
-            return self.json(400, {"error": "invalid_unit_state"})
         applied, why = self.server.spatial.unit_state(body)
         self.json(200, {"applied": applied, "why": why})
 
     def _motion_state(self, body):
-        behavior_id, users = body["behavior_id"], body["origin"] == "user"
-        if not (body["origin"] != "agent" if behavior_id is None else _id64(behavior_id) and not users) \
-                or body["phase"] not in (c1.USER_PHASES if users else c1.MOTION_STATE_PHASES) \
-                or not _id64(body["clip"]):
+        users = body["origin"] == "user"
+        if body["origin"] == ("agent" if body["behavior_id"] is None else "user") \
+                or body["phase"] not in (c1.USER_PHASES if users else c1.MOTION_STATE_PHASES):
             return self.json(400, {"error": "invalid_motion_state"})
         spatial = self.server.spatial
         spatial.motion_state(body)
@@ -188,8 +128,7 @@ class CharacterMixin:
                                **({} if duration_ms is None else {"duration_ms": duration_ms}))
 
     def _behavior_window_scene(self, body):
-        if not 0 <= body["seq"] < 2**53 or not 0 < len(body["session"]) <= 64 \
-                or body["scene"] is not None and not _scene_ok(body["scene"]):
+        if body["scene"] is not None and not _segments_ok(body["scene"]):
             return self.json(400, {"error": "invalid_scene"})
         reply = self.server.spatial.window_scene.post(body["seq"], body["scene"], body["session"])
         if reply is None:
@@ -202,24 +141,18 @@ class CharacterMixin:
         self._no_content()
 
     def _context_panel(self, body):
-        if not _key(body["panel"]):
-            return self.json(400, {"error": "invalid_panel"})
         self.server.spatial.panel(body["panel"], body["open"], body["side"])
         self._no_content()
 
     def _annotations_gone(self, body):
-        if not 0 < len(body["id"]) <= 64:
-            return self.json(400, {"error": "invalid_payload"})
         self.json(200, {"removed": self.server.guide.gone(body["id"], body["reason"])})
 
     def _annotations_pressed(self, body):
-        if not 0 < len(body["id"]) <= 64:
-            return self.json(400, {"error": "invalid_payload"})
         self.json(200, {"waited": self.server.guide.pressed(body["id"])})
 
     def _motion_prefs_put(self):
         body = self.body()
-        if not _motion_prefs_ok(body):
+        if not _pools_ok(body["motion_overrides"]["pools"]):
             return self.json(400, {"error": "invalid_motion_prefs"})
         with self.server._switch_lock:  # a commit swaps her chooser under it
             if body["character_id"] != self.server.character:

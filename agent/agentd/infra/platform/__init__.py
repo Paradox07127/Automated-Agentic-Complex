@@ -100,8 +100,6 @@ if sys.platform == "win32":
 
     def plain_text(text): return LONG_PREFIX.sub(lambda m: m.group(1) * 2 if m.group(2) else "", text)
 
-    def command_line(cmd): return cmd
-
     def cli_command(argv):
         argv = [shutil.which(argv[0]) or argv[0], *argv[1:]]
         return windows_batch_line(argv) if argv[0].lower().endswith((".cmd", ".bat")) else argv
@@ -132,7 +130,7 @@ else:
                                       watch_parent)
 
     long_path = plain_path = name_alias = os.fspath
-    command_line, shell_quote, reread_timezone = shlex.split, shlex.quote, time.tzset
+    shell_quote, reread_timezone = shlex.quote, time.tzset
 
     def plain_text(text): return text
 

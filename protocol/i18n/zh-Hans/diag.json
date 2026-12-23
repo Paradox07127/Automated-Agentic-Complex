@@ -87,12 +87,12 @@
       "local_runtime_missing": "未找到本地 AI 引擎程序",
       "bundled_runtime_missing": "应用内置 AI 引擎不完整",
       "runtime_discovery_pending": "正在检测 AI 引擎",
-      "runtime_probe_pending": "正在检查 AI 引擎程序",
       "local_node_missing": "未找到本地 Node.js",
       "runtime_protocol_unavailable": "角色入口不可用",
       "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录",
       "native_login_required": "尚未登录 AI 引擎",
       "pi_connection_missing": "Pi 无可用模型连接",
+      "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
       "acp_agent_missing": "未选择 ACP 智能体",
       "acp_auth_required": "ACP 智能体尚未登录",
       "product_login_required": "尚未在应用内登录 AI 引擎",
@@ -243,18 +243,11 @@
       "fullscreen": "前台处于全屏状态，仅播报重要提醒",
       "quietHours": "免打扰时段中"
     },
-    "cond": {
-      "switch": { "name": "主动发言开关", "ok": "已开启", "held": "已关闭" },
-      "meeting": { "name": "会议状态", "ok": "无", "held": "会议中" },
-      "fullscreen": { "name": "前台全屏", "ok": "否", "held": "全屏中" },
-      "speaking": { "name": "语音输入状态", "ok": "无", "held": "语音输入中" }
-    },
     "waitsFor": "等待{{what}}",
     "today": "今天主动发言",
     "blockedCount": "被拦 <num>{{n}}</num>",
     "quiet": {
       "name": "免打扰时段",
-      "now": "生效中",
       "set": "已设置",
       "unset": "未设置"
     },
@@ -314,8 +307,6 @@
       "observation_summary": "观察摘要",
       "user_vision": "识读你的图片",
       "proactive_decide": "主动判断",
-      "facing_decide": "朝向判断",
-      "review": "审阅",
       "thought": "内心想法",
       "look": "查看屏幕",
       "repeat": "重复操作识别",

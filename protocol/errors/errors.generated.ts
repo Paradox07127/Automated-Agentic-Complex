@@ -162,7 +162,8 @@ export type FailureAction =
   | { label: string; kind: 'op'; target: string };
 
 /** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `retry` set where sending
- *  the same message again can help, `actions` its fixes in order. */
+ *  the same message again can help, `actions` its fixes in order; `package` marks the renderer's codes for a character's package
+ *  it does not load, which a restart loads no better. */
 export interface FailureEntry {
   code: FailureCode;
   component: FailureComponent;
@@ -171,6 +172,7 @@ export interface FailureEntry {
   severity: FailureSeverity;
   retry?: true;
   actions: FailureActionId[];
+  package?: true;
 }
 
 /** protocol/errors/errors.json; `detail_max` is the longest `detail` in characters. */

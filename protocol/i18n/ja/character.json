@@ -29,7 +29,7 @@
   },
   "motionImport": {
     "done": "「{{title}}」（{{format}}）をインポートしました",
-    "doneWithNotes_other": "「{{title}}」（{{format}}）をインポートしました。注意点が {{count}} 件あります"
+    "doneWithNotes": "「{{title}}」（{{format}}）をインポートしました。{{words}}"
   },
   "outfitImport": {
     "done": "「{{name}}」をインポートしました",
@@ -257,6 +257,7 @@
     "unkeep": "お気に入りから外す",
     "addToTable": "ライブラリに追加",
     "added": "「{{title}}」をライブラリに追加しました",
+    "oldBody": "オペレーターの旧モデル用のため、削除のみ可能です",
     "remove": "このモーションを削除しますか？",
     "removeNote": "削除すると元に戻せず、オペレーターもこのモーションを実行しなくなります。",
     "failed": {
@@ -699,6 +700,7 @@
     "saveFailed": "ボイスを保存できませんでした：{{error}}",
     "line": "試聴するセリフ",
     "linePlaceholder": "試聴するセリフを入力",
+    "emotion": "試聴の感情",
     "preview": "試聴",
     "cached": "キャッシュ済み",
     "firstAudio": "最初の音声 <b>{{seconds}} 秒</b>",

@@ -1,4 +1,5 @@
 import copy
+import json
 from pathlib import Path
 import re
 import threading
@@ -9,6 +10,7 @@ import httpx
 
 from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, RESOURCE, read_json
+from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.transport import classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
 from infra import service_ensure
@@ -77,6 +79,23 @@ def _read(path):
     if stored is not None and not (isinstance(stored, dict) and isinstance(stored.get("backends", {}), dict)):
         raise ValueError("settings_unreadable")
     return stored
+
+
+def user_providers():
+    """{id: entry} of the providers whose key is written in the user's own Pi models.json; never the app's own services."""
+    try:
+        text = user_models_path().read_text(encoding="utf-8-sig")
+        # Pi takes // comments and trailing commas.
+        text = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*', lambda m: m[1] or "", text)
+        text = re.sub(r'("(?:\\.|[^"\\])*")|,(\s*[}\]])', lambda m: m[1] or m[2], text)
+        # "$NAME" and "!command" name a key kept elsewhere.
+        return {name: entry for name, entry in json.loads(text)["providers"].items()
+                if name not in DEFAULTS and entry.get("apiKey") and entry["apiKey"][0] not in "$!"}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        # The parser's own words quote the file, keys included.
+        raise ModelError("pi_models_unreadable") from None
 
 
 class ModelSettings:
@@ -149,6 +168,10 @@ class ModelSettings:
         value = self.secrets.get(ref) if ref else None
         return value.decode() if value else ""
 
+    def user_key(self, name):
+        """Whether Pi's provider name runs with the key in the user's own Pi config: the app has none for it."""
+        return bool(name) and name not in self.data["backends"]["pi_catalog"].get("key_refs", {}) and name in user_providers()
+
     def snapshot(self):
         with self.lock:
             data = copy.deepcopy(self.data)
@@ -165,6 +188,12 @@ class ModelSettings:
         data = self.snapshot()
         for config in data["backends"].values():
             config["has_key"] = bool(config.pop("api_key", None))
+        pi = data["backends"]["pi_catalog"]
+        try:
+            pi["user_key"] = self.user_key(pi["pi_provider"])
+        except ModelError:
+            pi["user_key"] = False
+        pi["has_key"] = pi["has_key"] or pi["user_key"]
         with self.lock:
             cleared = self._cleared or any(slot in self.data["backends"][slot].get("key_refs", {}) for slot in self._moved)
         return {**data, "chatgpt": self.auth.state(), "error": self._unreadable(),
@@ -296,7 +325,9 @@ class ModelSettings:
             config.pop("key_url", None)
         if provider == "chatgpt":
             key = self.auth.access_token()
-        if not key and provider != "compatible":
+        if provider == "pi_catalog" and self.user_key(config["pi_provider"]):
+            config["user_key"] = True
+        elif not key and provider != "compatible":
             raise ModelError("missing_api_key")
         return provider, config, key
 

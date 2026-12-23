@@ -17,7 +17,7 @@ from character import pack_rows
 from . import keys_v2
 from .common import need
 from .mmd.rig_math import DIGITS, bone, humanoid_ids, pack_humanoid
-from .mmd.skeleton import qconj, qmul
+from .mmd.rotation import qconj, qmul
 from .motion_graph import GENERATED_KINDS, IMPORTED_KINDS
 
 SCHEMA = 'endfield-secondary-fit-v2'
@@ -101,46 +101,6 @@ def qmean(q):
     return m
 
 
-def _segment(t0, v0, out, t1, v1, inn, time):
-    """ActorCurveMath.segment for unweighted keys."""
-    dt = t1-t0
-    x = (time-t0)/np.where(dt > 0, dt, 1)
-    m0, m1 = np.where(np.isfinite(out), out, 0)*dt, np.where(np.isfinite(inn), inn, 0)*dt
-    a, b = 2*v0-2*v1+m0+m1, -3*v0+3*v1-2*m0-m1
-    v = ((a*x+b)*x+m0)*x+v0
-    v = np.where((out == np.inf) | (inn == np.inf), v0, v)
-    return np.where((out == -np.inf) | (inn == -np.inf), v1, v)
-
-
-def evaluate_curves(keys, curves, time):
-    """ActorClip.evaluate of every curve (its count keys at its offset in the EFKEY001 keys) at the times: (curves, times)."""
-    start = np.array([(c['offset']-8)//28 for c in curves])
-    count = np.array([c['count'] for c in curves])
-    first = np.concatenate([[0], np.cumsum(count)[:-1]])
-    k = keys[np.repeat(start-first, count)+np.arange(count.sum())]
-    t, v = k['t'].astype(float), k['v'].astype(float)
-    need(np.all(k['m'][np.repeat(count > 1, count)] == 0), 'weighted_tangents')
-    lo, hi = t[first][:, None], t[first+count-1][:, None]
-    pre, post = (np.array([c[w] for c in curves])[:, None] for w in ('pre_wrap', 'post_wrap'))
-    span = hi-lo
-    each = np.broadcast_to(time, (len(curves), len(time)))
-    wrapped = each.copy()
-    for side, mode in [(each < lo, pre), (each > hi, post)]:
-        side &= span > 0
-        cycle = np.where(span > 0, span, 1)
-        wrapped = np.where(side & (mode == 2), lo+np.mod(each-lo, cycle), wrapped)
-        bounce = np.mod(each-lo, 2*cycle)
-        wrapped = np.where(side & (mode == 4), lo+np.where(bounce <= cycle, bounce, 2*cycle-bounce), wrapped)
-    # searchsorted(t of the curve, time, 'right') of every curve at once: complex numbers order by real (the curve), then imag.
-    curve = np.arange(len(curves), dtype=float)
-    rank = np.searchsorted(np.repeat(curve, count)+1j*t, curve[:, None]+1j*wrapped, 'right')-first[:, None]
-    i = first[:, None]+np.clip(rank-1, 0, np.maximum(count-2, 0)[:, None])
-    j = np.minimum(i+1, len(t)-1)
-    out = _segment(t[i], v[i], k['o'][i].astype(float), t[j], v[j], k['i'][j].astype(float), wrapped)
-    out = np.where(wrapped < lo, v[first][:, None], np.where(wrapped >= hi, v[first+count-1][:, None], out))
-    return np.where(count[:, None] == 1, v[first][:, None], out)
-
-
 def sample_clip(root, clip, rest, times, nodes):
     """Local TRS (F, len(nodes), 10) of the clip at times in [0, length]; unanimated channels keep rest."""
     raw = (root/clip['keys']['file']).read_bytes()
@@ -158,8 +118,10 @@ def sample_clip(root, clip, rest, times, nodes):
     base = {'position': 0, 'rotation': 3, 'scale': 7}
     used = [c for c in curves if c['node'] in column]
     if used:
+        starts, counts = [(c['offset']-8)//28 for c in used], [c['count'] for c in used]
+        wraps = [c['pre_wrap'] for c in used], [c['post_wrap'] for c in used]
         pose[:, [column[c['node']] for c in used], [base[c['attribute']]+c['component'] for c in used]] = \
-            evaluate_curves(keys, used, np.asarray(times, float)).T
+            keys_v2.sample(keys, starts, counts, wraps, times).T
     pose[..., 3:7] /= np.linalg.norm(pose[..., 3:7], axis=-1, keepdims=True)
     return pose
 
@@ -374,13 +336,13 @@ def cache_stem(package):
 
 
 def load(package, cache_dir):
-    """package's model, cached in cache_dir; fitting a new one removes the character's other secondary caches."""
+    """package's model, cached in cache_dir; fitting a new one removes the character's other caches."""
     cache = Path(cache_dir)
     path = cache/(cache_stem(package)+'.secondary-v2.npz')
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         save(fit_data(dataset(package.root)), path)
-        for old in cache.glob(package.id+'@*.secondary-v2.npz'):
+        for old in cache.glob(package.id+'@*'):
             if old != path:
                 old.unlink(missing_ok=True)
     with np.load(path, allow_pickle=False) as data:

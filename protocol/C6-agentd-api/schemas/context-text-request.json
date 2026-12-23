@@ -20,7 +20,8 @@
       ]
     },
     "text": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 2000000
     },
     "source": {
       "enum": [
@@ -47,16 +48,13 @@
       ]
     },
     "text_area_ratio": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
     },
     "window_area": {
-      "type": "number"
-    },
-    "snapshot_pages": {
-      "type": "integer"
-    },
-    "snapshot_page": {
-      "type": "integer"
+      "type": "number",
+      "exclusiveMinimum": 0
     }
   },
   "required": [
@@ -65,6 +63,14 @@
     "text",
     "source"
   ],
+  "dependentRequired": {
+    "text_area_ratio": [
+      "window_area"
+    ],
+    "window_area": [
+      "text_area_ratio"
+    ]
+  },
   "examples": [
     {
       "window_id": 101,

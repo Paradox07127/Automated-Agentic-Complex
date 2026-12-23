@@ -56,7 +56,14 @@ export type Setting = {
   | { kind: 'slider'; min: number; max: number; step: number; /** `percent` is ×100 with %, `points` as is with %. */ format: 'percent' | 'points' | 'degrees'; default: number }
   | { kind: 'hotkey' | 'text'; default: string });
 
-export const SETTINGS: readonly Setting[] = """
+const TABLE = """
+
+TABLE_END = """ as const satisfies readonly Setting[];
+
+export const SETTINGS: readonly Setting[] = TABLE;
+/** The options of the setting `K`. */
+export type SettingOption<K extends string> = Extract<typeof TABLE[number], { key: K; options: readonly string[] }>['options'][number];
+"""
 
 
 def problems(entries):
@@ -77,7 +84,7 @@ def outputs():
         "agent/agentd/infra/settings_generated.py":
             f"# {notice}\nSETTINGS = " + pprint.pformat(daemon, sort_dicts=False, width=110) + "\n",
         "protocol/settings/settings.generated.mts":
-            f"// {notice}\n{TYPES.strip()} " + json.dumps(entries, indent=2, ensure_ascii=False) + ";\n",
+            f"// {notice}\n{TYPES.strip()} " + json.dumps(entries, indent=2, ensure_ascii=False) + TABLE_END,
     }
 
 

@@ -1,19 +1,15 @@
-from sessions.titles import clean as clean_title
-
-
 def session_judge(server):
-    snapshot, titles, logs = server.registry.snapshot(), server.registry.titles(), server.session_logs
+    """The registry's snapshot with what the user hides left out, and whether an approval's row may be shown."""
+    snapshot = server.registry.snapshot()
+    hides = server._session_rules() if server._signals_open() else lambda row: True
+    hidden = {s["display_session"] for s in snapshot["sessions"] if hides(s)}
 
-    def allowed(row):
-        named = clean_title(logs.title(row["source"], row["session_id"])) if logs is not None else None
-        return server._signals_allowed({**row, "title": named or titles.get(row["display_session"])}) \
-            and not (logs is not None and logs.hidden(row["source"], row["session_id"]))
+    def shown(row):
+        return row["display_session"] not in hidden and not hides(row)
 
-    hidden = {s["display_session"] for s in snapshot["sessions"] if not allowed(s)}
-    return snapshot, lambda row: row["display_session"] not in hidden and allowed(row)
+    return {**snapshot, "sessions": [s for s in snapshot["sessions"] if s["display_session"] not in hidden],
+            "outcomes": [o for o in snapshot["outcomes"] if shown(o)]}, shown
 
 
-def named_sessions(server, judged=None):
-    snapshot, shown = judged or session_judge(server)
-    return {**snapshot, "sessions": [s for s in snapshot["sessions"] if shown(s)],
-            "outcomes": [o for o in snapshot["outcomes"] if shown(o)]}
+def named_sessions(server):
+    return session_judge(server)[0]

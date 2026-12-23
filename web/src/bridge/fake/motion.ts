@@ -20,7 +20,7 @@ const fakeMotionChain = (): MotionChainOps => ({
     const problems = p.edits.flatMap((e, edit) => {
       if (e.op === 'restore') return [];
       if (!clips.has(e.clip)) return [{ edit, reason: `unknown_clip:${e.clip}` }];
-      if (e.op !== 'replace' && e.op !== 'insert') return [];
+      if (e.op === 'set') return [];
       const n = chains[e.chain]?.length ?? 0;
       return e.index > (e.op === 'insert' ? n : n - 1) ? [{ edit, reason: 'bad_index' }] : [];
     });

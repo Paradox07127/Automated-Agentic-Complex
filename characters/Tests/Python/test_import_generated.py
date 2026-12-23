@@ -11,6 +11,8 @@ from agentic_complex_build import secondary_fit
 from agentic_complex_build.import_generated import SomaToRig
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
+from agentic_complex_build.motion_import.bake import HumanoidToRig
+from agentic_complex_build.motion_import.take import CANONICAL,CANONICAL_PARENTS,MotionTake
 from test_vmd_import import authored_rig,humanoid_map
 
 SOMA=['Hips','Spine1','Spine2','Chest','Neck1','Neck2','Head','Jaw','LeftEye','RightEye',
@@ -59,6 +61,23 @@ class GeneratedImportTests(unittest.TestCase):
         self.neutral=np.array(self.sk['neutral_joints']);self.si={n:i for i,n in enumerate(SOMA)}
     def still(self,frames):
         return np.repeat(self.neutral[None],frames,0),np.broadcast_to(np.eye(3),(frames,30,3,3)).copy(),np.zeros((frames,4),bool)
+
+    def testAFootHeldAheadOfAnImportedBodyKeepsTheKneeForward(self):
+        """The hips move back over planted feet: the knee must not turn over to bend backward."""
+        frames=30;at={n:i for i,n in enumerate(CANONICAL)};neutral=self.neutral[[self.si.get(n,self.si['Hips'])for n in CANONICAL]]
+        for word in ('Left','Right'):neutral[at[word+'HandTip']]=self.neutral[self.si[word+'HandMiddleEnd']]
+        rot=np.broadcast_to(np.eye(3),(frames,len(CANONICAL),3,3)).copy();rot[:,[at['LeftLeg'],at['RightLeg']]]=rotvec_matrix([-.2,0,0])
+        rot[:,[at['LeftShin'],at['RightShin']]]=rotvec_matrix([.8,0,0]);xyz=np.repeat(neutral[None],frames,0)
+        for j,p in enumerate(CANONICAL_PARENTS):
+            if p>=0:xyz[:,j]=xyz[:,p]+np.einsum('fij,j->fi',rot[:,p],neutral[j]-neutral[p])
+        xyz[:,:,2]-=np.linspace(0,.5,frames)[:,None]
+        take=MotionTake('bvh','back.bvh',30,neutral,xyz,rot,contacts=np.ones((frames,2),bool))
+        Q,T,_=HumanoidToRig(self.rig,take).bake();worlds=self.rig.fk(Q,T)[...,:3,3]
+        for side in 'LR':
+            hip,knee,ankle=(worlds[:,self.rig.ids[f'Bip001_{side}_{n}']]for n in ('Thigh','Calf','Foot'))
+            np.testing.assert_allclose(ankle,ankle[:1].repeat(frames,0),atol=1e-3)
+            line=(ankle-hip)/np.linalg.norm(ankle-hip,axis=1,keepdims=True);bend=knee-hip;bend-=np.sum(bend*line,1,keepdims=True)*line
+            self.assertGreater(bend[:,2].min(),0)
 
     def secondary_data(self,clips=6,frames=40):
         """secondary_fit.dataset's document for clips of the right forearm turning by (theta, theta+e, 0), theta over [0, 1.2]

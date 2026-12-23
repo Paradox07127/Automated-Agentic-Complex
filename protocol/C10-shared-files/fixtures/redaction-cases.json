@@ -14,6 +14,9 @@
     {"name": "a secret name in any case", "text": "SECRET: hunter2", "redacted": "SECRET: [已遮蔽:密钥]"},
     {"name": "a GitHub token", "text": "use ghp_ABCDEFGH12345678 now", "redacted": "use [已遮蔽:密钥] now"},
     {"name": "an API key", "text": "key sk-abcdefghijklmnopqrstuvwx end", "redacted": "key [已遮蔽:密钥] end"},
+    {"name": "a bare xAI key", "text": "xai-abcdefghijklmnopqrstuvwxyz0123", "redacted": "[已遮蔽:密钥]"},
+    {"name": "an xAI key in a sentence", "text": "用 xai-Abcdefghijklmnopqrstuvwxyz0123，然后重启", "redacted": "用 [已遮蔽:密钥]，然后重启"},
+    {"name": "a short xai- word stays", "text": "the xai-foo package", "redacted": "the xai-foo package"},
     {"name": "an email address", "text": "mail me: x.y@mail.example.org", "redacted": "mail me: [已遮蔽:邮箱]"},
     {"name": "an international phone number", "text": "call +1 415 555 0100 today", "redacted": "call [已遮蔽:电话] today"},
     {"name": "a Chinese mobile number", "text": "call +86 138 0013 8000 today", "redacted": "call [已遮蔽:电话] today"},
@@ -158,7 +161,13 @@
     {"name": "after Authorization and a full-width colon or equals sign the rest of the line; Bearer keeps its word", "text": "Authorization：Token abc123def\nproxy-authorization＝Digest a, b\nAuthorization：Bearer abcdefgh", "redacted": "Authorization：[已遮蔽:密钥][已遮蔽:密钥]\nproxy-authorization＝[已遮蔽:密钥][已遮蔽:密钥]\nAuthorization：Bearer [已遮蔽:密钥]"},
     {"name": "a Chinese password label over an ASCII value; a length stays", "text": "密码：\nAbc123456\n口令:\n  8-16位", "redacted": "密码：\n[已遮蔽:密钥]\n口令:\n  8-16位"},
     {"name": "label lines over prose, code, a length and a count stay", "text": "Password:\nForgot password?\nEnter your password:\nThen click OK\nclass AuthToken:\n    pass\nclass WithToken:\n    \"\"\"The relay.\"\"\"\n密码：\n请联系管理员\nmax_tokens:\n  4096\ntoken:\n  type: oauth2\npassword:\n  secretKeyRef:\n    name: db\nPassword:\n8 characters minimum", "redacted": "Password:\nForgot password?\nEnter your password:\nThen click OK\nclass AuthToken:\n    pass\nclass WithToken:\n    \"\"\"The relay.\"\"\"\n密码：\n请联系管理员\nmax_tokens:\n  4096\ntoken:\n  type: oauth2\npassword:\n  secretKeyRef:\n    name: db\nPassword:\n8 characters minimum"},
-    {"name": "a quoted value with a digit on the line after its label; a quoted word and another label's quote stay", "text": "Enter your password:\n'hunter22'\nPassword:\r\n\"s3cr3t pass\"\n密码：\n\"abc 123\"\nEnter your password:\n'hunter'\nTitle:\n\"Chapter 12\"", "redacted": "Enter your password:\n'[已遮蔽:密钥]'\nPassword:\r\n\"[已遮蔽:密钥]\"\n密码：\n\"[已遮蔽:密钥]\"\nEnter your password:\n'hunter'\nTitle:\n\"Chapter 12\""}
+    {"name": "a quoted value with a digit on the line after its label; a quoted word and another label's quote stay", "text": "Enter your password:\n'hunter22'\nPassword:\r\n\"s3cr3t pass\"\n密码：\n\"abc 123\"\nEnter your password:\n'hunter'\nTitle:\n\"Chapter 12\"", "redacted": "Enter your password:\n'[已遮蔽:密钥]'\nPassword:\r\n\"[已遮蔽:密钥]\"\n密码：\n\"[已遮蔽:密钥]\"\nEnter your password:\n'hunter'\nTitle:\n\"Chapter 12\""},
+    {"name": "key names in two words, with an ASCII or full-width separator", "text": "API Key: abcd1234efgh5678\nAPI key：abcd1234efgh5678\nSecret Key: abcd1234efgh\nAccess Key = abcd1234efgh\nprivate key: abcd1234efgh\nAPI Key:\nabcd1234efgh", "redacted": "API Key: [已遮蔽:密钥]\nAPI key：[已遮蔽:密钥]\nSecret Key: [已遮蔽:密钥]\nAccess Key = [已遮蔽:密钥]\nprivate key: [已遮蔽:密钥]\nAPI Key:\n[已遮蔽:密钥]"},
+    {"name": "key names in prose stay", "text": "the API key page, a secret key for the door and the private key is missing", "redacted": "the API key page, a secret key for the door and the private key is missing"},
+    {"name": "Chinese and Japanese labels of a key, a token or a password", "text": "密钥：abcd1234efgh5678\nAPI 密钥：abcd1234\n密鑰: abcd1234\n秘钥=abcd1234\n金钥：abcd1234\n访问令牌：abcd1234\n密钥是abcd1234\nパスワード：hunter22x\n暗証番号：4821\n令牌：\nabcd1234", "redacted": "密钥：[已遮蔽:密钥]\nAPI 密钥：[已遮蔽:密钥]\n密鑰: [已遮蔽:密钥]\n秘钥=[已遮蔽:密钥]\n金钥：[已遮蔽:密钥]\n访问令牌：[已遮蔽:密钥]\n密钥是[已遮蔽:密钥]\nパスワード：[已遮蔽:密钥]\n暗証番号：[已遮蔽:密钥]\n令牌：\n[已遮蔽:密钥]"},
+    {"name": "those labels in prose stay", "text": "密钥：请联系管理员\n令牌是什么\n密钥：256 位\nパスワード：忘れた場合", "redacted": "密钥：请联系管理员\n令牌是什么\n密钥：256 位\nパスワード：忘れた場合"},
+    {"name": "a passcode", "text": "Passcode: 12345678", "redacted": "Passcode: [已遮蔽:密钥]"},
+    {"name": "xAI, Groq and Perplexity keys; words with their heads stay", "text": "use xai-ExampleExampleExample1, gsk_ExampleExampleExample1 or pplx-ExampleExampleExample1; not xai-powered-search-assistant or pplx-api-client-for-python", "redacted": "use [已遮蔽:密钥], [已遮蔽:密钥] or [已遮蔽:密钥]; not xai-powered-search-assistant or pplx-api-client-for-python"}
   ],
   "generated": {
     "about": "Random text, 240 around secrets and 60 without one, redacted by agentd.",

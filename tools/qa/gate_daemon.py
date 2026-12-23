@@ -3,7 +3,7 @@
 
 Usage: gate_daemon.py ensure | serve | status [--json] | wait <base>..<tip> | link <worktree> |
        pack [--profile FILE] [--local] [--beta] | release [--profile FILE]
-ensure  installs the git hook of tools/qa/main_moved.py and starts serve in the background, from the runner checkout.
+ensure  starts serve in the background, from the runner checkout.
 serve   runs three tiers on three threads, each in a worktree and under a lock of its own; a FAIL reruns once:
         commit  each new main, then --no-cache on green once a day. PASS moves refs/endfield/green; a red event names the
                 suites' logs and the commits since green, and reverts nothing.
@@ -45,7 +45,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/platform'))
 import fifo_lock  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate  # noqa: E402
-import main_moved  # noqa: E402
 
 POLL_S = 30
 WAKE_S = 1
@@ -173,7 +172,8 @@ class Daemon:
         self.locks = self.root / '.local/cache'
         self.daemon_lock = self.locks / 'gate-daemon.flock'
         self.self_hash = gate.sha256(__file__)
-        self.trigger = self.state / main_moved.TRIGGER
+        # land.py appends to it after each landing, which wakes the runner.
+        self.landed = self.state / 'landed.jsonl'
         # The tiers' threads share status.json, events.jsonl and the log directory.
         self.mutex = threading.RLock()
         self.busy = set()
@@ -226,12 +226,12 @@ class Daemon:
 
     def moved(self):
         try:
-            return self.trigger.stat().st_mtime_ns
+            return self.landed.stat().st_mtime_ns
         except FileNotFoundError:
             return None
 
     def sleep(self, seconds, seen, wake=None):
-        """Sleeps seconds, or until main moves after moved() returned seen, or until wake() is true."""
+        """Sleeps seconds, or until land.py moves main after moved() returned seen, or until wake() is true."""
         end = time.monotonic() + seconds
         while (left := end - time.monotonic()) > 0 and self.moved() == seen and not (wake and wake()):
             time.sleep(min(WAKE_S, left))
@@ -353,13 +353,12 @@ class Daemon:
                 os.killpg(pid, signal.SIGTERM)
 
     def suspects(self, since, sha):
-        landed = read_jsonl(self.state / 'landed.jsonl')
+        landed = read_jsonl(self.landed)
         commits = []
         for line in git(self.root, 'log', '--format=%H%x00%s', f'{since}..{sha}' if since else sha).splitlines()[:20]:
             commit, subject = line.split('\0', 1)
             record = next((r for r in reversed(landed) if commit in r['commits']), None)
-            commits.append(dict(sha=commit, subject=subject,
-                                landed_by=record and {key: record[key] for key in ('session', 'cwd', 'processes')}))
+            commits.append(dict(sha=commit, subject=subject, landed_by=record and dict(session=record['session'])))
         return commits
 
     def red(self, kind, sha, red, receipt, since):
@@ -718,16 +717,9 @@ def stop_orphans(gr):
 def ensure(daemon):
     # --git-path follows core.hooksPath.
     hook = Path(git(daemon.root, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/reference-transaction'))
-    if hook.is_file() and main_moved.HOOK.splitlines()[1] not in hook.read_text(encoding='utf-8'):
-        print(f'gate-daemon: {hook} is not the one ensure installs; move it away, then run ensure again', file=sys.stderr)
-        return 1
-    if not hook.is_file() or hook.read_text(encoding='utf-8') != main_moved.HOOK or not os.access(hook, os.X_OK):
-        hook.parent.mkdir(parents=True, exist_ok=True)
-        # git may run the hook at any moment: it sees the old file or the whole new one.
-        tmp = hook.parent / f'.reference-transaction.{os.getpid()}.tmp'
-        tmp.write_text(main_moved.HOOK, encoding='utf-8')
-        tmp.chmod(0o755)
-        os.replace(tmp, hook)
+    # A hook an older ensure installed runs main_moved.py on each move of main; without that file git refuses the move.
+    if hook.is_file() and '# Installed by tools/qa/gate_daemon.py ensure.' in hook.read_text(encoding='utf-8'):
+        hook.unlink()
     pid = daemon.running_pid()
     if pid is not None:
         print(f'gate-daemon: running, pid {pid}')
@@ -745,79 +737,6 @@ def ensure(daemon):
     return 0
 
 
-def _recent_counts(root):
-    """Newest full commit passes first. A concurrent writer can open or prune a receipt while we read."""
-    try:
-        paths = gate_receipt.runs(gate_receipt.store_dir(root) / 'commit')[-gate_receipt.KEEP:]
-    except (OSError, ValueError):
-        return
-    for path in reversed(paths):
-        try:
-            doc = json.loads(path.read_text(encoding='utf-8'))
-        except (FileNotFoundError, ValueError):
-            continue
-        if doc['profile'] != 'commit' or gate_receipt.validate(doc):
-            continue
-        rows = doc['suites']
-        if not all(s['status'] == 'PASS' for s in rows):
-            continue
-        # Native runners report individual assertions in the tests field.
-        counts = {s['id']: s['tests'] for s in rows if s.get('tests') is not None
-                  and not any(re.search(r'\d+ checks, \d+ failed$', line) for line in s['lines'])}
-        if counts:
-            yield doc['head'], counts, rows
-
-
-def test_review(root, head):
-    if not head:
-        return None
-    runs = _recent_counts(root)
-    latest = next(((counts, rows) for sha, counts, rows in runs if sha == head), None)
-    if not latest:
-        return None
-    current, rows = latest
-
-    def measured(field):
-        return {s['id']: t for s in rows if not s.get('cached') and
-                isinstance(t := s.get(field), (int, float)) and 0 < t < float('inf')}
-
-    timed = measured('seconds')
-    slow = sorted(timed, key=timed.get, reverse=True)[:3]
-    report = dict(head=head, cases=sum(current.values()), counted=len(current), suites=len(rows),
-                  slowest={k: timed[k] for k in slow}, build_wait_s=measured('build_wait_s'), comparisons=[])
-    previous = {}
-    for sha, counts, _ in runs:
-        if sha != head:
-            previous.setdefault(sha, counts)
-    if not previous:
-        return report
-    for sha in dict.fromkeys((next(iter(previous)), next(reversed(previous)))):
-        old = previous[sha]
-        delta = {k: current[k] - old[k] for k in sorted(current.keys() & old.keys()) if current[k] != old[k]}
-        report['comparisons'].append(dict(base=sha, delta=delta, added=sorted(current.keys() - old.keys()),
-                                          removed=sorted(old.keys() - current.keys())))
-    return report
-
-
-def print_test_review(report):
-    if not report:
-        return
-    print(f'TESTS {report["head"][:12]}  {report["cases"]} reported cases in {report["counted"]}/{report["suites"]} suites')
-    for row in report['comparisons']:
-        changes = row['delta']
-        largest = sorted(changes, key=lambda k: abs(changes[k]), reverse=True)[:4]
-        detail = ', '.join(f'{k} {changes[k]:+d}' for k in largest)
-        if len(changes) > len(largest):
-            detail += f', {len(changes) - len(largest)} more'
-        print(f'  vs {row["base"][:12]}  {sum(changes.values()):+d} in shared suites' + (f' ({detail})' if detail else ''))
-        if row['added'] or row['removed']:
-            print('  counting scope  ' + ' '.join(['+' + k for k in row['added']] + ['-' + k for k in row['removed']]))
-    if report['slowest']:
-        print('  slowest uncached  ' + ', '.join(f'{k} {v:.1f}s' for k, v in report['slowest'].items()))
-    if report['build_wait_s']:
-        print('  waiting for private build  ' + ', '.join(f'{k} {v:.1f}s' for k, v in report['build_wait_s'].items()))
-
-
 def status(daemon, as_json):
     st = daemon.load()
     pid = daemon.running_pid()
@@ -830,7 +749,6 @@ def status(daemon, as_json):
                flaky=st.get('flaky', []), last_full=st.get('last_full'), green_mac=rev(daemon.root, GREEN_MAC),
                last_mac=st.get('last_mac'), last_mac_red=st.get('last_mac_red'), green_win=rev(daemon.root, GREEN_WIN),
                last_win=st.get('last_win'), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
-    doc['test_review'] = test_review(daemon.root, green)
     if as_json:
         print(json.dumps(doc, indent=1))
         return 0
@@ -842,7 +760,6 @@ def status(daemon, as_json):
     print(f'green: {green or "none"}' + (f' (main is {ahead} ahead)' if ahead is not None else ''))
     if doc['last']:
         print(f'last:  {doc["last"]["sha"][:12]} {doc["last"]["result"]} at {doc["last"]["finished_at"]}')
-    print_test_review(doc['test_review'])
     def print_red(name, red):
         print(f'{name}: {red["sha"][:12]} at {red["at"]}: {", ".join(red["suites"]) or "see logs"}')
         for suite, log in red.get('logs', {}).items():
@@ -899,10 +816,7 @@ def status(daemon, as_json):
 
 def landed_by(commit):
     by = commit.get('landed_by')
-    if not by:
-        return 'landed by unknown'
-    return f'landed by Claude session {by["session"]}' if by['session'] else \
-        f'landed from {by["cwd"]} by {" < ".join(by["processes"])}'
+    return f'landed by Claude session {by["session"]}' if by and by['session'] else 'landed by unknown'
 
 
 def verdict(daemon, tip, mine):
@@ -959,10 +873,6 @@ def wait(daemon, commits):
         found = verdict(daemon, tip, mine)
         if found:
             print(found[1])
-            if found[0] == 0:
-                landed = read_jsonl(daemon.state / 'landed.jsonl')
-                batch = next((item['tip'] for item in reversed(landed) if tip in item['commits']), tip)
-                print_test_review(test_review(daemon.root, batch))
             if note := mac_note(daemon):
                 print(note)
             return found[0]

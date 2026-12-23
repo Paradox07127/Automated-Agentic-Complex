@@ -1,6 +1,7 @@
 """Synthetic fixtures only: no byte of a user mod or of game data."""
 from array import array
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -37,6 +38,38 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual(list(array('I', r.channels[13])), [0, 0, 0, 0, 5, 0, 0, 0, 6, 5, 0, 0])
         self.assertEqual([list(array('H', g.indices)) for g in r.groups], [[0, 1, 0], [2, 2, 2]])
         self.assertEqual(out.group_textures, [{'ps-t0': '2.dds'}, {'ps-t0': '1.dds'}])
+
+    def test_two_mods_whose_folders_share_a_name_are_two_looks_and_removing_one_leaves_the_other(self):
+        pack = dict(appearances=[dict(id='default', name='默认')])
+        for _ in range(2):pack['appearances'].append(import_outfit.new_appearance(pack, 'Dress', 'efmi', None, 'Mod'))
+        first, second = pack['appearances'][1:]
+        self.assertNotEqual(first['id'], second['id'])
+        self.assertEqual((first['name'], second['name']), ('Dress', 'Dress 2'))
+        graph = dict(passes=[], sampler_overrides={}, frame_inputs=dict(visible_draws=[], state_overrides=[], overrides=[]))
+        outfit_compose.remove_appearance(dict(draws=[]), graph, dict(meshes=[]), pack, first['id'], None)
+        self.assertEqual([a['id'] for a in pack['appearances']], ['default', second['id']])
+
+    def test_a_section_that_draws_without_a_component_id_replaces_the_mesh_of_its_hash(self):
+        blobs = {'positions': struct.pack('<9f', *range(9)), 'indices': struct.pack('<3H', 0, 1, 2)}
+        read_blob = lambda r: blobs[r['file']]
+        h = '%08x' % efmi_geometry.crc32c(blobs['indices'])
+        ini = (f'[TextureOverrideBody]\nhash = {h}\nhandling = skip\nib = ResourceIB\nvb0 = ResourcePosition\ndrawindexed = 3, 0, 0\n'
+               '\n[ResourceIB]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = body.ib\n'
+               '\n[ResourcePosition]\ntype = Buffer\nstride = 12\nfilename = position.buf\n')
+        moved = struct.pack('<9f', *range(1, 10))
+        source = dict(draws=[dict(mesh='Body', material='M', pass_name='ForwardLit', index_component_bytes=2, index_count=3, vertex_count=3,
+                                  indices=dict(file='indices'), resources=[],
+                                  attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT')])])
+        palette = dict(meshes=[dict(mesh='Body', bones=[])])
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in (('mod.ini', ini.encode()), ('body.ib', struct.pack('<3I', 2, 1, 0)), ('position.buf', moved)):
+                (Path(folder)/name).write_bytes(data)
+            mod = efmi_mod.load_mod(folder)
+            rows, _, _, _ = import_outfit.match_components(mod, source, palette, read_blob, {}, {})
+            results, _ = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, set(), {})
+        [replacement] = [r.replacement for r in results.values()]
+        self.assertEqual((replacement.mesh, replacement.channels, [list(array('H', g.indices)) for g in replacement.groups]),
+                         ('Body', {0: moved}, [[2, 1, 0]]))
 
 
 class ModSettingsTests(unittest.TestCase):

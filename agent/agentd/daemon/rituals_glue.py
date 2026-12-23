@@ -4,11 +4,9 @@ import secrets
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
-from daemon.constants import FEEDBACK
 from daemon.named_sessions import named_sessions
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
-from voice.speech import TEXT_LANGUAGES
 from infra.localtime import wall
 
 TAP_REGION_TEXT = {
@@ -78,7 +76,7 @@ class RitualsGlueMixin:
                                             self.character_agent is not None and self.character_agent.busy())
                 return 409, {"error": "busy", "while": "working" if working else "speaking"}
             if scripted is None and self.rituals is not None:
-                picked = self.rituals.pick(language=self.reply_language_code())
+                picked = self.rituals.pick(language=self.word_language())
             if picked is None:
                 facts, aim = TAP if count == 1 else TAPS
                 line_id = secrets.token_hex(6)
@@ -118,8 +116,6 @@ class RitualsGlueMixin:
         return 202, {"line_id": line_id}
 
     def gift(self, body):
-        if len(body.get("action_id", "").encode()) > 64:
-            return 400, {"error": "invalid_payload"}
         with self._slot_lock:
             if self._gift_pending is None:
                 self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": []}
@@ -147,7 +143,7 @@ class RitualsGlueMixin:
                             self._gift_pending = None
                             return
                     gift = self._gift_pending
-                    one, many = localized(GIFT_TEXT, self.reply_language_code())
+                    one, many = localized(GIFT_TEXT, self.word_language())
                     text = one if gift["count"] == 1 else many.format(count=gift["count"])
                     if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
                         self._gift_pending = None
@@ -204,9 +200,7 @@ class RitualsGlueMixin:
         with self._announce_lock:
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
                     and not self.spatial.dancing() and not self._occupied():
-                agent = self.character_agent
-                language = (agent.semantic.reply() if agent is not None else None) or self.reply_language_code()
-                self._voice_announcement(item["seq"], data["text"], event, TEXT_LANGUAGES[language or "zh-Hans"])
+                self._voice_announcement(item["seq"], data["text"], event)
         return item
 
     def _log_proactive_line(self, line_id, text, reason):
@@ -220,11 +214,10 @@ class RitualsGlueMixin:
         self._log_proactive_line(line_id, text, reason)
         if self.proactive is not None:
             self.proactive.voiced(line_id)
-        self.gate.commit()
 
     def feedback(self, line_id, value):
         with self._feedback_lock:
-            if self.resetting or value not in FEEDBACK:
+            if self.resetting:
                 return False
             if line_id in self._proactive_lines:
                 channel = "line"
@@ -237,7 +230,7 @@ class RitualsGlueMixin:
                 if not entry or entry[0] != "thought":
                     return False
                 channel = "thought"
-                if entry[1] in FEEDBACK:
+                if entry[1] not in (None, "ignored", "accepted", "replied"):
                     return True
             self._decision("proactive.feedback", {"line_id": line_id, "value": value}, line_id)
             if self.proactive is not None:

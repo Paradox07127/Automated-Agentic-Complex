@@ -57,6 +57,8 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 | [主会话模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
 | [主会话强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
 
+自带的 Pi 会读你自己的 Pi 配置：`~/.pi/agent/models.json`（设了 `PI_CODING_AGENT_DIR` 就读那个文件夹）里直接写了密钥的服务商，会出现在「模型提供方」里，标着「用 Pi 配置里的密钥」。选中它以后，用 CC Switch 这类工具改了它的地址或密钥，下一句话就生效。应用里给同一个服务商存过密钥时，用应用里的。应用只读这个文件，不改它；里面对 Anthropic、OpenAI 等应用自带提供方的改动不生效。
+
 ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek Harness 可以选用 DeepSeek 账号，或用应用里存的 DeepSeek Key。
 
 ## 能做多少事

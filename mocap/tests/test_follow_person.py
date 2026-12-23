@@ -50,12 +50,13 @@ def _backend():
 class FollowPersonTests(unittest.TestCase):
     def setUp(self):
         self.be = _backend()
+        self.stream = self.be.new_stream()
 
     def show(self, *people, seconds=1 / 30):
         """Plays the scene for `seconds`; returns the last answer and the centre of the last fitted box."""
         self.be.scene = people
         for _ in range(round(seconds * 30)):
-            answer = self.be.step_frame(np.zeros((SIZE, SIZE, 3), np.uint8), include_face=False, dt=1 / 30)
+            answer = self.be.step_frame(self.stream, np.zeros((SIZE, SIZE, 3), np.uint8), include_face=False, dt=1 / 30)
         x0, y0, x1, y1 = self.be.fitted[-1] if self.be.fitted else (0, 0, 0, 0)
         return answer, ((x0 + x1) / 2, (y0 + y1) / 2)
 
@@ -108,7 +109,7 @@ class FollowPersonTests(unittest.TestCase):
         k = 2 * SIZE / max(bgr.shape)
         self.be.scene = [(((DANCER[0] - x0 * SIZE) * k, (DANCER[1] - y0 * SIZE) * k, DANCER[2] * k, DANCER[3] * k), 0.9)]
         self.be._det_size = SIZE
-        again = self.be.step_frame(bgr, include_face=False, dt=1 / 30, region=region)
+        again = self.be.step_frame(self.stream, bgr, include_face=False, dt=1 / 30, region=region)
         np.testing.assert_allclose(again['region'], region, atol=0.01)
 
 

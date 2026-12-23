@@ -4,6 +4,7 @@ import hashlib
 import io
 import itertools
 import json
+import logging
 import math
 import os
 from pathlib import Path, PurePath, PurePosixPath
@@ -15,6 +16,8 @@ from infra.platform import name_alias
 from infra.schema import first_problem
 from infra.store import open_private_db
 from infra.canonical_json import dump
+
+LOG = logging.getLogger(__name__)
 
 TEXT_SUFFIXES = {
     '.md', '.txt', '.csv', '.tsv', '.json', '.jsonl',
@@ -44,9 +47,9 @@ WORKSPACE_SCHEMA = '''
       UNIQUE(run_id,path));
     CREATE TABLE IF NOT EXISTS effects(id TEXT PRIMARY KEY, run_id TEXT, digest TEXT, state TEXT, receipt TEXT);
 '''
-MAX_BYTES = 1024 * 1024
+MAX_BYTES = 1024 * 1024  # of a text file read or written
 MAX_TEXT = 32000
-RUN_ARTIFACTS = 12
+RUN_ARTIFACTS = 100  # files of a run listed
 
 
 class WorkspaceError(ValueError):
@@ -133,21 +136,22 @@ def _replace(source, target, digest):
             if changed: raise WorkspaceError('artifact_changed')
 
 
-def _bytes(root, relative):
+def _opened(root, relative, read):
     path = _resolve(root, relative)
     try:
         # Only regular files are opened: opening a FIFO would block.
         if not path.is_file():
             raise WorkspaceError('unsupported_file' if path.exists() else 'file_missing')
         with open(path, 'rb') as stream:
-            data = stream.read(MAX_BYTES + 1)
+            return read(stream)
     except FileNotFoundError as e:
         raise WorkspaceError('file_missing') from e
     except OSError as e:
         raise WorkspaceError('path_not_allowed') from e
-    if len(data) > MAX_BYTES:
-        raise WorkspaceError('file_too_large')
-    return data
+
+
+def _file_hash(root, relative):
+    return _opened(root, relative, lambda stream: hashlib.file_digest(stream, 'sha256').hexdigest())
 
 
 def _decode(data):
@@ -161,7 +165,9 @@ def _decode(data):
 
 
 def _read(root, relative):
-    data = _bytes(root, relative)
+    data = _opened(root, relative, lambda stream: stream.read(MAX_BYTES + 1))
+    if len(data) > MAX_BYTES:
+        raise WorkspaceError('file_too_large')
     return _decode(data), _hash(data)
 
 
@@ -371,7 +377,7 @@ class WorkspaceService:
             raise WorkspaceError('run_cancelled')
 
     def set_expectations(self, run_id, expected):
-        for artifact in expected['artifacts']: _text_path(artifact['path'])
+        for artifact in expected['artifacts']: _relative(artifact['path'])
         with self.lock:
             old = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
             if old and old[0] != dump(expected): raise WorkspaceError('expectations_frozen')
@@ -513,21 +519,25 @@ class WorkspaceService:
             output = self.get_scope(scope_id)['output']['path']
             folder = Path(output) / self._run_folder(run_id)
             known = {artifact['path'] for artifact in self.run_artifacts(run_id)}
-            recorded = False
+            recorded, left_out = False, 0
             for directory, folders, names in os.walk(folder):
                 folders[:] = sorted(name for name in folders if not name.startswith('.'))
                 for name in sorted(names):
                     file = Path(directory, name)
                     path = file.relative_to(folder).as_posix()
                     if path in known or name.startswith('.') or file.is_symlink(): continue
-                    if len(known) >= RUN_ARTIFACTS: return recorded
-                    try: data = _bytes(output, self._run_path(run_id, path))
-                    except WorkspaceError: continue
-                    if not data: continue
+                    if len(known) >= RUN_ARTIFACTS:
+                        left_out += 1
+                        continue
+                    try:
+                        if not file.stat().st_size: continue
+                        digest = _file_hash(output, self._run_path(run_id, path))
+                    except (OSError, WorkspaceError): continue
                     self.db.execute("INSERT INTO artifacts(id,run_id,scope_id,path,sha256,version,checks) VALUES (?,?,?,?,?,1,'{}')",
-                                    (secrets.token_hex(16), run_id, scope_id, path, _hash(data)))
+                                    (secrets.token_hex(16), run_id, scope_id, path, digest))
                     self.db.commit()
                     known.add(path); recorded = True
+            if left_out: LOG.warning('run_files_left_out count=%d', left_out)
             return recorded
 
     def reconcile(self, run_id):
@@ -623,13 +633,14 @@ class WorkspaceService:
             scope_id = row['scope_id']; findings = []
             try:
                 scope = self.validate_scope(scope_id)
-                data = _bytes(scope['output']['path'], self._run_path(run_id, path))
-                findings.append({'check': 'artifact_current', 'ok': _hash(data) == row['sha256']})
+                file = scope['output']['path'], self._run_path(run_id, path)
                 specs = [assertions, *self._expected(run_id, path)]
-                try: text = _decode(data)
-                except WorkspaceError:
-                    if any(specs): raise
-                else:
+                try: text, digest = _read(*file)
+                except WorkspaceError as error:
+                    if any(specs) or error.code not in ('file_too_large', 'unsupported_encoding'): raise
+                    text, digest = None, _file_hash(*file)
+                findings.append({'check': 'artifact_current', 'ok': digest == row['sha256']})
+                if text is not None:
                     findings.append({'check': 'nonempty', 'ok': bool(text.strip())})
                     for spec in specs: findings.extend(validate_text(path, text, spec))
             except WorkspaceError as error:

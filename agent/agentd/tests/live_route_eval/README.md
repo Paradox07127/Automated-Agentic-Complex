@@ -5,8 +5,9 @@ Run this diagnostic from `agent/agentd/tests` to compare routing decisions again
 
     ../../.venv/bin/python3 -I live_route_eval/run.py --router local --out local.json
 
-The local rules assume a shared, focused window with computer use and the background agent enabled. They do
-not exercise capture, redaction, permission checks or real actions.
+The offline mode scores what happens when the router gives no answer: the stop and no-look phrases and written
+addresses still decide, and every other request is answered from the picture and never acts. It does not exercise
+capture, redaction, permission checks or real actions.
 
 ## Optional paid run
 

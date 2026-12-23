@@ -9,6 +9,6 @@
   "checks": [
     {"t": 20, "activity": "watching_video", "doing": "watching"},
     {"t": 120, "activity": "watching_video", "doing": "watching", "mode": "relaxing"},
-    {"t": 238, "activity": "watching_video", "doing": "watching", "mode": "relaxing"}
+    {"t": 238, "activity": "watching_video", "doing": "watching", "mode": "relaxing", "can_interrupt": false}
   ]
 }

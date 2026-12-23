@@ -1,17 +1,15 @@
-// The app's GitHub releases as mails, and which mails and notices the user has read.
+// The app's GitHub releases as mails, the website's notices, and which of both the user has read.
 import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../bridge';
 import { get, post } from '../bridge/agentd';
-import type { CodexSyncResponse, CodexUpdatesResponse, ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
+import type { ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
 import { noticesWith } from '../features/codex/notices';
 import type { CodexNotice } from '../features/codex/types';
 import { useSavedSettingsRead } from '../shell/hotkeys';
 
 /** The one cache entry for `GET /release-mail`. */
 const RELEASE_MAIL_KEY = ['release-mail'] as const;
-/** The one cache entry for `GET /codex/updates`. */
-export const CODEX_UPDATES_KEY = ['codex', 'updates'] as const;
 
 /** One release; `body` is text from the network, shown without HTML. */
 export type ReleaseMailItem = ReleaseMailResponse['releases'][number] & {
@@ -44,11 +42,28 @@ function useRunning(): string | null | undefined {
 
 const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])];
 
+const useSaved = () => useQuery({ queryKey: RELEASE_MAIL_KEY, queryFn: () => get<ReleaseMailResponse>('/release-mail') });
+
+/** Asks the website of `source` (agentd at most as often as it allows unless `force`); rejects when agentd does not answer. */
+function useSync(source: 'releases' | 'notices') {
+  const qc = useQueryClient();
+  return useCallback(async (force = false) => {
+    const { ok, offline, ...next } = await post<ReleaseMailSyncResponse>('/release-mail/sync', { source, force });
+    // A read still on its way would put back the older list.
+    void qc.cancelQueries({ queryKey: RELEASE_MAIL_KEY });
+    // The reply may be from before a markRead or the other source's sync still on its way.
+    qc.setQueryData<ReleaseMailResponse>(RELEASE_MAIL_KEY, (old) => ({
+      ...next, ...old, [source]: next[source], checked_at: next.checked_at, read: union(old?.read ?? [], next.read),
+    }));
+    return { ok, offline };
+  }, [qc, source]);
+}
+
 /** The mails this user should see, newest first: prereleases only on the beta channel, and the running build always. Nothing
  *  here polls; `sync` asks GitHub (agentd at most once an hour unless `force`) and rejects when agentd does not answer. */
 export function useReleaseMail() {
   const qc = useQueryClient();
-  const { data: mail, status: mailStatus } = useQuery({ queryKey: RELEASE_MAIL_KEY, queryFn: () => get<ReleaseMailResponse>('/release-mail') });
+  const { data: mail, status: mailStatus } = useSaved();
   const running = useRunning();
   const saved = useSavedSettingsRead();
   const beta = saved.data?.updateChannel === 'beta';
@@ -63,14 +78,7 @@ export function useReleaseMail() {
   );
   const read: ReadonlySet<string> = useMemo(() => new Set(mail?.read), [mail?.read]);
 
-  const sync = useCallback(async (force: boolean) => {
-    const { ok, offline, ...next } = await post<ReleaseMailSyncResponse>('/release-mail/sync', { force });
-    // A read still on its way would put back the older list.
-    void qc.cancelQueries({ queryKey: RELEASE_MAIL_KEY });
-    // The reply may be from before a markRead still on its way.
-    qc.setQueryData<ReleaseMailResponse>(RELEASE_MAIL_KEY, (old) => ({ ...next, read: union(old?.read ?? [], next.read) }));
-    return { ok, offline };
-  }, [qc]);
+  const sync = useSync('releases');
 
   /** Counts `ids` as read at once; a failed post reads the saved ones again, then calls `failed` with its error. */
   const markRead = useCallback(async (ids: string[], failed?: (e: unknown) => void) => {
@@ -93,19 +101,13 @@ export function useReleaseMail() {
 /** The notices for this build's version: the built-in and the website's saved ones. `sync` asks the website
  *  (agentd at most every 6 hours) and rejects when agentd does not answer. */
 export function useCodex() {
-  const qc = useQueryClient();
   const running = useRunning();
-  const { status, data } = useQuery({ queryKey: CODEX_UPDATES_KEY, queryFn: () => get<CodexUpdatesResponse>('/codex/updates') });
+  const { status, data } = useSaved();
   const notices = useMemo(
     () => noticesWith(data?.notices).filter((n) => !running || (compare(n.min_version ?? running, running) <= 0 && compare(n.max_version ?? running, running) >= 0)),
     [data?.notices, running],
   );
-  const sync = useCallback(async () => {
-    const { ok, offline, updated } = await post<CodexSyncResponse>('/codex/sync', { force: false });
-    if (updated) await qc.invalidateQueries({ queryKey: CODEX_UPDATES_KEY });
-    return { ok, offline };
-  }, [qc]);
-  return { status: running === undefined ? 'pending' : status, notices, sync };
+  return { status: running === undefined ? 'pending' : status, notices, sync: useSync('notices') };
 }
 
 /** A notice's id among the mails and notices the user has read. */

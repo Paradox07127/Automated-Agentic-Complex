@@ -35,7 +35,7 @@ function later<T>() {
 }
 
 function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; agentd?: Record<string, AgentdAnswer>; ops?: string[];
-  locale?: () => Promise<string>; frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
+  platform?: 'mac' | 'windows'; locale?: () => Promise<string>; frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -110,7 +110,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
         escape.pressed = null;
       },
     },
-    platform: 'mac',
+    platform: o.platform ?? 'mac',
     sharedVoice: o.sharedVoice ?? (() => null), frontWindow: o.frontWindow ?? (async () => null), micDevice: () => '',
     onDockEnd: () => {}, onAvailability: () => {}, onRecording: () => {},
   });
@@ -398,6 +398,41 @@ test('voice turned off during the download cancels it: neither its progress nor 
   fetched.resolve(err('cancelled'));
   await s.settle(20);
   assert.equal(s.hints.at(-1), null);
+});
+
+/** agentd's answer about the recognition model. */
+const model = (state: string, done: number | null = null) => ({ status: 200, body: { state, fraction: null, bytes_done: done, bytes_total: 200, reason: null } });
+const windowsModel = (download: AgentdAnswer, poll: AgentdAnswer) => setup({ platform: 'windows', helper: { 'speech.model': MISSING },
+  agentd: { 'POST /recognizer/model/download': download, 'GET /recognizer/model': poll, 'POST /recognizer/model/cancel': model('absent') } });
+
+test('on Windows agentd downloads the model: its progress shows, a failure offers another try, and voice off cancels it', async () => {
+  const states = [model('downloading', 50), model('failed'), model('verifying'), model('ready', 200), model('downloading', 50)];
+  const s = windowsModel(model('downloading', 0), () => states.shift()!);
+  await s.up();
+  await s.hold(800);
+  void s.ptt.download();
+  await s.settle(20);
+  await s.advance(500);
+  assert.deepEqual(s.hints.at(-1), { kind: 'downloading', fraction: 0.25, receivedMB: 50 / 1e6, totalMB: 200 / 1e6 });
+  await s.advance(500);
+  assert.equal(s.hints.at(-1)?.kind, 'downloadFailed');
+  void s.ptt.download();
+  await s.settle(20);
+  await s.advance(500);
+  assert.equal(s.hints.at(-1)?.kind, 'downloading');
+  await s.advance(500);
+  assert.equal(s.hints.at(-1)?.kind, 'downloaded');
+  assert.ok(!s.ops().includes('speech.fetch'));
+
+  const off = windowsModel(model('downloading', 0), model('downloading', 50));
+  await off.up();
+  await off.hold(800);
+  void off.ptt.download();
+  await off.settle(20);
+  off.ptt.agentd(false);
+  await off.advance(500);
+  assert.equal(off.hints.at(-1), null);
+  assert.equal(off.posts.at(-1)?.[0], 'POST /recognizer/model/cancel');
 });
 
 test('a key typed while right Option records drops the recording and its hint at once', async () => {

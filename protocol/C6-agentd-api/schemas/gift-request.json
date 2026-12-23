@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "action_id": {
-      "type": "string"
+      "type": "string",
+      "maxBytes": 64
     }
   },
   "required": [],

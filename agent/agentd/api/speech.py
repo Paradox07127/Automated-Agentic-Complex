@@ -2,25 +2,23 @@ import copy
 import json
 import os
 import secrets
-import time
 from urllib.parse import parse_qs, urlparse
 
 from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_MESSAGE, say_text
 from infra.secrets import ModelError
-from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_clip
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine, voices
 from voice.reasons_generated import UNREACHABLE, UNSUPPORTED_NO_OPENAI_VOICE
 from voice.references import USER_ID, References
-from voice.speech import EXPIRES_MS, SpeechRelay, endpoint
+from voice.speech import SpeechRelay, endpoint
 from api.views import _incomplete
 from voice import packs
 from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
                           valid, valid_breeze, wav_reply)
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
-from voice.voice_test import check, engine_preview, failed, header_token, hello, preview, synthesized
+from voice.voice_test import engine_preview, failed, header_token, hello, preview, synthesized
 
 ENSURE_S = 60.0  # seconds a voice tab read waits for an on-demand TTS start, as SpeechRelay._run does
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
@@ -35,10 +33,10 @@ def started(relay, call, down):
     return result
 
 
-def clause(relay, text, voice, language, tuning, character, package):
+def clause(relay, *said, emotion=None):
+    """One clause as a reply's is asked for; said: the text, voice, language, tuning, character and package."""
     ids = {"session_epoch": relay.epoch, "turn_id": secrets.token_hex(6), "speech_id": secrets.token_hex(6)}
-    return ClauseRequest(text, voice, language, ids, None, int(time.time() * 1000) + EXPIRES_MS, tuning,
-                         character=character, package=package)
+    return relay.request_for(*said, ids=ids, emotion=emotion)
 
 
 class WithToken:
@@ -69,14 +67,11 @@ class SpeechMixin:
         if not say_text(text, MAX_MESSAGE):
             return 400, {"error": "invalid_text"}
         source = body.get("source", "text")
-        cwd = body.get("cwd")
-        if cwd is not None and not (os.path.isdir(cwd) and os.path.isabs(cwd)):
-            return 400, {"error": "invalid_payload", "field": "cwd"}
         voice_timing = body.get("voice_timing")
         if voice_timing is not None:
             keys = ("pressed_ms", "released_ms", "final_ms")
             marks = [voice_timing[k] for k in keys]
-            if source != "voice" or not 0 < marks[0] <= marks[1] <= marks[2]:
+            if source != "voice" or not marks[0] <= marks[1] <= marks[2]:
                 return 400, {"error": "invalid_payload", "field": "voice_timing"}
             voice_timing = dict(zip(keys, marks))
         quote = body.get("quote")
@@ -85,11 +80,7 @@ class SpeechMixin:
                 return 400, {"error": "invalid_payload", "field": "quote"}
             quote = {"text": quote["text"], "app": quote.get("app")}
         reply_to = body.get("reply_to")
-        if reply_to is not None and not reply_to["id"]:
-            return 400, {"error": "invalid_payload", "field": "reply_to"}
         look_window = body.get("look_window")
-        if look_window is not None and (look_window["window_id"] <= 0 or look_window.get("pid", 1) <= 0):
-            return 400, {"error": "invalid_payload", "field": "look_window"}
         read_url = body.get("read_url")
         if read_url is not None:
             from tool_gateway.web import page_host
@@ -139,9 +130,7 @@ class SpeechMixin:
     def _speech_playback(self, body):
         if self.server.speech is None:
             return self.json(503, {"error": "no_speech"})
-        short = lambda value: isinstance(value, str) and 0 < len(value.encode()) <= 64  # noqa: E731
-        if not short(body["speech_id"]) or body["sample"] < 0 or body["rate"] <= 0 \
-                or body["state"] in ("interrupted", "failed", "degraded") and not short(body.get("reason")):
+        if body["state"] in ("interrupted", "failed", "degraded") and not 0 < len((body.get("reason") or "").encode()) <= 64:
             return self.json(400, {"error": "invalid_payload"})
         applied, why = self.server.playback(body["speech_id"], body["state"], body["sample"], body["rate"],
                                             body.get("reason"))
@@ -149,8 +138,6 @@ class SpeechMixin:
 
     def _turn_cancel(self, body):
         generation, line_id = body.get("generation"), body.get("line_id")
-        if line_id is not None and not 0 < len(line_id.encode()) <= 64:
-            return self.json(400, {"error": "invalid_payload"})
         if body["reason"] == "client_cancel":
             result = self.server.stop_turn("client_cancel", generation, line_id)
         else:
@@ -164,10 +151,7 @@ class SpeechMixin:
         self.json(202, {"generation": result[1], "cancelled": result[2]})
 
     def _feedback(self, body):
-        line_id = body["line_id"]
-        if not 0 < len(line_id.encode()) <= 64:
-            return self.json(400, {"error": "invalid_payload"})
-        if not self.server.feedback(line_id, body["value"]):
+        if not self.server.feedback(body["line_id"], body["value"]):
             return self.json(404, {"error": "unknown_line"})
         self.json(200, {})
 
@@ -268,7 +252,7 @@ class SpeechMixin:
     def _voice_test(self, body):
         relay, voice = self.server.speech, self.server.voice
         url = self.server.tts_urls.get("tts_openai")
-        if relay is None and "url" not in body and url is not None and isinstance(voice, NoVoice) \
+        if relay is None and url is not None and isinstance(voice, NoVoice) \
                 and voice.reason == UNSUPPORTED_NO_OPENAI_VOICE:
             if "token" in body:
                 token = body["token"]
@@ -285,26 +269,17 @@ class SpeechMixin:
             return self.json(503, {"error": "no_tts"})
         if not self.server.character_voice_enabled:
             return self.json(200, failed("no_voice"))
-        if "url" not in body:
-            engine = relay.engine
-            if "token" in body and engine.kind == "remote":
-                if not header_token(body["token"]):  # http.client's refusal would quote the whole header
-                    return self.json(200, failed("invalid_token"))
-                engine = copy.copy(engine)
-                engine.endpoint = WithToken(relay, body["token"])
-            if engine.health()[1] == "base_not_ready":
-                return self.json(200, failed("base_not_ready"))
-            return self.json(200, synthesized(engine, clause(
-                relay, hello(relay.language), relay.character, relay.language, relay.tuning(), self.server.character,
-                relay.package)))
-        try:
-            at = endpoint(body["url"])
-        except ValueError:
-            return self.json(200, failed("invalid_url"))
-        # The saved token goes only to the address it was saved for; another address gets the caller's token or none.
-        own = (at.scheme, at.host, at.port) == (relay.scheme, relay.host, relay.port)
-        token = body.get("token", relay.token if own else None)
-        self.json(200, check(at._replace(token=token), relay.character, relay.language))
+        engine = relay.engine
+        if "token" in body and engine.kind == "remote":
+            if not header_token(body["token"]):  # http.client's refusal would quote the whole header
+                return self.json(200, failed("invalid_token"))
+            engine = copy.copy(engine)
+            engine.endpoint = WithToken(relay, body["token"])
+        if engine.health()[1] == "base_not_ready":
+            return self.json(200, failed("base_not_ready"))
+        self.json(200, synthesized(engine, clause(
+            relay, hello(relay.language), relay.character, relay.language, relay.tuning(), self.server.character,
+            relay.package)))
 
     def _voice_token(self, body):
         token = body["token"].strip()
@@ -401,11 +376,9 @@ class SpeechMixin:
                          "openai_speech": bindings.interface(cid, "openai_speech")})
 
     def _voice_preview(self, body):
-        text = body.get("text") if isinstance(body, dict) else None
-        if not isinstance(body, dict) or not isinstance(body.get("character"), str) or not isinstance(text, str) \
-                or not 1 <= len(text) <= 200 or not text.strip() or not valid(body.get("tuning")):
+        if not valid(body["tuning"]):
             return self.json(400, {"error": "invalid_payload"})
-        bindings, cid = self.server.bindings, body["character"]
+        text, bindings, cid = body["text"], self.server.bindings, body["character"]
         relay = self._lip_sync_relay(bindings)
         if relay is None:
             return self.json(503, {"error": "no_tts"})
@@ -416,8 +389,9 @@ class SpeechMixin:
         if voice is None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "no_voice"})
         fields = request_fields(body["tuning"])
+        request = clause(relay, text, *voice, fields, cid, bindings.package(cid), emotion=body.get("emotion"))
         if provider == "gsv_remote":
-            return self.json(200, started(relay, lambda: preview(relay, *voice, text, fields),
+            return self.json(200, started(relay, lambda: preview(relay, *voice, request.text, fields),
                                            lambda r: r["reason"] in ("unreachable", "timeout")))
         reason = unsupported(bindings, cid)
         if reason is None and ENGINE_INFO[provider].model == "gsv_base" \
@@ -425,13 +399,11 @@ class SpeechMixin:
             reason = "base_not_ready"
         if reason is not None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
-        self.json(200, engine_preview(relay.engine, clause(relay, text, *voice, fields, cid, bindings.package(cid))))
+        self.json(200, engine_preview(relay.engine, request))
 
     def _voice_packs(self, body):
-        path = body.get("path") if isinstance(body, dict) else None
-        if not isinstance(body, dict) or set(body) != {"path", "character"} or not isinstance(body["character"], str) \
-                or not isinstance(path, str) or not os.path.isabs(path) or not path.endswith(packs.SUFFIX) \
-                or not os.path.isfile(path):
+        path = body["path"]
+        if not os.path.isabs(path) or not path.endswith(packs.SUFFIX) or not os.path.isfile(path):
             return self.json(400, {"error": "invalid_payload"})
         bindings, cid = self.server.bindings, body["character"]
         relay = self._lip_sync_relay(bindings)

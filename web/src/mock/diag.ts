@@ -39,7 +39,7 @@ export const DIAG_STATE: WireDiagState = {
   ),
   gate: stamp(WIRE_DIAG_GATE, WIRE_DIAG_GATE.updated_at!),
   proactive: stamp(
-    { focus: { category: 'coding', dwell_s: 840 }, next_judge_at: isoAt(14, 35), held: null, last_judge: { backend: 'haiku', answers: [{ id: 'want_comment', value: false, prob: 0.9 }], at: isoAt(14, 31, 2) }, misses: 1, factor: 1 },
+    { focus: { category: 'coding', dwell_s: 840 }, next_judge_at: isoAt(14, 35), last_judge: { backend: 'haiku', answers: [{ id: 'want_comment', value: false, prob: 0.9 }], at: isoAt(14, 31, 2) }, misses: 1, factor: 1 },
     isoAt(14, 31, 2),
   ),
   observation: stamp(
@@ -77,7 +77,7 @@ export const DIAG_STATE: WireDiagState = {
       window: { app: 'Terminal', title: { len: 18, head: 'demo-ap' } },
       page: null,
       selection: null,
-      activity: { activity: 'editing_code', confidence: 0.82, corrected: false, until: null, mode: 'coding', state: 'flowing', evidence: ['scene_coding'] },
+      activity: { activity: 'editing_code', confidence: 0.82, corrected: false, until: null, mode: 'coding' },
       rejected: null,
       sources: { screenshots: 'connected', window_text: 'connected', page_text: 'not_connected' },
     },
@@ -93,7 +93,7 @@ export const DIAG_STATE: WireDiagState = {
     body_state: { rev: 12, holder: 'agent', blocks: [], floor_seat: true, window_tops: { usable: 1, total: 2 }, edges: { usable: 2, total: 2 } },
   }, isoAt(14, 2)),
   character_state: stamp(WIRE_CHARACTER_STATE, isoAt(14, 22)),
-  interaction: stamp({ name: 'balanced', model_every: 180, proactive_speech: true, threshold: 0.5, need_rate: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),
+  interaction: stamp({ name: 'balanced', threshold: 0.5, need_rate: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),
   rituals: stamp({ pending: ['report'], today: [{ kind: 'morning', line_id: 'line-morning', at: isoAt(9, 2) }] }, isoAt(9, 2)),
   stages: stamp({ window_s: 3600, nodes: { ctx: { p50_ms: 38, n: 6 }, judge: { p50_ms: 410, n: 3 }, model: { p50_ms: 3120, n: 6 }, tts: { p50_ms: 640, n: 5 }, play: { p50_ms: 2400, n: 5 } } }, isoAt(14, 31, 58)),
 };

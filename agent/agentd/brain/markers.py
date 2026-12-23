@@ -1,4 +1,4 @@
-"""Streaming parser for inline [intent:x] / [emotion:x] / [point:...] / [motion:text|seconds > ...] markers (C3)."""
+"""Streaming parser for inline [intent:x] / [emotion:x] / [point:#n] / [motion:text|seconds > ...] markers (C3)."""
 import re
 
 # C1 intent enum.
@@ -15,9 +15,7 @@ MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a lo
 _KINDS = ("intent", "emotion", "motion", "point")
 _MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
 _CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
-_XY = re.compile(r"^(-?\d+),(-?\d+)$")
 _ELEMENT = re.compile(r"^#(\d{1,4})$")
-_WINDOW = re.compile(r"^[A-Za-z0-9_-]+$")
 _MOTION = re.compile(r"^([ -~]{3,160})\|(\d+(?:\.\d+)?)$")  # printable ASCII text, then seconds
 MOTION_SECONDS = (1, 6)
 SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)")
@@ -96,7 +94,7 @@ class MarkerStream:
 
     def _feed(self, chunk):
         data, self._pending = self._pending + chunk, ""
-        text, intents, points, emotions = [], [], [], []
+        text, intents, emotions = [], [], []
         while data:
             start = data.find("[")
             if start < 0:
@@ -130,10 +128,10 @@ class MarkerStream:
                     continue
                 text.append(data[:end + 1])
             else:
-                self._marker(match.group(1), match.group(2), intents, points, emotions,
+                self._marker(match.group(1), match.group(2), intents, emotions,
                              self._returned + sum(map(len, text)))
             data = data[end + 1:]
-        return "".join(text), intents, points, emotions
+        return "".join(text), intents, emotions
 
     def close(self):
         text, self._pending = self._pending, ""
@@ -141,9 +139,9 @@ class MarkerStream:
         kind = cut.group(1) if cut else next((k for k in _KINDS if len(text) > 1 and f"[{k}:".startswith(text)), None)
         if kind:
             self.dropped.append({"kind": kind, "reason": "cut_off"})
-        return ("" if kind else text), [], [], []
+        return ("" if kind else text), [], []
 
-    def _marker(self, name, value, intents, points, emotions, at):
+    def _marker(self, name, value, intents, emotions, at):
         if name == "intent" and value in INTENTS:
             intents.append(value)
         elif name == "emotion" and value in EMOTIONS:
@@ -159,14 +157,8 @@ class MarkerStream:
             else:
                 self.dropped.append({"kind": name, "reason": "invalid"})
         elif name == "point":
-            xy = _XY.match(value)
             element = _ELEMENT.match(value)
-            if xy:
-                points.append({"x": int(xy.group(1)), "y": int(xy.group(2))})
-            elif element:
-                points.append({"element": element.group(1)})
+            if element:
                 self.elements.append((at, element.group(1)))
-            elif _WINDOW.match(value):
-                points.append({"window": value})
             else:
                 self.dropped.append({"kind": name, "reason": "invalid"})

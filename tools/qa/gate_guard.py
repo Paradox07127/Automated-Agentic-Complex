@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
-"""Claude Code Bash hook.
-
-PreToolUse: blocks commit/release gate runs and packaging in sessions (tools/qa/gate_daemon.py runs those), queueing
-commands in the foreground and a merge into main without a dev PASS. Exits 2 with one line on stderr, else 0 silently.
-PostToolUse: after this session moved main (landed.jsonl), tells it to run gate_daemon.py wait on those commits.
+"""Claude Code Bash hook: blocks commit/release gate runs and packaging in sessions (tools/qa/gate_daemon.py runs those),
+queueing commands in the foreground and moves of main by hand. Exits 2 with one line on stderr, else 0 silently.
 """
-import calendar
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
-import time
 
 # A script runs when its path starts a command, also in a shell's quoted -c argument, or follows an interpreter.
 INTERPRETER = r'(?:\S*/)?(?:bash|sh|zsh|python3?(?:\.\d+)?|exec)\s+(?:-\S+\s+)*'
@@ -40,8 +35,10 @@ QUEUED = [
     re.compile(RUNS.format(script=r'gpu-lock\.sh')),
     re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'),
 ]
-MOVES_MAIN = re.compile(r'\bgit\b[^;&|\n]*\s(?:merge|update-ref)(?=\s|$)')
-FF_MERGE = re.compile(r'\bgit((?:\s+-C\s+\S+)?)[^;&|\n]*?\smerge\s[^;&|\n]*--ff-only[^;&|\n]*?\s([^\s;&|)-][^\s;&|)]*)\s*(?=$|[;&|)\n])')
+GIT_MOVE = re.compile(r'(?:^|[;&|(\n]|\b(?:then|do|else)\s|' + SHELL_ARGUMENT + r'["\'])\s*(?:\w+=\S*\s+)*(?:\S*/)?git'
+                      r'((?:\s+-[Cc]\s+\S+|\s+-\S+)*)\s+(merge|pull|cherry-pick|rebase|update-ref|push)(?=[\s;&|)]|$)([^;&|)\n]*)')
+CD = re.compile(r'(?:^|[;&|(\n])\s*cd\s+([^\s;&|)]+)')
+MOVE_MESSAGE = 'main 只由 land.py 移动：在工作树里提交后，后台跑 `python3 -I tools/qa/land.py --checkout <工作树>`'
 
 
 def unquoted(command):
@@ -69,60 +66,39 @@ def unquoted(command):
     return ''.join(out)
 
 
-def unpassed_merge(command, cwd):
-    """Why this merge into main is blocked: no worktree has a PASS dev receipt of its commit; None for other commands."""
-    for match in FF_MERGE.finditer(command):
-        where = match[1].split()[-1] if match[1] else cwd
-        git = lambda *a: subprocess.run(['git', '-C', where, *a], capture_output=True, text=True)
-        top = git('rev-parse', '--show-toplevel').stdout.strip()
-        # Only a repository with this gate has dev receipts to ask for.
-        if not top or not Path(top, 'tools/qa/suites.json').is_file():
+def moves_main(commands, cwd):
+    """Whether a git command moves this repository's main: update-ref or push anywhere, the others in its main checkout."""
+    for move in GIT_MOVE.finditer(commands):
+        options, verb, rest = move.groups()
+        words = [word.strip('"\'') for word in rest.split()]
+        folder = Path(cwd)
+        for step in [*CD.findall(commands[:move.start() + 1]), *re.findall(r'-C\s+(\S+)', options)]:
+            folder /= Path(step.strip('"\'')).expanduser()
+        if verb == 'push':
+            names = [word for word in words if not word.startswith('-')]
+            # A path or a file: URL; a remote's name never starts so.
+            if not names or not re.match(r'[./~]|file:', names[0]):
+                continue
+            folder /= Path(names[0].removeprefix('file://')).expanduser()
+            hit = any(name.split(':')[-1].lstrip('+') in ('main', 'refs/heads/main') for name in names[1:])
+        elif verb == 'update-ref':
+            hit = 'refs/heads/main' in words
+        else:
+            hit = not {'--abort', '--quit'} & set(words)
+        if not hit:
             continue
-        tip = git('rev-parse', '--verify', '-q', f'{match[2]}^{{commit}}').stdout.strip()
-        if git('branch', '--show-current').stdout.strip() != 'main' or not tip:
+        git = lambda *a: subprocess.run(['git', '-C', str(folder), *a], capture_output=True, text=True).stdout.split('\n')
+        top, own, common = (git('rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir',
+                                '--git-common-dir') + ['', ''])[:3]
+        if not Path(top, 'tools/qa/land.py').is_file() or not top:
             continue
-        stores = {Path(line[9:], '.local/gate-receipts/dev').resolve()
-                  for line in git('worktree', 'list', '--porcelain').stdout.splitlines() if line.startswith('worktree ')}
-        def passed(path):
-            # gate-receipt.json copies a per-run receipt; gate.py writes and prunes the others while this reads them.
-            try:
-                receipt = json.loads(path.read_text(encoding='utf-8'))
-            except (OSError, ValueError):
-                return False
-            return receipt.get('head') == tip and receipt.get('result') == 'PASS'
-        if not any(passed(path) for store in stores for path in store.glob('*.json') if path.name != 'gate-receipt.json'):
-            return (f'{tip[:12]} 还没有 dev 档 GATE PASS 回执（各工作树的 .local/gate-receipts/dev/）：'
-                    f'先在后台跑 dev 档到 GATE PASS，单独确认后再快进 main')
-    return None
-
-
-LANDED_S = 60
-
-
-def landed(hook):
-    if not MOVES_MAIN.search((hook.get('tool_input') or {}).get('command') or ''):
-        return 0
-    common = subprocess.run(['git', '-C', hook.get('cwd') or '.', 'rev-parse', '--path-format=absolute',
-                             '--git-common-dir'], capture_output=True, text=True)
-    path = Path(common.stdout.strip()).parent / '.local/gate-daemon/landed.jsonl'
-    if common.returncode or not path.is_file():
-        return 0
-    mine = [json.loads(line) for line in path.read_text(encoding='utf-8').split('\n')[:-1] if f'"{hook.get("session_id")}"' in line]
-    if not mine or time.time() - calendar.timegm(time.strptime(mine[-1]['at'], '%Y-%m-%dT%H:%M:%SZ')) > LANDED_S:
-        return 0
-    base, tip, count = mine[-1]['base'], mine[-1]['tip'], len(mine[-1]['commits'])
-    context = (f'main 已前进到 {tip[:12]}（{count} 个提交）。现在用 Bash 的 run_in_background: true 跑 '
-               f'`python3 -I tools/qa/gate_daemon.py wait {base[:12]}..{tip[:12]}`：执行器的 commit 档对这些提交有结论时'
-               f'它退出并唤醒你。退出码 0 是通过；1 是合入后有套件变红，输出里有日志路径和自 green 起的提交，读日志直接修；'
-               f'2 是这些套件合入前就红；3 是执行器停了；4 是参数不成立（main 上没有可等的提交）。不要轮询。')
-    print(json.dumps(dict(hookSpecificOutput=dict(hookEventName='PostToolUse', additionalContext=context))))
-    return 0
+        if verb in ('push', 'update-ref') or own == common and git('branch', '--show-current')[0] == 'main':
+            return True
+    return False
 
 
 def main():
     hook = json.load(sys.stdin)
-    if hook.get('hook_event_name') == 'PostToolUse':
-        return landed(hook)
     tool_input = hook.get('tool_input') or {}
     command = tool_input.get('command') or ''
     command = HEREDOC.sub(lambda m: m[0] if SHELL.search(m[1]) else m[1] + m[4], command)
@@ -135,9 +111,8 @@ def main():
     if tool_input.get('run_in_background') is not True and any(runs.search(commands) for runs in QUEUED):
         print(QUEUE_MESSAGE, file=sys.stderr)
         return 2
-    message = unpassed_merge(command, hook.get('cwd') or '.')
-    if message is not None:
-        print(message, file=sys.stderr)
+    if moves_main(commands, hook.get('cwd') or '.'):
+        print(MOVE_MESSAGE, file=sys.stderr)
         return 2
     return 0
 

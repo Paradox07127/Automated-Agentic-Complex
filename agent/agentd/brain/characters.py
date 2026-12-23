@@ -8,7 +8,6 @@ from pathlib import Path
 import threading
 
 from brain.language import SUPPORTED
-from brain.persona import validate_i18n
 from infra.platform import long_path
 
 DEV_CATALOG = os.environ.get("AGENTD_DEV_CATALOG") or None
@@ -140,10 +139,6 @@ class Repository:
         if package is None: raise ValueError(f"unknown character {cid!r}")
         return package
 
-    def card_file(self, cid):
-        package = self.package(cid)
-        return package.resolve(package.card_ref)
-
     def lore_file(self, cid):
         package = self.package(cid)
         return package.resolve(package.lore_ref)
@@ -164,7 +159,6 @@ class Repository:
                     if not isinstance(entry, dict) or not entry or not all(
                             code in SUPPORTED and isinstance(text, str) and text.strip() for code, text in entry.items()):
                         raise ValueError(f"persona card lines.{event}[{index}] must map reply languages to non-empty text")
-            validate_i18n(card)
             cached = (card, data)
             # A reader that already holds a retired generation must not put it back in the cache.
             if preparing or self._packages.get(package.id) is package:

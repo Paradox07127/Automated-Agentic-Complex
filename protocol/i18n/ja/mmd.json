@@ -119,6 +119,7 @@
     "quoted": "「{{title}}」",
     "imported": "{{titles}}をインポートしました",
     "importedHints_other": "{{titles}}をインポートしました。注意が {{count}} 件あります",
+    "faceTooLarge": "。{{titles}}は表情データが大きすぎるため、表情はインポートしていません",
     "partial": "{{titles}}をインポートしました。「{{stuck}}」は完了しませんでした：{{reason}}",
     "importFailed": "インポートが完了しませんでした：{{reason}}",
     "parseFailed": "このMMDプロジェクトを解析できませんでした：{{reason}}",

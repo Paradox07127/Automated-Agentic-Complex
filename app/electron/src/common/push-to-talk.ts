@@ -1,6 +1,6 @@
 // 按住说话 over the platform helper: the helper registers the hot key and
-// sends ptt.down and ptt.up, this barges in, records with the shared Recorder (asking before speech.fetch downloads its
-// model), keeps the recording hint and hands the transcript to agentd's POST /say.
+// sends ptt.down and ptt.up, this barges in, records with the shared Recorder (asking before speech.fetch, on Windows
+// agentd, downloads its model), keeps the recording hint and hands the transcript to agentd's POST /say.
 import type { AttentionSample } from './attention.ts';
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
@@ -10,7 +10,7 @@ import { Recorder, type SpeechModel, type StartFailure, type TakeSink } from './
 import { canonicalHotkey, hotkeyCaps } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
-import { asObject } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 import type { HelperOp, HelperResults } from './ops.generated.ts';
 
@@ -67,10 +67,12 @@ const RESULT_LINGER_MS = 1500;
 const MIN_HOLD_MS = 300;
 /** Minimum gap between mid-speech chat prewarm requests across utterances. */
 const PREWARM_COOLDOWN_MS = 30_000;
+/** How often agentd's download of the recognition model is read. */
+const MODEL_POLL_MS = 500;
 
 /** The ops push-to-talk calls on the hot key, the model and the microphone. The Mac helper leaves out the microphone and the
  *  model below macOS 26: voice is then off, and no key is registered. */
-const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'];
+const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'mic.start', 'mic.stop'];
 
 /** The helper connection's own failures: they do not say which key the helper holds. */
 export const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
@@ -427,7 +429,33 @@ export class PushToTalk {
     this.released();
   }
 
-  /** 下载 or 重试 on the model's ask or failure: speech.fetch for the locale asked about, the download hint while it runs,
+  /** Downloads the recognition model: null once it is there, else the error code. On Windows agentd does it, and goes on
+   *  from what an earlier try left. */
+  private async fetchModel(fetching: { session: string; abort: AbortController }, locale: string): Promise<string | null> {
+    if (this.ports.platform === 'mac') {
+      const reply = await this.ports.helper.request('speech.fetch', { session: fetching.session, locale }, fetching.abort.signal);
+      return reply.ok ? null : reply.error.code;
+    }
+    const model = async (method: string, path = '') => asObject(parseJson((await this.ports.agentd(method, `/recognizer/model${path}`)).body));
+    try {
+      let now = await model('POST', '/download');
+      while (this.fetching === fetching && (now?.state === 'downloading' || now?.state === 'verifying')) {
+        if (typeof now.bytes_done === 'number' && typeof now.bytes_total === 'number') {
+          this.show({ kind: 'downloading', fraction: now.bytes_done / now.bytes_total, receivedMB: now.bytes_done / 1e6,
+            totalMB: now.bytes_total / 1e6 });
+        }
+        await new Promise<void>((resolve) => { this.ports.after(MODEL_POLL_MS, resolve); });
+        now = await model('GET');
+      }
+      if (this.fetching === null) await model('POST', '/cancel');
+      return now?.state === 'ready' ? null : 'download_failed';
+    } catch (e) {
+      this.ports.log(`VOICE model download: ${errorText(e)}`);
+      return 'download_failed';
+    }
+  }
+
+  /** 下载 or 重试 on the model's ask or failure: fetchModel for the locale asked about, the download hint while it runs,
    *  then the result. Nothing while one runs or no ask is shown. */
   async download(): Promise<void> {
     const asked = this.asked, shown = this.hint?.kind;
@@ -436,14 +464,13 @@ export class PushToTalk {
     this.fetching = fetching;
     this.ports.log('VOICE asset_download');
     this.show({ kind: 'downloading', fraction: 0, receivedMB: 0, totalMB: (asked.bytes ?? 0) / 1e6 });
-    const reply = await this.ports.helper.request('speech.fetch', { session: fetching.session, locale: asked.locale }, fetching.abort.signal);
+    const code = await this.fetchModel(fetching, asked.locale);
     // Voice went off meanwhile (dropAsk).
     if (this.fetching !== fetching) return;
     this.fetching = null;
     this.cancelDismissal?.();
-    if (!reply.ok) {
-      this.ports.log(`VOICE failed speech.fetch ${reply.error.code}`);
-      const code = reply.error.code;
+    if (code !== null) {
+      this.ports.log(`VOICE failed model_download ${code}`);
       return this.show({ kind: 'downloadFailed', reason: oneOf(FETCH_FAILED, code) ? i18n.t(`appCommon:pushToTalk.fetchFailed.${code}`)
         : i18n.t('appCommon:downloadError') });
     }

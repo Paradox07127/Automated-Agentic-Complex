@@ -13,7 +13,7 @@ def encode(value):
 
 
 LOG = logging.getLogger(__name__)
-IDLE_WAIT = 5  # seconds an idle worker waits for a change before it looks again
+PUBLISH_RETRY = 5  # seconds before a job event nobody took is sent again
 JOB_COLUMNS = ('job_id', 'goal_id', 'title', 'state', 'run_id', 'previous_run_id',
                'payload', 'result', 'created_at', 'updated_at', 'conversation_id', 'source_turn_id', 'generation')
 
@@ -37,9 +37,8 @@ class JobStore:
         self.revision = 0
 
     def _remember_run(self, job_id, run_id, generation, conversation_id, payload, at):
-        first_event_seq = self.db.execute('SELECT COALESCE(MAX(seq),0)+1 FROM personal_job_events WHERE job_id=?', (job_id,)).fetchone()[0]
-        self.db.execute('INSERT OR IGNORE INTO personal_job_runs VALUES(?,?,?,?,?,?,?,?)',
-            (job_id, run_id, generation, conversation_id, payload.get('character_id'), payload.get('source_run_id'), at, first_event_seq))
+        self.db.execute('INSERT OR IGNORE INTO personal_job_runs VALUES(?,?,?,?,?,?,?,0)',
+            (job_id, run_id, generation, conversation_id, payload.get('character_id'), payload.get('source_run_id'), at))
 
     def create_goal(self, title, objective):
         if not 1 <= len(title.strip()) <= 200 or not 1 <= len(objective.strip()) <= 8000:
@@ -141,21 +140,7 @@ class JobStore:
                 "WHERE json_extract(payload,'$.source_run_id') IS NOT NULL").fetchall()
         return [row[0] for row in rows]
 
-    def leased(self, ident):
-        with self.lock:
-            row = self.db.execute('SELECT expires_at FROM personal_job_leases WHERE job_id=?', (ident,)).fetchone()
-        return bool(row and row[0] > self.clock())
-
-    def heartbeat(self, owner, run_ids):
-        if not run_ids:
-            return
-        with self.lock:
-            self.db.execute('UPDATE personal_job_leases SET expires_at=? WHERE owner=? AND job_id IN '
-                            '(SELECT job_id FROM personal_jobs WHERE run_id IN (' + ','.join('?' for _ in run_ids) + '))',
-                            [self.clock() + 30, owner, *run_ids])
-            self.db.commit()
-
-    def claim(self, owner='local'):
+    def claim(self):
         queued = ("SELECT j.job_id FROM personal_jobs j LEFT JOIN personal_goals g ON g.goal_id=j.goal_id "
                   "WHERE j.state='queued' AND (j.goal_id IS NULL OR g.state='active') ORDER BY j.created_at,j.rowid LIMIT 1")
         with self.lock:
@@ -166,7 +151,6 @@ class JobStore:
             if row is None:
                 self.db.commit(); return None
             self.db.execute("UPDATE personal_jobs SET state='running',updated_at=? WHERE job_id=?", (self.clock(), row[0]))
-            self.db.execute('INSERT OR REPLACE INTO personal_job_leases VALUES(?,?,?)', (row[0], owner, self.clock() + 30))
             self._event(row[0], 'running')
             claimed = self.db.execute('SELECT * FROM personal_jobs WHERE job_id=?', (row[0],)).fetchone()
             self.db.commit()
@@ -182,7 +166,6 @@ class JobStore:
                 sql += ' AND generation=?'; args.append(expected_generation)
             changed = self.db.execute(sql, args).rowcount
             if changed:
-                self.db.execute('DELETE FROM personal_job_leases WHERE job_id=?', (ident,))
                 self._event(ident, state)
             self.db.commit()
         return bool(changed)
@@ -225,7 +208,7 @@ class JobStore:
 
     def pending_events(self):
         with self.lock:
-            rows = self.db.execute('SELECT event_id,job_id,seq,state,at FROM personal_job_events WHERE delivered=0 ORDER BY at,rowid LIMIT 100').fetchall()
+            rows = self.db.execute('SELECT event_id,job_id,seq,state,at FROM personal_job_events WHERE delivered=0 ORDER BY at,rowid').fetchall()
         return [dict(zip(('event_id', 'job_id', 'seq', 'state', 'at'), row)) for row in rows]
 
     def acknowledged(self, event_id):
@@ -249,47 +232,49 @@ class JobStore:
 
 
 class JobCoordinator:
-    def __init__(self, store, execute, cancel_runner, emit=lambda e: None, concurrency=2, recover=None):
+    def __init__(self, store, execute, cancel_runner, emit=lambda e: None, concurrency=2):
         self.store, self.execute, self.cancel_runner, self.emit = store, execute, cancel_runner, emit
         self.concurrency = concurrency
-        self.recover = recover or (lambda job: self.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'},
-                                                                 expected_run_id=job['run_id']))
         self.lock = threading.RLock(); self.stopped = threading.Event()
         self.workers, self.cancels = [], {}
-        self.owner = uuid.uuid4().hex
-        self.heartbeat_thread = None
 
     def start(self):
         with self.lock:
             if self.stopped.is_set(): raise ValueError('scheduler_closed')
             if not self.workers:
                 self.workers = [threading.Thread(target=self._work, name='personal-job-' + str(i), daemon=True) for i in range(self.concurrency)]
-                self.heartbeat_thread = threading.Thread(target=self._heartbeat, name='personal-job-leases', daemon=True)
-                self.heartbeat_thread.start()
                 for worker in self.workers: worker.start()
             self.store.notify()
 
     def publish(self):
+        """False when an event is left to send again."""
         with self.lock:
             for event in self.store.pending_events():
                 try: self.emit(event)
-                except Exception: return  # durable event remains pending for retry
+                except Exception: return False  # durable event remains pending for retry
                 self.store.acknowledged(event['event_id'])
+        return True
 
     def _work(self):
+        unsettled = None  # a claimed job whose end is not written yet
         while not self.stopped.is_set():
             try:
+                if unsettled:
+                    self.store.settle(unsettled['job_id'], 'interrupted', {'reason': 'process_restarted'},
+                                      expected_run_id=unsettled['run_id'])
+                    unsettled = None
                 seen = self.store.revision
-                self.publish()
+                published = self.publish()
                 with self.lock:
-                    job = self.store.claim(self.owner) if not self.stopped.is_set() else None
+                    job = self.store.claim() if not self.stopped.is_set() else None
                     if job:
                         cancel = threading.Event(); self.cancels[job['run_id']] = (job['job_id'], cancel)
                 if job is None:
                     with self.store.changed:
                         if self.store.revision == seen and not self.stopped.is_set():
-                            self.store.changed.wait(IDLE_WAIT)
+                            self.store.changed.wait(None if published else PUBLISH_RETRY)
                     continue
+                unsettled = job
                 try:
                     try:
                         value = self.execute(job, cancel)
@@ -303,6 +288,7 @@ class JobCoordinator:
                         self.stopped.wait(.25)
                     with self.lock:
                         self.store.settle(job['job_id'], state, value, expected_run_id=job['run_id'])
+                    unsettled = None
                 finally:
                     with self.lock: self.cancels.pop(job['run_id'], None)
                 self.publish()
@@ -310,26 +296,6 @@ class JobCoordinator:
                 LOG.exception('job worker step failed')
                 with self.store.lock: self.store.db.rollback()
                 self.stopped.wait(.25)
-
-    def _heartbeat(self):
-        while not self.stopped.wait(5):
-            try:
-                with self.lock:
-                    if self.stopped.is_set(): return
-                    self.store.heartbeat(self.owner, run_ids=list(self.cancels))
-                    for job in self.store.list(states=('running',), limit=None):
-                        if self.is_active(job['job_id'], job['run_id']) or self.store.leased(job['job_id']): continue
-                        self.recover(job)
-                    self.publish()
-            except Exception:
-                LOG.exception('job lease heartbeat failed')
-                with self.store.lock: self.store.db.rollback()
-                self.stopped.wait(.25)
-
-    def is_active(self, ident, run_id):
-        with self.lock:
-            entry = self.cancels.get(run_id)
-            return entry is not None and entry[0] == ident
 
     def cancel(self, ident, reason='user_cancelled', *, interrupted=False, run_id=None, generation=None):
         with self.lock:
@@ -355,4 +321,3 @@ class JobCoordinator:
             self.stopped.set(); self.store.notify()
         self.cancel_all('shutdown')
         for worker in self.workers: worker.join(timeout=3)
-        if self.heartbeat_thread: self.heartbeat_thread.join(timeout=1)

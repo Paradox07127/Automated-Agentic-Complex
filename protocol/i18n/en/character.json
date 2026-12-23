@@ -29,8 +29,7 @@
   },
   "motionImport": {
     "done": "Imported “{{title}}” ({{format}})",
-    "doneWithNotes_one": "Imported “{{title}}” ({{format}}), with {{count}} note",
-    "doneWithNotes_other": "Imported “{{title}}” ({{format}}), with {{count}} notes"
+    "doneWithNotes": "Imported “{{title}}” ({{format}}). {{words}}"
   },
   "outfitImport": {
     "done": "Imported “{{name}}”",
@@ -261,6 +260,7 @@
     "unkeep": "Remove from favorites",
     "addToTable": "Add to Library",
     "added": "“{{title}}” added to the Library",
+    "oldBody": "Made for an older model of the Operator; it can only be deleted",
     "remove": "Delete this motion?",
     "removeNote": "Once deleted, this motion cannot be restored and the Operator will no longer perform it.",
     "failed": {
@@ -726,6 +726,7 @@
     "saveFailed": "Could not save voice: {{error}}",
     "line": "Preview Line",
     "linePlaceholder": "Type a line to preview",
+    "emotion": "Preview Emotion",
     "preview": "Preview",
     "cached": "Cached",
     "firstAudio": "First audio <b>{{seconds}} s</b>",

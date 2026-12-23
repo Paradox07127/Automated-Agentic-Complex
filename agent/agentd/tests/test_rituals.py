@@ -24,7 +24,7 @@ class RitualsTest(unittest.TestCase):
         self.addCleanup(db.close)
         return Rituals(db, clock=lambda: self.now, summary=lambda day: None,
                        **{"memory": Memory(db), "character": lambda: "aster", "on_change": lambda: None,
-                          "greeted": lambda day: False, **kwargs})
+                          **kwargs})
 
     def test_first_tap_of_the_day_says_good_morning_then_nothing(self):
         r = self.rituals()

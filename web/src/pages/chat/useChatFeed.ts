@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type StreamEvent } from '../../bridge';
-import type { Message } from '../../domain';
 import type { WireGuideAction } from '../../domain/wire/context';
 import type { SendOptions } from './Composer';
 
@@ -28,7 +27,7 @@ export interface LiveReply {
   final: boolean;
   error: string | null;
   /** Its run's failed `agent_run` (classify_failure() in harness/transport.py); the line itself carries only `error`. */
-  failure?: { code: string | null; public_message: string | null; detail: string | null };
+  failure?: { code: string | null; detail: string | null };
   /** The line's failure as the model service reported it, credentials removed; null when agentd sent none. */
   detail?: string | null;
   cancelled: boolean;
@@ -51,13 +50,15 @@ interface FeedHandlers {
   turns: () => void;
   /** A run, request or delivery changed: re-read the task reads. */
   tasks: () => void;
+  /** A memory was taken from a talk, changed or deleted: re-read the turns that name it. */
+  memory: () => void;
   /** The feed lost events: re-read everything. */
   reload: () => void;
 }
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-/** The feed events this page reads: replies, run items and ends, interactions and deliveries. */
-const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted']);
+/** The feed events this page reads: replies, run items and ends, interactions, deliveries and memories. */
+const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted', 'memory']);
 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -69,7 +70,7 @@ const LOST = 'feed_lost';
 const STOPPED = 'backend_stopped';
 
 /** Ends an open line as failed with `code`, which 重试 may send again. */
-const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: code, failure: { code, public_message: null, detail: null } });
+const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: code, failure: { code, detail: null } });
 
 /** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. `down`: agentd is not
  *  running, so no open line will end on its own. */
@@ -78,7 +79,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
   const [runEnd, setRunEnd] = useState<RunEnd | null>(null);
   /** The replies still streaming when the feed last lost events, by `key ?? line_id` (a 202 changes `line_id`, not that). */
   const [gapped, setGapped] = useState<ReadonlySet<string>>(new Set());
-  const [allowedTools, setAllowedTools] = useState<Array<Extract<Message, { kind: 'tool' }>>>([]);
   const convRef = useRef(conv);
   const on = useRef(handlers);
   const live = useRef(replies);
@@ -94,7 +94,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
     convRef.current = conv;
     setRunEnd(null);
     setGapped(new Set());
-    setAllowedTools([]);
   }, [conv]);
 
   useEffect(() => {
@@ -121,6 +120,9 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           if (d.final === true && (mine || d.conversation_id == null)) on.current.turns();
           return;
         }
+        case 'memory':
+          on.current.memory();
+          return;
         case 'agent_item': {
           const run = str(d.run_id);
           if (d.kind !== 'assistant_text' || d.status !== 'delta' || d.work_kind !== 'foreground' || !run) return;
@@ -132,7 +134,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           const phase = str(d.phase);
           const run = str(d.run_id);
           if (phase === 'failed' && run) {
-            const failure = { code: str(d.code), public_message: str(d.public_message), detail: str(d.detail) };
+            const failure = { code: str(d.code), detail: str(d.detail) };
             setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, failure } : r)));
           }
           if (phase === 'waiting_user' && run) setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, asking: true } : r)));
@@ -143,12 +145,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           return;
         }
         case 'agent_interaction':
-          if (mine && d.state === 'allowed_session' && d.session_allowed === true && typeof d.tool === 'string') {
-            const label = [str(d.server), d.tool].filter(Boolean).join('/');
-            setAllowedTools((rows) => [...rows, { kind: 'tool' as const, at: Number(d.at) * 1000, label }].slice(-100));
-          }
-          on.current.tasks();
-          return;
         case 'delivery':
         case 'background_job':
         case 'turn_accepted':
@@ -191,5 +187,5 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
   const drop = useCallback((ids: ReadonlySet<string>) => setReplies((rs) => rs.filter((r) => !ids.has(r.line_id))), []);
 
   const incomplete = replies.some((r) => !r.final && gapped.has(r.key ?? r.line_id));
-  return { replies, runEnd, incomplete, allowedTools, add, settle, drop };
+  return { replies, runEnd, incomplete, add, settle, drop };
 }

@@ -2,10 +2,14 @@
   "type": "object",
   "properties": {
     "session": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
     },
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "scene": {
       "anyOf": [
@@ -19,7 +23,9 @@
               "type": [
                 "integer",
                 "null"
-              ]
+              ],
+              "minimum": 0,
+              "maximum": 4294967295
             },
             "y_down": {
               "type": "boolean"
@@ -28,16 +34,24 @@
               "type": "object",
               "properties": {
                 "x": {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": -100000,
+                  "maximum": 100000
                 },
                 "y": {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": -100000,
+                  "maximum": 100000
                 },
                 "w": {
-                  "type": "number"
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000
                 },
                 "h": {
-                  "type": "number"
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000
                 }
               },
               "required": [
@@ -52,16 +66,24 @@
               "type": "object",
               "properties": {
                 "x": {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": -100000,
+                  "maximum": 100000
                 },
                 "y": {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": -100000,
+                  "maximum": 100000
                 },
                 "w": {
-                  "type": "number"
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000
                 },
                 "h": {
-                  "type": "number"
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000
                 }
               },
               "required": [
@@ -84,7 +106,9 @@
               "type": [
                 "number",
                 "null"
-              ]
+              ],
+              "minimum": 0,
+              "maximum": 1
             },
             "window_drag": {
               "type": "boolean"
@@ -98,13 +122,19 @@
                   "type": "object",
                   "properties": {
                     "window_id": {
-                      "type": "integer"
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
                     },
                     "generation": {
-                      "type": "integer"
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
                     },
                     "fraction": {
-                      "type": "number"
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
                     }
                   },
                   "required": [
@@ -122,31 +152,47 @@
                 "type": "object",
                 "properties": {
                   "window_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   "generation": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   "display_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
                   },
                   "order": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
                   },
                   "frame": {
                     "type": "object",
                     "properties": {
                       "x": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -100000,
+                        "maximum": 100000
                       },
                       "y": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -100000,
+                        "maximum": 100000
                       },
                       "w": {
-                        "type": "number"
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
                       },
                       "h": {
-                        "type": "number"
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
                       }
                     },
                     "required": [
@@ -174,9 +220,14 @@
                           "items": {
                             "type": "array",
                             "items": {
-                              "type": "number"
-                            }
-                          }
+                              "type": "number",
+                              "minimum": -100000,
+                              "maximum": 100000
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          },
+                          "maxItems": 8
                         }
                       },
                       "required": [
@@ -184,7 +235,8 @@
                         "segments"
                       ],
                       "additionalProperties": false
-                    }
+                    },
+                    "maxItems": 3
                   }
                 },
                 "required": [
@@ -196,7 +248,8 @@
                   "edges"
                 ],
                 "additionalProperties": false
-              }
+              },
+              "maxItems": 16
             },
             "pointed": {
               "type": "array",
@@ -204,31 +257,47 @@
                 "type": "object",
                 "properties": {
                   "window_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   "generation": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   "display_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
                   },
                   "order": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
                   },
                   "frame": {
                     "type": "object",
                     "properties": {
                       "x": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -100000,
+                        "maximum": 100000
                       },
                       "y": {
-                        "type": "number"
+                        "type": "number",
+                        "minimum": -100000,
+                        "maximum": 100000
                       },
                       "w": {
-                        "type": "number"
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
                       },
                       "h": {
-                        "type": "number"
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
                       }
                     },
                     "required": [
@@ -256,9 +325,14 @@
                           "items": {
                             "type": "array",
                             "items": {
-                              "type": "number"
-                            }
-                          }
+                              "type": "number",
+                              "minimum": -100000,
+                              "maximum": 100000
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          },
+                          "maxItems": 8
                         }
                       },
                       "required": [
@@ -266,7 +340,8 @@
                         "segments"
                       ],
                       "additionalProperties": false
-                    }
+                    },
+                    "maxItems": 3
                   }
                 },
                 "required": [
@@ -278,7 +353,8 @@
                   "edges"
                 ],
                 "additionalProperties": false
-              }
+              },
+              "maxItems": 4
             }
           },
           "required": [

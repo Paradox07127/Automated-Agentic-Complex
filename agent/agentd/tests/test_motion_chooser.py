@@ -378,7 +378,7 @@ class MotionRuleTest(unittest.TestCase):
 
 
 class MotionSettingsTest(unittest.TestCase):
-    """The user's action switches, motion overrides and framing, as the mac controller applies them."""
+    """The user's action switches, motion overrides and framing."""
 
     def setUp(self):
         root = tempfile.mkdtemp()

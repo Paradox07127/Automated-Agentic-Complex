@@ -5,14 +5,14 @@ import type { HeldKind, InspectRequest, ModelImportResult } from '../../bridge/c
 import type { CharacterProfile, WireRuntimePublic } from '../../domain';
 import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, parseFailure } from '../../domain/errorText';
 import { converting, importFlow } from '../../features/character/conversion';
-import { hostText, motionFormatLabel } from '../../features/character/labels';
+import { hostText } from '../../features/character/labels';
 import type { Toast } from '../../shell/feedback';
 import { navigate, navRoute } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import i18next, { pronounOf } from '../../i18n';
 import { firstChoice, firstChoices, genderOf, ImportWindow, inGuide, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, ReadingWindow, RunningWindow, switchText } from './ImportWindow';
 import { importReason, leftOutGroups, type ImportFailure } from './importText';
-import { outfitDone } from './labels';
+import { motionDone, outfitDone } from './labels';
 import { failed as sceneFailed } from './operatorScene';
 
 type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'>;
@@ -295,14 +295,11 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         if (r.ok) {
           t.done++;
           page.current.onChanged([]);
-          const n = r.action.warnings.length;
-          const words = { title: r.action.title, format: motionFormatLabel(r.action.format) };
-          const noted = i18next.t('character:motionImport.doneWithNotes', { ...words, count: n });
           if (only) {
             setPhase(null);
-            return toast(n ? noted : i18next.t('character:motionImport.done', words));
+            return toast(motionDone(r.action));
           }
-          if (n > 0) t.notes.push(detail(name, noted));
+          if (r.action.warnings.length > 0) t.notes.push(detail(name, motionDone(r.action)));
         } else if (refused(name, failed(r.reason, r.detail, 'motion'))) return;
         continue;
       }

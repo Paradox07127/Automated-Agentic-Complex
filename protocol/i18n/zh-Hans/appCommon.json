@@ -180,11 +180,7 @@
     "approvalSource": "角色 │ 请求批准",
     "operator": "角色",
     "taskSource": "角色任务 │ {{title}}",
-    "coding": {
-      "no_verify_cmd": "未配置校验命令，请人工复核结果。",
-      "verify_rejected": "所选运行模式不允许运行校验命令，本次未做校验，请人工复核结果。",
-      "unknown": "执行异常，请查看详情"
-    },
+    "coding": "请人工复核结果。",
     "voice": {
       "listening": "正在录音",
       "sent": "已发送",

@@ -224,15 +224,16 @@ class MocapServerTests(unittest.TestCase):
     def test_a_stream_checks_the_token_before_it_opens(self):
         self.assertEqual(self._refused(token='wrong'), 401)
 
-    def test_a_stream_answers_with_the_options_last_sent(self):
-        with self._stream() as ws:
-            ws.send(FRAME)
-            doc = json.loads(ws.recv(timeout=5))
-            self.assertEqual((doc['ok'], doc['engine'], doc['format'], len(doc['joints3d'])), (True, 'mock', 'soma77', 77))
-            self.assertIn('gaze_x', doc['face_semantic'])
-            ws.send('{"hands": false, "face": false}')
-            ws.send(FRAME)
-            self.assertEqual(json.loads(ws.recv(timeout=5))['face_semantic'], {})
+    def test_each_stream_starts_over_and_answers_with_the_options_last_sent(self):
+        for _ in range(2):
+            with self._stream() as ws:
+                ws.send(FRAME)
+                doc = json.loads(ws.recv(timeout=5))
+                self.assertEqual((doc['ok'], doc['new_person'], doc['format'], len(doc['joints3d'])), (True, True, 'soma77', 77))
+                self.assertIn('gaze_x', doc['face_semantic'])
+                ws.send('{"hands": false, "face": false}')
+                ws.send(FRAME)
+                self.assertEqual(json.loads(ws.recv(timeout=5))['face_semantic'], {})
 
 
 class WorkerTests(unittest.TestCase):

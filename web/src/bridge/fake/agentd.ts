@@ -1,5 +1,5 @@
 import type { AgentdHeaders, AgentdResponse, BridgeError, HttpMethod } from '../protocol';
-import { matchPath, noBody } from '../agentd';
+import { matchPath } from '../agentd';
 import type { MockRoute } from '../../mock/types';
 import { agentdError } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -8,7 +8,7 @@ function reply<T>(status: number, body: unknown, error?: BridgeError): AgentdRes
   return { status, body: (body ?? null) as T | null, ...(e ? { error: e } : {}) };
 }
 
-/** Dispatches by method + path like agentd: unknown route 404, then a write without a body 400; later routes win over earlier ones with the same pattern. `/state` names `character()` when given. A repeated Idempotency-Key gets its first reply. */
+/** Dispatches by method + path like agentd: unknown route 404, a missing body read as `{}`; later routes win over earlier ones with the same pattern. `/state` names `character()` when given. A repeated Idempotency-Key gets its first reply. */
 export function createDispatcher(routes: MockRoute[], character?: () => string) {
   const receipts = new Map<string, AgentdResponse<unknown>>();
   return async function request<T>(method: HttpMethod, fullPath: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>> {
@@ -27,10 +27,7 @@ export function createDispatcher(routes: MockRoute[], character?: () => string) 
       if (!r || r.method !== method) continue;
       const params = matchPath(r.path, path);
       if (!params) continue;
-      if (body === undefined && (method === 'POST' || method === 'PUT' || method === 'PATCH') && !noBody(method, path)) {
-        return reply(400, { error: 'invalid_body_size' });
-      }
-      const res = await r.handler({ method, path, params, query: new URLSearchParams(qs), body });
+      const res = await r.handler({ method, path, params, query: new URLSearchParams(qs), body: body ?? {} });
       const out = reply<T>(res.status, res.body, res.error);
       return character && method === 'GET' && path === '/state' && out.body ? { ...out, body: { ...out.body, character: character() } } : out;
     }

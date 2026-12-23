@@ -1,6 +1,5 @@
-"""The live run's parsing and report; nothing here starts a process or reads a file."""
+"""The live run's parsing; nothing here starts a process or reads a file."""
 from datetime import datetime
-import json
 import re
 import statistics
 
@@ -273,62 +272,3 @@ def voiced(speech):
     if not speech:
         return None
     return speech.get('voice') is not None and speech.get('character_voice') is True and speech.get('muted') is False
-
-
-def speech_line(report):
-    played = [r['metrics']['submit_to_playback'] for scenario in report['scenarios'].values()
-              for r in scenario.get('repeats', []) if 'submit_to_playback' in r.get('metrics', {})]
-    heard = (f'{sum(v is not None for v in played)}/{len(played)} 次请求有播放回执'
-             '（journal 结束步的 submit_to_playback 或其后的 playback 步）')
-    speech = report.get('speech')
-    on = voiced(speech)
-    if on is None:
-        return f'语音输出：不明（没读到 agentd /diag/state 的 mouth_voice）；{heard}'
-    return (f'语音输出：{"开" if on else "关"}（agentd /diag/state 的 mouth_voice：voice={speech.get("voice")}，'
-            f'character_voice={speech.get("character_voice")}，muted={speech.get("muted")}）；{heard}')
-
-
-def table(rows, header):
-    lines = ['| ' + ' | '.join(header) + ' |', '|' + '---|' * len(header)]
-    for row in rows:
-        lines.append('| ' + ' | '.join('—' if v is None else str(v).replace('|', '│').replace('\n', ' ') for v in row) + ' |')
-    return '\n'.join(lines)
-
-
-def render(report, names):
-    out = [f'# 实时协作端到端实测（{report["started"]}）', '']
-    if report.get('aborted'):
-        out += [f'**中止：{report["aborted"]}**', '']
-    out += [speech_line(report)]
-    totals = report['totals']
-    router = (f'（其中路由 {totals["router_requests"]} 次，输入 token {totals.get("router_input_tokens", 0)}，'
-              f'输出 token {totals.get("router_output_tokens", 0)}）' if 'router_requests' in totals else '')
-    out += ['', f'代码：{report["commit"]}；模型：{report.get("model") or "—"}；范围：{report.get("scope") or "—"}；'
-            f'模型请求合计 {totals.get("requests", 0) + totals.get("router_requests", 0)}{router}，'
-            f'输入 token {report["totals"].get("input_tokens", 0)}'
-            f'（图像 {report["totals"].get("image_tokens", 0)}，缓存 {report["totals"].get("cached_tokens", 0)}），'
-            f'输出 token {report["totals"].get("output_tokens", 0)}。', '']
-    for name, scenario in report['scenarios'].items():
-        out += [f'## {name}', '']
-        if scenario.get('not_run'):
-            out += [f'未运行：{scenario["not_run"]}', '']
-            continue
-        keys = list(dict.fromkeys(k for r in scenario['repeats'] for k in r.get('metrics', {})))
-        rows = [[f'第 {i} 次', r.get('status')] + [_cell(r.get('metrics', {}).get(k)) for k in keys]
-                for i, r in enumerate(scenario['repeats'], 1)]
-        rows.append(['中位数', ''] + [_cell(scenario['median'].get(k)) for k in keys])
-        out += [table(rows, ['次', '结果'] + [names.get(k, k) for k in keys]), '']
-        notes = [f'- 第 {i} 次：{n}' for i, r in enumerate(scenario['repeats'], 1) for n in r.get('notes', [])]
-        if notes:
-            out += notes + ['']
-    out += ['## 日志里的警告和错误', '']
-    out += [f'- `{p}`' for p in report['problems']] or ['无。']
-    return '\n'.join(out) + '\n'
-
-
-def _cell(value):
-    if isinstance(value, bool):
-        return '是' if value else '否'
-    if isinstance(value, (list, dict)):
-        return json.dumps(value, ensure_ascii=False)
-    return value

@@ -57,6 +57,8 @@ For those marked “Direct Mode”, the app can connect to them directly. Click 
 | [Main Session Model](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
 | [Main Session Effort](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
 
+The built-in Pi reads your own Pi config: a provider whose key is written directly in `~/.pi/agent/models.json` (or in the folder `PI_CODING_AGENT_DIR` names) appears under the model providers, marked “key from your Pi config”. Once you pick it, a new address or key that a tool such as CC Switch writes there takes effect from your next message. If the app has a saved key for the same provider, that key is used. The app only reads this file and never changes it, and changes in it to the app's own providers, such as Anthropic and OpenAI, have no effect.
+
 ACP agents use their own sign-in, so there is no “Account Source” here. DeepSeek Harness can use a DeepSeek account, or the DeepSeek key saved in the app.
 
 ## How much it can do

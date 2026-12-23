@@ -7,6 +7,4 @@ export interface ChatDemoSource {
   rows: WireTraceTurn[];
   events: Record<string, TraceEvent[]>;
   facts: DemoFact[];
-  /** turn_id → facts that turn's memory run added. */
-  learned: Record<string, string[]>;
 }

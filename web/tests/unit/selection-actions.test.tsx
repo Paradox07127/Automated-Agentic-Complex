@@ -50,7 +50,7 @@ describe('what 快速输入 opened with', () => {
     expect(dialog.querySelector('[data-attachment-text]')?.textContent).toBe(SELECTION.text);
     expect(say).not.toHaveBeenCalled();
     await press(action);
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: before + SELECTION.text, attachWindow: false, noMemory, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ text: before + SELECTION.text, ...(noMemory && { no_memory: true }), surface: 'quick_input' });
   });
 
   it('提醒 sends once a time is picked', async () => {
@@ -58,7 +58,7 @@ describe('what 快速输入 opened with', () => {
     await press('提醒');
     expect(say).not.toHaveBeenCalled();
     await press('1 小时');
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: `提醒我1小时后 ${SELECTION.text}`, attachWindow: false, noMemory: false, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ text: `提醒我1小时后 ${SELECTION.text}`, surface: 'quick_input' });
   });
 
   it('an action on its way takes no second press, and one that failed keeps the selection', async () => {
@@ -75,8 +75,8 @@ describe('what 快速输入 opened with', () => {
 
   it.each([
     ['a selection', SELECTION, QUOTE, '不附带此段文字'],
-    ['a drop scope', { kind: 'scope', scopeId: 's1', files: 2 } as const, { scopeId: 's1' }, '移除附件'],
-    ['a window', WINDOW, { lookWindow: { windowId: 77, pid: 123 } }, '不附带此窗口'],
+    ['a drop scope', { kind: 'scope', scopeId: 's1', files: 2 } as const, { scope_id: 's1' }, '移除附件'],
+    ['a window', WINDOW, { look_window: { window_id: 77, pid: 123 } }, '不附带此窗口'],
   ])('%s goes with the typed line, and not once ✕ took it off', async (_, attached, sent, drop) => {
     for (const kept of [true, false]) {
       const { say, press, line } = await openInput(attached);

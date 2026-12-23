@@ -13,8 +13,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra import plugins  # noqa: E402
+from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AFK_AFTER, AttentionStore  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
+from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
 from observation.timeline import SEGMENT_S  # noqa: E402
 from support import HANG, add_episode, deny_blacklist, wait_for  # noqa: E402
@@ -80,6 +81,17 @@ class AttentionTest(unittest.TestCase):
         self.assertGreater(summary["afk_s"], AFK_AFTER)
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
+
+    def test_a_hidden_front_window_and_one_beats_ago_have_no_window_id(self):
+        self.store.ingest(beat(T0, CODE))
+        self.assertEqual(self.store.front_window_id(), 2)
+        self.now += 6
+        self.assertIsNone(self.store.front_window_id())
+        hides = Path(self.tmp.name) / "hides.json"
+        hides.write_text(json.dumps({**DEFAULTS, "mode": "deny", "bundle_ids": [CODE["bundle_id"]]}), encoding="utf-8")
+        self.store.blacklist = Blacklist(hides)
+        self.store.ingest(beat(self.now, CODE))
+        self.assertIsNone(self.store.front_window_id())
 
     def test_secure_input_drops_the_title_and_the_typed_text(self):
         self.feed(T0, 3, SAFARI, secure_input=True)
@@ -164,7 +176,7 @@ class AttentionTest(unittest.TestCase):
                 self.store.ingest(beat(T0 + 9, SAFARI))
                 self.store.ingest_browser({"type": "heartbeat", "ts": T0 + 9, "url_host": "github.com", "title": "PR"})
                 self.store.ingest_browser({"type": "page", "ts": T0 + 9, "url_host": "github.com", "title": "PR", "text": "正文"})
-                self.assertEqual(self.store.ingest_events([raw(T0 + 9), raw(T0 + 11)]), (1, 1))
+                self.assertEqual([e["ts"] for e in self.store.ingest_events([raw(T0 + 9), raw(T0 + 11)])], [T0 + 11])
                 self.assertEqual((self.store.events("window"), self.store.events("browser"), attention_context(self.store)),
                                  ([], [], []))
 
@@ -210,7 +222,7 @@ class AttentionTest(unittest.TestCase):
                 wal = Path(f"{self.path}-wal")
                 self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
                 reader.close()
-                self.store.db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
+                truncate_owed()  # as the daemon does each minute
                 on_disk = b"".join(f.read_bytes() for f in (self.path, wal) if f.exists())
                 self.assertFalse(marker.encode() in on_disk, "left in the -wal or the main file")
 
@@ -284,13 +296,12 @@ def lists_plan(rng):
               "unwindowed": (2, lambda: {"title": rng.choice(titles)}),
               "add": (4, lambda: {"entry": entry(), "delete_existing": rng.random() < 0.3}),
               "remove": (3, lambda: {"entry": entry()}), "restore": (1, lambda: {}),
-              "mode": (1, lambda: {"mode": rng.choice(("allow", "deny"))}),
-              "in_flight": (2, lambda: {"window": window(), "entry": entry()})}
+              "mode": (1, lambda: {"mode": rng.choice(("allow", "deny"))})}
     names = [name for name, (weight, _) in makers.items() for _ in range(weight)]
     steps = [(name, makers[name][1]()) for name in (rng.choice(names) for _ in range(LISTS_STEPS))]
-    if not any(name in ("add", "in_flight") for name, _ in steps):
+    if not any(name == "add" for name, _ in steps):
         steps.insert(rng.randrange(len(steps)), ("add", makers["add"][1]()))
-    added = [args["entry"] for name, args in steps if name in ("add", "in_flight")]
+    added = [args["entry"] for name, args in steps if name == "add"]
     return steps + [("mode", {"mode": "deny"}), ("remove", {"entry": rng.choice(added)}),
                     ("observe", {"window": window()})]
 
@@ -340,8 +351,8 @@ class ListsRun:
         return {"app": window["app"], "bundle_id": f"test.{window['app']}", "window_id": self.window_id(window),
                 "title": window["title"], "url_host": window["url_host"]}
 
-    def text(self, window, text, **pages):
-        return {**self.front(window), "text": text, "source": "ax", "secure_input": False, "request_id": None, **pages}
+    def text(self, window, text):
+        return {**self.front(window), "text": text, "source": "ax", "secure_input": False, "request_id": None}
 
     def observe(self, window):
         """Seven seconds of beats on window, then its typed text, its timeline records, its text and its page."""
@@ -381,7 +392,8 @@ class ListsRun:
         reads += [("GET /integration/timeline", world.request("GET", f"/integration/timeline?until={time.time() + 1}",
                                                               token=INTEGRATION)[1], window["title"]),
                   ("current window", [attention.focus(), attention.focus_snapshot(), attention.dwell()], window["title"]),
-                  ("front window", attention.front_window(window["app"]), str(self.window_id(window)))]
+                  ("front window", [attention.front_window(window["app"]), attention.front_window_id()],
+                   str(self.window_id(window)))]
         for name, read, mark in reads:
             if mark not in json.dumps(read, ensure_ascii=False, default=str):
                 failures.append(f"{name} leaves out {mark}, which no entry hides: {read}")
@@ -493,17 +505,6 @@ class ListsRun:
         self.post("/blacklist/mode", {"mode": mode})
         self.removed = self.removed or self.lists.mode == "allow" and mode == "deny"
         self.lists.mode = mode
-        return []
-
-    def in_flight(self, window, entry):
-        """A window's text in two pages with the entry added between them."""
-        first, second = marker(self.world.rng), marker(self.world.rng)
-        pages = {"snapshot_id": first, "snapshot_pages": 2}
-        self.item(first, window)
-        self.post("/context/text", self.text(window, f"前半{first}", snapshot_page=0, **pages))
-        self.add(entry, False)
-        self.item(second, window)
-        self.post("/context/text", self.text(window, f"后半{second}", snapshot_page=1, **pages))
         return []
 
     def hidden(self):

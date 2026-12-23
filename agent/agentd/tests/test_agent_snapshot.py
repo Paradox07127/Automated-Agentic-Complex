@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from personal.history import History
 from daemon.agentd_server import AgentdServer
+from infra import plugins
 from infra.store import open_store
 from sessions.tasks import TaskLedger
 import support
@@ -26,25 +26,19 @@ class AgentSnapshotTest(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(self.db.close)
-        lock = threading.RLock()
-        self.server.history = History(self.db, lock=lock, clock=lambda: 100, character_id="birch")
-        self.server.tasks = TaskLedger(self.db, lock=lock, clock=lambda: 100)
+        self.server.tasks = TaskLedger(self.db, lock=threading.RLock(), clock=lambda: 100)
 
-    def test_change_during_snapshot_arrives_after_its_watermark(self):
-        feed = self.server.feed
-        before = feed.publish("test", {"value": "before"})
-        conversations = self.server.history.conversations
-        read = conversations.list
-        def change(character):
-            task = self.server.tasks.create("d" * 32, "claude", self.tmp.name, "during snapshot", "read_only")
-            feed.publish("task", {"task": task})
-            return read(character)
-        with patch.object(conversations, "list", side_effect=change):
-            status, snapshot = support.request(self, "GET", "/agent/snapshot")
-        self.assertEqual(status, 200, snapshot)
-        self.assertEqual(snapshot["seq"], before["seq"])
-        task = next(t for t in snapshot["tasks"]["tasks"] if t["task_id"] == "d" * 32)
-        self.assertEqual([(item["event"], item["data"]["task"]) for item in feed.since(snapshot["seq"])], [("task", task)])
+    def test_each_part_is_the_body_of_its_own_route_and_null_while_its_plug_in_is_off(self):
+        get = lambda path: support.request(self, "GET", path)  # noqa: E731
+        self.server.tasks.create("d" * 32, "claude", self.tmp.name, "a task", "read_only")
+        status, snapshot = get("/agent/snapshot")
+        self.assertEqual((status, snapshot["tasks"], snapshot["approvals"]), (200, get("/tasks")[1], get("/approvals")[1]))
+        self.assertEqual(len(snapshot["tasks"]["tasks"]), 1)
+        # No controller and no reminder store run here.
+        self.assertEqual({part for part, body in snapshot.items() if body is None},
+                         {"interactions", "personal_tasks", "deliveries", "commitments"})
+        with patch.dict(plugins.resolved, {"personal_agent": False}):
+            self.assertIsNone(get("/agent/snapshot")[1]["tasks"])
 
 
 if __name__ == "__main__":

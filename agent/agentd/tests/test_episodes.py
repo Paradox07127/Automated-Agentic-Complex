@@ -40,6 +40,15 @@ class EpisodesTest(unittest.TestCase):
         self.assertEqual(self.episodes.search("！"), [])
         self.assertEqual(self.fts(), 2)
 
+    def test_search_finds_a_threads_words_and_not_its_field_names(self):
+        add(self.episodes, T0, T0 + 600, apps=["Code"], projects=[{"subject": "登录页", "next_steps": ["补测试"],
+            "decisions": [{"decision": "改用令牌", "reason": "会话太短"}]}])
+        self.db.execute("UPDATE episodes_fts SET body = body || ' goal null'")
+        self.episodes.reindex()
+        for query, found in (("goal", 0), ("null", 0), ("decision", 0), ("会话太短", 1), ("补测试", 1), ("登录页", 1)):
+            with self.subTest(query=query):
+                self.assertEqual(len(self.episodes.search(query)), found)
+
     def test_reads_leave_out_what_the_lists_hide_now_and_show_it_again_once_the_entry_goes(self):
         lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
         episodes = Episodes(self.db, clock=lambda: T0 + 9999, blacklist=lists)

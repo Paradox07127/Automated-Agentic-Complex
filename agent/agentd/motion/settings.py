@@ -35,7 +35,7 @@ class MotionSettings(TokenSettings):
         with self._lock:
             if self._refused:
                 return 409, {"error": "settings_unreadable"}
-            saved = {"backend": body["backend"], "ambient": body.get("ambient", self.ambient),
+            saved = {"backend": body.get("backend", self.backend), "ambient": body.get("ambient", self.ambient),
                      "parameters": body.get("parameters", self.parameters)}
             self._save(dict(saved), body.get("token"))
             self.backend, self.ambient, self.parameters = saved["backend"], saved["ambient"], saved["parameters"]

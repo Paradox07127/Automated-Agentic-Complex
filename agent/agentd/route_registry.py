@@ -28,14 +28,13 @@ BRIEF_PATH = re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$")
 CHARACTER_TASK_PATH = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
 SCOPE_REVOKE_PATH = re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$")
 INTERACTION_PATH = re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$")
-JOB_PATH = re.compile(r"^/agent/jobs/([a-f0-9]{32})$")
 JOB_ACTION_PATH = re.compile(r"^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$")
 RUN_CANCEL_PATH = re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/cancel$")
 RUN_ITEMS_PATH = re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/items$")
 CONVERSATION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})$")
 CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
-CANONICAL_TASK_STEPS_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/steps$")
+CANONICAL_TASK_DETAIL_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/detail$")
 CANONICAL_TASK_DECISION_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|reject)$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
 OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
@@ -65,7 +64,6 @@ CHARACTER_PROFILE = "character.profile_routes"
 CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
-CODEX = "api.codex"
 RELEASE_MAIL = "api.release_mail"
 PLAY = "api.play"
 LIVE = "live.routes"
@@ -91,7 +89,6 @@ class Route:
     action: str | None = None
     request: str | None = None
     response: str | None = None
-    no_body: bool = False
     user_data: bool = False  # only reads, corrects or deletes what the user already stored: answers with its plug-in off
     observes: bool = False  # stores nothing while observation is paused; neutral too
     # Its write changes neither the settings nor the readiness of her runtime, so runtime_notice does not compare them.
@@ -132,8 +129,8 @@ REGISTRY = (
           response="voice-base.json"),
     Route("GET", "/voice/models", UI, "read", ("main", "stack", "onboarding"), action="_voice_models",
           response="voice-models.json"),
+    Route("GET", "/recognizer/model", UI, "host_only", (), action="_recognizer_model", response="recognizer-model.json"),
     Route("GET", "/components", UI, "read", ("main",), owner=COMPONENTS, response="components.json"),
-    Route("GET", "/codex/updates", UI, "read", ("main",), owner=CODEX, response="codex-updates.json"),
     Route("GET", "/release-mail", UI, "read", ("main",), owner=RELEASE_MAIL, response="release-mail.json"),
     Route("GET", "/play/blackjack", UI, "read", ("main", "stack"), owner=PLAY, response="play-blackjack.json"),
     Route("GET", CHARACTER_MOTION_GRAPH_PATH, UI, "read", ("main",),
@@ -181,7 +178,7 @@ REGISTRY = (
     Route("POST", "/desktop/inbox/unread", UI, "write", ("stack",), owner=INBOX,
           request="desktop-inbox-unread-request.json", response="desktop-inbox.json", neutral=True),
     Route("POST", "/desktop/inbox/unread/open", UI, "host_only", (), owner=INBOX,
-          response="desktop-inbox-unread-open.json", no_body=True, neutral=True),
+          response="desktop-inbox-unread-open.json", neutral=True),
     Route("POST", "/desktop/inbox/notice", UI, "host_only", (), owner=INBOX,
           request="desktop-inbox-notice-request.json", response="desktop-inbox.json", neutral=True),
     Route("POST", "/desktop/inbox/read", UI, "write", ("main", "stack"), owner=INBOX,
@@ -233,8 +230,7 @@ REGISTRY = (
     Route("DELETE", re.compile(r"^/schedules/([^/]{1,64})$"), UI, "write", ("main",),
           templates=("/schedules/:schedule_id",), action="_schedule_delete", response="deleted.json"),
     Route("POST", re.compile(r"^/schedules/([^/]{1,64})/run$"), UI, "write", ("main",),
-          templates=("/schedules/:schedule_id/run",), action="_schedule_run", response="schedule-run.json",
-          no_body=True),
+          templates=("/schedules/:schedule_id/run",), action="_schedule_run", response="schedule-run.json"),
     Route("GET", "/proactive/settings", UI, "read", ("main", "onboarding"), action="_proactive_settings_get",
           response="proactive-settings.json"),
     Route("GET", "/proactive/stats", UI, "read", ("main",), action="_proactive_stats_get",
@@ -274,8 +270,8 @@ REGISTRY = (
           response="memory-run.json"),
     Route("GET", "/agent/goals", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-goals.json"),
     Route("GET", "/agent/tasks", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-tasks.json"),
-    Route("GET", CANONICAL_TASK_STEPS_PATH, UI, "read", ("main",), templates=("/agent/tasks/:task_id/steps",),
-          owner=AGENT_HTTP, response="agent-task.json"),
+    Route("GET", CANONICAL_TASK_DETAIL_PATH, UI, "read", ("main",), templates=("/agent/tasks/:task_id/detail",),
+          owner=AGENT_HTTP, response="agent-task-detail.json"),
     Route("GET", "/agent/deliveries", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-deliveries.json"),
     Route("POST", CANONICAL_TASK_DECISION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/tasks/:task_id/accept", "/agent/tasks/:task_id/reject"), owner=AGENT_HTTP,
@@ -305,8 +301,6 @@ REGISTRY = (
     Route("POST", TASK_UNDERSTANDING_PATH, UI, "write", ("main",), templates=("/task-understanding/:item_id/correct",),
           owner=UNDERSTANDING_HTTP, request="task-understanding-correction-request.json",
           response="task-understanding-correction.json"),
-    Route("GET", JOB_PATH, UI, "read", ("main",), templates=("/agent/jobs/:job_id",), owner=AGENT_HTTP,
-          response="agent-job.json"),
     Route("GET", "/agent/interactions", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-interactions.json"),
     Route("POST", "/hook/claude", HOOK, "hook_only", (), action="_hook_post", response="hook-claude.json",
           neutral=True),
@@ -315,7 +309,7 @@ REGISTRY = (
     Route("POST", "/integration/notify", INTEGRATION, "integration_only", (), owner=INTEGRATION_HTTP,
           request="integration-line-request.json", response="integration-notify.json"),
     Route("POST", "/integration/say", INTEGRATION, "integration_only", (), owner=INTEGRATION_HTTP,
-          request="integration-line-request.json", response="integration-say.json"),
+          request="integration-say-request.json", response="integration-say.json"),
     Route("POST", "/integration/motion", INTEGRATION, "integration_only", (), owner=INTEGRATION_HTTP,
           request="integration-motion-request.json", response="integration-motion.json"),
     Route("GET", "/integration/motions", INTEGRATION, "integration_only", (), owner=INTEGRATION_HTTP,
@@ -343,24 +337,26 @@ REGISTRY = (
     Route("POST", "/speech/playback", UI, "host_only", (), action="_speech_playback",
           request="speech-playback-request.json", response="speech-playback.json", neutral=True),
     Route("POST", "/voice/reset", UI, "write", ("main", "onboarding"), action="_voice_reset",
-          response="voice-reset.json", no_body=True),
+          response="voice-reset.json"),
     Route("POST", "/voice/base/retry", UI, "write", ("main", "stack", "onboarding"), action="_voice_base_retry",
-          response="voice-base.json", no_body=True),
+          response="voice-base.json"),
     Route("POST", "/voice/base/cancel", UI, "write", ("main", "stack", "onboarding"), action="_voice_base_cancel",
-          response="voice-base.json", no_body=True),
+          response="voice-base.json"),
     Route("POST", "/voice/base/import", UI, "write", ("main", "stack"), action="_voice_base_import",
           request="voice-base-import-request.json", response="voice-base.json"),
+    Route("POST", "/recognizer/model/download", UI, "host_only", (), action="_recognizer_model_download",
+          response="recognizer-model.json"),
+    Route("POST", "/recognizer/model/cancel", UI, "host_only", (), action="_recognizer_model_cancel",
+          response="recognizer-model.json"),
     Route("POST", "/voice/models/download", UI, "write", ("main", "stack", "onboarding"),
           action="_voice_models_download", request="voice-model-request.json", response="voice-models.json"),
     Route("POST", "/voice/models/cancel", UI, "write", ("main", "stack", "onboarding"), action="_voice_models_cancel",
-          response="voice-models.json", no_body=True),
+          response="voice-models.json"),
     Route("POST", "/voice/models/import", UI, "write", ("main", "stack", "onboarding"), action="_voice_models_import",
           request="voice-models-import-request.json", response="voice-models-import.json"),
     Route("POST", "/voice/models/activate", UI, "write", ("main", "stack", "onboarding"),
           action="_voice_models_activate", request="voice-model-request.json", response="voice-models.json"),
-    Route("POST", "/components/refresh", UI, "write", ("main",), owner=COMPONENTS, response="components.json",
-          no_body=True),
-    Route("POST", "/codex/sync", UI, "write", ("main",), owner=CODEX, response="codex-sync.json"),
+    Route("POST", "/components/refresh", UI, "write", ("main",), owner=COMPONENTS, response="components.json"),
     Route("POST", "/release-mail/sync", UI, "write", ("main",), owner=RELEASE_MAIL,
           request="release-mail-sync-request.json", response="release-mail-sync.json"),
     Route("POST", "/release-mail/read", UI, "write", ("main",), owner=RELEASE_MAIL,
@@ -371,18 +367,18 @@ REGISTRY = (
           request="components-remove-request.json", response="components.json"),
     Route("POST", "/components/remove", UI, "write", ("main",), owner=COMPONENTS,
           request="components-remove-request.json", response="components.json"),
-    Route("POST", "/play/blackjack/start", UI, "write", ("main", "stack"), owner=PLAY, response="play-blackjack.json",
-          no_body=True),
+    Route("POST", "/play/blackjack/start", UI, "write", ("main", "stack"), owner=PLAY, response="play-blackjack.json"),
     Route("POST", "/play/blackjack/act", UI, "write", ("main", "stack"), owner=PLAY,
           request="play-blackjack-act-request.json", response="play-blackjack.json"),
     Route("POST", "/play/blackjack/shop", UI, "write", ("main", "stack"), owner=PLAY,
           request="play-blackjack-shop-request.json", response="play-blackjack.json"),
-    Route("POST", "/play/blackjack/leave", UI, "write", ("main", "stack"), owner=PLAY, response="play-blackjack.json",
-          no_body=True),
+    Route("POST", "/play/blackjack/leave", UI, "write", ("main", "stack"), owner=PLAY, response="play-blackjack.json"),
     Route("POST", "/voice/test", UI, "write", ("main", "onboarding"), action="_voice_test", request="voice-test.json",
           response="voice-test-result.json", needs_character=True),
-    Route("POST", "/voice/preview", UI, "write", ("main",), action="_voice_preview"),
-    Route("POST", "/voice/packs", UI, "write", ("main",), action="_voice_packs"),
+    Route("POST", "/voice/preview", UI, "write", ("main",), action="_voice_preview",
+          request="voice-preview-request.json"),
+    Route("POST", "/voice/packs", UI, "write", ("main",), action="_voice_packs",
+          request="voice-packs-request.json"),
     Route("POST", CHARACTER_VOICE_REFERENCES_PATH, UI, "write", ("main",),
           templates=("/characters/:character_id/voice/references",), action="_voice_references_add",
           request="voice-reference-request.json", response="voice-reference.json"),
@@ -407,11 +403,11 @@ REGISTRY = (
     Route("GET", "/live/key", UI, "read", ("main",), owner=LIVE, response="live-key.json"),
     Route("POST", "/live/key", UI, "write", ("main",), owner=LIVE, request="live-key-request.json",
           response="live-key.json"),
-    Route("POST", "/live/test", UI, "write", ("main",), owner=LIVE, response="live-test.json", no_body=True),
+    Route("POST", "/live/test", UI, "write", ("main",), owner=LIVE, response="live-test.json"),
     Route("POST", "/live/start", UI, "host_only", (), owner=LIVE, request="live-start-request.json",
           response="live-state.json"),
     Route("POST", "/live/input", UI, "host_only", (), owner=LIVE, request="live-input-request.json", neutral=True),
-    Route("POST", "/live/stop", UI, "write", ("main",), owner=LIVE, response="live-stop.json", no_body=True),
+    Route("POST", "/live/stop", UI, "write", ("main",), owner=LIVE, response="live-stop.json"),
     Route("POST", "/live/invalidate", UI, "host_only", (), owner=LIVE, request="live-invalidate-request.json",
           response="live-invalidate.json", neutral=True),
     Route("POST", "/live/frame", UI, "host_only", (), owner=LIVE, request="live-frame-request.json",
@@ -434,7 +430,7 @@ REGISTRY = (
     Route("POST", "/blacklist", UI, "write", ("main",), action="_blacklist_add", request="blacklist-request.json",
           response="blacklist-add.json"),
     Route("POST", "/blacklist/defaults", UI, "write", ("main",), action="_blacklist_defaults",
-          response="blacklist-defaults.json", no_body=True),
+          response="blacklist-defaults.json"),
     Route("POST", "/blacklist/mode", UI, "write", ("main",), action="_blacklist_mode", request="blacklist-mode.json",
           response="blacklist-mode.json"),
     Route("POST", "/reset", UI, "confirm_native", ("main",), action="_reset", request="reset-request.json",
@@ -464,9 +460,9 @@ REGISTRY = (
     Route("POST", "/motion/test", UI, "write", ("main",), owner=MOTION, request="motion-test-request.json",
           response="motion-test.json"),
     Route("POST", MOTION_LIBRARY_PLAY_PATH, UI, "write", ("main",), templates=("/motions/library/:motion_id/play",),
-          owner=MOTION, response="motions-library-play.json", no_body=True),
+          owner=MOTION, response="motions-library-play.json"),
     Route("POST", MOTION_LIBRARY_TABLE_PATH, UI, "host_only", (), templates=("/motions/library/:motion_id/table",),
-          owner=MOTION, no_body=True),
+          owner=MOTION),
     Route("POST", "/interaction/tap", UI, "host_only", (), action="_tap", request="tap-request.json",
           response="tap.json", needs_character=True),
     Route("POST", "/interaction/gift", UI, "host_only", (), action="_gift", request="gift-request.json",
@@ -497,10 +493,10 @@ REGISTRY = (
     Route("POST", DECISION_PATH, UI, "write", ("main", "stack"), templates=("/approvals/:request_id/decision",),
           action="_decision", request="approval-decision-request.json", response="approval-decision.json"),
     Route("POST", re.compile(r"^/sessions/([^/]{1,200})/(messages)$"), UI, "write", ("main",),
-          templates=("/sessions/:session_id/messages",), action="_sessions_post", response="session-command.json"),
+          templates=("/sessions/:session_id/messages",), action="_sessions_post",
+          request="session-message-request.json", response="session-command.json"),
     Route("POST", re.compile(r"^/sessions/([^/]{1,200})/(interrupt)$"), UI, "write", ("main",),
-          templates=("/sessions/:session_id/interrupt",), action="_sessions_post", response="session-command.json",
-          no_body=True),
+          templates=("/sessions/:session_id/interrupt",), action="_sessions_post", response="session-command.json"),
     Route("POST", re.compile(r"^/memory/facts/([^/]{1,64})/confirm$"), UI, "write", ("main",),
           templates=("/memory/facts/:fact_id/confirm",), action="_memory_post",
           request="memory-fact-version-request.json", response="memory-fact-version.json", user_data=True),
@@ -509,12 +505,13 @@ REGISTRY = (
           request="memory-fact-version-request.json", response="memory-fact-rejected.json", user_data=True),
     Route("POST", re.compile(r"^/tasks/([^/]{1,64})/(accept|reject)$"), UI, "write", ("main", "stack"),
           templates=("/tasks/:task_id/accept", "/tasks/:task_id/reject"), action="_task_review",
-          response="task-review.json", no_body=True),
+          response="task-review.json"),
     Route("POST", re.compile(r"^/commitments/([^/]{1,64})/(cancel|complete)$"), UI, "write", ("main", "stack"),
           templates=("/commitments/:commitment_id/cancel", "/commitments/:commitment_id/complete"),
-          action="_commitment_action", response="commitment.json", no_body=True),
+          action="_commitment_action", response="commitment.json"),
     Route("POST", re.compile(r"^/commitments/([^/]{1,64})/(snooze)$"), UI, "write", ("main", "stack"),
-          templates=("/commitments/:commitment_id/snooze",), action="_commitment_action", response="commitment.json"),
+          templates=("/commitments/:commitment_id/snooze",), action="_commitment_action",
+          request="commitment-snooze-request.json", response="commitment.json"),
     Route("POST", re.compile(r"^/commitments/([^/]{1,64})/seen$"), UI, "write", ("main", "stack"),
           templates=("/commitments/:commitment_id/seen",), action="_commitment_seen",
           request="commitment-seen-request.json", response="commitment.json"),
@@ -579,8 +576,7 @@ REGISTRY = (
     Route("PUT", "/behavior/switches", UI, "native_only", (), action="_switches_put", request="behavior-switches.json",
           response="behavior-switches.json"),
     Route("GET", "/settings/reset", UI, "read", ("main",), action="_settings_reset_get", response="settings-reset.json"),
-    Route("POST", "/settings/reset", UI, "write", ("main",), action="_settings_reset_post", response="settings-reset.json",
-          no_body=True),
+    Route("POST", "/settings/reset", UI, "write", ("main",), action="_settings_reset_post", response="settings-reset.json"),
     Route("POST", "/settings/changed", UI, "native_only", (), action="_settings_changed_post",
           request="settings-changed-request.json", response="settings-changed.json"),
     Route("PUT", "/avatar/visibility", UI, "host_only", (), action="_avatar_put",
@@ -615,7 +611,8 @@ REGISTRY = (
           user_data=True),
     Route("DELETE", "/observation", UI, "write", ("main",), action="_observation_delete",
           response="observation-delete.json", user_data=True),
-    Route("DELETE", "/blacklist", UI, "write", ("main",), action="_blacklist_remove", response="blacklist-remove.json"),
+    Route("DELETE", "/blacklist", UI, "write", ("main",), action="_blacklist_remove",
+          request="blacklist-remove-request.json", response="blacklist-remove.json"),
     Route("DELETE", "/character/state", UI, "write", ("main",), action="_character_state_delete",
           request="character-state-reset-request.json", response="character-state.json", needs_character=True),
     Route("DELETE", FACT_PATH, UI, "write", ("main",), templates=("/memory/facts/:fact_id",), action="_memory_delete",

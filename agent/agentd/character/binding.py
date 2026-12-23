@@ -1,7 +1,5 @@
 from copy import deepcopy
-import json
 import logging
-import os
 from pathlib import Path
 import threading
 
@@ -9,6 +7,7 @@ from brain.language import SUPPORTED
 from brain.persona import BASE_LANGUAGE, LOCALIZED
 from fsutil import atomic_write_json
 from infra import plugins
+from infra.set_aside import load_json
 
 DEFAULT_PROVIDER = "gsv_remote"
 LOG = logging.getLogger(__name__)
@@ -83,33 +82,9 @@ class Bindings:
         self._load()
 
     def _load(self):
-        """Damaged content moves to a free name beside it; a refused read leaves the file, and set() reads it again."""
-        refused = False
-        try:
-            saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            saved = {"revision": 0, "characters": {}}
-        except OSError:
-            saved, refused = None, True
-        except ValueError:
-            saved = None
-        if not refused and (not isinstance(saved, dict) or type(saved.get("revision")) is not int
-                            or not isinstance(saved.get("characters"), dict)):
-            aside, n = self.path.with_name(self.path.name + ".unreadable"), 0
-            while aside.exists():
-                n += 1
-                aside = self.path.with_name(f"{self.path.name}.unreadable.{n}")
-            try:
-                os.replace(self.path, aside)
-            except OSError:
-                refused = True
-            else:
-                LOG.warning("character-bindings.json unreadable; moved to %s, starting without bindings", aside.name)
-                saved = {"revision": 0, "characters": {}}
-        self._unreadable = refused
-        if refused:
-            LOG.warning("character-bindings.json could not be read; left as it is, no bindings until it reads")
-            saved = {"revision": 0, "characters": {}}
+        saved, self._unreadable = load_json(self.path, LOG, lambda saved: isinstance(saved, dict)
+                                            and type(saved.get("revision")) is int and isinstance(saved.get("characters"), dict))
+        saved = saved or {"revision": 0, "characters": {}}
         self.revision = saved["revision"]
         # set() writes back records it cannot read, for a newer build or a reinstall
         self._saved = saved["characters"]

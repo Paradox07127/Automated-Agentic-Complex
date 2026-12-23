@@ -15,6 +15,7 @@ import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import urllib.request
 
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
@@ -27,6 +28,7 @@ from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
+from infra.service_http import _Redirect  # noqa: E402
 from mocap.service import MocapClient, MocapService, MocapStore, ServiceError  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 
@@ -60,7 +62,7 @@ class MocapRoutesTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         self.pkg = mocap_package(root / "pkg")
-        seed_secondary(self.pkg, root / "cache")
+        seed_secondary(self.pkg, root / "fits")
         self.state = root / "state"
         self.state.mkdir()
 
@@ -99,7 +101,8 @@ class MocapRoutesTests(unittest.TestCase):
         server.mocap = MocapService(
             self.settings,
             lambda: self.pkg,
-            root / "cache",
+            root / "clips",
+            root / "fits",
             service_url=f"http://127.0.0.1:{self.mport}",
             retarget=MocapRetarget,
         )
@@ -254,7 +257,7 @@ class CaptureCharacterTests(unittest.TestCase):
             fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, made)  # noqa: E731
             retarget = lambda package, cache_dir: type("Fit", (), {"rig_package": "a@1.0.0", "retarget_npz": staticmethod(fit)})()  # noqa: E731
             service = MocapService(MocapSettings(root, MemorySecrets()), lambda: SimpleNamespace(id="a", key=("a",)),
-                                   root / "cache", service_url="http://127.0.0.1:1", retarget=retarget)
+                                   root / "clips", root / "fits", service_url="http://127.0.0.1:1", retarget=retarget)
             with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
                 kept = service.capture_video(root / "sample.mp4")["id"]
             self.assertIsNotNone(service.store.get(kept))
@@ -264,7 +267,7 @@ class CaptureCharacterTests(unittest.TestCase):
                 return b"npz", {}
             with patch.object(service.client, "analyze", analyze), self.assertRaises(ServiceError):
                 service.capture_video(root / "sample.mp4")
-            self.assertEqual(list((root / "cache" / "clips").iterdir()), [])
+            self.assertEqual(list((root / "clips").iterdir()), [])
 
             read = Path.read_bytes
 
@@ -274,7 +277,7 @@ class CaptureCharacterTests(unittest.TestCase):
             with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
                 with patch.object(Path, "read_bytes", reset_while_read), self.assertRaises(ServiceError) as caught:
                     service.capture_video(root / "sample.mp4")
-                self.assertEqual((caught.exception.reason, list((root / "cache" / "clips").iterdir())), ("reset", []))
+                self.assertEqual((caught.exception.reason, list((root / "clips").iterdir())), ("reset", []))
                 self.assertIsNotNone(service.store.get(service.capture_video(root / "sample.mp4")["id"]))
 
 
@@ -304,3 +307,13 @@ class MocapStoreTests(unittest.TestCase):
                 store.clear()
                 self.assertEqual((store.left, store.get("mc-0000000000000000")), (left, None))
                 self.assertEqual(len([path for path in store.root.rglob("*") if path.is_file()]), left)
+
+
+class ServiceTokenTests(unittest.TestCase):
+    def test_cross_origin_redirect_strips_authorization_and_same_origin_keeps_it(self):
+        handler = _Redirect()
+        req = urllib.request.Request("https://a.example/v1/health", headers={"Authorization": "Bearer secret"})
+        cross = handler.redirect_request(req, None, 302, "Found", {}, "https://b.example/v1/health")
+        self.assertIsNone(cross.get_header("Authorization"))
+        same = handler.redirect_request(req, None, 302, "Found", {}, "https://a.example/v2/health")
+        self.assertEqual(same.get_header("Authorization"), "Bearer secret")

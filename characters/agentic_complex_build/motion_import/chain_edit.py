@@ -1,7 +1,7 @@
 """Apply a motion-chain proposal (endfield-motion-chain-proposal/v1) in a character's overlay stage, as edit.py edits one.
 
-An edit rewrites a clip's intent-motion-map next, exit or hold_seconds, or its blend-times blend_in_s. A chain is a
-motion-graph chains key and the clips the graph shows from it (shown_chain); replace and insert at index i (>= 1) rewrite the next
+An edit rewrites a clip's intent-motion-map next, exit or hold_seconds. A chain is a motion-graph
+chains key and the clips the graph shows from it (shown_chain); replace and insert at index i (>= 1) rewrite the next
 of its clip i-1, a held loop's exit, and lead the placed clip on to what followed. restore, the only edit of its proposal, puts
 every clip's next, exit and hold and every action row's required_clips and duration back as the package ships them, and an
 imported clip's as its import wrote them (no link, one cycle); it is not checked. No change breaks a rule
@@ -23,9 +23,9 @@ from ..pose_family import SCHEMA as POSE_FAMILIES
 from .edit import EDIT_SCHEMA, write_document
 
 SCHEMA = 'endfield-motion-chain-proposal/v1'
-MAX_BLEND_S = 2.0
-# The fields of each op besides 'op'; a set edit names at least one of SET_FIELDS, each the intent-motion-map field it writes.
-FIELDS = dict(set={'clip'}, replace={'chain', 'index', 'clip'}, insert={'chain', 'index', 'clip'}, blend={'clip', 'seconds'})
+# The fields of each op besides 'op'; a set edit names at least one of SET_FIELDS, each the intent-motion-map field it writes. The
+# pages set a hold; character_library.carry_chains sets all three, None for none.
+FIELDS = dict(set={'clip'}, replace={'chain', 'index', 'clip'}, insert={'chain', 'index', 'clip'})
 SET_FIELDS = dict(next='next', exit='exit', hold='hold_seconds')
 NO_CHANGES = dict(chains_added=[], chains_removed=[], chains_changed=[])
 
@@ -58,9 +58,8 @@ def lead_on(clip, following, entries):
         if entry.get('next'): entry['next'] = following
 
 
-def apply(edit, entries, blends, clips, returns, keys, game_clips=()):
-    """Applies one edit to the intent-motion-map clips and blend-times clips; raises PackageError with its reason. game_clips keep
-    the game's hold and blend."""
+def apply(edit, entries, clips, returns, keys, game_clips):
+    """Applies one edit to the intent-motion-map clips; raises PackageError with its reason. game_clips keep the game's hold."""
     op = edit.get('op') if isinstance(edit, dict) else None
     need(op in FIELDS and FIELDS[op] <= set(edit) <= FIELDS[op] | {'op'} | (set(SET_FIELDS) if op == 'set' else set()), 'bad_edit')
     need(op != 'set' or set(edit) & set(SET_FIELDS), 'bad_edit')
@@ -78,10 +77,6 @@ def apply(edit, entries, blends, clips, returns, keys, game_clips=()):
             if key in edit:
                 if edit[key] is None: entry.pop(field, None)
                 else: entry[field] = edit[key]
-    elif op == 'blend':
-        need(clip not in game_clips, 'game_clip:' + clip)
-        need(number(edit['seconds']) and 0 <= edit['seconds'] <= MAX_BLEND_S, 'bad_blend')
-        blends.setdefault(clip, {}).update(blend_in_s=edit['seconds'], source='motion chain edit')
     else:
         chain, index = edit['chain'], edit['index']
         need(isinstance(chain, str) and isinstance(index, int) and not isinstance(index, bool), 'bad_edit')
@@ -168,7 +163,7 @@ def plan(package, proposal):
     root = package.root
     pack_path, archive_path = root/package.native_entry['presentation']['file'], root/package.native_entry['actor_archive']['file']
     pack = read_json(pack_path); animation, interaction = root/'animation', root/'interaction'
-    mapping, blending = read_json(animation/'intent-motion-map.json'), read_json(interaction/'blend-times.json')
+    mapping = read_json(animation/'intent-motion-map.json')
     metadata = read_json(interaction/'motion-metadata.json')['clips']
     acted = {name: read_json(root/name) for name in ['animation/actions.json', 'interaction/actions.json']}
     actions = [row for document in acted.values() for row in document['actions']]
@@ -179,22 +174,21 @@ def plan(package, proposal):
     returns = {n: r['auto_return_clip'] for n, r in rules.items() if r.get('auto_return_clip')}
     clips = {r['name']: r for r in read_json(archive_path)['clips']}
     previous = read_json(animation/GRAPH) if (animation/GRAPH).exists() else None
-    graph_of = lambda m, b: pack_graph(package.id, pack_path, archive_path, {'intent-motion-map.json': m}, {'blend-times.json': b}, previous=previous)
-    old = graph_of(mapping, blending)
-    edited, blends = copy.deepcopy(mapping), copy.deepcopy(blending)
+    graph_of = lambda m: pack_graph(package.id, pack_path, archive_path, {'intent-motion-map.json': m}, previous=previous)
+    old = graph_of(mapping); edited = copy.deepcopy(mapping)
     game_clips = {c['name'] for c in old.get('clips', []) if c.get('origin') == 'game'}
     problems = []
     restoring = proposal['edits'] == [dict(op='restore')]
     if restoring: restore_links(edited['clips'], package.shipped(MOTION_MAP)['clips'])
     for i, edit in enumerate([] if restoring else proposal['edits']):
-        try: apply(edit, edited['clips'], blends['clips'], clips, returns, old['chains'], game_clips=game_clips)
+        try: apply(edit, edited['clips'], clips, returns, old['chains'], game_clips)
         except PackageError as error: problems.append(dict(edit=i, reason=str(error)))
     if problems: return dict(problems=problems, graph_changes=NO_CHANGES, documents={}, graph=None)
-    new = graph_of(edited, blends)
+    new = graph_of(edited)
     if restoring and previous is not None:
         # pack_graph recomputes every edge's blend by today's rules, which need not be the ones the package was built with.
         shipped = package.shipped('animation/' + GRAPH)
-        if (edited == package.shipped(MOTION_MAP) and blends == package.shipped('interaction/blend-times.json')
+        if (edited == package.shipped(MOTION_MAP) and read_json(interaction/'blend-times.json') == package.shipped('interaction/blend-times.json')
                 and [c['name'] for c in new['clips']] == [c['name'] for c in shipped['clips']]): new = shipped
     problems = [] if restoring else [dict(edit=None, reason=r) for r in problems_of(edited, mapping['clips'], metadata, families, actions, returns, clips, (old, new))]
     before, after = old['chains'], new['chains']
@@ -210,8 +204,8 @@ def plan(package, proposal):
         for row in [row for document in retimed.values() for row in document['actions'] if len(row.get('clips') or []) == 1]:
             chain = shown_chain(row['clips'][0], edited['clips'], returns)
             if chain != shown_chain(row['clips'][0], mapping['clips'], returns): row.update(chain_timing(chain, {c: clips[c]['length'] for c in chain}))
-    documents = {k: v for k, v, o in [('animation/intent-motion-map.json', edited, mapping), ('interaction/blend-times.json', blends, blending)]
-                 + [(k, retimed[k], acted[k]) for k in acted] if v != o}
+    before = {'animation/intent-motion-map.json': mapping, **acted}
+    documents = {k: v for k, v in {'animation/intent-motion-map.json': edited, **retimed}.items() if v != before[k]}
     return dict(problems=problems, graph_changes=changes, documents=documents, graph=new if previous is not None else None)
 
 

@@ -13,7 +13,7 @@ from infra.store import DataLifecycle, open_store
 
 class DeskLogTest(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1])
+        tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / 'agentd.sqlite'
         self.at = 1_000_000.0

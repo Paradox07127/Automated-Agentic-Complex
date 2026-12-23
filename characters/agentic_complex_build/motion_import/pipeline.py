@@ -14,7 +14,7 @@ def probe_file(path, fmt='auto', take=0):
 def import_file(package, path, fmt, stage, *, take=0, title=None, bgm=None, bgm_start=None, foot_lock=True,
                 bone_map=None, camera: Path | None = None, morph: Path | None = None, progress=None, identity=None):
     """Write the motion into stage, the overlay the character_library Package package reads (package_copy.overlay_stage);
-    the import result's parts (take.build_result's arguments but character, version, created_at and playback).
+    the import result's parts (take.build_result's arguments but character, version and created_at).
     progress(stage, fraction): import_motion's stages for a VMD, import_take's for the other formats. identity: a VMD's
     action id without its mmd_ prefix, in place of the slug of its file name."""
     if fmt == 'auto': fmt = formats.detect(path)

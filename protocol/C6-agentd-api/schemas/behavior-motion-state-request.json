@@ -5,7 +5,9 @@
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "minLength": 1,
+      "maxBytes": 64
     },
     "origin": {
       "enum": [
@@ -30,7 +32,9 @@
       "type": "boolean"
     },
     "clip": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
     }
   },
   "required": [

@@ -577,34 +577,11 @@
           "entry_supported": {
             "type": "boolean"
           },
-          "boundary_verified": {
-            "type": "null"
-          },
           "reason": {
             "type": [
               "string",
               "null"
             ]
-          },
-          "compatibility": {
-            "type": "object",
-            "properties": {
-              "strategy": {
-                "type": "string"
-              },
-              "version_required": {
-                "type": "boolean"
-              },
-              "policy_verification": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "strategy",
-              "version_required",
-              "policy_verification"
-            ],
-            "additionalProperties": false
           },
           "authenticated": {
             "type": "boolean"
@@ -631,9 +608,7 @@
           "path",
           "version",
           "entry_supported",
-          "boundary_verified",
           "reason",
-          "compatibility",
           "authenticated",
           "auth_mode",
           "auth_method",
@@ -666,34 +641,11 @@
         "entry_supported": {
           "type": "boolean"
         },
-        "boundary_verified": {
-          "type": "null"
-        },
         "reason": {
           "type": [
             "string",
             "null"
           ]
-        },
-        "compatibility": {
-          "type": "object",
-          "properties": {
-            "strategy": {
-              "type": "string"
-            },
-            "version_required": {
-              "type": "boolean"
-            },
-            "policy_verification": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "strategy",
-            "version_required",
-            "policy_verification"
-          ],
-          "additionalProperties": false
         },
         "authenticated": {
           "type": "boolean"
@@ -720,9 +672,7 @@
         "path",
         "version",
         "entry_supported",
-        "boundary_verified",
         "reason",
-        "compatibility",
         "authenticated",
         "auth_mode",
         "auth_method",
@@ -732,18 +682,6 @@
     },
     "busy": {
       "type": "boolean"
-    },
-    "capability_flags": {
-      "type": "object",
-      "properties": {
-        "catalog_priced": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "catalog_priced"
-      ],
-      "additionalProperties": false
     },
     "pi_session": {
       "type": [
@@ -1179,7 +1117,6 @@
     "installed_runtimes_pending",
     "selected_runtime",
     "busy",
-    "capability_flags",
     "pi_session",
     "product_login",
     "capabilities",
@@ -1293,13 +1230,7 @@
           "path": "/opt/homebrew/bin/codex",
           "version": "0.50.0",
           "entry_supported": true,
-          "boundary_verified": null,
           "reason": null,
-          "compatibility": {
-            "strategy": "runtime_capabilities",
-            "version_required": false,
-            "policy_verification": "on_session_start"
-          },
           "authenticated": true,
           "auth_mode": "existing_login",
           "auth_method": "chatgpt",
@@ -1311,13 +1242,7 @@
           "path": "/Users/demo/.local/bin/claude",
           "version": "2.1.327",
           "entry_supported": true,
-          "boundary_verified": null,
           "reason": null,
-          "compatibility": {
-            "strategy": "runtime_capabilities",
-            "version_required": false,
-            "policy_verification": "on_session_start"
-          },
           "authenticated": false,
           "auth_mode": "none",
           "auth_method": "none",
@@ -1331,22 +1256,13 @@
         "path": "/opt/homebrew/bin/codex",
         "version": "0.50.0",
         "entry_supported": true,
-        "boundary_verified": null,
         "reason": null,
-        "compatibility": {
-          "strategy": "runtime_capabilities",
-          "version_required": false,
-          "policy_verification": "on_session_start"
-        },
         "authenticated": true,
         "auth_mode": "existing_login",
         "auth_method": "chatgpt",
         "login_command": "/opt/homebrew/bin/codex login"
       },
       "busy": false,
-      "capability_flags": {
-        "catalog_priced": false
-      },
       "pi_session": {
         "sdk_version": "1.4.0",
         "builtin_tools": [

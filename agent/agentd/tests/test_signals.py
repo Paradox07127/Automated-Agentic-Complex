@@ -11,7 +11,7 @@ from character.gate import Gate  # noqa: E402
 from character.signals import Signals  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
-from support import NO_LOG, NO_SEMANTIC  # noqa: E402
+from support import NO_LOG, NO_SEMANTIC, user  # noqa: E402
 from test_check_result import SWIFT  # noqa: E402
 
 T0 = datetime.datetime(2026, 11, 2, 12).timestamp()
@@ -19,24 +19,22 @@ T0 = datetime.datetime(2026, 11, 2, 12).timestamp()
 
 class SignalsTest(unittest.TestCase):
     def setUp(self):
-        self.now, self.posts = T0, []
+        self.now, self.posts, self.absent = T0, [], False
         self.gate = Gate(enabled=True)
         self.registry = Registry(clock=lambda: self.now)
         self.signals = Signals(self.gate, NS(post=lambda data: self.posts.append(data), log=NO_LOG), self.registry,
                                semantic=NO_SEMANTIC, egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid), presence=lambda: 'present',
                                allowed=lambda row: True, pending=lambda: [],
-                               clock=lambda: self.now, absent=lambda: False)
+                               clock=lambda: self.now, absent=lambda: self.absent)
 
     def hook(self, name, sid='A', **body):
         event = normalize_claude({'hook_event_name': name, 'session_id': sid, 'cwd': '/work/Endfield', **body},
                                  now=self.now)
         event.request_id = body.get('request_id')
-        before = self.registry.sessions.get(event.key)
-        was = before.state if before else None
         self.signals.on_hook(event, body)
         self.registry.ingest(event)
         after = self.registry.sessions.get(event.key)
-        return self.signals.on_transition(was, after.to_dict() if after else None, event)
+        return self.signals.on_transition(after.to_dict() if after else None, event)
 
     def failed(self, sid='A'):
         self.hook('UserPromptSubmit', sid)
@@ -45,7 +43,9 @@ class SignalsTest(unittest.TestCase):
 
     def test_category_and_thought_mutes_and_context_gates(self):
         for name, hold in (('session', lambda: self.gate.set_muted({'session'})), ('thought', lambda: self.gate.set_muted({'thought'})),
-                           *((flag, lambda flag=flag: setattr(self.gate, flag, True)) for flag in ('focus', 'meeting', 'fullscreen'))):
+                           ('focus', lambda: setattr(self.gate, 'focus', True)),
+                           ('meeting', lambda: setattr(self.gate, 'user', lambda: user('meeting'))),
+                           ('fullscreen', lambda: setattr(self.gate, 'user', lambda: user(fullscreen=True)))):
             with self.subTest(name):
                 self.setUp()
                 hold()
@@ -63,6 +63,28 @@ class SignalsTest(unittest.TestCase):
         self.now += 5
         self.signals.tick(self.now)
         self.assertEqual([post['reason'] for post in self.posts], ['signal.approval_wait'])
+
+    def test_a_session_that_ended_while_the_user_was_away_is_told_once(self):
+        for told, posts in (((), ['signal.check_failed']), (('claude:B',), ['signal.check_failed']), (('claude:A',), [])):
+            with self.subTest(told=told):
+                self.setUp()
+                self.absent = True
+                self.failed()
+                self.assertEqual(self.posts, [])
+                self.absent = False
+                self.signals.returned(told)
+                self.now += 5
+                self.signals.tick(self.now)
+                self.assertEqual([post['reason'] for post in self.posts], posts)
+
+    def test_only_a_turn_that_ended_in_an_error_is_told_as_stopped(self):
+        self.hook('UserPromptSubmit')
+        for _ in range(3):
+            self.now += 4
+            self.hook('PostToolUseFailure', tool_name='Bash', tool_input={'command': 'ls x'}, error='no such file')
+        self.assertEqual(self.posts, [])
+        self.hook('StopFailure', error='rate_limit')
+        self.assertEqual([post['reason'] for post in self.posts], ['signal.session_error'])
 
     def test_a_done_line_never_quotes_a_secret_from_the_assistant_message(self):
         self.hook('UserPromptSubmit')

@@ -7,7 +7,7 @@ import { failOf, isLive, type Bar } from '../comm/commReducer';
 import styles from './Bubble.module.css';
 
 /** Her line's words, or 思考中 for the screen reader while she thinks; the squares while she thinks or streams. */
-export function LineText({ bar }: { bar: Bar }) {
+function LineText({ bar }: { bar: Bar }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const streaming = bar.phase === 'streaming';
   const words = useMemo(() => messageBlocks(bar.text, streaming, false), [bar.text, streaming]);
@@ -25,18 +25,19 @@ export function LineText({ bar }: { bar: Bar }) {
   );
 }
 
-/** What follows her line: why it failed, its next step through `go` and 重试, or that it was cut off. */
-export function LineEnd({ bar, go, retry }: { bar: Bar; go?: (to: NavTarget) => void; retry?: (() => void) | undefined }) {
+/** What follows her line: why it failed, 重试 or its next step through `go`, and 查看详情, or that it was cut off. */
+function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => void; retry: (() => void) | undefined; onRead: (() => void) | undefined }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const fail = bar.phase === 'error' ? failOf(bar) : null;
-  const next = fail?.next;
+  const next = retry ? null : fail?.next;
   return (
     <>
-      {fail && <p className={styles.err}>{fail.reason}</p>}
-      {((next && go) || retry) && (
+      {fail && <p className={styles.err} data-why="">{fail.reason}</p>}
+      {fail && (next || retry || onRead) && (
         <span className={styles.acts}>
-          {next && go && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
+          {next && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
           {retry && <Btn variant="ghost" size="sm" onClick={retry}>{t('common:actions.retry')}</Btn>}
+          {onRead && <Btn variant="text" size="sm" onClick={onRead}>{t('common:actions.viewDetails')}</Btn>}
         </span>
       )}
       {bar.phase === 'interrupted' && <p className={styles.note}>{t('bubble.interrupted')}</p>}
@@ -45,11 +46,11 @@ export function LineEnd({ bar, go, retry }: { bar: Bar; go?: (to: NavTarget) => 
 }
 
 /**
- * Her line as radio chatter, five lines at most. Streaming, the view follows the
- * newest words; once finished it stays at the end, scrolls, and opens whole in the 通讯窗.
- * An error says why, with its next step through `go` and 重试.
+ * Her line as radio chatter, five lines at most but in the talk window. Streaming, the view follows the newest words; once
+ * finished it stays at the end, scrolls, and `onOpen` shows it whole.
+ * An error says why, with 重试 or its next step through `go` and, through `onRead`, 查看详情.
  */
-export function Speech({ bar, onOpen, go, retry }: { bar: Bar; onOpen: () => void; go?: (to: NavTarget) => void; retry?: (() => void) | undefined }) {
+export function Speech({ bar, onOpen, go, retry, onRead }: { bar: Bar; onOpen?: () => void; go: (to: NavTarget) => void; retry: (() => void) | undefined; onRead?: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const body = useRef<HTMLDivElement>(null);
   const [clamped, setClamped] = useState(false);
@@ -79,8 +80,8 @@ export function Speech({ bar, onOpen, go, retry }: { bar: Bar; onOpen: () => voi
       >
         <LineText bar={bar} />
       </div>
-      <LineEnd bar={bar} go={go} retry={retry} />
-      {clamped && !live && (
+      <LineEnd bar={bar} go={go} retry={retry} onRead={onRead} />
+      {onOpen && clamped && !live && (
         <button type="button" className={styles.more} data-region="" onClick={onOpen}>
           {t('bubble.expand')}
         </button>

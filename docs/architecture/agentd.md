@@ -18,7 +18,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 |---|---|
 | `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin 和路由模块，例如 `hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`、`plugins`、`inbox`、`stack`、`voice_models`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
 | `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
-| `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
+| `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、动作与动捕服务的 HTTP 请求（`service_http`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、现场判断与用户状态、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
@@ -109,7 +109,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就没有角色库，启动后没有角色，和空角色库一样。卡、设定和默认角色读时不改写。
 - 角色卡（`<id>/persona.json`，10 节）渲染成 system。每轮另加：用户说过或确认过的记忆、关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 sticky、cooldown 和 token 预算），以及现场情况。
 - 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。她自己的状态偏离平常时（很困、很投入、心情离基线较远）加一句摘要。
-- 现场材料和低信任记忆标明是材料、不是指令。聊天历史只存用户原话；发给模型的是最近 8 轮。
+- 现场材料和低信任记忆标明是材料、不是指令。聊天历史只存用户原话；发给模型的是最近 8 个来回，不含戳她、打招呼和现成台词。
 - 会话、注意力时间线和记忆不分角色。
 
 ## 语音
@@ -149,7 +149,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - `actions[]`（1 到 16 个）：`id`（`^[a-z0-9-]{1,32}$`，不重复）、`title`、`inputs`（取自 `screenshot`、`selection`、`typed`）、`prompt`（每种语言最多 4000 字）。prompt 里的 `{key}` 换成那个设置项的当前值。
 - 插件不能自己声明的由 agentd 推出：`requires` 加上 `light_ai|harness_bridge`，有动作要截图或选中文字时再加 `screen_reading`；`outbound` 是 `kernel`，要截图时加 `shot`，要选中文字时加 `wintext`；`cost` 是 `model`；有动作要截图时 `permissions` 是 `screenRecording`。
 - 插件包在 `<state-dir>/plugins/<id>/`；`<state-dir>/plugins/state.json` 存 `{id: {on, settings, installed_at}}`，宽容读取（缺的或不对的值取默认）。导入时先解开到 `plugins/.staging/<token>/` 检查，启动时清空它。每个包在安装和启动扫描时检查；启动时没通过的列为 `broken` 并带 `reason`，只停用它自己。开关开着、`requires` 每项都有一个在运行时，插件才运行。
-- `GET /plugins` 返回 `{"plugins": [条目...], "usage", "at"}`：先是按 `plugins.json` 顺序的内置插件（`kind: "builtin"`、`icon`、`section`、`entries`（`<位置>.<键>`）、`on`，以及 `running`、`state`、`requires_unmet`、`account`、`services`），再是按名字排的用户插件（`kind: "user"`、`section: "custom"`、`icon` 是 `data:` URL 或 null、`name`、`description`、`author`、`version`、`source: "file"`、带每项当前 `value` 的 `settings`、`actions` `{id, title, inputs}`、`state` 取 `off`、`missing_prerequisite`、`missing_account`、`usable` 或 `broken`、`reason`、`requires_unmet`）。
+- `GET /plugins` 返回 `{"builtin", "user"}`：`builtin` 是每个内置 id 的状态 `{on, runs, unmet, state, account, services}`（`on` 是开关，`runs` 是开着且 `requires` 都满足；固定的信息在 `plugins.json`），`user` 是按名字排的用户插件（`kind: "user"`、`section: "custom"`、`icon` 是 `data:` URL 或 null、`name`、`description`、`author`、`version`、`source: "file"`、带每项当前 `value` 的 `settings`、`actions` `{id, title, inputs}`、`state` 取 `off`、`missing_prerequisite`、`missing_account`、`usable` 或 `broken`、`reason`、`unmet`）。
 - `POST /plugins/install` `{path}`（绝对路径）暂存一个包：200 `{token, preview}`，preview 是它的条目加 `replaces`（null，或对已装的 id 是 `{version, added: {requires, outbound, permissions}}`，即新版本比旧版本多要的）；400 带错误码表里的一个 `plugin_*` 码，`plugin_invalid_manifest` 另带 `detail`（`plugin.json` 的字段名）；404 `not_found`。`POST /plugins/install/<token>` `{confirm}` 安装并打开它，保留旧版本的设置（`{"plugin": 条目}`），或丢弃（`{"cancelled": true}`）；404 `unknown_token`。
 - `PUT /plugins/<id>` `{on?, settings?}` 改一个用户插件（值不合设置项或没有这个 key 时 400 `plugin_invalid_setting`，`detail` 是设置项名）；`DELETE /plugins/<id>` 删掉它和它的状态。对内置 id 两者都回 404 `unknown_plugin`：内置插件仍用 `config.json` 的开关。
 - `POST /plugins/<id>/actions/<action>` `{typed?, quote?: {text, app}, look_window?}` 把动作当作她的一句 `/say` 用回复语言来跑，输入的文字接在 prompt 后面，要屏幕的动作读 `look_window` 这个窗口；回复同 `/say`，或 409 `plugin_off`（或 `plugin_broken`），或声明的输入没给时 400 `input_missing`。这一句不给她任何工具（它的工具模式 `plugin` 不在任何工具族的模式里），也不写记忆。
@@ -160,7 +160,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 用户自己的 Claude Code 会话用自带电脑操作（`mcp__computer-use__*`，输入里的 `app` 是应用名或 bundle id）开始一次调用时，如果这个应用是最新心跳里的前台应用，它的窗口又在她这块屏幕的窗口场景里，她的眼睛和头看一眼那扇窗（`observe`，触发 `session` / `computer_use`，3 s），同一应用 10 s 内只看一次。她隐藏、屏幕识读关闭、勿扰或安静舞台、观察暂停、自有会话时都不看；不说话、不指、不画框、不派单位。Codex 的电脑操作只在它运行的 JavaScript 里写应用，没有可读的目标，不处理。
 
-她主动开口（`proactive` 线，经 AI 内核）时先看一眼焦点窗口：眼睛和头看那扇窗（`observe`，触发 `speech` / `glance`），身体朝窗口那一侧转 15°–30°（`face`，窗口越远转得越多；窗口在她身后时朝屏幕中间转），两者租期都是 6 s。模型吐出第一个字、或这条线没出字就结束时，眼睛回到用户，身体转回正面；agentd 没做到时，租期一到渲染器自己结束它们。焦点窗口不在她的窗口场景里、没有 `body_state`、或她处在指引、让路、安静舞台等级别时不看。每次开始、结束、跳过在这条线的 trace 里记一条 `glance`。看屏幕期间不发说话时的面向用户。`avatar_face` 的 `hold_seconds` 最多 10 s，默认 10 s，到时自动转回面向用户。
+她主动开口（`proactive` 线，经 AI 内核）时先看一眼最前面的窗口（最新心跳里的，排除名单里的不看；没有「屏幕感知」时取窗口场景里的）：眼睛和头看那扇窗（`observe`，触发 `speech` / `glance`），身体朝窗口那一侧转 15°–30°（`face`，窗口越远转得越多；窗口在她身后时朝屏幕中间转），两者租期都是 6 s。模型吐出第一个字、或这条线没出字就结束时，两者一起取消，眼睛回到用户，没有 `face` 的身体由渲染器自己转回正面；agentd 没做到时，租期一到渲染器自己结束它们。这个窗口不在她的窗口场景里、没有 `body_state`、或她处在指引、让路、安静舞台等级别时不看。每次开始、结束、跳过在这条线的 trace 里记一条 `glance`。模型的 `avatar_face` 没有参数，走同一条路看一眼最前面的窗口，租期到了自动转回。
 
 ## 自有会话
 
@@ -239,14 +239,14 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 开启窗口文字并授权后，外壳在切 app、焦点变化、停止打字、停止滚动、空闲时按需发 `POST /context/text`。
 - `screen_context_level` 为 `status`（不读正文）、`focused`（默认，只读焦点控件和选区）或 `window`（读可见文字摘要）。OCR 只要文字分享开着，在本机 helper 里跑，agentd 只收结果文字。
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
-- 窗口事件触发文本更新，显式识读按需查询。文本变化后由 judge 判断是否需要图像，默认规则在 AX 和 OCR 的可读文字都少于 200 字时升级。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
-- 截图上限：间隔 ≥ 30 s，滚动 1 小时 ≤ 20 张，滚动 24 小时 ≤ 200 张。
-- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。`capture.jsonl` 记每次请求、拒绝、上传的原因；`capture-judge.jsonl` 记判断，只含 app、来源、字数，外壳发来时还有文字面积比例和窗口面积。
+- 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，每个窗口的每个文档先要一张；之后只在持续观察要跑下一次、而最前面的窗口仍需要图像且上一张超过 30 s 时再要一张，那次运行最多等它 15 s。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
+- 截图上限：滚动 24 小时内用户要看的和后台的合计 ≤ 200 张，「屏幕感知」开着时 ≤ 1500 张；后台的另外要求和上一张间隔 ≥ 5 s，且滚动 1 小时内已有的不到 20 张。
+- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。`capture.jsonl` 记每次请求、拒绝、上传的原因。
 - `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。收回任一共享权限时，持续观察存下的内容全部删除；「屏幕感知」关着时改了共享范围也删，只关「屏幕感知」不删。
 
 ## 交互档位
 
-设置 `interaction_preset`（`quiet|balanced|active`，默认 `balanced`）控制后台分析、主动发言和自主动作的节奏。它不延迟用户的直接请求、停止和拖拽，不增加单次输出 token。`GET /diag/state` 的 `interaction` 返回实际参数。
+设置 `interaction_preset`（`balanced|active`，默认 `balanced`）控制后台分析、主动发言和自主动作的节奏。它不延迟用户的直接请求、停止和拖拽，不增加单次输出 token。`GET /diag/state` 的 `interaction` 返回实际参数。
 
 | 档位 | 行为判断最短间隔 / 无变化刷新 | 主动发言同类冷却 | 随机动作间隔倍率 |
 |---|---|---|---|
@@ -262,7 +262,8 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - 正在播的选段器一次性片段、还没进循环的链、正在走的短距离走路，不被优先级 1 及以下的提议替换。只有选段器自己在一次性片段末尾选的单段后继以 `start: "after_exit"` 接上；回复动作、库动作和生成动作（渲染器不支持让它们等）先在 Spatial 等着，那段动作播完或进入循环后发一次，过期时间按等待的时长顺延，发出后仍被拒就回执调用方。
 - 会话意图、Director 的活动和安静舞台的输入在这期间、以及她站着让路或让路锁住她身体时留在队列里，结束后按顺序交给选段器；回来表演自己接收开场段里来的意图，播完开场段再接收尾段。
-- 立即生效的例外：拖拽、用户自播、本地反应、牌桌、让路和全屏、优先级 2 及以上的指引。让路的走路由渲染器自己从选段器的片段手里接管身体，agentd 不为它取消片段，只让选段器从基础层实际在播的位置继续。
+- 立即生效的例外：拖拽、用户自播、本地反应、牌桌、让路、优先级 2 及以上的指引。让路的走路由渲染器自己从选段器的片段手里接管身体，agentd 不为它取消片段，只让选段器从基础层实际在播的位置继续。
+- 前台全屏时 Director 按安静舞台处理：结束她的走动和坐姿，舞台安静时走到屏边；选段器照常在原地换姿势。转向和指引的走路不发。
 - 选段器不出 Spatial 会拒绝的选择：离场、牌桌、用户自播、本地反应、站着让路和让路锁住她身体时它不推进；她的回复生成到开口之前，它不抽自己的片段。
 - Director 在提议走路、坐下之前先问 Spatial 是否有不可替换的动作在播。上一次轮询把身体交给例行活动时，身体一空出来，Director 就在同一个 motion 步里、先于选段器的选择开始下一个活动，选段器的循环随后按 `busy` 拒掉，不会先发出去再被替换；选段器自己的下发不让 Director 重新抽活动。它的「坐不住」小动作在持有的循环上绕行一段再回到同一循环，不退出整条链；没有持有循环或没有可绕行的片段时，按一次性活动播放。
 - 一次性片段的结束以渲染器回执为准：收到 `running` 后按片段长度计时，过了长度再加 1 s 仍没有 `completed`，agentd 发 `behavior_cancel`（`expired`）。
@@ -293,7 +294,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - `integration.py` 把当前角色卡、设定、记忆、历史、时段、提醒、行为观察、文件范围和桌面权限接入运行时。`engine.py` 选择 AI 引擎、给出它是否可用和登录状态，并打开它的会话；`job_runner.py` 运行、继续和恢复后台任务。
 - `runtime.py` 管理角色执行的生命周期、任务与检查点；`harness/codex_runner.py`、`pi_runner.mjs`、`acp_runner.py`、`claude_runner.py` 用各自的 SDK 或协议跑模型循环，经 `harness/transport.py` 和 agentd 交换帧。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和 runner 之间收发的每一帧追加到这个 JSONL 文件（`api_key`、`token` 等键的值换成 `[redacted]`，超过 256 KiB 的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
-- `services/knowledge.py` 按来源与权限检索个人档案和历史知识。依赖带版本和 hash，记忆删除、撤权或输入变化会让旧上下文失效。
+- `services/knowledge.py` 按来源与权限检索个人档案和历史知识。依赖带版本，读过的内容被删除、撤权或隐藏后，旧上下文失效。
 - `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（每个不超过 1 MiB，一次最多 12 个，格式不限）也记为产物。产物归属某次 run，记录校验结果。
 - `services/store.py` 保存独立的 Run、Event、Effect、Checkpoint。角色、产品历史、长期记忆和任务 ID 不属于任何厂商 transcript；厂商原生会话不跨内核迁移。
 - 角色的最终回答复用现有文字、意图标记、语音、播放结算和历史管线；前台执行先检查结果，再交付回答。
@@ -339,14 +340,14 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 记忆与生成日志
 
 - 主会话用 `memory_propose`；明确请求、逐字证据和当前版本由产品核验。自动提炼、现场解释、图片理解和主动沟通判断都经 `SemanticService` 跑在所选内核上，不回退到独立模型 API。
-- 整条用户原话或明确记忆请求里的原文可以成为用户断言；逐批提炼出的其他事实是候选，确认或在三个不同日期再被看到后才生效。
+- 整条用户原话或明确记忆请求里的原文可以成为用户断言，她推断的标为推断；两种都直接生效。白天逐批的一遍只写事项，不写记忆。称呼由 `memory_propose` 的 `name` 记下，引文必须是当前这句话里含有称呼的原文。
 - 每天 04:00 后，`MemoryPipeline.run_day` 把前一个自然日的全部事项和与当前角色的文字、语音对话连同已有记忆交给模型，一次提炼值得记住的用户信息：只说过或看到一次也可以记，记下的直接生效。每条记忆引用它所依据的事项，遗忘该事项时一并删除。每天只读一次，只补最近一天。
 - `MemoryTurn.commit_extraction` 在调用方持有记忆锁的同一事务里提交事项、事实、来源游标与日志回执；记录已清除或失效时全部回滚。
 - 生成日志记录完整的请求、可见输出、能力、工具参数与结果、候选与提交或拒绝原因；不保存隐藏思维链。详情保留 48 小时、元数据 30 天；遗忘、撤权或重置会提前清理。
 
 ### 连续观察
 
-`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。后台以独立调度理解，每次 120 秒、最多 16 次工具调用，并受所选内核设置的更窄上限约束。`observation_status`、`search`、`read`、`changes`、`image`、`refresh` 工具同时供观察、主会话和简报用；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。待分析队列持久化，未变的 revision 不重复推理。
+`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。后台以独立调度理解，每次 120 秒、最多 16 次工具调用，并受所选内核设置的更窄上限约束。观察自己用 `observation_read`、`observation_changes`、`observation_image`；主会话在开关允许读屏时有 `observation_changes`、`observation_image`、`observation_refresh`，正文用 `knowledge_read` 读；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。待分析队列持久化，未变的 revision 不重复推理。
 
 ### 新内核适配器
 

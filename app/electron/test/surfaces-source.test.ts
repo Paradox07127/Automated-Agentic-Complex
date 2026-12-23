@@ -177,6 +177,22 @@ test('Windows: with a helperY that keeps the y, the probe point and the pass_thr
   assert.deepEqual(s.sent.filter((m) => m.type === 'pass_through'), [{ type: 'pass_through', rects: [{ x: 240, y: 370, w: 120, h: 30 }] }]);
 });
 
+test('Windows: she names the window she is on and follows it by herself; agentd still hears what covers her there', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'], helperY });
+  s.setWindows([{ id: 641, x: 300, y: 450, w: 100, h: 140 }, { id: 640, x: 200, y: 730, w: 900, h: 100 }]);
+  playing(s);
+  await s.step(200);
+  s.source.track({ kind: 'attach', trackId: '640.1', windowId: 640 });
+  s.clear();
+  for (let i = 0; i < 60; i += 1) await s.step(1000 / 60);
+  assert.deepEqual([s.scenes.at(-1)?.scene?.her, s.scenes.at(-1)?.scene?.attached_visible], ['attached', 0.5]);
+  assert.ok(s.ops().filter((op) => op === 'windows.list').length <= 6, 'no read for each frame');
+  assert.equal(s.sent.some((m) => m.type === 'surface'), false);
+  s.source.track({ kind: 'attach', trackId: null, windowId: null });
+  await s.step(300);
+  assert.equal(s.scenes.at(-1)?.scene?.her, 'free');
+});
+
 test('a lost renderer ends its tracks and reads; a new hello starts over with generation 1 and seq 0', async () => {
   const s = setup();
   s.source.helper(true);

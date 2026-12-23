@@ -1,11 +1,8 @@
 from dataclasses import dataclass
-import shlex
 
-from sessions.danger import ASSIGNMENT, PUNCTUATION, classify
+from sessions.danger import classify
 
 WINDOWS = {"dispatch": 600.0, "exact_call": 180.0}  # seconds; no hook is blocked on either
-READ_ONLY_PRESETS = {"git diff --stat": ("diff", "--no-ext-diff", "--stat"), "git status --short": ("status", "--short"),
-                     "git log -1 --stat": ("log", "--no-ext-diff", "-1", "--stat")}
 
 
 @dataclass(frozen=True)
@@ -38,34 +35,6 @@ class ApprovalPolicy:
             return Verdict("native_panel", reason="computer_use_on")
         return Verdict("card", reason="computer_use_off")
 
-    def desktop(self, name):
-        if name in ("desktop_status", "desktop_cancel", "desktop_show"):
-            return Verdict("none", reason="no_window_access")
-        return Verdict("native_panel", reason="companion_checks")
-
-    def web(self, name, host=None, allowed=frozenset()):
-        if name == "web_search":
-            return Verdict("none", reason="search_query")
-        if host in allowed:
-            return Verdict("none", reason="host_allowed_in_run")
-        return Verdict("card", reason="new_host")
-
-    def verify_command(self, mode, cmd):
-        if mode == "read_only":
-            return cmd in READ_ONLY_PRESETS
-        if self.danger("Bash", (cmd,))[0]:
-            return False
-        try:
-            argv = shlex.split(cmd)
-            lexer = shlex.shlex(cmd, posix=True, punctuation_chars=PUNCTUATION)
-            lexer.whitespace = " \t\r"
-            lexer.whitespace_split = True
-            lexer.commenters = ""  # as shlex.split: run_verify passes '#' through as a literal
-            tokens = list(lexer)
-        except ValueError:
-            return False
-        return (bool(argv) and tokens == argv and not ASSIGNMENT.match(argv[0])
-                and not any(tok and set(tok) <= set(PUNCTUATION) for tok in tokens))
 
 
 POLICY = ApprovalPolicy()

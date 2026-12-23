@@ -54,6 +54,28 @@
               "null"
             ]
           },
+          "failure": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "detail"
+            ],
+            "additionalProperties": false
+          },
           "guide_actions": {
             "type": "array",
             "items": {
@@ -92,6 +114,25 @@
               "required": [
                 "kind",
                 "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "learned": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "text"
               ],
               "additionalProperties": false
             }

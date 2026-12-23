@@ -15,19 +15,14 @@ def fields(optional=None, **required):
     return {"type": "object", "properties": {**required, **(optional or {})}, "required": list(required)}
 
 
-CAPABILITIES = fields(
-    cancel={"enum": ["native", "process_kill"]}, tool_injection={"enum": ["in_process", "dynamic_tools", "mcp_stdio", "mcp_http"]},
-    builtin_tools={"enum": ["disabled_verified", "unverified"]}, system_prompt={"enum": ["native", "prompt_prefix"]},
-    usage={"enum": ["usd", "tokens", "none"]}, event_scope={"enum": ["session", "global"]}, native_questions=BOOL,
-    # A runner without it cannot steer.
-    optional={"steer": {"enum": ["native", "unsupported"]}})
 FROM_RUNNER = {
-    "ready": fields(tool_names=STRINGS, tool_inventory_verified=BOOL, model=STR, capabilities=CAPABILITIES,
+    "ready": fields(tool_names=STRINGS, tool_inventory_verified=BOOL, model=STR,
                     optional={"session_id": STR_OR_NULL, "run_id": STR, "context_window": {"type": "integer", "minimum": 1}}),
     "tool_request": fields(run_id=STR, tool_call_id=ID, name=STR, args=OBJECT,
                            optional={"item_id": STR, "kind": STR, "status": STR}),
     "text_delta": fields(run_id=STR, text=STR, optional={"item_id": STR, "kind": STR, "status": STATUS}),
-    "item": fields(run_id=STR, item_id=STR, kind=STR, status=STATUS),
+    # ok: whether a completed tool_call or tool_result succeeded.
+    "item": fields(run_id=STR, item_id=STR, kind=STR, status=STATUS, optional={"ok": BOOL}),
     "plan": fields(run_id=STR, title=STR_OR_NULL, source=STR, steps={"type": "array", "items": fields(text=STR, status=STR)}),
     "permission_request": fields(
         run_id=STR, request_id=ID, title=STR, kind=STR_OR_NULL, locations={"type": ["array", "null"], "items": STR},

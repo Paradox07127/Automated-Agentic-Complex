@@ -108,9 +108,6 @@
             "string",
             "null"
           ]
-        },
-        "runtime_reason": {
-          "const": "temporary_read_only"
         }
       },
       "required": [

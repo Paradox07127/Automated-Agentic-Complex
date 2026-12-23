@@ -1,4 +1,6 @@
-"""BVH parsing and forward kinematics."""
+"""BVH parsing and forward kinematics, and the data of glTF motions."""
+import base64
+import json
 import math
 from pathlib import Path
 import sys
@@ -8,7 +10,7 @@ import unittest
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS)]
-from agentic_complex_build.motion_import import bvh
+from agentic_complex_build.motion_import import bvh,gltf
 from agentic_complex_build.motion_import.take import CANONICAL,resample
 
 J={name:index for index,name in enumerate(CANONICAL)}
@@ -80,11 +82,17 @@ class BvhTests(unittest.TestCase):
         self.assertLess(np.abs(take.R[0]-np.eye(3)).max(),1e-12)
 
     def test_bone_map_override(self):
-        text=cmu_bvh_text().replace('LeftUpLeg','L_UpLeg')
+        text=cmu_bvh_text().replace('LeftUpLeg','Joint7')
         self.assertEqual(bvh.probe(self.write(text))['takes'][0]['frames'], 3)
         with self.assertRaisesRegex(ValueError,'^unmapped_skeleton: LeftLeg$'):self.load(text)
-        take=self.load(text,bone_map={'LeftLeg':'L_UpLeg'})
+        take=self.load(text,bone_map={'LeftLeg':'Joint7'})
         np.testing.assert_array_equal(take.xyz,self.load(cmu_bvh_text()).xyz)
+
+    def test_a_file_with_a_shoulder_above_the_arm_and_a_knee_reads_the_arm(self):
+        text=cmu_bvh_text()
+        for name,other in (('UpLeg','Hip'),('Leg','Knee'),('Foot','Ankle')):
+            for side in ('Left','Right'):text=text.replace(side+name+'\n',side+other+'\n')
+        np.testing.assert_array_equal(self.load(text).xyz,self.load(cmu_bvh_text()).xyz)
 
     def test_resampling_keeps_the_last_source_pose(self):
         """A take whose length is no multiple of 1/30 s ends on its own last pose, and a 2-frame take stays animated."""
@@ -107,7 +115,30 @@ class BvhTests(unittest.TestCase):
                 np.testing.assert_allclose(out.R[-1],take.R[-1],atol=1e-9)
                 np.testing.assert_allclose(out.xyz[0],take.xyz[0],atol=1e-12)
                 stage=Path(self.tmp.name)/('out-%d-%d'%(frames,rate))
-                import_take(overlay_stage(package,stage),take,stage,title='walk')
+                result=import_take(overlay_stage(package,stage),take,stage,title='walk')
+                # The joints it filled in or left out are nothing the user sees.
+                self.assertEqual(result['warnings'],['fingers_rest'])
+
+
+class GltfDataTests(unittest.TestCase):
+    def sampled(self,scale,blob,views):
+        """Frame 1 of 2 of one node's scale, from the accessor `scale` over blob after the keys 0 s and 1/30 s."""
+        data=np.array([0,1/30],'<f4').tobytes()+blob
+        doc=dict(nodes=[{}],buffers=[dict(byteLength=len(data),uri='data:;base64,'+base64.b64encode(data).decode())],
+                 bufferViews=[dict(buffer=0,byteLength=8)]+[dict(buffer=0,byteOffset=8+at,byteLength=size)for at,size in views],
+                 accessors=[dict(bufferView=0,componentType=5126,count=2,type='SCALAR',min=[0],max=[1/30]),dict(scale,count=2,type='VEC3')],
+                 animations=[dict(samplers=[dict(input=0,output=1)],channels=[dict(sampler=0,target=dict(node=0,path='scale'))])])
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'motion.gltf';path.write_text(json.dumps(doc));_,s,_=gltf.open_take(path,0)
+        return np.round(s['trs'][0]['scale'][1],5).tolist()
+
+    def test_sparse_and_plain_integer_data_are_read_and_broken_data_is_refused(self):
+        self.assertEqual(self.sampled(dict(bufferView=1,componentType=5121),bytes([1,1,1,2,3,4]),[(0,6)]),[2,3,4])
+        blob=bytes([1,0,0,0])+np.array([2,3,4],'<f4').tobytes()
+        def sparse(row):return dict(componentType=5126,sparse=dict(count=1,indices=dict(bufferView=1,componentType=5121),values=dict(bufferView=row)))
+        self.assertEqual(self.sampled(sparse(2),blob,[(0,1),(4,12)]),[2,3,4])
+        for scale,data in ((sparse(7),blob),(sparse(2),bytes([9])+blob[1:]),(dict(bufferView=2,componentType=5126),blob)):
+            with self.assertRaisesRegex(ValueError,'^bad_source: accessor$'):self.sampled(scale,data,[(0,1),(4,12)])
 
 
 if __name__=='__main__':

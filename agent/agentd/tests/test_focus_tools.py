@@ -37,6 +37,9 @@ class FocusToolTests(integration.IntegrationFixture):
     def test_a_session_that_runs_out_shows_its_recap_beside_her_on_its_card_and_in_the_conversation(self):
         self.server.gate.enabled = True
         self.server.focus_start(25)
+        now = self.server.user_now
+        for second in range(25 * 60):
+            now.coarse({'ts': now.clock() + second, 'idle_s': 1, 'input': {'switches_60s': 0}})
         before = self.server.feed.seq
         with patch.object(self.server.focus, 'clock', return_value=time.time() + 26 * 60):
             self.server._focus_due()

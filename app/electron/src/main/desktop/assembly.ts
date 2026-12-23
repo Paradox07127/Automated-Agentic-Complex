@@ -11,7 +11,7 @@ import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } 
 import { GlobalHotkeys, HOTKEY_IDS } from '../../common/desktop-hotkey.ts';
 import { current } from '../../common/settings.ts';
 import { type Bust, CHEST, type PanelKind } from '../../common/desktop-layout.ts';
-import { parseSay, say } from '../../common/desktop-say.ts';
+import { say } from '../../common/desktop-say.ts';
 import type { LookTarget } from '../../common/screen-context.ts';
 import { parseJson } from '../../common/json.ts';
 import { unreadItem } from '../../common/menus.ts';
@@ -99,7 +99,7 @@ export class DesktopAssembly {
   readonly source: StackSource;
   private readonly o: DesktopOptions;
   private readonly state = new PushSource('state');
-  private readonly presence = new PushSource('presence', { volatile: ['sampled_at'] });
+  private readonly presence = new PushSource('presence', { volatile: ['sampled_at', 'seq'] });
   private readonly command = new PushSource('command', { replay: false });
   private readonly consoleCommand = new PushSource('command', { replay: false });
   private bubbleStartup: DesktopCommand[] = [];
@@ -123,8 +123,8 @@ export class DesktopAssembly {
     return this.bubbleStartup.length > 0 || !this.follow.quickInputOpen ? this.bubbleStartup : [{ kind: 'open', mode: 'input' }];
   }
   private openingFeed: Partial<Record<'bubble' | 'chip', StreamEvent[]>> = {};
-  private presenceInFlight = false;
-  private presenceDirty = false;
+  /** The read whose answer still counts: a later read or a presence event makes it stale. */
+  private presenceRead: symbol | null = null;
   private readonly panels: Record<PanelKind, DesktopPanel>;
   private readonly follow: DesktopFollow;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -250,7 +250,7 @@ export class DesktopAssembly {
         this.wakeForLine();
         this.keepForOpening(e);
       } else if (e.event === 'conversation' || e.event === 'agent_run') this.keepForOpening(e);
-      else if (e.event === 'presence') void this.pollPresence();
+      else if (e.event === 'presence') this.presenceEvent(e.data);
       else if (e.event === 'reset' || e.event === 'gap') this.openingFeed = {};
     }, () => { void this.pollPresence(); }) ?? null;
   }
@@ -550,33 +550,36 @@ export class DesktopAssembly {
 
   private async pollPresence(): Promise<void> {
     if (!this.presenceWanted) return;
-    if (this.presenceInFlight) {
-      this.presenceDirty = true;
-      return;
-    }
-    this.presenceInFlight = true;
+    const read = this.presenceRead = Symbol('presence read');
     try {
       const reply = await this.o.request('GET', '/desktop/presence');
       if (reply.status !== 200) throw new Error(`HTTP ${reply.status}`);
-      if (!this.presenceWanted) return;
-      const presence = JSON.parse(reply.body);
-      this.presence.send(presence);
-      this.presentPresence(presence);
-      this.failingSince = null;
+      if (this.presenceWanted && this.presenceRead === read) this.takePresence(JSON.parse(reply.body));
     } catch {
+      if (this.presenceRead !== read) return;
       const now = Date.now();
       this.failingSince ??= now;
       if (this.started && now - this.failingSince >= PRESENCE_OFFLINE_MS) {
         this.presence.send({ offline: true });
         if (this.chipWanted()) this.startPanel('chip');
       }
-    } finally {
-      this.presenceInFlight = false;
     }
-    if (this.presenceDirty && this.started) {
-      this.presenceDirty = false;
-      void this.pollPresence();
-    } else this.presencePolling();
+    this.presencePolling();
+  }
+
+  /** The feed's replay keeps only the newest presence; the older ones come without their value. */
+  private presenceEvent(data: string): void {
+    const presence = JSON.parse(data);
+    if (!this.presenceWanted || !('role' in presence)) return;
+    this.presenceRead = null;
+    this.takePresence(presence);
+    this.presencePolling();
+  }
+
+  private takePresence(presence: Record<string, unknown>): void {
+    this.failingSince = null;
+    this.presence.send(presence);
+    this.presentPresence(presence);
   }
 
   private presentPresence(p: Record<string, unknown>): void {
@@ -716,14 +719,14 @@ export class DesktopAssembly {
         return null;
       }],
       ['desktop.say', async ([request]) => {
-        const r = parseSay(request);
-        if (!r.attachWindow || r.lookWindow) return say(r, this.o.request, this.o.log, this.o.marks);
+        const { attachWindow, ...line } = asObject(request) ?? {};
+        if (!attachWindow || line.look_window) return say(line, this.o.request, this.o.log, this.o.marks);
         const target = await this.o.lookTarget();
         if ('why' in target) {
           this.o.log(`QUICKINPUT web say attach refused(${target.why})`);
           return { ok: false, reason: 'rejected', detail: i18n.t(`appCommon:look.why.${target.why}`) };
         }
-        return say(r, this.o.request, this.o.log, this.o.marks, target.window);
+        return say({ ...line, look: true, look_window: target.window }, this.o.request, this.o.log, this.o.marks);
       }],
       ['window.openMain', ([route]) => {
         if (typeof route !== 'string') throw new BridgeFailure('invalid_args', 'a route');

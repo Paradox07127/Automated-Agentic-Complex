@@ -147,11 +147,7 @@ class ClaudeRunner(BridgedRunner):
         extra = {"effort_applied": True} if config.get("effort") else {}
         self.emit({"type": "ready", "session_id": self.session_id, "model": self.model, "effort": config.get("effort"),
                    "tool_names": sorted(self.allowed_names), "tool_inventory_verified": self.inventory_verified,
-                   "native_tools": self.native, "protocol": "claude-stream-json",
-                   "capabilities": {"cancel": "native", "tool_injection": "mcp_stdio", "builtin_tools": "unverified",
-                                    "system_prompt": "native", "usage": "usd", "event_scope": "session",
-                                    "native_questions": False, "steer": "native"},
-                   "cli_version": info.get("claude_code_version"), "cli_pid": self.client.proc.pid, **extra})
+                   "native_tools": self.native, "cli_version": info.get("claude_code_version"), **extra})
         self.ready_sent = True
 
     async def mcp_call(self, name, args):
@@ -203,7 +199,7 @@ class ClaudeRunner(BridgedRunner):
                 run["inventory"] = True
             return
         retry = kind == "system" and message.get("subtype") == "api_retry"
-        if not retry and kind not in ("stream_event", "assistant", "result"):
+        if not retry and kind not in ("stream_event", "assistant", "user", "result"):
             return
         if self.abandoned:
             if kind == "result":
@@ -215,6 +211,8 @@ class ClaudeRunner(BridgedRunner):
             # attempt counts one request's retries from 1; error_status is null when no HTTP response came.
             if message["error_status"] is None and message["attempt"] > OFFLINE_RETRIES:
                 self.abort_turn("network")
+        elif kind == "user":
+            self.tool_results(run, message["message"]["content"])
         # Each turn of the CLI starts with its init, so a restricted turn's output before that init's check is refused.
         elif not run["inventory"]:
             self.abort_turn(TOOL_INVENTORY_UNREPORTED)
@@ -257,11 +255,25 @@ class ClaudeRunner(BridgedRunner):
             if block["type"] != "tool_use" or block["id"] in self.seen_tool_ids:
                 continue
             name = block["name"].removeprefix(TOOL_PREFIX)
+            self.seen_tool_ids.add(block["id"])
             if name != block["name"] and name in self.allowed_names:
-                self.seen_tool_ids.add(block["id"])
                 self.tool_ids.setdefault(tool_key(name, block["input"]), deque()).append(block["id"])
+            elif not run["cancelled"]:
+                run["tools"][block["id"]] = block["name"]
+                summary = next((block["input"][key] for key in ("command", "file_path", "pattern")
+                                if isinstance(block["input"].get(key), str)), None)
+                self.emit({"type": "item", "run_id": run["id"], "item_id": block["id"], "kind": "tool_call",
+                           "name": block["name"], "status": "started", **({"summary": summary[:200]} if summary else {})})
         if text and native["id"] not in run["text_items"]:
             self.text(run, native["id"], text)
+
+    def tool_results(self, run, content):
+        for block in content if isinstance(content, list) else ():
+            name = run["tools"].pop(block.get("tool_use_id"), None)
+            if name and not run["cancelled"]:
+                ok = not block.get("is_error")
+                self.emit({"type": "item", "run_id": run["id"], "item_id": block["tool_use_id"], "kind": "tool_call",
+                           "name": name, "status": "completed", "ok": ok, "summary": "Tool completed" if ok else "Tool failed"})
 
     def text(self, run, item_id, text):
         if run["cancelled"]:
@@ -296,7 +308,7 @@ class ClaudeRunner(BridgedRunner):
 
     async def run(self, message):
         run = self.active
-        run.update(text=[], text_items=[], completed=set(), errors=[], message=None, inventory=self.native,
+        run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, inventory=self.native,
                    done=asyncio.get_running_loop().create_future())
         self.tool_ids.clear()
         self.seen_tool_ids.clear()
@@ -321,9 +333,8 @@ class ClaudeRunner(BridgedRunner):
             self.emit({"type": "result", "run_id": run["id"], "session_id": self.session_id, "model": self.model,
                        "success": success, "subtype": outcome, "text": text, "final_text": text,
                        "usage": result_usage(result.get("usage") or {}), "context_tokens": run.get("context_tokens"),
-                       "total_cost_usd": total, "cost_usd": cost,
+                       "cost_usd": cost,
                        "cost_source": None if cost is None else "sdk_estimate",
-                       "num_turns": result.get("num_turns"), "model_usage": result.get("modelUsage") or {},
                        "stop_reason": stop,
                        "failure": None if success or run["cancelled"] else classify_failure(
                            " ".join(filter(None, (terminal, stop, subtype))), errors, status),
@@ -347,8 +358,8 @@ class ClaudeRunner(BridgedRunner):
         if not run or run["id"] != message.get("run_id") or run["cancelled"]:
             return self.steer_result(message, "no_active_run")
         # With no tool call running the CLI would start a turn of its own, whose output would reach the next run.
-        if not any(owner == run["id"] and not future.done()
-                   for owner, future in [*self.pending.values(), *self.permissions.values()]):
+        if not run["tools"] and not any(owner == run["id"] and not future.done()
+                                        for owner, future in [*self.pending.values(), *self.permissions.values()]):
             return self.steer_result(message, "not_steerable_now")
         try:
             await self.client.write(user_message(message.get("text"), self.session_id))

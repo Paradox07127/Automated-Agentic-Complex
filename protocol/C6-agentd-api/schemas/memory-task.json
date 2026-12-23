@@ -109,14 +109,10 @@
               "properties": {
                 "text": {
                   "type": "string"
-                },
-                "authority": {
-                  "type": "string"
                 }
               },
               "required": [
-                "text",
-                "authority"
+                "text"
               ],
               "additionalProperties": false
             }
@@ -188,8 +184,7 @@
           "outcome": "重连检查通过",
           "did": [
             {
-              "text": "补齐心跳超时回归",
-              "authority": "tool_verified"
+              "text": "补齐心跳超时回归"
             }
           ],
           "next_steps": [

@@ -7,7 +7,7 @@ import re
 import numpy as np
 
 from character_library import read_json
-from ..motion_import.gltf import _quat_matrix
+from ..mmd.rotation import as_matrix
 from .model import GAZE
 from .skeleton import RIG, matrix
 
@@ -291,7 +291,7 @@ def lay_out(work, body, nodes, places, frame):
             place = frame@places[i] if i in places else body.bind[i][:3, 3]
             body.rest[i] = dict(body.rest[i], position=np.linalg.solve(body.bind[n['parent']], np.append(place, 1))[:3].tolist(), rotation=[0., 0, 0, 1], scale=[1., 1, 1])
         elif n['parent'] not in faces:continue
-        faces.add(i); r = body.rest[i]; body.bind[i] = body.bind[n['parent']]@matrix(_quat_matrix(np.array(r['rotation'], float))*np.array(r['scale'], float), r['position'])
+        faces.add(i); r = body.rest[i]; body.bind[i] = body.bind[n['parent']]@matrix(as_matrix(np.array(r['rotation'], float))*np.array(r['scale'], float), r['position'])
     for b in work.palette['face_base']:
         b.update(position=dict(zip('xyz', body.rest[nodes[b['source_transform_id']]]['position'])), rotation=dict(x=0., y=0., z=0.), scale=dict(x=1., y=1., z=1.))
 

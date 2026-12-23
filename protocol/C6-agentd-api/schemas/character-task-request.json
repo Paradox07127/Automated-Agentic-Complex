@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "text": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 8000
     }
   },
   "required": [],

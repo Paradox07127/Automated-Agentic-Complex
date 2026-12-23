@@ -18,7 +18,6 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import numpy as np
 
@@ -29,21 +28,6 @@ TURN90 = [{'t': 0/30, 'x': 0, 'z': 0, 'yaw': 0}, {'t': 59/30, 'x': 0, 'z': 0, 'y
 START = [{'t': 0, 'x': 0, 'z': 0, 'yaw': 0}]  # gen_text.py's only constraint
 
 
-def _origin(url):
-    parts = urlsplit(url)
-    return parts.scheme, parts.hostname, parts.port if parts.port is not None else (443 if parts.scheme == 'https' else 80)
-
-
-class _Redirect(urllib.request.HTTPRedirectHandler):
-    """agent/agentd/motion/provider.py's redirect policy: the token stays on the service's origin."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if _origin(req.full_url) != _origin(newurl):
-            redirected.remove_header('Authorization')
-        return redirected
-
-
 class Client:
     def __init__(self, url, token):
         self.url, self.token = url.rstrip('/'), token
@@ -51,7 +35,7 @@ class Client:
     def request(self, path, body=None, timeout=60):
         req = urllib.request.Request(self.url+path, data=None if body is None else json.dumps(body).encode(),
                                      headers={'Authorization': f'Bearer {self.token}', 'Content-Type': 'application/json'})
-        with urllib.request.build_opener(_Redirect).open(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.headers, r.read()
 
     def wait_ready(self, seconds):

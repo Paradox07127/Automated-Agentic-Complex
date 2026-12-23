@@ -423,7 +423,7 @@ def control_checks(exe, checks):
 
 
 def window_checks(exe, checks, trusted):
-    """control.observe, control.act and control.read on the replay's own window (ac-helper-testwindow, a panel that
+    """control.observe and control.act on the replay's own window (ac-helper-testwindow, a panel that
     never takes focus): its text field and button, set_value read back, press, snapshots made stale by an action and
     unknown to another helper, an element the snapshot lacks, a point outside the window, a drag that ends outside it,
     press, click, scroll, right_click, double_click, drag and key on a window that does not come to the front under
@@ -505,11 +505,9 @@ def window_checks(exe, checks, trusted):
         result, got = observe(previous=snapshot)
         checks.expect(result.get('mode') == 'diff' and result.get('tree') == '' and find(result, 'AXButton').get('element_id') == button['element_id'],
                       'control.observe against an unchanged snapshot is an empty diff with every element', f'answer {shape(got)!r:.200}')
-        got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field['element_id']})
-        checks.expect(got.get('result', {}).get('value') == 'c12 replay', 'control.read reads the text field', f'answer {shape(got)!r:.200}')
         got = ask('control.act', {'snapshot_id': snapshot, 'action': 'set_value', 'element_id': field['element_id'], 'text': 'set'})
         checks.expect(got.get('result') == {'effect': 'confirmed'}, 'control.act set_value reads the text back', f'answer {got!r:.200}')
-        got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field['element_id']})
+        got = ask('control.act', {'snapshot_id': snapshot, 'action': 'press', 'element_id': button['element_id']})
         checks.expect(code(got) == 'stale_snapshot', 'an action makes the snapshot stale', f'answer {got!r:.200}')
         result, got = observe(previous=snapshot)
         changed = result.get('tree', '').split('\n')
@@ -554,10 +552,8 @@ def window_checks(exe, checks, trusted):
         window.stdin.write('focus field\n')
         window.stdin.flush()
         window_line()
-        got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field.get('element_id', '1')})
-        checks.expect(got.get('result', {}).get('value') == 'pressed', 'refused actions leave the snapshot live', f'answer {shape(got)!r:.200}')
         got = ask('control.act', {'snapshot_id': snapshot, 'action': 'select', 'element_id': field.get('element_id', '1'), 'start': 1, 'length': 4})
-        checks.expect(got.get('result') == {'effect': 'confirmed'}, 'control.act select sets the field\'s selection and reads it back',
+        checks.expect(got.get('result') == {'effect': 'confirmed'}, 'control.act select sets the field\'s selection and reads it back on the snapshot the refused actions left live',
                       f'answer {got!r:.200}')
         result, got = observe()
         checks.expect(result.get('selected_text') == 'ress', 'the select is the field\'s selected text', f'answer {shape(got)!r:.200}')
@@ -587,17 +583,15 @@ def window_checks(exe, checks, trusted):
             del data, image
         other = Helper(exe)
         other.request(win.HELLO)
-        got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.read', 'params': {'snapshot_id': snapshot, 'element_id': '0'}}) or {}
+        got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.act',
+                             'params': {'snapshot_id': snapshot, 'action': 'press', 'element_id': '0'}}) or {}
         checks.expect(code(got) == 'stale_snapshot', "another helper's snapshot is stale", f'answer {got!r:.200}')
         other.exit_code()
         window.stdin.write('move\n')
         window.stdin.flush()
         moved = window_line()
-        got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field.get('element_id', '1')})
-        checks.expect(moved == 'moved' and code(got) == 'target_changed', 'control.read after the window moved answers target_changed',
-                      f'answer {got!r:.200}')
         got = ask('control.act', {'snapshot_id': snapshot, 'action': 'click', 'x': 10, 'y': 40})
-        checks.expect(code(got) == 'target_changed', 'control.act after the window moved answers target_changed', f'answer {got!r:.200}')
+        checks.expect(moved == 'moved' and code(got) == 'target_changed', 'control.act after the window moved answers target_changed', f'answer {got!r:.200}')
 
         def set_value(result, text, id):
             return {'v': PROTOCOL, 'id': id, 'op': 'control.act', 'params': {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'set_value',
@@ -796,21 +790,16 @@ def window_text_checks(exe, checks, trusted):
             return (helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': params}) or {}).get('result', {})
 
         result = ask({'pid': pid, 'level': 'window'})
-        coverage = result.get('coverage', {})
-        fields = [node for node in result.get('nodes', []) if node['role'] == 'AXTextField']
         lines = result.get('text', '').split('\n')
-        checks.expect(result.get('matched') is True and coverage.get('status') == 'complete' and 'next_cursor' not in coverage
-                      and [node.get('value') for node in fields] == [long_value] and lines[0].startswith('0 window')
-                      and any(line.endswith(f'text field, Value: {long_value}') for line in lines)
-                      and coverage.get('captured_nodes') == len(result.get('nodes', [])),
+        checks.expect(result.get('matched') is True and lines[0].startswith('0 window')
+                      and [line.endswith(f'text field, Value: {long_value}') for line in lines if ' text field' in line] == [True]
+                      and len(result.get('text_rects', [])) > 0,
                       'one ax.window_text read gives the window\'s tree with a long field value whole and no password field',
                       f'answer {shape(result)!r:.300}')
         result = ask({'pid': pid, 'level': 'focused'})
-        nodes = result.get('nodes', [])
-        head = result.get('text', '').split('\n')[0]
-        checks.expect(len(nodes) == 1 and nodes[0].get('role') == 'AXTextField' and nodes[0].get('value') is None
-                      and head.startswith('0 text field') and 'Value:' not in head
-                      and result.get('coverage', {}).get('status') == 'complete',
+        lines = result.get('text', '').split('\n')
+        checks.expect(lines[0].startswith('0 text field') and 'Value:' not in lines[0]
+                      and all(line.startswith('selected text: ') for line in lines[1:]),
                       'ax.window_text at the focused level gives the focused field\'s line without its value',
                       f'answer {shape(result)!r:.300}')
         # Stopped, the window's app lets each AX message wait out its 250 ms; the first one puts it on the skip list.

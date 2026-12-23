@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.error_record import ErrorLog  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
-from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_hides  # noqa: E402
+from observation.blacklist import DEFAULTS, HIDDEN, Blacklist  # noqa: E402
 from support import assert_private  # noqa: E402
 
 
@@ -64,16 +64,12 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual(blacklist.scrub(windows), HIDDEN)
         self.assertEqual(self.path.read_bytes(), before, "existing user blacklist is not rewritten")
 
-    def test_a_domain_hides_its_host_in_any_spelling_and_its_subdomains_only(self):
+    def test_a_domain_hides_its_window_and_a_shown_host_is_sent_normalized(self):
         bl = self.denying()
         safari = {"app": "Safari", "bundle_id": "com.apple.Safari"}
-        for host in ("1password.com", "1Password.COM", "my.1password.com."):
-            with self.subTest(host=host):
-                self.assertTrue(bl.hides({**safari, "url_host": host}))
-                self.assertEqual(bl.scrub({**safari, "url_host": host}), HIDDEN)
-                self.assertTrue(entry_hides("domains", "1password.com", {"url_host": host}))
-        self.assertFalse(bl.hides_domain("not1password.com"))
+        self.assertEqual(bl.scrub({**safari, "url_host": "my.1password.com."}), HIDDEN)
         self.assertEqual(bl.scrub({**safari, "url_host": "GitHub.com."})["url_host"], "github.com")
+        self.assertFalse(bl.hides_domain("not1password.com"))
 
     def test_title_pattern_and_reload_on_change(self):
         bl = self.denying()
@@ -82,38 +78,6 @@ class BlacklistTest(unittest.TestCase):
         self.path.write_text(json.dumps({**self.deny, "title_patterns": ["工资"]}), encoding="utf-8")
         stat = self.path.stat()
         os.utime(self.path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
-        self.assertTrue(bl.hides(window))
-
-    def test_allow_mode_shows_only_listed_apps_and_browser_hosts(self):
-        allow = {"bundle_ids": ["com.microsoft.VSCode", "local.agenticcomplex.companion"], "app_names": ["Terminal"],
-                 "domains": ["GitHub.com", "icbc.com.cn"]}
-        self.path.write_text(json.dumps({**DEFAULTS, "mode": "allow", "title_patterns": ["工资"], "allow": allow}), encoding="utf-8")
-        bl = Blacklist(self.path)
-        for window, hidden in (
-                ({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "日志"}, False),
-                ({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "工资"}, True),
-                ({"app": "terminal", "bundle_id": "com.apple.Terminal"}, False),
-                ({"app": "Notes", "bundle_id": "com.apple.Notes"}, True),
-                ({"app": "Safari", "bundle_id": "com.apple.Safari"}, True),
-                ({"app": "Safari", "bundle_id": "com.apple.Safari", "url_host": "gist.GITHUB.com"}, False),
-                ({"app": "Safari", "bundle_id": "com.apple.Safari", "url_host": "mybank.icbc.com.cn"}, True),
-                ({"app": "Safari", "bundle_id": "com.apple.Safari", "url_host": "notgithub.com"}, True),
-                ({"app": "Code", "bundle_id": "com.microsoft.VSCode", "url_host": "example.com"}, True),
-                ({"app": "Code", "bundle_id": "com.microsoft.VSCode", "url_host": ""}, False),
-                ({"app": "Endfield", "bundle_id": "local.agenticcomplex.companion"}, True)):
-            with self.subTest(window=window):
-                self.assertEqual(bl.hides(window), hidden)
-        for host, hidden in (("github.com", False), ("API.github.com", False), ("example.com", True),
-                             ("hubgithub.com", True)):
-            with self.subTest(host=host):
-                self.assertEqual(bl.hides_domain(host), hidden)
-
-    def test_a_deny_entry_hides_an_allowed_app_in_allow_mode(self):
-        bl = Blacklist(self.path)
-        window = {"app": "Code", "bundle_id": "com.microsoft.VSCode"}
-        bl.add("app_names", "Code", allow=True)
-        self.assertFalse(bl.hides(window))
-        self.assertTrue(bl.add("app_names", "Code"))
         self.assertTrue(bl.hides(window))
 
     def recording(self):

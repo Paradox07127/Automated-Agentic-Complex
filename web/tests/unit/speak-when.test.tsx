@@ -13,25 +13,23 @@ import type { Native } from '../../src/pages/settings/native';
 notifyManager.setScheduler(queueMicrotask);
 
 let native: Native;
-let companion: boolean;
 /** agentd's stored quiet hours, as GET /proactive/settings answers them. */
 let quiet: { enabled: boolean; ranges: QuietRange[] };
 let request: MockInstance<AgenticComplexBridge['agentd']['request']>;
 
-/** Saved config.json values and agentd's companion_mode before the page opens. */
-async function start(mute: boolean, speakUp: boolean, on: boolean) {
+/** Saved config.json values before the page opens. */
+async function start(mute: boolean, speakUp: boolean) {
   native = { ...native, saved: { ...native.saved, mute, speakUp, proactive: 'balanced' } };
-  companion = on;
   const real = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
   request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async (method, path, body) => {
     if (path !== '/proactive/settings') return real(method, path, body);
     if (method === 'PUT') {
-      ({ companion_mode: companion = companion, quiet_enabled: quiet.enabled = quiet.enabled, quiet_ranges: quiet.ranges = quiet.ranges } = body as Partial<ProactiveSettings>);
+      ({ quiet_enabled: quiet.enabled = quiet.enabled, quiet_ranges: quiet.ranges = quiet.ranges } = body as Partial<ProactiveSettings>);
     }
-    return { status: 200, body: { companion_mode: companion, quiet_enabled: quiet.enabled, quiet_ranges: quiet.ranges } } as never;
+    return { status: 200, body: { quiet_enabled: quiet.enabled, quiet_ranges: quiet.ranges } } as never;
   });
   render(<SettingsHost native={native}><ProactiveRows /></SettingsHost>);
-  // The companion read lands.
+  // The quiet hours read lands.
   await act(async () => {});
   return screen.getByRole('radiogroup', { name: '主动交互' });
 }
@@ -53,21 +51,23 @@ afterEach(() => {
 });
 
 describe('会不会主动找你', () => {
-  it('仅响应对话 writes 主动发言 off and 主动提示 off, and leaves 角色语音输出 and the level alone', async () => {
+  it('仅响应对话 writes 主动发言 off and leaves 角色语音输出 and the level alone', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    const seg = await start(true, true, true);
+    const seg = await start(true, true);
     await click(within(seg).getByRole('radio', { name: '仅响应对话' }));
     expect(save).toHaveBeenCalledWith({ speakUp: false });
     expect(save).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { companion_mode: false }, undefined);
     expect(checked(seg)).toEqual(['仅响应对话']);
+    await click(within(seg).getByRole('radio', { name: '高频' }));
+    expect(save).toHaveBeenLastCalledWith({ speakUp: true, proactive: 'active' });
+    expect(checked(seg)).toEqual(['高频']);
   });
 });
 
 describe('a level and the rows under it', () => {
   it('adds, edits and deletes ranges, sending the whole list each time; the last one cannot be deleted', async () => {
     quiet.enabled = true;
-    await start(false, true, true);
+    await start(false, true);
     expect(screen.getByRole('button', { name: '删除时段 1' }).hasAttribute('disabled')).toBe(true);
     await click(screen.getByRole('button', { name: '添加时段' }));
     expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[22 * 60, 8 * 60], [12 * 60, 13 * 60]] }, undefined);
@@ -82,7 +82,7 @@ describe('a level and the rows under it', () => {
 
   it('keeps an edited range when another is deleted before its save answers', async () => {
     quiet = { enabled: true, ranges: [[22 * 60, 8 * 60], [12 * 60, 13 * 60]] };
-    await start(false, true, true);
+    await start(false, true);
     const answer = request.getMockImplementation()!;
     let release = () => {};
     let holding = true;

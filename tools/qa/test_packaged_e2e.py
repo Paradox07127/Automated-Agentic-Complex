@@ -1,5 +1,4 @@
 """packaged_e2e.py's verdicts and report against stubbed pages, processes and events; no app is launched."""
-import base64
 from pathlib import Path
 import subprocess
 import sys
@@ -28,19 +27,6 @@ TURN = [event('input.received', 0), event('model.started', 10), event('model.fir
         event('speech.requested', 600, speech_id='a'), event('speech.first_audio', 900), event('speech.finished', 1000, speech_id='a'),
         event('playback.started', 1100), event('playback.interrupted', 1300, status='cancelled', reason='stalled'),
         event('model.finished', 1400), event('turn.settled', 1500, state='completed')]
-
-
-class FakePage:
-    def __init__(self, hash_now):
-        self.hash_now = hash_now
-
-    def call(self, method, **params):
-        return dict(data=base64.b64encode(b'png').decode()) if method == 'Page.captureScreenshot' else {}
-
-    def evaluate(self, expression):
-        if expression == 'location.hash': return self.hash_now
-        if expression.startswith('document.visibilityState'): return 'visible focused'
-        return ''
 
 
 class PackagedE2ETest(unittest.TestCase):
@@ -93,13 +79,17 @@ class PackagedE2ETest(unittest.TestCase):
                          [(str(manifests[0]), True, False), (str(manifests[1]), False, True)])
         self.assertEqual([(s['name'], s['ok']) for s in run.result['steps']], [('voice_base', False)])
 
-    def test_a_route_that_lands_on_another_hash_fails(self):
+    def test_a_value_over_its_limit_or_not_measured_is_named(self):
         run = make_run(self.root)
-        (self.root / 'out/shots').mkdir(parents=True)
-        run.t0, run.out, run.page = time.time(), self.root / 'out', FakePage('#/home')
-        with mock.patch.object(P, 'ROUTES', ('/chat',)), mock.patch.object(P.time, 'sleep'):
-            run.routes()
-        self.assertFalse(run.result['routes'][0]['ok'], run.result['routes'][0])
+        run.cold_starts = [9.0, 2.0, 2.5]
+        run.idle = dict(idle_cpu=30.0, private_memory=P.private_bytes([P.os.getpid()]) / 1e9)
+        run.result['turns'] = [dict(ok=True, first_token_s=1.0, first_audio_s=5.0)]
+        with mock.patch('builtins.print'):
+            self.assertFalse(run.budget_report())
+        self.assertGreater(run.idle['private_memory'], 0)
+        self.assertEqual({row['what']: row['verdict'] for row in run.result['budget']}, dict(
+            cold_start='within', first_text='within', first_sound='over', character_switch='not measured', idle_cpu='within',
+            private_memory='within'))
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@ import secrets
 import threading
 
 from brain.markers import Unsounded
+from character.guide import MARKS
 from live.commands import PAGE_LAYOUTS, SHAPES
 from live.geometry import contains, projection
 from live.guidance import localized
@@ -16,8 +17,9 @@ LOG = logging.getLogger(__name__)
 
 
 class Reactor:
-    def __init__(self, voice, guide, publish, language, dismissed, revision, page_text, measure):
+    def __init__(self, voice, guide, publish, language, dismissed, revision, page_text, measure, recording):
         self.page_text = page_text
+        self._recording = recording
         self._measure = measure
         self._voice, self._guide, self._publish = voice, guide, publish
         self._dismissed, self._revision = dismissed, revision
@@ -30,10 +32,12 @@ class Reactor:
         self._spoken = None
         self._pending = {}
         self._cued = {}
+        self._drawn = set()  # the ids of this request's own marks
         self._listening = self._prepared = None
 
     def bind(self, journal):
         self._journal, self._first_clause = journal, None
+        self._drawn.clear()
 
     def listen(self, frame, current):
         if frame and frame["pid"] and frame["window_id"]:
@@ -56,13 +60,17 @@ class Reactor:
                 LOG.warning("live acknowledgement unavailable")
         threading.Thread(target=prepare, name="live-voice-cue", daemon=True).start()
 
-    def acknowledge(self):
-        """True when it began. Never wait for it, never claim success."""
+    def cue(self):
+        """The line prepared since listen(), for acknowledge() after a close(); None when it is not ready."""
         prepared, ticket = self._prepared, self._listening
         self._prepared = self._listening = None
-        if not prepared or ticket is not prepared[0]:
+        return prepared if prepared and ticket is prepared[0] else None
+
+    def acknowledge(self, cue):
+        """True when it began. Never wait for it, never claim success."""
+        if not cue or self._line is not None:
             return False
-        _, relay, text, ready = prepared
+        _, relay, text, ready = cue
         if relay is not self._voice() or relay.busy() or not relay.prepared_for(ready, text):
             return False
         self._begin(relay)
@@ -88,7 +96,7 @@ class Reactor:
         if self._line is None:
             if not piece.text.strip():
                 return
-            self._begin(self._voice())
+            self._begin(None if self._recording() else self._voice())  # never into the user's open microphone
         if piece.text:
             shown = self._shown.feed(piece.text)
             if shown:
@@ -157,6 +165,7 @@ class Reactor:
                          target=_window(frame) if dispatch else None, pressed=dispatch, gesture="live")
 
     def draw(self, command, frame, *, with_speech=False, before_click=False):
+        """False for a mark outside the frame, None for a new one past the most that stay up."""
         op, a = command.op, command.args
         def box(x, y, w, h):
             return {"x": x, "y": y, "width": w, "height": h}
@@ -188,10 +197,14 @@ class Reactor:
             mark = Mark(a[0], "note", box(a[1], a[2], 1, 1), a[3], typography=(*a[4:], op))
         else:
             mark = Mark(a[0], op, box(*a[1:5]), a[5] if len(a) == 6 else None)
+        if mark.id != "@target" and mark.id not in self._drawn and len(self._drawn) >= MARKS:
+            return None
         self._discard_mark(mark.id)
+        if self._place(mark, frame) is None:
+            return False
+        if mark.id != "@target":
+            self._drawn.add(mark.id)
         if with_speech and mark.shape in SHAPES and self._voice() is not None:
-            if self._place(mark, frame) is None:
-                return False
             if self.page_text and mark.typography and mark.typography[-1] == "inline":
                 self.mark(mark, frame, measure=True)
             self._pending[mark.id] = (mark, frame, self._fed)
@@ -276,6 +289,7 @@ class Reactor:
         return window_id, bounds, rect, (ox - dx, oy - dy, sx, sy)
 
     def unmark(self, key):
+        self._drawn.discard(key)
         self._discard_mark(key)
         self._guide.unmark(self, key)
 
@@ -318,7 +332,7 @@ class Reactor:
                         del self._pending[key]
 
     def _send(self, text, final, cancelled=False):
-        self._publish("line", {"line_id": self._line, "text_delta": text, "intents": [], "points": [], "final": final,
+        self._publish("line", {"line_id": self._line, "text_delta": text, "intents": [], "final": final,
                                "speak": self._utterance is not None, "utterance_id": self._utterance,
                                "cancelled": cancelled, "error": None, "generation": None, "reason": None,
                                "remembered": False, "run_id": None, "lane": "character", "conversation_id": None})

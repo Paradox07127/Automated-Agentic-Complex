@@ -7,8 +7,6 @@ UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "pid": None, "entrypo
 
 
 def commitment_seen(server, commitment_id, revision):
-    if revision < 2:
-        return 400, {"error": "invalid_payload"}
     commitments = server.commitments
     if commitments is None:
         return 503, {"error": "no_commitments"}
@@ -76,8 +74,8 @@ class SessionsMixin:
         if action == "interrupt":
             result = manager.interrupt(session_id)
         else:
-            text = body.get("text") if isinstance(body, dict) else None
-            if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE:
+            text = body["text"]
+            if not text.strip() or len(text) > MAX_MESSAGE:
                 return 400, {"error": "invalid_text"}
             with self.server._announce_lock:  # before the turn starts, so its own end is not forgotten
                 self.server._ended.pop(session_id, None)
@@ -125,9 +123,6 @@ class SessionsMixin:
                                                          source="user", delivery_id=delivery)})
 
     def _commitment_action(self, commitment_id, action, body):
-        if action == "snooze" and (not isinstance(body, dict) or set(body) != {"minutes"}
-                                   or type(body["minutes"]) is not int or not (1 <= body["minutes"] <= 1440)):
-            return self.json(400, {"error": "invalid_payload", "field": "minutes"})
         commitments = self.server.commitments
         if commitments is None:
             return self.json(503, {"error": "no_commitments"})

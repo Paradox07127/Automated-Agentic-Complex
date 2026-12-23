@@ -21,7 +21,7 @@ describe('tasks', () => {
 
   it('a coding review is settled against the delivery its result names', () => {
     const delivery_id = 'delivery-0123456789abcdef0123456789abcdef';
-    const t = fromLedgerTask({ ...ledger, state: 'needs_review', result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd', delivery_id } });
+    const t = fromLedgerTask({ ...ledger, state: 'needs_review', result: { exit_code: null, output_tail: null, reason: null, delivery_id } });
     expect(isCodingReview(t) && fromCodingReview(t)).toMatchObject({ delivery_id, task_id: T7 });
   });
 

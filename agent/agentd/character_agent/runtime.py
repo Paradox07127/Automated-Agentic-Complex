@@ -75,7 +75,7 @@ def prompt_truncated(window, tokens):
     return window is not None and isinstance(tokens, int) and (tokens >= window - 64 or tokens == window // 2 + 2)
 
 
-UNCHANGED_LEFT_OUT = "Lines left out here are unchanged since your earlier turns in this conversation."
+UNCHANGED_LEFT_OUT = "Lines left out here are unchanged since your last turn in this conversation."
 
 
 def _blocks(context):
@@ -88,19 +88,19 @@ def _blocks(context):
     return blocks
 
 
-def _unsent(context, sent, last):
+def _unsent(context, last):
+    """context without the "- " lines last had under the same heading; a list that lost a line is given whole."""
     current = _blocks(context)
-    whole = {heading for heading, items in last.items() if not items <= current.get(heading, set())}
     out, heading, skipped = [], None, False
     for line in context.split("\n"):
-        if line.endswith(":") and not line.startswith("- "):
-            heading = line
-            if heading not in whole and current.get(heading) and current[heading] <= sent:
+        if line.startswith("- "):
+            if line in last.get(heading, ()) and last[heading] <= current[heading]:
                 skipped = True
                 continue
-        elif line.startswith("- ") and heading not in whole and line in sent:
-            skipped = True
-            continue
+        elif line.endswith(":"):
+            heading = line
+            if heading in current and last.get(heading) == current[heading]:
+                line += " (unchanged)"
         out.append(line)
     return UNCHANGED_LEFT_OUT + "\n" + "\n".join(out) if skipped else context
 
@@ -209,7 +209,6 @@ class PersonalAgentRuntime:
         self._previous_knowledge = None
         self._previous_dependencies = []
         self._session_runs = set()
-        self._sent_lines = set()
         self._last_blocks = {}
         self._served = _UNREAD
         self._truncation_told = False
@@ -348,10 +347,11 @@ class PersonalAgentRuntime:
             self.event_sink({"run_id": run_id, "seq": seq, "phase": kind, **metadata, "at": time.time()})
 
     def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge,
-            scope_id=None, context="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,
+            scope_id=None, context="", quoted="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,
             expected_outputs=None, resume_run_id=None, allow_actions=True, memory_session=None, orchestration_session=None,
             question_session=None, product_guide_session=None, conversation_id=None, remember=True, mode=None,
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True, web_session=None):
+        """quoted: text of the user's window, a web page or a quote, sent whole each turn."""
         enqueued_at = time.monotonic()
         cancel = cancelled or threading.Event()
         answer = getattr(cancel, 'answer', None)
@@ -367,9 +367,6 @@ class PersonalAgentRuntime:
         outcome = "answered"
         output, dependencies = [], []
         begun = False
-        native_verified = native_acted = False
-        last_act = None  # effect id of the latest receipt action; a check counts only if none began while it ran
-        running_acts = set()
         previous = None
         planned_outputs = None
         write_attempted = False
@@ -463,7 +460,7 @@ class PersonalAgentRuntime:
                     if any(effect["state"] != "committed" for effect in self.workspace.reconcile(resume_run_id)):
                         raise ValueError("effect_unknown")
                     previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
-                if not knowledge.valid(previous.get("dependencies", []), strict=False):
+                if not knowledge.valid(previous.get("dependencies", [])):
                     raise ValueError("checkpoint_context_changed")
                 original_goal = previous["goal"]
                 expected_outputs = expected_outputs or previous.get("expected_outputs")
@@ -518,7 +515,7 @@ class PersonalAgentRuntime:
             session_key = digest([character_id, definitions, harness_tools])
             started_prompt, last_prompt = self._system_prompts
             added = _added_lines(last_prompt, system_prompt)
-            previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies, strict=False)
+            previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies)
             # Every tool call checks this run's scope, but the session still holds what it read in an earlier one.
             session_reused = self._session is not None and self._session_key == session_key and previous_valid and \
                 self._session.running and \
@@ -533,7 +530,7 @@ class PersonalAgentRuntime:
                         self._session.close()
                     self._session = self.session_factory(definitions, harness_tools)
                 self._session_key, self._warm = session_key, None
-                self._previous_dependencies, self._session_runs, self._sent_lines, self._last_blocks = [], set(), set(), {}
+                self._previous_dependencies, self._session_runs, self._last_blocks = [], set(), {}
                 self._served, self._truncation_told = _UNREAD, False
                 started_prompt, added = system_prompt, ""
             self._system_prompts, self._session_scope = (started_prompt, system_prompt), scope_id
@@ -556,12 +553,12 @@ class PersonalAgentRuntime:
             desktop_path = None
 
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal desktop_path, native_verified, native_acted, last_act, planned_outputs, pending_tool, suspended, plan_title, plan_outputs, \
+                nonlocal desktop_path, planned_outputs, pending_tool, suspended, plan_title, plan_outputs, \
                     write_attempted
                 active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
-                if not knowledge.valid(knowledge.dependencies(), strict=False):
+                if not knowledge.valid():
                     cancel.set()
                     return {"error": {"code": "context_changed"}}
                 family = offer.families.get(name)
@@ -614,7 +611,7 @@ class PersonalAgentRuntime:
                             if desktop_path == "live":
                                 desktop_path = None
                 elif family == "web":
-                    value = web_session.call(name, args, report=lambda verdict: self.tools.verdict(run_id, name, verdict))
+                    value = web_session.call(name, args)
                 elif family == "product_guide":
                     value = product_guide_session.call(name, args, tool_call_id)
                 elif name == "artifact_read_previous":
@@ -634,7 +631,6 @@ class PersonalAgentRuntime:
                         return {"error": {"code": "invalid_task_plan"}}
                     if not scope_id and args["outputs"]:
                         return NO_FOLDER
-                    begin_task(args["title"])
                     if args["outputs"]:
                         if planned_outputs is not None and planned_outputs != args["outputs"]:
                             return {"error": {"code": "goal_revision_required"}}
@@ -644,6 +640,7 @@ class PersonalAgentRuntime:
                             if expected_outputs is None:
                                 self.workspace.set_expectations(run_id, {"artifacts": [{"path": p} for p in args["outputs"]]})
                             planned_outputs = list(args["outputs"])
+                    begin_task(args["title"])
                     value = {"task_id": task_id, "outputs": args["outputs"], "status": "running"}
                 elif family == "workspace":
                     if not scope_id:
@@ -655,36 +652,30 @@ class PersonalAgentRuntime:
                                                 effect_id=(run_id + ":" + tool_call_id) if tool_call_id else None,
                                                 previous_run_id=resume_run_id)
                 elif family in ("desktop", "embodied"):
-                    checked_act = last_act if not running_acts else object()
                     if name in EFFECT_TOOLS:
                         begin_task()
-                        native_verified = native_acted = False
-                        token = object()
-                        running_acts.add(token)
-                        try:
-                            effect_id = last_act = run_id + ":" + (tool_call_id or str(uuid.uuid4()))
-                            with self._lock:
-                                if not current():
-                                    raise ValueError("cancelled")
-                                effect = self.tools.ledger.effect(effect_id, run_id, name, digest(args))
-                            if effect.replay is not None:
-                                return effect.replay
-                            with effect:
-                                value = self.native_handler(name, args, run_id=run_id, is_current=current)
-                            receipt = {"effect": value.get("effect", "unknown"), "tool": name}
-                            settled = receipt["effect"] == "confirmed"
-                            if name == "desktop_task":
-                                receipt.update(code=value.get("code"), effect="not_executed" if value.get("error") else receipt["effect"])
-                                settled = receipt["effect"] == "not_executed" or receipt["code"] == "completed"
-                            effect.settle("committed" if settled else "unknown", receipt)
-                            native_acted = receipt["effect"] != "not_executed"
-                        finally:
-                            running_acts.discard(token)
+                        effect_id = run_id + ":" + (tool_call_id or str(uuid.uuid4()))
+                        with self._lock:
+                            if not current():
+                                raise ValueError("cancelled")
+                            effect = self.tools.ledger.effect(effect_id, run_id, name, digest(args))
+                        if effect.replay is not None:
+                            return effect.replay
+                        with effect:
+                            value = self.native_handler(name, args, run_id=run_id, is_current=current)
+                        receipt = {"effect": value.get("effect", "unknown"), "tool": name}
+                        error = value.get("error")
+                        if name == "desktop_task":
+                            receipt["code"] = value.get("code")
+                            if error:
+                                receipt["effect"] = "not_executed"
+                        elif value.get("dispatched") is False or isinstance(error, dict) and error.get("dispatched") is False:
+                            receipt["effect"] = "not_executed"
+                        settled = receipt["effect"] in ("confirmed", "not_executed") if name == "desktop_act" else \
+                            receipt["effect"] == "not_executed" or receipt["code"] == "completed"
+                        effect.settle("committed" if settled else "unknown", receipt)
                     else:
                         value = self.native_handler(name, args, run_id=run_id, is_current=current)
-                    if name == "desktop_verify" and ("expected_value" in args or "expected_title" in args) and last_act == checked_act:
-                        native_verified = native_acted and value.get("effect") == "confirmed"
-                        # Only the action's own receipt may settle its effect.
                 else:
                     return {"error": {"code": "tool_not_available"}}
                 if not isinstance(value, dict) or not value.get("error") and not value.get("isError"):
@@ -712,9 +703,9 @@ class PersonalAgentRuntime:
                        work_kind='background' if mode == 'background' else 'foreground', **segments, **(setup_ms or {}))
             blocks = _blocks(context)
             if session_reused and self.backend != "pi":
-                context = _unsent(context, self._sent_lines, self._last_blocks)
-            self._sent_lines.update(*blocks.values())
+                context = _unsent(context, self._last_blocks)
             self._last_blocks = blocks
+            context += quoted
             if unheard and session_reused:
                 context += unheard
             if added:
@@ -764,9 +755,10 @@ class PersonalAgentRuntime:
                         self._emit(run_id, 'tool_started', tool=item['name'] or 'unknown', tool_call_id=item['item_id'])
                     elif native and event['status'] == 'completed' and item['item_id'] in native_open:
                         native_open.discard(item['item_id'])
-                        self._emit(run_id, 'tool_finished', tool=item['name'] or 'unknown', tool_call_id=item['item_id'])
+                        failed = not event['ok']
+                        self._emit(run_id, 'tool_finished', tool=item['name'] or 'unknown', tool_call_id=item['item_id'],
+                                   ok=not failed)
                         if on_tool:
-                            failed = item['summary'] == 'Tool failed' or (item['summary'] or '').endswith('; failed')
                             on_tool('settled', item['name'] or 'unknown', item['item_id'], 'failed' if failed else 'completed',
                                     'tool_failed' if failed else None)
                     if on_tool and event['status'] in ('started', 'completed'):
@@ -778,7 +770,7 @@ class PersonalAgentRuntime:
                             value = event.get('result')
                             error = value.get('error') if isinstance(value, dict) else None
                             code = error.get('code') if isinstance(error, dict) else error if isinstance(error, str) else None
-                            failed = _tool_failed(value) or item['summary'] == 'Tool failed'
+                            failed = _tool_failed(value) or event.get('ok') is False
                             on_tool('settled', name, owner_id, 'failed' if failed else 'completed',
                                     code or ('tool_failed' if failed else None))
                     if event['status'] == 'delta' and item['kind'] in ('assistant_text', 'reasoning_summary') and len(item['text']) < 65536:
@@ -841,7 +833,7 @@ class PersonalAgentRuntime:
                     sdk_result = event
                     raise ValueError(event.get("code", "adapter_error"))
             dependencies = knowledge.dependencies()
-            if not current() or not knowledge.valid(dependencies, strict=False):
+            if not current() or not knowledge.valid(dependencies):
                 raise ValueError(active["reason"] or "cancelled")
             if sdk_result is None or not sdk_result.get("success"):
                 raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")
@@ -870,13 +862,11 @@ class PersonalAgentRuntime:
                     else self.workspace.verify_run(run_id, scope_id) if artifacts or expected_outputs is not None or planned_outputs \
                     or write_attempted else None
                 if effects:
-                    has_act = any(e['tool'] == 'desktop_act' for e in effects)
-                    has_mcp = any(e['tool'].startswith('mcp_') for e in effects)
-                    effects_ok = (not has_act or native_verified) and all(
-                        e['state'] == 'committed' or native_verified and e['tool'] == 'desktop_act'
-                        and (e['receipt'] or {}).get('effect') == 'unverifiable' for e in effects)
-                    check = {"name": "external_operation_returned" if has_mcp else "native_effect_confirmed", "ok": effects_ok}
-                    checked = native_verified and not has_mcp
+                    seen = [(e['receipt'] or {}).get('effect') for e in effects]
+                    effects_ok = all(e['state'] == 'committed' or e['tool'] == 'desktop_act' and effect == 'unverifiable'
+                                     for e, effect in zip(effects, seen))
+                    check = {"name": "native_effect_confirmed", "ok": effects_ok}
+                    checked = all(effect == 'confirmed' for effect in seen)
                     result = {"ok": effects_ok, "self_checked": checked, "artifacts": [], "checks": [check], "effects": effects} \
                         if result is None else {**result, "ok": result["ok"] and effects_ok, "checks": [*result["checks"], check],
                                                 "self_checked": result.get("self_checked", False) and checked, "effects": effects}

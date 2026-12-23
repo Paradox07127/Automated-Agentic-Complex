@@ -93,10 +93,16 @@ SCAN_SECONDS = 600
 LOGIN_SECONDS = 30
 
 
+def _runnable(path):
+    return path.is_file() and os.access(path, os.X_OK)
+
+
 class DiscoveryService:
-    def __init__(self, *, path, on_change=lambda: None):
+    def __init__(self, *, path, on_change=lambda: None, picked=lambda: None):
+        """picked() -> (backend, path) of the executable chosen in the settings, or None."""
         self.path = path
         self.on_change = on_change
+        self.picked = picked
         self._lock = threading.Lock()  # guards the cache; held only for bookkeeping, never across probes
         self._scanning = threading.Lock()  # one probe run at a time
         self._cached = None
@@ -104,8 +110,6 @@ class DiscoveryService:
         self._login_at = None
         self._scans = 0  # completed scans; counts instead of timestamps so equal clock ticks cannot coalesce
         self._background = None
-        self._inspected = {}
-        self._inspecting = set()
         self._load()
 
     def _load(self):
@@ -136,9 +140,7 @@ class DiscoveryService:
         supported = entry_supported(path, backend)
         return {"backend": backend, "runtime_source": source, "path": str(path.absolute()),
                 "version": runtime_version(path, backend) or "unknown", "entry_supported": supported,
-                "boundary_verified": None, "reason": None if supported else "runtime_protocol_unavailable",
-                "compatibility": {"strategy": "runtime_capabilities", "version_required": False,
-                                  "policy_verification": "on_session_start"}, **native_status(path, backend)}
+                "reason": None if supported else "runtime_protocol_unavailable", **native_status(path, backend)}
 
     def _local_candidates(self):
         home = Path.home()
@@ -156,27 +158,45 @@ class DiscoveryService:
             result.append(("codex", "app_cli", directory / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"))
         # The Store Codex app has no `codex` alias; its CLI sits in a package folder renamed on every update.
         result.extend(("codex", "app_cli", Path(root) / "app/resources/codex.exe") for root in store_app_folders("OpenAI.Codex_"))
+        if picked := self.picked():
+            result.append((picked[0], "local_cli", Path(picked[1])))
         return result
 
+    def _picked_unscanned(self):
+        """Whether the picked executable can run and no scan has looked at it."""
+        backend, path = self.picked() or (None, None)
+        return path is not None and _runnable(Path(path)) and not any(
+            row["backend"] == backend and Path(row["path"]).resolve() == Path(path).resolve() for row in self._cached["runtimes"])
+
     def scan(self, refresh=False, *, wait=True):
-        """Answers from any cache at once; only refresh, or no cache at all, waits for the probes, which take seconds."""
+        """Answers from any cache at once; only refresh, no cache at all or a newly picked executable waits for the
+        probes, which take seconds. Without `wait`, scanned_at is None while such a scan runs."""
         called = self._scans
         if not refresh:
             with self._lock:
-                if self._cached is not None:
+                rows = [] if self._cached is None else self._cached["runtimes"]
+                if self._cached is not None and not self._picked_unscanned():
                     if self._changed() or not self._fresh(self._cached["scanned_at"], SCAN_SECONDS):
-                        self._start_background()
-                    elif not self._fresh(self._login_at, LOGIN_SECONDS):
-                        self._start_background(login=True)
+                        self._start_background(self._rescan)
                     return copy.deepcopy(self._cached)
                 if not wait:
-                    self._start_background()
-                    return {'runtimes': [], 'scanned_at': None}
+                    self._start_background(self._rescan)
+                    return {'runtimes': copy.deepcopy(rows), 'scanned_at': None}
         return self._scan(refresh, called)
 
     def warm(self):
         with self._lock:
-            self._start_background()
+            self._start_background(self._rescan)
+
+    def check_login(self, *, wait=False, stale_only=False):
+        """Asks the scanned programs again whether they are signed in; stale_only: not within LOGIN_SECONDS."""
+        with self._lock:
+            if self._cached is None or stale_only and self._fresh(self._login_at, LOGIN_SECONDS):
+                return
+            called = self._scans
+            if not wait:
+                return self._start_background(self._relogin)
+        self._relogin(called)
 
     def _changed(self):
         return [self._identity(row["path"]) for row in self._cached["runtimes"]] != self._identities
@@ -185,21 +205,26 @@ class DiscoveryService:
         """Whether `at` is less than `seconds` ago; a wall clock set back before it expires it as well."""
         return 0 <= time.time() - at < seconds
 
-    def _start_background(self, login=False):
+    def _start_background(self, work):
         if self._background is None:
-            self._background = threading.Thread(target=self._relogin if login else self._rescan, args=(self._scans,),
-                                                name="runtime-discovery-refresh", daemon=True)
+            def run(called):
+                try:
+                    work(called)
+                finally:
+                    self._background = None
+            self._background = threading.Thread(target=run, args=(self._scans,), name="runtime-discovery-refresh", daemon=True)
             self._background.start()
 
     def _scan(self, refresh, called):
         with self._scanning:
             with self._lock:
-                if self._cached is not None and (not refresh or self._scans != called and not self._changed()):
+                if self._cached is not None and not self._picked_unscanned() and (
+                        not refresh or self._scans != called and not self._changed()):
                     return copy.deepcopy(self._cached)
             now = time.time()
             selected, seen = [], set()
             for backend, source, path in self._local_candidates():
-                if (backend, path.resolve()) not in seen and path.is_file() and os.access(path, os.X_OK):
+                if (backend, path.resolve()) not in seen and _runnable(path):
                     seen.add((backend, path.resolve()))
                     selected.append((backend, source, path))
             result = _parallel(self._inspect, selected)
@@ -221,59 +246,21 @@ class DiscoveryService:
             LOG.warning("runtime discovery not saved: %s", type(exc).__name__)
 
     def _rescan(self, called):
-        try:
-            self._scan(True, called)
-        finally:
-            self._background = None
+        self._scan(True, called)
 
     def _relogin(self, called):
-        try:
-            with self._scanning:
-                with self._lock:
-                    if self._scans != called:
-                        return
-                    rows = self._cached["runtimes"]
-                now = time.time()
-                logins = _parallel(lambda row: native_status(row["path"], row["backend"]), rows)
-                with self._lock:
-                    if self._scans != called:
-                        return
-                    self._cached = {**self._cached, "runtimes": [
-                        {**{k: v for k, v in row.items() if k not in AUTH_KEYS}, **login}
-                        for row, login in zip(rows, logins)]}
-                    self._login_at = now
-                    value, identities = copy.deepcopy(self._cached), self._identities
-                self._save(value, identities)
-            self.on_change()
-        finally:
-            self._background = None
-
-    def inspect_runtime(self, path, backend, refresh=False, *, wait=True):
-        candidate = Path(path)
-        if not candidate.is_file() or not os.access(candidate, os.X_OK):
-            return None
-        identity = self._identity(candidate)
-        key = (backend, str(candidate))
-        with self._lock:
-            cached = self._inspected.get(key)
-            if not refresh and cached and cached[0] == identity and self._fresh(cached[1], LOGIN_SECONDS):
-                return copy.deepcopy(cached[2])
-            if not refresh and self._cached is not None and self._fresh(self._login_at, LOGIN_SECONDS):
-                for row, scanned_identity in zip(self._cached['runtimes'], self._identities):
-                    if row.get('backend') == backend and scanned_identity == identity:
-                        return {**copy.deepcopy(row), 'path': str(candidate), 'runtime_source': 'local_cli'}
-            if not wait:
-                if key not in self._inspecting:
-                    self._inspecting.add(key)
-                    def inspect():
-                        try:
-                            self.inspect_runtime(path, backend, refresh=True)
-                        finally:
-                            with self._lock: self._inspecting.discard(key)
-                    threading.Thread(target=inspect, name='runtime-explicit-probe', daemon=True).start()
-                return None
-        found = self._inspect((backend, 'local_cli', candidate))
-        with self._lock:
-            self._inspected[key] = (identity,time.time(),found)
+        with self._scanning:
+            with self._lock:
+                if self._scans != called:
+                    return
+                rows = self._cached["runtimes"]
+            now = time.time()
+            logins = _parallel(lambda row: native_status(row["path"], row["backend"]), rows)
+            with self._lock:
+                self._cached = {**self._cached, "runtimes": [
+                    {**{k: v for k, v in row.items() if k not in AUTH_KEYS}, **login}
+                    for row, login in zip(rows, logins)]}
+                self._login_at = now
+                value, identities = copy.deepcopy(self._cached), self._identities
+            self._save(value, identities)
         self.on_change()
-        return copy.deepcopy(found)

@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "at_ms": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "kind": {
       "enum": [
@@ -30,7 +31,9 @@
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "minLength": 1,
+      "maxBytes": 64
     },
     "window_id": {
       "type": [
@@ -42,7 +45,8 @@
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "minLength": 1
     },
     "from_x": {
       "type": [

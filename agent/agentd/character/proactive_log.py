@@ -73,6 +73,10 @@ class ProactiveLog:
         return {trigger: dict(zip(("shown", "replied", "accepted", "feedback"), counts))
                 for trigger, *counts in rows}
 
+    def count_since(self, at):
+        with self._lock:
+            return self.db.execute("SELECT COUNT(*) FROM proactive_log WHERE shown_at >= ?", (at,)).fetchone()[0]
+
     def prune(self, now=None):
         now = time.time() if now is None else now
         with self._lock, self.db:

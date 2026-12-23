@@ -56,7 +56,7 @@ class DaemonBoundariesTest(unittest.TestCase):
         blacklist = self.attention()
         s.timeline = Timeline(':memory:', blacklist)
         self.addCleanup(s.timeline.close)
-        s.capture = CaptureManager(s.feed, blacklist, lambda: None, None, share_text=True)
+        s.capture = CaptureManager(s.feed, blacklist, lambda: None, None, support.budget_store(self), share_text=True)
         s.privacy_config = self.root / 'privacy.json'
         policy = {'share_window_text': True, 'screen_context_level': 'window', 'share_actions': True}
         s.privacy_config.write_text(json.dumps(policy), encoding='utf-8')

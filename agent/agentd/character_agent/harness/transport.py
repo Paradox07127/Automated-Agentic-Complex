@@ -113,26 +113,33 @@ def runner_environment(state_dir, *, auth_mode="api_key"):
     return env
 
 
-# Tried in order, before the HTTP status: OpenAI, Kimi and Zhipu send balance, rate limit and overload all as 429.
+# A status here decides before the words.
+PLAIN_STATUS = {401: 'auth_expired', 402: 'quota_exhausted', 408: 'timeout', 413: 'context_too_long',
+                503: 'provider_overloaded', 504: 'timeout', 529: 'provider_overloaded'}
+# Tried in order, before the other statuses: OpenAI, Kimi and Zhipu send balance, rate limit and overload all as 429.
 FAILURE_TEXT = (
     ('quota_exhausted', ('insufficient balance', 'insufficient_balance', 'balance is insufficient', 'insufficient credits',
-                         'insufficient_quota', 'exceeded_current_quota', 'credit_balance', 'credit balance', 'billing',
-                         'payment required', 'quota_exhausted', 'quota exceeded', 'spend limit', 'spend_limit',
-                         'usage limit', 'budget', 'arrearage', '欠费', '余额不足', '使用上限', '套餐已到期')),
+                         'insufficient_quota', 'exceeded_current_quota', 'credit_balance', 'credit balance',
+                         'billing hard limit', 'billing_hard_limit', 'check your billing', 'billing details',
+                         'billing_not_active', 'payment required', 'quota_exhausted', 'quota exceeded', 'spend limit',
+                         'spend_limit', 'usage limit', 'max_budget', 'budget_limit', 'budget exceeded', 'budget_exceeded',
+                         'budget has been exceeded', 'exceeded your budget', 'arrearage', '欠费', '余额不足', '使用上限', '套餐已到期')),
     ('auth_expired', ('auth_expired', 'auth_required', 'authentication', 'unauthorized', 'token expired',
                       'token has expired', 'invalid api key', 'invalid_api_key', 'invalidapikey', 'incorrect api key',
                       'login required', 'login expired', '已过期')),
     ('refusal', ('refusal', 'content_filter', 'datainspectionfailed', 'inappropriate content', 'moderation', 'guardrail',
                  '敏感内容')),
-    ('context_too_long', ('prompt is too long', 'context_length_exceeded', 'context length', 'context window',
-                          'maximum context', 'token length too long', 'request_too_large', 'request too large',
+    ('context_too_long', ('prompt is too long', 'context_length_exceeded', 'context length',
+                          'exceeds the context window', "model's context window", 'context window exceeded',
+                          'context window of', 'maximum context', 'token length too long', 'request_too_large', 'request too large',
                           'range of input length', '超长')),
     ('model_tools_unsupported', ('does not support tools', 'does not support tool', 'tools are not supported',
                                  'tool use is not supported', 'tool calling is not supported',
                                  'function calling is not supported', 'does not support function calling',
                                  'enable-auto-tool-choice')),
     ('model_unavailable', ('model_not_found', 'model not found', 'modelnotfound', 'model does not exist',
-                           'selected model', '模型不存在')),
+                           'selected model is not available', 'selected model does not exist',
+                           'issue with the selected model', '模型不存在')),
     ('access_denied', ('permission_error', 'permission_denied', 'permission denied', 'unsupported country',
                        'unsupported_country', 'oauth_org_not_allowed', 'account_on_hold', '无权访问')),
     ('provider_overloaded', ('overloaded', 'service_unavailable', 'service unavailable', 'server_unavailable',
@@ -143,8 +150,10 @@ FAILURE_TEXT = (
     ('provider_error', ('internal server error', 'internal_server_error', 'internalerror', 'server_error',
                         'server error', 'model is down', 'bad gateway')),
     ('runner_disconnected', ('runner_disconnected', 'codex_exited', 'claude_cli_exited', 'acp_agent_exited')),
-    ('network', ('network', 'connection', 'disconnected', 'econn', 'dns', 'other side closed', 'fetch failed',
-                 'premature close', 'socket hang up')),
+    ('network', ('network', 'connection error', 'connection refused', 'connection reset', 'connection closed',
+                 'connection aborted', 'connection lost', 'connection failed', 'connection was', 'connectionerror',
+                 'connectionrefused', 'connectionreset', 'connectionclosed', 'unable to connect', 'disconnected', 'econn', 'dns',
+                 'other side closed', 'fetch failed', 'premature close', 'socket hang up')),
     ('tool_failed', ('tool_failed', 'tool failed', 'tool_error', 'tool error')),
     ('request_rejected', ('invalid_request', 'invalid request', 'invalid_argument', 'invalid parameter',
                           'invalidparameter', 'invalid format', '参数有误')),
@@ -161,22 +170,10 @@ CODEX_INFO = {
     'httpConnectionFailed': 'network', 'responseStreamConnectionFailed': 'network',
     'responseStreamDisconnected': 'network', 'responseTooManyFailedAttempts': 'network',
     'sandboxError': 'tool_failed', 'tooManyDenials': 'tool_failed'}
-FAILURE_STATUS = {401: 'auth_expired', 402: 'quota_exhausted', 403: 'access_denied', 404: 'model_unavailable',
-                  408: 'timeout', 413: 'context_too_long', 400: 'request_rejected', 422: 'request_rejected',
-                  429: 'rate_limited', 503: 'provider_overloaded', 529: 'provider_overloaded', 504: 'timeout'}
-FAILURE_MESSAGES = {
-    'auth_expired': '登录已过期，请重新登录。', 'credentials_rejected': '模型服务不接受当前的 API Key，请检查或重新填写。',
-    'quota_exhausted': '模型账号余额不足或额度已用完，请充值或换个账号。',
-    'access_denied': '当前账号没有权限用这个模型，或所在地区不受支持。', 'rate_limited': '请求过于频繁，请稍后重试。',
-    'provider_overloaded': '模型服务现在太忙，请稍后再试。', 'provider_error': '模型服务出错，这次请求没有完成，请重试。',
-    'context_too_long': '内容太长，超出了模型能读的上限，请开个新对话再试。', 'model_unavailable': '找不到当前选的模型，请重新选择模型。',
-    'request_rejected': '模型服务不接受这次请求，请重试或换个模型。', 'network': '连接服务失败，请稍后重试。',
-    'model_tools_unsupported': '这个模型不支持工具调用，请在设置里换一个支持工具调用的模型。',
-    'local_model_offline': '本机的模型服务没有运行，请先启动它（如 Ollama、LM Studio）再试。',
-    'runner_disconnected': '负责对话的程序中途断开了',
-    'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
-    'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
-RETRYABLE = frozenset({'rate_limited', 'provider_overloaded', 'provider_error', 'network', 'timeout'})
+FAILURE_STATUS = {400: 'request_rejected', 403: 'access_denied', 404: 'model_unavailable', 422: 'request_rejected',
+                  429: 'rate_limited'}
+# A provider that refused the request's content was reached and answered.
+ANSWERED = {'network', 'timeout', 'runner_disconnected'}
 LOCAL_REFUSED = re.compile(r"(?:econnrefused|connection refused)\W+(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|localhost):(\d{1,5})(?!\d)")
 # Node fetch's whole message for a body the connection cut; "terminated" inside other text is no network word.
 STREAM_TERMINATED = re.compile(r"(?:\w*error: )?terminated")
@@ -218,15 +215,15 @@ def classify_failure(reason=None, errors=None, status=None, codex_info=None, aut
         code = None
     port = local_refused_port(endpoint)
     refused = port is not None and any(match[1] == port for match in LOCAL_REFUSED.finditer(text))
-    code = code or ('local_model_offline' if refused else None) or \
-        next((name for name, parts in FAILURE_TEXT if any(part in text for part in parts)), None) or \
+    skipped = ANSWERED if status in (400, 422) else ()
+    code = code or ('local_model_offline' if refused else None) or PLAIN_STATUS.get(status) or \
+        next((name for name, parts in FAILURE_TEXT if name not in skipped and any(part in text for part in parts)), None) or \
         ('network' if any(STREAM_TERMINATED.fullmatch(str(value).strip().lower()) for value in errors or []) else None) or \
         FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else 'unknown')
     if code == 'auth_expired' and auth_source == 'api_key':
         code = 'credentials_rejected'
     detail = failure_detail(' '.join(str(value) for value in errors or [] if value))
-    return {'code': code, 'retryable': code in RETRYABLE, 'public_message': FAILURE_MESSAGES[code],
-            **({'detail': detail} if detail else {})}
+    return {'code': code, **({'detail': detail} if detail else {})}
 
 
 class HarnessError(RuntimeError):
@@ -271,8 +268,6 @@ def cancelled_now(value):
 class ManagedRunnerSession:
     CLOSE_WAIT = 1
     STEER_WAIT = 5
-    # Seconds without a stdout frame during an active stream while no tool/permission call is running.
-    STREAM_IDLE_TIMEOUT = 120.0
     IDLE_SECONDS = None
     UNAVAILABLE = "sdk_unavailable"
     PREWARM_FRAME = True
@@ -347,9 +342,6 @@ class ManagedRunnerSession:
                 if message["seq"] <= last_seq:
                     continue
                 last_seq = message["seq"]
-                with self._state_lock:
-                    if self._active is not None and generation == self._generation:
-                        self._active["last_frame_at"] = time.monotonic()
                 record_frame("in", self, proc, message)
                 kind = message.get("type")
                 if kind == "tool_request":
@@ -375,30 +367,22 @@ class ManagedRunnerSession:
                     self.close()
 
     def _admit(self, message, request_id, generation):
-        """The active run the request is for, now counted in flight; None when it is not running or was asked twice."""
+        """The active run the request is for; None when it is not running or was asked twice."""
         key = (message["type"], message["run_id"], request_id)
         with self._state_lock:
             active, seen = self._active, key in self._seen
             self._seen.add(key)
             if seen or not active or active["id"] != message["run_id"] or not self._current(active, generation):
                 return None
-            active["in_flight"] += 1
             return active
 
     def _current(self, active, generation):
         with self._state_lock:
             return self._active is active and not active["cancelled"] and generation == self._generation
 
-    def _serve(self, active, work):
-        def run():
-            try:
-                work()
-            finally:
-                with self._state_lock:
-                    active["in_flight"] -= 1
-                    active["last_frame_at"] = time.monotonic()
-
-        threading.Thread(target=active["context"].copy().run, args=(run,), name="character-request",
+    @staticmethod
+    def _serve(active, work):
+        threading.Thread(target=active["context"].copy().run, args=(work,), name="character-request",
                          daemon=True).start()
 
     def _dispatch_tool(self, proc, generation, events, message):
@@ -599,7 +583,7 @@ class ManagedRunnerSession:
                 return
             # Tool and permission work runs on reader-spawned threads; the caller's context carries its turn's trace.
             active = {"id": run_id, "handler": tool_handler, "cancel_signal": cancelled, "cancelled": False,
-                      "context": contextvars.copy_context(), "in_flight": 0, "last_frame_at": time.monotonic()}
+                      "context": contextvars.copy_context()}
             with self._state_lock:
                 self._active = active
             self._write({"type": "query", "run_id": run_id, "prompt": prompt,
@@ -608,12 +592,10 @@ class ManagedRunnerSession:
             self._first_query = False
             started = True
             with self._state_lock:
-                active["last_frame_at"] = time.monotonic()
                 late, proc = active["cancelled"] and self._active is active, self._proc
             if late and proc is not None:
                 self._send_control({"type": "interrupt", "run_id": run_id}, proc)
             interrupted_at = None
-            open_native_tools = set()
             while True:
                 if cancelled_now(cancelled) or active["cancelled"]:
                     if interrupted_at is None:
@@ -627,28 +609,13 @@ class ManagedRunnerSession:
                     self.interrupt()
                     self.close()
                     raise HarnessError("run_timeout")
-                if interrupted_at is None:
-                    with self._state_lock:
-                        silent = active["in_flight"] == 0 and not open_native_tools and \
-                            time.monotonic() - active["last_frame_at"] > self.STREAM_IDLE_TIMEOUT
-                    if silent:
-                        self.interrupt()
-                        self.close()
-                        raise HarnessError("stream_idle_timeout", failure=classify_failure("stream_idle_timeout"))
                 try:
                     event = self._events.get(timeout=0.05)
                 except queue.Empty:
                     continue
                 if event.get("run_id") not in (None, run_id):
                     continue
-                with self._state_lock:
-                    active["last_frame_at"] = time.monotonic()
                 kind = event["type"]
-                if kind == "item" and event.get("kind") == "tool_call":
-                    if event["status"] == "started":
-                        open_native_tools.add(event["item_id"])
-                    elif event["status"] == "completed":
-                        open_native_tools.discard(event["item_id"])
                 if kind == "eof":
                     raise HarnessError("runner_disconnected")
                 if kind == "error":

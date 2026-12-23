@@ -1,4 +1,4 @@
-from contextlib import closing, ExitStack, nullcontext
+from contextlib import closing, ExitStack
 import json
 import logging
 import math
@@ -16,18 +16,16 @@ from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_
 from infra.localtime import wall
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
-from personal import conversation_deletion
 from personal.history import History
 from personal.worklog import WorkLog
 
 LOG = logging.getLogger(__name__)
-CLEARED = "0" * 32
 # what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
 LINE_END = ("seq", "line_id", "run_id", "conversation_id", "final", "generation", "cancelled", "lane")
 
 
 def line_end(data):
-    return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": [], "points": []}
+    return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": []}
 
 
 def forget_agent_files(state_dir, ledger=True, workspace=True):
@@ -69,13 +67,18 @@ def clear_derived(state_dir, deleted, files, errors=None, attention=None, timeli
             deleted["timeline"], files["timeline"] = timeline.clear(), path_of(timeline.db)
 
 
-def truncate_logs(state_dir, logs):
-    for name in (paths.CAPTURE_LOG, paths.CAPTURE_JUDGE_LOG, paths.PROACTIVE_JUDGE_LOG):
-        path = Path(state_dir) / name
-        if name not in logs and path.is_file():
-            path.write_text("", encoding="utf-8")
-            logs.append(name)
-    return logs
+def truncate_capture_log(state_dir):
+    path = paths.capture_log(state_dir)
+    if not path.is_file():
+        return []
+    path.write_text("", encoding="utf-8")
+    return [path.name]
+
+
+def remove_judge_logs(state_dir):
+    """The logs earlier versions kept of every judgement, with window titles and app names."""
+    for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
+        (Path(state_dir) / name).unlink(missing_ok=True)
 
 
 def usable(path):
@@ -114,7 +117,8 @@ def reset_local_data(state_dir):
     clear_derived(state_dir, deleted, files)
     kept = [path for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set())
             if not compact(path)]
-    logs = truncate_logs(state_dir, [])
+    logs = truncate_capture_log(state_dir)
+    remove_judge_logs(state_dir)
     (state_dir / "inbox.json").unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
     kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
@@ -154,15 +158,15 @@ class LifecycleMixin:
             if self.session_logs is not None:
                 self.session_logs.stop()
                 self.session_logs.join(2.0)
-            # the spatial poll reads attention: it ends before attention closes
+            # the spatial poll and the tick thread read attention: both end before attention closes
             self._stopped.set()
             self.spatial.wake()
             if self.spatial_thread is not None:
                 self.spatial_thread.join(2.0)
+            self._ticker.join(2.0)
             if self.tally is not None:
                 self.tally.close()
             # the tick thread expires the timeline and the summary thread writes it: both end before it closes
-            self._ticker.join(2.0)
             if self.summarizer is not None and self.summarizer.thread is not None:
                 self.summarizer.thread.join(2.0)
             if self.timeline is not None:
@@ -248,27 +252,14 @@ class LifecycleMixin:
         self.cancel_turn("client_cancel")
         with self._write_lock:
             self.history_generation += 1
-            self._line_entries.clear()
             self._cut_lines.clear()
-            self._window_ops.clear()
         history = self.stored_history()
         with ExitStack() as dormant:
             runs = getattr(self.character_agent, 'store', None)
             if runs is None and self.state_dir is not None and paths.runs_db(self.state_dir).is_file():
                 from character_agent.services.store import RunStore
                 runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))
-            with (runs.lock if runs is not None else nullcontext()):
-                # in History.clear's commit: a start finishes the deletion should this process end first
-                pending = conversation_deletion.PENDING + CLEARED
-                history.clear(pending=pending)
-                with history.lock:
-                    run_ids = set(json.loads(history.db.execute("SELECT value FROM conversation_settings WHERE key=?",
-                                                                (pending,)).fetchone()[0])["run_ids"])
-                if runs is not None:
-                    # its id makes the ledger flush this before the record goes
-                    runs.forget_runs(run_ids, conversation_id=CLEARED if run_ids else None)
-                with history.lock, history.db:
-                    history.db.execute("DELETE FROM conversation_settings WHERE key=?", (pending,))
+            run_ids = history.clear(runs)
         self.stack_view.forget_runs(run_ids, self.feed)
         if self.memory is not None:
             with self.memory.lock:
@@ -285,8 +276,6 @@ class LifecycleMixin:
                 return item
             return {**item, "data": line_end(data)} if item.get("event") == "line" and data["final"] else None
         self.feed.redact(scrub)
-        if self.mouth is not None:
-            self.mouth.history.clear()
         if self.character_agent is not None:
             for runtime in (self.character_agent.runtime, self.character_agent._embodied):
                 if runtime is not None:
@@ -308,12 +297,7 @@ class LifecycleMixin:
                 self.resetting = True
             if self.trace is not None:
                 self.trace.paused = True  # a model run that ends late traces its usage after the rows are gone
-            with self._switch_lock:  # finish pending deletes before any reset step can discard their records
-                domain = self.history or self.memory
-                if domain is not None:
-                    runs = getattr(self.character_agent, 'store', None)
-                    runs_path = paths.runs_db(self.state_dir) if self.state_dir is not None else None
-                    conversation_deletion.recover(domain.db, domain.lock, runs_path, runs=runs)
+            with self._switch_lock:
                 self.switch = None
             with self._feedback_lock:
                 self._proactive_lines.clear()
@@ -336,7 +320,6 @@ class LifecycleMixin:
             with self._write_lock:  # a line still running past the deadline stores nothing from here
                 self.reset_generation += 1
                 self._cut_lines.clear()
-                self._window_ops.clear()
             connections = [owner.db for owner in (self.history, self.memory, self.trace, self.state, self.rituals,
                                                   self.proactive_log, self.capture and self.capture.budget)
                            if owner is not None]
@@ -374,21 +357,18 @@ class LifecycleMixin:
             clear_derived(self.state_dir, deleted, files, self.errors, self.tally, self.timeline)
             self.forget_user_state()
             kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
-            owners = (self.capture, self.capture and self.capture.judge, self.proactive and self.proactive.judge)
-            logs = [Path(owner.log_path).name for owner in owners if owner is not None and owner.truncate_log()]
-            if self.state_dir is not None:
-                truncate_logs(self.state_dir, logs)
+            logs = []
             if self.capture is not None:
+                logs = [paths.CAPTURE_LOG] if self.capture.truncate_log() else []
                 self.capture.clear()
+            elif self.state_dir is not None:
+                logs = truncate_capture_log(self.state_dir)
             if self.mocap is not None:
                 self.mocap.store.clear()
             elif self.state_dir is not None:
                 shutil.rmtree(Path(self.state_dir) / "mocap-cache", ignore_errors=True)
             if self.motion is not None:
                 self.motion.clear_library()
-            if self.mouth is not None:
-                self.mouth.history.clear()
-            self._line_entries.clear()
             self._heard.clear()
             self._turn_facts = self._assembled = self._refused = self.correction = None
             with self._receipts_lock:
@@ -399,23 +379,21 @@ class LifecycleMixin:
             with self._decision_lock:
                 self._decision_traces.clear()
             if self.thoughts is not None:  # before the feed resets, so a thought it publishes is cleared too
-                self.thoughts.reset()
+                self.thoughts.forget()
             if self.signals is not None:
                 self.signals.reset()
             if self.proactive is not None:
                 self.proactive.reset()
             self.gate.reset()
             # until the reset is numbered: a headline placed before would follow it in the replay
-            self.stack_view.clear(math.inf)
             try:
-                self.inbox.clear(math.inf)
+                self.stack_view.clear(math.inf)
             finally:  # an inbox file that stays still leaves the replay emptied and no infinite cutoff behind
                 for buffer in (self.feed, self.diag, self.speech and self.speech.lines):
                     if buffer is not None:
                         buffer.reset()
                 seq = self.feed.publish("reset", {"at": wall(time.time())})["seq"]
-                self.stack_view.clear(seq)
-                kept += self.inbox.clear(seq) + forget_set_aside(self.focus.path)
+                kept += self.stack_view.clear(seq) + forget_set_aside(self.focus.path)
             rows = {table: count_rows(path, table) for table, path in files.items()}
             rows.update(lifecycle.counts())
             if self.mocap is not None and self.mocap.store.left:

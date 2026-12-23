@@ -7,6 +7,7 @@ import { codeText } from '../../domain/errorText';
 import { errText } from '../../features/error/errText';
 import i18next from '../../i18n';
 import { localized, PLUGIN_TABLE_KEY, type UserPlugin } from '../../shell/pluginTable';
+import { unmet } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, KV } from '../../ui';
 import { Pop } from '../../ui/game';
@@ -14,7 +15,6 @@ import { useSettings } from '../settings/ctx';
 import { usePluginFlip } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
 import { costText, nameOf, outboundOf } from './entries';
-import { unmet } from './graph';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 interface Staged {

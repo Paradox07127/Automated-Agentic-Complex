@@ -1,13 +1,10 @@
 // Pure state for the task page: local decisions applied on top of what agentd returned.
 import {
   effectiveState,
-  isReviewableDelivery,
+  reviewsOf,
   sortPending,
   type ActiveRun,
   type Approval,
-  fromCodingReview,
-  fromDeliveryReview,
-  isCodingReview,
   type Delivery,
   type EffectiveState,
   type PendingItem,
@@ -66,19 +63,10 @@ export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
     const dec = t.delivery && local.decided[t.delivery.id];
     return dec ? { ...t, status: dec.state } : t;
   });
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  // An earlier version left undecided by a rerun is superseded: deciding it fails.
-  const reviews = [
-    ...deliveries.flatMap((d) => {
-      const t = byId.get(d.task_id);
-      return t?.delivery?.id === d.id && isReviewableDelivery(d, t) ? [fromDeliveryReview(d, t)] : [];
-    }),
-    ...tasks.filter(isCodingReview).map(fromCodingReview),
-  ];
   // A foreground run asks with no job, so with no task id: it belongs to the task whose live run it is.
   const runTask = new Map(Object.entries(base.activeRuns).map(([id, r]) => [r.run_id, id]));
   const questions = base.questions.map((q) => (q.task_id == null ? { ...q, task_id: runTask.get(q.run_id) ?? null } : q));
-  const pending = sortPending([...questions, ...base.approvals, ...reviews].filter((p) => !p.resolved && !local.resolved[p.id] && (p.task_id == null || stopped[p.task_id] == null)));
+  const pending = sortPending([...questions, ...base.approvals, ...reviewsOf(tasks)].filter((p) => !p.resolved && !local.resolved[p.id] && (p.task_id == null || stopped[p.task_id] == null)));
   const activeRuns = Object.fromEntries(Object.entries(base.activeRuns).filter(([id]) => stopped[id] == null));
   const sessions = base.sessions.filter((s) => s.task_id == null || stopped[s.task_id] == null);
   const effective = Object.fromEntries(tasks.map((t) => [t.id, effectiveState(t, { activeRuns, sessions, pending })]));

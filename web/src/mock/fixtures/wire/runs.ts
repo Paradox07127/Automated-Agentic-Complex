@@ -1,5 +1,5 @@
-// Runs, steps and run items as agentd sends them.
-import type { WireRun, WireRunItem, WireStep } from '../../../domain/wire';
+// Runs and run items as agentd sends them.
+import type { WireRun, WireRunItem } from '../../../domain/wire';
 import { atS } from '../clock';
 import * as id from '../ids';
 
@@ -28,48 +28,12 @@ export const WIRE_TASK_RUNS: WireRun[] = [
   run('run-9c1e', true, 0, 'running', atS(14, 26), null, id.C3),
 ];
 
-const step = (run_id: string, generation: number, n: number, phase: string, name: string | null, at: number, status: string | null = phase): WireStep => ({
-  step_id: `${run_id}:event:${n}`,
-  run_id,
-  generation,
-  kind: 'lifecycle',
-  status,
-  phase,
-  name,
-  summary: name ?? phase,
-  at,
-});
-
-/** `/agent/tasks/{id}/steps` per task (phase is the raw code; domain/adapt maps it onto the lanes). */
-export const WIRE_STEPS: Record<string, WireStep[]> = {
-  [id.T1]: [
-    step('run-71a2', 0, 1, 'task_started', '读取需求', atS(14, 14)),
-    step('run-71a2', 0, 2, 'running', '读取提交并归类', atS(14, 14, 20)),
-    step('run-71a2', 0, 3, 'verifying', '自检第一版', atS(14, 19, 30)),
-    step('run-71a2', 0, 4, 'completed', null, atS(14, 20)),
-    step('run-8d03', 1, 1, 'task_started', '读取补充要求', atS(14, 22, 5)),
-    step('run-8d03', 1, 2, 'running', '按项目重写', atS(14, 22, 20)),
-    step('run-8d03', 1, 3, 'verifying', '自检 v2', atS(14, 25, 40)),
-    step('run-8d03', 1, 4, 'running', '生成提交统计表', atS(14, 26, 20)),
-  ],
-  [id.T3]: [
-    step('run-9c1e', 0, 1, 'task_started', '读取需求', atS(14, 26)),
-    step('run-9c1e', 0, 2, 'running', '读取 10 月账单', atS(14, 26, 25)),
-    step('run-9c1e', 0, 3, 'running', '按类别归类', atS(14, 28, 40)),
-    step('run-9c1e', 0, 4, 'running', '汇总金额', atS(14, 30)),
-  ],
-  [id.T4]: [
-    step('run-5b20', 0, 1, 'task_started', '读取需求', atS(10, 40)),
-    step('run-5b20', 0, 2, 'running', '跑基准', atS(10, 40, 30)),
-    step('run-5b20', 0, 3, 'verifying', '自检', atS(10, 57)),
-    step('run-5b20', 0, 4, 'completed', null, atS(10, 58)),
-  ],
-  [id.T6]: [
-    step('run-0f11', 0, 1, 'task_started', '读取需求', atS(10, 12)),
-    step('run-0f11', 0, 2, 'running', '下载索引', atS(10, 12, 15)),
-    step('run-0f11', 0, 3, 'failed', null, atS(10, 15)),
-  ],
-  [id.T8]: [],
+/** The runs of each task, newest first. */
+export const WIRE_TASK_RUN_IDS: Record<string, string[]> = {
+  [id.T1]: ['run-8d03', 'run-71a2'],
+  [id.T3]: ['run-9c1e'],
+  [id.T4]: ['run-5b20'],
+  [id.T6]: ['run-0f11'],
 };
 
 let seq = 0;

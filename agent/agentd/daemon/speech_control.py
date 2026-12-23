@@ -66,50 +66,21 @@ class SpeechControlMixin:
         # before the row: a line still streaming applies it once written
         remember(self._heard, line_id, heard, LINE_ENTRIES)
         with self._write_lock:  # a retract or a clear pops the line first, and nothing brings it back after that
-            cut = self._cut_lines.pop(line_id, None) if heard else None
-            if cut is not None:
-                user, earlier, facts, topic = cut
-                if self.history is not None:
-                    try:
-                        self.history.interrupt(line_id, heard, cut=True)
-                    except sqlite3.Error:
-                        LOG.exception("history_write_failed")
-                if self.memory is not None:
-                    self.memory.record_uses([(fact_id, version) for fact_id, version, text in facts
-                                             if mentions(heard, text)], line_id, "mentioned")
-                if self.history is None or topic == self.history.conversations.active:
-                    self._keep_turn(line_id, user, earlier, heard)
-        if cut is not None:
-            self._window_changed()
-            return
-        if self.history is not None:
-            try:
-                if heard:
-                    self.history.interrupt(line_id, heard)
-                else:
-                    self.history.retract(line_id)
-            except sqlite3.Error:
-                LOG.exception("history_write_failed")
-        if not heard:  # the API refuses an empty assistant turn before the last message
-            with self._write_lock:
-                entry = self._line_entries.pop(line_id, None)
-                if entry is None or self.mouth is None:
-                    return
-                past = self.mouth.history
-                at = next((n for n, turn in enumerate(past) if turn[0] is entry[0]), 0)
-                remember(self._cut_lines, line_id,
-                         (entry[0], [turn[0] for turn in past[:at]], self._line_facts(line_id),
-                          self.history.conversations.active if self.history else None), LINE_ENTRIES)
-                self._window_ops.append(("drop", entry, None))
-            self._window_changed()
-            return
-        with self._write_lock:
-            entry = self._line_entries.get(line_id)
-            if entry is None or self.mouth is None:
-                return
-            entry[1] = {"role": "assistant", "content": heard}  # a "keep" still queued inserts this same list
-            self._window_ops.append(("heard", entry, None))
-        self._window_changed()
+            facts = self._cut_lines.pop(line_id, None) if heard else None
+            taken_back = False
+            if self.history is not None:
+                try:
+                    if heard:
+                        self.history.interrupt(line_id, heard, cut=facts is not None)
+                    else:
+                        taken_back = self.history.retract(line_id)
+                except sqlite3.Error:
+                    LOG.exception("history_write_failed")
+            if facts is not None and self.memory is not None:
+                self.memory.record_uses([(fact_id, version) for fact_id, version, text in facts if mentions(heard, text)],
+                                        line_id, "mentioned")
+            if taken_back and line_id not in self._erased:
+                remember(self._cut_lines, line_id, self._line_facts(line_id), LINE_ENTRIES)
 
     def retire_foreground(self):
         controller = self.character_agent
@@ -122,61 +93,16 @@ class SpeechControlMixin:
 
     def reload_conversation(self):
         self.retire_foreground()
-        if self.mouth is not None and self.history is not None:
-            self.load_window()
         controller = self.character_agent
         if controller is not None and controller.on_configured:
             controller.on_configured()
 
-    def fence_conversation(self):
-        self._line_entries.clear()
-        self._window_ops.clear()
-
-    def _read_window(self, character, mouth):
+    def window(self):
+        """[(turn_id, [user, assistant])] of the last turns she remembers, oldest first."""
+        if self.history is None or self.mouth is None:
+            return []
         names = {cid: card["name"] for cid, card in self.characters.named_cards().items()}
-        return self.history.window(character, mouth.max_turns, names)
-
-    def load_window(self):
-        turns = self._read_window(self.character, self.mouth)
-        self.mouth.history = [turn for _, turn in turns]
-        with self._write_lock:
-            self._line_entries.update(turns)
-
-    def _keep_turn(self, line_id, user, earlier, heard):
-        """It enters the window right after the last turn of earlier still there. The caller holds _write_lock."""
-        if self.mouth is None:
-            return
-        entry = [user, {"role": "assistant", "content": heard}]
-        self._window_ops.append(("keep", entry, earlier))
-        remember(self._line_entries, line_id, entry, LINE_ENTRIES)
-
-    def _window_changed(self):
-        """A line that holds _mouth_lock, the caller's own too, applies them itself."""
-        if self._mouth_lock.acquire(blocking=False):
-            try:
-                self._apply_window_ops()
-            finally:
-                self._mouth_lock.release()
-
-    def _apply_window_ops(self):
-        """The caller holds _mouth_lock and not _write_lock."""
-        with self._write_lock:
-            ops, self._window_ops = self._window_ops, []
-        if not ops or self.mouth is None:
-            return
-        past = self.mouth.history
-        for op, entry, earlier in ops:
-            if op == "drop":
-                past[:] = [turn for turn in past if turn[0] is not entry[0]]
-                continue
-            if op == "heard":
-                # the mouth rebuilds each turn's list for every request but keeps its message objects
-                for turn in past:
-                    if turn[0] is entry[0]:
-                        turn[1] = entry[1]
-                continue
-            at = next((n + 1 for n in range(len(past) - 1, -1, -1) if any(past[n][0] is user for user in earlier)), 0)
-            past.insert(at, entry)
+        return self.history.window(self.character, self.mouth.max_turns, names)
 
     def _line_facts(self, line_id):
         turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None

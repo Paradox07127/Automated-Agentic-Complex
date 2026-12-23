@@ -4,7 +4,7 @@ import unittest
 
 import support
 from daemon.agentd_server import AgentdServer
-from daemon.error_record import ErrorLog, exception_detail
+from daemon.error_record import ErrorLog, exception_detail, failure
 import test_trace_server
 
 HOOK, UI = "hook-token", support.UI
@@ -23,6 +23,16 @@ class ExceptionDetailTest(unittest.TestCase):
         self.assertNotIn("sk-ant-secret", detail)
         self.assertNotIn("user@example.com", detail)
         self.assertIn("[已遮蔽:密钥]", detail)
+
+
+class FailureCodeTest(unittest.TestCase):
+    def test_only_a_refused_sign_in_reads_as_an_expired_login(self):
+        error = lambda name, **fields: type(name, (Exception,), fields)()
+        for raised, code in ((error("APIStatusError", status_code=403), "access_denied"),
+                             (error("APIStatusError", status_code=401), "auth_expired"),
+                             (error("AuthenticationError"), "auth_expired"), (error("AuthorNotFound"), "unknown")):
+            with self.subTest(raised=type(raised).__name__, code=code):
+                self.assertEqual(failure(raised)[0], code)
 
 
 class RouteErrorTest(unittest.TestCase):

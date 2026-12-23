@@ -370,7 +370,7 @@
             "source_id": "work_event:work-ae9109e959a7970e963fef22e6a176e1",
             "observation_id": "work-ae9109e959a7970e963fef22e6a176e1",
             "at": 1793350000.5,
-            "read_tool": "observation_read"
+            "read_tool": "knowledge_read"
           }
         ],
         "input_char_limit": 12000,

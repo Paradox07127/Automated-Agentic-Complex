@@ -2,7 +2,8 @@ import random
 import time
 
 from infra.platform import on_ac_power
-from motion.performer import longest_ago, prompt_key
+from motion.catalog import prompt_key
+from motion.performer import longest_ago
 from traces.trace_store import new_trace_id
 
 SOURCE = "ambient"

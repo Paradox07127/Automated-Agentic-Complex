@@ -1,10 +1,7 @@
-"""The product guide: what a website bundle may hold, redaction, guide buttons, and config changes behind an approval card."""
+"""The product guide: redaction, guide buttons, and config changes behind an approval card."""
 import json
 from pathlib import Path
-import shutil
-import subprocess
 import sys
-import tempfile
 import threading
 import time
 import unittest
@@ -12,33 +9,14 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain.codex_sync import CodexSync, validate_bundle  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.product_guide import read_capabilities, read_diagnostics  # noqa: E402
+from brain.release_mail import ReleaseMail  # noqa: E402
 from daemon.error_record import FILE as ERROR_FILE  # noqa: E402
 from infra import plugins  # noqa: E402
 import test_c6_fixtures as c6  # noqa: E402  (as a module, so its tests are not collected again here)
 import test_character_agent_integration as integration  # noqa: E402
 from test_character_agent_runtime import chat  # noqa: E402
-
-
-class CodexSyncTests(unittest.TestCase):
-    def test_a_bundle_with_a_script_or_an_unknown_target_is_refused(self):
-        notice = {"id": "n1", "title": "Bad", "body": "ok", "date": "2026-12-20"}
-        self.assertEqual(len(validate_bundle({"version": "1", "notices": [notice]})["notices"]), 1)
-        for bad in ({"body": "<script>alert(1)</script>"}, {"url": "javascript:alert(1)"}, {"target": {"page": "settings", "evil": "x"}}):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                validate_bundle({"version": "1", "notices": [{**notice, **bad}]})
-
-
-@unittest.skipUnless(shutil.which("node"), "the docs site's scripts run on node")
-class DocsBundleTests(unittest.TestCase):
-    def test_every_notice_file_reaches_a_bundle_the_app_accepts(self):
-        root = Path(__file__).resolve().parents[3]
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run(["node", str(root / "docs-site/scripts/emit-bundle.mjs"), tmp], check=True, capture_output=True)
-            bundle = validate_bundle(json.loads((Path(tmp) / "codex-bundle.json").read_text(encoding="utf-8")))
-        self.assertEqual(len(bundle["notices"]), len(list((root / "docs" / "notices").glob("*.md"))))
 
 
 class ProductGuideIntegrationTests(integration.IntegrationFixture):
@@ -152,7 +130,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                     "changes": {
                         "plugins.daily_brief": True,
                         "voice_provider": "openai_speech",
-                        "companion_mode": False,
+                        "proactive_speech": False,
                         "mute": True,
                     },
                     "reason": "enable daily brief and mute",
@@ -169,38 +147,20 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             self.assertTrue(applied["applied"])
             self.assertTrue(applied["restart_needed"])
             self.assertTrue(self.server.muted)
-            self.assertFalse(self.server.gate.companion)
+            self.assertFalse(self.server.gate.enabled)
             saved_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertFalse(saved_cfg["proactive_speech"])
             self.assertTrue(saved_cfg["plugins"]["daily_brief"])
             self.assertEqual(saved_cfg["voice_provider"], "openai_speech")
             self.assertTrue(saved_cfg["mute"])
+            self.assertFalse(saved_cfg["proactive_speech"])
 
-    def test_codex_http_routes_updates_and_sync(self):
-        self.server.state_dir = self.root
-        bundle = {
-            "version": "2026.12.20-r1",
-            "updated_at": "2026-12-20T18:00:00Z",
-            "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "level": "info", "date": "2026-12-20"}],
-        }
-
-        def fake_fetch(url, max_bytes, timeout):
-            if url.endswith("/manifest.json"):
-                return json.dumps({"version": "2026.12.20-r1"}).encode("utf-8")
-            return json.dumps(bundle, ensure_ascii=False).encode("utf-8")
-
-        self.server.codex_sync = CodexSync(self.root, fetcher=fake_fetch)
-
-        status, body = self.request("GET", "/codex/updates")
-        self.assertEqual(status, 200)
-        self.assertEqual(body["notices"], [])
-
-        status, synced = self.request("POST", "/codex/sync", {"force": True})
-        self.assertEqual(status, 200)
-        self.assertTrue(synced["ok"])
-
-        status, updated = self.request("GET", "/codex/updates")
-        self.assertEqual(status, 200)
-        self.assertEqual(len(updated["notices"]), 1)
+    def test_a_synced_notice_is_read_back_over_http(self):
+        bundle = {"version": "1", "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "date": "2026-12-20"}]}
+        self.server.release_mail = ReleaseMail(self.root, fetcher=lambda *_: json.dumps(bundle).encode("utf-8"))
+        status, synced = self.request("POST", "/release-mail/sync", {"source": "notices", "force": True})
+        self.assertEqual((status, synced["ok"]), (200, True))
+        self.assertEqual(self.request("GET", "/release-mail")[1]["notices"], bundle["notices"])
 
 
 if __name__ == "__main__":

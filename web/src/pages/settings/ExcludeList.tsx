@@ -95,7 +95,7 @@ export function ExcludeList() {
     <Slab
       id="exclude"
       title={t(`${text}.title`)}
-      desc={allow ? undefined : blacklist?.incognito ? t('exclude.descIncognito') : t('exclude.desc')}
+      desc={allow ? undefined : t('exclude.descIncognito')}
       right={<GameSeg label={t('exclude.mode')} value={blacklist?.mode ?? ''} options={MODE.map((m) => ({ value: m, label: t(`lists.mode.${m}`) }))} disabled={ro || blacklist == null} onChange={setMode} />}
     >
       <div className={styles.chips}>

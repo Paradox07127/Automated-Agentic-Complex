@@ -1,19 +1,24 @@
 """The desktop stack's cards (daemon.stack_view, api.stack): no approval or reminder is lost, and nothing cleared stays in
 the stack, its history or the feed."""
+import datetime
 import io
 import json
 from pathlib import Path
 import sqlite3
 import sys
 import threading
+import types
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler  # noqa: E402
+from api.stack import NOTIFY_KEYS, notify  # noqa: E402
 from character.feed import Feed  # noqa: E402
+from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.inbox import Inbox  # noqa: E402
 from daemon.stack_view import StackView, Unavailable  # noqa: E402
 from infra.schema import problems  # noqa: E402
 import support  # noqa: E402
@@ -63,13 +68,30 @@ class StackViewTest(unittest.TestCase):
     def setUp(self):
         self.now = 1000.0
         self.events = []
+        self.inbox = Inbox(lambda event, data: None)
         self.sources = Sources()
         self.settings = {"modes": dict(MODES), "system": False, "hidden": False}
         self.view = StackView(lambda event, data: self.events.append((event, data)), self.sources, lambda: self.settings,
-                              clock=lambda: self.now)
+                              self.inbox, clock=lambda: self.now)
 
     def cards(self):
         return {c["id"]: c for c in self.view.view()["cards"]}
+
+    def test_a_card_is_silent_in_the_fixed_quiet_hours_and_sounds_again_after_them(self):
+        now = datetime.datetime.now()
+        minute = now.hour * 60 + now.minute
+        gate = Gate()
+        server = types.SimpleNamespace(gate=gate, privacy_config=None, quiet_until=None, avatar={"visible": True})
+        view = StackView(lambda *_: None, self.sources, lambda: notify(server), self.inbox, clock=lambda: self.now)
+        self.sources.rows["approvals"] = [approval()]
+        saved = {**dict.fromkeys(NOTIFY_KEYS.values(), "sound"), "system_notifications": True}
+        with patch("api.stack.saved_settings", return_value=saved):
+            for quiet, mode in ((((minute - 60) % 1440, (minute + 60) % 1440), "card"),
+                                (((minute + 120) % 1440, (minute + 180) % 1440), "sound")):
+                gate.set_quiet(True, [list(quiet)])
+                view.refresh()
+                self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode])
+                self.assertEqual(notify(server), {"modes": dict.fromkeys(NOTIFY_KEYS, mode), "system": True, "hidden": False})
 
     def test_an_approval_past_its_deadline_reads_expired_and_a_failed_read_keeps_the_cards(self):
         self.sources.rows["approvals"] = [approval(seconds_left=2.0)]
@@ -85,7 +107,7 @@ class StackViewTest(unittest.TestCase):
     def test_a_revoked_delivery_leaves_the_stack_its_history_and_the_feed_with_nothing_of_its_payload(self):
         feed, stopped = Feed(), threading.Event()
         self.settings["system"] = True
-        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
         rows = self.sources.rows["tasks"] = [produced("on-stack"), produced("in-history"), produced("in-note")]
         view.refresh()
         view.collapse("d-in-history")
@@ -95,6 +117,7 @@ class StackViewTest(unittest.TestCase):
         thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
         thread.start()
         self.addCleanup(thread.join, support.HANG)
+        self.addCleanup(feed.publish, "wake", {})  # follow() sees stopped only once its wait on the feed ends
         self.addCleanup(stopped.set)
         for row in rows:  # as DeliveryService.revoke leaves the row and tells the feed
             row.update(title="", redacted=True)
@@ -108,7 +131,7 @@ class StackViewTest(unittest.TestCase):
 
     def test_a_question_no_longer_listed_takes_its_preview_off_its_card_and_every_stack_event_the_feed_replays(self):
         feed = Feed()
-        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
 
         def question(ident, preview, expires_at=0):
             return {"request_id": ident * 32, "kind": "approval", "state": "pending", "revision": 1, "created_at": 990.0,
@@ -136,7 +159,7 @@ class StackViewTest(unittest.TestCase):
     def test_a_cleared_runs_delivery_sent_to_a_system_notification_is_withdrawn_and_anothers_stays(self):
         feed = Feed()
         self.settings["system"] = True
-        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
         rows = self.sources.rows["tasks"] = [produced("cleared"), produced("kept")]
         rows[0]["delivery"]["run_id"], rows[1]["delivery"]["run_id"] = "run-a", "run-b"
         rows[1]["delivery"]["summary"] = "另一份"
@@ -150,7 +173,7 @@ class StackViewTest(unittest.TestCase):
 
     def test_forgetting_runs_takes_their_cards_off_the_stack_and_the_replay_and_leaves_the_others(self):
         feed = Feed()
-        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
         tasks = self.sources.rows["tasks"]
 
         def delivered(ident, run, summary="写好了", collapse=True):
@@ -211,7 +234,7 @@ class StackViewTest(unittest.TestCase):
 
     def test_a_due_reminder_placed_while_its_store_cannot_be_read_still_shows_and_the_follow_goes_on(self):
         feed, stopped = Feed(), threading.Event()
-        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
         self.sources.rows["commitments"] = sqlite3.OperationalError("database is locked")
         thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
         thread.start()
@@ -224,6 +247,17 @@ class StackViewTest(unittest.TestCase):
         self.assertFalse({c["id"]: c for c in view.view()["cards"]}["announce-5"]["repeats"])
         feed.publish("announce", announce(6))
         support.until(self, lambda: "announce-6" in {c["id"] for c in view.view()["cards"]})
+
+    def test_a_finished_session_takes_its_progress_off_the_tray_and_the_desk_and_nothing_from_before_a_reset_comes_back(self):
+        def shown():
+            return [c["id"] for c in self.view.view()["cards"]], [x["id"] for x in self.inbox.view()["recent"]]
+        self.view.announce(announce(1, session_id="s1"))
+        self.view.announce(announce(2, session_id="s2"))
+        self.view.announce(announce(3, session_id="s1", state="terminal"))
+        self.assertEqual(shown(), (["announce-2", "announce-3"], ["announce-3", "announce-2"]))
+        self.view.clear(5)
+        self.view.announce(announce(4))
+        self.assertEqual(shown(), ([], []))
 
     def test_a_missed_reminder_is_a_reminder_card_that_waits_to_be_shown(self):
         self.sources.rows["commitments"] = [{"id": "c1", "text": "开会", "state": "armed", "revision": 1}]

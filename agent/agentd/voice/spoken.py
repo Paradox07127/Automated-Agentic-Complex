@@ -21,9 +21,8 @@ LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
     "艾斯", "提", "优", "维", "达布溜", "艾克斯", "歪", "贼")))
 DIGITS = "零一二三四五六七八九"
 CURRENCY = {"$": "美元", "¥": "元", "￥": "元", "€": "欧元", "£": "英镑"}
-UNITS = {"k": "千", "K": "千", "w": "万", "W": "瓦", "km": "公里", "kg": "公斤", "cm": "厘米", "mm": "毫米",
-         "ms": "毫秒", "s": "秒", "min": "分钟", "h": "小时", "KB": "开", "MB": "兆", "GB": "吉", "TB": "提",
-         "G": "吉", "T": "提"}
+UNITS = {"k": "千", "w": "万", "W": "瓦", "km": "公里", "kg": "公斤", "cm": "厘米", "mm": "毫米",
+         "ms": "毫秒", "s": "秒", "min": "分钟", "h": "小时", "KB": "开", "MB": "兆", "GB": "吉", "TB": "提"}
 SEPARATORS = {"-": "杠", ".": "点", "_": ""}
 SUITS = {"♠": "黑桃", "♥": "红桃", "♣": "梅花", "♦": "方块"}
 
@@ -60,7 +59,9 @@ _UNIT = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?(" + "|".join(sorted(UNI
                    + r")(?![A-Za-z])")
 _FILE = re.compile(r"([A-Za-z0-9_-]+)\.(?:json|ya?ml|toml|md|txt|py|js|ts|swift|csv|log|html|css|sh)(?![A-Za-z0-9])")
 _DEGREE_C = re.compile(r"°C(?![A-Za-z])")
-_TOKEN = re.compile(r"[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
+# 4K, 5G, 3 T 恤, 3-4K: the letter is a name rather than a unit, so all of it stays as written
+_LETTERED = re.compile(r"\d+(?:[-.]\d+)*\s?[KGT](?![A-Za-z])")
+_TOKEN = re.compile(_LETTERED.pattern + r"|[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
 _RUN = re.compile(r"[A-Za-z]+|[0-9]+|[-_.]")
 _CLOCK = r"(?<![\d:])([01]?\d|2[0-4]):([0-5]\d)"  # hours up to 24
 _DURATION = re.compile(_CLOCK + r":([0-5]\d)(?![\d:])")
@@ -86,7 +87,7 @@ def _shaped(written, token, sharp):
                          text)
     text = _UNIT.sub(lambda m: m[1] + UNITS[m[2]], _decades(text))
     text = _FILE.sub(lambda m: m[1], text)
-    text = _TOKEN.sub(token, _DEGREE_C.sub("℃", text))
+    text = _TOKEN.sub(lambda m: m[0] if _LETTERED.fullmatch(m[0]) else token(m), _DEGREE_C.sub("℃", text))
     text = _DOTTED.sub(lambda m: m[0].replace(".", "点"), text)
     text = _TIME.sub(_time, _DURATION.sub(r"\1小时\2分\3秒", text))
     text = _DECIMAL.sub(_decimal, text)

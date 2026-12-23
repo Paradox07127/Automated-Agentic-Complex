@@ -39,16 +39,15 @@ OBSERVED = {"ready": "ok", "declined": "ok", "unavailable": "ok", "cancelled": "
 
 
 def _marked(markers, chunk):
-    text, intents, points, emotions, at, felt = "", [], [], [], [], []
+    text, intents, emotions, at, felt = "", [], [], [], []
     for part in re.split(r"(?<=\])", chunk):
         found = markers.feed(part)
         text += found[0]
         intents += found[1]
-        points += found[2]
-        emotions += found[3]
+        emotions += found[2]
         at += [(len(text), intent) for intent in found[1]]
-        felt += [(len(text), emotion) for emotion in found[3]]
-    return (text, intents, points, emotions), at, felt
+        felt += [(len(text), emotion) for emotion in found[2]]
+    return (text, intents, emotions), at, felt
 
 
 def _kept(source, text):
@@ -91,7 +90,11 @@ class TurnsMixin:
         if command is None:
             if self.mouth is None:
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
-            chat = ready_chat or self.character_agent.engine.public()["routes"]["chat"]
+            engine = self.character_agent.engine
+            chat = ready_chat or engine.public()["routes"]["chat"]
+            if chat["error"] == "native_login_required" and not ready_chat:
+                engine.check_login(wait=True)  # the user may have signed in in a terminal since the last check
+                chat = engine.public()["routes"]["chat"]
             if not chat["ready"]:
                 return 503, {"error": chat["error"], "runtime": chat["backend"]}
         if conversation_id and conversation_id != self.history.conversations.active:
@@ -170,8 +173,6 @@ class TurnsMixin:
                            "expected_outputs": expected_outputs, "resume_run_id": resume_run_id, "side": side,
                            "read_url": read_url, "controls": controls, "image_later": image_later}
                 body.update(run_id=line_id, runtime=chat["backend"])
-                if not remember:
-                    body["runtime_reason"] = "temporary_read_only"
                 trace["conversation_id"] = self._active_conversation()
                 self._live_lines.add(cancel)
                 accepted = {"line_id": line_id, "conversation_id": trace["conversation_id"], "source": source,
@@ -223,7 +224,8 @@ class TurnsMixin:
         return 200, {"command": action}
 
     def look(self, window=None, image=True):
-        """window: its look_window, None for the focus window. image False: its text is asked for, not its image."""
+        """window: its look_window, None for the focus window. image False: its text is asked for, not its image.
+        Only an ask that names its window is answered while the screen intake is paused."""
         self.sync_privacy()
         if window is None and self.screen_paused():
             status, looked = 409, {"error": "paused", "reason": "paused", "status": "unavailable"}
@@ -291,6 +293,7 @@ class TurnsMixin:
                 self.voice.wake()
             if scripted is not None:
                 event, reply = scripted
+                trace["ready_made"] = True
                 self._last_scripted[self.character, event] = reply
                 threading.Thread(target=self._run_line, args=(line_id, text, cancel, generation),
                                  kwargs=dict(source=source, trace=trace, recheck=recheck, reason=reason, scripted=reply,
@@ -303,39 +306,43 @@ class TurnsMixin:
                 and self.voice.voiced():
             self.tts_ensurer.request()
         if source == "proactive":
-            self._glance(trace)
+            self._glance_until_first_word(trace)
         threading.Thread(target=self._run_character_line,
             args=(line_id, text, cancel, generation, None, None, source, trace),
             kwargs={"recheck": recheck, "reason": reason, "on_voiced": on_voiced}, daemon=True).start()
 
-    def _glance(self, trace):
-        spatial, span = self.spatial, new_span_id()
+    def glance(self, trace, span):
+        """Her eyes, head and, when permitted, body turn to the front window; why not, else None. trace: a turn's or None."""
+        spatial = self.spatial
         # capture is None without screen awareness and screen reading
-        window_id = ((self.capture.focus() if self.capture is not None else None) or {}).get("window_id")
-        scene, places = spatial.window_scene.last, spatial.body_state.places
+        scene, places, window_id = spatial.window_scene.last, spatial.body_state.places, None
+        if self.capture is not None:
+            window_id = self.attention.front_window_id() if self.attention is not None \
+                else scene["front"]["window_id"] if scene and scene["front"] else None
         window = next((w for w in scene["windows"] if w["window_id"] == window_id), None) if scene else None
         reason = "no_window" if window_id is None else "not_in_scene" if window is None \
             else "no_body_state" if places is None else None
         yaw = None
         if reason is None:
-            yaw = glance_yaw(scene["body"], window["frame"], places["walk"])
-            self.facing_decisions.glance(yaw)
+            if self.character_agent._permitted("behavior"):
+                yaw = glance_yaw(scene["body"], window["frame"], places["walk"])
             s = spatial.observe()
             with spatial._lock:
-                reason = "proactive" if spatial.director.glance(s, spatial.clock(), window_id) else "level"
-            if reason == "level":
-                self.facing_decisions.glance_over()
-        self._step(trace, "glance", span, attrs={"phase": "start" if reason == "proactive" else "skipped",
-                                                 "window_id": window_id, "yaw": yaw, "reason": reason})
-        if reason != "proactive":
+                reason = spatial.director.glance(s, spatial.clock(), window_id, yaw)
+        if trace is not None:
+            self._step(trace, "glance", span, attrs={"phase": "skipped" if reason else "start", "window_id": window_id,
+                                                     "yaw": yaw, "reason": reason or trace["source"]})
+        return reason
+
+    def _glance_until_first_word(self, trace):
+        span = new_span_id()
+        if self.glance(trace, span) is not None:
             return
 
         def over(why):
-            self.facing_decisions.glance_over()
-            s = spatial.observe()
-            with spatial._lock:
-                spatial.director.glance_over(s)
-            self._step(trace, "glance", span, attrs={"phase": "over", "window_id": window_id, "yaw": 0, "reason": why})
+            with self.spatial._lock:
+                self.spatial.director.glance_over()
+            self._step(trace, "glance", span, attrs={"phase": "over", "window_id": None, "yaw": 0, "reason": why})
         trace["glance_over"] = over
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
@@ -409,9 +416,6 @@ class TurnsMixin:
             if self.closing or self._stale(cancel, generation):
                 self._run_line(line_id, text, cancel, generation, source, trace, reason=reason, on_voiced=on_voiced)
                 return
-            if not side and remember and source in ("text", "voice") and self.character_agent.memory_pipeline \
-                    and not self._stale(cancel, generation) and not self.resetting:
-                self.character_agent.memory_pipeline.heard(text, line_id)
             prepare = lambda: self.character_agent.prepare(line_id, text, cancel, generation, source, trace,
                 scope_id=scope_id, expected_outputs=expected_outputs, wait=wait, refused=refused,
                 resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked), read_url=read_url)
@@ -438,15 +442,14 @@ class TurnsMixin:
                 if worker is not None:
                     worker.join()
             if not side and not self._stale(cancel, generation):
-                with self._mouth_lock:
-                    self.character_agent.delivered(self.mouth.history, line_id)
+                self.character_agent.delivered(line_id)
         except Exception as error:
             code, trace["line_message"] = failure(error)
             trace["line_state"], trace["line_error"] = "failed", code
             trace['final_item_id'] = None
             trace['guide_actions'] = []
             self._record(trace, source, text, "", "failed", time.time())
-            self._line(trace, "", [], [], cancel, generation, source, final=True, error=code, privacy_failed=not privacy_ready)
+            self._line(trace, "", [], cancel, generation, source, final=True, error=code, privacy_failed=not privacy_ready)
         finally:
             try:
                 over = trace.pop("glance_over", None)
@@ -487,7 +490,7 @@ class TurnsMixin:
     def _prepare_streamed(self, prepare, text, cancel, source, trace, reason):
         """(its reply, None) when prepare ends before its final answer begins, else (a StreamedReply, the thread)."""
         from character_agent.presentation import StreamedReply
-        streamed = cancel.answer = StreamedReply(self.mouth)
+        streamed = cancel.answer = StreamedReply()
 
         def settled():
             trace['final_item_id'] = streamed.final_item_id
@@ -559,41 +562,32 @@ class TurnsMixin:
             self._streaming_lines += 1
         try:
             with self._mouth_lock:
-                self._apply_window_ops()
                 if scripted is not None and recheck is not None and not recheck():
                     cancel.set()
                 if self._stale(cancel, generation):  # stopped while waiting: no paid model call
                     state = "cancelled"
                     self._record(trace, source, text, "", state, started_at)
-                    self._line(trace, "", [], [], cancel, generation, source, final=True, reason=reason)
+                    self._line(trace, "", [], cancel, generation, source, final=True, reason=reason)
                     self._cancel_acked(trace)
                     return
-                mouth = prepared
-                earlier = [turn[0] for turn in getattr(mouth, "history", [])]
             markers, error, spoken, raw, intents = MarkerStream(), None, [], [], []
             said, utterance = [], None
             relay = None
             marks = []
             felt = []
             last_clause = None
-            changed = False
             shown_intent = False
             shown_none = False
             asked = False
             framed = 0
             performed = 0
             policy = "clause_end" if source == "proactive" else "immediate"
-            language = (self.reply_language_now() if self.character_agent else self.reply_language_code()) \
+            language = (self.reply_language_now() if self.character_agent else self.ui_language) \
                 or getattr(self.speech, "language", None)
             breeze = self.speech is not None and ENGINE_INFO[self.speech.engine.provider].breeze
             splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
                                       breeze, breeze and saved_switch(self.privacy_config, "voice_inline_sounds"))
             shown_text = Unsounded()
-
-            def memory_cut():
-                if cancel is self._line_cancel:
-                    self.cancel_turn("memory_changed", generation)
-                cancel.set()
 
             def cue(start, end):
                 intent = next((intent for at, intent in marks if start <= at < end), None)
@@ -602,7 +596,7 @@ class TurnsMixin:
                 return intent, next((emotion for at, emotion in reversed(felt) if at < end), None)
 
             def voice(clauses, last=False):
-                nonlocal utterance, relay, last_clause, changed
+                nonlocal utterance, relay, last_clause
                 end = said[-1].end if said else 0
                 said.extend(clauses)
                 if last and not clauses and last_clause is not None and not last_clause[1] \
@@ -617,10 +611,6 @@ class TurnsMixin:
                         end = float("inf")
                     if self.speech is None or relay is not None and relay is not self.speech or trace.get("held") \
                             or self._text_only(source) or self._stale(cancel, generation):
-                        return
-                    if self._facts_changed(line_id):
-                        changed = True
-                        memory_cut()
                         return
                     if utterance is None:
                         if recheck is not None and not asked and not recheck():
@@ -687,9 +677,7 @@ class TurnsMixin:
             self._line_consent[cancel] = consent_epoch
             if scripted is None:
                 self._line_material.pop(cancel, None)
-                mouth.dispatch_allowed = lambda: not self._stale(cancel, generation)
-                mouth.history_text = _kept(source, text)
-                mouth.history_lock = self._mouth_lock
+                prepared.dispatch_allowed = lambda: not self._stale(cancel, generation)
             with self._write_lock:
                 prepared_line, prepared_kinds = self._line_context.get(cancel, (None, set()))
                 if cancel not in self._side_lines:
@@ -701,12 +689,12 @@ class TurnsMixin:
                 self.tts_ensurer.request()
             if scripted is None:
                 from character_agent.presentation import StreamedReply
-                if isinstance(mouth, StreamedReply):
+                if isinstance(prepared, StreamedReply):
                     with self._write_lock:
                         self._turn_facts = None
                 else:
-                    self._use_facts(trace, cancel, mouth, self._fact_query(text, source, reason), source)
-                stream = mouth.stream(text, "")
+                    self._use_facts(trace, cancel, prepared, self._fact_query(text, source, reason), source)
+                stream = prepared.stream(text, "")
             else:
                 stream = (scripted,)
             progressed = self.clock()
@@ -718,7 +706,7 @@ class TurnsMixin:
                     if self._stale(cancel, generation):
                         break
                     raw.append(delta)
-                    piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], [], []), [], [])
+                    piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], []), [], [])
                     seen = shown_text.feed(piece[0])
                     if not delivered(seen):
                         break
@@ -734,7 +722,7 @@ class TurnsMixin:
                     felt += [(sum(map(len, spoken)) + offset, emotion) for offset, emotion in at_felt]
                     spoken.append(piece[0])
                     intents += piece[1]
-                    self._line(trace, seen, *piece[1:3], cancel, generation, source, reason=reason)
+                    self._line(trace, seen, piece[1], cancel, generation, source, reason=reason)
                     clauses = splitter.feed(piece[0], at_felt)
                     voice(clauses)  # first: show's cue reads the clauses it cut
                     show(seen)
@@ -756,29 +744,12 @@ class TurnsMixin:
             if state == "cancelled":
                 error = None
             turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
-            if changed or state == "completed" and self._facts_changed(line_id):
-                if not changed:
-                    memory_cut()
-                state, error = "cancelled", "memory_changed"
             if not error and not self._stale(cancel, generation):
                 voice(splitter.feed(tail[0]) + splitter.close(), last=True)
                 if self._stale(cancel, generation):
                     state = "cancelled"
-                    if changed:
-                        error = "memory_changed"
-            with self._mouth_lock:
-                past = getattr(mouth, "history", [])
-                reply_turn = getattr(mouth, "turn", None)
-                added = reply_turn if any(t is reply_turn for t in past) else None
-                if added is not None and (not self._current(trace) or state == "cancelled" or line_id in self._erased):
-                    past[:] = [t for t in past if t is not added]
-                    added = None
-                elif turn is not None and state == "completed" and added is not None:
-                    turn["entry"] = added
             if utterance is not None:
                 relay.end_utterance(utterance)
-                if error == "memory_changed":
-                    relay.cancel_utterance(utterance, immediate=True)
             if state == "cancelled" and cancel in self._context_cut:
                 error = "context_cleared"
             user_cut = state == "cancelled" and not error and cancel in self._user_cut
@@ -811,7 +782,7 @@ class TurnsMixin:
             if utterance is None and (intents or felt) and state == "completed" \
                     and (not shown_intent or shown_none and intents) and not self._stale(cancel, generation):
                 self._clause_intent(line_id, *shown_cue(True), generation, trace["trace_id"], None)
-            self._line(trace, shown_text.feed(tail[0]) + shown_text.close(), *tail[1:3], cancel, generation, source,
+            self._line(trace, shown_text.feed(tail[0]) + shown_text.close(), tail[1], cancel, generation, source,
                        final=True, error=error, reason=reason)
             if trace.get("snapshot_id"):
                 if state == "completed":
@@ -835,28 +806,18 @@ class TurnsMixin:
                 if cut or kept:
                     with self._write_lock:
                         if self._current(trace) and line_id not in self._erased:
-                            user = {"role": "user", "content": _kept(source, text)}
                             if kept:
-                                self._keep_turn(line_id, user, earlier, kept)
                                 if self.history is not None and trace["remember"]:
                                     try:
                                         self.history.interrupt(line_id, kept, cut=True)
                                     except sqlite3.Error:
                                         LOG.exception("history_write_failed")
                             else:
-                                remember(self._cut_lines, line_id,
-                                         (user, earlier, self._line_facts(line_id), trace.get("conversation_id")),
-                                         LINE_ENTRIES)
+                                remember(self._cut_lines, line_id, self._line_facts(line_id), LINE_ENTRIES)
                     if not kept:
                         self._dropped((line_id, utterance, None))
-            elif not error and added is not None:
-                with self._write_lock:
-                    if self._current(trace):
-                        remember(self._line_entries, line_id, added, LINE_ENTRIES)
-            with self._mouth_lock:
-                if line_id in self._heard:
-                    self._settle(line_id, self._heard[line_id])
-                self._apply_window_ops()
+            if line_id in self._heard:
+                self._settle(line_id, self._heard[line_id])
         finally:
             try:
                 try:
@@ -865,7 +826,6 @@ class TurnsMixin:
                         self._settle_line_trace(trace, state, started, error)
                     if shown is not None:
                         self._text_line(line_id, generation, trace["trace_id"], shown)
-                    self._window_changed()
                 finally:
                     with self._mouth_cv:
                         self._streaming_lines -= 1
@@ -895,7 +855,7 @@ class TurnsMixin:
                 return
             try:
                 character = trace["character_id"]
-                revision = self.characters.revision(character)
+                revision = None if trace.get("ready_made") else self.characters.revision(character)
                 if "history_event" in trace:
                     self.history.finish(trace.pop("history_event"), persona_revision=revision, reply=reply,
                                         state=state, raw_reply=raw_reply)
@@ -908,7 +868,7 @@ class TurnsMixin:
                     if begin:
                         trace["history_event"] = event_id
                 if trace["turn_id"] in self._erased:
-                    self.history.retract(trace["turn_id"], blank=self._erased[trace["turn_id"]])
+                    self.history.retract(trace["turn_id"], blank=True)
             except sqlite3.Error:
                 LOG.exception("history_write_failed")  # a lost row must not end the line
 
@@ -931,10 +891,10 @@ class TurnsMixin:
             return True
         return cancel.is_set() or self.turn_generation != generation
 
-    def _line(self, trace, text, intents, points, cancel, generation, source, final=False, error=None,
+    def _line(self, trace, text, intents, cancel, generation, source, final=False, error=None,
               reason=None, *, privacy_failed=False):
-        if text or intents or points or final:
-            empty_failure = privacy_failed and final and error is not None and not (text or intents or points)
+        if text or intents or final:
+            empty_failure = privacy_failed and final and error is not None and not (text or intents)
             # applying a revocation may emit cancellation traces, which also take _write_lock
             stale = self.closing if empty_failure else self._stale(cancel, generation)
             with self._write_lock:
@@ -942,7 +902,7 @@ class TurnsMixin:
                     return
                 run_id = trace.get("run_id")
                 self.feed.publish("line", {"line_id": trace["turn_id"], "text_delta": text, "intents": intents,
-                                           "points": points, "final": final,
+                                           "final": final,
                                            "speak": self.speech is not None and not trace.get("held") and not self._text_only(source),
                                            "utterance_id": trace.get("utterance_id"),
                                            "cancelled": stale or cancel.is_set() or self.turn_generation != generation, "error": error,

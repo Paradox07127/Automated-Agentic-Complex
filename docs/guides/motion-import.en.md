@@ -91,10 +91,10 @@ With `--format auto` (the default), `detect` in `motion_import/formats.py` check
 
 ## Retargeting
 
-- Source bones are mapped to canonical joints by name (`take.CANONICAL`, including `HandTip`). Unrecognized bones go into `unmapped` with the warning `unmapped_bones`. A missing required bone, such as a leg, fails with `unmapped_skeleton: <canonical name>`.
+- Source bones are mapped to canonical joints by name (`take.CANONICAL`, including `HandTip`). Unrecognized bones go into `unmapped`. A missing required bone, such as a leg, fails with `unmapped_skeleton: <canonical name>`.
 - Neutral pose: for BVH, the OFFSET hierarchy with all channels at 0 (identity global rotations); for glTF and VRMA, each node's default TRS (the VRMA extension requires it to be the VRM T-pose). Rotations are global rotations relative to the neutral pose.
 - No unit guessing and no axis conversion: the source's length unit and up axis are kept as they are. Baking uses only bone directions and relative rotations, so the same motion in centimetres or metres, Y-up or Z-up, bakes to the same pose.
-- Missing joints are synthesized from the neutral pose, independent of units: a missing `Shoulder` is the midpoint of `Chest` and `Arm` (`shoulder_synthesized`); a missing `HandTip` is `Hand + 0.4×(Hand − ForeArm)` (`hand_tip_synthesized`); a missing `ToeBase` extends 0.12 of the leg length forward along the facing direction (`toe_synthesized`). When `Neck1` is missing, VRM lacks `chest`, or Hips connects straight to the neck, the spine and neck are filled in on the Hips→Head line by `humanoid_map.SPINE_HEIGHTS`, taking the rotation of the real bone below (`synthesized_bones: <canonical names,…>`). Missing limbs, Hips or Head still fail with `unmapped_skeleton`.
+- Missing joints are synthesized from the neutral pose, independent of units: a missing `Shoulder` is the midpoint of `Chest` and `Arm`; a missing `HandTip` is `Hand + 0.4×(Hand − ForeArm)`; a missing `ToeBase` extends 0.12 of the leg length forward along the facing direction. When `Neck1` is missing, VRM lacks `chest`, or Hips connects straight to the neck, the spine and neck are filled in on the Hips→Head line by `humanoid_map.SPINE_HEIGHTS`, taking the rotation of the real bone below. Missing limbs, Hips or Head still fail with `unmapped_skeleton`.
 - Ground contact is judged in the target skeleton's space (metres, Y up), then the feet are locked; `--no-foot-lock` turns this off.
 - A mirrored node in glTF (negative determinant) fails with `bad_source: mirrored_node`.
 
@@ -106,7 +106,6 @@ Limits:
 - A ZIP file is at most 512 MiB; one ZIP or folder holds at most 256 files and 1 GiB in all.
 - File size: VMD and BVH 64 MiB, glTF/GLB/VRMA 256 MiB, background music 256 MiB.
 - Samples: for BVH and glTF, frames × joints/nodes is at most 4,000,000; BVH has at most 512 joints.
-- glTF sparse accessors are rejected (`bad_source: sparse_accessor`).
 
 Coverage:
 
@@ -114,7 +113,7 @@ Coverage:
 - Fingers: VMD fingers are retargeted (`fingers: "retargeted"`). Other formats retarget fingers too when the finger bones map; otherwise they stay at rest (`fingers: "rest"`, warning `fingers_rest`).
 - Expressions: VMD expressions (the body VMD's own, or a lip-sync VMD given as `--morph`) go into `tracks.face`. glTF morph weights and VRMA expressions are only parsed and listed in `source.expressions`, not written into the package (warning `expressions_not_applied`).
 - Camera: a VMD camera goes into `tracks.camera`, through the app's import only; the offline entry point has no camera flag, and other formats import no camera.
-- VRMA `lookAt` is ignored (warning `look_at_ignored`); VRMA translation channels other than hips, and all scale channels, are ignored (`translation_ignored`, `scale_ignored`).
+- VRMA `lookAt` is ignored; VRMA translation channels other than hips, and all scale channels, are ignored (`translation_ignored`, `scale_ignored`).
 
 ## VMD import
 

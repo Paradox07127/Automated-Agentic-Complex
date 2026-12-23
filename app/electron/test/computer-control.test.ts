@@ -19,7 +19,7 @@ const code = (fn: () => unknown): string => {
 
 test('an act on an element the snapshot has not got, or outside the window, is refused; a scroll goes at most 600', () => {
   for (const [action, params, why] of [
-    ['press', { element_id: 'e9' }, 'element_required'], ['type', { element_id: 'e9', text: 'x' }, 'invalid_text'],
+    ['press', { element_id: 'e9' }, 'element_required'], ['set_value', { element_id: 'e9', text: 'x' }, 'invalid_text'],
     ['key', { element_id: 'e9', key: 'a' }, 'element_required'], ['click', { x: T.frame.width, y: 10 }, 'invalid_point'],
     ['click', { x: -1, y: 10 }, 'invalid_point'], ['drag', { x: 1, y: 1, to_x: 1, to_y: T.frame.height }, 'invalid_point'],
   ] as const) assert.equal(code(() => actParams('o', action, params, T.frame, false)), why, action);
@@ -119,6 +119,6 @@ test('controlTokenPath: sibling .token for Unix sockets and LocalAppData run dir
   );
 });
 
-test('a password field, secure input and a gone snapshot refuse an act under a code of their own', () => {
-  for (const c of ['secure_element', 'secure_input', 'stale_snapshot']) assert.equal(helperFailure(c, '').code, c);
+test('a password field, secure input, an administrator window and a gone snapshot refuse an act under a code of their own', () => {
+  for (const c of ['secure_element', 'secure_input', 'elevated_window', 'stale_snapshot']) assert.equal(helperFailure(c, '').code, c);
 });

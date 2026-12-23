@@ -2,8 +2,8 @@
 import numpy as np
 
 from .. import keys_v2
-from ..motion_import.gltf import _quat_matrix
-from .skeleton import SIDES, quaternions
+from ..mmd.rotation import as_matrix, from_matrix
+from .skeleton import SIDES
 
 LEG = 'UpperLeg', 'LowerLeg', 'Foot'
 # A foot this high (m, the base's) no longer keeps its height above the ground; between the two it keeps a share.
@@ -29,17 +29,6 @@ def moments(header):
     return out.astype(float)
 
 
-def wrapped(times, first, last, wrap):
-    """The player's wrap_time: before the keys first..last by the pre wrap, after them by the post; 2 loops, 4 goes back and forth, and
-    every other mode holds the end keys."""
-    span, out = last-first, times
-    if span <= 0:return times
-    for side, mode in ((times < first, wrap[0]), (times > last, wrap[1])):
-        if mode == 2:out = np.where(side, first+np.mod(times-first, span), out)
-        elif mode == 4:bounce = np.mod(times-first, 2*span); out = np.where(side, first+np.where(bounce <= span, bounce, 2*span-bounce), out)
-    return out
-
-
 def held(wrap):
     """The pair `wrap` with the modes that hold the end keys as 0: two wraps alike sample alike."""
     return tuple(m if m in (2, 4) else 0 for m in wrap)
@@ -47,24 +36,13 @@ def held(wrap):
 
 def sampled(raw, times, nodes, wanted, wrap=(0, 0)):
     """node -> its local (n, 4, 4) matrices at `times`; and the nodes whose rotation the clip has a curve of."""
-    table = curves(raw)[1]; keys = np.frombuffer(keys_v2.decode(raw), keys_v2.KEY, offset=8); at = np.cumsum(table['count'])-table['count']; turned = set()
+    table = curves(raw)[1]; keys = np.frombuffer(keys_v2.decode(raw), keys_v2.KEY, offset=8); at = np.cumsum(table['count'])-table['count']
     pose = {i: [np.tile(np.array(nodes[i][a], float), (len(times), 1)) for a in keys_v2.ATTRIBUTES] for i in wanted}
-    for row, first in zip(table, at):
-        if (i := int(row['node'])) not in pose:continue
-        k = keys[first:first+row['count']]; t, v = k['t'].astype(float), k['v'].astype(float)
-        if len(k) > 1:
-            when = wrapped(times, t[0], t[-1], wrap)
-            j = np.clip(np.searchsorted(t, when, 'right')-1, 0, len(t)-2); step = t[j+1]-t[j]; x = np.clip((when-t[j])/step, 0, 1); rise = v[j+1]-v[j]
-            out, inn = k['o'][j].astype(float), k['i'][j+1].astype(float); up, down = (out == np.inf)|(inn == np.inf), (out == -np.inf)|(inn == -np.inf)
-            # Hermite, its ends' slopes less the straight line's; a clip's curves are straight between most keys.
-            smooth = v[j]+rise*x+x*(1-x)*((1-x)*(np.where(up|down, 0, out)*step-rise)-x*(np.where(up|down, 0, inn)*step-rise))
-            # An infinite slope steps, as the player's ActorCurveMath: +inf holds the segment's first key, -inf its last.
-            v = np.where(up|down, np.where(when >= t[-1], v[-1], np.where(when < t[0], v[0], np.where(up, v[j], v[j+1]))), smooth)
-        pose[i][row['attribute']][:, row['component']] = v
-        if row['attribute'] == 1:turned.add(i)
+    kept = np.isin(table['node'], list(pose)); table = table[kept]; turned = set(table['node'][table['attribute'] == 1].tolist())
+    for row, v in zip(table, keys_v2.sample(keys, at[kept], table['count'], wrap, times)):pose[int(row['node'])][row['attribute']][:, row['component']] = v
     out = {}
     for i, (position, rotation, scale) in pose.items():
-        m = np.tile(np.eye(4), (len(times), 1, 1)); m[:, :3, :3] = _quat_matrix(rotation/np.linalg.norm(rotation, axis=1, keepdims=True))*scale[:, None]; m[:, :3, 3] = position; out[i] = m
+        m = np.tile(np.eye(4), (len(times), 1, 1)); m[:, :3, :3] = as_matrix(rotation)*scale[:, None]; m[:, :3, 3] = position; out[i] = m
     return out, turned
 
 
@@ -129,7 +107,7 @@ def grounded(raw, moved, fit, base_soles, soles, wrap):
             if i not in done:done[i] = turned(fit.nodes[i]['parent'])@unit(local[i])
             return done[i]
         for i in leg:
-            q = quaternions(turned(fit.nodes[i]['parent']).transpose(0, 2, 1)@done[i]); near = quaternions(unit(local[i]))
+            q = from_matrix(turned(fit.nodes[i]['parent']).transpose(0, 2, 1)@done[i]); near = from_matrix(unit(local[i]))
             q *= np.where(dot(q, near) < 0, -1, 1)
             # One sign from frame to frame: the player blends the components.
             out[i] = q*np.cumprod(np.concatenate([[1.], np.where((q[1:]*q[:-1]).sum(1) < 0, -1., 1.)]))[:, None]

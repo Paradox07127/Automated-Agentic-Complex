@@ -50,6 +50,8 @@ class PiConfig(HarnessConfig):
     permission_timeout: float = WINDOWS["exact_call"]
     user_agent_dir: str | None = None
     skill_dirs: tuple = ()
+    # The user's own models.json, for a provider that runs with the key in it (auth_source user_config).
+    models_path: str | None = None
     retry: bool = True
 
     def __post_init__(self):
@@ -65,6 +67,10 @@ class PiConfig(HarnessConfig):
 def user_pi_dirs():
     agent = Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent").expanduser().resolve()
     return str(agent), (str(agent / "skills"), str(Path.home() / ".agents" / "skills"))
+
+
+def user_models_path():
+    return Path(user_pi_dirs()[0]) / "models.json"
 
 
 def pi_runner_environment(state_dir):

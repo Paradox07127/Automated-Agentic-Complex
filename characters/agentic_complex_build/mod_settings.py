@@ -1,4 +1,4 @@
-"""An EFMI mod's switches as the endfield-mod-settings/v1 table; value 0 is the defaults. Standard library only: this ships in the app's content."""
+"""An EFMI mod's switches as the endfield-mod-settings/v1 table; value 0 is the defaults."""
 import base64
 import copy
 from dataclasses import dataclass, field
@@ -8,6 +8,8 @@ from pathlib import PurePosixPath
 import re
 import struct
 import zlib
+
+import numpy as np
 
 from . import efmi_geometry, efmi_mod, mesh_codec, texture_mips
 
@@ -509,7 +511,7 @@ class Switches:
                 read = [{owner[x] for x in efmi_mod.VARIABLE.findall(t.lower()) if x in owner} for t in tests]
                 if not e.key.startswith('drawindexed') or not any(len(r) > 1 and not any(r <= set(g) for g in joint) for r in read):continue
                 # A test of two switches not evaluated together is no condition: the segment stays as the defaults draw it.
-                d = efmi_mod.draw_call(e); key = (o.component, (d.first, d.count))
+                key = (o.component, efmi_mod.draw_call(e))
                 plan.controlled.pop(key, None); plan.extras.pop(key, None); plan.warn('condition_unsupported:'+o.section)
         for key, changes in slots.items():
             before = files.get(key, set())
@@ -600,7 +602,7 @@ def block_runs(mod, component, first_index, draws, read_blob, controlled, warn):
         width = efmi_geometry.INDEX_FORMATS.get(ib.get('format'))
         raw = mod.files[ib['file']].read_bytes()
         own = mesh_codec.widen_indices(raw, width) if width and len(raw) % width == 0 else None
-        hit = next((d for d in draws if own is not None and mesh_codec.widen_indices(read_blob(d['indices']), d['index_component_bytes']) == own), None)
+        hit = next((d for d in draws if own is not None and np.array_equal(mesh_codec.widen_indices(read_blob(d['indices']), d['index_component_bytes']), own)), None)
         offset = 0
     else:
         try:hit = efmi_geometry.template_submesh(component, draws, read_blob)[1]

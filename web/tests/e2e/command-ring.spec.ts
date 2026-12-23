@@ -18,7 +18,7 @@ test('wheel: 6 opens the chat page; Esc closes it', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('快速输入: ⏎ while composing does not send; a sent line goes into the 通讯窗 log and the box starts afresh', async ({ page }) => {
+test('快速输入: ⏎ while composing does not send; a sent line goes into the talk window and the box starts afresh', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page, { mode: 'input' }, '/bubble');
   const box = page.getByRole('textbox');
@@ -32,7 +32,7 @@ test('快速输入: ⏎ while composing does not send; a sent line goes into the
   await ime.send('Input.insertText', { text: '呀' });
   await expect(box).toHaveValue('你好呀');
   await box.press('Enter');
-  await expect(page.locator('[data-comm-log]')).toContainText('你好呀');
+  await expect(page.locator('[data-talk="window"] [role="log"]')).toContainText('你好呀');
   await expect(page.getByRole('textbox')).toHaveValue('');
   expect(errors).toEqual([]);
 });

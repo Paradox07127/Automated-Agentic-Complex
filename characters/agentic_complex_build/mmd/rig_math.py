@@ -176,12 +176,14 @@ class Retarget:
         self.rest_local=rotation.as_matrix(r.q0)*r.s[:,None,:]
         # The hips' world rotation when the SOMA body basis equals the neutral's (sb).
         self.root_cal=r.restR[r.hips]
-    def frames(self,xyz,srcR,initialroot):
-        """One retarget step per frame: xyz (F,J,3), srcR (F,J,3,3) -> q (F,N,4), t (F,N,3), world (F,N,4,4)."""
+    def frames(self,xyz,srcR,initialroot,targets={}):
+        """One retarget step per frame: xyz (F,J,3), srcR (F,J,3,3) -> q (F,N,4), t (F,N,3), world (F,N,4,4). targets: node ->
+        its world rotations (F,3,3), in place of the source joint's."""
         r=self.rig;si=self.si;C=self.C;F=len(xyz);q=np.repeat(r.q0[None],F,0);t=np.repeat(r.t0[None],F,0);world=np.zeros((F,)+r.rest.shape)
         body=np.array([basis(x[si['RightLeg']]-x[si['LeftLeg']],x[si['Neck1']]-x[si['Hips']]) for x in xyz]);rootDelta=C@body@self.sb.T@C.T
         desired={j:C@srcR[:,k]@C.T@self.cal[j] for j,k in self.mapping.items()}
         if not self.hips_from_rotation:desired[r.hips]=rootDelta@self.root_cal
+        desired.update(targets)
         rootpos=[r.rest[r.hips,:3,3]+self.scale*C@(x[si['Hips']]-initialroot) for x in xyz]
         eye=np.broadcast_to(np.eye(4),(F,4,4))
         for j in r.order:

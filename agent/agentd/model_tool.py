@@ -261,7 +261,7 @@ def new_id(library, name):
 
 def taken(library):
     snapshot = library.snapshot(); installed, _ = library._survivors(snapshot, None)
-    return {name for package in installed for name in (package.id, *package.aliases)} | {row["id"] for row in snapshot["unread"] if isinstance(row, dict) and isinstance(row.get("id"), str)} | \
+    return {package.id for package in installed} | {row["id"] for row in snapshot["unread"] if isinstance(row, dict) and isinstance(row.get("id"), str)} | \
         {path.name for top in ("packages", "user") if (library.root / top).is_dir() for path in (library.root / top).iterdir()}
 
 

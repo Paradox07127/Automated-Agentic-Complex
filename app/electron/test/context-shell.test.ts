@@ -46,9 +46,7 @@ function setup() {
     'attention.sample': ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: null }),
     'permissions.status': ok({ accessibility: 'granted' }),
     'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }),
-    'ax.window_text': ok({ snapshot_id: 'snap', matched: true, text: 'hello',
-      nodes: [{ id: 0, parent: -1, role: 'AXStaticText', value: 'hello', bounds: { x: 1, y: 2, width: 300, height: 20 } }],
-      coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: 1, captured_chars: 5 } }),
+    'ax.window_text': ok({ matched: true, text: 'hello', text_rects: [{ x: 1, y: 2, width: 300, height: 20 }] }),
     'capture.window': ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 }),
   };
   const request = async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {

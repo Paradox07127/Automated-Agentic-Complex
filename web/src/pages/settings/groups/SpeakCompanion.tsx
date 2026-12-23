@@ -8,7 +8,7 @@ import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import styles from '../groups.module.css';
 
-/** GET/PUT /proactive/settings for 主动交互 (companion_mode) and 免打扰时段; `saved` is null until read, `failed` once the last read was refused. */
+/** GET/PUT /proactive/settings for 免打扰时段; `saved` is null until read, `failed` once the last read was refused. */
 export function useProactiveSettings() {
   const { agentdOff } = useSettings();
   const qc = useQueryClient();

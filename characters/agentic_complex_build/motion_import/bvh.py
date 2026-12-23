@@ -107,11 +107,11 @@ def _read(path, take):
 
 
 def _canonical(joints, xyz, R, override):
-    """map_skeleton, canonical_arrays with the neutral pose as frame 0, the take's fingers and its warnings."""
+    """map_skeleton, canonical_arrays with the neutral pose as frame 0, and the take's fingers."""
     mapping, chain, unmapped = map_skeleton([j['name'] for j in joints], [j['parent'] for j in joints], override)
     xyz = np.concatenate([_neutral(joints)[None], xyz]); R = np.concatenate([np.tile(np.eye(3), (1, len(joints), 1, 1)), R])
-    xyz_c, R_c, warnings = canonical_arrays(mapping, chain, xyz, R)
-    return xyz_c, R_c, finger_arrays(mapping, xyz, R), unmapped, warnings + (['unmapped_bones'] if unmapped else [])
+    xyz_c, R_c = canonical_arrays(mapping, chain, xyz, R)
+    return xyz_c, R_c, finger_arrays(mapping, xyz, R), unmapped
 
 
 def probe(path, take=0):
@@ -125,7 +125,7 @@ def probe(path, take=0):
 def load(path, take=0, options=None):
     joints, frame_time, motion = _read(path, take)
     xyz, R = fk(joints, motion)
-    xyz_c, R_c, fingers, unmapped, warnings = _canonical(joints, xyz, R, (options or {}).get('bone_map'))
+    xyz_c, R_c, fingers, unmapped = _canonical(joints, xyz, R, (options or {}).get('bone_map'))
     return MotionTake(format='bvh', source_name=Path(path).name, frame_rate=1 / frame_time,
                       neutral=xyz_c[0], xyz=xyz_c[1:], R=R_c[1:], take=0, takes=1, source_frames=len(motion),
-                      fingers=fingers, contacts=None, unmapped=unmapped, warnings=warnings + ['fingers_rest'])
+                      fingers=fingers, contacts=None, unmapped=unmapped)

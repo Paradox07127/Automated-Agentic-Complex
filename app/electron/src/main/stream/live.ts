@@ -57,7 +57,7 @@ function streamFrame(data: Record<string, unknown>): Frame | null {
   return { windowId, width, height, bounds, capturedAt, changeRatio, data: jpeg };
 }
 
-type PendingFrame = Frame & { received: number; nativeMs?: number; gap: boolean };
+type PendingFrame = Frame & { gap: boolean };
 
 /** The window streamed; `stopped` once its start failed or it ended, which leaves it the target until the front window
  *  changes. */
@@ -470,7 +470,8 @@ export class LiveStream {
     if (typeof token === 'string' && (this.inputToken || (this.waitingForHost(code) &&
         !['review', 'manual', 'practice'].includes(code)))) {
       if (code === 'acting') void this.arm(token);
-      this.ports.notice(code, { token, label: typeof hint === 'string' ? hint : '' });
+      this.ports.notice(code, { token, label: typeof hint === 'string' ? hint : typeof label === 'string' ? label : '' });
+      if (data.private === true) void this.refreshPanel();
     } else if (code !== 'review' && code !== 'manual') this.ports.notice(code);
     else if (!privateCard) void this.refreshPanel();
     else if (typeof token === 'string' && typeof label === 'string') {
@@ -576,7 +577,7 @@ export class LiveStream {
       this.grant = id ? this.ports.blacklist() : null;
       this.inputToken = this.practiceToken = null;
       // Release the grant normally. Only the visible entry survives a lost connection.
-      const standby = !id && (s.ended === 'connection_failed' || s.ended === 'connection_lost');
+      const standby = !id && ['connection_failed', 'connection_lost', 'response_failed', 'provider_error'].includes(s.ended as string);
       this.ports.panel(id, s.scope === 'desktop' || s.scope === 'display', standby);
     }
     if (typeof s.frame_side === 'number') this.frameSide = s.frame_side;
@@ -612,20 +613,19 @@ export class LiveStream {
     this.invalidateDesktop(error);
   }
 
-  private async desktopFrame({ picture, captureMs, screens, bounds, target, left, gap }: DesktopFrame) {
+  private async desktopFrame({ picture, screens, bounds, target, gap }: DesktopFrame) {
     const id = this.sessionId, capture = this.captureId;
     const current = () => this.sessionId === id && this.captureId === capture;
     if (!this.allowed() || (this.ports.panelFocused() &&
         (!await barFocusSafe(this.ports.helper, this.ports.ownPids()) || !current() || !this.allowed() || !this.ports.panelFocused()))) return;
     const seq = ++this.seq;
-    const compared = performance.now();
     const regions = this.changes.offer(seq, picture, gap);
     this.reader.offer(seq, picture);
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
-      session_id: id, capture_id: capture, seq, jpeg_base64: picture.data, ...regions, capture_ms: captureMs + performance.now() - compared,
+      session_id: id, capture_id: capture, seq, jpeg_base64: picture.data, ...regions,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
-      window: bounds, screens, views: picture.views, left, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
+      window: bounds, screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
     if (this.seq !== seq || !current() || r.body?.reason === 'stale_capture') return;
     if (r.status !== 200 || r.body?.taken !== true) {
@@ -782,9 +782,7 @@ export class LiveStream {
     if (!this.sessionId || t === null || t.stopped) return;
     const frame = streamFrame(data);
     if (frame === null || frame.windowId !== t.windowId) return;
-    const ms = data.capture_ms;
-    this.latest = { ...frame, gap: this.latest !== null, received: performance.now(),
-      ...(typeof ms === 'number' && ms >= 0 && Number.isFinite(ms) && { nativeMs: ms }) };
+    this.latest = { ...frame, gap: this.latest !== null };
     if (!this.sending) void this.send(t);
   }
 
@@ -827,7 +825,6 @@ export class LiveStream {
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, capture_id: this.captureId, pid: target.pid, seq, jpeg_base64: jpeg, ...regions, ...(prior !== null && { moved_from: prior }),
       width: frame.width, height: frame.height, window_id: frame.windowId,
-      ...(frame.nativeMs !== undefined && { capture_ms: frame.nativeMs + performance.now() - frame.received }),
       window: frame.bounds, captured_at: frame.capturedAt, change_ratio: frame.changeRatio,
     });
     if (target !== this.target || target.stopped) return;

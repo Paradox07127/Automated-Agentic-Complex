@@ -1,11 +1,10 @@
 import json
 import math
-import re
 import secrets
 import threading
 import time
 from brain.language import localized
-from infra.canonical_json import digest
+from infra.localtime import epoch, zone_offset
 
 TRANSITIONS = {"armed": ("armed", "triggered", "fulfilled", "missed", "cancelled"),
                "triggered": ("armed", "fulfilled", "missed", "cancelled"), "fulfilled": ("armed",),
@@ -14,84 +13,9 @@ COLUMNS = ("id", "text", "due_at", "state", "created_at", "created_line", "deliv
            "repeat", "trigger", "seen_at", "handled_at", "series_at")
 SELECT = f"SELECT {', '.join(COLUMNS)} FROM commitments"
 
-ASK = "提醒我"
-DIGITS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
-NUM = r"[0-9]+|[零一二两三四五六七八九十]+"
-RELATIVE = re.compile(rf"(?:({NUM})\s*(分钟|个?小时|个半小时)|半小时)后")
-REPEAT = {"每天": "daily", "每个工作日": "weekdays", "工作日": "weekdays"}
-QUOTED = re.compile(r"「[^「」]*」")
 SNOOZE_DELIVERED = 86400  # seconds after delivery a fulfilled reminder may still be snoozed
 TRIGGER_TTL = 86400  # seconds an unfired trigger stays armed
 MISSED_AFTER = 600  # seconds past its time an armed reminder is missed instead of said
-DATE = re.compile(r"今天|明天|大后天|后天|下周[一二三四五六日天]|[这本]?(?:周|星期|礼拜)[一二三四五六日天]")
-DAY_PART = {"今晚": ("今天", "晚上"), "明早": ("明天", "早上"), "明晚": ("明天", "晚上")}
-CLOCK = re.compile(rf"(?:({DATE.pattern})?\s*(早上|上午|中午|下午|晚上|凌晨)?|({'|'.join(DAY_PART)}))\s*"
-                   rf"(?:([0-9]{{1,2}})(?:[:：]([0-9]{{2}}))?\s*(am|pm)|"
-                   rf"([0-9]{{1,2}})[:：]([0-9]{{2}})|({NUM})点(?:半|({NUM})分)?)", re.I)
-UNPARSED_TIME = re.compile(r"早上|上午|中午|下午|晚上|凌晨|傍晚|今晚|明早|明晚|月底前?|月初|下个?月|周末|下周|晚点|一会儿|"
-                           r"[0-9零一二两三四五六七八九十]+[号日]")
-
-
-def number(text):
-    if text.isascii():
-        return int(text)
-    tens, ten, ones = text.partition("十")
-    if not ten:
-        return DIGITS.get(text) if len(text) == 1 else None
-    tens = DIGITS.get(tens) if tens else 1
-    ones = DIGITS.get(ones) if ones else 0
-    if tens is None or ones is None or not 1 <= tens <= 5:
-        return None
-    return tens * 10 + ones
-
-
-def _due(match, now):
-    if match.re is RELATIVE:
-        if match.group(1) is None:
-            return now + 1800
-        amount = number(match.group(1))
-        unit = 60 if match.group(2) == "分钟" else 3600
-        return None if amount is None else now + amount * unit + (1800 if match.group(2) == "个半小时" else 0)
-    if match.re is DATE:
-        if match.group() == "今天":
-            return None
-        day, part, hour, minute = match.group(), None, 9, 0
-    else:
-        day, part, day_part, ampm_hour, ampm_minute, ampm, hour, minute, cn_hour, cn_minute = match.groups()
-        if day_part is not None:
-            day, part = DAY_PART[day_part]
-        if ampm is not None:
-            hour, minute = int(ampm_hour), int(ampm_minute or 0)
-            if not 1 <= hour <= 12 or part is not None:
-                return None
-            hour = hour % 12 + (12 if ampm.lower() == "pm" else 0)
-        elif hour is None:
-            hour = number(cn_hour)
-            minute = 30 if match.group(0).endswith("半") else 0 if cn_minute is None else number(cn_minute)
-        else:
-            hour, minute = int(hour), int(minute)
-    if hour is None or minute is None or hour > 23 or minute > 59:
-        return None
-    # 中午一点 is 13:00, 中午十一点 and 十二点 keep their hour.
-    if part in ("下午", "晚上") and 1 <= hour <= 11 or part == "中午" and 1 <= hour <= 10:
-        hour += 12
-    elif part in ("晚上", "凌晨") and hour == 12:
-        hour = 24 if part == "晚上" else 0
-    today = time.localtime(now)
-
-    def at(days):
-        return time.mktime((today.tm_year, today.tm_mon, today.tm_mday + days, hour, minute, 0, 0, 0, -1))
-
-    days = {"明天": 1, "后天": 2, "大后天": 3}.get(day)
-    if days is not None:
-        return at(days)
-    if day is not None and day != "今天":
-        weekday = 6 if day[-1] in "日天" else DIGITS[day[-1]] - 1
-        days = 7 - today.tm_wday + weekday if day.startswith("下周") else (weekday - today.tm_wday) % 7
-        return at(days) if days or at(0) > now else at(7)
-    if day == "今天":
-        return at(0) if at(0) > now else None
-    return at(0) if at(0) > now else at(1)
 
 
 def occurrence(due_at, repeat, after):
@@ -102,28 +26,6 @@ def occurrence(due_at, repeat, after):
         if at > after and (repeat != "weekdays" or time.localtime(at).tm_wday < 5):
             return at
         days += 1
-
-
-def parse_reminder(text, now):
-    """(due_at, what, repeat); None when the time or what is missing."""
-    if ASK not in text:
-        return None
-    masked = QUOTED.sub(lambda m: "\0" * len(m.group()), text)
-    word = next((w for w in REPEAT if w in masked), None)
-    repeat = REPEAT.get(word)
-    if word is not None:
-        at = masked.index(word)
-        text, masked = text[:at] + text[at + len(word):], masked[:at] + masked[at + len(word):]
-    match = RELATIVE.search(masked) or CLOCK.search(masked) or DATE.search(masked)
-    if match is None:
-        return None
-    due_at = _due(match, now)
-    what = (text[:match.start()] + text[match.end():]).replace(ASK, "", 1).strip().strip("：，").strip()
-    before, after = masked[:match.start()].replace(ASK, "").rstrip(), masked[match.end():].replace(ASK, "").lstrip()
-    if due_at is None or not what or any(w.match(after) or any(m.end() == len(before) for m in w.finditer(before))
-                                         for w in (RELATIVE, CLOCK, DATE, UNPARSED_TIME)):
-        return None
-    return (due_at if repeat is None else occurrence(due_at, repeat, now)), what, repeat
 
 
 AWAITED = {'zh-Hans': {'approval': '审批等满 {minutes} 分钟', 'agent': '{agent} 做完', 'session': '会话做完'},
@@ -158,6 +60,7 @@ class Commitments:
         self.db, self.clock = db, clock
         self.lock = threading.RLock() if lock is None else lock
         self._next = None  # next_due()'s answer until a write; None: not known
+        self._offset = None  # the UTC offset at the last _rezone
 
     def _get(self, commitment_id):
         row = self.db.execute(f"{SELECT} WHERE id = ?", (commitment_id,)).fetchone()
@@ -171,8 +74,31 @@ class Commitments:
             raise ValueError("commitment_changed")
         return item
 
+    def _rezone(self, now):
+        """Keeps a repeating reminder's wall time when the system's time zone changes; a snoozed occurrence is a moment."""
+        offset = zone_offset(now)
+        if offset == self._offset and self._next is not None:
+            return
+        self._offset = offset
+        row = self.db.execute("SELECT value FROM memory_settings WHERE key = 'reminder_offsets'").fetchone()
+        saved, offsets = json.loads(row[0]) if row else {}, {}
+        for commitment_id, repeat, column, at in self.db.execute(
+                "SELECT id, repeat, iif(series_at IS NULL, 'due_at', 'series_at'), COALESCE(series_at, due_at)"
+                " FROM commitments WHERE repeat IS NOT NULL AND state IN ('armed', 'triggered')").fetchall():
+            made = saved.get(str(at))
+            if made not in (None, time.localtime(at).tm_gmtoff):
+                moved = epoch(at + made)
+                at = occurrence(moved, repeat, now) if moved <= now < at else moved
+                self._next = None
+                self.db.execute(f"UPDATE commitments SET {column} = ? WHERE id = ?", (at, commitment_id))
+            offsets[str(at)] = time.localtime(at).tm_gmtoff
+        if offsets != saved:
+            self.db.execute("INSERT OR REPLACE INTO memory_settings (key, value) VALUES ('reminder_offsets', ?)",
+                            (json.dumps(offsets),))
+
     def next_due(self):
-        with self.lock:
+        with self.lock, self.db:
+            self._rezone(self.clock())
             if self._next is None:
                 due, created = self.db.execute(
                     "SELECT MIN(due_at), MIN(CASE WHEN due_at IS NULL THEN created_at END) FROM commitments"
@@ -206,29 +132,23 @@ class Commitments:
         self.db.execute("UPDATE commitments SET series_at = NULL WHERE id = ?", (item["id"],))
         return {**item, "series_at": None}
 
-    def _idempotent(self, request_key, request, write):
+    def _idempotent(self, request_key, write):
         with self.lock, self.db:
             if request_key is None:
                 return write()
-            key, encoded = "character-reminder:" + request_key, 'sha256:' + digest(request)
-            row = self.db.execute("SELECT request, answer FROM idempotency_receipts WHERE key = ?", (key,)).fetchone()
+            key = "character-reminder:" + request_key
+            row = self.db.execute("SELECT answer FROM idempotency_receipts WHERE key = ?", (key,)).fetchone()
             if row:
-                if row[0] != encoded:
-                    raise ValueError("reminder_request_changed")
-                receipt = json.loads(row[1])
+                receipt = json.loads(row[0])
                 if receipt.get('deleted'):
                     raise ValueError('reminder_deleted')
                 return receipt
             item = write()
-            self.db.execute("INSERT INTO idempotency_receipts (key, request, answer, at) VALUES (?, ?, ?, ?)",
-                            (key, encoded, json.dumps(item, ensure_ascii=False), self.clock()))
+            self.db.execute("INSERT INTO idempotency_receipts (key, request, answer, at) VALUES (?, '', ?, ?)",
+                            (key, json.dumps(item, ensure_ascii=False), self.clock()))
             return item
 
-    def add(self, text, due_at, created_line=None, *, repeat=None, trigger=None, request_key=None, due_in=None):
-        """due_in: the seconds a relative request gave: a retry under request_key is matched by them, not by due_at."""
-        request = {"operation": "create", "text": text, **({"due_at": due_at} if due_in is None else {"due_in": due_in}),
-                   "created_line": created_line, "repeat": repeat, **({"trigger": trigger} if trigger else {})}
-
+    def add(self, text, due_at, created_line=None, *, repeat=None, trigger=None, request_key=None):
         def write():
             now, commitment_id = self.clock(), secrets.token_hex(6)
             self._next = None
@@ -237,7 +157,7 @@ class Commitments:
                             (commitment_id, text, due_at, now, created_line, now, repeat,
                              trigger and json.dumps(trigger, ensure_ascii=False)))
             return self._get(commitment_id)
-        return self._idempotent(request_key, request, write)
+        return self._idempotent(request_key, write)
 
     def due(self):
         now = self.clock()
@@ -269,8 +189,6 @@ class Commitments:
             return self._move(commitment_id, "fulfilled", now, delivered_line=line_id)
 
     def complete(self, commitment_id, *, expected_revision=None, request_key=None):
-        request = {"operation": "complete", "id": commitment_id, "revision": expected_revision}
-
         def write():
             now, item = self.clock(), self._checked(commitment_id, expected_revision)
             settled = item["state"] == "fulfilled" or item["repeat"] is not None and item["state"] == "armed" \
@@ -280,7 +198,7 @@ class Commitments:
             elif not settled:
                 self._move(commitment_id, "fulfilled", now)
             return self._handled(commitment_id, now)
-        return self._idempotent(request_key, request, write)
+        return self._idempotent(request_key, write)
 
     def seen(self, commitment_id, revision):
         with self.lock, self.db:
@@ -300,18 +218,13 @@ class Commitments:
             return self._get(commitment_id)
 
     def cancel(self, commitment_id, *, expected_revision=None, request_key=None):
-        request = {"operation": "cancel", "id": commitment_id, "revision": expected_revision}
-
         def write():
             now = self.clock()
             self._move(commitment_id, "cancelled", now, expected_revision=expected_revision)
             return self._handled(commitment_id, now)
-        return self._idempotent(request_key, request, write)
+        return self._idempotent(request_key, write)
 
-    def snooze(self, commitment_id, due_at, *, expected_revision=None, request_key=None, due_in=None, once=False):
-        request = {"operation": "postpone" if once else "reschedule", "id": commitment_id,
-                   **({"due_at": due_at} if due_in is None else {"due_in": due_in}), "revision": expected_revision}
-
+    def snooze(self, commitment_id, due_at, *, expected_revision=None, request_key=None, once=False):
         def write():
             now, item = self.clock(), self._checked(commitment_id, expected_revision)
             if item["state"] == "fulfilled" and now - item["updated_at"] > SNOOZE_DELIVERED:
@@ -320,11 +233,12 @@ class Commitments:
             series = (item["series_at"] or item["due_at"]) if once and item["repeat"] is not None else None
             self.db.execute("UPDATE commitments SET series_at = ? WHERE id = ?", (series, commitment_id))
             return self._handled(commitment_id, now)
-        return self._idempotent(request_key, request, write)
+        return self._idempotent(request_key, write)
 
     def miss_late(self, restarted=False):
         now, items = self.clock(), []
         with self.lock, self.db:
+            self._rezone(now)
             for item in map(_row, self.db.execute(
                     f"{SELECT} WHERE state = 'armed' AND due_at < ? OR ? AND state = 'triggered' ORDER BY due_at",
                     (now - MISSED_AFTER, restarted)).fetchall()):

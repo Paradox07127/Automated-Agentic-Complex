@@ -25,7 +25,7 @@ interface BreezeVoiceProps {
 }
 
 type Lang = 'zh' | 'en';
-const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy'] as const;
+export const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy'] as const;
 const REFUSALS = ['too_short', 'too_long', 'no_text'] as const;
 /** The clip length agentd takes, in seconds (voice/references.py SHORTEST_S, LONGEST_S). */
 const CLIP_S = { min: 2, max: 30 };

@@ -1,6 +1,5 @@
 import functools
 import hashlib
-import heapq
 import json
 import re
 import threading
@@ -256,15 +255,6 @@ class Memory:
     def _suppressed(self, text):
         return self.db.execute('SELECT 1 FROM memory_tombstones WHERE digest=?', (_digest(text),)).fetchone() is not None
 
-    def _sight(self, fact_id, sources, confidence):
-        self.db.executemany('INSERT OR IGNORE INTO fact_sightings VALUES(?,?,?,?)',
-                            [(fact_id, s['source_id'], time.strftime('%Y-%m-%d', time.localtime(s['at'])), confidence)
-                             for s in sources])
-        days = self.db.execute('SELECT COUNT(DISTINCT day) FROM fact_sightings WHERE fact_id=? AND confidence>=0.8',
-                               (fact_id,)).fetchone()[0]
-        if days >= 3:
-            self.db.execute("UPDATE facts SET state='active' WHERE fact_id=? AND state='candidate'", (fact_id,))
-
     def delete(self, fact_id, *, expected_version=None, cascade=None):
         with self.lock:
             row = self.db.execute("SELECT version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (fact_id,)).fetchone()
@@ -327,6 +317,22 @@ class Memory:
     def active(self, *, owner=None):
         return self._records('active', owner)
 
+    def learned(self, source_ids, character_id):
+        """source id -> [{id, text}] of the facts character_id may see that were first taken from it."""
+        with self.lock:
+            rows = self.db.execute(
+                f"SELECT s.source_id, f.fact_id, f.text, f.source, f.evidence FROM fact_sightings s JOIN facts f USING(fact_id)"
+                f" WHERE s.source_id IN ({', '.join('?' * len(source_ids))}) AND f.state IN ('active', 'candidate')"
+                " AND f.changed_by = 'pipeline' AND (f.owner IS NULL OR f.owner = ?) AND NOT EXISTS (SELECT 1 FROM"
+                " fact_sightings e WHERE e.fact_id = s.fact_id AND e.rowid < s.rowid) ORDER BY f.id",
+                (*source_ids, character_id)).fetchall()
+            hidden = self._judge([(source, evidence) for *_, source, evidence in rows])
+        learned = {}
+        for source_id, fact_id, text, source, evidence in rows:
+            if not hidden(source, evidence):
+                learned.setdefault(source_id, []).append({"id": fact_id, "text": text})
+        return learned
+
     def title(self):
         with self.lock:
             row = self.db.execute(f"SELECT text FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
@@ -360,16 +366,6 @@ class Memory:
             rows = rows[:k]
         # bm25() is negative and lower is better.
         return [(fact_id, max(1e-6, -float(score))) for fact_id, score in rows]
-
-    def similar(self, text, kind, k=5, *, character_id=None):
-        with self.lock:
-            rows = self.db.execute("SELECT fact_id,text,source,evidence FROM facts WHERE kind=? AND state IN ('active','candidate')"
-                                   " AND (owner IS NULL OR owner=?) ORDER BY recorded_at DESC,id DESC", (kind, character_id)).fetchall()
-            hidden = self._judge([(source, evidence) for _, _, source, evidence in rows])
-            rows = [(fact_id, value) for fact_id, value, source, evidence in rows if not hidden(source, evidence)]
-        query_grams = bigrams(text)
-        matches = heapq.nlargest(k, rows, key=lambda row: overlap(query_grams, bigrams(row[1])))
-        return [{"fact_id": fact_id, "text": value} for fact_id, value in matches]
 
     def _records(self, state, owner=None, where="", args=()):
         if owner is not None:

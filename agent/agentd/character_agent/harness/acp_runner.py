@@ -200,7 +200,6 @@ class AcpRunner(BridgedRunner):
             else:
                 # The mode is a lock's (acp_agents.LOCKS): without it the agent may use its own tools.
                 raise RunnerFailure("acp_mode_not_applied")
-            extra["mode_applied"] = True
         if effort:
             found = select_option(options, "thought_level", nearest_effort(options, effort))
             if found:
@@ -211,13 +210,7 @@ class AcpRunner(BridgedRunner):
                                for v in values if v["value"] == current), "")
         self.emit({"type": "ready", "session_id": self.session_id, "model": self.model,
                    "tool_names": sorted(self.allowed_names), "tool_inventory_verified": False,
-                   "capabilities": {"cancel": "native", "tool_injection": "mcp_stdio", "builtin_tools": "unverified",
-                                    "system_prompt": "prompt_prefix" if capability is None else "native",
-                                    "usage": "none", "event_scope": "session", "native_questions": False,
-                                    "steer": "unsupported"},
-                   "agent_info": init.get("agentInfo"),
-                   "auth_methods": init.get("authMethods", []), "protocol": "acp-stdio", "agent_pid": self.client.proc.pid,
-                   **extra})
+                   "agent_info": init.get("agentInfo"), "auth_methods": init.get("authMethods", []), **extra})
         self.ready_sent = True
 
     async def set_option(self, config_id, value, options):
@@ -290,7 +283,8 @@ class AcpRunner(BridgedRunner):
             frame = {"type": "item", "run_id": run["id"], "item_id": call_id, "kind": "tool_call",
                      "name": run["tool_names"][call_id], "status": "completed" if done else "started" if kind == "tool_call" else "delta"}
             if done:
-                frame["summary"] = "Tool failed" if status == "failed" else "Tool completed"
+                frame["ok"] = status == "completed"
+                frame["summary"] = "Tool completed" if frame["ok"] else "Tool failed"
             elif title:
                 frame["summary"] = title[:200]
             self.emit(frame)
@@ -337,7 +331,7 @@ class AcpRunner(BridgedRunner):
             self.emit({"type": "result", "run_id": run["id"], "session_id": self.session_id, "model": self.model,
                        "success": success, "subtype": subtype, "text": text, "final_text": text,
                        "usage": result_usage(response["usage"]) if response.get("usage") else None,
-                       "total_cost_usd": None, "cost_usd": None,
+                       "cost_usd": None,
                        "failure": None if success or subtype == "cancelled" else classify_failure(subtype),
                        "error": None if success else subtype})
         except asyncio.CancelledError:

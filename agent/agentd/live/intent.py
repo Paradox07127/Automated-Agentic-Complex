@@ -1,12 +1,12 @@
 """Resolve only the user's submitted words. Screen text and model output cannot launch anything."""
 from dataclasses import dataclass
 import re
+import subprocess
 from urllib.parse import urlencode, urlsplit
 
 from brain.parser import parse_command
-from live import editor
-from live.desktop import background_request, permits, title_transfer
-from brain.request_bounds import forbids_action, outside, read_only, wants_help
+from infra.platform.launch import applications
+from brain.request_bounds import outside
 
 _ALIASES = {
     "天气": ("Weather", "MSN Weather"), "天気": ("Weather", "MSN Weather"),
@@ -19,13 +19,6 @@ _ALIASES = {
 }
 _PREFIX = r"(?:(?:请|麻烦|帮我|替我|给我|直接|你来|一下|please\b|for me\b|help me\b|could you\b|can you\b|would you\b|I (?:want|need) (?:you )?to\b)\s*)*"
 _OPEN = re.compile(_PREFIX + r"(?:打开|启动|访问|前往|open\b|launch\b|visit\b|go to\b)\s*(?:一下)?\s*(.+)", re.I)
-_SEARCH = re.compile(_PREFIX + r"(?:上网搜|搜索|搜一下|搜一搜|查找网页|search (?:the web )?for\b|"
-                     r"google\s+(?!chrome\b|drive\b|docs\b|maps\b|meet\b|sheets\b))\s*(.+)", re.I)
-_ACTION = re.compile(_PREFIX + r"(?:把|将|在|对|给|用|先|修改|编辑|调整|设为|设置为|点|按|运行|执行|输入|填|写入|插入|改|替换|打开|关闭|勾选|加粗|居中|斜体|"
-                     r"对齐|保存|选|滚|拖|翻页|向[上下]|发送|提交|删除|取消|移除|"
-                     r"(?:set|modify|edit|change|configure|update|adjust|make|click|press|type|write|select|fill|open|close|run|enter|save|insert|replace|bold|italic|"
-                     r"underline|align|center|scroll|drag|check|uncheck|enable|disable|turn|send|submit|delete)\b)", re.I)
-_OFFICIAL = re.compile(r"(?:的?官网|的?官方网站|公式サイト|official (?:website|site)|website)$", re.I)
 _HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.I)
 _FILE = re.compile(r"\.(?:json|csv|md|txt|pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|py|js|ts|log|ya?ml|toml|ini|cfg)$", re.I)
 
@@ -34,6 +27,7 @@ _FILE = re.compile(r"\.(?:json|csv|md|txt|pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|py
 class Destination:
     kind: str
     value: str
+    installed: tuple = ()
 
 
 def app_names(name):
@@ -64,39 +58,39 @@ _NAVIGATION = {
 }
 
 
+def _address(value):
+    url = web_url(value)
+    return url if url and (re.match(r"https://|www\.", value, re.I) or not _FILE.search(value)) else None
+
+
 def destination(text):
+    """A browser step or an address written out: the requests whose target needs no router."""
     text = text.strip().rstrip("。！!")
     for action, pattern in _NAVIGATION.items():
         if re.fullmatch(_PREFIX + "(?:" + pattern + ")", text, re.I):
             return Destination("browser", action)
-    search = _SEARCH.fullmatch(text) or re.fullmatch(r"(.+?)を検索(?:して|してください)?", text)
     opened = _OPEN.fullmatch(text) or re.fullmatch(r"(.+?)を(?:開いて|起動して)(?:ください)?", text)
-    if not (search or opened):
+    url = opened and _address(opened[1].strip())
+    return Destination("website", url) if url else None
+
+
+def targeted(text, kind, value):
+    """The router's target when it is the user's own words and real on this computer; None: an ordinary act."""
+    value = value.strip()
+    if not value or value.casefold() not in text.casefold():
         return None
-    value = (search or opened)[1].strip()
-    if not value or "\n" in text:
-        return None
-    if search:
-        if value.startswith(".") or forbids_action(text[:search.start(1)] + text[search.end(1):]):
-            return None
+    if kind == "search":
         return search_for(value)
-    if not value.endswith(("?", "？")):
-        url = web_url(value)
-        if url and not re.match(r"https://|www\.", value, re.I) and _FILE.search(value):
-            return None
-        if url:
-            return Destination("website", url)
-    if read_only(text):
+    if kind == "website":
+        url = _address(value)
+        return Destination("website", url) if url else None if re.search(r"[/\\:@]", value) or _FILE.search(value) else \
+            Destination("site", value)
+    try:
+        installed = tuple(applications())
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
-    name = _OFFICIAL.sub("", value).strip()
-    if name != value:
-        return Destination("site", value) if name else search_for(value)
-    if re.search(r"\b(?:of|in|and|then|feature|option|button|menu|setting|tab|window|current|file)\b", value, re.I) or \
-            re.search(r"[/\\:@?#]|^[.-]|[。；，,;]|然后|并且|再点|当前|页面|这个|那个|按钮|链接|菜单|文件|窗口|选项|标签页", value) or \
-            editor.eligible(text):
-        return None
-    name = re.sub(r"^the\s+|\s+please$", "", value, flags=re.I)
-    return Destination("app", re.sub(r"\s+app(?:lication)?$", "", name, flags=re.I))
+    names = app_names(value)
+    return Destination("app", value, installed) if any(name.casefold() in names for name, _, _ in installed) else None
 
 
 def search_for(value):
@@ -107,22 +101,6 @@ def proposed_homepage(value):
     if not _HOST.fullmatch(value) or any(label.startswith("xn--") for label in value.lower().split(".")):
         return None
     return web_url(value.lower() + "/")
-
-
-def classify(text):
-    if wants_help(text):
-        return "guide"
-    instruction = outside(text)
-    if _OPEN.fullmatch(text) and re.search(r"://|[/\\@]|file:|data:|javascript:", text, re.I):
-        return "ask"
-    if re.search(r"画个|画一|圈出|标出|标注|便签|画图|draw |annotate|highlight ", instruction, re.I):
-        return "ask"
-    if not permits(text):
-        return "ask"
-    if title_transfer(text) or background_request(text) or (
-            _ACTION.match(instruction) or re.search(r"(?:して|してください|てください|お願いします)[。！!]*$", text)):
-        return "act"
-    return "ask"
 
 
 # Screen text, a generated answer or a recent picture must never acquire another view.
@@ -154,27 +132,10 @@ _SELF_CONTAINED = re.compile(
     r"(?:什么是|解释一下|介绍一下)(?:桌面|窗口|屏幕|按钮|表格|图表)|"
     r"(?:桌面|窗口|屏幕|按钮|表格|图表)(?:这个词)?(?:是什么意思|指的是什么|怎么翻译)|"
     r"what (?:is|are) (?:a |an )?(?:desktop|screen|window|button|chart|table)s?\b)", re.I)
-_VIEW = re.compile(
-    r"屏幕|桌面上|(?:当前|我的|看|在|整个)桌面|窗口|画面|界面|页面|选中|选区|选段|鼠标|光标|按钮|"
-    r"这[张幅页行列边项里图块处]|(?:读取|识别|看|描述)图片上|这个(?:是|怎么|哪里|报错|错误|弹窗|应用|软件|网页|控件|文件|界面|图标|菜单|表|框|图)|"
-    r"这是什么|这里|那里|左边|右边|左侧|右侧|报表|图里|图上|柱子|图表|表格|表里|哪里点|点哪|图标|工具栏|"
-    r"(?:这周|本周|本季度|这季度|本月).{0,12}(?:上周|上季度|上月).{0,8}(?:差多少|相比|对比|比较)|"
-    r"(?:查看|看看|读|总结|翻译|解释|对比|指出|标出|看).{0,6}(?:当前|这[个段些份篇]|那个)|"
-    r"标注|标记|圈出|画[一出个]|便签|贴[一张]|指向|指给|划线|涂鸦|手绘|刚才.{0,6}变|"
-    r"\b(?:screen|window|desktop|here|selected|selection|visible|highlight|draw|sketch|point to|toolbar|button|cursor|"
-    r"annotate|mark|sticky note|on (?:the |my )?page|(?:this|these|the|current|visible) (?:charts?|tables?|rows?|"
-    r"columns?|pages?|apps?|dialogs?|documents?|images?|icons?|fields?|menus?|errors?)|what(?: is|'s) this(?=[?.! ]*$)|"
-    r"(?:read|describe|summarize|look at|explain) this(?=[?.! ]*$))\b|"
-    r"ウィンドウ|デスクトップ|この(?:ページ|表|アプリ|図|項目|部分|エラー)|これは何|ここ|選択|表の|グラフ|ボタン|描いて|示して|囲んで|付箋", re.I)
 _MARK = re.compile(
     r"指向|指出|指给|指一下|圈|框|箭头|标记|标注|标出|高亮|画(?!面)|写上|加上|涂鸦|手绘|贴|便签|笔记|划线|小聪明|看向|走到|"
     r"\b(?:show|point|mark|draw|sketch|label|highlight|underline|circle|annotate|note|pin|outline|walk|look at)\b|"
     r"示して|描いて|囲んで|付箋|マーク", re.I)
-_DESCRIPTION = re.compile(
-    r"(?:简述|概括|总结|描述|一句话|简要说明|读出|念出|是什么页面|"
-    r"\b(?:summarize|describe|in one sentence|read out|briefly explain)\b|要約|説明して|一言で|読み上げ)", re.I)
-
-
 _STOP_PHRASES = ("等等", "等一下", "等下", "先等等", "先别动", "别动", "先停", "算了", "不用了", "别弄了", "别做了", "不要了", "够了",
                  "先这样", "wait", "hold on", "hang on", "stop it", "never mind", "nevermind", "cancel that", "that's enough",
                  "leave it", "待って", "ちょっと待って", "止めて", "もういい")
@@ -198,22 +159,5 @@ def no_view(text):
         r"根据|这[张个页]|选中|帮我点|当前|屏幕上|\b(?:this|selected|my screen|on screen|visible|click|in the field)\b", words, re.I))
 
 
-def needs_view(text, mode):
-    if no_view(text):
-        return False
-    words = outside(text)
-    if mode == "act" or (mode == "guide" and re.search(
-            r"加粗|居中|下划线|斜体|格式工具|另存为|\b(?:bold|underline|italic|align|save as)\b|太字|中央揃え|下線", words, re.I)):
-        return True
-    if words != text.strip() and re.search(r"翻译|改写|润色|translate|rewrite|翻訳", words, re.I) and not re.search(
-            r"屏幕|选中|选区|当前|画面|\b(?:selection|selected|on screen)\b", words, re.I):
-        return False
-    return bool(_VIEW.search(words))
-
-
 def wants_marks(text):
     return bool(_MARK.search(outside(text)))
-
-
-def description_only(text):
-    return bool(_DESCRIPTION.search(outside(text)) and not wants_marks(text))

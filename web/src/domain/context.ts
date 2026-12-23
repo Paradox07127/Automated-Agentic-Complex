@@ -1,6 +1,6 @@
 // Memory, observation and conversation entities. All times are epoch milliseconds.
 import type { MemoryResponse } from '../bridge/agentd-routes.generated';
-import type { WireGuideAction } from './wire/context';
+import type { WireGuideAction, WireTurn } from './wire/context';
 import type { FactKind, MemorySource, StageStatus, TurnResult } from './states';
 
 /** One recent use of a fact: `injected` into a prompt or `mentioned` in a reply. */
@@ -83,8 +83,7 @@ export interface Conversation {
 export type Message =
   | { kind: 'me'; at: number; text: string }
   /** `turn_id`: the `/trace/turns` row of this reply; absent when trace cannot pair it. */
-  | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[] }
-  | { kind: 'tool'; label: string; at: number }
+  | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[]; learned?: WireTurn['learned'] }
   /** `question_id`: 32 hex request id. */
   | { kind: 'question'; question_id: string; at: number };
 

@@ -81,6 +81,45 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
         self.assertEqual([self.log.day(date) for date in (yesterday, DAY)], [days[yesterday], days[DAY]])
 
 
+    def test_missed_days_are_summarized_later_and_the_week_once_it_is_over_and_its_days_are_done(self):
+        def due(day, hour):
+            return self.service._days_due(datetime.datetime(2026, 12, day, hour).timestamp())
+
+        def at(day, hour):
+            return datetime.datetime(2026, 12, day, hour).timestamp()
+
+        def written(date):
+            self.log.put_day("day", date, {"timezone": "UTC", "headline": date, "body": reply(), "inject": "",
+                                           "partial": False, "sources": [], "requires": []})
+        self.log.put_day("week", "2026-11-23", {"timezone": "UTC", "headline": "h", "body": reply(), "inject": "",
+                                                "partial": False, "sources": [], "requires": []})
+        self.l1("fri", at(4, 10), "修 HostLink 断线")  # a Friday
+        self.assertEqual(due(4, 23), [])
+        self.assertEqual(due(5, 3), [])
+        self.assertEqual(due(6, 12), [("day", "2026-12-04", False)])
+        self.l1("sun", at(6, 15), "真机复测")
+        self.assertEqual(due(7, 12), [("day", "2026-12-04", False), ("day", "2026-12-06", False)])
+        written("2026-12-04")
+        self.assertEqual(due(7, 3), [])
+        self.assertEqual(due(7, 12), [("day", "2026-12-06", False)])
+        written("2026-12-06")
+        self.assertEqual(due(7, 3), [])
+        self.assertEqual(due(7, 12), [("week", "2026-11-30", False)])
+
+    def test_a_day_that_keeps_failing_does_not_hold_back_the_week(self):
+        self.log.put_day("day", "2026-12-04", {"timezone": "UTC", "headline": "h", "body": reply(), "inject": "",
+                                               "partial": False, "sources": [], "requires": []})
+        self.l1("sun", datetime.datetime(2026, 12, 6, 15).timestamp(), "真机复测")
+        self.now = datetime.datetime(2026, 12, 7, 12).timestamp()
+        for _ in range(3):
+            self.service.deep = Client([{}])
+            self.service.summarize_due(self.now)
+            self.now += HOUR
+        self.service.deep = Client([reply()])
+        self.service.summarize_due(self.now)
+        self.assertIsNotNone(self.log.day("2026-11-30", "week"))
+
+
 class ServerFixture(unittest.TestCase):
     """An AgentdServer with its character agent and an empty work memory."""
     def setUp(self):

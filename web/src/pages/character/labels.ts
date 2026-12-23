@@ -1,6 +1,7 @@
+import type { ImportedMotion } from '../../bridge';
 import { bridgeFailure, failureEntry, failureWords } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { hostReason } from '../../features/character/labels';
+import { hostReason, motionFormatLabel, motionWarnings, quoted } from '../../features/character/labels';
 import { labelTable } from '../../features/labelTable';
 
 export const SECTIONS: Record<string, { name: string; note: string }> = labelTable(['talk', 'react', 'idle', 'move', 'touch', 'battle'] as const, (id) => ({
@@ -24,7 +25,7 @@ const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
     'nothing_to_import', 'not_this_character', 'unsupported_texture_format', 'unsupported_geometry', 'geometry_invalid', 'channel_unresolved',
     'geometry_too_large', 'ambiguous_ini', 'absent_template_mesh', 'absent_template_submesh', 'index_format', 'unknown_bone', 'duplicate_bone',
     'duplicate_submesh', 'skin_matrices_layout', 'channel_size', 'texture_size', 'buffer_size', 'mod_too_large',
-    'duplicate_appearance', 'busy', 'validate_failed',
+    'busy', 'validate_failed',
     'not_imported',
   ] as const,
   (id) => i18next.t(`features:character.outfitImport.${id}`),
@@ -70,7 +71,6 @@ export const outfitImportReason = (reason: string, detail: string | undefined): 
   return own ?? (failureEntry(reason) ? hostReason(reason) : i18next.t('features:character.outfitImportUnknown'));
 };
 
-const quoted = (names: readonly string[]) => i18next.t('features:character.quoted', { names: names.join(i18next.t('features:character.quoteJoin')) });
 
 const OUTFIT_WARNING_NAMED = [
   'texture_unbound', 'texture_unsupported', 'external_namespace', 'needs_mips', 'format_tag', 'geometry_not_applied', 'stale_hash', 'stream_only_ignored',
@@ -116,3 +116,9 @@ export const outfitImportWarning = (warning: string): string => {
 export const outfitDone = (name: string, warnings: readonly string[]): string =>
   warnings.length === 0 ? i18next.t('character:outfitImport.done', { name })
     : i18next.t('character:outfitImport.doneWarned', { name, count: warnings.length, words: warnings.slice(0, 2).map(outfitImportWarning).join(i18next.t('character:outfitImport.warningJoin')) });
+
+export const motionDone = (action: ImportedMotion): string => {
+  const words = motionWarnings(action.warnings).join(i18next.t('character:outfitImport.warningJoin'));
+  const names = { title: action.title, format: motionFormatLabel(action.format) };
+  return words ? i18next.t('character:motionImport.doneWithNotes', { ...names, words }) : i18next.t('character:motionImport.done', names);
+};

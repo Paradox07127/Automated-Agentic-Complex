@@ -1,10 +1,10 @@
 from collections import Counter
+from functools import cache
 import ipaddress
 import json
 from pathlib import Path
 import re
 
-from brain.codex_sync import get_codex_sync
 from brain.egress import EgressPolicy
 from brain.language import SETTINGS as REPLY_LANGUAGES, localized
 from character_agent.services.interactions import REFUSED, approved
@@ -14,6 +14,7 @@ from infra import config_file, plugins
 from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
 from models import capabilities, plugin_state
+from observation.privacy import SPECS
 from personal.history import terms
 from tool_gateway.registry import tool, tool_error
 
@@ -25,8 +26,7 @@ _IPV6 = re.compile(r"(?<![\w:.])(?=[0-9A-Fa-f:]*[0-9A-Fa-f])[0-9A-Fa-f:]*:[0-9A-
 VALID_PAGES = ("character", "chat", "diag", "features", "home", "inbox", "memory", "overview", "settings", "tasks")
 TARGET_KEYS = ("group", "pane", "item", "tab", "view", "focus")
 VALID_CODEX_TABS = ("notice", "manual", "trouble")
-VALID_VOICE_PROVIDERS = ("breeze_cpp", "breeze_api", "gsv_cpp", "gsv_api", "openai_speech", "gsv_remote")
-SWITCH_SETTINGS = ("companion_mode", "quiet_enabled", "mute")
+SWITCH_SETTINGS = ("proactive_speech", "quiet_enabled", "mute")
 MAX_ACTIONS_PER_TURN = 4
 MAX_ERROR_RECORDS = 15
 
@@ -36,6 +36,8 @@ _TOUR_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _SCRIPT_RE = re.compile(r"<\s*script\b|javascript\s*:|<[a-z][^>]*\bon[a-z]+\s*=", re.I)
 _SECRET_KEY_RE = re.compile(r"(key|token|secret|password|passwd|credential|auth|cookie|apikey)", re.I)
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.M)
+_TITLE_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
+_FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.S)
 
 CONFIG_CARD_TITLE = {
     "zh-Hans": "修改应用设置：{}",
@@ -124,8 +126,8 @@ def tool_definitions():
         tool(
             "app_config_propose",
             "Propose a safe configuration change (only plugins.<id>, voice_provider in "
-            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech','gsv_remote'], companion_mode, "
-            "quiet_enabled, reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
+            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech','gsv_remote'], proactive_speech (whether you may "
+            "speak on your own at all; reminders still come), quiet_enabled, reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
             "Never use this for API keys, tokens, passwords or secrets: use app_guide_action(kind='open_page') instead.",
             {
                 "changes": {"type": "object", "minProperties": 1, "maxProperties": 10},
@@ -157,7 +159,7 @@ def redact_diagnostics(egress, text):
 
 def sanitize_diagnostics(egress, value):
     """value without its secret-named keys and with every string redacted, even while the user turned redaction off."""
-    if egress is None or not egress._redact:
+    if egress is None or not egress.masks:
         egress = EgressPolicy()
 
     def walk(node):
@@ -177,7 +179,7 @@ def _plugin_reason(row):
     if state == "usable":
         return None
     if state == "missing_prerequisite":
-        return "missing_prerequisite:" + ",".join(row["requires_unmet"])
+        return "missing_prerequisite:" + ",".join(row["unmet"])
     if state == "missing_account":
         return (row.get("account") or {}).get("error") or state
     if state == "missing_service":
@@ -194,7 +196,7 @@ def read_capabilities(server):
         row = plugin_state.plugin(server, entry)
         plugin_rows.append({
             "id": entry["id"],
-            "on": plugins.switched(entry["id"]),
+            "on": row["on"],
             "state": row["state"],
             "reason": _plugin_reason(row),
             "requires": list(entry["requires"]),
@@ -237,13 +239,48 @@ def _excerpt(body, query_lower, query_terms, width=180):
     return ("…" if start else "") + compact[start:end] + ("…" if end < len(compact) else "")
 
 
-def search_docs(codex_sync, query, category="all", limit=5):
+def _document(path, category, group, prefix=""):
+    raw = path.read_text(encoding="utf-8")
+    head, meta = _FRONTMATTER_RE.match(raw), {}
+    for line in head.group(1).splitlines() if head else ():
+        key, colon, value = (part.strip() for part in line.partition(":"))
+        if colon and not key.startswith("#"):
+            if key in ("related", "keywords"):
+                value = [part.strip() for part in value.split(",") if part.strip()]
+            meta[key] = json.loads(value) if key == "target" else int(value) if key == "order" else value
+    body = raw[head.end():].strip() if head else raw.strip()
+    heading = _TITLE_RE.search(body)
+    return {"id": meta.get("id") or prefix + path.stem, "category": category, "group": meta.get("group") or group,
+            "title": meta.get("title") or (heading.group(1) if heading else path.stem), "order": meta.get("order", 999),
+            "plugin": meta.get("plugin"), "target": meta.get("target"), "tour": meta.get("tour"),
+            "related": meta.get("related", []), "keywords": meta.get("keywords", []), "body": body}
+
+
+@cache
+def builtin_docs():
+    here = Path(__file__).resolve()
+    staged = here.parents[1] / "docs"
+    root = staged if (staged / "manual" / "index.json").is_file() else here.parents[3] / "docs"
+    docs = []
+    for path in sorted((root / "manual").rglob("*.md")):
+        if path.name.lower() != "readme.md":
+            doc = _document(path, "manual", path.parent.name)
+            if path.stem.endswith(".en") and not doc["id"].endswith(".en"):
+                doc["id"] += ".en"
+            docs.append(doc)
+    docs += [_document(path, "guides", "guides", "guide:") for path in sorted((root / "guides").glob("*.md"))]
+    for name, category in (("product", "guides"), ("troubleshooting", "troubleshooting")):
+        docs += [_document(path, category, category) for path in sorted(root.glob(f"{name}*.md"), reverse=True)]
+    return docs
+
+
+def search_docs(query, category="all", limit=5):
     query_lower = query.strip().lower()
     if not query_lower:
         return {"hits": [], "total": 0}
     query_terms = list(dict.fromkeys(terms(query)))
     scored = []
-    for doc in codex_sync.all_docs():
+    for doc in builtin_docs():
         if category not in ("all", doc["category"]):
             continue
         title, body = doc["title"].lower(), doc["body"].lower()
@@ -275,8 +312,8 @@ def _extract_section(body, section):
     return body[start.start():end].strip()
 
 
-def read_doc(codex_sync, doc_id, section=None, max_chars=3500):
-    by_id = {doc["id"]: doc for doc in codex_sync.all_docs()}
+def read_doc(doc_id, section=None, max_chars=3500):
+    by_id = {doc["id"]: doc for doc in builtin_docs()}
     doc = by_id.get(doc_id) or by_id.get(f"guide:{doc_id}")
     if doc is None:
         return tool_error("doc_not_found")
@@ -390,11 +427,11 @@ def _expand_plugin_prereqs(changes):
     expanded = dict(changes)
     pending = [key.removeprefix("plugins.") for key, value in changes.items() if key.startswith("plugins.") and value]
     for plugin_id in pending:
-        for required in plugins.REQUIRES.get(plugin_id, ()):
-            options = required.split("|")
-            if not any(expanded.get(f"plugins.{option}", plugins.switched(option)) for option in options):
-                expanded[f"plugins.{options[0]}"] = True
-                pending.append(options[0])
+        for item in plugins.unmet(plugins.REQUIRES.get(plugin_id, ()),
+                                  lambda part: expanded.get(f"plugins.{part}", plugins.switched(part))):
+            first = item.split("|")[0]
+            expanded[f"plugins.{first}"] = True
+            pending.append(first)
     return expanded
 
 
@@ -419,7 +456,7 @@ def validate_config_changes(changes):
         elif key in SWITCH_SETTINGS:
             valid = type(value) is bool
         elif key in ("voice_provider", "reply_language"):
-            valid = value in (VALID_VOICE_PROVIDERS if key == "voice_provider" else REPLY_LANGUAGES)
+            valid = value in (SPECS["voice_provider"]["options"] if key == "voice_provider" else REPLY_LANGUAGES)
         else:
             return None, _forbidden(f"Setting '{key}' cannot be modified via chat. "
                                     "Use app_guide_action with kind='open_page' to open the relevant settings page "
@@ -443,17 +480,17 @@ def apply_config_changes(controller, changes):
     server = controller.server
     plugin_updates = {key.removeprefix("plugins."): value for key, value in changes.items()
                       if key.startswith("plugins.")}
-    if "companion_mode" in changes:
-        server.gate.set_companion(changes["companion_mode"])
     if "quiet_enabled" in changes:
         server.gate.set_quiet(changes["quiet_enabled"], server.gate.quiet_settings[1])
     if "reply_language" in changes:
         controller.configure({"reply_language": changes["reply_language"]})
     if "mute" in changes:
         server.set_mute(changes["mute"])
-    scalars = {key: changes[key] for key in ("voice_provider", "mute") if key in changes}
+    scalars = {key: changes[key] for key in ("voice_provider", "mute", "proactive_speech") if key in changes}
     if (plugin_updates or scalars) and getattr(server, "privacy_config", None):
         _write_config_json(server.privacy_config, plugin_updates, scalars)
+    if "proactive_speech" in changes:
+        server.gate.set_interaction(changes["proactive_speech"], server.interaction)
     restart_needed = bool(plugin_updates) or "voice_provider" in changes
     server.feed.publish("settings_changed", {"keys": list(changes), "restart_needed": restart_needed})
     return {"applied": True, "restart_needed": restart_needed, "changes": changes}
@@ -526,7 +563,7 @@ class ProductGuideTurn:
         if name == "app_capabilities_read":
             return read_capabilities(self.server)
         if name == "app_docs_search":
-            return search_docs(get_codex_sync(self.server), **args)
+            return search_docs(**args)
         if name == "app_docs_read":
-            return read_doc(get_codex_sync(self.server), **args)
+            return read_doc(**args)
         return read_diagnostics(self.server, getattr(self.server, "egress", None), **args)

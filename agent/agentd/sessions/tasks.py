@@ -1,19 +1,12 @@
 import hashlib
 import json
-import shlex
-import subprocess
 import threading
 import time
 
-from infra.platform import command_line, new_group_options, release_group, signal_group, track_group
-from sessions import git_state
-from sessions.own import child_env
-from tool_gateway.policy import POLICY, READ_ONLY_PRESETS
-
 TRANSITIONS = {
     "proposed": ("approved", "denied", "expired", "cancelled"),
-    "approved": ("running", "cancelled", "expired"),
-    "running": ("returned", "failed", "cancelled", "interrupted", "waiting_user"),
+    "approved": ("running", "failed", "cancelled", "expired"),
+    "running": ("returned", "needs_review", "failed", "cancelled", "interrupted", "waiting_user"),
     "waiting_user": ("cancelled", "interrupted"),
     "returned": ("verifying", "interrupted"),
     "verifying": ("succeeded", "failed", "needs_review", "interrupted"),
@@ -23,69 +16,13 @@ TRANSITIONS = {
 }
 RESTART = {"proposed": "expired", "approved": "expired", "running": "interrupted", "returned": "interrupted",
            "verifying": "interrupted"}
-VERIFY_TIMEOUT = 120
-TAIL_BYTES = 4096
-COLUMNS = ("task_id", "target", "cwd", "title", "mode", "state", "verify_cmd", "session_id", "created_at",
+COLUMNS = ("task_id", "target", "cwd", "title", "mode", "state", "session_id", "created_at",
            "updated_at", "result_json", "requested_by")
 SELECT = f"SELECT {', '.join(COLUMNS)} FROM tasks"
 
 
-def check_verify(mode, cmd):
-    if not cmd:
-        return None
-    cmd = cmd.strip()
-    if not POLICY.verify_command(mode, cmd):
-        raise ValueError("invalid_verify_cmd")
-    try:
-        command_line(cmd)
-    except ValueError:
-        raise ValueError("invalid_verify_cmd") from None
-    return cmd
-
-
 def delivery_id(task_id):
     return "delivery-" + hashlib.sha256(("task:" + task_id).encode()).hexdigest()[:32]
-
-
-def run_verify(argv, cwd, timeout):
-    preset = READ_ONLY_PRESETS.get(argv if isinstance(argv, str) else shlex.join(argv))  # Windows keeps the string
-    if preset is not None:
-        done = git_state.run(cwd, preset, timeout)
-        if done is None:
-            raise FileNotFoundError("git_unavailable")
-        return done.returncode, (done.stdout + done.stderr)[-TAIL_BYTES:]
-    proc = subprocess.Popen(argv, cwd=cwd, env=child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, **new_group_options())
-    try:
-        try:
-            track_group(proc)
-        except BaseException:
-            proc.kill()
-            proc.wait()
-            raise
-        tail = bytearray()
-
-        def drain():
-            for chunk in iter(lambda: proc.stdout.read1(65536), b""):
-                tail.extend(chunk)
-                del tail[:-TAIL_BYTES]
-        reader = threading.Thread(target=drain, daemon=True)
-        reader.start()
-        try:
-            code = proc.wait(timeout)
-        except subprocess.TimeoutExpired:
-            code = None
-        try:
-            signal_group(proc, force=True)
-        except (ProcessLookupError, PermissionError):  # nothing of the group is left; Darwin: only exiting members
-            pass
-        proc.wait()
-        reader.join(timeout)  # bounded: a process that left the group can hold the pipe open
-        if code is None:
-            raise subprocess.TimeoutExpired(argv, timeout, output=bytes(tail))
-        return code, bytes(tail)
-    finally:
-        release_group(proc)
 
 
 def _row(row):
@@ -104,10 +41,6 @@ def _event(db, task_id, kind, at, attrs):
                (task_id, seq, kind, at, json.dumps(attrs, ensure_ascii=False) if attrs else None))
 
 
-def _tail(output):
-    return (output or b"")[-TAIL_BYTES:].decode("utf-8", "replace")
-
-
 class TaskLedger:
     def __init__(self, db, lock=None, clock=time.time):
         self.db, self.clock = db, clock
@@ -118,15 +51,15 @@ class TaskLedger:
     def _get(self, task_id):
         return _row(self.db.execute(f"{SELECT} WHERE task_id = ?", (task_id,)).fetchone())
 
-    def create(self, task_id, target, cwd, title, mode, verify_cmd=None, requested_by=None):
+    def create(self, task_id, target, cwd, title, mode, requested_by=None):
         now = self.clock()
         with self.lock:
             existing = self._get(task_id)
             if existing is not None:
                 return existing
-            self.db.execute("INSERT INTO tasks (task_id, target, cwd, title, mode, state, verify_cmd, created_at,"
-                            " updated_at, requested_by) VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)",
-                            (task_id, target, cwd, title, mode, verify_cmd, now, now,
+            self.db.execute("INSERT INTO tasks (task_id, target, cwd, title, mode, state, created_at,"
+                            " updated_at, requested_by) VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?, ?)",
+                            (task_id, target, cwd, title, mode, now, now,
                              json.dumps(requested_by, ensure_ascii=False) if requested_by is not None else None))
             _event(self.db, task_id, "proposed", now, None)
             self.db.commit()
@@ -143,7 +76,7 @@ class TaskLedger:
             if state not in TRANSITIONS[task["state"]]:
                 raise ValueError("illegal_transition")
             sets, args = ["state = ?", "updated_at = ?"], [state, now]
-            for column in ("session_id", "mode", "verify_cmd"):
+            for column in ("session_id", "mode"):
                 if column in attrs:
                     sets.append(f"{column} = ?")
                     args.append(attrs[column])
@@ -156,25 +89,6 @@ class TaskLedger:
             updated = self._get(task_id)
         self.on_change(updated)
         return updated
-
-    def verify(self, task_id):
-        task = self.transition(task_id, "verifying")
-        delivery = {"delivery_id": delivery_id(task_id)}
-        if task["verify_cmd"] is None:
-            result = {"exit_code": None, "output_tail": None, **delivery,
-                      "reason": (task["result"] or {}).get("reason", "no_verify_cmd")}
-            return self.transition(task_id, "needs_review", result=result)
-        try:
-            code, output = run_verify(command_line(task["verify_cmd"]), task["cwd"], VERIFY_TIMEOUT)
-        except subprocess.TimeoutExpired as timeout:
-            output = (timeout.stdout or b"") + (timeout.stderr or b"")
-            result = {"exit_code": None, "output_tail": _tail(output), "reason": "timeout", **delivery}
-            return self.transition(task_id, "failed", result=result)
-        except (OSError, ValueError) as error:
-            result = {"exit_code": None, "output_tail": str(error)[-TAIL_BYTES:], "reason": "not_started", **delivery}
-            return self.transition(task_id, "failed", result=result)
-        result = {"exit_code": code, "output_tail": _tail(output), "reason": None, **delivery}
-        return self.transition(task_id, "succeeded" if code == 0 else "failed", result=result)
 
     def recover(self):
         with self.lock:
@@ -220,22 +134,22 @@ class TaskLedger:
                    (state, now, json.dumps(result, ensure_ascii=False), task_id))
         _event(db, task_id, state, now, {'source': 'user', 'delivery_id': decision['delivery_id']})
 
-    def list(self, limit=50):
+    def list(self, limit=None):
+        """None: the 50 changed last, and every older coding task that waits for a review."""
+        waiting = "" if limit else " OR state = 'needs_review' AND target != 'character'"
         with self.lock:
             # The latest event breaks ties of tasks changed within one Windows clock tick: every change writes one.
-            rows = self.db.execute(f"{SELECT} ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e"
-                                   " WHERE e.task_id = tasks.task_id) DESC LIMIT ?", (limit,)).fetchall()
+            newest = " ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e WHERE e.task_id = tasks.task_id) DESC"
+            rows = self.db.execute(f"{SELECT} WHERE task_id IN (SELECT task_id FROM tasks{newest} LIMIT ?){waiting}{newest}",
+                                   (limit or 50,)).fetchall()
         return [_row(row) for row in rows]
 
-    def agent_dispatches(self, character_id, *, task_id=None, limit=5, since=None):
+    def agent_dispatches(self, character_id, *, task_id=None, limit=5):
         where = "json_extract(requested_by, '$.kind') = 'agent' AND json_extract(requested_by, '$.character_id') = ?"
         args = [character_id]
         if task_id is not None:
             where += " AND task_id = ?"
             args.append(task_id)
-        if since is not None:
-            where += " AND created_at >= ?"
-            args.append(since)
         with self.lock:
             # rowid breaks ties: Windows' 15.6 ms clock gives tasks created together one created_at.
             rows = self.db.execute(f"{SELECT} WHERE {where} ORDER BY created_at DESC, rowid DESC LIMIT ?",

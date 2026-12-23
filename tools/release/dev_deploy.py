@@ -56,7 +56,7 @@ def stage_web(target):
     profile = json.loads(default_profile(ROOT).read_text(encoding='utf-8'))
     art = profile.get('ui_art')
     art = ROOT / art if art else None
-    if art and not (art / 'art-manifest.json').is_file(): raise ValueError('UI art missing: ' + str(art) + '. Render it with tools/release/render_ui_art.py.')
+    if art and not (art / 'brand/AppIcon.icns').is_file(): raise ValueError('UI art missing: ' + str(art) + '. Render it with tools/release/render_ui_art.py.')
     game_ui = ROOT / profile['game_ui'] if profile.get('game_ui') else None
     with tempfile.TemporaryDirectory() as tmp:
         build_components.stage_ui(build_web(ROOT, Path(tmp) / 'ui'), art, target, game_ui=game_ui)

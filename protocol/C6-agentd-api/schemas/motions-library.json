@@ -30,6 +30,9 @@
           },
           "kept": {
             "type": "boolean"
+          },
+          "playable": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -39,7 +42,8 @@
           "length_s",
           "created",
           "plays",
-          "kept"
+          "kept",
+          "playable"
         ],
         "additionalProperties": false
       }
@@ -63,7 +67,8 @@
           "length_s": 2.5,
           "created": 1797803754.171277,
           "plays": 0,
-          "kept": false
+          "kept": false,
+          "playable": true
         },
         {
           "id": "gm-8498040df18e1a5d",
@@ -72,7 +77,8 @@
           "length_s": 3.0,
           "created": 1797803754.169773,
           "plays": 0,
-          "kept": false
+          "kept": false,
+          "playable": true
         }
       ],
       "recent_limit": 10

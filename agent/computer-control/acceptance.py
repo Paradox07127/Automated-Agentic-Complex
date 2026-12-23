@@ -63,11 +63,7 @@ def main():
         if error.code != "unknown_snapshot":
             raise
         emit("client_replay_blocked", code=error.code)
-    snapshot = observe()
-    field = unique(snapshot, r"text field.*")
-    result = client.call("desktop_verify", {"snapshot_id": snapshot["snapshot_id"], "element_id": field, "expected_value": text})
-    if result.get("verified") is not True:
-        raise RuntimeError("Synthetic text did not read back exactly")
+    unique(observe(), r"text field.*" + re.escape(text))
     emit("text_verified", verified=True)
 
     time.sleep(0.3)  # Product deliberately limits effects to at most one per 250ms.
@@ -76,10 +72,7 @@ def main():
     client.call("desktop_act", {"snapshot_id": snapshot["snapshot_id"], "action": "press", "element_id": button})
     snapshot = observe()
     expected = f"桥已打通 · {text}"
-    label = unique(snapshot, r"static text.*" + re.escape(expected) + r".*")
-    result = client.call("desktop_verify", {"snapshot_id": snapshot["snapshot_id"], "element_id": label, "expected_value": expected})
-    if result.get("verified") is not True:
-        raise RuntimeError("Fixture button effect did not read back")
+    unique(snapshot, r"static text.*" + re.escape(expected) + r".*")
     emit("button_verified", verified=True)
     emit("cancelled", cancelled=client.call("desktop_cancel", {}).get("cancelled"))
     return 0

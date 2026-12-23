@@ -22,7 +22,9 @@ interface MmdImport {
 const quoted = (actions: ImportedMotion[]) => actions.map((a) => i18next.t('mmd:note.quoted', { title: a.title })).join('');
 const importedText = (actions: ImportedMotion[]) => {
   const n = actions.reduce((sum, a) => sum + a.warnings.length, 0);
-  return n ? i18next.t('mmd:note.importedHints', { titles: quoted(actions), count: n }) : i18next.t('mmd:note.imported', { titles: quoted(actions) });
+  const faceless = actions.filter((a) => a.warnings.includes('face_budget'));
+  return (n ? i18next.t('mmd:note.importedHints', { titles: quoted(actions), count: n }) : i18next.t('mmd:note.imported', { titles: quoted(actions) }))
+    + (faceless.length > 0 ? i18next.t('mmd:note.faceTooLarge', { titles: quoted(faceless) }) : '');
 };
 
 /** One scan, import or change of music at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`). */

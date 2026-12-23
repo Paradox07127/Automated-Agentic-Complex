@@ -300,8 +300,7 @@
     },
     "code": {
       "title": "エージェントの結果を確認",
-      "pendingReview": "{{check}}、結果はレビュー待ち",
-      "noCheck": "チェック結果なし",
+      "pendingReview": "結果はレビュー待ち",
       "accept": "受け入れる"
     },
     "numerals": "0123456789",

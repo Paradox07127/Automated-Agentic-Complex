@@ -6,7 +6,7 @@ import struct
 import numpy as np
 
 from .common import need as require, new_clip_name, reference
-from .keys_v2 import decode as decode_efkey002
+from .keys_v2 import KEY, decode as decode_efkey002, sample
 from .mmd import rotation
 from .mmd.rig_math import bone, humanoid_ids
 
@@ -112,31 +112,11 @@ class MotionArchive:
         values = {key: np.broadcast_to(getattr(self.rig, key), (len(times),) + getattr(self.rig, key).shape).copy()
                   for key in ['positions', 'rotations', 'scales']}
         attributes = dict(position='positions', rotation='rotations', scale='scales')
-        for curve in meta['curves']:
-            require(curve['stride'] == 28 and 0 <= curve['node'] < len(self.rig.nodes), 'invalid_curve')
-            keys = np.frombuffer(data, dtype=np.dtype([('f', '<f4', 6), ('mode', '<u4')]), count=curve['count'], offset=curve['offset'])
-            v = keys['f'].astype(float)
-            if len(v) == 1:
-                sampled = np.full(len(times), v[0, 1])
-            else:
-                i = np.clip(np.searchsorted(v[:, 0], times, side='right') - 1, 0, len(v)-2)
-                a, b = v[i], v[i+1]
-                span = b[:, 0] - a[:, 0]
-                t = np.clip((times - a[:, 0]) / span, 0, 1)
-                out_w = np.where((keys['mode'][i] & 2) != 0, a[:, 5], 1/3)
-                in_w = np.where((keys['mode'][i+1] & 1) != 0, b[:, 4], 1/3)
-                lo, hi = np.zeros_like(t), np.ones_like(t)
-                for _ in range(25):
-                    u = (lo+hi)/2
-                    x = 3*(1-u)**2*u*out_w + 3*(1-u)*u*u*(1-in_w) + u**3
-                    lo, hi = np.where(x < t, u, lo), np.where(x < t, hi, u)
-                u = (lo+hi)/2
-                stepped = ~np.isfinite(a[:, 3]) | ~np.isfinite(b[:, 2])
-                sampled = ((1-u)**3*a[:, 1] + 3*(1-u)**2*u*(a[:, 1]+np.where(stepped, 0, a[:, 3])*span*out_w)
-                           + 3*(1-u)*u*u*(b[:, 1]-np.where(stepped, 0, b[:, 2])*span*in_w) + u**3*b[:, 1])
-                sampled = np.where(stepped, a[:, 1], sampled)
-                sampled = np.where(times <= v[0, 0], v[0, 1], np.where(times >= v[-1, 0], v[-1, 1], sampled))
-            values[attributes[curve['attribute']]][:, curve['node'], curve['component']] = sampled
+        curves = meta['curves']
+        require(all(c['stride'] == 28 and 0 <= c['node'] < len(self.rig.nodes) for c in curves), 'invalid_curve')
+        sampled = sample(np.frombuffer(data, KEY, offset=8), [(c['offset']-8)//28 for c in curves], [c['count'] for c in curves], (0, 0), times)
+        for curve, value in zip(curves, sampled):
+            values[attributes[curve['attribute']]][:, curve['node'], curve['component']] = value
         values['rotations'] /= np.linalg.norm(values['rotations'], axis=-1, keepdims=True)
         require(all(np.isfinite(v).all() for v in values.values()), 'nonfinite_source_pose')
         return meta, times, values

@@ -1,32 +1,9 @@
-import math
-import threading
-import time
-
-from observation.session_focus import ATTEND
-from observation.user_now import ABSENT
-
-
 FACING_TOOL = {'name':'avatar_face','description':
-    'Turn your desktop body aside only when the line you are saying needs you to look somewhere else, such as toward a window you talk about; '
-    'you turn back to face the user on your own when hold_seconds end, so do not call it to face the user or to keep a pose. '
-    'yaw_degrees is relative to the original front: 0 faces the user, positive angles turn toward the screen\'s right, and the body turns at most 30 degrees to either side (larger angles are clamped to 30). '
-    'Accepted only requests the turn animation, and manual orientation or a missing animation may refuse it; check avatar_facing_status before saying you turned.',
-    'input_schema':{'type':'object','properties':{
-        'yaw_degrees':{'type':'number','minimum':-180,'maximum':180,'description':'Target angle relative to the original front; 0 faces the user.'},
-        'reason':{'type':'string','minLength':1,'maxLength':200,'description':'Short note on why, for the log; not spoken.'},
-        'hold_seconds':{'type':'number','minimum':1,'maximum':10,'description':'Seconds before she turns back to face the user on her own; default 10.'}},
-        'required':['yaw_degrees','reason'],'additionalProperties':False}}
-
-FACING_STATUS_TOOL = {'name':'avatar_facing_status','description':
-    'Read the execution receipt for your latest body-facing request, or for one behavior_id, after avatar_face and before you mention having turned. '
-    'Only phase completed confirms that request; requested, prepared and running do not. '
-    'requested_yaw is the requested target, not a live measurement; the body turns at most 30 degrees to either side, so beyond that the actual angle is 30 degrees.',
-    'input_schema':{'type':'object','properties':{'behavior_id':{'type':'string','maxLength':64,'description':'Optional behavior_id from avatar_face; omit for the latest request.'}},'additionalProperties':False}}
-
+    "Look at the user's front window while you say this line: your eyes, head and body turn toward it, and you turn back to the user by yourself after a few seconds. "
+    'Call it only when the line is about that window. It may be refused (no_window and so on); accepted only means it was sent.',
+    'input_schema':{'type':'object','properties':{},'additionalProperties':False}}
 
 GLANCE_LEASE = 6.0  # seconds; the renderer ends its eyes and body behaviors then
-GLANCE_OVER = 2.0  # hold_seconds of the face back toward the user that ends a glance
-GLANCE_FACES = ('glance', 'glance_over')
 
 
 def glance_yaw(body, frame, walk):
@@ -38,65 +15,3 @@ def glance_yaw(body, frame, walk):
     else:
         side = 1 if dx > 0 else -1
     return side * (15 + 15 * min(1, abs(dx) / (3 * body['w'])))
-
-
-class FacingDecisions:
-    def __init__(self, clock=time.monotonic):
-        self.clock = clock
-        self.lock = threading.RLock()
-        self.last = -math.inf  # clock() of the face toward the user she still holds, -inf for none
-        self.deferred = -math.inf
-        self.glancing = None
-        self.over = False
-
-    def defer(self, seconds):
-        with self.lock:
-            self.deferred = self.clock() + seconds
-            self.last = -math.inf
-            self.glancing, self.over = None, False
-
-    def glance(self, yaw):
-        with self.lock:
-            self.glancing, self.over = {'yaw': yaw, 'until': self.clock() + GLANCE_LEASE, 'taken': False}, False
-
-    def glance_over(self):
-        with self.lock:
-            self.over = self.glancing is not None and self.glancing['taken']
-            self.glancing = None
-
-    def apply(self, context, *, allowed, valid):
-        """{yaw, reason, hold_seconds, valid, taken} of a face due now, else None; taken() tells it was acted on."""
-        with self.lock:
-            if not allowed or not valid() or context.get('presence') in ABSENT \
-                    or context.get('doing') in ('meeting', 'sharing') or context.get('fullscreen'):
-                self.last = -math.inf
-                return None
-            if self.glancing is not None and self.clock() >= self.glancing['until']:
-                self.glancing = None
-            if self.glancing is not None:
-                if self.glancing['taken'] or self.clock() < self.deferred:
-                    return None
-                return {'yaw': self.glancing['yaw'], 'reason': 'glance', 'hold_seconds': GLANCE_LEASE, 'valid': valid,
-                        'taken': self._glanced}
-            if self.over:
-                return {'yaw': 0, 'reason': 'glance_over', 'hold_seconds': GLANCE_OVER, 'valid': valid,
-                        'taken': self._taken}
-            attend = context.get('state') in ('listen', 'attend', 'attend_session') \
-                or context.get('session') is not None and context.get('state') in ATTEND \
-                or context['attending']
-            if not any(context.get(k) for k in ('user_speaking', 'speaking', 'voicing')) and not attend:
-                self.last = -math.inf
-                return None
-            if self.clock() < self.deferred or self.last > -math.inf:
-                return None
-            return {'yaw': 0, 'reason': 'speech_or_attend', 'hold_seconds': 60, 'valid': valid, 'taken': self._taken}
-
-    def _taken(self):
-        with self.lock:
-            self.last = self.clock()
-            self.over = False
-
-    def _glanced(self):
-        with self.lock:
-            if self.glancing is not None:
-                self.glancing['taken'] = True

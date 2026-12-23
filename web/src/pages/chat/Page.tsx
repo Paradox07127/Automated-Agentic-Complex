@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ActiveRun, Conversation, Question, Task } from '../../domain';
 import { canContinue, StopConfirm } from '../../features/task';
-import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../domain/errorText';
-import { canRetry, failedOf, storedFailure } from '../../domain/replyFailure';
+import { canRetry, failedOf } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { toast } from '../../shell/toast';
@@ -35,7 +34,7 @@ import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { useTurnDemo, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
+import { useTurnDemo, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
@@ -123,7 +122,7 @@ export function ChatPage() {
   const textOnly = plugins.voice && shell?.tts.state === 'off' && shell.tts.reason === 'breeze_model_absent';
   // Backoff and failed last until agentd starts again; a quick restart's lines end with the feed's reset.
   const agentdDown = agentd?.state === 'backoff' || agentd?.state === 'failed' ? agentd : null;
-  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), reload: reloadAll }, agentdDown != null);
+  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), memory: turns.refetch, reload: reloadAll }, agentdDown != null);
 
   useEffect(() => {
     setPicked(q.get('conv'));
@@ -142,7 +141,7 @@ export function ChatPage() {
   // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
   // that settled completed makes such a turn an empty reply.
   const kept = useMemo(() => turns.messages.filter((m) => !(m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length && (!m.turn_id || traceRows.data?.get(m.turn_id)?.turn_state !== 'completed'))), [turns.messages, traceRows.data]);
-  const messages = useMemo(() => chatStream(kept, requests, feed.allowedTools), [kept, requests, feed.allowedTools]);
+  const messages = useMemo(() => chatStream(kept, requests), [kept, requests]);
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
   const named = useRef(new Set<string>());
   for (const c of [...list, ...archived]) named.current.add(c.id);
@@ -162,28 +161,18 @@ export function ChatPage() {
   const { selected, kernel } = kernelState(runtime.data);
 
   const { wire } = turns;
-  // A stored failed turn keeps only its state; its reason and the service's text come from agentd's error log.
-  const failedTurns = turns.messages.flatMap((m) => (m.kind === 'ai' && m.state === 'failed' && m.turn_id ? [m.turn_id] : []));
-  const errorLog = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors(), enabled: failedTurns.length > 0, placeholderData: (p) => p });
-  // The log is read again when the failed turns change; the causes already read stay meanwhile.
-  const failedKey = failedTurns.join();
-  const readFor = useRef(failedKey);
-  useEffect(() => {
-    if (readFor.current === failedKey) return;
-    readFor.current = failedKey;
-    if (failedKey !== '') void qc.invalidateQueries({ queryKey: ['diag', 'errors'], exact: true });
-  }, [failedKey]);
-  // A line's own failure code outlives its live reply: agentd may write the turn's log record after the turn shows.
+  // A line's own failure code, for a stored turn that agentd kept no reason for.
   const liveCodes = useRef(new Map<string, string>());
   for (const r of feed.replies) {
     const code = r.final && !r.cancelled && r.error ? failedOf(r).code : null;
     if (code) liveCodes.current.set(r.line_id, code);
   }
   const failureOf = (turnId: string) => {
-    const live = liveCodes.current.get(turnId);
-    const f = (errorLog.data && storedFailure(errorLog.data.records, turnId)) || (live ? { reason: codeText(live)!, code: live, detail: null } : null);
-    if (!f && errorLog.isPending) return null;
-    const at = history ? -1 : wire.findIndex((w) => w.turn_id === turnId);
+    const found = wire.findIndex((w) => w.turn_id === turnId);
+    const stored = wire[found]?.failure;
+    const code = [stored?.code, liveCodes.current.get(turnId)].find((c) => codeText(c));
+    const f = code ? { reason: codeText(code)!, code, detail: stored?.detail ?? null } : null;
+    const at = history ? -1 : found;
     const turn = wire[at];
     // Other sources store her cue as user_text, which he never said.
     const said = turn && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
@@ -193,7 +182,7 @@ export function ChatPage() {
     const helps = canRetry(f?.code, (turn?.started_at ?? 0) * 1000, turn && runtime.data?.wire.mended_at) || (turn != null && wire.slice(at + 1).some((w) => w.state === 'completed'));
     return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: f?.detail ?? null, helps, ...(said && !answered ? { retry: () => void resend.current(said) } : {}) };
   };
-  const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? ''), learned: src && turnId ? learnedOf(src, turnId) : undefined });
+  const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? '') });
 
   const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(q, demo, conv, character, wire);
   // The refused send the user's last 重新检测 was made for.

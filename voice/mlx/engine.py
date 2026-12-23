@@ -199,6 +199,7 @@ class Engine:
         """Load name's AR unless it is current; KeyError when no manifest names it."""
         with self.lock:
             self.run(self._switch, name, self._ar_path(name))
+            self.last_used = time.monotonic()
 
     def _switch(self, name, ar):
         self._load()

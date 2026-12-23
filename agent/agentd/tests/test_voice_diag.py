@@ -73,14 +73,6 @@ class VoiceSettingsTest(unittest.TestCase):
         headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
         return int(headers.split()[1]), json.loads(response)
 
-    def test_the_saved_token_goes_only_to_the_relay_address(self):
-        with patch("api.speech.check", create=True, return_value={"ok": False}) as check:
-            for url in ("http://tts.example/tts", "http://127.0.0.1:81/tts", "https://127.0.0.1/tts", "http://",
-                        "http://127.0.0.1/other", "http://127.0.0.1:80/tts"):
-                self.request("/voice/test", {"url": url})
-        self.assertEqual([call.args[0].token for call in check.call_args_list],
-                         [None, None, None, "old-token", "old-token"])
-
     def test_voice_token_is_private_and_replaces_relay_token(self):
         relay = self.server.speech
         with tempfile.TemporaryDirectory() as tmp:

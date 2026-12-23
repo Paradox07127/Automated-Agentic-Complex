@@ -63,10 +63,10 @@ def _stats(values):
             "p95_ms": ordered[max(0, math.ceil(.95 * len(ordered)) - 1)]}
 
 
-def _table(runs, key):
+def _table(runs):
     names = {}
     for run in runs:
-        for name, ms in run[key]:
+        for name, ms in run["turn"]:
             names.setdefault(name, []).append(ms)
     return {name: _stats(values) for name, values in sorted(names.items())}
 
@@ -104,9 +104,8 @@ def bench(name, runs=50):
             patch("live.turn.Desktop.observe", view), patch("live.turn.Desktop.perform", perform):
         try:
             status, body = live.start()
-            seen = {}
             for index in range(runs):
-                record = {"run": index, "error": None, "samples": [], "turn": [], "verified": 0}
+                record = {"run": index, "error": None, "turn": [], "verified": 0}
                 records.append(record)
                 if status != 200:
                     record["error"] = "start:" + str(body.get("error"))
@@ -129,10 +128,6 @@ def bench(name, runs=50):
                     live.input({"phase": "interrupt", "mode": scenario["mode"],
                                 "session_id": live.state()["session_id"]}, None)
                 current = live._live
-                for sample in list(current.timings._samples) if current else []:
-                    if id(sample) not in seen:
-                        seen[id(sample)] = sample
-                        record["samples"].append((sample["name"], sample["ms"]))
                 record["verified"] = sum(r.get("verified") is True for r in (current.receipts if current else []))
                 record["presses"], record["page"] = desk["presses"], desk["page"]
                 if len(ends) > before:
@@ -154,9 +149,7 @@ def bench(name, runs=50):
     failures = [{"run": r["run"], "reason": r["error"]} for r in records if r["error"]]
     report = {"scenario": name, "runs": runs, "failed": len(failures), "failures": failures,
               "model_requests": requests,
-              "samples": _table(records, "samples"), "turn": _table(records, "turn"),
-              "cold": {"samples": _table(records[:1], "samples"), "turn": _table(records[:1], "turn")},
-              "warm": {"samples": _table(records[1:], "samples"), "turn": _table(records[1:], "turn")}}
+              "turn": _table(records), "cold": _table(records[:1]), "warm": _table(records[1:])}
     return report, records
 
 

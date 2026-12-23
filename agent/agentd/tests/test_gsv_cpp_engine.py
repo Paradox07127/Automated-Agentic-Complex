@@ -37,7 +37,7 @@ from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, Fa
 from voice import postprocess, voice_provider  # noqa: E402
 from voice.base_model import State  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
-from voice.providers.gsv_cpp import GsvCppEngine  # noqa: E402
+from voice.providers.gsv_cpp import GsvCppEngine, voice_clip  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
 from voice.providers.local_proc import READY, STOPPED  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
@@ -255,6 +255,11 @@ class EngineTest(Case):
         self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
         support.until(self, lambda: self.records("tts-disconnected"), 10)
+
+    def test_a_library_copied_without_the_unpacked_clips_still_speaks_with_one(self):
+        shutil.rmtree(self.library.root / "packages/voiced/1.0.0.unpacked")
+        path, _ = voice_clip(self.repository, "voiced", "zh")
+        self.assertEqual(Path(path).read_bytes(), (FIXTURE / "voice/zh" / Path(path).name).read_bytes())
 
     def test_a_clause_s_emotion_picks_the_clip_tagged_with_it(self):
         procs, relay, voice = self.make()

@@ -22,12 +22,6 @@
         "state": {
           "type": "string"
         },
-        "verify_cmd": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "session_id": {
           "type": [
             "string",
@@ -50,7 +44,6 @@
         "title",
         "mode",
         "state",
-        "verify_cmd",
         "session_id",
         "created_at",
         "updated_at",
@@ -73,7 +66,6 @@
         "title": "跑测试",
         "mode": "read_only",
         "state": "succeeded",
-        "verify_cmd": null,
         "session_id": null,
         "created_at": 1797803965.843476,
         "updated_at": 1797803965.8442628,

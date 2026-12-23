@@ -40,6 +40,8 @@ const html = `<!doctype html><html><head><style>
   #wave i{width:2px;background:currentColor;border-radius:1px;height:2px;opacity:.35;transition:height 60ms ease-out}
   form{grid-column:4;display:flex;align-items:end;gap:6px}
   #cancel{grid-column:5}#voice{grid-column:6}#interrupt{grid-column:7}kbd{grid-column:8}#end{grid-column:9}
+  body[data-recording] main:has(>#interrupt:not([hidden])) :is(#voice,kbd){display:none}
+  body[data-recording] main:has(>#interrupt:not([hidden])) #field{flex-basis:60px;width:60px}
   kbd{align-self:center;padding:0 4px;border:1px solid #ffffff32;border-radius:4px;font:11px/16px system-ui;color:#bfbfbc;white-space:nowrap}
   button,textarea{min-width:0;border:1px solid #ffffff32;font:inherit;color:inherit;-webkit-app-region:no-drag}
   button{flex:none;height:30px;padding:0 12px;border-radius:15px;font-size:12px;white-space:nowrap;background:#373839;cursor:pointer}
@@ -258,6 +260,9 @@ export class CollaborationPanel {
     else this.pending = { code, request };
   }
 
+  /** What the user just asked for in the bar was not taken. */
+  private refused(code: string) { this.post(code, undefined, 'refused'); }
+
   show(id: string | null, desktop: boolean, standby = false) {
     const old = this.win;
     this.dictation?.cancel();
@@ -379,7 +384,7 @@ export class CollaborationPanel {
       if (!['draft_begin', 'draft_ready', 'draft_discard', 'text', 'confirm', 'decline', 'interrupt', 'dismiss'].includes(data.phase)) return;
       if (!this.dictation && (data.phase === 'draft_begin' || data.phase === 'draft_discard')) {
         // Without dictation no draft exists for agentd to begin or drop.
-        if (data.phase === 'draft_begin') this.notice('asrError');
+        if (data.phase === 'draft_begin') this.refused('asrError');
         return;
       }
       if (data.phase === 'draft_begin') {
@@ -404,7 +409,7 @@ export class CollaborationPanel {
             else if (current() && !this.standby) {
               if (data.phase === 'confirm') await this.o.client.json('POST', '/live/input', { phase: 'decline', mode: data.mode, token: data.token, session_id: id });
               answer('sendFailed');
-              this.notice('no_live_window');
+              this.refused('no_live_window');
               return;
             }
           }
@@ -423,7 +428,7 @@ export class CollaborationPanel {
         this.o.log(data.phase + ' status=' + r.status);
         if (r.status !== 200) {
           answer(r.status > 0 && r.status < 500 ? 'sendFailed' : 'uncertainDelivery');
-          this.notice(r.status ? String(r.body?.error ?? 'failed') : 'connectionError');
+          this.refused(r.status ? String(r.body?.error ?? 'failed') : 'connectionError');
         } else if (data.phase === 'draft_begin' && this.recording === data.draft_id) {
           void this.dictation?.start(this.recording, tap === 'true');
         } else answer('accepted');
@@ -431,7 +436,7 @@ export class CollaborationPanel {
         if (!current() || this.standby) return;
         this.o.log(data.phase + ' connection failed');
         answer('uncertainDelivery');
-        this.notice('connectionError');
+        this.refused('connectionError');
       }).finally(() => { queued--; });
     });
     void win.loadURL(ORIGIN + '/isolated').then(() => {

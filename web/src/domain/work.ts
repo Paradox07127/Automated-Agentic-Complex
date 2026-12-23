@@ -69,7 +69,7 @@ export interface Task {
   delivery_id?: DeliveryId;
 }
 
-/** tasks.py verify: the command's exit code and output tail, or why it did not run (no_verify_cmd, timeout, not_started …). */
+/** What a coding task's result says: why it ended, or an older row's exit code and output tail. */
 export interface TaskVerify {
   exit_code: number | null;
   output_tail: string | null;

@@ -323,6 +323,8 @@ class UserNow:
             changes.append(("user.return", {"absence_id": absence["id"], "away_s": ts - absence["since"]}))
         if state["typing"] and not before["typing"]:
             changes.append(("user.typing", {}))
+        was, now = {**before["flags"], "typing": before["typing"]}, {**state["flags"], "typing": state["typing"]}
+        changes += [(f"user.{key}_ended", {}) for key in ("typing", "fullscreen", "user_speaking") if was[key] and not now[key]]
         if state["stage"] != before["stage"]:
             changes.append((f"stage.{state['stage']}", {}))
         events = [{"revision": revision, "ts": ts, "name": name, "data": data} for name, data in changes]

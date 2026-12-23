@@ -2,13 +2,17 @@
   "type": "object",
   "properties": {
     "session_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "capture_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
     },
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "error": {
       "enum": [

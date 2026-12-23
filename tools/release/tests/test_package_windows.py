@@ -103,8 +103,8 @@ class PackageWindowsTests(unittest.TestCase):
                          'node_modules/velopack/lib/native/velopack_nodeffi_osx.node', 'node_modules/esbuild/package.json'):
             (self.electron_dir / relative).parent.mkdir(parents=True, exist_ok=True); (self.electron_dir / relative).write_text('npm ' + relative, encoding='utf-8')
         self.helper = self.root / 'ac-helper.exe'; self.helper.write_text('helper', encoding='utf-8')
-        # build.bat puts the speech runtime's DLLs beside ac-helper.exe.
-        for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): (self.root / name).write_text('dll ' + name, encoding='utf-8')
+        # build.bat puts the speech runtime beside ac-helper.exe.
+        for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll', 'silero_vad.onnx'): (self.root / name).write_text('dll ' + name, encoding='utf-8')
         self.renderer = self.root / 'renderer'; self.renderer.mkdir()
         # run.bat's build directory: the QA build efw-qa.exe and the objects beside efw.exe and its .spv stay out of the release.
         for name in ('efw.exe', 'efw-qa.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'main.obj', 'product.txt'):
@@ -152,7 +152,7 @@ class PackageWindowsTests(unittest.TestCase):
         entry = json.loads((app / 'package.json').read_text(encoding='utf-8'))['main']
         self.assertTrue((app / entry).is_file())
         for name in ('Agentic Complex.exe', 'bin/ac-helper.exe', 'bin/efw.exe', 'resources/components/runtime.python/payload/python.exe',
-                     'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'resources/app/dist/native/preview.node',
+                     'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'bin/silero_vad.onnx', 'resources/app/dist/native/preview.node',
                      'resources/app/node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
                      'resources/components/agentd/payload/browser/native_host.py',
                      *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-model.exe'))):
@@ -175,7 +175,7 @@ class PackageWindowsTests(unittest.TestCase):
 
     def test_a_helper_without_its_speech_dlls_beside_it_is_refused(self):
         (self.root / 'onnxruntime.dll').unlink()
-        with self.assertRaisesRegex(ValueError, 'helper_dll_missing: onnxruntime.dll'):
+        with self.assertRaisesRegex(ValueError, 'helper_file_missing: onnxruntime.dll'):
             package_windows.stage_host(self.output, self.electron_runtime, self.electron_dir, self.helper, 'Agentic Complex', '0.2.0')
 
     def test_a_later_build_has_a_higher_release_version(self):
@@ -195,12 +195,11 @@ class WindowsExeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp, 'Agentic Complex.exe')
             exe.write_bytes(Path(sys.executable).read_bytes())
-            rows = [bytearray(b'\x10\x20\x30\xff' * 256) for _ in range(256)]
-            read = windows_exe.brand(exe, icon_png=windows_exe.write_png(256, 256, rows), product_name='Agentic Complex',
+            read = windows_exe.brand(exe, icon=package_windows.ROOT / 'app/packaging/ui-art' / package_windows.ICON, product_name='Agentic Complex',
                                      app_version='0.2.0', build_version='20261121.1', executable=exe.name, description='Agentic Complex Helper')
             self.assertEqual(read['version'], dict(ProductName='Agentic Complex', FileDescription='Agentic Complex Helper', FileVersion='0.2.0',
                                                    ProductVersion='0.2.0', OriginalFilename=exe.name, BuildVersion='20261121.1'))
-            self.assertEqual((read['icons'], read['icon_sizes']), (len(windows_exe.ICON_SIZES), list(windows_exe.ICON_SIZES)))
+            self.assertEqual((read['icons'], read['icon_sizes']), (6, [16, 24, 32, 48, 64, 256]))
             self.assertEqual(len(read['icon_groups']), 1)
 
 

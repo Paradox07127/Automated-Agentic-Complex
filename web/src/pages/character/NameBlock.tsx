@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterEntry } from '../../bridge';
 import { NodeChain, type ChainNode } from '../../charts';
+import errors from '../../../../protocol/errors/errors.json';
 import type { Failure } from '../../domain/errorText';
 import { ErrorNotice } from '../../features/error';
 import { toast } from '../../shell/toast';
@@ -158,8 +159,7 @@ export function OfflineRow({ backoff, hidden, onRestart }: { backoff: number | n
   );
 }
 
-/** The renderer's codes for a package it does not load (protocol/errors/errors.json): a restart loads it no better. */
-const PACKAGE_CODES: ReadonlySet<string> = new Set(['load_failed', 'pack_rejected', 'pack_frame_missing', 'pack_clip_missing', 'expression_mapping_unadaptable']);
+const PACKAGE_CODES: ReadonlySet<string> = new Set(errors.errors.filter((e) => 'package' in e).map((e) => e.code));
 
 /** Why her package does not load: the avatar process's cause when it is one of those, else the shell's mark on her; null for neither. */
 export const unloadable = (cause: Failure | null, her: CharacterEntry | undefined): Failure | null =>

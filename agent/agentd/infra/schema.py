@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+import math
 import re
 from pathlib import Path
 
@@ -8,7 +9,7 @@ KINDS = {
     "object": lambda v: isinstance(v, dict),
     "array": lambda v: isinstance(v, list),
     "string": lambda v: isinstance(v, str),
-    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < math.inf,
     "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
     "boolean": lambda v: isinstance(v, bool),
     "null": lambda v: v is None,
@@ -16,7 +17,7 @@ KINDS = {
 KEYWORDS = frozenset(("type", "properties", "required", "additionalProperties", "items", "enum", "const", "anyOf",
                       "examples", "minimum", "maximum", "exclusiveMinimum", "minLength", "maxLength", "maxBytes", "pattern",
                       "minItems", "maxItems", "uniqueItems", "prefixItems", "maxProperties", "propertyNames",
-                      "dependentRequired", "x-capability", "contentEncoding", "description"))
+                      "dependentRequired", "x-capability", "contentEncoding", "description", "default"))
 
 
 def load(path):
@@ -33,11 +34,14 @@ def _resolve(node, base, seen):
     ref = node.pop("$ref", None)
     if ref is None:
         return node
-    target = (base / ref).resolve()
+    file, _, pointer = ref.partition("#")
+    target = (base / file).resolve()
     if target in seen:
         raise ValueError(f"{target}: $ref cycle")
-    merged = {k: v for k, v in _resolve(json.loads(target.read_text(encoding="utf-8")), target.parent,
-                                        seen + (target,)).items() if k != "examples"}
+    found = json.loads(target.read_text(encoding="utf-8"))
+    for key in pointer.split("/")[1:]:
+        found = found[key]
+    merged = {k: v for k, v in _resolve(found, target.parent, seen + (target,)).items() if k != "examples"}
     for key, value in node.items():
         if key == "properties":
             merged[key] = {**merged.get(key, {}), **value}
@@ -49,8 +53,8 @@ def _resolve(node, base, seen):
 
 
 def _kind(value):
-    return next(name for name in ("null", "boolean", "integer", "number", "string", "array", "object")
-                if KINDS[name](value))
+    return next((name for name in ("null", "boolean", "integer", "number", "string", "array", "object")
+                 if KINDS[name](value)), "a number that is not finite")
 
 
 def _same(a, b):

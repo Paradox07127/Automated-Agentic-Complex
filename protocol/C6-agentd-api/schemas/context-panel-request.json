@@ -2,7 +2,9 @@
   "type": "object",
   "properties": {
     "panel": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 128
     },
     "open": {
       "type": "boolean"

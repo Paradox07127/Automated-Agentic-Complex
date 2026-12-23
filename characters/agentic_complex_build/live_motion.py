@@ -82,7 +82,7 @@ class LiveRetarget:
         """package: the character_library Package of the target character."""
         self.rig_doc, self.rig_package = package_rig(package); self.rig = NativeRig(self.rig_doc, package_humanoid(package))
         self.secondary = secondary_fit.load(package, cache_dir)
-        self.reference = style_retarget.load_reference(package, cache_dir); self.stand = style_retarget.load_stand()
+        self.reference = style_retarget.rig_reference(package); self.stand = style_retarget.load_stand()
         self.seat_offset = seat_offset(package)
         self.sk = self.convert = None
 

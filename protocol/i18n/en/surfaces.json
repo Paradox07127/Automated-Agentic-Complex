@@ -23,9 +23,6 @@
     "adjustLimit": "Adjust Limit",
     "snooze15": "Snooze 15 Min",
     "voicePreparing": "Preparing voice",
-    "think": "Thought",
-    "talkMeta": "{{time}} │ {{count}} lines",
-    "expandPast": "Show full text: {{text}}",
     "reply": "Reply",
     "feedbackFailed": "Feedback wasn't sent ({{reason}}). You can click it again.",
     "vote": {

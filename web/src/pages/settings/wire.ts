@@ -21,6 +21,8 @@ export interface WireBackendConfig {
   reasoning?: boolean;
   /** `pi_catalog` only: the provider in Pi's catalog; `has_key` is that provider's own key. */
   pi_provider?: string;
+  /** `pi_catalog` only: that key is the one in the user's own Pi config; the app has none. */
+  user_key?: boolean;
 }
 
 /** model_auth.py ChatGPTAuth.state(). */
@@ -55,7 +57,10 @@ export interface WireCatalogModel {
 
 /** POST /model/catalog: Pi's offline catalog for its services (`providers`: the ones a key reaches), else the service's own list and no providers. */
 export interface WireCatalog {
-  providers: Array<{ id: string; name: string }>;
+  /** `user_key`: runs with the key in the user's own Pi config. */
+  providers: Array<{ id: string; name: string; user_key?: boolean }>;
+  /** Set when that config could not be read. */
+  user_models_error?: string;
   models: WireCatalogModel[];
 }
 

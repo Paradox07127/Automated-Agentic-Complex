@@ -8,7 +8,7 @@ from character.signals import Signals
 from character.thoughts import Thoughts
 from character_agent.services.worklog_digest import project
 from daemon.named_sessions import named_sessions
-from infra import paths, plugins
+from infra import plugins
 from personal.rituals import Rituals
 from personal.worklog import work_row_allowed
 
@@ -26,10 +26,9 @@ def thought_work(server, allowed, cwds):
 def start(server, store_db):
     light, awareness = plugins.on("light_ai"), plugins.on("screen_awareness")
     server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character,
-                             lock=store_db._idle_lock,
+                             lock=store_db.lock,
                              summary=server.day_session_summary if plugins.on("daily_brief") else None,
-                             arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,
-                             greeted=server.returning.welcomed_on)
+                             arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check)
 
     def work(cwds):
         return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if server.worklog else ""
@@ -38,13 +37,11 @@ def start(server, store_db):
         from character_agent.services.semantic import SemanticJudge
         server.proactive = Proactive(server.attention, server.gate, server.feed.publish,
                                      lambda: server.live.active() or server.busy(),
-                                     judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide"),
-                                                 paths.proactive_judge_log(server.state_dir)),
+                                     judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide")),
                                      activity=server.activity, claim=server.claim_line,
                                      sessions=lambda: named_sessions(server),
                                      log=server.proactive_log, user=server.user_title,
                                      language=server.character_agent.semantic.reply,
-                                     absence=lambda: server.user_now.snapshot()["absence"],
                                      presence=lambda: server.user_now.snapshot()["presence"], work=work)
 
     if light:
@@ -62,7 +59,7 @@ def start(server, store_db):
                 server.thoughts.interpreted(body)
                 server.proactive.interpreted(body)
         server.character_agent.observations.listeners.append(interpreted)
-        server.proactive.judge.on_decision = server._decision
+        server.proactive.judge.on_decision = server._proactive_judged
 
     if light:
         server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
@@ -78,8 +75,6 @@ def start(server, store_db):
     server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,
                                state=server.state_view)
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
-    if server.capture is not None:
-        server.capture.judge.on_decision = server._decision
     if server.character_agent is not None:
         server.character_agent.semantic.on_usage = server._decision
     server.spatial_thread = threading.Thread(target=server.spatial.run, args=(server._stopped, server.polls_paused),

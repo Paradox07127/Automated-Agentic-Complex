@@ -442,7 +442,20 @@ class _BreezeStream:
 
     def close(self):
         self.closed.set()
+        if self.hold is not None:
+            self.hold.set()
         return True
+
+
+class SpokenTextTest(unittest.TestCase):
+    def test_only_a_voice_that_cannot_read_english_gets_it_in_chinese(self):
+        written = "OK，bug 修好了，去看 GitHub 的 PR"
+        chinese = "好的，问题 修好了，去看 代码仓库 的 合并请求"
+        for provider, said in (("breeze_cpp", written), ("breeze_api", written), ("openai_speech", written),
+                               ("gsv_cpp", chinese), ("gsv_api", chinese), ("gsv_remote", chinese)):
+            with self.subTest(provider=provider):
+                relay = SpeechRelay(None, 1, "voice", "zh", engine=lambda _: SimpleNamespace(provider=provider))
+                self.assertEqual(relay._request(written).text, said)
 
 
 class BreezePacingTest(unittest.TestCase):

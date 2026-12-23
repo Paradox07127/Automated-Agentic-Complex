@@ -6,12 +6,15 @@ import os
 from pathlib import Path
 import threading
 import time
-from infra.canonical_json import digest
+from infra.canonical_json import digest, dump
 from infra.settings_generated import SETTINGS
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
 SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))
+PRUNE_BATCH = 500  # rows one transaction deletes, so other writers wait at most one batch
+GONE = "observation_gone_rowid"  # memory_settings key: every stored frame up to this rowid is deleted, its row may be left
+GONE_ROWID = f"(SELECT COALESCE(MAX(CAST(value AS INTEGER)),0) FROM memory_settings WHERE key='{GONE}')"
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
 SETTLED_NS = 3 * 10**9  # a write this long after the file's last one always moves its mtime, on FAT32 too (2 s)
 _PARSED = {}  # path -> (bytes, body, _stamp or None) of its last good read; callers only read the body
@@ -88,10 +91,29 @@ def read_consent(path, capabilities):
 
 
 def delete_stored(db):
-    """The caller holds the store's lock and commits."""
-    for table in ("observation_frames", "observation_content", "observation_analyses", "observation_work_events",
-                  "observation_processed", "observation_input_identity", "observation_aliases"):
-        db.execute("DELETE FROM " + table)
+    """Every frame is gone for the readers; delete_gone() removes the rows after the first batch. The caller holds the
+    store's lock and commits."""
+    db.execute("DELETE FROM observation_analyses")
+    db.execute("DELETE FROM observation_work_events")
+    db.execute("INSERT OR REPLACE INTO memory_settings(key,value) SELECT ?,rowid FROM observation_frames"
+               " ORDER BY rowid DESC LIMIT 1", (GONE,))
+    _delete_batch(db)
+
+
+def _delete_batch(db):
+    if db.execute("DELETE FROM observation_frames WHERE rowid IN (SELECT rowid FROM observation_frames"
+                  f" WHERE rowid<={GONE_ROWID} LIMIT ?)", (PRUNE_BATCH,)).rowcount < PRUNE_BATCH:
+        db.execute("DELETE FROM memory_settings WHERE key=?", (GONE,))
+
+
+def delete_gone(memory, stopped):
+    # the wait lets a thread that needs the lock take it between two batches
+    while memory.setting(GONE) is not None and not stopped.wait(.01):
+        with memory.lock:
+            _delete_batch(memory.db)
+            memory.db.commit()
+            if memory.setting(GONE) is None:
+                memory.db.truncate_wal()
 
 
 def delete_stored_since(db, cutoff):
@@ -103,23 +125,28 @@ def delete_stored_since(db, cutoff):
 
 
 def scope_signature(permissions, level):
-    return digest([sorted(kind for kind, on in permissions.items() if on), level])
+    return dump({"level": level, "granted": sorted(kind for kind, on in permissions.items() if on)})
 
 
 @functools.cache
 def _signed_scopes():
+    """Digest -> scope, for a scope saved before it was JSON."""
     scopes = {}
     for level, *on in itertools.product(SPECS["screen_context_level"]["options"], *((False, True),) * len(SIGNED_KINDS[1])):
         granted = frozenset(kind for kind, kept in zip(SIGNED_KINDS[1], on) if kept)
-        scopes[scope_signature(dict.fromkeys(granted, True), level)] = granted, level
+        scopes[digest([sorted(granted), level])] = granted, level
         scopes.update((digest([{kind: kind in granted for kind in kinds}, level]), (granted, level))
                       for kinds in SIGNED_KINDS if granted <= set(kinds))
     return scopes
 
 
 def stored_grants(stored):
-    """(granted kinds, level) of the signature `stored`; (None, None) for a damaged or missing record."""
-    return _signed_scopes().get(stored, (None, None)) if isinstance(stored, str) else (None, None)
+    """(granted kinds, level) of the scope `stored`; (None, None) for a damaged or missing record."""
+    try:
+        scope = json.loads(stored)
+        return frozenset(scope["granted"]), scope["level"]
+    except (ValueError, TypeError, KeyError):
+        return _signed_scopes().get(stored, (None, None)) if isinstance(stored, str) else (None, None)
 
 
 def same_scope(stored, permissions, level):
@@ -128,15 +155,15 @@ def same_scope(stored, permissions, level):
         and not (kept_level == "window" and level != "window")
 
 
-def forget_rescoped(memory, scope):
-    """scope None deletes whatever the stored scope."""
-    if scope is not None:
-        stored = memory.setting("observation_permission_signature")
-        if stored is None or same_scope(stored, *scope):
-            return
-    with memory.lock:
-        delete_stored(memory.db)
-        memory.db.commit()
+def forget_rescoped(memory, scope, stopped):
+    """While no observation service runs. scope None deletes whatever the stored scope."""
+    stored = memory.setting("observation_permission_signature")
+    if scope is None or stored is not None and not same_scope(stored, *scope):
+        with memory.lock:
+            delete_stored(memory.db)
+            memory.db.commit()
+    if memory.setting(GONE) is not None:
+        threading.Thread(target=delete_gone, args=(memory, stopped), name="observation-delete", daemon=True).start()
 
 
 class ConsentPolicy:

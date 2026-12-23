@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "character_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "capabilities": {
       "type": "object",
@@ -11,145 +12,193 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "observe": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "short_walk": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "short_walk@stage": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "sit": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "hold_window_edge": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "climb_window_top": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "attend_session": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "accompany": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "listen": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "think": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "face": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "perform": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "dispatch_unit": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "sit@window": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "attend_session@user": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "auto_facing": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "fullscreen_give_way": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "sit/still": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "sit/read": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "sit/tea": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "sit/ground": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "sit/rest": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         },
         "perform/chain": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "minLength": 1,
+          "maxBytes": 512
         }
       },
       "additionalProperties": false

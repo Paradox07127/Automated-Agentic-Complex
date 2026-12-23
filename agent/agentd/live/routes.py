@@ -1,14 +1,11 @@
 """Explicit desktop collaboration. Ordinary chat and ambient observations never enter this router."""
 import base64
-import math
 
 from infra.secrets import ModelError
 from live.commands import input_text
 from live.tables import valid_lines
-from live.geometry import contains, overlaps, tile_count
 from live.provider import ProviderError
-from live.session import DESKTOP_SIDE, FRAME_SIDE
-from live.turn import STILL
+from live.session import FRAME_SIDE
 from observation.capture import image_size
 
 def _key(server, method, body):
@@ -46,7 +43,7 @@ def route(h, method, path):
         body = h.body()
         result = 400, {"error": "invalid_payload"}
         if path == "/live/invalidate":
-            if _envelope(body) and not ("moving" in body and "error" in body):
+            if not ("moving" in body and "error" in body):
                 result = 200, {"ok": live.invalidate(**body)}
         elif path == "/live/input":
             if _input(body):
@@ -69,8 +66,7 @@ _PHASES = {
     "confirm": (None, "token", "text"), "interrupt": (None, "token", "input"),
     "draft_begin": ("auto", "draft_id", "target unbound"),
     **dict.fromkeys(("draft_ready", "draft_discard"), ("auto", "draft_id", "")),
-    "text": (None, "text", "request_id draft_id target"), "pcm": (None, "pcm", "request_id"),
-    **dict.fromkeys(("begin", "commit", "discard", "end"), (None, "", "request_id")),
+    "text": (None, "text", "request_id draft_id target"), "end": (None, "", "request_id"),
 }
 
 
@@ -80,13 +76,10 @@ def _input(body):
         return False
     mode, needs, may = _PHASES[phase]
     needs = set(needs.split())
-    if not body["session_id"] or mode not in (None, body["mode"]) or not needs <= has <= needs | set(may.split()) or \
-            not all(1 <= len(body[key]) <= 64 for key in ("draft_id", "request_id") if key in has) or \
-            body.get("seq", 0) < 0 or "input" in has and body["input"] not in STILL or \
-            "target" in has and ("unbound" in has or "draft_id" not in has or not _target(body["target"])):
+    if mode not in (None, body["mode"]) or not needs <= has <= needs | set(may.split()) or {"target", "unbound"} <= has:
         return False
     if phase == "bars":
-        return len(body["bars"]) in (0, 2) and all(map(_rect, body["bars"]))
+        return len(body["bars"]) in (0, 2)
     if phase == "evidence":
         return valid_lines(body["lines"])
     if phase == "confirm":
@@ -95,81 +88,29 @@ def _input(body):
         text = body["text"]
         return isinstance(text, str) and bool(text.strip()) and len(text) <= 2000 and \
             ("draft_id" not in has or body["mode"] == "auto" and "request_id" in has)
-    if phase == "pcm":
-        try:
-            return 0 < len(body["pcm"]) <= 32000 and len(base64.b64decode(body["pcm"], validate=True)) % 2 == 0
-        except ValueError:
-            return False
     return True
-
-
-def _target(target):
-    return target["pid"] > 0 and target["window_id"] > 0 and _rect(target["bounds"]) and \
-        1 <= len(target.get("focus_id", "-")) <= 128 and \
-        ("caret_offset" not in target or "focus_id" in target and target["caret_offset"] >= 0)
-
-
-def _rect(bounds):
-    return all(map(math.isfinite, bounds.values())) and bounds["width"] > 0 and bounds["height"] > 0
-
-
-def _envelope(body):
-    return body["session_id"] and 0 < len(body["capture_id"]) <= 64 and body["seq"] >= 0
 
 
 def _frame(body):
     """The keyword arguments of LiveSessions.frame; None for what the request schema cannot refuse."""
     desktop, seq = "screens" in body, body["seq"]
-    if not _envelope(body) or any((key in body) != desktop for key in ("focus", "views", "left")) or \
+    if any((key in body) != desktop for key in ("focus", "views")) or \
             "gap" in body and ("regions" in body or "moved_from" in body) or \
-            "moved_from" in body and (desktop or not 0 <= body["moved_from"] < seq) or \
-            not 0 <= body.get("capture_ms", 0) <= 60000:
-        return None
-    side = DESKTOP_SIDE if desktop else FRAME_SIDE
-    pid, wid, bounds = body["pid"], body["window_id"], body["window"]
-    if not (_rect(bounds) and 0 < body["width"] <= side and 0 < body["height"] <= side
-            and math.isfinite(body["captured_at"]) and 0 <= body["change_ratio"] <= 1):
+            "moved_from" in body and (desktop or body["moved_from"] >= seq):
         return None
     if desktop:
-        screens, focus = body["screens"], body["focus"]
-        if not screens or not all(map(_rect, screens)):
+        if len(body["views"]) != len(body["screens"]) or \
+                (body["pid"] > 0, body["window_id"] > 0) != (body["focus"] is not None,) * 2:
             return None
-        views = body["views"]
-        image = dict(x=0, y=0, width=body["width"], height=body["height"])
-        if len(views) != len(screens):
-            return None
-        for i, view in enumerate(views):
-            if not _rect(view) or not all(isinstance(v, int) for v in view.values()) or not contains(image, **view) \
-                    or any(overlaps(view, other) for other in views[:i]):
-                return None
-        if not ((pid == wid == 0 and focus is None) or (pid > 0 and wid > 0 and focus and _rect(focus))):
-            return None
-        left = body["left"]
-        if left is not None:
-            if not focus or not _target(left):
-                return None
-            source = left["bounds"]
-            if left["window_id"] == wid or source["x"] + source["width"] > focus["x"] \
-                    or not any(contains(screen, **source) for screen in screens) \
-                    or source["y"] >= focus["y"] + focus["height"] or focus["y"] >= source["y"] + source["height"]:
-                return None
-        for axis, length in (("x", "width"), ("y", "height")):
-            if min(d[axis] for d in screens) != bounds[axis] or \
-                    max(d[axis] + d[length] for d in screens) != bounds[axis] + bounds[length]:
-                return None
-    elif pid <= 0 or wid <= 0:
+    elif body["pid"] <= 0 or body["window_id"] <= 0 or max(body["width"], body["height"]) > FRAME_SIDE:
         return None
     regions = None
     try:
         if "regions" in body:
             entry = body["regions"]
-            count = tile_count(body["width"], body["height"])
-            if not 0 <= entry["base_seq"] < seq or len(entry["changed"]) > 4 * ((count + 2) // 3):
+            if entry["base_seq"] >= seq:
                 return None
-            flags = base64.b64decode(entry["changed"], validate=True)
-            if len(flags) != count or not set(flags) <= {0, 1}:
-                return None
-            regions = entry["base_seq"], flags
+            regions = entry["base_seq"], base64.b64decode(entry["changed"], validate=True)
         jpeg = base64.b64decode(body["jpeg_base64"], validate=True)
     except ValueError:
         return None
@@ -177,5 +118,5 @@ def _frame(body):
         return None
     return {key: body.get(key) for key in (
         "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at", "change_ratio",
-        "moved_from", "capture_ms", "screens", "focus", "views", "left")} | {
-        "jpeg": body["jpeg_base64"], "bounds": bounds, "regions": regions, "gap": "gap" in body}
+        "moved_from", "screens", "focus", "views")} | {
+        "jpeg": body["jpeg_base64"], "bounds": body["window"], "regions": regions, "gap": "gap" in body}

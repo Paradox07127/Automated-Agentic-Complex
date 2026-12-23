@@ -1,45 +1,65 @@
-import type { HTMLAttributes, ReactNode, Ref } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { gameClips } from '../../design/gameClips.generated';
+import { useGameClip } from '../fx/useGameClip';
+import { Icon, type IconName } from '../Icon';
 import styles from './CommFloat.module.css';
 
-/** 场景通讯浮窗（.d-comm） */
-export interface CommFloatProps extends Pick<HTMLAttributes<HTMLElement>, 'onMouseEnter' | 'onMouseLeave' | 'onChange' | 'role'> {
-  name: string;
-  speaking?: boolean;
-  close?: ReactNode;
-  children: ReactNode;
-  /** 白线下的底栏；不给时没有白线 */
-  foot?: ReactNode;
-  wide?: boolean;
-  g?: { head: string; body: string };
-  ref?: Ref<HTMLElement>;
-  'aria-label'?: string;
-  [data: `data-${string}`]: string | undefined;
+/** 场景通讯浮窗的标题板：名字在左，右端是青块、人形图和条码签；拖它移动整个窗 */
+export function CommTitle({ name, speaking }: { name: string; speaking: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGameClip(gameClips.snsSideIn, ref, { autoplay: true });
+  return (
+    <div ref={ref} className={styles.title} data-stub="CommTitle" data-drag="">
+      <span className={styles.name} data-g="sideName" title={name}>
+        {name}
+      </span>
+      <span className={styles.block} data-speaking={speaking || undefined} aria-hidden="true">
+        <i className={styles.check} data-g="sideCheck1" />
+        <i className={styles.check} data-g="sideCheck2" />
+        <i className={styles.check} data-g="sideCheck3" />
+        <i className={styles.cyan} data-g="sideBlock" />
+        <i className={styles.arrow} data-g="sideArrow" />
+        <i className={styles.figures} data-g="sideFigures" />
+        <i className={styles.tab} data-g="sideTab" />
+      </span>
+    </div>
+  );
 }
 
-export function CommFloat({ name, speaking = false, close, children, foot, wide, g, ref, ...rest }: CommFloatProps) {
+/** 正文板：深色玻璃、内外两圈细线、右上缺口里的三色短线和板下的短划 */
+export function CommPlate() {
   return (
-    <section ref={ref} className={styles.win} data-stub="CommFloat" data-wide={wide || undefined} data-theme="dark" {...rest}>
-      <div className={styles.hd} data-g={g?.head} data-drag="">
-        <span className={styles.name} title={name}>
-          {name}
-        </span>
-        <i className={styles.radio} data-speaking={speaking || undefined} aria-hidden="true" />
-      </div>
-      <div className={styles.bd} data-g={g?.body}>
-        {children}
-      </div>
-      {foot && (
-        <>
-          <i className={styles.sep} aria-hidden="true" />
-          <div className={styles.ft}>{foot}</div>
-        </>
-      )}
-      {/* Half of the key is outside the window's own region: without its own, a click there goes to the app below. */}
-      {close && (
-        <span className={styles.cls} data-region="">
-          {close}
-        </span>
-      )}
-    </section>
+    <span className={styles.plate} data-stub="CommPlate" aria-hidden="true">
+      <i className={styles.glass} />
+      <i className={styles.rim} />
+      <i className={styles.lines} />
+      <i className={styles.marks} />
+    </span>
+  );
+}
+
+/** 对话行旁的头像：缺口白圈和点阵光晕；没有图时用名字的第一个字，用户的是人形贴图 */
+export function CommFace({ head, name }: { head?: string | null; name?: string }) {
+  return (
+    <span className={styles.face} data-stub="CommFace" data-me={name == null || undefined} aria-hidden="true">
+      <span>{head ? <img src={head} alt="" /> : name && [...name][0]}</span>
+    </span>
+  );
+}
+
+/** 底栏上的白线和它的小字划 */
+export function CommRule() {
+  return <i className={styles.rule} data-stub="CommRule" aria-hidden="true" />;
+}
+
+/** 底栏的白色胶囊键，深色圆图标在右端 */
+export function CommKey({ icon, onClick, children }: { icon: IconName; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className={styles.key} data-stub="CommKey" onClick={onClick}>
+      {children}
+      <span className={styles.disc} aria-hidden="true">
+        <Icon name={icon} size={12} />
+      </span>
+    </button>
   );
 }

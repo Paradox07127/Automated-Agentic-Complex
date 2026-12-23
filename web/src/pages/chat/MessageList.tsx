@@ -7,7 +7,6 @@ import { Btn } from '../../ui';
 import { TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { TextMessage, type TextMessageProps } from './TextMessage';
-import { ToolRow } from './ToolRow';
 import styles from './Chat.module.css';
 import msg from './Messages.module.css';
 
@@ -77,7 +76,7 @@ export function useOneTabStop(area: RefObject<HTMLElement | null>, shown: boolea
 function keysOf(messages: Message[]): string[] {
   const seen = new Map<string, number>();
   return messages.map((m) => {
-    const base = m.kind === 'ai' && m.turn_id ? `ai:${m.turn_id}` : m.kind === 'question' ? `q:${m.question_id}` : `${m.kind}:${'at' in m ? m.at : ''}:${'text' in m ? m.text : m.kind === 'tool' ? m.label : ''}`;
+    const base = m.kind === 'ai' && m.turn_id ? `ai:${m.turn_id}` : m.kind === 'question' ? `q:${m.question_id}` : `${m.kind}:${'at' in m ? m.at : ''}:${'text' in m ? m.text : ''}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     return n === 0 ? base : `${base}#${n}`;
@@ -92,8 +91,8 @@ export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'h
   roleId: string | null;
   names: Record<string, string>;
   now: number;
-  /** Per reply turn_id: the facts it used and the facts it added; the same arrays every time, or its row is drawn again. */
-  memsOf: (turnId: string | undefined) => Pick<TextMessageProps, 'mems' | 'learned'>;
+  /** Per reply turn_id: the facts it used; the same arrays every time, or its row is drawn again. */
+  memsOf: (turnId: string | undefined) => Pick<TextMessageProps, 'mems'>;
   /** Why a stored failed turn failed. */
   failureOf: (turnId: string) => TextMessageProps['failure'];
   /** The turn a link points at: its reply is marked. */
@@ -176,6 +175,7 @@ export function MessageList(p: MessageListProps) {
             failure={m.state === 'failed' && m.turn_id ? p.failureOf(m.turn_id) : null}
             source={m.source}
             {...p.memsOf(m.turn_id)}
+            learned={m.learned}
             guideActions={m.guide_actions}
             turnId={m.turn_id}
             selected={m.turn_id != null && m.turn_id === p.selectedTurn}
@@ -184,8 +184,6 @@ export function MessageList(p: MessageListProps) {
           />
         );
       }
-      case 'tool':
-        return <ToolRow label={m.label} />;
       case 'question': {
         // The first waiting request carries the line for all of them.
         const r = m.question_id === firstAsk && requests.find((x) => x.id === firstAsk);

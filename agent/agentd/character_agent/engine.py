@@ -2,12 +2,12 @@ import os
 from pathlib import Path
 import shutil
 import sys
-import threading
 import time
 
 from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.discovery import DiscoveryService
-from character_agent.harness.registry import HARNESSES, acp_agent, native_web, pi_catalog
+from character_agent.harness.pi_config import user_models_path
+from character_agent.harness.registry import HARNESSES, acp_agent, native_web
 from character_agent.services.capabilities import describe as describe_capabilities
 from character_agent.services.kernel_login import KernelLogin
 from character_agent.services.providers import PROFILES, catalog, connection
@@ -20,7 +20,6 @@ from infra.urls import api_url_problem, is_loopback
 # The trace format refuses an empty model.
 DEFAULT_MODEL = "default"
 NO_CHARACTER_CONTEXT = "character_context_unavailable"
-PRICES_RETRY_SECONDS = 60  # before a failed read of Pi's catalog prices is tried again
 
 
 def finished_attrs(answer, provider, channel):
@@ -62,15 +61,13 @@ class Engine:
         self.python = sys.executable
         self.session_factory_override = session_factory
         self._auto_chosen = False
-        self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed)
+        self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed,
+                                           picked=self._picked)
                           if plugins.on("harness_bridge") else None)
         self._last_public = None
         self._broken = False
         self.mended_at = None  # epoch s: from then on a request that failed for the engine's own reason may work
         self._pi_facts = None
-        # Pi provider -> (monotonic time read, {model id: whether Pi's offline catalog prices it}, None when the read failed).
-        self._pi_prices = {}
-        self._pi_pricing = set()
         self._acp_probes = {}
         self._kernel_models = {}
         self._acp_logins = {}
@@ -95,14 +92,25 @@ class Engine:
         return [{**row, "login_command": shell_quote(row["path"]) + HARNESSES[row["backend"]].login_suffix}
                 for row in self.discovery.scan(wait=wait)["runtimes"]]
 
+    def _picked(self):
+        config = self.settings.snapshot()
+        return (config["backend"], config["executable"]) \
+            if config["executable"] and HARNESSES[config["backend"]].discovery_name else None
+
+    def check_login(self, **options):
+        if self.discovery is not None:
+            self.discovery.check_login(**options)
+
     def _selected_runtime(self, config, *, wait=True):
         """The Codex or Claude Code install config runs: its picked executable, else the best found; None without one."""
         if self.discovery is None:
             return None
+        rows = [row for row in self.installed_runtimes(wait=wait) if row["backend"] == config["backend"]]
         if config["executable"]:
-            return self.discovery.inspect_runtime(config["executable"], config["backend"], wait=wait)
-        return min((row for row in self.installed_runtimes(wait=wait) if row["backend"] == config["backend"]),
-                   key=lambda row: (not row["entry_supported"], not row["authenticated"]), default=None)
+            picked = Path(config["executable"])
+            return next(({**row, "path": str(picked), "runtime_source": "local_cli"} for row in rows
+                         if Path(row["path"]).resolve() == picked.resolve()), None)
+        return min(rows, key=lambda row: (not row["entry_supported"], not row["authenticated"]), default=None)
 
     def program(self, backend):
         config = self.settings.snapshot()
@@ -188,9 +196,6 @@ class Engine:
                 "installed_runtimes": self.installed_runtimes() if discover else [],
                 "installed_runtimes_pending": pending,
                 "selected_runtime": selected, "busy": self.busy(),
-                "capability_flags": {
-                    "catalog_priced": config["backend"] == "pi" and error is None and not self.session_factory_override
-                        and self._catalog_priced(config, wait)},
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
         value["capabilities"] = describe_capabilities(config, selected, computer_use_ready='act' in self._desktop_task_modes(config),
@@ -231,8 +236,7 @@ class Engine:
             if h.discovery_name:
                 selected = self._selected_runtime(config, wait=wait)
                 if selected is None:
-                    error = "runtime_probe_pending" if not wait and config["executable"] and \
-                        os.access(config["executable"], os.X_OK) else "local_runtime_missing"
+                    error = "runtime_discovery_pending" if pending and config["executable"] else "local_runtime_missing"
                 elif not selected["entry_supported"]:
                     error = "runtime_protocol_unavailable"
                 elif config["auth_source"] == "existing_login" and not selected["authenticated"]:
@@ -356,7 +360,9 @@ class Engine:
         if kernel == "pi":
             saved = self.server.models.snapshot()
             backend = saved["backends"][saved["provider"]]
-            key += (saved["provider"], backend.get("base_url"), backend.get("pi_provider"))
+            file = user_models_path()
+            key += (saved["provider"], backend.get("base_url"), backend.get("pi_provider"),
+                    file.exists() and file.stat().st_mtime_ns)
         with self._lock:
             cached = self._kernel_models.get(key)
         if cached and not refresh and time.monotonic() - cached[0] < model_list.CACHE_SECONDS:
@@ -415,10 +421,11 @@ class Engine:
             value = {"provider": "chatgpt", "auth_source": "api_key", "base_url": backend["base_url"].rstrip("/"),
                      "api": "openai-responses", "max_output_tokens": backend["max_output_tokens"]}
         elif provider == "pi_catalog" and backend["pi_provider"]:
-            value = {"provider": backend["pi_provider"], "auth_source": "api_key", "base_url": ""}
+            value = {"provider": backend["pi_provider"], "base_url": "",
+                     "auth_source": "user_config" if backend.get("user_key") else "api_key"}
         else:
             raise NoPiConnection("pi_connection_missing")
-        if value["auth_source"] != "none" and not key:
+        if value["auth_source"] not in ("none", "user_config") and not key:
             raise NoPiConnection("pi_connection_missing")
         return value, key, backend.get("model", "")
 
@@ -453,33 +460,6 @@ class Engine:
     def _pi_ready(self, event):
         self._pi_facts = {key: event[key] for key in ("sdk_version", "builtin_tools", "builtin_tools_unavailable", "shell",
                                                        "tool_approval", "workspace_dir")}
-
-    def _catalog_priced(self, config, wait=True):
-        provider = self._pi_connection(config)["provider"]
-        with self._lock:
-            known = self._pi_prices.get(provider)
-            unread = known is None or known[1] is None and time.monotonic() - known[0] >= PRICES_RETRY_SECONDS
-            if unread and not wait and provider not in self._pi_pricing:
-                self._pi_pricing.add(provider)
-                threading.Thread(target=self._read_prices, args=(provider, True), name="pi-catalog-prices",
-                                 daemon=True).start()
-        if unread and wait:
-            known = self._read_prices(provider)
-        return bool(known and known[1] and known[1].get(self._model(config), False))
-
-    def _read_prices(self, provider, background=False):
-        """(monotonic time, {model id: priced}) of Pi's catalog for provider, None in place of the prices when it fails."""
-        try:
-            prices = {m["id"]: m["priced"] for m in pi_catalog(self, provider)["models"]}
-        except (ValueError, OSError):
-            prices = None
-        value = (time.monotonic(), prices)
-        with self._lock:
-            self._pi_prices[provider] = value
-            self._pi_pricing.discard(provider)
-        if background:
-            self._runtime_changed()
-        return value
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True, max_turns=None, private_workspace=False,
                          retry=True):

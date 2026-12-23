@@ -49,9 +49,6 @@
         "oldest_pending_age_seconds": {
           "type": "number"
         },
-        "exact_replay_aliases": {
-          "type": "number"
-        },
         "expired_fresh": {
           "type": "number"
         },
@@ -66,7 +63,6 @@
         "by_origin",
         "all_characters",
         "oldest_pending_age_seconds",
-        "exact_replay_aliases",
         "expired_fresh",
         "batch_source_limit",
         "batch_char_budget"
@@ -375,7 +371,6 @@
           "aster": 1
         },
         "oldest_pending_age_seconds": 0.5,
-        "exact_replay_aliases": 0,
         "expired_fresh": 0,
         "batch_source_limit": 128,
         "batch_char_budget": 64000

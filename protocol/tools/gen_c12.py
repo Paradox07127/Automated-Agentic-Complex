@@ -1,8 +1,9 @@
-"""The two platform helpers' C12 op tables and params checks, and the main process's result types and guards, from
-protocol/C12-platform-helper/ops.json."""
+"""The two platform helpers' C12 op tables and params checks, the main process's result types and guards, and agentd's
+names of a control action, from protocol/C12-platform-helper/ops.json."""
 
 from pathlib import Path
 import json
+import pprint
 import re
 import sys
 
@@ -403,9 +404,17 @@ def render_ts(spec):
     return "\n".join(out)
 
 
+def render_py():
+    params = json.loads((ROOT / OPS).read_text(encoding="utf-8"))["ops"]["control.act"]["params"]["properties"]
+    lists = {"ACTIONS": params["action"]["enum"], "KEYS": params["key"]["enum"], "MODIFIERS": params["modifiers"]["items"]["enum"]}
+    return f"# {NOTICE}\n" + "".join(f"{name} = {pprint.pformat(tuple(values), width=110, compact=True)}\n"
+                                     for name, values in lists.items())
+
+
 def outputs():
     spec = load()
-    return {"app/helpers/mac/Sources/HelperCore/OpTable.generated.swift": render_swift(spec),
+    return {"agent/agentd/infra/control_generated.py": render_py(),
+            "app/helpers/mac/Sources/HelperCore/OpTable.generated.swift": render_swift(spec),
             "app/helpers/windows/src/ops_table.generated.h": render_cpp(spec),
             "app/electron/src/common/ops.generated.ts": render_ts(spec)}
 

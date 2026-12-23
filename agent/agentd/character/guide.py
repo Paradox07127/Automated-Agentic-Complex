@@ -100,7 +100,7 @@ class Guide:
             self._read = True
         try:
             # fresh: the whole tree, never a diff against an earlier turn's read of the window
-            result = client.call("desktop_observe", {"target": target, "include_text": True, "fresh": True},
+            result = client.call("desktop_observe", {"target": target, "fresh": True},
                                  timeout=READ_WAIT, internal=True)
         except ComputerUseError as error:
             self._release()

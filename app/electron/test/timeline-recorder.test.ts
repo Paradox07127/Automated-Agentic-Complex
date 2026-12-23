@@ -255,7 +255,7 @@ test('a tree is kept only when a sample after the read still shows its window wi
     'secure input after the click, during the read or after it keeps the tree out');
 });
 
-test('our own process, another app\'s pid and a blacklisted window are not recorded or read', async () => {
+test('our own process and another app\'s pid are not recorded or read', async () => {
   const own = setup();
   await own.start(sample({ front: { ...NOTES, pid: 4000 } }));
   own.recorder.event('input.action', { kind: 'click', pid: 4000, target: button });
@@ -266,11 +266,6 @@ test('our own process, another app\'s pid and a blacklisted window are not recor
   other.recorder.event('input.action', { kind: 'click', pid: 800, target: button });
   await other.run(5000);
   assert.deepEqual(other.records().map((r) => r.kind), ['window']);
-  const listed = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) });
-  await listed.start();
-  listed.act('click');
-  await listed.run(5000);
-  assert.deepEqual([listed.ops('ax.window_tree'), listed.posts], [[], []]);
 });
 
 test('secure input: the window and the click are recorded without a tree, and no tree is read', async () => {

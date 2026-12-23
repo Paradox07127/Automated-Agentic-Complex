@@ -195,7 +195,7 @@ class _Window:
             code = result['error'].get('code')
             if code == 'stale_snapshot':
                 raise _ActionError(*self.again)
-            if code == 'action_refused':
+            if code in ('action_refused', 'elevated_window'):
                 raise _ActionError(code, result['error'].get('message') or 'The control refused that action.')
             if code == 'permission_denied':
                 raise _Stop(code, result['error'].get('message') or '')
@@ -223,11 +223,11 @@ class _Window:
         return text
 
     def observe(self):
-        result = self._host('desktop_observe', {'target': self.target, 'include_text': True, 'watch_input': True})
+        result = self._host('desktop_observe', {'target': self.target, 'watch_input': True})
         return {'content': [{'type': 'text', 'text': self.read(result)}]}
 
     def start(self, guide):
-        result = self._host('desktop_observe', {'target': self.target, 'include_text': True, 'fresh': True,
+        result = self._host('desktop_observe', {'target': self.target, 'fresh': True,
                                                 **({'watch_input': True} if guide else {})})
         return self.read(result) if guide else self.take(result)['content'][0]['text']
 
@@ -255,7 +255,7 @@ class _Window:
                              f"{result.get('element_id') or 'gone'}\n" + text}]}
 
     def screenshot(self):
-        result = self._host('desktop_observe', {'target': self.target, 'include_image': True, 'include_text': True})
+        result = self._host('desktop_observe', {'target': self.target, 'include_image': True})
         self.withheld = result.get('image_withheld')
         if 'image' not in result and not self.withheld:
             raise _Stop('invalid_observation')
@@ -331,7 +331,7 @@ class _Window:
             params = {'action': 'scroll', **self._point({k: v for k, v in args.items() if k not in ('direction', 'amount')}),
                       'delta_y': delta}
         elif name == 'type' and set(args) == {'element_id', 'text'} and known:
-            params = {'action': 'type', **args}
+            params = {'action': 'set_value', **args}
         else:
             raise _ActionError('invalid_action', 'Unsupported action or invalid arguments.')
         params = {'snapshot_id': self.snapshot_id, **params}

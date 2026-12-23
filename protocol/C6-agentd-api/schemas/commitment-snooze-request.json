@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+    }
+  },
+  "required": [
+    "minutes"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "minutes": 15
+    }
+  ]
+}

@@ -1,22 +1,21 @@
 import logging
-import threading
 
 from daemon.optional import start_optional
 from infra import paths, plugins
 from observation.blacklist import Blacklist
-from observation.capture import CaptureManager
+from observation.capture import PER_DAY, CaptureManager
 
 LOG = logging.getLogger("daemon.main")
+AWARE_PER_DAY = 1500  # pictures in 24 hours with the background ones
 
 
-def build_capture(feed, attention, state_dir, share_window_text, *, budget_db=None, budget_lock=None):
+def build_capture(feed, attention, state_dir, share_window_text, budget_db):
     def focus():
         window = attention.focus() if attention is not None else None
         return None if window is None else {**window, "category": attention.app_category(window)}
     blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir))
-    return CaptureManager(feed, blacklist, focus, paths.capture_log(state_dir),
-                          judge_log=paths.capture_judge_log(state_dir), budget_db=budget_db, budget_lock=budget_lock,
-                          spawn=lambda fn: threading.Thread(target=fn, daemon=True).start(), share_text=share_window_text,
+    return CaptureManager(feed, blacklist, focus, paths.capture_log(state_dir), budget_db,
+                          per_day=AWARE_PER_DAY if plugins.on("screen_awareness") else PER_DAY, share_text=share_window_text,
                           app_category=attention.app_category if attention is not None else None)
 
 
@@ -38,8 +37,7 @@ def start_capture(server, args, store_db):
     server.share_screenshots = args.share_screenshots
     server.share_background_screenshots = awareness and args.share_background_screenshots
     if awareness or plugins.on("screen_reading"):
-        capture = build_capture(server.feed, server.attention, state_dir, args.share_window_text,
-                                budget_db=store_db, budget_lock=store_db._idle_lock)
+        capture = build_capture(server.feed, server.attention, state_dir, args.share_window_text, store_db)
         if server.share_screenshots or server.share_background_screenshots:
             # the screenshot grants must hold before startup_privacy reads them; its service comes after
             from character_agent.services.semantic import SemanticVision
@@ -54,7 +52,4 @@ def start_capture(server, args, store_db):
 def start(server):
     if plugins.on("screen_awareness"):
         server.capture.on_image = server.character_agent.observations.ingest_image
-        server.capture.budget.min_interval = 5
-        server.capture.budget.per_hour = 120
-        server.capture.budget.per_day = 1500
         start_optional(server, "observations", server.character_agent.observations.start)

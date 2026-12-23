@@ -234,6 +234,16 @@ test('the panel can stop the current action before a hint arrives and after reco
   stream.agentd(false);
 });
 
+test('a step whose name is private is read from the panel phase and shown', async () => {
+  const shown: unknown[] = [];
+  const { h, stream } = await streaming({ review: Promise.resolve({ code: 'acting', token: 'one', label: 'tool.example.org' }),
+    notice: (code, request) => shown.push([code, request]) });
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one', private: true }) });
+  await settle(8);
+  assert.deepEqual(shown.at(-1), ['acting', { token: 'one', label: 'tool.example.org' }]);
+  stream.agentd(false);
+});
+
 test('reconnecting during a review never replays approval or revives withdrawn text', async () => {
   const request = Promise.withResolvers<Record<string, unknown>>(), shown: string[] = [];
   const { h, stream } = await streaming({ review: request.promise, notice: code => shown.push(code) });
@@ -371,14 +381,14 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
 });
 
 test('a lost connection keeps only the entry while manual end and permission loss close the panel', async () => {
-  for (const reason of ['connection_failed', 'connection_lost', 'permission_denied', 'stopped', 'idle', 'expired']) {
+  for (const reason of ['connection_failed', 'connection_lost', 'response_failed', 'permission_denied', 'invalid_key', 'stopped']) {
     const standby: boolean[] = [];
     const { stream, h } = await streaming({ panel: (id, _, keep) => { if (!id) standby.push(!!keep); } });
     h.live({ ...OFF, ended: reason });
     h.live({ ...OFF, ended: reason });
     stream.event('stream.frame', frame(640));
     await settle(5);
-    assert.deepEqual(standby, [['connection_failed', 'connection_lost'].includes(reason)]);
+    assert.deepEqual(standby, [['connection_failed', 'connection_lost', 'response_failed'].includes(reason)]);
     assert.equal(stream.status().on, false);
     assert.equal(stream.status().phase, reason === 'stopped' ? 'stopped' : 'failed', 'an idle panel no longer ends its session');
     assert.equal(h.frames.length, 0);
@@ -500,17 +510,18 @@ test('late frame acceptance cannot restore a timed-out or revoked view and a pol
 
 /** A desktop share whose frames the test sends itself; `released` counts the share's releases. */
 function desktopShare() {
-  const share = { send: null as ((f: DesktopFrame) => Promise<void>) | null, released: 0 };
+  const share = { send: null as ((f: DesktopFrame) => Promise<void>) | null, released: 0, oneDisplay: false };
   const frames: LiveStreamPorts['frames'] = {
-    share: (_fps, _side, send) => { share.send = send; return () => { share.released++; }; },
+    share: (_fps, _side, send, _failed, oneDisplay) => { share.send = send; share.oneDisplay = oneDisplay === true; return () => { share.released++; }; },
   };
   return { share, frames };
 }
 
 test('an end the bar could not deliver stops the desktop share here and asks agentd to end once more', async () => {
   const { share, frames } = desktopShare();
-  const { h, stream } = await streaming({ state: { ...ON, receiving: true, scope: 'desktop' }, frames });
+  const { h, stream } = await streaming({ state: { ...ON, receiving: true, scope: 'display' }, frames });
   assert.ok(share.send);
+  assert.equal(share.oneDisplay, true);
   stream.withdraw('panel_end_failed');
   await settle(5);
   assert.equal(share.released, 1);

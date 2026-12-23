@@ -5,9 +5,6 @@ import time
 
 from websockets.sync.server import serve
 
-# Client events the live client may send. Anything else is a protocol change and gets an error back.
-_SILENT = frozenset(("input_audio_buffer.append", "input_audio_buffer.clear", "conversation.item.delete"))
-
 
 class FakeRealtime:
     """replies: one timetable per response.create, used in order and then repeated from the start.
@@ -56,10 +53,6 @@ class FakeRealtime:
                     self.received.append((kind, time.time()))
                 if kind == "session.update":
                     send("session.updated", session={})
-                elif kind == "conversation.item.create":
-                    send("conversation.item.created", item=event.get("item", {}))
-                elif kind == "input_audio_buffer.commit":
-                    send("input_audio_buffer.committed", item_id="audio-" + str(len(self.received)))
                 elif kind == "response.create":
                     with self._lock:
                         index, self.responses = self.responses, self.responses + 1
@@ -70,7 +63,8 @@ class FakeRealtime:
                                                               reply, time.monotonic()), daemon=True).start()
                 elif kind == "response.cancel":
                     cancelled.add(event.get("response_id"))
-                elif kind not in _SILENT:
+                else:
+                    # Anything else the live client sends is a protocol change.
                     send("error", error={"code": "unknown_event", "message": kind})
         except Exception:
             # The client closes without a handshake when a session stops.

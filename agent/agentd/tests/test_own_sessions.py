@@ -71,6 +71,12 @@ class ReaderTest(OwnSessionTestCase):
         self.assertTrue(self.announced[-1]["detail"].endswith("final reason"))
 
 
+    def test_a_cli_that_exits_without_a_word_is_told_with_its_code(self):
+        self.manager(script_argv("import sys; sys.stdin.readline(); sys.exit(3)")).create("claude", self.folder, "x")
+        self.wait(lambda: self.announced)
+        self.assertIn("3", self.announced[-1]["detail"])
+
+
 # The CLI stand-in starts a child that outlives it, writes its pid to argv[1], and exits.
 LEAVES_A_CHILD = r'''
 import os, subprocess, sys
@@ -141,18 +147,21 @@ class UnwritableTranscriptTest(OwnSessionTestCase):
 
 
 class AdmissionTest(OwnSessionTestCase):
-    def test_a_dispatched_task_does_not_stay_running_after_close(self):
+    def test_a_dispatched_task_that_did_not_start_says_why(self):
         db = open_store(Path(self.folder) / "tasks.sqlite")
         self.addCleanup(db.close)
-        tasks = TaskLedger(db)
-        tasks.create("t1", "claude", self.folder, "t", "read_only")
-        tasks.transition("t1", "approved")
-        manager = self.manager()
-        manager.tasks = tasks
+        manager = self.manager(lambda *_, **__: [str(Path(self.folder) / "no-such-tool")])
+        tasks = manager.tasks = TaskLedger(db)
+        for task in ("missing", "late"):
+            tasks.create(task, "claude", self.folder, "t", "read_only")
+            tasks.transition(task, "approved")
+        manager.create("claude", self.folder, "x", origin="missing")
         manager.close(0)
         with self.assertRaises(RuntimeError):
-            manager.create("claude", self.folder, "late", origin="t1")
-        self.assertEqual(tasks.get("t1")["state"], "cancelled")
+            manager.create("claude", self.folder, "x", origin="late")
+        # Only the tool that was tried is one to check the installation of.
+        self.assertEqual([(tasks.get(t)["state"], tasks.get(t)["result"]["reason"]) for t in ("missing", "late")],
+                         [("failed", "start_failed"), ("cancelled", "not_started")])
 
 
 class CodexApprovalTest(OwnSessionTestCase):

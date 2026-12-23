@@ -51,6 +51,16 @@ class TraceStoreTest(unittest.TestCase):
             rows += read_archive(file)[0]
         return rows
 
+    def test_a_sent_event_without_its_required_field_is_refused(self):
+        event = {"v": 1, "event_id": new_trace_id(), "trace_id": new_trace_id(), "turn_id": "t1", "turn_generation": 1,
+                 "span_id": "0" * 16, "parent_span_id": None, "causation_id": None, "producer": "companion",
+                 "producer_epoch": 1, "seq": 1, "kind": "playback.interrupted", "t_wall": "2026-10-19T09:12:04.901-04:00",
+                 "t_mono_ms": 1, "status": "ok", "duration_ms": 5,
+                 "attrs": {"speech_id": "s1", "clause_id": None, "planned_ms": None}}
+        whole = {**event, "attrs": {**event["attrs"], "reason": "stopped"}}
+        self.assertEqual(self.trace.ingest([event, whole]), {"accepted": 1, "rejected": [
+            {"index": 0, "error": "playback.interrupted needs attrs.reason"}]})
+
     def test_rows_past_30_days_move_to_the_cold_archive(self):
         old = self.input(text="一个月前的话")
         self.now += 30 * DAY - 1
@@ -142,8 +152,7 @@ class TraceStoreTest(unittest.TestCase):
                 self.assertLogs("traces.trace_store", "WARNING"), self.assertRaisesRegex(OSError, "unlink refused"):
             self.trace.forget(["t1"])
 
-    def test_a_deletion_recovered_after_a_crash_removes_its_archived_words(self):
-        from personal import conversation_deletion
+    def test_deleting_a_conversation_removes_its_archived_words_before_the_conversation(self):
         from personal.history import History
         history = History(self.db, lock=self.trace.lock, character_id="aster")
         history.record(turn_id="t1", source="text", character_id="aster", persona_revision="1",
@@ -152,12 +161,11 @@ class TraceStoreTest(unittest.TestCase):
         self.now += 31 * DAY
         self.input(text="你好")
         conversation = history.conversations.get(history.conversations.active)
-        with mock.patch("personal.conversation_deletion.forget_archived", side_effect=Killed()), contextlib.suppress(Killed):
-            intent, _ = history.conversations.begin_delete(conversation["id"],
-                                                           {"expected_version": conversation["revision"]})
-            conversation_deletion.finish(self.db, history.lock, conversation["id"], intent, None)
-        self.assertIn("猫", json.dumps(self.archived(), ensure_ascii=False))
-        conversation_deletion.recover(self.db, history.lock, None)
+        body = {"expected_version": conversation["revision"]}
+        with mock.patch("personal.history.forget_archived", side_effect=Killed()), contextlib.suppress(Killed):
+            history.conversations.forget_details(conversation["id"], body)
+        self.assertIsNotNone(history.conversations.get(conversation["id"]))
+        history.conversations.forget_details(conversation["id"], body)
         [row] = self.archived()
         self.assertIsNone(row["text"])
         self.assertNotIn("猫", row["event"])

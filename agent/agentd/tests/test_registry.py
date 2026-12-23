@@ -61,6 +61,17 @@ class MultiSessionTest(unittest.TestCase):
         self.assertEqual(kinds, [("claude:A", "done"), ("claude:C", "error"), ("codex:B", "done")])
         self.assertEqual(reg.snapshot(5.1)["focus"]["state"], "error")
 
+    def test_failed_commands_in_a_running_turn_are_no_stop(self):
+        reg = Registry()
+        reg.ingest(claude("UserPromptSubmit", 0.0))
+        for ts in (4.0, 8.0, 12.0):
+            reg.ingest(claude("PostToolUseFailure", ts, tool_name="Bash"))
+            self.assertEqual(reg.sessions[A].state, "thinking")
+        reg.ingest(claude("PreToolUse", 15.0, tool_name="Bash"))
+        self.assertEqual(reg.sessions[A].state, "running_tool")
+        reg.ingest(claude("StopFailure", 20.0, error="api"))
+        self.assertEqual(reg.sessions[A].state, "error")
+
 
 if __name__ == "__main__":
     unittest.main()

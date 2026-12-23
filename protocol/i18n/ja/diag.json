@@ -108,12 +108,12 @@
       "local_runtime_missing": "ローカルのAIエンジンが見つかりません",
       "bundled_runtime_missing": "内蔵AIエンジンが不完全です",
       "runtime_discovery_pending": "AIエンジンを検出中",
-      "runtime_probe_pending": "AIエンジンのプログラムを確認中",
       "local_node_missing": "ローカルの Node.js が見つかりません",
       "runtime_protocol_unavailable": "オペレーターの入口が使えません",
       "codex_model_catalog_unavailable": "AIエンジンのモデル一覧を読み込めません",
       "native_login_required": "AIエンジンにログインしていません",
       "pi_connection_missing": "Pi に使えるモデル接続がありません",
+      "pi_models_unreadable": "Pi の models.json を読み込めません。ファイルの形式を確認してください",
       "acp_agent_missing": "ACP エージェントが選ばれていません",
       "acp_auth_required": "ACP エージェントにログインしていません",
       "product_login_required": "AIエンジンにアプリ内でログインしていません",
@@ -264,34 +264,11 @@
       "fullscreen": "前面が全画面、重要なお知らせのみ",
       "quietHours": "サイレント時間帯中"
     },
-    "cond": {
-      "switch": {
-        "name": "自発的な発言スイッチ",
-        "ok": "ON",
-        "held": "OFF"
-      },
-      "meeting": {
-        "name": "会議状態",
-        "ok": "なし",
-        "held": "会議中"
-      },
-      "fullscreen": {
-        "name": "前面の全画面",
-        "ok": "いいえ",
-        "held": "全画面中"
-      },
-      "speaking": {
-        "name": "音声入力状態",
-        "ok": "なし",
-        "held": "音声入力中"
-      }
-    },
     "waitsFor": "{{what}}待ち",
     "today": "今日の自発的な発言",
     "blockedCount": "保留 <num>{{n}}</num>",
     "quiet": {
       "name": "サイレント時間帯",
-      "now": "適用中",
       "set": "設定済み",
       "unset": "未設定"
     },
@@ -351,8 +328,6 @@
       "observation_summary": "観察要約",
       "user_vision": "あなたの画像の読み取り",
       "proactive_decide": "自発判断",
-      "facing_decide": "向きの判断",
-      "review": "レビュー",
       "thought": "思考",
       "look": "画面を見る",
       "repeat": "繰り返し作業の検出",

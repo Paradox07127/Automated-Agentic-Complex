@@ -1,5 +1,6 @@
-// 功能's canvas as data: each plug-in's section, its node state, the prerequisite wires and any-one joins of GET /plugins, and the
+// 功能's canvas as data: each plug-in's section, its node state, the prerequisite wires and any-one joins of `requires`, and the
 // default positions 整理 puts back.
+import { unmet } from '../../shell/switches';
 import type { CanvasNodeState, CanvasPoint, CanvasTone } from '../../ui/canvas';
 
 export type SectionId = 'chat' | 'tasks' | 'create' | 'external' | 'screen' | 'custom';
@@ -47,9 +48,6 @@ function grouped(items: readonly FeatureItem[]): Map<SectionId, FeatureItem[]> {
   for (const it of items) out.get(SECTIONS.find((s) => s.id === it.section)?.id ?? 'custom')!.push(it);
   return out;
 }
-
-/** The prerequisites none of whose alternatives is on. */
-export const unmet = (requires: readonly string[], on: (id: string) => boolean) => requires.filter((r) => !r.split('|').some(on));
 
 export function featureGraph(items: readonly FeatureItem[], on: (id: string) => boolean): FeatureGraph {
   const ids = new Set(items.map((i) => i.id));

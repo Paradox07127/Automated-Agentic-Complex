@@ -12,8 +12,9 @@ It runs on a temporary support dir and a library of copied packages. Of the inst
 agentd/character-runtime.json and the voice base, which it clones. Its pages are driven through window.agenticComplex over
 the DevTools protocol.
 
-Writes <out>/result.json, <out>/shots/*.png and <out>/logs/. Exits 0 when every step passed, else 1. Times of a turn come
-from agentd.sqlite trace_events, input.received being 0.
+Writes <out>/result.json, <out>/shots/*.png and <out>/logs/. Exits 1 when a step failed, 3 when every step passed but a
+value of BUDGET is over its limit or was not measured, else 0. Times of a turn come from agentd.sqlite trace_events,
+input.received being 0. The cold start is the median of STARTS starts.
 """
 import argparse
 import base64
@@ -25,6 +26,7 @@ import re
 import shutil
 import signal
 import sqlite3
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -49,6 +51,11 @@ LINES = {
     'second_1': '你好，你是谁？一句话回答。',
     'hidden_1': '我把你先藏起来一会儿，你还在吗？一句话回答。',
 }
+# {what: (limit, unit)}, the user's performance budget: decision D01 of 2026-12-03.
+BUDGET = {'cold_start': (3, 's'), 'first_text': (1.5, 's'), 'first_sound': (2, 's'), 'character_switch': (8, 's'),
+          'idle_cpu': (30, '% of a core'), 'private_memory': (1, 'GB')}
+STARTS = 3
+IDLE_S = 30
 # Renderer trouble in avatar.log's text lines (its JSON stats lines carry counters named like these).
 AVATAR_TROUBLE = re.compile(r'nonfinite|crash|fatal|panic|abort|traceback|\berror:', re.I)
 
@@ -112,14 +119,35 @@ def agentd_command_line(state_dir):
     return next((line for line in run.stdout.splitlines() if '--state-dir %s ' % state_dir in line), None)
 
 
+def cpu_seconds(pids):
+    out = subprocess.run(['ps', '-o', 'time=', '-p', ','.join(map(str, pids))], capture_output=True, text=True).stdout
+    return sum(sum(float(part) * 60 ** n for n, part in enumerate(reversed(row.strip().split(':')))) for row in out.splitlines())
+
+
+def private_bytes(pids):
+    """The processes' summed physical footprint, which leaves out what they share with others."""
+    argv = ['footprint', '-f', 'bytes', *(arg for pid in pids for arg in ('-p', str(pid)))]
+    out = subprocess.run(argv, capture_output=True, text=True).stdout
+    return sum(int(n) for n in re.findall(r'^\s*phys_footprint: (\d+) B', out, re.M))
+
+
+def budget(values):
+    """[{what, value, limit, unit, verdict}] of BUDGET; a value nobody measured is 'not measured'."""
+    return [dict(what=what, value=values.get(what), limit=limit, unit=unit,
+                 verdict='not measured' if values.get(what) is None else 'over' if values[what] > limit else 'within')
+            for what, (limit, unit) in BUDGET.items()]
+
+
 class Run:
     def __init__(self, args):
         self.args = args
         self.app = Path(os.path.realpath(args.app))
         self.out = Path(args.out).resolve()
         self.result = dict(schema='endfield-packaged-e2e/v1', app=str(self.app), port=args.port, cdp_port=args.cdp_port,
-                           started_at=None, steps=[], turns=[], routes=[], console=[], renderer=dict(), usage=None,
+                           started_at=None, steps=[], turns=[], routes=[], console=[], renderer=dict(), usage=None, budget=None,
                            ok=False, error=None)
+        self.cold_starts = []
+        self.idle = {}
         self.t0 = None
         self.config = None
         self.proc = None
@@ -214,19 +242,49 @@ class Run:
                                          env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
     def cold_start(self):
-        if not self.wait_log(r'STARTED pid=(\d+)', 60)[1]: raise Failure('companion.log has no STARTED line within 60 s')
-        at, m = self.wait_log(r'STATUS agentd=(running|failed\S*)', 120)
+        if not self.wait_log(r'STARTED pid=(\d+)', 60, self.t0)[1]: raise Failure('companion.log has no STARTED line within 60 s')
+        at, m = self.wait_log(r'STATUS agentd=(running|failed\S*)', 120, self.t0)
         agentd_ok = bool(m) and m.group(1) == 'running'
         self.step('cold_start.agentd_running', agentd_ok, None if agentd_ok else (m.group(0) if m else 'no STATUS agentd=running within 120 s'),
                   t_s=round(at - self.t0, 3) if at else None)
         if not agentd_ok: raise Failure('agentd did not start')
         self.breeze_server()
-        at, m = self.wait_log(r'HOSTLINK hello character=(\S*)', 180)
+        at, m = self.wait_log(r'HOSTLINK hello character=(\S*)', 180, self.t0)
         self.step('cold_start.renderer_hello', bool(m), None if m else 'no HOSTLINK hello within 180 s',
                   t_s=round(at - self.t0, 3) if at else None, character=m.group(1) if m else None)
-        presented = self.first_presented(0.0, 30)
+        presented = self.first_presented(self.t0, 30)
         self.step('cold_start.renderer_first_frame', presented is not None, None if presented else 'avatar.log has no first_presented within 30 s',
                   t_s=round(presented - self.t0, 3) if presented else None)
+        if presented is not None: self.cold_starts.append(presented - self.t0)
+
+    def restart(self):
+        """Ends this start and begins the next one on the same data."""
+        self.kill_rest()
+        self.launch()
+
+    def measure_idle(self):
+        self.step_name = 'idle'
+        # The app and every process under it; the renderer and agentd are its children.
+        rows = [line.split() for line in subprocess.run(['ps', '-axo', 'pid=,ppid='], capture_output=True, text=True).stdout.splitlines()]
+        pids = [self.proc.pid]
+        for pid in pids: pids += [int(child) for child, parent in rows if int(parent) == pid]
+        time.sleep(IDLE_S)
+        before, began = cpu_seconds(pids), time.monotonic()
+        time.sleep(IDLE_S)
+        self.idle = dict(idle_cpu=round(100 * (cpu_seconds(pids) - before) / (time.monotonic() - began), 1),
+                         private_memory=round(private_bytes(pids) / 1e9, 3) or None)
+
+    def budget_report(self):
+        turns = [turn for turn in self.result['turns'] if turn['ok']]
+        def median(key):
+            values = [turn[key] for turn in turns if turn.get(key) is not None]
+            return round(statistics.median(values), 3) if values else None
+        switches = [s['duration_s'] for s in self.result['steps'] if s['name'].startswith('switch.') and s['ok']]
+        rows = self.result['budget'] = budget(dict(self.idle, first_text=median('first_token_s'), first_sound=median('first_audio_s'),
+            cold_start=round(statistics.median(self.cold_starts), 3) if len(self.cold_starts) == STARTS else None,
+            character_switch=max(switches, default=None)))
+        for row in rows: print('BUDGET %-18s %s (limit %s %s): %s' % (row['what'], row['value'], row['limit'], row['unit'], row['verdict']), flush=True)
+        return all(row['verdict'] == 'within' for row in rows)
 
     def breeze_server(self):
         server = self.settings['breeze_server']
@@ -580,7 +638,11 @@ class Run:
             self.prepare()
             self.launch()
             self.cold_start()
+            for _ in range(STARTS - 1):
+                self.restart()
+                self.cold_start()
             self.attach()
+            self.measure_idle()
             if 'gsv_server' in self.settings:
                 first, second = self.characters[:2]
                 self.say('first_1', first)
@@ -601,10 +663,11 @@ class Run:
                 self.usage()
                 self.keep_logs()
             self.result['ok'] = self.result['error'] is None and all(s['ok'] for s in self.result['steps'])
+            within = self.budget_report()
             (self.out / 'result.json').write_text(json.dumps(self.result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
             if self.work is not None and not self.args.keep:
                 shutil.rmtree(self.work, ignore_errors=True)
-        return 0 if self.result['ok'] else 1
+        return 1 if not self.result['ok'] else 0 if within else 3
 
 
 def main(argv=None):

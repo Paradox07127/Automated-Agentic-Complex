@@ -16,7 +16,12 @@ class SpokenTest(unittest.TestCase):
                               ("那是 90s 的歌，1990s 也行", "那是 90年代 的歌，1990年代 也行"),
                               ("超时 10s，重试 2h 后", "超时 10秒，重试 2小时 后"),
                               ("the 30s timeout", "the 30秒 timeout"),
-                              ("等 30s 的游戏加载结束", "等 30秒 的游戏加载结束")):
+                              ("等 30s 的游戏加载结束", "等 30秒 的游戏加载结束"),
+                              ("这块 4K 显示器，2K 也行", "这块 4K 显示器，2K 也行"),
+                              ("5G 网络比 4G 快", "5G 网络比 4G 快"),
+                              ("片源是 3-4K 的", "片源是 3-4K 的"),
+                              ("第 3 T 恤", "第 3 T 恤"),
+                              ("20k 粉丝，100W 充电，跑了 5km", "20千 粉丝，100瓦 充电，跑了 5公里")):
             for shaper in (spoken_zh, spoken_breeze):
                 with self.subTest(written=written, shaper=shaper.__name__):
                     self.assertEqual(shaper(written), said)

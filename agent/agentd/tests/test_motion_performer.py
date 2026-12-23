@@ -8,6 +8,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -19,16 +20,19 @@ from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
 from support import wait_for  # noqa: E402
 import test_server  # noqa: E402
+from test_spatial import BODY  # noqa: E402
 
 UI, EVENTS = support.UI, "events-token"
 SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
 SERVICE = {"backend": "generated", "token": "service-secret"}
 
 
-def fixture_package(root, version="1.0.0"):
+def fixture_package(root, version="1.0.0", nodes=("Hips", "Spine")):
     """A stand-in for the library Package of the directory root: what the performer reads of one."""
     root = Path(root)
-    return SimpleNamespace(root=root, id=root.name, version=version, key=(root.name, version, root.name, None))
+    rig = json.dumps({"rig": {}, "nodes": [{"path": path} for path in nodes]}).encode()  # its actor archive too
+    return SimpleNamespace(root=root, id=root.name, version=version, key=(root.name, version, root.name, None),
+                           native_entry={"actor_archive": {}}, resolve=lambda ref: SimpleNamespace(read_bytes=lambda: rig))
 
 
 class Clock:
@@ -113,6 +117,7 @@ class MotionCase(unittest.TestCase):
 
     def performer(self, package=None, **client):
         self.client = FakeClient(self.clock, **client)
+        self.server.spatial.body_report(BODY)
         self.server.motion = Performer(self.settings, self.server.registry.publish_event,
                                        package or (lambda: fixture_package(self.state / "pkg")), self.state / "cache",
                                        offer=self.server.spatial.offer, trace=self.trace, client=self.client, retarget=FakeRetarget, clock=self.clock,
@@ -173,6 +178,14 @@ class PerformerTest(MotionCase):
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-2", True, True)  # the library's
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-3")
         self.assertEqual([spec.get("asked") for spec in offered], [True, True, None])
+
+    def test_a_motion_she_does_is_recorded_as_done_when_the_library_cannot_be_trimmed(self):
+        performer = self.performer()
+        performer.tried.trim = Mock(side_effect=OSError("disk full"))
+        performer.start([("waves her right hand happily", 3.0)], 4, "trace-1", True, True)
+        self.assertTrue(wait_for(lambda: self.traced))
+        performer.tried.trim.assert_called_once()
+        self.assertEqual(([kind for kind, _, _ in self.traced], len(self.behaviors())), (["motion.published"], 1))
 
     def test_a_failure_and_a_replaced_motion_not_remembered_carry_no_prompt(self):
         gate = threading.Event()
@@ -250,6 +263,9 @@ class SettingsRouteTest(MotionCase):
         reloaded = MotionSettings(self.state, self.settings.secrets)
         self.assertEqual((reloaded.backend, reloaded.token()), ("generated", "service-secret"))
         self.assertNotIn("service-secret", (self.state / "motion-settings.json").read_text(encoding="utf-8"))
+        # nor does one without a backend change it
+        self.assertEqual(self.request("PUT", "/motion/settings", {"parameters": {}})[1]["backend"], "generated")
+        self.assertEqual(self.request("PUT", "/motion/settings", {})[0], 400)
         status, saved = self.request("PUT", "/motion/settings", {"backend": "game", "token": ""})
         self.assertEqual((status, saved["token_set"]), (200, False))
         self.assertEqual(MotionSettings(self.state, MemorySecrets()).backend, "game")

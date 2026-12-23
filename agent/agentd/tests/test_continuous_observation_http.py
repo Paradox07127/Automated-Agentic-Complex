@@ -12,7 +12,7 @@ import test_observation_briefs_http as fixture
 from observation.attention import AttentionStore
 from observation.capture import CaptureManager
 from observation.blacklist import Blacklist
-from support import deny_blacklist  # noqa: E402
+from support import budget_store, deny_blacklist  # noqa: E402
 
 
 class ObservationHTTPTests(fixture.BriefHTTPFixture):
@@ -21,23 +21,21 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
 
     def ready(self):
         window={'app':'Fixture','bundle_id':'fixture.editor','window_id':7,'title':'Long log'}
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:window,None,share_text=True,vision=object())
+        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:window,None,budget_store(self),share_text=True,vision=object())
         self.server.capture.on_image=self.c.observations.ingest_image
         self.server.sync_privacy();return window
 
-    def test_ui_token_only_complete_text_paging_and_payload_validation(self):
-        window=self.ready();text='START '+ 'x'*100000+' LATE_ERROR: missing declaration'
+    def test_ui_token_only_a_long_text_is_stored_once_and_read_in_ranges(self):
+        window=self.ready();text='START '+ 'x'*200000+' LATE_ERROR: missing declaration'
         for token in (test_server.HOOK,test_server.EVENTS,None):
             self.assertEqual(self.request('GET','/observation/state',token=token)[0],401)
-        for index,part in enumerate((text[:64000],text[64000:])):
-            body={**window,'source':'ax','text':part,'snapshot_pages':2,'snapshot_page':index,'snapshot_id':'full-body'}
-            self.assertEqual(self.request('POST','/context/text',body)[0],202)
-            if index==0:self.assertEqual(self.request('GET','/observation/sources')[1]['items'],[])
+        for _ in range(2): self.assertEqual(self.request('POST','/context/text',{**window,'source':'ax','text':text})[0],202)
+        self.assertEqual(self.db.execute('SELECT f.id,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash').fetchall(),
+            [(self.request('GET','/observation/sources')[1]['items'][0]['id'],text)])
         row=self.request('GET','/observation/sources?query=LATE_ERROR')[1]['items'][0]
         path='/observation/sources/'+row['id']
         self.assertEqual(self.request('GET',path+'?offset=64000')[1]['text'],text[64000:80000])
         self.assertEqual(self.request('GET',path+'?offset=-1')[0],400)
-        self.assertEqual(self.request('POST','/context/text',{**body,'snapshot_page':2})[0],400)
 
     def test_excluding_an_app_keeps_records_or_deletes_only_that_apps(self):
         self.ready();o=self.c.observations;now=time.time()
@@ -72,7 +70,6 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
                 ident=looked['request_id']
                 self.assertEqual(self.request('POST','/context/image',{'request_id':ident,'window_id':77,
                     'png_base64':base64.b64encode(png).decode()})[0],202)
-                self.assertEqual(self.server.capture.result(ident),'ready')
         stored=lambda:[json.loads(m) for m, in self.db.execute('SELECT metadata FROM observation_frames')]  # noqa: E731
         self.assertEqual({(m['app'],m['bundle_id'],m['title']) for m in stored()},{('Xapp','x.Xapp','Payroll')})
         self.assertEqual(self.request('POST','/blacklist',{'field':'app_names','value':'Xapp','delete_existing':True})[0],200)

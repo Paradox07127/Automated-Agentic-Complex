@@ -1,4 +1,4 @@
-// The voice ops. Only speech.fetch downloads the models.
+// The voice ops. agentd downloads the recognition model (its voice/recognizer_manifest.json).
 #define NOMINMAX
 #include <windows.h>
 #include <mmreg.h>
@@ -8,7 +8,6 @@
 #include <mmdeviceapi.h>
 #include <objbase.h>
 #include <shlobj.h>
-#include <winhttp.h>
 #include <wrl/client.h>
 #include <wrl/implements.h>
 
@@ -17,7 +16,6 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
-#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -44,32 +42,19 @@ constexpr int kSampleRate = 16000;
 constexpr DWORD kLevelMs = 50;  // at most 20 mic.level a second
 constexpr DWORD kVadMs = 200;   // the VAD gets the new audio this often
 constexpr DWORD kPartialMs = 600;
-constexpr DWORD kDownloadMs = 250;
 constexpr DWORD kRecognizerIdleMs = 10 * 60 * 1000;
 constexpr DWORD kStallMs = 1500;  // without samples this long the microphone counts as silent, as on macOS
 
-// SenseVoice-Small int8 at a fixed revision (FunASR's model licence, see NOTICE) and Silero VAD (MIT).
+// SenseVoice-Small int8 (FunASR's model licence, see NOTICE); recognizer_manifest.json holds the same sizes and sha256.
 struct ModelFile {
     const wchar_t* name;
-    const wchar_t* url;  // a path is one of kHuggingFace's
     uint64_t size;
     const char* sha256;
 };
 const ModelFile kModel[] = {
-    {L"model.int8.onnx",
-     L"/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/"
-     L"2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx",
-     239233841, "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"},
-    {L"tokens.txt",
-     L"/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/"
-     L"2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt",
-     315894, "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"},
-    {L"silero_vad.onnx", L"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
-     643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"},
+    {L"model.int8.onnx", 239233841, "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"},
+    {L"tokens.txt", 315894, "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"},
 };
-
-// Hugging Face, then its mirror, which takes over where the first cannot be reached.
-const wchar_t* const kHuggingFace[] = {L"https://huggingface.co", L"https://hf-mirror.com"};
 
 const std::pair<const char*, const char*> kLocales[] = {
     {"zh", "zh-CN"}, {"en", "en-US"}, {"ja", "ja-JP"}, {"ko", "ko-KR"}, {"yue", "yue-HK"}};
@@ -88,6 +73,13 @@ std::string hresult_text(HRESULT hr) {
 }
 
 // MARK: sherpa-onnx
+
+// Where build.bat puts the DLLs and the VAD model.
+std::wstring helper_dir() {
+    std::wstring dir = exe_path();
+    dir.resize(dir.find_last_of(L'\\') + 1);
+    return dir;
+}
 
 // The functions of the DLLs beside ac-helper.exe.
 struct Sherpa {
@@ -126,8 +118,7 @@ struct Sherpa {
 // Null when the DLLs are missing or do not load.
 const Sherpa* sherpa() {
     static const Sherpa api = [] {
-        std::wstring dir = exe_path();
-        dir.resize(dir.find_last_of(L'\\') + 1);
+        std::wstring dir = helper_dir();
         DWORD search = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS;
         // Ours first, by its path: sherpa-onnx imports onnxruntime.dll by name, and System32 may hold an older one.
         HMODULE runtime = LoadLibraryExW((dir + L"onnxruntime.dll").c_str(), nullptr, search);
@@ -154,19 +145,7 @@ std::wstring model_dir() {
     return base + L"\\sensevoice-" + wide(std::string(kModel[0].sha256, 8));
 }
 
-// AC_HELPER_MODEL_HOSTS, the replay's switch, names two origins that stand in for kHuggingFace.
-std::vector<std::wstring> model_urls(const ModelFile& file) {
-    if (file.url[0] != L'/') return {file.url};
-    wchar_t hosts[256] = {};
-    if (!GetEnvironmentVariableW(L"AC_HELPER_MODEL_HOSTS", hosts, 256)) {
-        return {std::wstring(kHuggingFace[0]) + file.url, std::wstring(kHuggingFace[1]) + file.url};
-    }
-    std::wstring both(hosts);
-    size_t space = both.find(L' ');
-    return {both.substr(0, space) + file.url, both.substr(space + 1) + file.url};
-}
-
-// fetch checks size and sha256 before a file gets its name.
+// agentd checks size and sha256 before a file gets its name.
 bool file_exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 bool model_present(const std::wstring& dir) {
@@ -214,166 +193,13 @@ bool damaged(const std::wstring& dir, const ModelFile& file) {
     return !whole || hash.hex() != file.sha256;
 }
 
-// So that speech.fetch gets them again.
+// So that agentd gets them again.
 bool drop_damaged(const std::wstring& dir) {
     bool dropped = false;
     for (const ModelFile& file : kModel) {
         if (damaged(dir, file) && DeleteFileW((dir + L"\\" + file.name).c_str())) dropped = true;
     }
     return dropped;
-}
-
-// A speech.fetch while it runs waits for the same one.
-struct Download {
-    std::mutex lock;
-    std::condition_variable ended;
-    bool running = false;
-    int waiting = 0;                    // the speech.fetch calls waiting for it
-    std::atomic<bool> cancel{false};    // the last speech.fetch waiting for it was cancelled: it stops
-    uint64_t completed = 0, total = 0;  // bytes of the files being fetched
-    std::string error;                  // why the last one failed, else empty
-} g_download;
-
-struct CloseWinHttp {
-    void operator()(HINTERNET handle) const { WinHttpCloseHandle(handle); }
-};
-using WinHttp = std::unique_ptr<void, CloseWinHttp>;
-
-// Empty on success, else why not, with nothing left under either name. begun: its first bytes came.
-std::string fetch(const ModelFile& file, const std::wstring& address, const std::wstring& dir, bool& begun) {
-    std::wstring final_path = dir + L"\\" + file.name, part = final_path + L".part";
-    URL_COMPONENTS url{};
-    url.dwStructSize = sizeof url;
-    url.dwHostNameLength = url.dwUrlPathLength = url.dwExtraInfoLength = static_cast<DWORD>(-1);
-    if (!WinHttpCrackUrl(address.c_str(), 0, 0, &url)) return "the model URL does not parse";
-    std::wstring host(url.lpszHostName, url.dwHostNameLength);
-    std::wstring path = std::wstring(url.lpszUrlPath, url.dwUrlPathLength) +
-                        std::wstring(url.lpszExtraInfo ? url.lpszExtraInfo : L"", url.dwExtraInfoLength);
-    WinHttp session(WinHttpOpen(L"ac-helper", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
-                                WINHTTP_NO_PROXY_BYPASS, 0));
-    if (!session.get()) return "WinHttpOpen failed (" + std::to_string(GetLastError()) + ")";
-    WinHttpSetTimeouts(session.get(), 15000, 15000, 30000, 30000);
-    WinHttp connection(WinHttpConnect(session.get(), host.c_str(), url.nPort, 0));
-    WinHttp request(connection.get() ? WinHttpOpenRequest(connection.get(), L"GET", path.c_str(), nullptr,
-                                                          WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                                          url.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
-                                     : nullptr);
-    DWORD status = 0, size = sizeof status;
-    if (!request.get() ||
-        !WinHttpSendRequest(request.get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
-        !WinHttpReceiveResponse(request.get(), nullptr) ||
-        !WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
-        return "the model server did not answer (WinHTTP " + std::to_string(GetLastError()) + ")";
-    }
-    if (status != 200) return "the model server answered HTTP " + std::to_string(status);
-    FileHandle out(CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
-    if (!out.IsValid()) return "cannot write in the models directory (" + std::to_string(GetLastError()) + ")";
-    Sha256 hash;
-    std::vector<char> buffer(1 << 16);
-    uint64_t received = 0;
-    std::string problem;
-    for (;;) {
-        DWORD got = 0, wrote = 0;
-        if (g_download.cancel) {
-            problem = "the model download was cancelled";
-            break;
-        }
-        if (!WinHttpReadData(request.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &got)) {
-            problem = "the model download broke off (WinHTTP " + std::to_string(GetLastError()) + ")";
-            break;
-        }
-        if (got == 0) break;
-        begun = true;
-        received += got;
-        if (received > file.size) {
-            problem = "the model file is longer than it should be";
-            break;
-        }
-        if (!WriteFile(out.Get(), buffer.data(), got, &wrote, nullptr) || wrote != got) {
-            problem = "cannot write the model file (" + std::to_string(GetLastError()) + ")";
-            break;
-        }
-        hash.add(buffer.data(), got);
-        std::lock_guard<std::mutex> hold(g_download.lock);
-        g_download.completed += got;
-    }
-    out.Close();
-    if (problem.empty() && received != file.size) problem = "the model download ended early";
-    if (problem.empty() && hash.hex() != file.sha256) problem = "the downloaded model file does not have its sha256";
-    if (problem.empty() && !MoveFileExW(part.c_str(), final_path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        problem = "cannot rename the model file (" + std::to_string(GetLastError()) + ")";
-    }
-    if (!problem.empty()) DeleteFileW(part.c_str());
-    return problem;
-}
-
-void download_thread(std::wstring dir) {
-    std::string problem;
-    int made = SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
-    if (made != ERROR_SUCCESS && made != ERROR_ALREADY_EXISTS && made != ERROR_FILE_EXISTS) {
-        problem = "cannot create the models directory (" + std::to_string(made) + ")";
-    }
-    size_t host = 0;  // of a file's URLs; one that did not answer is not asked for the next file
-    for (const ModelFile& file : kModel) {
-        if (!problem.empty()) break;
-        if (file_exists(dir + L"\\" + file.name)) continue;
-        std::vector<std::wstring> urls = model_urls(file);
-        bool begun = false;
-        for (size_t at = std::min(host, urls.size() - 1); at < urls.size() && !begun; ++at) {
-            problem = g_download.cancel ? "the model download was cancelled" : fetch(file, urls[at], dir, begun);
-            if (begun && urls.size() > 1) host = at;
-        }
-    }
-    std::lock_guard<std::mutex> hold(g_download.lock);
-    g_download.running = false;
-    g_download.error = problem;
-    g_download.ended.notify_all();
-}
-
-// Empty once the model is in dir, else why not.
-std::string ensure_model(const std::wstring& dir, const std::string& session, bool& retryable) {
-    if (dir.empty()) return "there is no local application data directory for the model";
-    if (model_present(dir)) return {};
-    {
-        std::lock_guard<std::mutex> hold(g_download.lock);
-        g_download.cancel = false;
-        if (!g_download.running) {
-            g_download.error.clear();
-            g_download.completed = g_download.total = 0;
-            for (const ModelFile& file : kModel) {
-                if (!file_exists(dir + L"\\" + file.name)) g_download.total += file.size;
-            }
-            std::thread(download_thread, dir).detach();
-            g_download.running = true;  // after what may throw; the thread clears it under the lock
-        }
-        ++g_download.waiting;
-    }
-    // Only this speech.fetch sends, until it is answered.
-    std::shared_ptr<Request> request = this_request();
-    for (;;) {
-        std::unique_lock<std::mutex> hold(g_download.lock);
-        g_download.ended.wait_for(hold, std::chrono::milliseconds(kDownloadMs), [] { return !g_download.running; });
-        if (!g_download.running) {
-            --g_download.waiting;
-            retryable = true;
-            if (!g_download.error.empty()) return g_download.error;
-            break;
-        }
-        if (!request->open) {
-            if (--g_download.waiting == 0) g_download.cancel = true;
-            return "the request was cancelled";
-        }
-        uint64_t completed = g_download.completed, total = g_download.total;
-        hold.unlock();
-        send_event("speech.download", json::object({
-            {"session", json::str(session)},
-            {"fraction", json::number(total ? static_cast<double>(completed) / static_cast<double>(total) : 0)},
-            {"completed", json::integer(static_cast<int64_t>(completed))},
-            {"total", json::integer(static_cast<int64_t>(total))},
-        }), request->open);
-    }
-    return model_present(dir) ? std::string() : "the model download ended without the model";
 }
 
 using Recognizer = std::shared_ptr<const SherpaOnnxOfflineRecognizer>;
@@ -441,8 +267,8 @@ constexpr float kVadBufferSeconds = 2 * kMaxSpeechSeconds;
 // Where a segment starts before the VAD reports speech: sherpa-onnx's start, two windows and the shortest speech back.
 constexpr size_t kSpeechLead = 2 * kVadWindow + static_cast<size_t>(kMinSpeechSeconds * kSampleRate);
 
-const SherpaOnnxVoiceActivityDetector* create_vad(const Sherpa& api, const std::wstring& dir) {
-    std::string model = utf8(dir + L"\\silero_vad.onnx");
+const SherpaOnnxVoiceActivityDetector* create_vad(const Sherpa& api) {
+    std::string model = utf8(helper_dir() + L"silero_vad.onnx");
     SherpaOnnxVadModelConfig config{};
     config.silero_vad.model = model.c_str();
     config.silero_vad.threshold = 0.25f;
@@ -1056,38 +882,15 @@ Outcome speech_model(const json::Value& params) {
     std::wstring dir = model_dir();
     if (dir.empty()) return failure("internal", "there is no local application data directory for the model");
     uint64_t missing = 0;
-    // The hosts of the files speech.fetch would download, or of all of them when none is missing.
-    std::vector<std::string> hosts, all;
     for (const ModelFile& file : kModel) {
-        const bool there = file_exists(dir + L"\\" + file.name);
-        if (!there) missing += file.size;
-        for (const std::wstring& address : model_urls(file)) {
-            std::string url = utf8(address);
-            size_t from = url.find("://") + 3;
-            std::string host = url.substr(from, url.find('/', from) - from);
-            if (std::find(all.begin(), all.end(), host) == all.end()) all.push_back(host);
-            if (!there && std::find(hosts.begin(), hosts.end(), host) == hosts.end()) hosts.push_back(host);
-        }
+        if (!file_exists(dir + L"\\" + file.name)) missing += file.size;
     }
-    std::string source;
-    for (const std::string& host : hosts.empty() ? all : hosts) source += (source.empty() ? "" : ", ") + host;
     bool covered = !match_locale(params.get("locale")->s).empty();
     return success(json::object({
         {"state", json::str(!covered ? "unsupported" : missing ? "missing" : "ready")},
         {"bytes", covered && missing ? json::integer(static_cast<int64_t>(missing)) : json::null()},
-        {"source", json::str(source)},
+        {"source", json::str("huggingface.co, hf-mirror.com")},
     }));
-}
-
-Outcome speech_fetch(const json::Value& params) {
-    const std::string& session = params.get("session")->s;
-    if (match_locale(params.get("locale")->s).empty()) {
-        return failure("locale_unsupported", "SenseVoice has no language like the locale");
-    }
-    bool retryable = false;
-    std::string problem = ensure_model(model_dir(), session, retryable);
-    if (!problem.empty()) return failure("download_failed", problem, retryable);
-    return success(json::object({{"session", json::str(session)}}));
 }
 
 Outcome mic_start(const json::Value& params) {
@@ -1108,7 +911,7 @@ Outcome mic_start(const json::Value& params) {
         if (!api) return failure("asr_unavailable", "the sherpa-onnx DLLs beside ac-helper.exe are missing or do not load");
         dir = model_dir();
         if (dir.empty()) return failure("asr_unavailable", "there is no local application data directory for the model");
-        if (!model_present(dir)) return failure("model_missing", "the model is not downloaded; speech.fetch downloads it");
+        if (!model_present(dir)) return failure("model_missing", "the model is not downloaded");
     }
     s->request = this_request();
     {
@@ -1131,10 +934,10 @@ Outcome mic_start(const json::Value& params) {
     try {
         if (s->transcribe) {
             Recognizer recognizer = load_recognizer(*api, dir);
-            const SherpaOnnxVoiceActivityDetector* vad = recognizer ? create_vad(*api, dir) : nullptr;
+            const SherpaOnnxVoiceActivityDetector* vad = recognizer ? create_vad(*api) : nullptr;
             if (!vad) {
                 return abandon(s, drop_damaged(dir)
-                                      ? failure("model_missing", "a damaged model file is deleted; speech.fetch downloads it")
+                                      ? failure("model_missing", "a damaged model file is deleted")
                                       : failure("asr_unavailable", recognizer
                                                                        ? "sherpa-onnx could not load the Silero VAD model"
                                                                        : "sherpa-onnx could not load the SenseVoice model"));

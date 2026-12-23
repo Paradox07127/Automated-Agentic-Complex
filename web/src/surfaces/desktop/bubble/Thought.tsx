@@ -12,7 +12,7 @@ export function Thought({ thought: { id, text, offer, reply } }: { thought: Pres
   const [sent, setSent] = useState<'idle' | 'busy' | 'sent' | { failed: string }>('idle');
   const send = async (words: string) => {
     setSent('busy');
-    const failed = await sayOrWhy({ text: words, attachWindow: false, surface: 'thought_offer', replyTo: { kind: 'thought', id } });
+    const failed = await sayOrWhy({ text: words, surface: 'thought_offer', reply_to: { kind: 'thought', id } });
     setSent(failed == null ? 'sent' : { failed });
   };
   return (

@@ -15,13 +15,13 @@ export const keyCleared = (models: WireModelSettings | null, provider: ModelProv
   models?.key_cleared === true && models.provider === provider && !models.backends[provider]?.has_key;
 
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>
-  models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyCleared(models, provider) ? i18next.t('settings:model.keyCleared') : i18next.t('settingsGroups:apiKey.notSaved');
+  models?.backends[provider]?.user_key ? i18next.t('settingsGroups:apiKey.fromPi') : models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyCleared(models, provider) ? i18next.t('settings:model.keyCleared') : i18next.t('settingsGroups:apiKey.notSaved');
 
 /** `address`: a new API address typed beside the key, saved with it. `onSaved` runs after each save: `has_key` stays true when one key replaces another. */
 export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, address, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; address?: string; onSaved?: (r: WireModelSettings) => void }) {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
   const { ro, agentdOff, models, reload } = useSettings();
-  const saved = models?.backends[provider]?.has_key === true;
+  const saved = models?.backends[provider]?.has_key === true && !models.backends[provider].user_key;
   const catalogProvider = models?.backends.pi_catalog?.pi_provider ?? '';
   const slot = provider === 'pi_catalog' ? { provider, pi_provider: catalogProvider } : { provider };
   // The key goes to the saved address, so it waits while the card's own is being typed.

@@ -3,7 +3,7 @@
 Usage: python -I app/helpers/windows/tests/voice_long.py   (after build.bat)
 
 Windows' SAPI voices speak a Chinese sentence at the WAV's start and an English one past its first 60 s; without a voice
-of either language nothing is recorded. speech.fetch fills replay.py's MODELS when the model is missing. Ends with
+of either language nothing is recorded. replay.py's MODELS is filled when the model is missing. Ends with
 `VOICE-LONG: <n> checks, <k> skipped, <m> failed`; exits 1 when one failed.
 """
 import importlib.util
@@ -52,9 +52,8 @@ def spoken(checks, culture, sentence, path):
 
 
 def long_recording(checks, wav):
+    checks.expect((got := replay.fill_models()).name == 'ready', 'MODELS holds the speech model', got)
     with replay.session(checks, 'long recording', AC_HELPER_MODELS_DIR=str(replay.MODELS), AC_HELPER_MIC_WAV=wav) as helper:
-        got = helper.ask('speech.fetch', session='fetch', locale='zh-CN')
-        checks.expect(got == {'session': 'fetch'}, 'speech.fetch fills MODELS', got)
         helper.ask('mic.start', session='long', locale='zh-CN', level_events=True, end_silence_ms=1500)
         loud = [time.monotonic()]  # when a loud mic.level came
 

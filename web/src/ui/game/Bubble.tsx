@@ -11,18 +11,16 @@ export interface BubbleProps extends Pick<HTMLAttributes<HTMLDivElement>, 'tabIn
   head?: string | false | undefined;
   name?: string | undefined;
   first?: boolean;
-  /** round：38 px 圆头像；square：对话页的 42 px 方头像 */
-  headLook?: 'round' | 'square';
 }
 
-export function Bubble({ kind = 'her', children, head, name, first = true, headLook = 'round', ...bubble }: BubbleProps) {
+export function Bubble({ kind = 'her', children, head, name, first = true, ...bubble }: BubbleProps) {
   return (
-    <div className={styles.msg} data-stub="Bubble" data-kind={kind} data-head-look={headLook}>
+    <div className={styles.msg} data-stub="Bubble" data-kind={kind}>
       {head !== false && (
         <span className={styles.slot} data-head-slot="" aria-hidden="true">
           {first && (
             <span className={styles.face} data-head="">
-              {kind === 'me' ? <Icon name="user" size={20} /> : <CharacterArt src={head} name={name} kind="head" shape={headLook} w={headLook === 'round' ? 38 : 42} h={headLook === 'round' ? 38 : 42} />}
+              {kind === 'me' ? <Icon name="user" size={20} /> : <CharacterArt src={head} name={name} kind="head" shape="square" w={42} h={42} />}
             </span>
           )}
         </span>

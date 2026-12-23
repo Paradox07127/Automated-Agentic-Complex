@@ -29,17 +29,10 @@ WANT_COMMENT = {"id": "want_comment", "type": "yes_no",
                         "writing, coding, watching video or a meeting, or a late-night push; speaking has value when a long "
                         "stop looks like being stuck, hesitating or flipping back and forth, or when a long stretch of the "
                         "same thing calls for a breather. Answer yes when the value is greater, else no."}
-JUDGE_LINES = 64
 RESPONSE_WINDOW = 60.0  # seconds after a proactive line ends in which a /say answers it
 ENDED = {"done": "finished", "error": "hit an error"}
 WAITING = {"awaiting_approval": "waiting for approval", "awaiting_input": "waiting for a reply"}
 SESSION_NAME_MAX = 60  # characters of a session name a back report quotes; the name comes from outside agentd
-CARE_EVERY = 30  # minutes of a present run between the judge's care questions
-WANT_CARE = {"id": "want_care", "type": "yes_no",
-             "text": "{user_title} has been at the computer this long; is now a good moment for the desktop character to "
-                     "suggest in passing a short break or a drink of water? From the given minutes at the computer, "
-                     "minutes since they were last away (null: unknown), hour, activity and the care lines already said "
-                     "today, weigh how much a word of care helps against interrupting or nagging. Answer yes or no."}
 BEFORE_AWAY = 600  # away seconds after which a back line may name only what came before
 BEFORE_FRESH = 600  # seconds before leaving that before_away may have been last in effect
 BACK_HELD = 600  # seconds after the return a back line the gate held may still be said
@@ -51,29 +44,25 @@ WORK_BLOCKED_FOR = 180
 WORK_FRESH = 600
 WAITED = ("waiting", "blocked")
 WANT_RESULT = {"id": "want_comment", "type": "yes_no",
-               "text": "Something {user_title} was waiting for just got a result; is it a good moment for the desktop "
-                       "character to say a line on its own? From the given hour and activity, weigh the cost of "
+               "text": "Something {user_title} was waiting for just got a result; what it is stays out of the state. From the given "
+                       "hour and activity alone, is it a good moment for the desktop character to say a line on its own? Weigh the cost of "
                        "interrupting against the value of speaking: interrupting costs a lot during focused typing, a "
                        "meeting, watching video or a late-night push; with the result just in, a line that is glad for "
                        "them or mentions the next step in passing has value. Answer yes when the value is greater, else no."}
-MUTABLE = ("comment", "back", "break", "water", "stuck", "thought", "session", "task", "repeat")
-VALUES = {"back": .7, "break": .7, "stuck": .6, "result": .8, "comment": .75}
+# break: she does not bring up a rest or a drink of water
+MUTABLE = ("comment", "back", "break", "stuck", "thought", "session", "task", "repeat")
+VALUES = {"back": .7, "stuck": .6, "result": .8, "comment": .75}
 ALERTED = 20
-REASONS = {"zh-Hans": {"back": "检测到离开 {minutes} 分钟后返回", "break": "已连续使用电脑 {minutes} 分钟",
+REASONS = {"zh-Hans": {"back": "检测到离开 {minutes} 分钟后返回",
                        "stuck": "当前任务疑似已停滞 {minutes} 分钟",
                        "result": "等待的任务已有新进展", "long_dwell": "已在当前窗口停留 {minutes} 分钟"},
            "en": {"back": "You were away for {minutes} min and just came back",
-                  "break": "You have been at the computer for {minutes} min straight",
                   "stuck": "You seem to have been stuck on a problem for {minutes} min",
                   "result": "Something you were waiting for has a result",
                   "long_dwell": "You have been in this window for {minutes} min"},
-           "ja": {"back": "{minutes} 分離れていて、戻ってきたところ", "break": "もう {minutes} 分続けてパソコンを使っている",
+           "ja": {"back": "{minutes} 分離れていて、戻ってきたところ",
                   "stuck": "{minutes} 分ほど問題で手が止まっているみたい",
                   "result": "待っていたことに結果が出た", "long_dwell": "このウィンドウに {minutes} 分いる"}}
-
-
-def _care(scene):
-    return scene is None or scene["can_interrupt"] or scene["activity"] == "unknown" and not scene["holds"]
 
 
 def _version(scene):
@@ -83,19 +72,15 @@ def _version(scene):
 class Proactive:
     def __init__(self, store, gate, publish, busy, *, claim, activity, sessions, log, judge=None, clock=time.time,
                  spawn=_thread,
-                 user=lambda: PROMPT_USER, language=lambda: None, absence=lambda: None, work=lambda cwds: "",
+                 user=lambda: PROMPT_USER, language=lambda: None, work=lambda cwds: "",
                  monotonic=time.monotonic, presence=lambda: "unknown"):
         """claim(line_id, text, recheck, reason, material=) -> whether it started; material is not kept in history."""
         self.store, self.gate, self.publish, self.busy = store, gate, publish, busy
-        self.user, self.language, self.absence, self.work = user, language, absence, work
+        self.user, self.language, self.work = user, language, work
         self.presence = presence
         self.judge, self.clock, self.spawn = judge, clock, spawn
         self.monotonic = monotonic  # for elapsed seconds; observations and logs use clock()
         self.activity, self.claim, self.sessions = activity, claim, sessions
-        self._run_since = None  # monotonic() time the user's present run began; None while away
-        self._care_due = None  # monotonic() time the judge is next asked about a care line
-        self._rested = None  # monotonic() time the user's last absence ended; None: none seen
-        self._cared = (None, 0)
         self._stuck_since = None  # monotonic() time the scene became stuck on _stuck_key; None while it is not
         self._stuck_key = None
         self._stuck_asked = collections.deque(maxlen=STUCK_MEMORY)
@@ -104,13 +89,10 @@ class Proactive:
         self._work_states = {}
         self._work_blocked = {}
         self._lock = threading.Lock()
-        self._rest_lock = threading.Lock()
         self._alerted = collections.deque(maxlen=ALERTED)
         self._seen = None
         self._asked = None
         self._held_dwell = None
-        self._present = False
-        self._judge_lines = collections.OrderedDict()
         self.misses = 0
         self._open = None  # [line_id, clock time its speech ended or None] of a voiced line not yet settled
         self.log = log
@@ -148,13 +130,9 @@ class Proactive:
                     self._open = None
                 else:
                     self._missed()
-            judge_id = self._judge_lines.pop(line_id, None) if value in ("useful", "dont_disturb") else None
-        if judge_id is not None:
-            self.judge.feedback(judge_id, value)
 
     def reset_feedback(self):
         with self._lock:
-            self._judge_lines.clear()
             self._open = None
 
     def reset(self):
@@ -186,14 +164,10 @@ class Proactive:
     def _now(self):
         return datetime.datetime.fromtimestamp(self.clock())
 
-    def _companion_off(self, kind):
-        return self.gate.check(kind, self._now()) == "companion_off"
-
     def _says_yes(self, question, state, key, valid):
-        """The judge's answer to question when it is yes, else None."""
         judged = self.judge.ask(state, [{**question, "text": question["text"].format(user_title=self.user())}], key=key,
                                 valid=valid)
-        return judged if judged is not None and judged["answers"][0]["value"] is True else None
+        return judged is not None and judged["answers"][0]["value"] is True
 
     def _value(self, kind):
         return VALUES[kind] / (self.factor if kind in ("comment", "result") else 1)
@@ -208,24 +182,17 @@ class Proactive:
             self.gate.wake("scene_changes")
         self.gate.refresh(speaking=self.busy())
         self._alert(body)
-        with self._rest_lock:
-            care = self._rest(body)
-        if care is not None:
-            self.spawn(lambda: self._ask_care(*care))
         self._stuck()
         if self.judge is not None:
             self._dwell(body)
 
     def back(self, away_s):
-        """The user is back after away_s seconds."""
-        with self._rest_lock:
-            self._run_since = self._care_due = None
-            self._rested = self.monotonic()
+        """The user is back after away_s seconds -> the display_session ids her line names."""
         with self._lock:
             self._returns += 1
             if away_s > WORK_FRESH:  # monotonic() stands still while the Mac sleeps: its blocked tasks look fresh
                 self._work_blocked = {}
-        self._back_line(away_s, self.clock())
+        return self._back_line(away_s, self.clock())
 
     def _back_line(self, away_s, now):
         since = now - away_s
@@ -243,7 +210,7 @@ class Proactive:
             news = {}
         if not news and (before is None or away_s < BEFORE_AWAY):
             self.gate.report("back", LEVEL, "short_away" if away_s < BEFORE_AWAY else "no_before_away", key)
-            return
+            return ()
         # observed text goes in material, never in the text, which history keeps
         material = before and "; ".join(([f"Doing before leaving: {before['thread']}"] if before["thread"] else [])
                                         + ([f"stuck on \"{before['blocker']}\""] if before["blocker"] else [])) or None
@@ -281,7 +248,7 @@ class Proactive:
                        "away_min": round(away_s / 60), "before": before is not None}
 
         def recheck():
-            return _care(self.activity()) and self.gate.check("back") is None
+            return self._interruptible(self.activity()) and self.gate.check("back") is None
 
         subject = f"return:{round(since)}"
         resets, returns = self._resets, self._returns
@@ -290,69 +257,19 @@ class Proactive:
             if self._resets == resets and self._returns == returns and self.clock() - now < BACK_HELD:
                 self._back_line(away_s, now)
 
-        self._say("back", "back", None, key, subject, _care(scene), text, recheck, line_reason, material, retry)
-
-    def _rest(self, body):
-        """(minutes at the computer, since the last absence or None) to ask the judge about a break with, else None."""
-        if self.judge is None:
-            return None
-        now = self.monotonic()
-        if self.absence() is not None:
-            self._run_since = self._care_due = None
-            return None
-        if self._run_since is None:
-            self._run_since, self._care_due = now, now + CARE_EVERY * 60
-        if now < self._care_due or body["idle_s"] is not None and body["idle_s"] < 3 or self.busy() \
-                or not _care(self.activity()) \
-                or self.gate.check("break", self._now(), value=self._value("break")) is not None:
-            return None
-        self._care_due = now + CARE_EVERY * 60
-        return round((now - self._run_since) / 60), None if self._rested is None else round((now - self._rested) / 60)
-
-    def _ask_care(self, minutes, since):
-        key = secrets.token_hex(6)
-        today = self._now().date()
-        scene = self.activity()
-        with self._rest_lock:
-            said = self._cared[1] if self._cared[0] == today else 0
-        # No title, app name or text reaches the judge.
-        state = {"at_computer_min": minutes, "since_break_min": since, "hour": self._now().hour,
-                 "activity": scene and scene["activity"], "said_care_today": said}
-        judged = self._says_yes(WANT_CARE, state, key, lambda: self.absence() is None and self._judge_valid())
-        if judged is None:
-            return
-        user = self.user()
-        aim = ("Suggest a short break; do not bring up drinking water" if "water" in self.gate.muted else
-               "Decide yourself whether a short break or a drink of water fits now and suggest that one")
-        text = cue("break", f"{user} has been at the computer for {minutes} minutes straight.",
-                   f"{aim}, like someone nearby mentioning it in passing; do not give the time, do not push, do not "
-                   "lecture.")
-        line_reason = {"code": "break", "kind": "break", "text": self._reason("break", minutes=minutes),
-                       "minutes": minutes}
-
-        def recheck():
-            return _care(self.activity()) and self.gate.check("break", self._now()) is None
-
-        if self._say("break", "break", None, key, f"care:{key}", _care(self.activity()), text, recheck, line_reason,
-                     judge_id=judged["judge_id"]):
-            with self._rest_lock:
-                day, count = self._cared
-                self._cared = (today, count + 1 if day == today else 1)
+        said = self._say("back", "back", None, key, subject, self._interruptible(scene), text, recheck, line_reason,
+                         material, retry)
+        return tuple(news) if said else ()
 
     def _say(self, kind, nudge, target, key, subject, interruptible, text, recheck, line_reason, material=None,
-             retry=None, judge_id=None):
+             retry=None):
         category = "comment" if kind == "result" else kind
         if interruptible:
-            speak, reason = self.gate.admit(category, LEVEL, self._now(), key=key, commit=False, subject=subject,
+            speak, reason = self.gate.admit(category, LEVEL, self._now(), key=key, subject=subject,
                                             value=self._value(kind), retry=retry)
         else:
             speak, reason = False, "cannot_interrupt"
             self.gate.refuse(category, LEVEL, reason, key, subject, retry)
-        if speak and judge_id is not None:
-            with self._lock:
-                self._judge_lines[key] = judge_id
-                while len(self._judge_lines) > JUDGE_LINES:
-                    self._judge_lines.popitem(last=False)
         if speak and not self.claim(key, text, recheck, line_reason, material=material):
             speak, reason = False, "busy"
             self.gate.refuse(category, LEVEL, reason, key, subject, retry)
@@ -362,11 +279,9 @@ class Proactive:
         return speak
 
     def _stuck(self):
-        if self._companion_off("stuck"):
-            return
         scene = self.activity()
         now = self.monotonic()
-        stuck = scene is not None and scene.get("state") == "stuck"
+        stuck = scene is not None and scene.get("stuck")
         work = None if stuck or scene is None else self._work_stuck(now)
         with self._lock:
             resets = self._resets
@@ -399,15 +314,12 @@ class Proactive:
         line_reason = {"code": "stuck", "kind": "stuck", "text": self._reason("stuck", minutes=minutes),
                        "minutes": minutes}
 
-        def interruptible(now_scene):
-            return self._may_interrupt(now_scene) if work is not None else now_scene is None or now_scene["can_interrupt"]
-
         def recheck():
-            return self._resets == resets and interruptible(self.activity()) and self.gate.check("stuck") is None
+            return self._resets == resets and self._interruptible(self.activity()) and self.gate.check("stuck") is None
 
         if self._resets != resets:
             return
-        speak = self._say("stuck", "stuck", None, key, subject, interruptible(scene), text, recheck, line_reason,
+        speak = self._say("stuck", "stuck", None, key, subject, self._interruptible(scene), text, recheck, line_reason,
                           material)
         with self._lock:
             if self._resets == resets and speak:
@@ -454,21 +366,18 @@ class Proactive:
         scene = self.activity()
         subject = f"result:{event['task_key']}"
         reason = self.gate.check("comment", self._now(), subject=subject, value=self._value("result")) \
-            if self._may_interrupt(scene) else "cannot_interrupt"
-        if reason == "companion_off":
-            return
+            if self._interruptible(scene) else "cannot_interrupt"
         if reason is not None:
             self.gate.refuse("comment", LEVEL, reason, key, subject, retry)
             self._nudge("comment", None, None, False, reason)
             return
         state = {"trigger": "result_observed", "hour": self._now().hour, "activity": scene and scene["activity"]}
-        judged = self._says_yes(WANT_RESULT, state, key, self._judge_valid)
-        if judged is None or self._resets != resets or self._companion_off("comment"):
+        if not self._says_yes(WANT_RESULT, state, key, self._judge_valid) or self._resets != resets:
             return
 
         def recheck():
             now_scene = self.activity()
-            return self._resets == resets and self._may_interrupt(now_scene) and self.gate.check("comment") is None
+            return self._resets == resets and self._interruptible(now_scene) and self.gate.check("comment") is None
 
         user = self.user()
         text = cue("result", f"Something {user} was waiting for just got a result; what it is is in the live material.",
@@ -476,8 +385,8 @@ class Proactive:
                    "name only that thing from the material, do not retell it, do not take credit.")
         material = f"Result continuous observation saw: {event['title']} — {event['summary']}"
         line_reason = {"code": "result", "kind": "comment", "text": self._reason("result")}
-        self._say("result", "comment", None, key, subject, self._may_interrupt(self.activity()), text, recheck,
-                  line_reason, material, retry, judged["judge_id"])
+        self._say("result", "comment", None, key, subject, self._interruptible(self.activity()), text, recheck,
+                  line_reason, material, retry)
 
     def _alert(self, body):
         window = body.get("focus_window") or {}
@@ -492,17 +401,15 @@ class Proactive:
             self._alerted.append(window_id)
         self._nudge("alert", window_id, None, False, None)
 
-    def _unknown(self, scene):
-        return scene is not None and scene["activity"] == "unknown" and not scene["holds"] and self._present
-
-    def _may_interrupt(self, scene):
-        return scene is None or scene["can_interrupt"] or self._unknown(scene)
+    def _interruptible(self, scene):
+        return scene is None or scene["can_interrupt"] \
+            or scene["activity"] == "unknown" and not scene["holds"] and self.presence() == "present"
 
     def _judge_valid(self):
         return not (self.gate.user_speaking or self.gate.meeting or self.gate.fullscreen)
 
     def _comment_hold(self, scene):
-        if not self._may_interrupt(scene):
+        if not self._interruptible(scene):
             return "cannot_interrupt"
         subject = scene and (scene["subject"] or scene["focus_id"])
         if self.busy():
@@ -517,9 +424,6 @@ class Proactive:
         self._nudge("comment", data.get("window_id"), None, False, reason)
 
     def _dwell(self, body):
-        self._present = self.presence() == "present"
-        if self._companion_off("comment"):
-            return
         run = self.store.dwell()
         if run is None:
             return
@@ -530,7 +434,7 @@ class Proactive:
             if self._asked == start:
                 return
         scene = self.activity()
-        if seconds < UNKNOWN_DWELL and self._unknown(scene):
+        if seconds < UNKNOWN_DWELL and scene is not None and scene["activity"] == "unknown":
             return
         reason = self._comment_hold(scene)
         if reason is not None:
@@ -547,8 +451,6 @@ class Proactive:
 
     def _comment(self, start, seconds, data):
         now = self.clock()
-        if self._companion_off("comment"):
-            return
         key = secrets.token_hex(6)
         scene = self.activity()
 
@@ -574,14 +476,13 @@ class Proactive:
                  "dwell_min": round(seconds / 60),
                  "hour": self._now().hour, "activity": scene and scene["activity"],
                  "actions": [a["kind"] for a in done], "idle_s": round(now - done[-1]["ts"]) if done else None}
-        judged = self._says_yes(WANT_COMMENT, state, key, lambda: same_run() and self._judge_valid())
-        if judged is None or self._companion_off("comment"):
+        if not self._says_yes(WANT_COMMENT, state, key, lambda: same_run() and self._judge_valid()):
             return
 
         def recheck():
             now_scene = self.activity()
             return (same_run() and _version(now_scene) == asked
-                    and self._may_interrupt(now_scene)
+                    and self._interruptible(now_scene)
                     and self.gate.check("comment") is None)
 
         scene = self.activity()
@@ -600,8 +501,8 @@ class Proactive:
         elif _version(scene) != asked:
             self._nudge("comment", data.get("window_id"), None, False, "activity_changed")
         else:
-            self._say("comment", "comment", data.get("window_id"), key, subject, self._may_interrupt(scene), text,
-                      recheck, line_reason, retry=retry, judge_id=judged["judge_id"])
+            self._say("comment", "comment", data.get("window_id"), key, subject, self._interruptible(scene), text,
+                      recheck, line_reason, retry=retry)
 
     def _nudge(self, kind, target, line_id, speak, reason):
         self.publish("nudge", {"nudge_id": secrets.token_hex(6), "kind": kind, "level": LEVEL, "target": target,

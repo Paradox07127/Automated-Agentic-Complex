@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { appKitY } from '../src/common/attention.ts';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
-import { until } from './wait.ts';
+import { settle } from './wait.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 
 /** agentd's `/user/coarse` answer the fake agentd gives. */
@@ -41,21 +41,29 @@ test('redact_sensitive and the blacklist file are read as saved at each beat', a
     ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, onSample: () => {},
     nearClicks: () => null, ownCaptureRecent: () => false });
   const title = () => (posts.at(-1)!.front as Record<string, unknown>).title;
-  sampler!.helper(true);
-  sampler!.agentd(true);
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
+  const beat = async () => {
+    const before = posts.length;
+    for (let s = 0; s < 5 && posts.length === before; s++) {
+      mock.timers.tick(1000);
+      await settle(20);
+    }
+    assert.ok(posts.length > before);
+  };
   try {
-    assert.ok(await until(5, () => posts.length >= 1));
+    sampler!.helper(true);
+    sampler!.agentd(true);
+    await beat();
     assert.equal(title(), 'From a.b@example.com');
     saved.redact_sensitive = true;
-    const before = posts.length;
-    assert.ok(await until(5, () => posts.length > before));
+    await beat();
     assert.equal(title(), 'From [已遮蔽:邮箱]');
     writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny', bundle_ids: ['com.apple.mail'] }));
-    const listed = posts.length;
-    assert.ok(await until(5, () => posts.length > listed));
+    await beat();
     assert.deepEqual(posts.at(-1)!.front, { app: '<hidden>' });
   } finally {
     sampler!.agentd(false);
+    mock.timers.reset();
     rmSync(dir, { recursive: true, force: true });
   }
 });

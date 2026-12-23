@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.guide import Guide  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
-from support import deny_blacklist, wait_for  # noqa: E402
+from support import budget_store, deny_blacklist, wait_for  # noqa: E402
 import test_capture  # noqa: E402
 import test_server  # noqa: E402
 
@@ -96,7 +96,8 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.server.mouth = test_server.FakeMouth(REPLY)
         # Its look asks for an image that never comes: a line waiting for it would wait LOOK_WAIT.
         self.server.capture = CaptureManager(self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")),
-                                             lambda: {**test_capture.CODE, "pid": 7}, None, vision=test_capture.FakeVision())
+                                             lambda: {**test_capture.CODE, "pid": 7}, None, budget_store(self),
+                                             vision=test_capture.FakeVision())
         self.server.guide = Guide(self.server.feed.publish, timer=FakeTimer)
         self.client = self.server.guide.client = FakeClient(observed(window_id=2))
 
@@ -119,7 +120,7 @@ class GuideTurnTest(test_server.FeedServerCase):
         said, _ = self.look()
         trace, wait, refused = self.server.character_agent.seen
         self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 7, "window_id": 2},
-                                                                  "include_text": True, "fresh": True}, 2.5)])
+                                                                  "fresh": True}, 2.5)])
         self.assertEqual((trace["snapshot_id"], refused), ("snap-1", None))
         self.assertIn("\t3 button 取消", trace["controls"])
         first, second = self.clause_ids()

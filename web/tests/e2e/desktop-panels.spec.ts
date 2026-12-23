@@ -47,7 +47,7 @@ for (const [path, params] of [['/bubble', { demo: 'thought' }], ['/dock', {}], [
 test('bubble: its hidden hover row is no region; on hover the whole row is one, flush with the card', async ({ page }) => {
   const sent = await watchOps(page);
   await open(page, '/bubble', { demo: 'thought' });
-  const card = page.locator('[data-bubble]');
+  const card = page.locator('[data-talk="bubble"]');
   await expect(card).toBeVisible();
   await page.mouse.move(1, 1);
   const last = async () => ((await sent('window.setInteractiveRegions')).at(-1) as Box[] | undefined) ?? [];

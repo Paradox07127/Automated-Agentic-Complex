@@ -1,7 +1,6 @@
 import json
 import re
 
-from brain.egress import redact
 from brain.language import SYSTEM_RULE
 from brain.markers import unsounded
 from brain.persona import catchphrases_in, prompt_user, render_guide_examples, render_persona
@@ -10,7 +9,6 @@ from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from character_agent.services.semantic import MARKER
 from infra import plugins
 from infra.platform import USER_MACHINE
-from brain.request_bounds import forbids_live, outside, read_only
 from observation.privacy import saved_switch
 from voice.voice_provider import ENGINE_INFO
 
@@ -71,32 +69,6 @@ ACT_OFF_WAY = ("- When they want it done for them, guide them with mode guide in
                "「帮我把字号改成 24」 or \"Change it for me\" is guide too, with that sentence.")
 
 
-# Priorities, never permissions. Only the user's own words match: a file that contains "click" is no GUI request.
-_PROGRAM = re.compile(r"脚本|命令行|批量|编译|跑测试|转换格式|重命名|スクリプト|一括|コマンド|"
-                      r"\b(?:cli|script|shell|python|batch|rename|compile|run tests|csv|json|git)\b", re.I)
-_VISUAL = re.compile(r"实时协作|实时桌面|一边.*一边|边.{1,10}边|跟着我|标注|便签|圈出|画个|画一|简笔画|"
-                     r"リアルタイム|注釈|付箋|囲んで|"
-                     r"\b(?:annotate|live guidance|real[- ]time|sticky note|draw (?:a|an|me|on|it))\b", re.I)
-_CONTROL = re.compile(r"点击|点一下|勾选|按一下|切换|输入框|クリック|チェックを|\b(?:click|press|toggle|check the box)\b", re.I)
-
-
-def execution_hint(text, offered):
-    request = outside(text)
-    if _PROGRAM.search(request) and not read_only(text):
-        return ("Prefer an available file tool or workspace command for this request. Check the resulting data. "
-                "If asked only for a script, provide it without executing it. Respect explicit GUI instructions.")
-    if _VISUAL.search(request) and not forbids_live(text):
-        if 'desktop_live' in offered:
-            return ("For this changing view or on-screen annotation prefer desktop_live if the user wants it. "
-                    "It transfers only this message after approval. Do not perform the same steps here.")
-        return ("If this needs live annotation or continuous visual feedback, explain how to start or return to live "
-                "desktop collaboration. Do not imply sharing has started.")
-    if _CONTROL.search(request) and 'desktop_act' in offered and not read_only(text):
-        return ("If the requested change is one control, use desktop_observe with text and desktop_act on the "
-                "identified control directly. Read back the effect. A question or example authorizes no change.")
-    return ""
-
-
 def controls_material(card, controls):
     guide = render_guide_examples(card)
     return CONTROLS_NOTE + controls + (GUIDE_NOTE + guide if guide else "")
@@ -109,9 +81,17 @@ def ways_directive(offered):
     return WAYS_NOTE.format(act=act, act_example=example)
 
 
-def foreground_instructions(offered):
-    verify = ", ".join(name for name in ("artifact_verify", "desktop_verify") if name in offered)
-    receipts = "; ".join(part for part in (verify, "avatar_facing_status" if "avatar_facing_status" in offered else "") if part)
+def app_help(offered):
+    return (
+        ("When the user asks what you or this app can do, how to set up or use a feature, model or service, or why something is not working, "
+         "call app_capabilities_read, app_docs_search/app_docs_read or app_diagnostics_read first instead of guessing. "
+         "Answer briefly in character and use app_guide_action to attach clickable jump, tour or codex cards" +
+         ("; when they explicitly ask you to change a safe setting or switch, use app_config_propose (it asks them to confirm first)"
+          if "app_config_propose" in offered else "") + ". " if "app_guide_action" in offered else "") +
+        "Never ask the user to paste API keys, tokens or passwords into chat; guide them to the settings page instead.")
+
+
+def foreground_instructions(offered, motion):
     return (
         "<main_session>\n"
         "Main session: you answer the user directly; where these rules are silent, reason from them.\n"
@@ -129,14 +109,17 @@ def foreground_instructions(offered):
          "they ask for Claude Code or Codex), passing the symptoms, project and done criteria." if "dispatch_session" in offered else "") +
         (" Earlier work to continue: task_continue" + (", not a new task_plan" if "task_plan" in offered else "") + "."
          if "task_continue" in offered else "") + "\n" +
-        ("- When the user asks you to do a motion or pose, or a motion outside your [motion:] list fits, call avatar_motions_list, "
-         "then avatar_motion.\n" if {"avatar_motions_list", "avatar_motion"} <= offered else "") +
-        ("- When the user asks you to go or come somewhere on the screen, closer or farther away, call avatar_move, not a "
-         "[motion:] marker with a walk in it. Seated or in the middle of something, call it all the same: you get up or finish "
+        ("" if not {"avatar_motions_list", "avatar_motion"} <= offered else
+         "- When the user asks you to do a motion or pose, write the [motion:] marker for exactly that; use avatar_motions_list and "
+         "avatar_motion only when they ask what ready motions you have or name one of them.\n" if motion is True else
+         "- When the user asks you to do a motion or pose, or a motion outside your [motion:] list fits, call avatar_motions_list, "
+         "then avatar_motion.\n") +
+        ("- When the user asks you to go or come somewhere on the screen, closer or farther away, call avatar_move. "
+         "Seated or in the middle of something, call it all the same: you get up or finish "
          "first by yourself. What you are to do once there still goes in the marker, without the walk and without turning to the "
          "user, whom you face when you arrive.\n"
          if "avatar_move" in offered else "") +
-        "- Verify by the tool's result" + (" (" + receipts + ")" if receipts else "") + "; fix and recheck, or say it failed.\n"
+        "- Verify by the tool's result" + (" (artifact_verify)" if "artifact_verify" in offered else "") + "; fix and recheck, or say it failed.\n"
         "- No folder scope but files needed: ask the user to pick folders in settings.\n" +
         ("- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
          if "reminder_create" in offered else "") +
@@ -156,6 +139,7 @@ def foreground_instructions(offered):
          if "desktop_live" in offered else "") +
         "- Report the result first (done and where, or where stuck), citing only tool results; never state or guess a background result before it "
         "ends; name failed or unchecked parts and the next step.\n"
+        "- " + app_help(offered) + "\n"
         "</main_session>")
 
 
@@ -181,8 +165,8 @@ RELATED_FACTS = 4
 RELATED_FACTS_CHARS = 1200
 RECALLED_EPISODE_CHARS = 1500
 SOURCE_PREVIEW_CHARS = 600
-OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with observation_read or "
-                     "observation_image, which also read changes not yet analyzed):")
+OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with knowledge_read, "
+                     "source observations, or observation_image, which also read changes not yet analyzed):")
 _LOCAL_TIME_SECONDS = re.compile(r"^(Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2}\b")
 
 
@@ -194,7 +178,8 @@ def _extract_local_time(context):
     return _LOCAL_TIME_SECONDS.sub(r"\1", first), rest if sep else ""
 
 
-def render_observations(observed, offered):
+def render_observations(observed, offered, front):
+    """front: the front window, whose text the turn's context already holds, or None."""
     lines = []
     if observed.get('error'):
         lines.append('Screen reading is not working right now.')
@@ -222,8 +207,11 @@ def render_observations(observed, offered):
         if where in shown:
             continue
         shown.add(where)
-        line = f"- {where}: {' '.join(source['preview'].split())[:SOURCE_PREVIEW_CHARS]}"
-        lines.append(line + (f" (id {source['id']})" if 'observation_read' in offered else ""))
+        if front is not None and (meta.get('app'), meta.get('title')) == (front['app'], front['title']):
+            line = "- the front window, text below"
+        else:
+            line = f"- {where}: {' '.join(source['preview'].split())[:SOURCE_PREVIEW_CHARS]}"
+        lines.append(line + (f" (id {source['id']})" if 'knowledge_read' in offered else ""))
     return "\n".join([OBSERVATIONS_NOTE] + lines) if lines else ""
 
 
@@ -236,32 +224,67 @@ def _egressed(history, egress):
     return history
 
 
+WORK_STATES = {"proposed": "awaiting approval", "waiting_user": "waiting for an answer", "approved": "running", "running": "running",
+               "returned": "to verify", "verifying": "to verify", "queued": "queued", "succeeded": "done", "failed": "failed",
+               "needs_review": "awaiting the user's review", "expired": "expired", "denied": "cancelled", "cancelled": "cancelled",
+               "interrupted": "interrupted", "accepted": "accepted by the user", "rejected": "sent back by the user"}
+WORK_OPEN = ("proposed", "waiting_user", "approved", "running", "returned", "verifying", "queued")  # in the order shown
+WORK_OPEN_FOR, WORK_ENDED_FOR = 7 * 86400, 86400  # seconds since its last change an item is listed
+WORK_LINES, WORK_ENDED = 10, 3
+
+
+def her_work(controller, server, now):
+    """(a line for each of her tasks and background jobs, the approvals pending for work not among them)."""
+    recent = (f"title != '' AND updated_at >= CASE WHEN state IN ({', '.join(repr(s) for s in WORK_OPEN)}) THEN ? ELSE ? END",
+              (now - WORK_OPEN_FOR, now - WORK_ENDED_FOR))
+
+    def rows(store, columns, table, where, args):
+        with store.lock:
+            return store.db.execute(f"SELECT {columns} FROM {table} WHERE {where}", args).fetchall()
+    jobs = rows(controller.jobs.store, "title,state,updated_at,conversation_id,run_id,previous_run_id,"
+                "json_extract(payload,'$.resume_run_id')", "personal_jobs", *recent) if controller.jobs else []
+    tasks = rows(server.tasks, "title,state,updated_at,json_extract(requested_by,'$.conversation_id'),task_id,target,"
+                 "json_extract(requested_by,'$.character_id')", "tasks", *recent) if server.tasks else []
+    waiting = {card['run_id']: card for card in controller.interactions.pending_approvals(server.character)}
+    run_ids = [*waiting, *(run_id for job in jobs for run_id in job[4:] if run_id)]
+    task_ids = [task[4] for task in tasks]
+    runs = rows(controller.store, "run_id,task_id,conversation_id,character_id", "character_runs",
+                f"(run_id IN ({','.join('?' * len(run_ids))}) OR task_id IN ({','.join('?' * len(task_ids))}))"
+                " ORDER BY started_at", (*run_ids, *task_ids))
+    task_of = {run_id: task_id for run_id, task_id, *_ in runs if task_id}
+    owner = {task_id: (conversation_id, character_id) for _, task_id, conversation_id, character_id in runs}
+    items = [(title, state, at, conversation, None, {run_id}) for title, state, at, conversation, run_id, *_ in jobs]
+    owned = {task_of.get(run_id) for job in jobs for run_id in job[4:]}
+    for title, state, at, conversation, task_id, target, character in tasks:
+        if target == 'character':
+            conversation, character = owner.get(task_id, (None, ''))
+            target = None
+        if task_id not in owned and character in (None, server.character):
+            items.append((title, state, at, conversation, target, {r for r, task in task_of.items() if task == task_id}))
+    active = server.history.conversations.active if server.history else None
+    opened, ended = [], []
+    for title, state, at, conversation, target, ids in items:
+        card = next((waiting.pop(run_id) for run_id in ids if run_id in waiting), None)
+        said = f"waiting for the user to approve \"{card['title']}\", {card['waited_s'] // 60} min" if card else WORK_STATES[state]
+        line = f"- {title[:60]}" + (f" → {target}" if target else "") + f" ({said})" + \
+            (" (this conversation)" if conversation is not None and conversation == active else "")
+        if card or state in WORK_OPEN:
+            opened.append((-1 if card else WORK_OPEN.index(state), conversation != active, -at, line))
+        else:
+            ended.append((-at, line))
+    lines = [item[-1] for item in sorted(opened) + sorted(ended)[:WORK_ENDED]]
+    return lines[:WORK_LINES], list(waiting.values())
+
+
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                           source, side, resume_run_id, lore, egress, card, offered, knowledge, profile):
     used = []
     directives = []
-    if not side and source in ("text", "voice") and trace.get("remember", True) and not resume_run_id:
-        hint = execution_hint(text, offered)
-        if hint:
-            directives.append(hint)
+    quoted = []
     observed = controller.observations.context() if controller.observations and trace.get('remember', True) else None
     front = server.capture.window_text() if server.capture is not None else None
-    held = False
-    if front is not None and observed is not None:
-        raw_text = front['text']
-        sanitized_text = redact(raw_text)[0]
-        for s in observed.get('current_sources', ()):
-            meta = s.get('metadata') or {}
-            if meta.get('app') not in (None, front.get('app')) or meta.get('title') not in (None, front.get('title')):
-                continue
-            preview = s.get('preview', '')
-            sanitized_preview = redact(preview)[0]
-            if s.get('total_chars') in (len(raw_text), len(sanitized_text)) and (
-                    raw_text.startswith(preview) or sanitized_text.startswith(sanitized_preview)):
-                held = True
-                break
     local_time_line, context = _extract_local_time(
-        server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives))
+        server.context(text, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
     if trace.get('controls'):
         context += controls_material(card, trace['controls'])
         ways = ways_directive(offered)
@@ -273,9 +296,11 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)
             directives.append('Your open questions listed in the material are not answered by this message; their cards stay open: '
                               'reply to this message, and ask again only if it relates.')
-    if not side and trace.get('remember', True):
-        waiting = controller.interactions.pending_approvals(server.character)
-        if waiting:
+    if trace.get('remember', True):
+        work, waiting = her_work(controller, server, turn_started.timestamp())
+        if work:
+            context += "\nYour work now (older items through the status tools):\n" + "\n".join(work)
+        if waiting and not side:
             context += '\nYour work waits for the user to approve: ' + '; '.join(
                 f'"{card["title"]}" ({card["waited_s"] // 60} min)' for card in waiting)
     if trace.get('surface'):
@@ -284,11 +309,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if source == 'voice':
         directives.append('Sent by voice: the text is speech recognition, so a word that makes no sense may be misheard; go by the likely meaning.')
     if trace.get('quote'):
-        context += '\nQuoted selection (from ' + (trace['quote']['app'] or 'an unknown app') + '): "' + trace['quote']['text'] + '"'
+        quoted.append('\nQuoted selection (from ' + (trace['quote']['app'] or 'an unknown app') + '): "' + trace['quote']['text'] + '"')
     if trace.get('reply_to', {}).get('kind') == 'turn':
-        quoted = trace['reply_to']
         context += '\nEarlier conversation (quoted reply): ' + json.dumps(
-            {'speaker': quoted['speaker'], 'text': quoted['text']}, ensure_ascii=False)
+            {key: trace['reply_to'][key] for key in ('speaker', 'text')}, ensure_ascii=False)
     elif trace.get('reply_to'):
         replied = server.proactive_log and server.proactive_log.text(trace['reply_to']['kind'], trace['reply_to']['id'])
         if not replied and trace['reply_to']['kind'] == 'line' and server.history:
@@ -297,12 +321,12 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                                      model=True)
             replied = row and row['reply']
         if replied:
-            context += '\nYour line the user is replying to: "' + replied + '"'
+            quoted.append('\nYour line the user is replying to: "' + replied + '"')
         directives.append('This message replies to your line quoted in the material; carry on from it.' if replied
                           else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
     material = server._line_material.pop(cancel, None)
     if material:
-        context += "\nReminder source material: " + material
+        quoted.append("\nReminder source material: " + material)
     lore_parts = []
     for tier, header in LORE_LABELS.items():
         entries = [f"\n- {entry['text']}" for entry in lore if entry["tier"] == tier]
@@ -311,41 +335,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if controller.jobs and trace.get('remember', True):
         goals = [f"- {goal['title']} ({goal['state']})" for goal in controller.jobs.store.goals()
                  if goal['state'] in ('active', 'paused')][:10]
-        active = server.history.conversations.active if server.history else None
-        now = turn_started.timestamp()
-        jobs = sorted((job for job in controller.jobs.store.list()
-                       if job['state'] in ('queued', 'running', 'needs_review', 'failed', 'interrupted', 'waiting_user') and
-                       job['updated_at'] >= now - (86400 if job['state'] in ('failed', 'interrupted') else 7 * 86400)),
-                      key=lambda job: (job['conversation_id'] != active, -job['updated_at']))[:10]
-        jobs = [f"- {job['title'][:60]} ({job['state']})" + (" (this conversation)" if job['conversation_id'] == active else "")
-                for job in jobs]
-        owned = controller._job_tasks()
-        tasks = [f"- {task['title'][:60]} ({task['state']})" + (" (this conversation)" if run['conversation_id'] == active else "")
-                 for run in controller.store.tasks_since(server.character, now - 7 * 86400)
-                 if run['task_id'] not in owned
-                 for task in [server.tasks.get(run['task_id'])] if task][:5]
-        work = [line for label, items in (('Goals:', goals), ('Background jobs:', jobs), ('Tasks:', tasks)) if items
-                for line in [label] + items]
-        if work:
-            context += ('\nGoals and background work (state at query time; failed and interrupted are past states; use the tools '
-                        'for details or changes):\n' + "\n".join(work))
-    if server.tasks and trace.get('remember', True):
-        recent = server.tasks.agent_dispatches(server.character, since=turn_started.timestamp() - 7 * 86400, limit=-1)
-        terminal = {'succeeded', 'needs_review', 'failed', 'accepted', 'rejected', 'cancelled',
-                    'interrupted', 'denied', 'expired'}
-        recent = [task for task in recent if task['state'] in terminal] + [task for task in recent if task['state'] not in terminal]
-        dispatched = [f"- {task['title']} → {task['target']} ({task['state']})" for task in recent[:5]]
-        if dispatched:
-            context += ('\nTasks you dispatched recently (finished first; state at query time, awaiting confirmation means not '
-                        'started; details via dispatch_status):\n' + "\n".join(dispatched))
+        if goals:
+            context += "\nGoals:\n" + "\n".join(goals)
     if side:
         context += controller._foreground_brief()
-    if not side and trace.get('remember', True):
-        facing = server.spatial.facing_status()
-        if facing.get('available'):
-            toward = 'toward the user' if abs(facing['requested_yaw']) < 1 else 'away from the user'
-            context += f"\nYour last turn of your body ({toward}): " + \
-                (facing['outcome'] if facing['outcome'] else f"{facing['phase']}, not done yet")
     dynamic_context = egress.observed(context).lstrip("\n")
     lore_block = egress.observed("\n".join(lore_parts)) if lore_parts else ""
     directives_text = egress.observed("\n".join(directives)) if directives else ""
@@ -367,7 +360,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if worked:
             parts.append(egress.observed(worked))
     if observed is not None:
-        seen = render_observations(observed, offered)
+        seen = render_observations(observed, offered, front)
         if seen:
             parts.append(egress.observed(seen))
         used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
@@ -376,7 +369,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         parts.append(local_time_line)
     context = "\n".join(parts)
     server._context_assembled(trace, used, lore)
-    return context, directives_text
+    return context, egress.observed("".join(quoted)), directives_text
 
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
@@ -386,18 +379,19 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     server.sync_privacy()  # a consent revoked in the saved config holds for the profile and observation context too
     knowledge = controller.knowledge(temporary=not trace.get("remember", True))
     knowledge.lore = mouth.lore
-    profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}).get("items", [])
-    breeze = server.speech is not None and ENGINE_INFO[server.speech.engine.provider].breeze
-    sounds = breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
-    spoken_zh = server.speech is not None and not server.muted and not breeze
+    profile = knowledge.profile(limit=PROFILE_LIMIT, max_chars=PROFILE_CHARS)
+    voice = None if server.speech is None else ENGINE_INFO[server.speech.engine.provider]
+    sounds = voice is not None and voice.breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
+    spoken_zh = voice is not None and not server.muted and not voice.reads_english
     system = render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,
-                            sounds=controller.reply_language.current(setting) if sounds else None, spoken_zh=spoken_zh) + \
+                            sounds=controller.reply_language.current(setting) if sounds else None, spoken_zh=spoken_zh,
+                            on_event=mode == "embodied_only") + \
         ("" if mode == "embodied_only" else "\n\n" + PERSONAL_INSTRUCTIONS) + \
-        ("\n" + SIDE_INSTRUCTIONS if side else "" if mode == "embodied_only" else "\n" + foreground_instructions(offered))
+        ("\n" + SIDE_INSTRUCTIONS + "\n" + app_help(offered) if side else "" if mode == "embodied_only" else
+         "\n" + foreground_instructions(offered, motion))
     if not trace.get("remember", True):
-        system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
-                   "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "
-                   "those, ask them to switch back to a normal conversation first.")
+        system += ("\nNothing in this turn enters long-term memory, so propose no memory changes, write no files, take no desktop "
+                   "actions and start no background work; only answer and read existing knowledge.")
     # Nothing here changes from turn to turn, so the prompt prefix stays cached.
     if profile:
         system += "\n" + PROFILE_NOTE + "".join(f"\n- {item['text']}" for item in profile)
@@ -430,7 +424,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
     unheard_text = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
         json.dumps(missed, ensure_ascii=False) if missed else None
-    context, directives = assemble_turn_context(
+    context, quoted, directives = assemble_turn_context(
         controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
         source, side, resume_run_id, lore, egress, card, offered, knowledge, profile)
     if scope_id:
@@ -439,4 +433,4 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
                    'as written here, do not retype it, and do not list its folder): '
         context += egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
-    return system, before_input, history, unheard_text, context, knowledge, directives
+    return system, before_input, history, unheard_text, context, quoted, knowledge, directives

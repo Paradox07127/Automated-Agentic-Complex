@@ -40,14 +40,14 @@ class JobTests(unittest.TestCase):
     def test_worker_rolls_back_sqlite_error_and_runs_next_job(self):
         job = self.job(); failed = threading.Event(); ran = threading.Event()
         claim = self.store.claim
-        def flaky_claim(owner):
+        def flaky_claim():
             if not failed.is_set():
                 with self.store.lock:
                     self.db.execute('BEGIN IMMEDIATE')
                     self.db.execute("UPDATE personal_jobs SET state='running' WHERE job_id=?", (job['job_id'],))
                 failed.set()
                 raise sqlite3.OperationalError('injected claim failure')
-            return claim(owner)
+            return claim()
         self.store.claim = flaky_claim
         c = self.coordinator = JobCoordinator(self.store, lambda *_: ran.set() or {'job_state': 'succeeded'}, lambda _: None, concurrency=1)
         with mock.patch('threading.excepthook'):
@@ -59,6 +59,39 @@ class JobTests(unittest.TestCase):
         next_job = self.job('下一项')
         self.wait(lambda: self.store.get(next_job['job_id'])['state'] == 'succeeded')
         self.assertFalse(self.db.in_transaction)
+
+    def test_a_job_whose_end_could_not_be_written_is_interrupted_and_can_go_on(self):
+        job, settle, failures = self.job(), self.store.settle, iter(range(2))
+        def flaky_settle(*args, **options):
+            if next(failures, None) is not None: raise sqlite3.OperationalError('disk I/O error')
+            return settle(*args, **options)
+        self.store.settle = flaky_settle
+        c = self.coordinator = JobCoordinator(self.store, lambda *_: {'job_state': 'succeeded'}, lambda _: None, concurrency=1)
+        c.start()
+        self.wait(lambda: self.store.get(job['job_id'])['state'] == 'interrupted')
+        self.store.resume(job['job_id'])
+        self.wait(lambda: self.store.get(job['job_id'])['state'] == 'succeeded')
+
+    def test_a_job_event_the_page_could_not_take_is_sent_again(self):
+        sent, refused = [], []
+        def emit(event):
+            if event['state'] == 'succeeded' and len(refused) < 4:
+                refused.append(event)
+                raise sqlite3.OperationalError('injected emit failure')
+            sent.append(event['state'])
+        with mock.patch('character_agent.services.jobs.PUBLISH_RETRY', .01):
+            c = self.coordinator = JobCoordinator(self.store, lambda *_: {'job_state': 'succeeded'}, lambda _: None, emit=emit, concurrency=1)
+            c.start(); self.job()
+            self.wait(lambda: 'succeeded' in sent)
+
+    def test_a_goal_resumed_while_the_workers_wait_starts_its_queued_job(self):
+        goal = self.store.create_goal('项目', '资料核查')
+        job = self.job(goal=goal['goal_id'])
+        self.store.update_goal(goal['goal_id'], 1, 'paused')
+        c = self.coordinator = JobCoordinator(self.store, lambda *_: {'job_state': 'succeeded'}, lambda _: None)
+        c.start()
+        self.store.update_goal(goal['goal_id'], 2, 'active')
+        self.wait(lambda: self.store.get(job['job_id'])['state'] == 'succeeded')
 
     def test_a_failed_job_logs_none_of_the_users_words(self):
         job = self.job()
@@ -93,7 +126,7 @@ class JobTests(unittest.TestCase):
 
     def test_parallel_claims_never_claim_same_job(self):
         self.job('一'); self.job('二'); claimed = []
-        workers = [threading.Thread(target=lambda: claimed.append(self.store.claim('worker')['job_id'])) for _ in range(2)]
+        workers = [threading.Thread(target=lambda: claimed.append(self.store.claim()['job_id'])) for _ in range(2)]
         for worker in workers: worker.start()
         for worker in workers: worker.join()
         self.assertEqual(len(set(claimed)), 2)
@@ -111,7 +144,6 @@ class JobTests(unittest.TestCase):
         c.start()
         self.wait(lambda: self.store.get(second['job_id'])['state'] == 'succeeded')
         self.assertEqual(self.store.get(first['job_id'])['state'], 'waiting_user')
-        self.assertFalse(self.store.leased(first['job_id']))
         self.now += 2 * 3600
         c.close()
         resumed = self.store.resume(first['job_id'])

@@ -36,6 +36,18 @@ def _name(value):
     return isinstance(value, str) and len(value) <= 128 and not any(c.isspace() for c in value)
 
 
+# No session is built from these; from COST only a Pi session.
+OUTSIDE_SESSION = frozenset(("history_retention", "reply_language", "daily_budget_usd", "daily_token_cap", "routes",
+                             "models_by_backend", "scope_id"))
+COST = frozenset(("max_budget_usd", "unpriced_usd_per_mtok"))
+
+
+def session_part(route):
+    """What a session of `route` (RuntimeSettings.route) is built from."""
+    skipped = OUTSIDE_SESSION if route["backend"] == "pi" else OUTSIDE_SESSION | COST
+    return {key: value for key, value in route.items() if key not in skipped}
+
+
 # history_retention -> seconds that trace events, run items and the character state log are kept; None: for good
 RETENTION = {"keep": None, "7d": 7 * 86400, "30d": 30 * 86400}
 

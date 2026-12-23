@@ -5,7 +5,8 @@ import secrets
 import threading
 import time
 
-from fsutil import atomic_write_json, read_json
+from fsutil import atomic_write_json
+from infra.set_aside import load_json, move_aside
 
 LOG = logging.getLogger(__name__)
 UNREAD_LIMIT = 5
@@ -48,37 +49,19 @@ class Inbox:
 
     def keep(self, path, launch):
         """launch: None for an agentd the shell did not start."""
-        damaged = False
-        try:
-            saved = read_json(path)
-        except FileNotFoundError:
-            saved = {}
-        except OSError:
-            LOG.warning("inbox file could not be opened; taken as empty and not written this run")
-            saved, self._held = {}, True
-        except ValueError:
-            saved = None
+        saved, self._held = load_json(path, LOG)
         with self._lock:
             self._path, self._launch = path, launch
-            if not isinstance(saved, dict):
-                damaged = True
-            elif launch is not None and saved.get("launch") == launch:
+            if saved and launch is not None and saved.get("launch") == launch:
                 try:
                     self._restore(saved)
                 except (KeyError, TypeError, AttributeError):
-                    damaged = True
                     self._unread, self._recent, self._progress = [], [], {}
-            if damaged:
-                aside, n = path.with_name(path.name + ".unreadable"), 1
-                while aside.exists():
-                    n += 1
-                    aside = path.with_name(f"{path.name}.unreadable-{n}")
-                try:
-                    os.replace(path, aside)
-                    LOG.warning("inbox file unreadable; moved to %s, taken as empty", aside.name)
-                except OSError:
-                    LOG.warning("inbox file unreadable and not moved aside; taken as empty and not written this run")
-                    self._held = True
+                    try:
+                        LOG.warning("inbox file unreadable; moved to %s, taken as empty", move_aside(path).name)
+                    except OSError:
+                        LOG.warning("inbox file unreadable and not moved aside; taken as empty and not written this run")
+                        self._held = True
             self._save()
 
     def view(self):
@@ -86,11 +69,13 @@ class Inbox:
             return self._view()
 
     def announced(self, data):
+        """The ids of the progress rows it replaced; None for one from before the last reset."""
         ident = f"announce-{data['seq']}"
         slot = data.get("session_id") or data.get("project") or data["kind"]
         with self._lock:
             if data["seq"] <= self._cleared:
-                return
+                return None
+            gone = []
             if data["state"] == "terminal":
                 gone = self._progress.pop(slot, [])
                 self._recent = [x for x in self._recent if x["id"] not in gone]
@@ -100,6 +85,7 @@ class Inbox:
             kept = {x["id"] for x in self._recent}
             self._progress = {k: ids for k, v in self._progress.items() if (ids := [i for i in v if i in kept])}
             self._changed()
+            return gone
 
     def notice(self, ident, text):
         """The shell's own entry; a later one of the same id takes its place."""
@@ -161,15 +147,6 @@ class Inbox:
             left = forget_set_aside(self._path)
             self._publish("inbox", self._view())
             return left
-
-    def follow(self, feed, stopped):
-        seq = feed.seq
-        while not stopped.is_set():
-            feed.wait(seq, None)
-            for item in feed.since(seq):
-                seq = item["seq"]
-                if item.get("event") == "announce":
-                    self.announced(item["data"])
 
     def _add(self, ident, text, session_id):
         entry = {"id": ident, "text": text, "at": self._clock(), "session_id": session_id, "unread": True}

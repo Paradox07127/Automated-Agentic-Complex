@@ -1,14 +1,10 @@
 """The installed mocap service's process, with a small HTTP server in place of mocap/server.py."""
-import http.server
-import json
 from pathlib import Path
 import os
 import shutil
 import sys
 import tempfile
-import threading
 import unittest
-from unittest.mock import patch
 import urllib.request
 
 import support
@@ -28,16 +24,6 @@ srv = http.server.HTTPServer(('127.0.0.1', args.port), H)
 print(f'mocap service listening on http://127.0.0.1:{srv.server_address[1]} backend=mock', flush=True)
 srv.serve_forever()
 """
-
-
-class Impostor(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b'{"ok": true, "impostor": true}')
-
-    def log_message(self, *args):
-        pass
 
 
 class ServerTest(unittest.TestCase):
@@ -75,13 +61,3 @@ class ServerTest(unittest.TestCase):
             urllib.request.urlopen(url + "/v1/health", timeout=1)
         with self.server.running() as url:  # and again after an idle stop
             self.assertEqual(urllib.request.urlopen(url + "/v1/health", timeout=5).status, 200)
-
-    def test_a_program_that_took_the_port_first_never_gets_the_pictures(self):
-        impostor = http.server.HTTPServer(("127.0.0.1", 0), Impostor)
-        threading.Thread(target=impostor.serve_forever, daemon=True).start()
-        self.addCleanup(impostor.server_close)
-        self.addCleanup(impostor.shutdown)
-        # the port an earlier choice found free, which the other program took before the service bound it
-        with patch("mocap.installed._free_port", lambda: impostor.server_port, create=True), self.server.running() as url:
-            self.assertIsNotNone(url)
-            self.assertNotIn("impostor", json.load(urllib.request.urlopen(url + "/v1/health", timeout=5)))

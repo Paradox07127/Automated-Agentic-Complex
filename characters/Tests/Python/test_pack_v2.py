@@ -22,9 +22,9 @@ def ref(file, data):return dict(file=file, sha256=sha(data), byte_count=len(data
 
 
 def frame(blobs):
-    """A vulkan/frame.bin of character `t` of package version 1.0.0 whose records are one blob per (name, bytes), a target
-    `color` and a string nothing names."""
-    strings = bytearray(b'\0t\0color\0unused\x001.0.0\0'); records = []
+    """A vulkan/frame.bin of character `t` of package version 1.0.0 whose records are one blob per (name, bytes) and a target
+    `color`."""
+    strings = bytearray(b'\0t\0color\x001.0.0\0'); records = []
     for name, data in blobs:
         records.append(dict(size=len(data), file=len(strings))); strings += name.encode()+b'\0'
     tables = {t: [] for t in pf.TABLES}; tables.update(strings=strings, blobs=records, targets=[dict(name=3)])
@@ -34,11 +34,11 @@ def frame(blobs):
 def presentation():
     """{member: bytes} of a presentation.json whose rows name files from the character directory, and the files they name."""
     row = lambda name: dict(file=name)
-    pack = dict(schema='endfield-character-pack/v1', id='t', render=dict(manifest=row('source/manifest.json'), config=row('render/render-config.json')),
+    pack = dict(schema='endfield-character-pack/v1', id='t', render=dict(manifest=row('source/manifest.json')),
                 animation=dict(palette_contract=row('animation/palette-contract.json'), data=[row('animation/humanoid.json')]),
                 interaction=dict(data=[row('interaction/efmi-pass-table.json')]))
     return {C+'presentation.json': json.dumps(pack, indent=2).encode(), C+'animation/palette-contract.json': b'{"clips": []}',
-            C+'animation/humanoid.json': b'{"bones": {}}', C+'render/render-config.json': b'{"camera": {}}'}
+            C+'animation/humanoid.json': b'{"bones": {}}'}
 
 
 def package_tree(root):
@@ -57,7 +57,6 @@ def package_tree(root):
                    library=ref('artifacts/%s.metallib' % sha(library), library))
     clip = lambda name: json.dumps(dict(schema='metal-actor-clip-v1', keys=ref('clips/%s.keys' % name, keys), oracle=ref('clips/%s.oracle' % name, b'x'))).encode()
     rig = b'{"nodes": []}'
-    evidence = b'{"probe": "cube"}'
     members = {
         'character.json': json.dumps(dict(id='t', version='1.0.0', components=dict(render=dict(native_bundle=dict(file='runtime/bundle.json'))))).encode(),
         'runtime/bundle.json': json.dumps(dict(schema='metal-native-character-bundle/v1', scene=dict(objects=dict(file='scene/objects.json')), characters=[dict(
@@ -74,9 +73,6 @@ def package_tree(root):
             dict(name='A', **ref('clips/A.json', clip('A'))), dict(name='SourceUI_A', **ref('clips/SourceUI_A.json', clip('SourceUI_A')))])).encode(),
         C+'actor/rig.json': rig, C+'actor/clips/A.json': clip('A'), C+'actor/clips/SourceUI_A.json': clip('SourceUI_A'),
         C+'actor/clips/A.keys': keys, C+'actor/clips/SourceUI_A.keys': keys,
-        C+'lighting/environment/manifest.json': json.dumps(dict(schema='metal-product-hdri-environment-input-v1', product_input_sha256='cd'*32,
-                                                                 evidence=[ref('evidence/probe.json', evidence)])).encode(),
-        C+'lighting/environment/evidence/probe.json': evidence,
         C+'interaction/efmi-pass-table.json': json.dumps(dict(schema='endfield-efmi-pass-table/v1', programs={
             'Body/e1': {'pass': 'ForwardLit', 'source_spirv_sha256': ['ab'*32]}})).encode(),
         C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)]),
@@ -116,6 +112,15 @@ class ConvertTest(unittest.TestCase):
         blobs = pf.blob_names(self.package.read('vulkan/frame.bin'))
         self.assertCountEqual([self.package.read(name) for name in blobs],
                               [b'\1\0\2\0\3\0', b'EFKEY002'+b'\5'*8])
+
+    def test_programs_and_index_blocks_are_named_where_the_draws_look_them_up(self):
+        graph, source = self.json['graph/frame-graph.json'], self.json['source/manifest.json']
+        [draw], [variant] = source['draws'], source['texture_variants']
+        program = draw['stages'][0]['program']
+        self.assertEqual(program, self.json['programs/manifest.json']['programs'][0]['program'])
+        self.assertEqual(graph['sampler_overrides'], {'0:%s:1:0' % program: 'clamp'})
+        self.assertEqual(graph['passes'][0]['sampler_overrides'], {'draw:3:0:%s:1:2' % program: 'repeat'})
+        self.assertEqual(variant['indices'], draw['indices']['file'])
 
 
 if __name__ == '__main__':

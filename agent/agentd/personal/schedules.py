@@ -8,14 +8,13 @@ import threading
 import time
 import uuid
 
-from infra.platform import reread_timezone
+from infra.localtime import epoch, zone_offset
 
 COLUMNS = ('schedule_id', 'title', 'instruction', 'trigger_kind', 'trigger_json', 'enabled', 'created_from',
            'conversation_id', 'next_run_at', 'last_run_at', 'last_job_id', 'created_at', 'updated_at', 'scope_id', 'accepted_at')
 SELECT = 'SELECT ' + ','.join(COLUMNS) + ',(SELECT error FROM schedule_runs AS r WHERE ' \
     'r.schedule_id=schedules.schedule_id ORDER BY r.rowid DESC LIMIT 1) FROM schedules'
 GRACE = 6 * 3600
-ZONE_CHECK = 60  # seconds
 
 
 def validate_trigger(trigger):
@@ -43,15 +42,6 @@ def _trigger_json(trigger):
     return json.dumps({k: v for k, v in trigger.items() if k != 'kind'})
 
 
-def _wall(day, hour, minute):
-    """The epoch of a local wall time: the earlier of a repeated one; a skipped one moves on by the clock's jump."""
-    wall = calendar.timegm((day.year, day.month, day.day, hour, minute, 0))
-    offsets = {time.localtime(wall + shift).tm_gmtoff for shift in (-2 * 86400, 0, 2 * 86400)}
-    times = [wall - offset for offset in offsets
-             if time.localtime(wall - offset)[:5] == (day.year, day.month, day.day, hour, minute)]
-    return float(min(times) if times else wall - min(offsets))
-
-
 def next_run(trigger, after):
     """The first occurrence strictly after after, in local time (ISO weekdays: Monday=1)."""
     if trigger['kind'] == 'session_done':
@@ -63,7 +53,7 @@ def next_run(trigger, after):
     for offset in range(8):
         candidate = day + timedelta(days=offset)
         if candidate.isoweekday() in days:
-            at = _wall(candidate, hour, minute)
+            at = epoch(calendar.timegm((*candidate.timetuple()[:3], hour, minute, 0)))
             if at > after:
                 return at
     raise ValueError('invalid_schedule_trigger')
@@ -94,7 +84,6 @@ class Schedules:
         self.revision = 0
         self._next = None  # next_due()'s answer until a write; None: not known
         self._offset = None  # the UTC offset the plans were made in; None: not checked since start
-        self._zoned = None  # when the time zone was last reread; None: not since start
         self.settled = set()
 
     def _changed(self):
@@ -110,10 +99,7 @@ class Schedules:
             after = at
 
     def _rezone(self, now):
-        if self._zoned is None or abs(now - self._zoned) >= ZONE_CHECK:
-            self._zoned = now
-            reread_timezone()
-        offset = time.localtime(now).tm_gmtoff
+        offset = zone_offset(now)
         if offset == self._offset:
             return
         self._offset = offset

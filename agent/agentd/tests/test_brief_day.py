@@ -35,7 +35,7 @@ class BriefDayTest(unittest.TestCase):
             clock=lambda: self.now, character='aster', memory=Memory(self.db),
             consent=SimpleNamespace(snapshot=lambda: (self.permissions, 0)), muted=False,
             observation_paused=lambda: False, character_voice_enabled=True, speech=None, character_agent=None, registry=Registry(),
-            attention=None, spatial=SimpleNamespace(running=lambda: []), _pauses=[], _meetings=[],
+            attention=None, spatial=SimpleNamespace(running=lambda: []),
             history_retention=lambda: None,
             characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package')))
         self.switches = patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False))
@@ -90,6 +90,15 @@ class BriefDayTest(unittest.TestCase):
         self.attention.blacklist.add('title_patterns', 'Bank')
         self.assertEqual(self.brief()['focus']['apps'], [{'name': 'Notes', 'minutes': 1}])
 
+    def test_an_error_of_a_coding_session_names_no_reason_it_does_not_know(self):
+        plugins.resolved.update(coding_sessions=True)
+        self.permissions['agent_sessions'] = True
+        self.db.execute("INSERT INTO own_sessions (session_id, target, cwd, title, state, started_at, updated_at)"
+                        " VALUES ('own:1', 'codex', '/w', '修测试', 'error', ?, ?)", (self.clock(8), self.clock(9)))
+        self.server.registry.outcomes.append({'ts': self.clock(10), 'source': 'claude', 'session_id': 'A', 'kind': 'error'})
+        self.assertEqual({(e['kind'], e['title'], e['reason']) for e in self.brief()['errors']},
+                         {('session', '修测试', None), ('session', None, None)})
+
     def test_masks_are_recorded_by_kind_and_count_only(self):
         from brain.egress import EgressPolicy
         from daemon.switches import SwitchesMixin
@@ -124,7 +133,7 @@ class BriefDayTest(unittest.TestCase):
                 body = self.brief()
                 self.assertEqual((body['her']['states']['sit'], body['her']['state_hours']['sit'][8]), (10, 10))
                 self.assertEqual([(c['key'], c['plays']) for c in body['her']['clips']], [('wave', 1)])
-                self.assertFalse(body['focus']['enabled'] or body['items']['fg']['enabled'])
+                self.assertFalse(body['focus']['enabled'])
                 _, week = self.handler._brief_range_get()
-                self.assertEqual((week['states']['sit'], week['apps'], week['categories'], week['days'][0]['recorded'],
-                                  week['days'][0]['total']['active_min']), (10, [], [], True, 0))
+                self.assertEqual((week['states']['sit'], week['apps'], week['days'][0]['recorded'],
+                                  week['days'][0]['total']['active_min']), (10, [], True, 0))

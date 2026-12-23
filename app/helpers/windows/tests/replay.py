@@ -10,7 +10,6 @@ Windows at import. Ends with `HELPER-WIN: <n> checks, <k> skipped, <m> failed`; 
 """
 import contextlib
 import ctypes
-import http.server
 import importlib.util
 import json
 import os
@@ -18,7 +17,6 @@ from pathlib import Path
 import queue
 import re
 import shutil
-import socket
 import struct
 import subprocess
 import sys
@@ -181,13 +179,6 @@ class Helper:
 def requests_of(path):
     return [m for m in (json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip())
             if 'op' in m]
-
-
-def refused_key(params, platform):
-    """Whether ops.json's refused_keys of platform refuse the key action's key and modifiers."""
-    modifiers = set(params.get('modifiers', []))
-    return any(all(part in modifiers if part in ('cmd', 'ctrl', 'alt', 'shift') else part == params['key']
-                   for part in entry.split('+')) for entry in SPEC['refused_keys'][platform])
 
 
 def image_size(data, kind):
@@ -612,27 +603,20 @@ def microphone(checks, scratch, desktop):
                       'a cancelled mic.start leaves no recording, and the next one records', f'{got}, {again}, {stopped}')
 
 
+def fill_models():
+    """MODELS with the speech model, by agentd's own download."""
+    sys.path.insert(0, str(REPO / 'agent/agentd'))
+    from voice.base_model import recognizer_model
+    model = recognizer_model(lambda: 'auto', MODELS)
+    model.start()
+    while model.state().name in ('downloading', 'verifying'):
+        time.sleep(0.5)
+    return model.state()
+
+
 def models(checks, scratch, desktop):
-    """A damaged model is noticed and deleted; one whose download breaks off is not taken; the mirror serves it when the
-    first source is not there (AC_HELPER_MODEL_HOSTS)."""
-    asked = []
-
-    class Mirror(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            asked.append(self.path)
-            data = (MODELS / MODEL_DIR / Path(self.path).name).read_bytes()
-            self.send_response(200)
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data[:len(data) // 2] if len(asked) == 1 else data)
-
-        def log_message(self, *args):
-            pass
-
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Mirror)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(dir=MODELS.parent) as own, socket.socket() as closed:
-        closed.bind(('127.0.0.1', 0))  # never listens
+    """A damaged model is noticed and deleted."""
+    with tempfile.TemporaryDirectory(dir=MODELS.parent) as own:
         folder = Path(own) / MODEL_DIR
         folder.mkdir()
         for file in (MODELS / MODEL_DIR).iterdir():
@@ -640,24 +624,11 @@ def models(checks, scratch, desktop):
         model = folder / 'model.int8.onnx'
         model.unlink()
         model.write_bytes(b'damaged')
-        with session(checks, 'models', AC_HELPER_MODELS_DIR=own, AC_HELPER_MIC_WAV=silence(scratch / 'models.wav'),
-                     AC_HELPER_MODEL_HOSTS=f'http://127.0.0.1:{closed.getsockname()[1]} http://127.0.0.1:{server.server_port}'
-                     ) as helper:
+        with session(checks, 'models', AC_HELPER_MODELS_DIR=own, AC_HELPER_MIC_WAV=silence(scratch / 'models.wav')) as helper:
             got = helper.ask('mic.start', session='d-1', locale='zh-CN')
             state = helper.ask('speech.model', locale='zh-CN')['state']
             checks.expect(got == {'error': 'model_missing'} and state == 'missing' and not model.exists(),
                           'a damaged model is deleted and asked for again', f'{got}, {state}')
-            got = helper.ask('speech.fetch', session='d-2', locale='zh-CN')
-            state = helper.ask('speech.model', locale='zh-CN')['state']
-            checks.expect(got == {'error': 'download_failed'} and state == 'missing', 'a download that breaks off is no model',
-                          f'{got}, {state}')
-            got = helper.ask('speech.fetch', session='d-3', locale='zh-CN')
-            progress = helper.event('speech.download', 0, session='d-3')
-            recording = helper.ask('mic.start', session='d-4', locale='zh-CN')
-            checks.expect(got == {'session': 'd-3'} and len(asked) == 2 and progress and recording.get('session') == 'd-4',
-                          'the mirror serves the model when the first source is not there', f'{got}, {asked}, {recording}')
-    server.shutdown()
-    server.server_close()
 
 
 # MARK: scenarios on the desktop
@@ -699,8 +670,6 @@ def secrets(checks, scratch, desktop):
                               f'{sample["secure_input"]}, {sample["focus_clear"]}, {seen!a:.200}')
         since = len(helper.events)
         selected, sample, seen = read('visible')
-        for element in seen['elements']:
-            helper.ask('control.read', snapshot_id=seen['snapshot_id'], element_id=element['element_id'])
         event = helper.event('ax.notification', since=since, notification='focus') or {}
         checks.expect(selected == {'text': VISIBLE} and sample['secure_input'] is False and sample['focus_clear'] is True
                       and VISIBLE in seen['tree'] and (event.get('element') or {}).get('value') == VISIBLE,
@@ -1097,8 +1066,6 @@ def refusals(checks, scratch, desktop):
             style = user.GetWindowLongW(edit, -16)
             user.SetWindowLongW(edit, -16, style | 0x0020)  # ES_PASSWORD
             yield
-            got = helper.ask('control.read', snapshot_id=seen['snapshot_id'], element_id=write['element_id'])
-            checks.expect(got == {'error': 'secure_element'}, 'a field that became a password field is not read', got)
             user.SetWindowLongW(edit, -16, style)
         refused('into a field that became a password field', 'secure_element', write, meanwhile=turned_password)
 
@@ -1302,9 +1269,8 @@ def main(scenarios=None):
     desktop = bool(user.IsWindowVisible(user.GetDesktopWindow()))  # false in session 0
     if not desktop:
         checks.skip('no visible desktop: ' + ', '.join(s.__name__ for s in DESKTOP))
-    with session(checks, 'model') as helper:
-        got = helper.ask('speech.fetch', session='model', locale='zh-CN')
-        checks.expect(got == {'session': 'model'}, 'MODELS holds the speech model', got)
+    got = fill_models()
+    checks.expect(got.name == 'ready', 'MODELS holds the speech model', got)
     Window.base = Window('C12 replay', 0, 0, 200, 80).hwnd
     for scenario in scenarios or (DESKTOP if desktop else ()) + ALWAYS:
         started = time.monotonic()

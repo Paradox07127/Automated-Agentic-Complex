@@ -187,6 +187,7 @@
   },
   "apiKey": {
     "stored": "密钥仅保存于后台服务，不予回显",
+    "fromPi": "正在使用你的 Pi 配置（models.json）里的密钥；在此保存的密钥优先使用",
     "notSaved": "尚未保存",
     "tooShort": "API Key 长度过短，未保存",
     "saved": "API Key 已保存",
@@ -645,9 +646,7 @@
       "info": "开启后，Pi 在执行 bash、PowerShell 或使用 write、edit 修改文件前会弹出审批卡，经允许后方可执行；read、grep、find、ls 仅为只读操作，无需审批。关闭后上述四项工具将直接执行。"
     },
     "maxCost": {
-      "unpriced": "当前模型无目录定价，此费用上限不生效",
-      "desc": "超出上限时将自动中止本次运行；无目录定价的模型不受此限制",
-      "unpricedShort": "当前模型无目录定价"
+      "desc": "超出上限时将自动中止本次运行；无公开定价的模型按估算单价计费，本机模型不计费"
     },
     "toolsLabel": "Pi 的工具",
     "tool": "工具",
@@ -710,6 +709,7 @@
   },
   "model": {
     "piCatalog": "{{name}}（Pi 目录）",
+    "piUserKey": "{{name}}（Pi 目录：用 Pi 配置里的密钥）",
     "noKeyNeeded": "本机连接无需配置密钥",
     "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
     "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
@@ -1025,7 +1025,6 @@
     "rangeDelete": "删除时段 {{n}}"
   },
   "voiceTest": {
-    "invalid_url": "地址格式无效：须以 http:// 或 https:// 开头",
     "bad_stream": "返回值非有效语音流",
     "no_voice": "当前角色没有声线",
     "passed": "通过 │ 首包延迟 {{ms}} ms │ 只测了连接和合成，不会出声",
@@ -1059,9 +1058,6 @@
   "speakWhen": {
     "asked": "仅响应对话",
     "speakUp": "主动发言",
-    "companionOnFailed": "未能开启主动提示：{{error}}",
-    "companionOffFailed": "未能关闭主动提示：{{error}}",
-    "withSaveFailed": "未能保存「{{names}}」；{{message}}",
     "descActive": "检测到可辅助的场景或关联思考时主动提示",
     "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
     "info": "均衡：只说较有价值的话。高频：门槛更低，主动发言更多，走动等主动动作也更频繁。两档下同一件事在你再次开口前都不会重复提起。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",

@@ -5,7 +5,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sessions.codex_log import CodexLog  # noqa: E402
+from sessions.check_result import parse  # noqa: E402
+from sessions.codex_log import CodexLog, _code_call  # noqa: E402
 from support import A6  # noqa: E402
 
 SHELL_ARGS = {"cmd": "ls -la", "workdir": "/work", "yield_time_ms": 1000}
@@ -61,6 +62,32 @@ def run(lines, log=None):
 
 
 class CodexLogTest(unittest.TestCase):
+    def test_the_code_tool_counts_as_the_tool_its_code_calls(self):
+        def call(name, code, output):
+            return [{"type": "response_item", "payload": {"type": "custom_tool_call", "name": name, "input": code, "call_id": "c"}},
+                    {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c", "output": output}}]
+        for code, category, command in (
+                ('await tools.exec_command({cmd: "pytest -q \\"a b\\"", max_output_tokens: 9})', "command", 'pytest -q "a b"'),
+                ("text(await tools.exec_command({workdir:'/w',cmd:`pytest\n-q`}))", "command", "pytest\n-q"),
+                ('await eval(load("sh"))(`pytest -q`)', "command", "pytest -q"),
+                ('text(load("pytest"))', "command", 'text(load("pytest"))'),
+                ("await tools.apply_patch(`*** Begin Patch`)", "write", None),
+                ("await tools.web__run({search_query:[{q:'x'}]})", "search", None)):
+            with self.subTest(code):
+                output = [{"type": "input_text", "text": "Script completed"},
+                          {"type": "input_text", "text": "FAILED tests/test_a.py::test_x - assert 0\n1 failed, 2 passed in 0.10s"}]
+                _, [(start, _), (end, body)] = run([meta("paginated"), *call("exec", code, output)])
+                self.assertEqual([start.tool_category, end.tool_category, end.tool_name], [category, category, start.tool_name])
+                check = parse(end.tool_name, body["tool_input"], body)
+                if command is None:
+                    self.assertIsNone(check)
+                else:
+                    self.assertEqual((body["tool_input"], check["failed"]), ({"cmd": command}, 1))
+
+    def test_a_command_whose_quote_never_closes_is_read_at_once(self):
+        code = 'await tools.exec_command({cmd: "' + r'\n' * 40
+        self.assertEqual(_code_call(code), ("exec_command", {"cmd": code}))
+
     def test_turn_in_both_history_modes(self):
         for mode in ("legacy", "paginated"):
             with self.subTest(mode=mode):

@@ -158,7 +158,7 @@ export function actParams(snapshotId: string, action: string, params: Record<str
   const { element_id, text, key, modifiers = [], start, length } = params;
   if (!elementKnown) {
     if (action === 'press') throw new ControlError('element_required', 'clickNeedsElement');
-    if (action === 'set_value' || action === 'type') throw new ControlError('invalid_text', 'textNeedsElement');
+    if (action === 'set_value') throw new ControlError('invalid_text', 'textNeedsElement');
     if (action === 'select' || element_id !== undefined) throw new ControlError('element_required', 'elementGone');
   }
   return { ...act, ...(element_id !== undefined && { element_id }), ...(text !== undefined && { text }),
@@ -186,7 +186,7 @@ const HELPER_CODES: Record<string, [string, string]> = {
   too_large: ['image_too_large', 'imageTooLarge'],
   invalid_key: ['invalid_key', 'keyInvalid'],
   invalid_range: ['invalid_range', 'rangeInvalid'],
-  elevated_window: ['action_refused', 'elevatedWindow'],
+  elevated_window: ['elevated_window', 'elevatedWindow'],
   own_shortcut: ['action_refused', 'actionRefused'],
   wheel_route: ['action_refused', 'actionRefused'],
   // The secure desktop (a UAC prompt) is up: macOS refuses the same case as secure input.

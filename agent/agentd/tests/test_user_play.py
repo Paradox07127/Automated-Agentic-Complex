@@ -1,4 +1,4 @@
-"""The user's own play ends when the renderer that played it is gone; no line of hers starts and no announcement plays
+"""The user's own play holds her body until it ends or its renderer is gone; no line of hers starts and no announcement plays
 during a dance."""
 import unittest
 import unittest.mock
@@ -6,13 +6,14 @@ import unittest.mock
 import support
 
 from character.interactions import PRESETS  # noqa: E402
+from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_server import FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
-from test_spatial import BODY, SpatialCase  # noqa: E402
+from test_spatial import BODY, PACK, SpatialCase  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
 DANCE = "imported_vmd_demo"  # an imported MMD dance's clip
-CAPS = {"short_walk": None, "sit": None, "climb_window_top": None}
+CAPS = {"perform": None}
 
 
 def start_play(sp, clip):
@@ -26,22 +27,43 @@ def end_play(sp, clip):
 
 
 class UserPlayTest(SpatialCase):
-    def test_a_restarted_renderer_s_play_ends_at_the_shell_s_word_and_without_it_once_the_hold_is_stale(self):
-        for told in (True, False):
+    def setUp(self):
+        super().setUp()
+        self.spatial.use_motion(MotionChooser(PACK))
+
+    def performs(self):
+        """What her chooser sends within two seconds."""
+        self.sent.clear()
+        for _ in range(20):
+            self.now += spatial.MOTION_WAKE
+            self.spatial.motion_step()
+            self.flush()
+        return self.sent
+
+    def test_a_play_ends_with_the_renderer_that_played_it(self):
+        for told in (True, False):  # the shell's word of its lost link
             with self.subTest(told=told):
                 self.setUp()
-                self.spatial.set_capabilities("aster", CAPS)
                 start_play(self.spatial, DANCE)
-                self.spatial.body_report({**BODY, "rev": 1, "holder": "user", "blocks": ["user_plays"]})
-                self.now += 0.5
-                if told:  # the shell's lost link
+                self.spatial.body_report({**BODY, "holder": "user", "blocks": ["user_plays"]})
+                self.assertEqual((self.spatial.dancing(), self.performs()), (True, []))
+                if told:
                     self.spatial.user_play(False)
-                self.spatial.set_capabilities("aster", CAPS)
-                self.spatial.body_report({**BODY, "rev": 1, "at_ms": 2, "holder": None, "blocks": []})
-                self.assertEqual(self.spatial.dancing(), not told)
-                self.now += spatial.LOCAL_BUSY_MAX
-                self.assertEqual(self.spatial.release_stale_hold(spatial.LOCAL_BUSY_MAX * 2), not told)
-                self.assertEqual((self.spatial._user_play, self.spatial.dancing()), (False, False))
+                self.connect("aster", CAPS)
+                self.assertFalse(self.spatial.dancing())
+                self.assertTrue(self.performs())
+
+    def test_her_body_is_the_user_s_from_the_asking_until_the_play_ends_or_fails(self):
+        self.spatial.user_play(True)
+        for holder in ("walk", None):  # the walk the play waits for still ends
+            self.spatial.body_report({**BODY, "holder": holder})
+            self.assertTrue(self.spatial.body_taken())
+        self.spatial.user_play(False)  # refused: it never started
+        self.assertFalse(self.spatial.body_taken())
+        self.spatial.user_play(True)
+        self.spatial.body_report({**BODY, "holder": "user"})
+        self.spatial.body_report(BODY)
+        self.assertFalse(self.spatial.body_taken())
 
 
 class DanceLineTest(FeedServerCase):

@@ -10,7 +10,6 @@ IDLE = 15 * 60
 LONG = 90 * 60
 SMALL_SPAN, SMALL_FRAMES = 3 * 60, 10
 WORKER_SPAN = 15 * 60
-WORKER = re.compile(r"^(?P<repo>.+)-\d{8}-\d{6}-[0-9a-f]{3,}$")
 WORKTREE = re.compile(r"/\.claude/worktrees/.*$")
 AGENT_WORKTREE = re.compile(r"/\.claude/worktrees/agent-[0-9a-f]+(?:/|$)")
 LIMIT = 24000  # characters of digest's input as JSON
@@ -43,14 +42,8 @@ def _posix(cwd):
     return cwd.replace("\\", "/")
 
 
-def _worker(cwd):
-    path = WORKTREE.sub("", _posix(cwd).rstrip("/"))
-    return path, WORKER.match(path)
-
-
 def _repo(cwd):
-    path, match = _worker(cwd)
-    return match["repo"] if match else path
+    return WORKTREE.sub("", _posix(cwd).rstrip("/"))
 
 
 def project(cwd):
@@ -113,17 +106,17 @@ def segments(frames, attention_runs, now, offstage=lambda at: False):
         pieces = _pieces(rows, now, offstage)
         cwd = next((f["metadata"]["doc"] for f in reversed(rows) if f["metadata"].get("doc")), None)
         finished = _role(rows[-1]) == "session_end" or now - rows[-1]["at"] >= IDLE
-        if cwd and _worker(cwd)[1] or finished and (
-                rows[-1]["at"] - rows[0]["at"] < WORKER_SPAN and sum(_role(f) == "prompt_submit" for f in rows) == 1):
+        if finished and rows[-1]["at"] - rows[0]["at"] < WORKER_SPAN \
+                and sum(_role(f) == "prompt_submit" for f in rows) == 1:
             hour = datetime.datetime.fromtimestamp(rows[0]["at"]).replace(minute=0, second=0, microsecond=0)
-            batches.setdefault((_repo(cwd) if cwd else "", hour), []).append((agent, cwd, rows, finished))
+            batches.setdefault((_repo(cwd) if cwd else "", hour), []).append((agent, cwd, rows))
             continue
         result += [_segment("agent_session", agent, key, cwd, p["frames"], p["closed"], p["cut"], attention_runs)
                    for p in pieces]
     for (repo, hour), members in batches.items():
-        rows = sorted((f for _, _, frames, _ in members for f in frames), key=lambda f: (f["at"], f["id"]))
+        rows = sorted((f for _, _, frames in members for f in frames), key=lambda f: (f["at"], f["id"]))
         agents = {agent for agent, *_ in members}
-        closed = all(finished for *_, finished in members) and now >= (hour + datetime.timedelta(hours=1)).timestamp()
+        closed = now >= (hour + datetime.timedelta(hours=1)).timestamp()
         result.append(_segment("worker_batch", agents.pop() if len(agents) == 1 else None,
                                f"{repo}@{hour:%Y-%m-%dT%H}", members[0][1], rows, closed, "end" if closed else None,
                                attention_runs, sessions=len(members)))
@@ -212,7 +205,7 @@ def _fit(made):
 
 
 def _in_worktree(cwd):
-    return bool(cwd) and bool(WORKER.match(_posix(cwd).rstrip("/")) or AGENT_WORKTREE.search(_posix(cwd)))
+    return bool(cwd) and bool(AGENT_WORKTREE.search(_posix(cwd)))
 
 
 def digest(segment, previous):
@@ -225,7 +218,7 @@ def digest(segment, previous):
         line = _line(role, tool, _content(frame))
         if line is not None:
             tag = "orchestrator" if line[0] == "user" and _in_worktree(frame["metadata"].get("doc")) else line[0]
-            lines.append({"id": frame["id"], "tag": tag, "text": line[1]})
+            lines.append({"tag": tag, "text": line[1]})
     if previous is not None:
         previous = {"title": previous["title"][:PREVIOUS_TEXT], "status": previous["status"],
                     "next_steps": [text[:PREVIOUS_TEXT] for text in previous["next_steps"]]}
