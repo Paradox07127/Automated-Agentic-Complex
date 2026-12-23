@@ -91,7 +91,7 @@ it('names the open page in the window title', async () => {
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByRole('button', { name: 'open' }));
-  await waitFor(() => expect(document.title).toBe(pageTitle(findRoute('/memory')!)));
+  await waitFor(() => expect(document.title).toBe(`${pageTitle(findRoute('/memory')!)} — Agentic Complex`));
   fireEvent.click(await screen.findByRole('button', { name: 'back' }));
-  await waitFor(() => expect(document.title).toBe(pageTitle(findRoute('/home')!)));
+  await waitFor(() => expect(document.title).toBe(`${pageTitle(findRoute('/home')!)} — Agentic Complex`));
 });

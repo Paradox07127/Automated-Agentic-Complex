@@ -146,7 +146,7 @@ export function Layout() {
   }, [route?.id, loaded]);
   const name = route ? pageTitle(route) : null;
   useEffect(() => {
-    if (name) document.title = name;
+    if (name) document.title = `${name} — Agentic Complex`;
   }, [name]);
   const themeNow = useSystemTheme(theme);
   // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face and 信箱 its
