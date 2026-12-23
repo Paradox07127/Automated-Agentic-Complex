@@ -72,7 +72,7 @@ export function roleView(item: Question): ApprovalView<Extract<CardAction, { typ
     action: (verdict) => {
       const at = verdicts.indexOf(verdict);
       const answers = Object.fromEntries(item.questions.map((q) => [q.id, [q.options[at]?.label ?? '']]));
-      return { type: 'answer', id: item.id, expected_version: item.revision, answers, text: item.questions[0]?.options[at]?.label ?? '' };
+      return { type: 'answer', id: item.id, expected_version: item.revision, answers };
     },
   };
 }

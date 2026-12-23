@@ -19,7 +19,7 @@ interface CodingReview {
 }
 
 /** Receipt after a decision, including one taken elsewhere ("已在终端批准 · hh:mm"). */
-export interface ApprovalOutcome {
+interface ApprovalOutcome {
   kind: 'approved' | 'denied' | 'expired' | 'failed' | 'elsewhere';
   at: number;
   text?: string;
@@ -31,8 +31,6 @@ interface CardBase {
   at: number;
   /** Folded into the queue bar; still counted as waiting. */
   collapsed?: boolean;
-  /** In-place receipt shown for a moment before the card leaves (「已回答：包含」). */
-  receipt?: string;
 }
 
 /** `done` / `brief` come from feed announces;
@@ -86,8 +84,7 @@ export interface StackPayload {
  *  `confirmed` on a decide or answer: set only by the second click of a dangerous 批准 (确认批准). */
 export type CardAction =
   | { type: 'decide'; id: string; decision: 'allow' | 'deny' | 'allow_session'; generation: number; mode?: string; confirmed?: true }
-  | { type: 'answer'; id: string; expected_version: number; answers: Record<string, string[]>; text: string; confirmed?: true }
-  | { type: 'cancel-question'; id: string; expected_version: number }
+  | { type: 'answer'; id: string; expected_version: number; answers: Record<string, string[]>; confirmed?: true }
   | { type: 'collapse'; id: string }
   | { type: 'archive'; id: string }
   /** 下载 or 重试 on the voice hint's recognition model card. */

@@ -190,7 +190,7 @@ export function BubbleRoot() {
   // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card, else under the
   // card that asked, the drop card, the 通讯窗 or the subtitle bar, whichever shows, for NOTICE_MS.
   const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>();
-  const { act } = useStackActions({ toast: setDecideNote }, (id) => cards.all.find((c) => c.id === id));
+  const { act } = useStackActions({ toast: setDecideNote });
 
   // 去处理 from the status mark unfolds the approval ✕ put away, until the next one is folded.
   const [unfolded, setUnfolded] = useState(false);

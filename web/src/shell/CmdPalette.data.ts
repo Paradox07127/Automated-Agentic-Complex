@@ -341,7 +341,9 @@ export function paletteItems(
         })),
       ]
     : [];
-  return [...pages, ...hits, ...actions, ...codexHits, ...direct, ...plugin, ...detail];
+  const queried = [...codexHits, ...direct];
+  // Enter runs the first row: an action the query names in full comes before the manual.
+  return [...pages, ...hits, ...actions, ...(named.some(exact) ? [...plugin, ...queried] : [...queried, ...plugin]), ...detail];
 }
 
 /** A task's state as the tasks page's board names it. */

@@ -83,7 +83,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
       onOpenTimeline={onOpenTurn && shown.kind === 'approval' && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
     />
   ) : (
-    <StepQuestion key={shown.id} question={shown} now={desk.now} onAnswer={(ans) => actions.answer(shown, ans)} />
+    <StepQuestion key={shown.id} question={shown} now={desk.now} onAnswer={(ans, unmounted) => actions.answer(shown, ans, unmounted)} />
   );
   const decision = shown ? { title: shown.title, note: t(isAsk(shown) ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
 

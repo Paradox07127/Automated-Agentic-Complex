@@ -85,6 +85,30 @@ describe('her wheel', () => {
     expect(play).toHaveBeenCalledExactlyOnceWith({ start: 0 });
   });
 
+  it('the held right button back on 舞蹈 over an empty slot opens it', async () => {
+    const { command, press } = await wheelOn();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const to = (phase: 'move' | 'up', x: number, y: number) => command({ kind: 'ringPointer', phase, x, y, ...(phase === 'up' && { ms: 900 }) } as DesktopCommand);
+    await to('move', 0, -100);
+    await flush(() => vi.advanceTimersByTimeAsync(350));
+    screen.getByRole('menuitem', { name: '1 舞蹈' });
+    await to('move', 0, 100);
+    await to('move', 0, -100);
+    await to('up', 0, -100);
+    expect(screen.queryByRole('menuitem', { name: '1 舞蹈' })).toBeNull();
+    await press('Escape');
+    screen.getByRole('menuitem', { name: '1 舞蹈' });
+  });
+
+  it('a level opened by a click takes the number keys', async () => {
+    const { action } = await wheelOn({ capture: true });
+    // As the browser does: a press on what takes no focus puts it on the page unless the press was taken.
+    await flush(async () => void (fireEvent.pointerDown(window, { button: 0, clientX: 100, clientY: 0 }) && (document.activeElement as HTMLElement).blur()));
+    expect(screen.getByRole('menu').textContent).toContain('镜头');
+    await flush(async () => void fireEvent.keyDown(document.activeElement!, { key: '1' }));
+    expect(action).toHaveBeenCalled();
+  });
+
   it('停止 stops what she plays', async () => {
     const { action, press } = await wheelOn({ playing: 'mmd_lamb' });
     await press('1');

@@ -1,6 +1,6 @@
 // Desktop stack card types the shell adds beside the domain cards (protocol.ts re-exports them), and the stack a desktop
 // page shows: agentd's cards (`GET /stack`, feed `stack`) worded for the page, then the shell's own (`stack.onCards`).
-import type { ApprovalOutcome, StackCard as DomainStackCard, StackHistoryEntry as DomainStackHistoryEntry, StackPayload as DomainStackPayload } from '../domain';
+import type { StackCard as DomainStackCard, StackHistoryEntry as DomainStackHistoryEntry, StackPayload as DomainStackPayload } from '../domain';
 import i18next, { tKey } from '../i18n';
 import { AgentdCallError, get, post, seg } from './agentd';
 import type { StackResponse } from './agentd-routes.generated';
@@ -12,7 +12,6 @@ interface DesktopCardBase {
   /** Epoch ms on the stack clock. */
   at: number;
   collapsed?: boolean;
-  receipt?: string;
   kind: 'notice';
   title: string;
   /** The domain notices' other fields, which these never carry. */
@@ -84,9 +83,9 @@ type Json = Record<string, unknown>;
 /** The reasons agentd puts on a coding review card (sessions/tasks.py verify) with words of their own; any other reads as `unknown`. */
 const CODING_REASONS = new Set(['no_verify_cmd', 'verify_rejected']);
 
-/** What this page knows of agentd's cards beyond agentd's view: the receipts of its own decisions, and the ids agentd
- *  listed last (their steps go to agentd, any other card's to the shell). */
-const settled = new Map<string, { receipt: string; outcome: ApprovalOutcome | null }>();
+/** What this page knows of agentd's cards beyond agentd's view: the ones it decided, which it no longer shows, and the ids
+ *  agentd listed last (their steps go to agentd, any other card's to the shell). */
+const settled = new Set<string>();
 let agentdIds = new Set<string>();
 const watchers = new Set<() => void>();
 const changed = () => { for (const w of watchers) w(); };
@@ -107,16 +106,9 @@ function worded(card: Json): Json {
   return card;
 }
 
-/** A card with the receipt of this page's own decision on it, where it has one. */
-function withReceipt(card: Json): Json {
-  const s = settled.get(card.id as string);
-  if (!s) return card;
-  return { ...card, receipt: s.receipt, ...(s.outcome && { outcome: s.outcome }) };
-}
-
-/** This page decided agentd's card `id`: it shows `receipt` (and `outcome` on an approval) until agentd drops it. */
-export function settleCard(id: string, receipt: string, outcome: ApprovalOutcome['kind'] | null = null): void {
-  settled.set(id, { receipt, outcome: outcome && { kind: outcome, at: Date.now(), text: receipt } });
+/** This page decided agentd's card `id`: it goes at once, before agentd drops it. */
+export function settleCard(id: string): void {
+  settled.add(id);
   changed();
 }
 
@@ -127,7 +119,7 @@ export function collapseCard(id: string): Promise<void> {
 }
 
 /**
- * The desktop stack: agentd's cards first, worded and with this page's receipts, then the shell's own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show.
+ * The desktop stack: agentd's cards first, worded and without those this page decided, then the shell's own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show.
  */
 export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
   let native: StackPayload | null = null;
@@ -139,8 +131,8 @@ export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
     if (!alive || native === null) return;
     const shown = native.offline ? null : view;
     agentdIds = new Set(shown?.cards.map((c) => c.id) ?? []);
-    for (const id of settled.keys()) if (!agentdIds.has(id)) settled.delete(id);
-    const theirs = (shown?.cards ?? []).map((c) => withReceipt(worded(c)) as unknown as Card);
+    for (const id of settled) if (!agentdIds.has(id)) settled.delete(id);
+    const theirs = (shown?.cards ?? []).filter((c) => !settled.has(c.id)).map((c) => worded(c) as unknown as Card);
     cb({ ...native, cards: [...theirs, ...native.cards] });
   };
   const take = (body: unknown) => {

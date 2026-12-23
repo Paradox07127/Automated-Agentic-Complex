@@ -7,6 +7,7 @@ import { fromConversation, type Task } from '../../src/domain';
 import i18n from '../../src/i18n';
 import { pick, TASKS, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { T1, T3 } from '../../src/mock/fixtures/ids';
+import { pluginsBody, STAGED_PLUGIN } from '../../src/mock/plugins';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
 import { loadPaletteIndex } from '../../src/shell/CmdPalette.data';
 import { setPlugins } from '../../src/shell/plugins';
@@ -93,6 +94,16 @@ it('search reads no tasks, sessions or conversations while their plug-ins are of
   setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false, 'plugins.personal_agent': false, 'plugins.coding_sessions': false });
   await loadPaletteIndex();
   expect(spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(agent|tasks|sessions|conversations)/.test(p))).toEqual([]);
+});
+
+it('Enter on the full name of a plug-in action runs it, though the manual has the same words', async () => {
+  const mine = { ...STAGED_PLUGIN, actions: [{ id: 'go', title: '提醒', inputs: [] }] };
+  const spy = serve((m, path) => (m === 'GET' && path === '/plugins' ? { status: 200, body: pluginsBody({ light_ai: true }, null, false, [mine]) } : m === 'POST' ? { status: 202, body: {} } : null));
+  const { input } = mount('提醒');
+  await waitFor(() => expect(document.querySelector('[data-group="使用手册"]')).toBeTruthy());
+  await screen.findByRole('option', { name: /^提醒 *礼貌改写/ });
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+  expect(posts(spy, `/plugins/${mine.id}/actions/go`)).toHaveLength(1);
 });
 
 it('Enter that commits an IME candidate runs nothing', async () => {

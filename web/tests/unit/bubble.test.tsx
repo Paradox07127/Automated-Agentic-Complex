@@ -69,6 +69,15 @@ describe('an approval', () => {
     within(asking()!).getByRole('button', { name: '拒绝' });
   });
 
+  it('goes once agentd took the decision, so it cannot be decided twice', async () => {
+    const h = mount();
+    await h.push.cards();
+    await h.push.event('stack', { cards: [approval()], history: [], pending_count: 1, notes: [], now: 0 });
+    await click('批准', asking()!);
+    expect(h.posted(DECISION)).toHaveLength(1);
+    expect(asking()).toBeNull();
+  });
+
   it('a dangerous one takes two clicks that are no double click, and no key', async () => {
     const h = mount();
     await h.push.cards(approval(true));

@@ -183,6 +183,19 @@ describe('approvals and questions', () => {
     expect((router.state.location.search as { sel?: string }).sel).toBe(T1);
   });
 
+  it('an answer sent as its task is left does not bring that task back', async () => {
+    const [q] = WIRE_INTERACTIONS;
+    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [{ ...q, data: { ...q!.data, questions: [{ id: 'scope', question: '写给谁？' }] } }] } } : null));
+    const { router } = mountTasksPage(`&sel=${T1}`);
+    const field = await screen.findByRole('textbox', { name: '输入回答' });
+    fireEvent.change(field, { target: { value: '全组' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.click(row(T2)!);
+    await screen.findByText(/^已回答：全组/);
+    expect(writes()).toMatchObject([{ path: `/agent/interactions/${Q1}/answer`, body: { answers: { scope: ['全组'] } } }]);
+    expect((router.state.location.search as { sel?: string }).sel).toBe(T2);
+  });
+
   it('Enter in the rename dialog of a session saves its new name', async () => {
     const { writes } = installBridge();
     mountTasksPage(`&sel=${T2}`);

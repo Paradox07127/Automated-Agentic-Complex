@@ -86,12 +86,6 @@
       "consequence": "Result: {{note}}",
       "goTerminal": "Go to Terminal ↗"
     },
-    "receiptText": {
-      "approved": "Approved",
-      "approvedSession": "Approved (same kind in this session)",
-      "denied": "Denied",
-      "cancelledRequest": "Request cancelled"
-    },
     "question": {
       "answered": "✓ Answered",
       "answeredWith": "Answered: {{answer}}",

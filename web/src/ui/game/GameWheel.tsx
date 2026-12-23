@@ -181,6 +181,7 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
     if (press.phase === 'move') {
       if (!l.settled) return;
       setSel(s);
+      if (s !== l.opener) l.opener = null;
       // Only a move onto a slot starts the rest: still on it once its level opened, the pointer opens nothing more.
       if (s === l.rest) return;
       l.rest = s;
@@ -188,7 +189,6 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
       const it = typeof s === 'number' ? l.items[s] : undefined;
       l.restId = itemKey(it);
       if (s === l.opener) return;
-      l.opener = null;
       if (it?.deeper && !it.off)
         l.resting = setTimeout(() => {
           // The slot turned into another item while the pointer rested (01 turned 结束免打扰): it runs nothing.
@@ -226,6 +226,8 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
       setSel(s === 'outside' ? null : s);
     };
     const onDown = (e: PointerEvent) => {
+      // The press would take the focus, and with it the keys, from the wheel or from what the pick puts in its place.
+      e.preventDefault();
       if (e.button === 2) {
         live.current.onClose();
         return;

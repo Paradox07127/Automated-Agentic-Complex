@@ -86,12 +86,6 @@
       "consequence": "結果：{{note}}",
       "goTerminal": "ターミナルへ ↗"
     },
-    "receiptText": {
-      "approved": "承認済み",
-      "approvedSession": "承認済み（このセッションの同種の操作）",
-      "denied": "拒否済み",
-      "cancelledRequest": "このリクエストを取り消しました"
-    },
     "question": {
       "answered": "✓ 回答済み",
       "answeredWith": "回答済み：{{answer}}",

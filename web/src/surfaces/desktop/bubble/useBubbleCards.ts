@@ -143,7 +143,6 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
     failed: newest(cards.filter((c): c is Extract<StackCard, { kind: 'error' }> => c.kind === 'error' && !c.collapsed)),
     approvals: approvals.filter((c) => !c.collapsed),
     folded: approvals.filter((c) => c.collapsed),
-    all: cards,
     drop: offer && { offer, act: (a: DropAct | 'ask') => void dropAct(a), close: () => putDrop(offer.card.id) },
   };
 }

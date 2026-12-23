@@ -5,6 +5,7 @@ import { getBridge } from '../../bridge';
 import { useBlacklist } from '../../data/blacklist';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
+import { CHAR_SETTINGS_KEY } from '../../features/character/usePreview';
 import { readModels, readScopes } from './api';
 import { demoDiag } from './demoInit';
 import { diagView } from './diag';
@@ -27,7 +28,7 @@ export function useSettingsData(demo: string | null) {
   const fake = !window.agenticComplex;
   const plugins = usePlugins();
 
-  const native = useQuery({ queryKey: ['settings', 'native', demo], queryFn: () => loadNative(bridge), ...once });
+  const native = useQuery({ queryKey: CHAR_SETTINGS_KEY, queryFn: () => loadNative(bridge), ...once });
   const schema = useQuery({
     queryKey: ['settings', 'schema'],
     queryFn: async () => Object.fromEntries((await bridge.settings.schema()).map((r) => [r.id, r])),
@@ -51,7 +52,7 @@ export function useSettingsData(demo: string | null) {
     [bridge, qc],
   );
 
-  useEffect(() => bridge.settings.onChange(() => void qc.invalidateQueries({ queryKey: ['settings', 'native'] })), [bridge, qc]);
+  useEffect(() => bridge.settings.onChange(() => void qc.invalidateQueries({ queryKey: CHAR_SETTINGS_KEY })), [bridge, qc]);
 
   const view = useMemo(() => diagView(fake ? demoDiag(demo, diag.data ?? null) : (diag.data ?? null), diag.error), [diag.data, diag.error, fake, demo]);
   return { native, schema, connection, runtime, models, diag, view, blacklist, scopes };

@@ -3730,12 +3730,6 @@ export interface Resources {
         "consequence": "后果：{{note}}",
         "goTerminal": "前往终端 ↗"
       },
-      "receiptText": {
-        "approved": "已批准",
-        "approvedSession": "已批准（本会话同类操作）",
-        "denied": "已拒绝",
-        "cancelledRequest": "已取消这个请求"
-      },
       "question": {
         "answered": "✓ 已回答",
         "answeredWith": "已回答：{{answer}}",

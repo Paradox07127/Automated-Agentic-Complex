@@ -64,7 +64,7 @@ export function RenderGroup() {
 /** One group's rows; each saves at once and the desktop character takes it live. */
 export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
-  const { q, merge } = useCharSettings();
+  const { q, merge } = useCharSettings(true, false);
   const { item, setPageReset, model } = useSettings();
   const avatar = getBridge().capabilities.avatar;
   const host = useHostCharacter(avatar);
