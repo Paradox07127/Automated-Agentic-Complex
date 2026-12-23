@@ -69,11 +69,6 @@ export interface SettingsOps {
   read(): Promise<SettingsSnapshot>;
   desktopShortcut(enabled?: boolean): Promise<boolean | null>;
   save(changes: Record<SettingId, SettingValue>): Promise<SettingsSaveResult>;
-  /**
-   * Records that the user confirmed a data-deleting change. The web layer has already shown its own danger confirmation,
-   * so the native side only logs the consent and must not ask again; `false`: the shell refused, the change is not written.
-   */
-  confirmDestructive(id: SettingId): Promise<boolean>;
   /** Counts for the danger dialog of a destructive setting; deletes nothing. */
   previewDestructive(id: SettingId): Promise<DeletionPreview>;
   validateHotkey(id: SettingId, combo: string): Promise<HotkeyCheck>;

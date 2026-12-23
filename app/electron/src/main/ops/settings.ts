@@ -195,12 +195,6 @@ export function settingsOps(ctx: OpsContext): Ops {
       saving = task.catch(() => {});
       return task;
     },
-    'settings.confirmDestructive': ([id]) => {
-      const row = typeof id === 'string' ? rowById(id) : undefined;
-      if (!row) return false;
-      ctx.log(`settings consent id=${id} key=${row.item.key}`);
-      return true;
-    },
     /** protocol.ts `DeletionPreview`: what agentd would delete now if the data kind behind `id` were revoked. */
     'settings.previewDestructive': async ([id]) => {
       const kind = typeof id === 'string' ? REVOKE_KINDS[id] : undefined;

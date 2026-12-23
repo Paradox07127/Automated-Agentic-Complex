@@ -279,9 +279,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       // A destructive switch going off, itself or saved with this one, asks first under its own name.
       const gone = Object.keys(all).find((k) => s.current.native?.rows[k]?.destructive && vals[k] === true && all[k] === false);
       if (gone) {
-        const onConfirm = async () => {
-          if (await bridge.settings.confirmDestructive(gone)) await write(id, v, old, extra);
-        };
+        const onConfirm = async () => void (await write(id, v, old, extra));
         const asking = deleteConfirm(gone, onConfirm);
         setConfirm(asking);
         // The count fills in when it arrives; a failed preview never blocks the switch.
@@ -412,16 +410,13 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     return true;
   }, [bridge]);
 
-  /** 恢复默认: the schema defaults of these rows, consent logged for each destructive one that goes off. */
+  /** 恢复默认: the schema defaults of these rows. */
   const resetTo = useCallback(
     async (defaults: Vals): Promise<boolean> => {
       const changes = Object.fromEntries(Object.entries(defaults).filter(([id, v]) => vals[id] !== v));
-      for (const id of Object.keys(changes)) {
-        if (s.current.native?.rows[id]?.destructive && vals[id] === true && !(await bridge.settings.confirmDestructive(id))) return false;
-      }
       return Object.keys(changes).length === 0 || (await saveNative(changes, i18next.t('settings:model.defaults'))).saved;
     },
-    [bridge, vals, saveNative],
+    [vals, saveNative],
   );
 
   return {

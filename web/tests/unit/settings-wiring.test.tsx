@@ -79,7 +79,6 @@ it.each([
 ])('asks before a reading goes off, saying how much is deleted, then saves (count %j)', async (count, said) => {
   const { settings } = window.agenticComplex!;
   vi.spyOn(settings, 'previewDestructive').mockImplementation(async () => count ?? Promise.reject({ code: 'failed' }));
-  const consent = vi.spyOn(settings, 'confirmDestructive');
   const save = vi.spyOn(settings, 'save');
   render(<Harness d={d}><FeatureRows /></Harness>);
   await click(screen.getByRole('radio', { name: '仅应用状态' }));
@@ -87,7 +86,6 @@ it.each([
   expect(dialog.textContent).toContain(said);
   expect(save).not.toHaveBeenCalled();
   await click(within(dialog).getByRole('button', { name: '关闭并删除' }));
-  expect(consent).toHaveBeenCalledWith('wintext');
   expect(save).toHaveBeenCalledWith({ wintext: false });
 });
 
@@ -104,11 +102,9 @@ it('撤销 of a destructive switch turned on asks before it goes off again', asy
 
 it('恢复默认 saves the schema defaults: every read switch ends up off', async () => {
   const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
   render(<Harness d={d}><ResetRow /></Harness>);
   await click(screen.getByRole('button', { name: '恢复默认' }));
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
-  expect(consent.mock.calls.map((c) => c[0]).sort()).toEqual(['shot', 'web', 'wintext']);
   expect(save).toHaveBeenCalledWith({ wintext: false, web: false, shot: false });
   expect(screen.getByTestId('toast').textContent).toBe('已恢复默认设置');
 });
@@ -353,7 +349,6 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   const on = { ...d, native: { ...d.native, saved: { ...d.native.saved, 'plugins.coding_sessions': true, agent_sessions: true } } };
   const save = vi.spyOn(window.agenticComplex!.settings, 'save');
   const preview = vi.spyOn(window.agenticComplex!.settings, 'previewDestructive');
-  const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
   render(
     <InFeatures>
       <Harness d={on}><FeatureList /></Harness>
@@ -372,7 +367,6 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   await click(toggle());
   dialog = await screen.findByRole('dialog');
   await click(within(dialog).getByRole('button', { name: '关闭并删除' }));
-  expect(consent).toHaveBeenCalledWith('agent_sessions');
   expect(save).toHaveBeenCalledTimes(1);
   expect(save).toHaveBeenCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
 });

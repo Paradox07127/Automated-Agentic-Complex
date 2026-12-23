@@ -352,7 +352,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         if (isUiLanguage(lng)) document.documentElement.lang = HTML_LANG[lng];
         return { restart: 'none', notApplied: [] };
       },
-      confirmDestructive: async () => true,
       previewDestructive: async () => ({
         total: 188,
         counts: { task_understanding: 12, browser_text: 96, typed_values: 0, episodes: 71, facts: 9 },

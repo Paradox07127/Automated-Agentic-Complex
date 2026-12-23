@@ -206,14 +206,6 @@
     }
   },
   {
-    "op": "settings.confirmDestructive",
-    "surface": "main",
-    "args": [
-      "web"
-    ],
-    "value": true
-  },
-  {
     "op": "settings.previewDestructive",
     "surface": "main",
     "args": [
