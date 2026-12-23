@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -36,6 +37,8 @@
 
 #include "json.h"
 #include "ops.h"
+#include "scale_corner.h"
+#include "scale_mean.h"
 #include "win32.h"
 #include "window_encoder.h"
 
@@ -241,22 +244,39 @@ using FrameArrivedInterface =
 constexpr auto kFrameFormat =
     ABI::Windows::Graphics::DirectX::DirectXPixelFormat::DirectXPixelFormat_B8G8R8A8UIntNormalized;
 
-// A frame pool and its session, closed at the end of the scope, the session first.
+// A frame pool and its session, closed at the end of the scope: the callback is revoked first, then the session closes.
 struct Capture {
     Closing pool_closing, session_closing;
     ComPtr<wgc::IDirect3D11CaptureFramePool> pool;
     ComPtr<wgc::IGraphicsCaptureSession> session;
+    struct Arrived {
+        wgc::IDirect3D11CaptureFramePool* pool = nullptr;
+        EventRegistrationToken token{};
+        ~Arrived() {
+            if (pool) pool->remove_FrameArrived(token);
+        }
+    } arrived;
 };
 
-// Not started, without the cursor. Empty on success, else why not.
-std::string open_capture(const D3DDevice& d3d, wgc::IGraphicsCaptureItem* item,
-                         ABI::Windows::Graphics::SizeInt32 size, INT32 buffers, Capture& out, HRESULT& hr) {
+// Not started, without the cursor. arrived runs on the pool's thread, and a frame may still be calling it after the
+// capture is gone. Empty on success, else why not.
+std::string open_capture(const D3DDevice& d3d, wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::SizeInt32 size,
+                         INT32 buffers, std::function<void()> arrived, Capture& out, HRESULT& hr) {
     ComPtr<wgc::IDirect3D11CaptureFramePoolStatics2> pools;
     hr = RoGetActivationFactory(
         HStringReference(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool).Get(), IID_PPV_ARGS(&pools));
     if (SUCCEEDED(hr)) hr = pools->CreateFreeThreaded(d3d.direct3d.Get(), kFrameFormat, buffers, size, &out.pool);
     if (FAILED(hr) || !out.pool) return "cannot create a capture frame pool";
     out.pool_closing.object = out.pool;
+    using Microsoft::WRL::ClassicCom;
+    auto handler = Microsoft::WRL::Callback<Microsoft::WRL::Implements<
+        Microsoft::WRL::RuntimeClassFlags<ClassicCom>, FrameArrivedInterface, Microsoft::WRL::FtmBase>>(
+        [arrived = std::move(arrived)](wgc::IDirect3D11CaptureFramePool*, IInspectable*) {
+            arrived();
+            return S_OK;
+        });
+    if (FAILED(hr = out.pool->add_FrameArrived(handler.Get(), &out.arrived.token))) return "cannot create a capture frame pool";
+    out.arrived.pool = out.pool.Get();
     hr = out.pool->CreateCaptureSession(item, &out.session);
     if (FAILED(hr) || !out.session) return "cannot create a capture session";
     out.session_closing.object = out.session;
@@ -268,9 +288,67 @@ std::string open_capture(const D3DDevice& d3d, wgc::IGraphicsCaptureItem* item,
     return {};
 }
 
-// The pool's buffers keep their size: a shrunk window fills part of one; of a grown one (grew) nothing is copied.
+void fit_side(UINT& width, UINT& height, UINT side);
+
+// Draws a stream's pictures at their size, even for video.
+struct Scaler {
+    const UINT max_side;
+    const bool video;
+    ComPtr<ID3D11VertexShader> corner;
+    ComPtr<ID3D11PixelShader> mean;
+    ComPtr<ID3D11Buffer> ratio;
+    ComPtr<ID3D11Texture2D> target;
+    ComPtr<ID3D11RenderTargetView> view;
+
+    void side(UINT& width, UINT& height) const {
+        fit_side(width, height, max_side);
+        if (video) {
+            width = std::max(2u, width & ~1u);
+            height = std::max(2u, height & ~1u);
+        }
+    }
+
+    // The top left from_width by from_height of window's texture into target. The caller holds context_lock.
+    HRESULT draw(D3DDevice& d3d, ID3D11Texture2D* window, UINT from_width, UINT from_height, UINT width, UINT height) {
+        HRESULT hr = S_OK;
+        ID3D11Device* device = d3d.device.Get();
+        const CD3D11_BUFFER_DESC constants(16, D3D11_BIND_CONSTANT_BUFFER);
+        if (!ratio && (FAILED(hr = device->CreateVertexShader(g_corner, sizeof g_corner, nullptr, &corner)) ||
+                       FAILED(hr = device->CreatePixelShader(g_mean, sizeof g_mean, nullptr, &mean)) ||
+                       FAILED(hr = device->CreateBuffer(&constants, nullptr, &ratio)))) {
+            return hr;
+        }
+        D3D11_TEXTURE2D_DESC now{};
+        if (target) target->GetDesc(&now);
+        const CD3D11_TEXTURE2D_DESC sized(DXGI_FORMAT_B8G8R8A8_UNORM, width, height, 1, 1, D3D11_BIND_RENDER_TARGET);
+        ComPtr<ID3D11ShaderResourceView> source;
+        if (((now.Width != width || now.Height != height) &&
+             (FAILED(hr = device->CreateTexture2D(&sized, nullptr, target.ReleaseAndGetAddressOf())) ||
+              FAILED(hr = device->CreateRenderTargetView(target.Get(), nullptr, view.ReleaseAndGetAddressOf())))) ||
+            FAILED(hr = device->CreateShaderResourceView(window, nullptr, &source))) {
+            return hr;
+        }
+        const float ratios[4] = {static_cast<float>(from_width) / width, static_cast<float>(from_height) / height};
+        const CD3D11_VIEWPORT port(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
+        ID3D11DeviceContext* context = d3d.context.Get();
+        context->UpdateSubresource(ratio.Get(), 0, nullptr, ratios, 0, 0);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(corner.Get(), nullptr, 0);
+        context->PSSetShader(mean.Get(), nullptr, 0);
+        context->PSSetConstantBuffers(0, 1, ratio.GetAddressOf());
+        context->PSSetShaderResources(0, 1, source.GetAddressOf());
+        context->RSSetViewports(1, &port);
+        context->OMSetRenderTargets(1, view.GetAddressOf(), nullptr);
+        context->Draw(3, 0);
+        context->ClearState();
+        return S_OK;
+    }
+};
+
+// The pool's buffers keep their size: a shrunk window fills part of one; of a grown one (grew) nothing is copied. With a
+// scaler staging gets the picture at the stream's size, else at the window's.
 std::string stage(D3DDevice& d3d, wgc::IDirect3D11CaptureFrame* frame, ComPtr<ID3D11Texture2D>& staging,
-                  ABI::Windows::Graphics::SizeInt32& content, bool& grew, HRESULT& hr) {
+                  ABI::Windows::Graphics::SizeInt32& content, bool& grew, HRESULT& hr, Scaler* scaler = nullptr) {
     ComPtr<ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DSurface> surface;
     ComPtr<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess> access;
     ComPtr<ID3D11Texture2D> texture;
@@ -284,6 +362,8 @@ std::string stage(D3DDevice& d3d, wgc::IDirect3D11CaptureFrame* frame, ComPtr<ID
     if (grew) return "the window grew while it was captured";
     desc.Width = std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)));
     desc.Height = std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1)));
+    const UINT width = desc.Width, height = desc.Height;
+    if (scaler) scaler->side(desc.Width, desc.Height);
     if (staging) staging->GetDesc(&staged);
     if (!staging || staged.Width != desc.Width || staged.Height != desc.Height) {
         desc.MipLevels = 1;
@@ -297,6 +377,10 @@ std::string stage(D3DDevice& d3d, wgc::IDirect3D11CaptureFrame* frame, ComPtr<ID
     }
     D3D11_BOX box{0, 0, 0, desc.Width, desc.Height, 1};
     std::lock_guard<std::mutex> ctx(d3d.context_lock);
+    if (desc.Width != width || desc.Height != height) {
+        if (FAILED(hr = scaler->draw(d3d, texture.Get(), width, height, desc.Width, desc.Height))) return "cannot scale the frame";
+        texture = scaler->target;
+    }
     d3d.context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, texture.Get(), 0, &box);
     return {};
 }
@@ -322,29 +406,10 @@ HRESULT read_back(D3DDevice& d3d, ID3D11Texture2D* staging, Pixels& out) {
 
 std::string grab_item_once(D3DDevice& d3d, wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::SizeInt32 size,
                            Pixels& out, HRESULT& hr) {
-    Capture capture;
-    std::string problem = open_capture(d3d, item, size, 1, capture, hr);
-    if (!problem.empty()) return problem;
-    // Destroyed before capture so the callback is revoked before the session and the pool close.
-    struct TokenGuard {
-        wgc::IDirect3D11CaptureFramePool* pool = nullptr;
-        EventRegistrationToken token{};
-        ~TokenGuard() {
-            if (pool) pool->remove_FrameArrived(token);
-        }
-    } arrived_guard;
-    // Shared with the handler, which a frame may still be calling.
     auto event = std::make_shared<win32::Handle>(CreateEventW(nullptr, FALSE, FALSE, nullptr));
-    using Microsoft::WRL::ClassicCom;
-    auto arrived = Microsoft::WRL::Callback<Microsoft::WRL::Implements<
-        Microsoft::WRL::RuntimeClassFlags<ClassicCom>, FrameArrivedInterface, Microsoft::WRL::FtmBase>>(
-        [event](wgc::IDirect3D11CaptureFramePool*, IInspectable*) {
-            SetEvent(event->Get());
-            return S_OK;
-        });
-    hr = capture.pool->add_FrameArrived(arrived.Get(), &arrived_guard.token);
-    if (FAILED(hr)) return "cannot create a capture frame pool";
-    arrived_guard.pool = capture.pool.Get();
+    Capture capture;
+    std::string problem = open_capture(d3d, item, size, 1, [event] { SetEvent(event->Get()); }, capture, hr);
+    if (!problem.empty()) return problem;
     hr = capture.session->StartCapture();
     if (FAILED(hr)) return "the capture session did not start";
     ComPtr<wgc::IDirect3D11CaptureFrame> frame;
@@ -417,7 +482,7 @@ void fit_side(UINT& width, UINT& height, UINT side) {
 
 namespace limits = c12_generated::limits;
 
-constexpr ULONGLONG kStreamPollMs = 12;  // how often the stream drains its pool and looks for its window
+constexpr std::chrono::milliseconds kStreamLook{1000};  // how often a stream without frames looks for its window
 
 // Luma, transparency over white; each cell the mean of its pixels.
 struct Grid {
@@ -462,8 +527,8 @@ double grid_change(const Grid& now, const Grid& before) {
 }
 
 // Lower qualities, then half the size each time, until it fits kImageBytes; false below a long side of 160.
-bool stream_jpeg(IWICImagingFactory* factory, IWICBitmapSource* source, const Pixels& sized, float quality,
-                 std::vector<BYTE>& bytes, UINT& width, UINT& height, bool& downscaled) {
+bool stream_jpeg(IWICImagingFactory* factory, const Pixels& sized, float quality, std::vector<BYTE>& bytes,
+                 UINT& width, UINT& height, bool& downscaled) {
     struct Step {
         UINT side;
         float quality;
@@ -474,13 +539,15 @@ bool stream_jpeg(IWICImagingFactory* factory, IWICBitmapSource* source, const Pi
         if (lower < quality) steps.push_back({long_side, lower});
     }
     for (UINT side = long_side / 2; side >= 160; side /= 2) steps.push_back({side, std::min(quality, 0.3f)});
+    ComPtr<IWICBitmap> source;
     for (size_t k = 0; k < steps.size(); ++k) {
         Pixels smaller;
         const Pixels* pixels = &sized;
         if (steps[k].side != long_side) {
             UINT w = sized.width, h = sized.height;
             fit_side(w, h, steps[k].side);
-            if (!fit(factory, source, w, h, smaller)) return false;
+            if (!source && !bitmap_of(factory, sized, &source)) return false;
+            if (!fit(factory, source.Get(), w, h, smaller)) return false;
             pixels = &smaller;
         }
         if (!encode(factory, *pixels, true, bytes, steps[k].quality)) return false;
@@ -501,13 +568,20 @@ struct Stream {
     float quality = 0;
     bool video = false;
     UINT video_fps = 0;
-    ULONGLONG interval_ms = 0;
+    std::chrono::milliseconds interval{};
     std::atomic<bool> live{false};  // stream.start has answered; its events go out until the stream stops
     std::atomic<bool> stop{false};
     std::mutex wake_lock;
     std::condition_variable wake;
+    bool woken = false;  // under wake_lock: a frame came, or live or stop was set
     std::thread worker;
 };
+
+void wake(Stream& s) {
+    std::lock_guard<std::mutex> hold(s.wake_lock);
+    s.woken = true;
+    s.wake.notify_all();
+}
 
 // One stream.start or stream.stop at a time; held while the old worker is joined and the new one starts.
 std::mutex g_stream_ops;
@@ -519,17 +593,15 @@ std::atomic<int64_t> g_stream_seq{0};
 // The caller has taken s from g_stream.
 void finish(const std::shared_ptr<Stream>& s) {
     s->live = false;
-    {
-        std::lock_guard<std::mutex> hold(s->wake_lock);
-        s->stop = true;
-    }
-    s->wake.notify_all();
+    s->stop = true;
+    wake(*s);
     if (s->worker.joinable()) s->worker.join();
 }
 
-void nap(Stream& s) {
+void nap(Stream& s, std::chrono::steady_clock::duration most) {
     std::unique_lock<std::mutex> hold(s.wake_lock);
-    s.wake.wait_for(hold, std::chrono::milliseconds(kStreamPollMs), [&] { return s.stop.load(); });
+    s.wake.wait_for(hold, most, [&] { return s.woken; });
+    s.woken = false;
 }
 
 // On s's worker, which then ends on its own.
@@ -552,15 +624,6 @@ void stream_ended(const std::shared_ptr<Stream>& s, const char* reason) {
     s->live = false;
 }
 
-// Even for video.
-void stream_side(UINT& width, UINT& height, const Stream& s) {
-    fit_side(width, height, s.max_side);
-    if (s.video) {
-        width = std::max(2u, width & ~1u);
-        height = std::max(2u, height & ~1u);
-    }
-}
-
 // False once it is gone.
 bool window_seen(HWND hwnd, RECT& bounds, DWORD& pid) {
     if (!IsWindow(hwnd)) return false;
@@ -577,7 +640,8 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
     ABI::Windows::Graphics::SizeInt32 size{};
     ComPtr<wgc::IGraphicsCaptureItem> item = capture_item(s->hwnd, size);
     UINT first_width = static_cast<UINT>(size.Width), first_height = static_cast<UINT>(size.Height);
-    stream_side(first_width, first_height, *s);
+    Scaler scaler{s->max_side, s->video};
+    scaler.side(first_width, first_height);
     ComPtr<IWICImagingFactory> factory = wic_factory();
     std::string problem;
     capture::WindowEncoder encoder(s->video_fps);
@@ -593,10 +657,10 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
         problem = kNoEncoder;
     } else {
         HRESULT hr = S_OK;
-        problem = open_capture(*d3d, item.Get(), size, 2, capture.emplace(), hr);
+        problem = open_capture(*d3d, item.Get(), size, 2, [s] { wake(*s); }, capture.emplace(), hr);
         if (!problem.empty() && drop_if_lost(d3d, hr)) {
             d3d = acquire_d3d_device();
-            problem = d3d ? open_capture(*d3d, item.Get(), size, 2, capture.emplace(), hr)
+            problem = d3d ? open_capture(*d3d, item.Get(), size, 2, [s] { wake(*s); }, capture.emplace(), hr)
                           : "no Direct3D 11 device for Windows.Graphics.Capture";
             if (d3d && !problem.empty()) drop_if_lost(d3d, hr);
         }
@@ -616,13 +680,12 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                   at_start.bottom - at_start.top == size.Height;
     started.set_value(problem);
     if (!problem.empty()) return;
-    while (!s->stop && !s->live) nap(*s);
-    ComPtr<ID3D11Texture2D> staging;  // the newest frame not yet decided on, while fresh
+    while (!s->stop && !s->live) nap(*s, kStreamLook);
+    ComPtr<ID3D11Texture2D> staging;  // the newest frame not yet decided on, while fresh; size is its window's then
     bool fresh = false;
     double captured_at = 0;
-    std::chrono::steady_clock::time_point captured{};
+    std::chrono::steady_clock::time_point captured{}, due{};
     bool sent_any = false;
-    ULONGLONG last_look = 0;
     Grid last_grid;
     while (!s->stop) {
         if (!IsWindow(s->hwnd) || win32::owner_pid(s->hwnd) != s->pid) return stream_ended(s, "window_gone");
@@ -641,7 +704,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             ABI::Windows::Graphics::SizeInt32 content{};
             bool grew = false;
             HRESULT hr = S_OK;
-            if (!stage(*d3d, newest.Get(), staging, content, grew, hr).empty() && !grew) return failed(hr);
+            if (!stage(*d3d, newest.Get(), staging, content, grew, hr, &scaler).empty() && !grew) return failed(hr);
             fresh = !grew;
             if (!grew) {
                 FILETIME now{};
@@ -657,20 +720,14 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             HRESULT hr = capture->pool->Recreate(d3d->direct3d.Get(), kFrameFormat, 2, size);
             if (FAILED(hr)) return failed(hr);
         }
-        ULONGLONG now = GetTickCount64();
-        if (fresh && s->live && (!sent_any || now - last_look >= s->interval_ms)) {
+        const auto now = std::chrono::steady_clock::now();
+        if (fresh && s->live && (!sent_any || now >= due)) {
             fresh = false;
-            last_look = now;
-            Pixels frame;
-            HRESULT hr = read_back(*d3d, staging.Get(), frame);
-            if (FAILED(hr)) return failed(hr);
-            UINT width = frame.width, height = frame.height;
-            stream_side(width, height, *s);
-            ComPtr<IWICBitmap> bitmap;
+            due = now + s->interval;
             Pixels sized;
-            if (!bitmap_of(factory.Get(), frame, &bitmap) || !fit(factory.Get(), bitmap.Get(), width, height, sized)) {
-                return stream_ended(s, "failed");
-            }
+            HRESULT hr = read_back(*d3d, staging.Get(), sized);
+            if (FAILED(hr)) return failed(hr);
+            const UINT width = sized.width, height = sized.height;
             Grid grid = luma_grid(sized);
             double change = sent_any ? grid_change(grid, last_grid) : 1;
             if (!sent_any || change > 0) {
@@ -685,15 +742,15 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                 RECT bounds{};
                 DWORD pid = 0;
                 bool there = seen && window_seen(s->hwnd, bounds, pid);
-                bool fits = there && bounds.right - bounds.left == static_cast<LONG>(frame.width) &&
-                            bounds.bottom - bounds.top == static_cast<LONG>(frame.height);
+                bool fits = there && bounds.right - bounds.left == size.Width &&
+                            bounds.bottom - bounds.top == size.Height;
                 fitted = fitted || fits;
                 // A frame of the old size or of another owner does not go, and the next one goes whatever its change.
                 if (!there || (fitted && !fits) || before_pid != s->pid || pid != s->pid ||
                     bounds.right - bounds.left != before.right - before.left ||
                     bounds.bottom - bounds.top != before.bottom - before.top) {
                     sent_any = false;
-                } else if (s->video || stream_jpeg(factory.Get(), bitmap.Get(), sized, s->quality, bytes, encoded_width, encoded_height, downscaled)) {
+                } else if (s->video || stream_jpeg(factory.Get(), sized, s->quality, bytes, encoded_width, encoded_height, downscaled)) {
                     json::Value data = json::object({
                         {"seq", json::integer(++g_stream_seq)},
                         {"window_id", win32::handle_id(s->hwnd)},
@@ -716,7 +773,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                 }
             }
         }
-        nap(*s);
+        nap(*s, fresh ? due - std::chrono::steady_clock::now() : kStreamLook);
     }
 }
 
@@ -788,7 +845,7 @@ Outcome stream_start(const json::Value& params) {
     s->quality = static_cast<float>(quality);
     s->video = win32::flag(params, "video");
     s->video_fps = static_cast<UINT>(std::max(1LL, std::llround(max_fps)));
-    s->interval_ms = static_cast<ULONGLONG>(std::llround(1000 / max_fps));
+    s->interval = std::chrono::milliseconds(std::llround(1000 / max_fps));
     std::shared_ptr<Stream> old;
     {
         std::lock_guard<std::mutex> hold(g_stream_lock);
@@ -825,7 +882,7 @@ Outcome stream_start(const json::Value& params) {
         std::lock_guard<std::mutex> hold(g_stream_lock);
         if (g_stream == s) {
             s->live = true;
-            s->wake.notify_all();
+            wake(*s);
         }
     };
     return out;

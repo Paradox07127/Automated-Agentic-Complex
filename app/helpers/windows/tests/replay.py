@@ -846,6 +846,17 @@ def pictures(checks, scratch, desktop):
         frame = helper.event('stream.frame', since=since) or {}
         checks.expect(frame and shows({'format': 'jpeg', 'width': frame['width'], 'height': frame['height'], 'data': frame['jpeg']},
                                       'Second words'), 'a change in the window gives another stream.frame')
+        helper.ask('stream.start', pid=me, window_id=window.hwnd, max_side=560)
+        for width, height in ((901, 603), (700, 420)):
+            window.write('latin', f'Width {width}')
+            user.SetWindowPos(window.hwnd, None, 0, 0, width, height, 0x0016)  # not moved, raised or activated
+            time.sleep(0.1)
+            now = bounds(helper, window)
+            frame = helper.event('stream.frame', bounds=now) or {}
+            size = [frame.get('width'), frame.get('height')]
+            checks.expect(frame and size == [560, round(560 * now['height'] / now['width'])]
+                          and shows({'format': 'jpeg', 'width': size[0], 'height': size[1], 'data': frame['jpeg']}, f'Width {width}'),
+                          'a smaller stream shows the whole of a resized window', f'{now}, {size}')
         helper.ask('stream.stop')
         since = len(helper.events)
         window.write('latin', 'Later words')
