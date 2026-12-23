@@ -21,8 +21,6 @@ export function LiveScreen() {
   const { agentdOff, ro, native, model } = useSettings();
   const appearance = String(model.value('liveAppearance') ?? native?.rows.liveAppearance?.default ?? '');
   const selected = String(model.value('liveModel') ?? native?.rows.liveModel?.default ?? '');
-  const transfer = String(model.value('liveTransfer') ?? native?.rows.liveTransfer?.default ?? '');
-  const rate = String(model.value('liveRate') ?? native?.rows.liveRate?.default ?? '');
   const scope = String(model.value('liveScope') ?? native?.rows.liveScope?.default ?? 'display') as LiveScope;
   const client = useQueryClient();
   const running = usePlugins();
@@ -142,7 +140,6 @@ export function LiveScreen() {
     : error === 'missing_api_key' || error === 'invalid_key' ? t('liveScreen.key')
     : error === 'rate_limit' || error === 'quota' ? t('liveScreen.limit')
     : error === 'model_denied' ? t('liveScreen.denied')
-    : error === 'capture_failed' && transfer === 'video' ? t('liveScreen.videoError')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
     : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost')
@@ -165,10 +162,6 @@ export function LiveScreen() {
           disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
       <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} desc={t('liveScreen.scopeDesc')}
         control={seg('liveScope', scope)} />
-      <SRow data-keep-description id="liveTransfer" indent title={labelOf('liveTransfer')} desc={t('liveScreen.transferDesc')}
-        control={seg('liveTransfer', transfer, active)} />
-      <SRow data-keep-description id="liveRate" indent title={labelOf('liveRate')} desc={t('liveScreen.rateDesc')}
-        control={seg('liveRate', rate, active)} />
       <SRow data-keep-description id="live-session" indent title={t('liveScreen.session')} desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
         control={<Btn disabled={phase === 'stopping' || (!active && (ro || needsKey || writing || testing))}
           disabledReason={status} onClick={() => void change()}>

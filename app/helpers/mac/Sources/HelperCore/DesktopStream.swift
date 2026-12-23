@@ -61,11 +61,10 @@ final class DesktopStream: @unchecked Sendable {
             }
             pacer.send = { [weak self, weak pacer] frame, change, now in
                 pacer?.encode(frame, change, at: now, by: encoder, quality: options.quality) { fields in
-                    guard let self else { return false }
+                    guard let self else { return }
                     let seq = self.lock.withLock { self.seq += 1; return self.seq }
                     self.state.send("desktop.video", fields.merging(["seq": seq, "display_id": id, "excluded": frame.sample.excluded]) { $1 },
                                     generation, key: id)
-                    return true
                 }
             }
             return pacer
@@ -80,7 +79,7 @@ final class DesktopStream: @unchecked Sendable {
             await Self.stopAll(dropped)
             var excluded = Set(exclude)
             for (k, id) in ids.enumerated() {
-                excluded.formIntersection(try await captures[k].begin(CaptureTarget(id: id, exclude: exclude, options: options, video: true),
+                excluded.formIntersection(try await captures[k].begin(CaptureTarget(id: id, exclude: exclude, options: options),
                                                                       queue: queue, pacers[k]))
             }
             return excluded.sorted()

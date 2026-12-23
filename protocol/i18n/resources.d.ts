@@ -7654,8 +7654,6 @@ export interface Resources {
       "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
       "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
       "liveScope": "协作 范围 屏幕 窗口 显示器 所有屏幕 鼠标",
-      "liveTransfer": "实时协作 视频 图片 传输 H.264",
-      "liveRate": "实时协作 帧率 采集 30 60 FPS",
       "plugins": {
         "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",
         "computer_use": "computer use 电脑操作 控制 点击",
@@ -8315,8 +8313,6 @@ export interface Resources {
     "liveScreen": {
       "appearanceDesc": "选择{{ta}}在桌面上显示便签和文字的样式。",
       "appearanceTip": "融入页面时，{{ta}}会参考画面选择字体、字号和颜色。说明可关闭，不会写进原文件。请在开始协作前选择。",
-      "transferDesc": "视频在本机以 H.264 处理，发给模型的仍是选取的图片。协作结束后才能改。",
-      "videoError": "视频采集失败，可能是共享的窗口已关闭或最小化，或显卡出错。请结束协作后改用逐帧图片；macOS 上还请检查屏幕录制权限。",
       "modelDesc": "使用所选的实时模型理解画面和请求。",
       "modelTip": "Mini 费用较低。画面和发送的文字按实际用量单独计费。语音在本机转写。",
       "connection": "协作连接",
@@ -8347,7 +8343,6 @@ export interface Resources {
       "limit": "额度不足或请求过快，请检查用量。",
       "denied": "当前密钥无法使用此模型。",
       "failed": "连接失败，请检查网络和密钥后重试。",
-      "rateDesc": "屏幕变化时按需取帧。高帧率会增加资源占用。协作结束后才能改。",
       "windowCost": "需要时会将前台窗口画面发给 OpenAI，按用量计费。",
       "displayCost": "需要时会将鼠标所在屏幕的画面发给 OpenAI，按用量计费。",
       "scopeDesc": "下次开始协作时生效。显示器配置变化会结束协作。"
@@ -9421,8 +9416,6 @@ export interface Resources {
       "live_appearance": "桌面说明风格",
       "live_provider": "协作模型",
       "live_scope": "协作范围",
-      "live_transfer": "本机画面传输",
-      "live_rate": "本地采集上限",
       "launch_at_login": "登录电脑后自动启动",
       "auto_update_check": "自动检查更新",
       "update_channel": "更新渠道",
@@ -9545,14 +9538,6 @@ export interface Resources {
         "display": "鼠标所在的屏幕",
         "window": "当前窗口",
         "desktop": "所有屏幕"
-      },
-      "live_transfer": {
-        "image": "逐帧图片",
-        "video": "视频"
-      },
-      "live_rate": {
-        "30": "30 FPS",
-        "60": "60 FPS"
       },
       "stay_mode": {
         "stay": "原地停驻",

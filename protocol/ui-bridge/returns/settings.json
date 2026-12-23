@@ -91,8 +91,6 @@
         "liveAppearance": "game",
         "liveModel": "gpt-realtime-2.1",
         "liveScope": "display",
-        "liveTransfer": "image",
-        "liveRate": "30",
         "plugins.daily_brief": false,
         "plugins.coding_sessions": false,
         "plugins.personal_agent": false,

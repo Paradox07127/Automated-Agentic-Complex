@@ -78,8 +78,6 @@ export interface CollaborationState {
     | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking' | 'reconnecting';
   receiving: boolean;
   pending: 0 | 1;
-  fps: 30 | 60;
-  video: boolean;
   ended: string | null;
   capture_error?: string;
 }

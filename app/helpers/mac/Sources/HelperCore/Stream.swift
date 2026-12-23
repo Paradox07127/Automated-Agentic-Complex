@@ -48,7 +48,7 @@ final class FramePacer: @unchecked Sendable {
         let wall = Date().timeIntervalSince1970
         let captured = ProcessInfo.processInfo.systemUptime
 
-        /// What stream.frame, stream.video and desktop.video tell of it.
+        /// What stream.frame and desktop.video tell of it.
         func json(_ change: Double) -> [String: Any] {
             ["captured_at": wall, "change_ratio": change, "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000]
         }
@@ -99,11 +99,11 @@ final class FramePacer: @unchecked Sendable {
         decide(held)
     }
 
-    /// Submits `frame` to `encoder`; `deliver` takes the event fields of the encoded picture, or refuses it. A picture that
-    /// fails or is over `maxBytes` ends the stream. A refused or dropped one lets the next frame through at once, and a
-    /// dropped one with no newer frame held goes again: a still screen sends no other.
+    /// Submits `frame` to `encoder`; `deliver` takes the event fields of the encoded picture. A picture that fails or is over
+    /// `maxBytes` ends the stream. A dropped one lets the next frame through at once, and with no newer frame held goes
+    /// again: a still screen sends no other.
     func encode(_ frame: Frame, _ change: Double, at now: TimeInterval, by encoder: KeyFrameEncoder, quality: Double,
-                deliver: @escaping ([String: Any]) -> Bool) {
+                deliver: @escaping ([String: Any]) -> Void) {
         guard let pixels = frame.sample.pixels else { return end() }
         let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
         encoding = true
@@ -114,8 +114,7 @@ final class FramePacer: @unchecked Sendable {
                 self.encoding = false
                 switch outcome {
                 case let .encoded(bytes) where bytes.count <= FrameEncoding.maxBytes:
-                    let fields = frame.json(change).merging(["width": width, "height": height, "avc": bytes.base64EncodedString()]) { $1 }
-                    if !deliver(fields) { self.last = nil }
+                    deliver(frame.json(change).merging(["width": width, "height": height, "avc": bytes.base64EncodedString()]) { $1 })
                 case .dropped:
                     self.last = nil
                     self.held = self.held ?? frame
@@ -173,7 +172,6 @@ struct CaptureTarget {
     let id: Int
     var exclude: [Int]?
     let options: StreamOptions
-    let video: Bool
 }
 
 struct TargetGone: Error {}
@@ -219,13 +217,11 @@ final class WindowStream: @unchecked Sendable {
         let bounds: CGRect
     }
 
-    static let shared = WindowStream(make: { ScreenStream() }, encoder: { WindowEncoder() }, lookup: WindowStream.window,
-                                     granted: { ScreenGrant.granted })
+    static let shared = WindowStream(make: { ScreenStream() }, lookup: WindowStream.window, granted: { ScreenGrant.granted })
 
     /// The streams' generations: a stream.start opens one, whose events follow its answer.
     let state = WatchState()
     private let make: () -> StreamCapture
-    private let encoder: () -> KeyFrameEncoder
     private let lookup: (Int) -> Window?
     private let granted: () -> Bool
     private let startLimit: TimeInterval
@@ -243,28 +239,25 @@ final class WindowStream: @unchecked Sendable {
         let windowId: Int
         let pid: Int
         let options: StreamOptions
-        let encoder: KeyFrameEncoder?
         let generation: Int
         let pacer: FramePacer
         var bounds: CGRect
 
-        init(windowId: Int, window: Window, options: StreamOptions, encoder: KeyFrameEncoder?, generation: Int, queue: DispatchQueue) {
+        init(windowId: Int, window: Window, options: StreamOptions, generation: Int, queue: DispatchQueue) {
             self.windowId = windowId
             self.options = options
-            self.encoder = encoder
             self.generation = generation
             (pid, bounds) = (window.pid, window.bounds)
             pacer = FramePacer(interval: options.interval, queue: queue)
         }
 
-        var capture: CaptureTarget { CaptureTarget(id: windowId, options: options, video: encoder != nil) }
+        var capture: CaptureTarget { CaptureTarget(id: windowId, options: options) }
     }
 
     /// `tick`: how often the window is looked for, and its size checked.
-    init(make: @escaping () -> StreamCapture, encoder: @escaping () -> KeyFrameEncoder, lookup: @escaping (Int) -> Window?,
+    init(make: @escaping () -> StreamCapture, lookup: @escaping (Int) -> Window?,
          granted: @escaping () -> Bool, startLimit: TimeInterval = Double(C12Ops.Limits.streamStartStartMs) / 1000, tick: TimeInterval = 1) {
         self.make = make
-        self.encoder = encoder
         self.lookup = lookup
         self.granted = granted
         self.startLimit = startLimit
@@ -288,17 +281,10 @@ final class WindowStream: @unchecked Sendable {
         guard let window = lookup(id), window.pid == pid else {
             throw .failure(code: "window_gone", message: "window \(id) is not a window of process \(pid)")
         }
-        let video = flag(params, "video") ? encoder() : nil
-        let encodes = video?.ready() ?? true
         starting.lock()
         defer { starting.unlock() }
         guard request.commit() else { throw .cancelled }
-        // The contract's "leaves no stream": a running one stops too, without stream.ended.
-        guard encodes else {
-            if let capture = takeDown() { _ = waitFor(3) { await capture.stop() } }
-            throw .failure(code: "no_encoder", message: "no hardware H.264 encoder is available")
-        }
-        let target = Target(windowId: id, window: window, options: options, encoder: video, generation: state.start(), queue: queue)
+        let target = Target(windowId: id, window: window, options: options, generation: state.start(), queue: queue)
         target.pacer.running = { [weak self, weak target] in self?.running(target) ?? false }
         target.pacer.end = { [weak self, weak target] in target.map { self?.end($0) } }
         target.pacer.send = { [weak self, weak target] frame, change, now in target.map { self?.send(frame, change, at: now, $0) } }
@@ -380,25 +366,14 @@ final class WindowStream: @unchecked Sendable {
 
     /// The window's bounds are the ones check() last saw: a frame does not look the window up again.
     private func send(_ frame: FramePacer.Frame, _ change: Double, at now: TimeInterval, _ target: Target) {
-        let size = target.bounds.size
-        func emit(_ name: String, _ fields: [String: Any]) {
-            let seq = lock.withLock { self.seq += 1; return self.seq }
-            state.send(name, fields.merging(["seq": seq, "window_id": target.windowId, "bounds": rectJSON(target.bounds)]) { $1 },
-                       target.generation, key: target.windowId)
-        }
-        if let encoder = target.encoder {
-            return target.pacer.encode(frame, change, at: now, by: encoder, quality: target.options.quality) { [weak self, weak target] fields in
-                // A move keeps the window's content; a picture of its old size does not go.
-                guard self != nil, let target, target.bounds.size == size else { return false }
-                emit("stream.video", fields)
-                return true
-            }
-        }
         guard let jpeg = FrameEncoding.jpeg(frame.sample.image, maxSide: target.options.maxSide, quality: target.options.quality) else {
             return logError("dropped a stream frame that no JPEG fits a line for")
         }
         target.pacer.last = (now, frame.grid)
-        emit("stream.frame", frame.json(change).merging(["width": jpeg.width, "height": jpeg.height, "jpeg": jpeg.data.base64EncodedString()]) { $1 })
+        let seq = lock.withLock { self.seq += 1; return self.seq }
+        state.send("stream.frame", frame.json(change).merging(["seq": seq, "window_id": target.windowId, "bounds": rectJSON(target.bounds),
+                                                               "width": jpeg.width, "height": jpeg.height, "jpeg": jpeg.data.base64EncodedString()]) { $1 },
+                   target.generation, key: target.windowId)
     }
 
     /// On `queue`: the window went or the capture stopped by itself; stream.ended goes and the capture stops.
@@ -446,8 +421,9 @@ final class ScreenStream: NSObject, StreamCapture, SCStreamOutput, SCStreamDeleg
         let size = Capture.scaledSize(width: Int((points.width * scale).rounded()), height: Int((points.height * scale).rounded()),
                                       maxLongSide: target.options.maxSide)
         let configuration = SCStreamConfiguration()
-        configuration.width = target.video ? max(2, size.width & ~1) : size.width
-        configuration.height = target.video ? max(2, size.height & ~1) : size.height
+        // H.264, which only a display's frames become, takes even sides.
+        configuration.width = target.exclude != nil ? max(2, size.width & ~1) : size.width
+        configuration.height = target.exclude != nil ? max(2, size.height & ~1) : size.height
         configuration.showsCursor = target.exclude != nil
         configuration.minimumFrameInterval = CMTime(seconds: target.options.interval, preferredTimescale: 600)
         configuration.queueDepth = 3

@@ -879,7 +879,6 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', {}),
   scope: () => settingsNow().live_scope as Scope,
-  quality: () => ({ fps: settingsNow().live_rate === '60' ? 60 : 30, video: settingsNow().live_transfer === 'video' }),
   consented: () => seenIn(configPath).includes('live_consent'),
   notice: async scope => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });

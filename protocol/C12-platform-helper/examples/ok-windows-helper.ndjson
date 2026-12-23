@@ -20,5 +20,3 @@
 {"v":1,"id":10,"ok":true,"result":{"window":"terminal","pid":9120,"activated":true,"tab_selected":true}}
 {"v":1,"id":11,"op":"attention.sample","params":{"signals_only":true,"include_media":false}}
 {"v":1,"id":11,"ok":true,"result":{"ts":1763539201.5,"front":null,"mouse_window":null,"idle_s":0.9,"locked":false,"secure_input":null,"focus_role":null,"focus_window_role":null,"focus_window_subrole":null,"camera_active":null,"mic_active":null,"audio_clients":null,"input_counters":null,"input_idles":null,"video_pids":null,"front_gpu_busy":null,"capture_indicator":null,"screen_mode":"windowed"}}
-{"v":1,"id":12,"op":"stream.start","params":{"pid":13528,"window_id":3934820,"max_fps":30,"video":true}}
-{"v":1,"id":12,"ok":false,"error":{"code":"no_encoder","message":"no H.264 encoder MFT is available","retryable":false}}

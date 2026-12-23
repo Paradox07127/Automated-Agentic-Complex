@@ -22,7 +22,7 @@ export interface LiveStreamPorts {
   pixels: DecodePixels;
   measurePage(at: PageAnchor, surface: PageSurface): PageFit | undefined;
   windowScreen(bounds: Rect): string | null;
-  frames?: Pick<FrameHub, 'share' | 'windowVideo'>;
+  frames?: Pick<FrameHub, 'share'>;
   panel(id: string | null, desktop: boolean, standby?: boolean): void;
   panelFocused(): boolean;
   allowText(): boolean;
@@ -44,23 +44,24 @@ export interface LiveStreamPorts {
 
 /** Two Escape presses this close (seconds) stop her. */
 const ESCAPE_TWICE_S = 0.4;
+/** Pictures a second at most, and only when the screen changed. */
+const CAPTURE_FPS = 30;
 
 interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; changeRatio: number; data: string }
 
-function streamFrame(data: Record<string, unknown>, video: boolean): Frame | null {
-  const payload = video ? data.avc : data.jpeg;
+function streamFrame(data: Record<string, unknown>): Frame | null {
   const bounds = decodeRect(data.bounds);
-  const { window_id: windowId, width, height, captured_at: capturedAt, change_ratio: changeRatio } = data;
+  const { window_id: windowId, width, height, captured_at: capturedAt, change_ratio: changeRatio, jpeg } = data;
   if (bounds === null || typeof windowId !== 'number' || typeof width !== 'number' || typeof height !== 'number'
-    || typeof capturedAt !== 'number' || typeof changeRatio !== 'number' || typeof payload !== 'string' || !payload) return null;
-  return { windowId, width, height, bounds, capturedAt, changeRatio, data: payload };
+    || typeof capturedAt !== 'number' || typeof changeRatio !== 'number' || typeof jpeg !== 'string' || !jpeg) return null;
+  return { windowId, width, height, bounds, capturedAt, changeRatio, data: jpeg };
 }
 
 type PendingFrame = Frame & { received: number; nativeMs?: number; gap: boolean };
 
 /** The window streamed; `stopped` once its start failed or it ended, which leaves it the target until the front window
  *  changes. */
-interface Target { pid: number; windowId: number; stopped: boolean; moving?: boolean; framed?: boolean }
+interface Target { pid: number; windowId: number; stopped: boolean; moving?: boolean }
 
 export class LiveStream {
   private readonly ports: LiveStreamPorts;
@@ -77,9 +78,6 @@ export class LiveStream {
   private pageText = false;
   private surface: PageSurface | null = null;
   private readonly layouts = new Map<string, PageFit>();
-  private fps = 30;
-  private video = false;
-  private decoder: ReturnType<FrameHub['windowVideo']> | null = null;
   private release: (() => void) | null = null;
   private failed: 'connection_failed' | 'permission_denied' | 'capture_failed' | null = null;
   private windowGap = false;
@@ -346,7 +344,7 @@ export class LiveStream {
 
   event(name: string, data: Record<string, unknown>): void {
     if (name === 'input.activity') this.activity(data);
-    else if (name === (this.video ? 'stream.video' : 'stream.frame')) this.frame(data);
+    else if (name === 'stream.frame') this.frame(data);
     else if (name === 'stream.ended') this.ended(data);
   }
 
@@ -577,8 +575,6 @@ export class LiveStream {
       this.panelPhase = null;
       this.grant = id ? this.ports.blacklist() : null;
       this.inputToken = this.practiceToken = null;
-      this.fps = s.fps === 60 ? 60 : 30;
-      this.video = s.video === true;
       // Release the grant normally. Only the visible entry survives a lost connection.
       const standby = !id && (s.ended === 'connection_failed' || s.ended === 'connection_lost');
       this.ports.panel(id, s.scope === 'desktop' || s.scope === 'display', standby);
@@ -673,14 +669,14 @@ export class LiveStream {
       } else if (!this.release && !this.failed && this.ports.frames) {
         this.holdCapture(true);
         const current = this.captureId;
-        this.release = this.ports.frames.share(this.fps, this.frameSide ?? 2560,
+        this.release = this.ports.frames.share(CAPTURE_FPS, this.frameSide ?? 2560,
           async frame => { if (current === this.captureId) await this.desktopFrame(frame); }, reason => {
             if (current !== this.captureId) return;
             if (reason === 'view_changed') return this.invalidateDesktop();
             if (reason === 'paused') return this.stopDesktop();
             if (reason === 'permission_denied') return this.withdraw('desktop_permission_denied', reason);
             this.withdraw('desktop_capture_failed', 'capture_failed');
-          }, this.video, this.oneDisplay);
+          }, this.oneDisplay);
       }
       return;
     }
@@ -724,21 +720,11 @@ export class LiveStream {
     const target: Target = { ...want, stopped: false, moving };
     this.dropFrames(undefined, moving);
     this.target = target;
-    return this.openStream(target);
-  }
-
-  private async openStream(target: Target): Promise<void> {
     const generation = ++this.generation;
-    if (this.video) {
-      // The new decoder ticket first: closing the old one alone would close the decoder window before it opens again.
-      const old = this.decoder;
-      this.decoder = this.ports.frames?.windowVideo() ?? null;
-      old?.close();
-    }
     // The system shows our capture as recording from its start.
     this.holdCapture(true);
     const r = await this.ports.helper.request('stream.start', {
-      pid: target.pid, window_id: target.windowId, max_fps: this.fps, ...(this.video && { video: true }), ...(this.frameSide !== null && { max_side: this.frameSide }),
+      pid: target.pid, window_id: target.windowId, max_fps: CAPTURE_FPS, ...(this.frameSide !== null && { max_side: this.frameSide }),
     });
     if (generation !== this.generation) return;
     if (r.ok) {
@@ -748,38 +734,10 @@ export class LiveStream {
     this.ports.log(`LIVE stream.start failed window=${target.windowId} code=${r.error.code}`);
     target.stopped = true;
     if (r.error.code === 'permission_denied') return this.withdraw('stream_permission_denied', 'permission_denied');
-    if (r.error.code === 'no_encoder' && this.video) return this.asJpeg(target);
-    this.failStream(target);
-  }
-
-  private closeDecoder(): void {
-    this.decoder?.close();
-    this.decoder = null;
-  }
-
-  private failStream(target: Target): void {
-    target.stopped = true;
-    this.closeDecoder();
     this.dropFrames('capture_failed');
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.
     void this.ports.helper.request('stream.stop', {});
-  }
-
-  /** No H.264 encoder on this machine: JPEG frames for the rest of the session. The same target streams again, and what
-   *  agentd has of the view stays, as no frame of the failed stream reached it. */
-  private async asJpeg(target: Target): Promise<void> {
-    this.video = false;
-    this.closeDecoder();
-    if (target !== this.target) return;
-    // A pause, a lock or another front window since the video start reaches sync() only with the next sample.
-    if (!this.allowed() || !this.inFront(target)) {
-      this.stopStream();
-      this.sync();
-      return;
-    }
-    target.stopped = false;
-    return this.openStream(target);
   }
 
   private stopStream(error?: 'permission_denied' | 'capture_failed'): void {
@@ -794,7 +752,6 @@ export class LiveStream {
     this.generation += 1;
     this.dropFrames(error);
     this.target = null;
-    this.closeDecoder();
     this.holdCapture(false);
   }
 
@@ -823,9 +780,8 @@ export class LiveStream {
     const t = this.target;
     // The first frames can come before stream.start's answer.
     if (!this.sessionId || t === null || t.stopped) return;
-    const frame = streamFrame(data, this.video);
+    const frame = streamFrame(data);
     if (frame === null || frame.windowId !== t.windowId) return;
-    t.framed = true;
     const ms = data.capture_ms;
     this.latest = { ...frame, gap: this.latest !== null, received: performance.now(),
       ...(typeof ms === 'number' && ms >= 0 && Number.isFinite(ms) && { nativeMs: ms }) };
@@ -855,22 +811,7 @@ export class LiveStream {
   }
 
   private async upload(target: Target, frame: PendingFrame): Promise<void> {
-    let jpeg = frame.data;
-    if (this.video) {
-      const image = await this.decoder?.image({ avc: frame.data, width: frame.width, height: frame.height,
-        at: frame.capturedAt * 1000, change: frame.changeRatio }).catch(() => null);
-      if (target !== this.target || target.stopped || !this.sessionId) return;
-      if (!image) {
-        this.failStream(target);
-        this.ports.notice('capture_failed');
-        return;
-      }
-      if (!this.inFront(target)) {
-        this.sync();
-        return;
-      }
-      jpeg = image.data;
-    }
+    const jpeg = frame.data;
     if (!await this.safeWindow(target) || target !== this.target || target.stopped || !this.allowed()) return;
     const seq = ++this.seq;
     const windowImage = { seq, pid: target.pid, windowId: target.windowId, jpeg, bounds: frame.bounds };
@@ -912,14 +853,8 @@ export class LiveStream {
   private ended(data: Record<string, unknown>): void {
     const t = this.target;
     if (t === null || t.stopped || data.window_id !== t.windowId) return;
-    // The Windows helper finds it has no encoder only once streaming: its video stream fails before the first frame.
-    if (this.video && !t.framed && data.reason !== 'window_gone') {
-      this.ports.log(`LIVE stream ended window=${t.windowId} reason=${String(data.reason)} before a video frame`);
-      return void this.asJpeg(t);
-    }
     this.generation += 1;
     t.stopped = true;
-    this.closeDecoder();
     this.dropFrames(!this.retryLeft && data.reason !== 'window_gone' ? 'capture_failed' : undefined);
     this.holdCapture(false);
     this.ports.log(`LIVE stream ended window=${t.windowId} reason=${String(data.reason)}`);

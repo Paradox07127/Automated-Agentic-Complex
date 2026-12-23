@@ -18,7 +18,6 @@ export function collaborationState(s: Record<string, unknown>): CollaborationSta
     phase: on ? s.wanted !== true ? 'paused' : phase ?? (receiving ? 'sharing' : 'waiting')
       : s.phase === 'starting' ? 'starting' : ended === null ? 'idle' : ended === 'stopped' ? 'stopped' : 'failed',
     pending: on && s.wanted === true && (phase === 'review' || phase === 'manual') && s.pending === 1 ? 1 : 0,
-    fps: s.fps === 60 ? 60 : 30, video: s.video === true,
     ...(on && s.capture_error ? { capture_error: 'capture_failed' } : {}),
   };
 }

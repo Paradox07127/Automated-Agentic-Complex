@@ -15,8 +15,6 @@ interface Ports {
   permissions(): Promise<HelperAnswer<'permissions.status'>>;
   /** The saved `live_scope`. */
   scope(): Scope;
-  /** The saved `live_rate` and `live_transfer`. */
-  quality(): { fps: 30 | 60; video: boolean };
   /** The user accepted the first-start notice once. */
   consented(): boolean;
   /** The first-start notice for `scope`; true when the user accepted it. */
@@ -62,7 +60,7 @@ export function collaborationEntry(p: Ports) {
       return true;
     };
     try {
-      const scope = p.scope(), { fps, video } = p.quality();
+      const scope = p.scope();
       if (!check()) return;
       const key = await p.client.json('GET', '/live/key');
       if (!check()) return;
@@ -81,7 +79,8 @@ export function collaborationEntry(p: Ports) {
         p.consent();
         if (!await ready()) return;
       }
-      const result = await p.client.json('POST', '/live/start', { scope, fps, video });
+      // agentd's schema requires both.
+      const result = await p.client.json('POST', '/live/start', { scope, fps: 30, video: false });
       if (request === ticket && result.status !== 200 && result.body?.error !== 'stopped') p.inform(problem(result.body?.error));
     } catch {
       if (request === ticket) p.inform('connection');

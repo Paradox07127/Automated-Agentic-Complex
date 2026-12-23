@@ -442,32 +442,6 @@ export const SETTINGS: readonly Setting[] = [
     "restart": "none"
   },
   {
-    "key": "live_transfer",
-    "id": "liveTransfer",
-    "group": "services",
-    "page": "features/act",
-    "kind": "choice",
-    "options": [
-      "image",
-      "video"
-    ],
-    "default": "image",
-    "restart": "none"
-  },
-  {
-    "key": "live_rate",
-    "id": "liveRate",
-    "group": "services",
-    "page": "features/act",
-    "kind": "choice",
-    "options": [
-      "30",
-      "60"
-    ],
-    "default": "30",
-    "restart": "none"
-  },
-  {
     "key": "voice_provider",
     "id": "voiceProvider",
     "group": "services",

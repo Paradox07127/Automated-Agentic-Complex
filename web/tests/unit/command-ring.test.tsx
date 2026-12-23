@@ -121,7 +121,7 @@ describe('her wheel', () => {
     let started = () => {};
     action.mockImplementation((name, arg) => (name === 'collaborate' && arg === undefined ? new Promise<void>((r) => { started = r; }) : Promise.resolve()));
     await press('8', '4');
-    await push({ ...STATE, ...state, live: { on: false, scope: 'window', phase: 'starting', receiving: false, pending: 0, fps: 30, video: false, voice: false, ended: null } });
+    await push({ ...STATE, ...state, live: { on: false, scope: 'window', phase: 'starting', receiving: false, pending: 0, voice: false, ended: null } });
     await open();
     await press('8');
     expect(action.mock.calls).toEqual([['collaborate'], ['collaborate', 'stop']]);

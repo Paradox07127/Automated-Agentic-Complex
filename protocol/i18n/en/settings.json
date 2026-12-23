@@ -624,8 +624,6 @@
     "liveAppearance": "desktop notes labels font size game match page",
     "liveModel": "Realtime 2.1 Mini desktop collaboration voice cost",
     "liveScope": "collaboration scope screen window display all screens pointer",
-    "liveTransfer": "live collaboration video images transfer h.264",
-    "liveRate": "live collaboration capture frame rate limit 30 60 fps",
     "plugins": {
       "voice": "voice plug-in read replies aloud speak hold to talk microphone TTS",
       "computer_use": "computer use computer control click",

@@ -92,8 +92,6 @@ final class HeldKeyFrames: KeyFrameEncoder, @unchecked Sendable {
         return true
     }
 
-    func ready() -> Bool { true }
-
     var waiting: Int { lock.withLock { pending.count } }
 
     /// Answers the oldest picture waiting, if one is.
@@ -151,10 +149,9 @@ final class StreamTests: XCTestCase {
 
     override func tearDown() { Events.connect { _, _, _ in } }
 
-    private func stream(_ capture: FakeCapture, startLimit: TimeInterval = 2, tick: TimeInterval = 1,
-                        encoder: KeyFrameEncoder = HeldKeyFrames()) -> WindowStream {
+    private func stream(_ capture: FakeCapture, startLimit: TimeInterval = 2, tick: TimeInterval = 1) -> WindowStream {
         let windows = windows
-        return WindowStream(make: { [unowned self] in lock.withLock { makes += 1 }; return capture }, encoder: { encoder },
+        return WindowStream(make: { [unowned self] in lock.withLock { makes += 1 }; return capture },
                             lookup: { windows[$0] }, granted: { true }, startLimit: startLimit, tick: tick)
     }
 
@@ -274,47 +271,6 @@ final class StreamTests: XCTestCase {
         _ = stream.stop([:])
     }
 
-    func testAWindowThatResizesWhileItsPictureEncodesDropsItAndSendsTheNext() throws {
-        let capture = FakeCapture(), encoder = HeldKeyFrames()
-        let stream = stream(capture, tick: 0.05, encoder: encoder)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11, "video": true]))
-        capture.show(try sample())
-        resize(11)
-        XCTAssertTrue(eventually(2) { capture.targets.count == 2 }, "the window check saw the resize")
-        encoder.answer(.encoded(Data("old size".utf8)))
-        XCTAssertFalse(events.wait(for: 1, 0.3), "the picture of the old size went")
-        capture.show(try sample())
-        XCTAssertEqual(encoder.waiting, 1, "the next picture, unchanged, is encoded")
-        encoder.answer(.encoded(Data("new size".utf8)))
-        XCTAssertTrue(events.wait(for: 1, 1))
-        XCTAssertEqual(events.all.first?.data["avc"] as? String, Data("new size".utf8).base64EncodedString())
-        XCTAssertEqual(events.all.first?.data["bounds"] as? [String: Double], ["x": 10, "y": 20, "width": 740, "height": 400])
-        _ = stream.stop([:])
-    }
-
-    func testAPictureTheEncoderFailsEndsTheStreamWithFailed() throws {
-        let capture = FakeCapture(), encoder = HeldKeyFrames()
-        let stream = stream(capture, tick: 60, encoder: encoder)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11, "video": true]))
-        capture.show(try sample())
-        encoder.answer(.failed)
-        XCTAssertTrue(events.wait(for: 1, 1))
-        XCTAssertEqual(events.all.first?.name, "stream.ended")
-        XCTAssertEqual(events.all.first?.data["reason"] as? String, "failed")
-    }
-
-    func testAVideoStartWithNoEncoderLeavesNoStreamOfTheOneRunning() throws {
-        let capture = FakeCapture()
-        let stream = stream(capture, tick: 60, encoder: NoKeyFrames())
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        XCTAssertEqual(code { try stream.start(["pid": 502, "window_id": 12, "video": true], request) }, "no_encoder")
-        XCTAssertEqual(capture.targets, [11], "the window without an encoder was captured")
-        XCTAssertTrue(eventually(1) { capture.stopCount == 1 && !capture.isRecording }, "the running capture still records")
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
-        capture.show(try sample())
-        XCTAssertFalse(events.wait(for: 1, 0.3), "an event followed the answer")
-    }
-
     private var captures: [FakeCapture] = []
 
     private func desktop(startLimit: TimeInterval = 5, encoder: KeyFrameEncoder? = nil, _ set: @escaping (FakeCapture) -> Void = { _ in }) -> DesktopStream {
@@ -398,6 +354,16 @@ final class StreamTests: XCTestCase {
         XCTAssertEqual(captures.map(\.stopCount), [1, 1], "a display waited for another's stop")
     }
 
+    func testAPictureTheEncoderFailsEndsTheCapture() throws {
+        let encoder = HeldKeyFrames()
+        let stream = desktop(encoder: encoder)
+        XCTAssertNotNil(started(stream, ["displays": [1]]))
+        captures[0].show(try sample())
+        encoder.answer(.failed)
+        XCTAssertTrue(events.wait(for: 1, 1))
+        XCTAssertEqual(events.all.first?.name, "desktop.ended")
+    }
+
     func testAPictureTheEncoderDropsIsSubmittedAgain() throws {
         let encoder = HeldKeyFrames()
         let stream = desktop(encoder: encoder)
@@ -419,16 +385,6 @@ private final class FakeKeyFrames: KeyFrameEncoder {
         completion(.encoded(Data("w".utf8)))
         return true
     }
-
-    func ready() -> Bool { true }
-}
-
-/// A machine with no H.264 encoder.
-final class NoKeyFrames: KeyFrameEncoder {
-    func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
-                completion: @escaping @Sendable (KeyFrame) -> Void) -> Bool { false }
-
-    func ready() -> Bool { false }
 }
 
 extension Outcome {

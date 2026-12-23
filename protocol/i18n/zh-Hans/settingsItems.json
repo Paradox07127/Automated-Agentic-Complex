@@ -3,8 +3,6 @@
     "live_appearance": "桌面说明风格",
     "live_provider": "协作模型",
     "live_scope": "协作范围",
-    "live_transfer": "本机画面传输",
-    "live_rate": "本地采集上限",
     "launch_at_login": "登录电脑后自动启动",
     "auto_update_check": "自动检查更新",
     "update_channel": "更新渠道",
@@ -127,14 +125,6 @@
       "display": "鼠标所在的屏幕",
       "window": "当前窗口",
       "desktop": "所有屏幕"
-    },
-    "live_transfer": {
-      "image": "逐帧图片",
-      "video": "视频"
-    },
-    "live_rate": {
-      "30": "30 FPS",
-      "60": "60 FPS"
     },
     "stay_mode": {
       "stay": "原地停驻",

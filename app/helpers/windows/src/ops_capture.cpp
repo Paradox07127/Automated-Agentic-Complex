@@ -40,7 +40,6 @@
 #include "scale_corner.h"
 #include "scale_mean.h"
 #include "win32.h"
-#include "window_encoder.h"
 
 #pragma comment(lib, "crypt32.lib")
 
@@ -290,23 +289,14 @@ std::string open_capture(const D3DDevice& d3d, wgc::IGraphicsCaptureItem* item, 
 
 void fit_side(UINT& width, UINT& height, UINT side);
 
-// Draws a stream's pictures at their size, even for video.
+// Draws a stream's pictures at their size.
 struct Scaler {
     const UINT max_side;
-    const bool video;
     ComPtr<ID3D11VertexShader> corner;
     ComPtr<ID3D11PixelShader> mean;
     ComPtr<ID3D11Buffer> ratio;
     ComPtr<ID3D11Texture2D> target;
     ComPtr<ID3D11RenderTargetView> view;
-
-    void side(UINT& width, UINT& height) const {
-        fit_side(width, height, max_side);
-        if (video) {
-            width = std::max(2u, width & ~1u);
-            height = std::max(2u, height & ~1u);
-        }
-    }
 
     // The top left from_width by from_height of window's texture into target. The caller holds context_lock.
     HRESULT draw(D3DDevice& d3d, ID3D11Texture2D* window, UINT from_width, UINT from_height, UINT width, UINT height) {
@@ -363,7 +353,7 @@ std::string stage(D3DDevice& d3d, wgc::IDirect3D11CaptureFrame* frame, ComPtr<ID
     desc.Width = std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)));
     desc.Height = std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1)));
     const UINT width = desc.Width, height = desc.Height;
-    if (scaler) scaler->side(desc.Width, desc.Height);
+    if (scaler) fit_side(desc.Width, desc.Height, scaler->max_side);
     if (staging) staging->GetDesc(&staged);
     if (!staging || staged.Width != desc.Width || staged.Height != desc.Height) {
         desc.MipLevels = 1;
@@ -443,7 +433,6 @@ std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::S
 }
 
 constexpr const char* kProtected = "the window's display affinity keeps it out of captures";
-constexpr const char* kNoEncoder = "this machine has no usable hardware H.264 encoder";
 constexpr const char* kNoItem = "Windows.Graphics.Capture cannot capture the window";
 
 // Null when the window cannot be captured.
@@ -565,8 +554,6 @@ struct Stream {
     DWORD pid = 0;
     UINT max_side = 0;
     float quality = 0;
-    bool video = false;
-    UINT video_fps = 0;
     std::chrono::milliseconds interval{};
     std::atomic<bool> live{false};  // stream.start has answered; its events go out until the stream stops
     std::atomic<bool> stop{false};
@@ -638,12 +625,9 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
     std::optional<Capture> capture;
     ABI::Windows::Graphics::SizeInt32 size{};
     ComPtr<wgc::IGraphicsCaptureItem> item = capture_item(s->hwnd, size);
-    UINT first_width = static_cast<UINT>(size.Width), first_height = static_cast<UINT>(size.Height);
-    Scaler scaler{s->max_side, s->video};
-    scaler.side(first_width, first_height);
+    Scaler scaler{s->max_side};
     ComPtr<IWICImagingFactory> factory = wic_factory();
     std::string problem;
-    capture::WindowEncoder encoder(s->video_fps);
     if (win32::capture_protected(s->hwnd)) {
         problem = kProtected;
     } else if (!factory) {
@@ -652,8 +636,6 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
         problem = "no Direct3D 11 device for Windows.Graphics.Capture";
     } else if (!item) {
         problem = kNoItem;
-    } else if (s->video && !encoder.prepare(first_width, first_height, s->quality)) {
-        problem = kNoEncoder;
     } else {
         HRESULT hr = S_OK;
         problem = open_capture(*d3d, item.Get(), size, 2, [s] { wake(*s); }, capture.emplace(), hr);
@@ -735,8 +717,6 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                 bool seen = window_seen(s->hwnd, before, before_pid);
                 std::vector<BYTE> bytes;
                 UINT encoded_width = width, encoded_height = height;
-                if (s->video && (!encoder.encode(sized.data.data(), width, height, s->quality, s->stop, bytes)
-                    || bytes.size() > kImageBytes)) return stream_ended(s, "failed");
                 RECT bounds{};
                 DWORD pid = 0;
                 bool there = seen && window_seen(s->hwnd, bounds, pid);
@@ -748,7 +728,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                     bounds.right - bounds.left != before.right - before.left ||
                     bounds.bottom - bounds.top != before.bottom - before.top) {
                     sent_any = false;
-                } else if (s->video || stream_jpeg(factory.Get(), sized, s->quality, bytes, encoded_width, encoded_height)) {
+                } else if (stream_jpeg(factory.Get(), sized, s->quality, bytes, encoded_width, encoded_height)) {
                     json::Value data = json::object({
                         {"seq", json::integer(++g_stream_seq)},
                         {"window_id", win32::handle_id(s->hwnd)},
@@ -759,9 +739,9 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                         {"capture_ms", json::number(std::chrono::duration<double, std::milli>(
                                            std::chrono::steady_clock::now() - captured).count())},
                         {"change_ratio", json::number(change)},
+                        {"jpeg", json::str(base64(bytes))},
                     });
-                    data.set(s->video ? "avc" : "jpeg", json::str(base64(bytes)));
-                    send_event(s->video ? "stream.video" : "stream.frame", std::move(data), s->live);
+                    send_event("stream.frame", std::move(data), s->live);
                     sent_any = true;
                     last_grid = std::move(grid);
                 } else {
@@ -839,8 +819,6 @@ Outcome stream_start(const json::Value& params) {
     s->pid = static_cast<DWORD>(pid);
     s->max_side = static_cast<UINT>(max_side);
     s->quality = static_cast<float>(quality);
-    s->video = win32::flag(params, "video");
-    s->video_fps = static_cast<UINT>(std::max(1LL, std::llround(max_fps)));
     s->interval = std::chrono::milliseconds(std::llround(1000 / max_fps));
     std::shared_ptr<Stream> old;
     {
@@ -866,7 +844,7 @@ Outcome stream_start(const json::Value& params) {
     if (!why.empty()) {
         drop();
         finish(s);
-        return failure(why == kNoEncoder ? "no_encoder" : IsWindow(hwnd) ? "capture_failed" : "window_gone", why);
+        return failure(IsWindow(hwnd) ? "capture_failed" : "window_gone", why);
     }
     Outcome out = success(json::object({
         {"window_id", win32::handle_id(hwnd)},

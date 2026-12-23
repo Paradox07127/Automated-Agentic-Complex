@@ -8,7 +8,6 @@ input to stderr instead. Without a visible desktop (ssh) the DESKTOP scenarios a
 MODELS; the first run downloads it. app/helpers/mac/Tests/replay.py imports this file on macOS, so nothing here may need
 Windows at import. Ends with `HELPER-WIN: <n> checks, <k> skipped, <m> failed`; exits 1 when one failed.
 """
-import base64
 import contextlib
 import ctypes
 import http.server
@@ -875,17 +874,6 @@ def pictures(checks, scratch, desktop):
         user.SetWindowDisplayAffinity(wintypes.HWND(window.hwnd), 0)
         time.sleep(0.2)
         checks.expect('image' in observe(helper, window, include_image=True), 'control.observe has a picture of another window')
-
-        helper.ask('stream.start', pid=me, window_id=window.hwnd, video=True, max_fps=30)
-        for step in ('at first', 'after a move'):
-            if step == 'after a move':
-                user.SetWindowPos(window.hwnd, None, 240, 220, 0, 0, 0x0015)  # not sized, raised or activated
-                time.sleep(0.3)
-                window.write('latin', 'Moved words')
-            now = bounds(helper, window)
-            frame = helper.event('stream.video', bounds=now) or {}
-            units = {unit[0] & 31 for unit in base64.b64decode(frame.get('avc', '')).split(b'\0\0\1')[1:] if unit}
-            checks.expect({5, 7, 8} <= units, f'stream.video gives a whole H.264 key picture {step}', f'{now}, units {units}')
 
 
 def stream_ends(checks, scratch, desktop):
