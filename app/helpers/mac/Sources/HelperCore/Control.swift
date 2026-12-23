@@ -817,13 +817,19 @@ enum Control {
             post: { () throws(Outcome) in try postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) }) }), request)
     }
 
-    /// `events`, key downs and ups in pairs, posted to `pid` while `inFront` holds before each key.
+    /// `events`, key downs and ups in pairs, posted to `pid` while before each key `inFront` holds and no password field has
+    /// taken the focus.
     static func postKeys(_ events: [CGEvent], to pid: pid_t, inFront: () -> Bool) throws(Outcome) {
-        var posted = 0
-        let all = inFront() && ControlInput.post(events, to: pid, stop: {
+        var posted = 0, secure = false
+        func may() -> Bool {
+            secure = secureInputOn()
+            return !secure && inFront()
+        }
+        let all = may() && ControlInput.post(events, to: pid, stop: {
             posted += 1
-            return posted % 2 == 0 && !inFront()
+            return posted % 2 == 0 && !may()
         })
+        if secure { throw .failure(code: "secure_input", message: "secure event input went on while typing; \(posted / 2) of \(events.count / 2) keys went out") }
         if !all { throw .failure(code: "target_changed", message: "the window left the front while typing; \(posted / 2) of \(events.count / 2) keys went out") }
     }
 

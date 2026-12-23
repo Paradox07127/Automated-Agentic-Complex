@@ -353,6 +353,17 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(recorded.count, 2, "a key went out after the window left the front")
     }
 
+    func testTypingStopsOnceAPasswordFieldTakesTheFocus() throws {
+        let events = try XCTUnwrap(ControlInput.typing(String(repeating: "a", count: 3 * 20)))
+        var checks = 0
+        let recorded = recordedInput {
+            secureInput({ checks += 1; return checks >= 2 }) {
+                XCTAssertEqual(code { try Control.postKeys(events, to: getpid(), inFront: { true }) }, "secure_input")
+            }
+        }
+        XCTAssertEqual(recorded.count, 2, "a key went into the password field")
+    }
+
     /// Text past the end must not crash the helper.
     func testARangePastTheTextIsNoneHoweverLarge() {
         XCTAssertNil(Control.textRange("milk", start: Int.max, length: Int.max, text: nil))
