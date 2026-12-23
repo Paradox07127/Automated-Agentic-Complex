@@ -144,7 +144,6 @@ export interface Resources {
       },
       "rejected": {
         "no_commitments": "当前暂不支持创建提醒",
-        "switching": "正在切换角色，消息未发送",
         "no_llm": "对话功能未启用，消息未发送",
         "invalid_text": "输入内容过长，消息未发送",
         "no_pending_approval": "当前没有待批准的请求",
