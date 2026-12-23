@@ -7,6 +7,7 @@ import { useGameClip } from '../../../ui/fx/useGameClip';
 import { CloseKey, CommFloat } from '../../../ui/game';
 import { useHover } from '../../stack/useHover';
 import { isLive, type Bar } from '../comm/commReducer';
+import { StopAct } from './Acts';
 import { LineEnd, LineText } from './Speech';
 import { firstOf, TalkLine, useHead, usePinned } from './TalkFloat';
 import type { CommEntry } from './useQuickInput';
@@ -24,6 +25,8 @@ export interface CommWindowProps {
   /** A line from outside the talk (a decision that did not go out); unlike `error`, it does not open the window. */
   note?: ReactNode;
   go: (to: NavTarget) => void;
+  /** 停止, while her line in the log is still coming; null hides it. */
+  onStop?: (() => void) | null;
   onClose: () => void;
   /** The input row. */
   children: ReactNode;
@@ -43,7 +46,7 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
  * 通讯窗, a comm float over the scene: her lines and the user's, the input row under the white line; ✕ on the top right corner. Before anything is said it is the input capsule alone. The log keeps to its newest words unless scrolled up,
  * and its top fades once scrolled. It takes the talk float's place when the talk turns into a dialog.
  */
-export function CommWindow({ name, log, error, note, go, onClose, children }: CommWindowProps) {
+export function CommWindow({ name, log, error, note, go, onStop = null, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const head = useHead();
   const msgs = usePinned<HTMLDivElement>(log);
@@ -118,6 +121,11 @@ export function CommWindow({ name, log, error, note, go, onClose, children }: Co
           ),
         )}
       </div>
+      {onStop && (
+        <div className={bubble.btns}>
+          <StopAct onStop={onStop} />
+        </div>
+      )}
       {error && <p className={bubble.err} role="alert">{error}</p>}
       {note}
     </CommFloat>

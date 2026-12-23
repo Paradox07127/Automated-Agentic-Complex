@@ -188,6 +188,8 @@
   transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
 }
 
+/* A due reminder has no time of its own: its ✕ always shows, the only way it goes. */
+.strip[data-tone='remind'] .close,
 .strip:hover .close,
 .strip:focus-within .close {
   opacity: 1;

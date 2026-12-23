@@ -151,6 +151,14 @@ export function BubbleRoot() {
   // settles: agentd answers a repeat on a cut line as if it spared the line.
   const stopsOut = useRef(new Map<string, number>());
   const stopHeld = useRef(new Set<string>());
+  // Lines a 停止 here cut, and the last of them while 已停止 shows where 停止 was pressed, never on an approval or drop card.
+  const [cut, setCut] = useState<ReadonlySet<string>>(() => new Set());
+  const [stopped, setStopped] = useState<string | null>(null);
+  useEffect(() => {
+    if (!stopped) return;
+    const timer = setTimeout(() => setStopped(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [stopped]);
   const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => {
@@ -222,9 +230,14 @@ export function BubbleRoot() {
             settled(res.error?.code === 'not_stopped');
             if (res.status < 200 || res.status >= 300) {
               setActionError(t('bubble.stopFailed', { reason: refusal(res) }));
-            } else if (res.body?.cancelled.line === false && !repeat) {
+            } else if (res.body?.cancelled.line === false) {
               // agentd spares the role's running answer when the stop does not reach its line: her reply still comes.
-              setActionError(t('bubble.stopIgnored'));
+              if (!repeat) setActionError(t('bubble.stopIgnored'));
+            } else {
+              // A line cut before its first word leaves no card to say so.
+              setActionError(null);
+              setStopped(b.id);
+              setCut((s) => keepRecent(s, b.id));
             }
           },
           (e: unknown) => {
@@ -367,10 +380,15 @@ export function BubbleRoot() {
   useEffect(() => {
     const replaced = before.filter((b) => !logged.current.includes(b));
     logged.current = before;
+    // A line 停止 cut before its first word leaves no bar, so the log ends it; one of a deleted conversation leaves the log.
+    for (const e of inLog) {
+      if (e.kind !== 'her' || !isLive(e.bar) || !cut.has(e.bar.id) || (e.bar.conversation != null && deleted.includes(e.bar.conversation))) continue;
+      if (![...before, bar, side].some((n) => n?.id === e.bar.id)) hear({ ...e.bar, phase: 'interrupted' });
+    }
     for (const b of [...replaced, bar, side]) {
       if (b && b.phase !== 'fading' && (commOpen || inLog.some((e) => e.kind === 'her' && e.bar.id === b.id))) hear(b);
     }
-  }, [commOpen, bar, side, before, inLog, hear]);
+  }, [commOpen, bar, side, before, inLog, hear, cut, deleted]);
 
   let kind: BubbleKind = 'speech';
   /** A system event shows in the notice strip, with its kind's colour, icon and word. */
@@ -603,7 +621,8 @@ export function BubbleRoot() {
     if (showingThought != null) keepShownThought(showingThought);
     if (was != null && was !== showingThought) setGoneThoughts((g) => keepRecent(g, was));
   }, [showingThought]);
-  const extra = notice != null || input.error != null || actionError != null || decideNote != null || (replyTo?.id != null && feedbackError?.id === replyTo.id);
+  const stopNote = stopped && <p className={bubble.note} role="status">{t('common:status.stopped')}</p>;
+  const extra = notice != null || input.error != null || actionError != null || decideNote != null || stopped != null || (replyTo?.id != null && feedbackError?.id === replyTo.id);
   const tail = docked ? null : anchor.tail;
   const acts = replyTo || onClose ? (
     <Acts key={replyTo?.id ?? 'idle'} replyLabel={t('bubble.reply')} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
@@ -629,16 +648,25 @@ export function BubbleRoot() {
         if (again?.id === e.bar.id) setAgain(null);
       }
     };
+    // 停止 for her line still coming into it; 结束 stops it too.
+    const stopComm = [bar, side].map((b) => (b && input.log.some((e) => e.kind === 'her' && e.bar.id === b.id) ? stopOf(b) : null)).find((s) => s != null) ?? null;
     body = (
       <CommWindow
         name={state?.character?.name ?? t('common:nav.operator')}
         log={input.log}
         error={input.error}
-        note={decideNote && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
+        note={
+          <>
+            {stopNote}
+            {decideNote && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
+          </>
+        }
         go={go}
+        onStop={stopComm}
         onClose={closeComm}
       >
         <BubbleInput open={input.open} inComm={input.log.length > 0 || input.error != null} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onNote={(text) => setDecideNote({ text, danger: false })} onEnd={() => {
+          stopComm?.();
           closeComm();
           talk.clear();
           input.end();
@@ -675,6 +703,7 @@ export function BubbleRoot() {
         )}
         {replyTo?.id != null && feedbackError?.id === replyTo.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>}
         {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
+        {stopNote}
         {decideNote && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
         {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
       </>
@@ -795,6 +824,7 @@ export function BubbleRoot() {
             hovered={subHover.hovered}
           />
           {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
+          {stopNote}
           {decideNote && !confirm && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
           {feedbackError?.id === bar.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>}
         </div>

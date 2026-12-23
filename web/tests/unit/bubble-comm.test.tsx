@@ -234,6 +234,57 @@ describe('the 通讯窗', () => {
     within(comm()!).getByText('别的话题。');
   });
 
+  /** agentd ends her line on `/turn/cancel`; the fake bridge answers everything else. */
+  const stopping = (bridge: AgenticComplexBridge) => {
+    const agentd = bridge.agentd.request.bind(bridge.agentd);
+    return vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
+      path === '/turn/cancel' ? Promise.resolve({ status: 202, body: { generation: 2, cancelled: { line: true, speech: false, observation: false } } }) : agentd(method, path, body));
+  };
+
+  it('offers 停止 while her answer is coming; it cancels her turn, and her cut answer no longer shows as coming', async () => {
+    const b = mountBubble();
+    const request = stopping(b.bridge);
+    await b.open();
+    await b.accepted('l1');
+    await flush(async () => fireEvent.click(within(comm()!).getByRole('button', { name: '停止' })));
+    expect(request.mock.calls.filter((c) => c[1] === '/turn/cancel')).toEqual([['POST', '/turn/cancel', { reason: 'client_cancel', line_id: 'l1' }]]);
+    within(comm()!).getByText('已停止');
+    await b.event('line', { line_id: 'l1', text_delta: '', final: true, cancelled: true, error: null, lane: 'character', reason: null });
+    expect(within(comm()!).queryByRole('button', { name: '停止' })).toBeNull();
+    within(comm()!).getByText('已打断');
+    expect(comm()!.querySelector('[data-phase="thinking"]')).toBeNull();
+  });
+
+  it('结束 while her answer is still coming stops it', async () => {
+    const b = mountBubble();
+    const request = stopping(b.bridge);
+    await b.open();
+    await b.accepted('l1');
+    await b.line('l1', '我先想想，');
+    await flush(async () => fireEvent.click(within(comm()!).getByRole('button', { name: '结束' })));
+    expect(comm()).toBeNull();
+    expect(request.mock.calls.filter((c) => c[1] === '/turn/cancel')).toEqual([['POST', '/turn/cancel', { reason: 'client_cancel', line_id: 'l1' }]]);
+  });
+
+  it('her line cut by 停止 leaves the log with its conversation when the user deletes that', async () => {
+    const b = mountBubble();
+    stopping(b.bridge);
+    await b.open();
+    await b.accepted('l1', { conversation_id: 'c1' });
+    await b.event('line', { line_id: 'l1', text_delta: '旧话题在说', final: false, cancelled: false, error: null, lane: 'character', reason: null, conversation_id: 'c1' });
+    await flush(async () => fireEvent.click(within(comm()!).getByRole('button', { name: '停止' })));
+    await b.event('conversation', { action: 'deleted', conversation_id: 'c1' });
+    expect(within(comm()!).queryByText('旧话题在说')).toBeNull();
+  });
+
+  it('her line that only waits for the user’s approval is not shown as cut', async () => {
+    const b = mountBubble();
+    await b.open();
+    await b.accepted('l1');
+    await b.event('agent_run', { line_id: 'l1', run_id: 'l1', phase: 'waiting_user', work_kind: 'foreground' });
+    expect(within(comm()!).queryByText('已打断')).toBeNull();
+  });
+
   it('her line that ends in the same render as her next one is whole in the log, above it', async () => {
     const b = mountBubble();
     await b.open();

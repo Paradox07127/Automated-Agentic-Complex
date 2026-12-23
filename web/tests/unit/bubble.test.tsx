@@ -704,6 +704,37 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：.*再点一次「停止」/);
   });
 
+  it('停止 agentd carried out says so, though her line goes before it said a word', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (_method, path) =>
+      path === '/turn/cancel' ? { status: 202, body: { generation: 2, cancelled: { line: true, speech: false, observation: false } } } : { status: 200, body: {} });
+    await b.presence(presenceOf({ thought: null }));
+    await b.accepted('u1');
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    await b.send('line', { line_id: 'u1', final: true, cancelled: true });
+    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
+    expect(said('已停止')?.getAttribute('role')).toBe('status');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('停止 in the subtitle bar says 已停止 there, not on the approval card waiting under it', async () => {
+    const approval = bubbleCards('confirm')!.cards[0]!;
+    const b = mountBubble();
+    const request = b.bridge.agentd.request.bind(b.bridge.agentd);
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation((method, path, body) =>
+      path === '/turn/cancel' ? Promise.resolve({ status: 202, body: { generation: 2, cancelled: { line: true, speech: false, observation: false } } }) : request(method, path, body));
+    b.dock();
+    await b.presence(presenceOf({ thought: null }));
+    await b.accepted('u1');
+    await b.line('u1', '我先想想，');
+    await b.cards([approval]);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
+    expect(within(card).queryByText('已停止')).toBeNull();
+    expect(card.contains(said('已停止'))).toBe(false);
+    expect(said('已停止')?.getAttribute('role')).toBe('status');
+  });
+
   it('停止 that agentd did not take says it could not stop', async () => {
     const b = mountBubble();
     vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 0, body: null, error: { code: 'offline' } });

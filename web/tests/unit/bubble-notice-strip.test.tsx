@@ -10,6 +10,20 @@ import { stubMatchMedia } from './mediaStub';
 // System events in the notice strip, not in the bubble beside her head; the states without text (listening, a 屏幕识读
 // receipt) draw nothing; and what shows first when several come at once.
 
+// The strip's own stylesheet, as the build compiles it: what shows without hover is a matter of its rules.
+const stripCss = vi.hoisted(() => ({
+  compile: async () => {
+    const { preprocessCSS, resolveConfig } = await import('vite');
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const file = resolve(process.cwd(), 'src/surfaces/desktop/bubble/NoticeStrip.module.css');
+    // As vite.config.ts sets it; that file cannot be loaded under jsdom.
+    const config = await resolveConfig({ configFile: false, css: { modules: { localsConvention: 'camelCaseOnly' } } }, 'build');
+    return preprocessCSS(readFileSync(file, 'utf-8'), file, config);
+  },
+}));
+vi.mock('../../src/surfaces/desktop/bubble/NoticeStrip.module.css', async () => ({ default: (await stripCss.compile()).modules }));
+
 stubMatchMedia();
 afterEach(() => {
   cleanup();
@@ -171,6 +185,25 @@ describe('what shows first', () => {
     } finally {
       delete (Element.prototype as Partial<Element>).animate;
       delete (Element.prototype as Partial<Element>).getAnimations;
+    }
+  });
+
+  it("a due reminder's 关闭 shows and takes the keyboard without the pointer on it; a result's waits for hover", async () => {
+    const sheet = document.createElement('style');
+    sheet.textContent = (await stripCss.compile()).code;
+    document.head.append(sheet);
+    try {
+      const b = mountBubble();
+      await b.cards([REMINDER]);
+      const close = screen.getByRole('button', { name: '关闭' });
+      close.focus();
+      expect(document.activeElement).toBe(close);
+      close.blur();
+      await b.cards([DONE]);
+      expect(strip()?.getAttribute('data-tone')).toBe('done');
+      expect(screen.queryByRole('button', { name: '关闭' })).toBeNull();
+    } finally {
+      sheet.remove();
     }
   });
 
