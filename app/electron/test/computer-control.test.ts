@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
-import { actParams, chooseApp, ControlError, type ControlReadState, controlRefusal, controlTokenPath, type ControlTarget,
+import { actParams, chooseApp, ControlError, type ControlReadState, controlRefusal, type ControlTarget,
   decodeApps, helperFailure, observedTree, type RunningApp } from '../src/common/computer-control.ts';
 
 const T: ControlTarget = { bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: { x: 0, y: 25, width: 800, height: 600 } };
@@ -109,14 +109,6 @@ test('observedTree: a PuTTY key file given line by line loses the text of each o
     + '3 AXStaticText "Private-Lines: 1"\n4 AXStaticText "AAAAIGx0bXlzZWNyZXRrZXkxMjM0"\n5 AXStaticText "Private-MAC: 1b2c3d"\n6 AXButton "OK"';
   assert.equal(seen(tree).tree,
     `1 AXStaticText "${key}\n2 ${key}\n3 ${key}\n4 ${key}\n5 ${key}"\n6 AXButton "OK"`);
-});
-
-test('controlTokenPath: sibling .token for Unix sockets and LocalAppData run dir for Windows named pipes', () => {
-  assert.equal(controlTokenPath('/Users/me/run/computer-control.sock', ''), '/Users/me/run/computer-control.token');
-  assert.equal(
-    controlTokenPath('\\\\.\\pipe\\agentic-complex-0123456789abcdef-computer-control', 'C:\\Users\\me\\AppData\\Local\\'),
-    'C:\\Users\\me\\AppData\\Local\\Agentic Complex\\run\\agentic-complex-0123456789abcdef-computer-control.token',
-  );
 });
 
 test('a password field, secure input, an administrator window and a gone snapshot refuse an act under a code of their own', () => {

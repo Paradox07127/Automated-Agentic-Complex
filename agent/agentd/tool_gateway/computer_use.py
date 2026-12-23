@@ -18,9 +18,8 @@ import time
 from infra.control_generated import ACTIONS, KEYS, MODIFIERS
 from infra.mcp_stdio import schema
 from infra.numbers import finite_number
-from infra.platform import PIPE_PREFIX, connect_ipc_until, private_ipc_endpoint, user_app_dir
+from infra.platform import PIPE_PREFIX, connect_ipc_until, private_ipc_endpoint
 from infra.schema import problems
-from infra.tokens import TokenError, read_token
 
 SERVER_NAME = "agentic_complex_desktop"
 MAX_REQUEST = 32768
@@ -196,25 +195,6 @@ def endpoint_path(value):
     return value if value[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX else str(Path(value).expanduser().resolve())
 
 
-def control_token_path(socket_path):
-    if socket_path[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX:
-        pipe_name = socket_path[len(PIPE_PREFIX):]
-        base = user_app_dir("~/Library/Application Support/local.agenticcomplex.companion", "Agentic Complex", local=True)
-        return base / "run" / f"{pipe_name}.token"
-    return Path(socket_path[:-5] + ".token" if socket_path.endswith(".sock") else socket_path + ".token")
-
-
-def _load_token(socket_path):
-    path = control_token_path(socket_path)
-    try:
-        token = read_token(path)
-    except FileNotFoundError:
-        return None
-    except (TokenError, OSError):
-        raise ComputerUseError("bridge_unavailable", "Desktop control token file is invalid or unreadable") from None
-    return token or None
-
-
 @dataclass(frozen=True)
 class ComputerControlConfig:
     socket_path: str
@@ -279,7 +259,6 @@ class ComputerControlClient:
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
         self.snapshots = OrderedDict()
         self.last_read = None
-        self._token = None
 
     def snapshot(self, snapshot_id):
         snapshot = self.snapshots.get(snapshot_id)
@@ -361,29 +340,12 @@ class ComputerControlClient:
 
     def _exchange(self, method, params, timeout):
         socket_path = self.config.socket_path
-        if self._token is None:
-            self._token = _load_token(socket_path)
-        try:
-            return self._send_once(socket_path, method, params, timeout, self._token)
-        except ComputerUseError as error:
-            if error.code != "unauthorized":
-                raise
-            fresh = _load_token(socket_path)
-            if not fresh or fresh == self._token:
-                self._token = fresh
-                raise
-            self._token = fresh
-            return self._send_once(socket_path, method, params, timeout, self._token)
-
-    def _send_once(self, socket_path, method, params, timeout, token):
         try:
             if not private_ipc_endpoint(socket_path):
                 raise ComputerUseError("bridge_unavailable", "Desktop endpoint is not this user's named pipe or local socket")
             request_id = secrets.token_hex(12)
-            request = {"id": request_id, "method": method, "params": params, "session_id": self.session_id}
-            if token is not None:
-                request["token"] = token
-            payload = json.dumps(request, allow_nan=False).encode() + b"\n"
+            payload = json.dumps({"id": request_id, "method": method, "params": params, "session_id": self.session_id},
+                                 allow_nan=False).encode() + b"\n"
             if len(payload) > MAX_REQUEST:
                 raise ComputerUseError("invalid_arguments", "Desktop request exceeds the bounded request limit")
             deadline = time.monotonic() + timeout

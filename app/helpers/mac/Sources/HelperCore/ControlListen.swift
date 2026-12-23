@@ -12,14 +12,12 @@ enum ControlListen {
         let fd: Int32
         let source: DispatchSourceRead
         let endpoint: String
-        let token: [UInt8]?
         var accepting = false
 
-        init(fd: Int32, source: DispatchSourceRead, endpoint: String, token: [UInt8]?) {
+        init(fd: Int32, source: DispatchSourceRead, endpoint: String) {
             self.fd = fd
             self.source = source
             self.endpoint = endpoint
-            self.token = token
         }
     }
 
@@ -35,11 +33,6 @@ enum ControlListen {
     private static var open = 0  // connections accepted and still reading their request
     private static var lastConn = 0
     private static let queue = DispatchQueue(label: "ac-helper.control-listen")
-
-    /// Without an early exit on the first byte that differs.
-    private static func constantTimeEqual(_ a: [UInt8], _ b: [UInt8]) -> Bool {
-        a.count == b.count && zip(a, b).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
-    }
 
     /// Ops runs one listen at a time.
     static func listen(_ params: [String: Any], _ request: Request) throws(Outcome) -> Outcome {
@@ -77,8 +70,7 @@ enum ControlListen {
             throw unavailable("the endpoint could not be bound")
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        let made = Listener(fd: fd, source: source, endpoint: endpoint,
-                            token: (params["token"] as? String).map { Array($0.utf8) })
+        let made = Listener(fd: fd, source: source, endpoint: endpoint)
         source.setEventHandler { acceptAll(made) }
         source.setCancelHandler { close(fd) }
         guard request.commit() else {
@@ -182,22 +174,7 @@ enum ControlListen {
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         guard let line = readLine(fd, most: C12Ops.Limits.controlListenLineBytes),
-              var request = JSON.parse(line) as? [String: Any] else { return closed(fd) }
-        let providedToken = request.removeValue(forKey: "token")
-        if let expectedToken = from.token {
-            guard let tokenString = providedToken as? String,
-                  constantTimeEqual(expectedToken, Array(tokenString.utf8)) else {
-                let reply: [String: Any] = [
-                    "id": request["id"] ?? NSNull(),
-                    "error": ["code": "unauthorized", "message": "Desktop control authentication failed", "retryable": false],
-                ]
-                if var payload = JSON.dump(reply) {
-                    payload.append(0x0A)
-                    _ = writeAll(fd, Array(payload))
-                }
-                return closed(fd)
-            }
-        }
+              let request = JSON.parse(line) as? [String: Any] else { return closed(fd) }
         // The slot is for reading: the main process bounds the requests it runs and lets desktop_cancel past them.
         lock.withLock { open -= 1 }
         let hangUp = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
