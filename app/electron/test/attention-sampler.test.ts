@@ -43,7 +43,7 @@ function later<T>() {
 }
 
 /** C6 `fixtures/user-coarse-reply.json`. */
-const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'idle', absence: { id: '1795280400000-1', since: 1795280400 }, revision: 2, typing: false, paused: false };
+const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'away', absence: { id: '1795280400000-1', since: 1795280400 }, revision: 2, typing: false, paused: false };
 
 /** `posts`: the beats with a `window` part, its fields among theirs. `post` gives the status, `answer` the body of a 200 (LOCKED when absent). */
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; answer?: () => unknown;

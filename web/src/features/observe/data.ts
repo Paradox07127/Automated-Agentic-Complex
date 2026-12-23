@@ -36,11 +36,11 @@ export interface TaskGuess {
   expiresAt: number;
 }
 
-/** The newest hypothesis still standing: agentd lists only live ones, newest first. */
+/** The task worked on last: agentd lists only live ones, that one first. */
 export async function readTask(): Promise<TaskGuess | null> {
   const w = await get<TaskUnderstandingResponse>('/task-understanding');
-  const h = w.available ? w.hypotheses[0] : undefined;
-  return h ? { id: h.id, revision: h.revision, task: h.task, expiresAt: secToMs(h.expires_at) } : null;
+  const h = w.available ? w.tasks[0] : undefined;
+  return h ? { id: h.id, revision: h.revision, task: h.title, expiresAt: secToMs(h.expires_at) } : null;
 }
 
 export const errorText = (e: unknown): string => recordErrorText(e, ['observe:errors', 'memory:errors']);

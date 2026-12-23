@@ -3,21 +3,25 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(AGENTD))
+
+from infra.store import open_store  # noqa: E402
+
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
        "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture",
        "dance", "card_game", "screen_live")
 
 
 def probe():
-    import sqlite3
     import threading
-    import time
     from contextlib import closing
     from unittest.mock import patch
 
@@ -29,8 +33,8 @@ def probe():
     from daemon.main import AgentdServer, main
     from infra import paths, plugins
     from motion.performer import Performer
-    from infra.store import open_store
     from observation.attention import AttentionStore
+    from observation import summary
     from observation.blacklist import Blacklist
     from personal.memory import Memory
     from test_plugin_routes import request
@@ -110,9 +114,9 @@ def probe():
                                "mouse": None, "secure_input": False}})
             # Today starts before the beats even just after midnight.
             with patch("daemon.context.midnight", return_value=now - 3600):
-                snapshot["context"] = server.context("hi")
+                snapshot["context"] = server.context()
                 server.gate.set_muted({"break"})
-                snapshot["context_break_muted"] = server.context("hi")
+                snapshot["context_break_muted"] = server.context()
         if kept := os.environ.get("TEST_KEPT"):
             from support import add_episode
             observations, consents = agent.observations, ("background_screenshots", "screenshots", "window_text")
@@ -128,7 +132,7 @@ def probe():
                 if kept != "read":  # the settings the shell saves meanwhile; the daemon's poll alone applies them
                     Path(sys.argv[sys.argv.index("--privacy-config") + 1]).write_text(kept, encoding="utf-8")
                 server.sync_privacy()
-            snapshot["frames"] = len(observations.latest()) if observations is not None else \
+            snapshot["frames"] = len(observations.search(limit=30)["items"]) if observations is not None else \
                 server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
             on_disk = b"".join(Path(f"{paths.agentd_db(state)}{suffix}").read_bytes() for suffix in ("", "-wal"))
@@ -153,18 +157,15 @@ def probe():
                     assert request(server, "DELETE", path)[0] == 200
                 snapshot["left"] = stored()
         if settle := os.environ.get("TEST_SETTLE"):
+            summary.CHECK_EVERY = 0
             # As the shell does once agentd is ready: whether she is shown.
             assert request(server, "PUT", "/avatar/visibility", {"visible": settle == "shown", "reason": "user"})[0] == 200
 
             now = time.time()
-            if plugins.on("screen_awareness"):  # a window's text kept from before, due for interpretation once she is shown
-                observations = agent.observations
-                frame = observations.ingest("native_ax", "draft: tea at nine " * 20, at=now - 700, source_key="draft",
-                                            metadata={"app": "Editor", "bundle_id": "x.Editor", "window_id": 8, "title": "draft"})
-                with observations.lock:
-                    observations.db.execute("UPDATE observation_content SET created_at=created_at-700 WHERE hash="
-                                            "(SELECT content_hash FROM observation_frames WHERE id=?)", (frame,))
-                    observations.db.commit()
+            if plugins.on("screen_awareness"):  # ten minutes that ended while she was hidden, due for their summary once she is shown
+                record = dict.fromkeys(("bundle_id", "pid", "window_id", "url_host", "target", "keys", "text", "tree"))
+                server.timeline.ingest([{**record, "ts": now // 600 * 600 - 1200 + i, "kind": "window", "app": "Editor",
+                                         "window_title": f"draft {i}"} for i in range(3)])
             # The shell's screen intake for each screen plug-in that runs: heartbeats and a window's text.
             before, intake = stored(), []
             if plugins.on("screen_awareness"):
@@ -220,8 +221,8 @@ class PluginStartupTest(unittest.TestCase):
                     flags = [arg for i in IDS for arg in ("--plugin-on" if on else "--plugin-off", i)]
                     state = self.snapshot(*flags, directory=directory, settings={"share_window_text": True}, TEST_SETTLE=shown)
                     self.assertEqual((state["caps"]["plugins"], state["degraded"]), (dict.fromkeys(IDS, on), []))
-                    self.assertEqual({"memory_extract", "observation_interpret"} & set(state["asked"]),
-                                     {"memory_extract", "observation_interpret"} if on and shown == "shown" else set())
+                    self.assertEqual({"memory_extract", "observation_summary"} & set(state["asked"]),
+                                     {"memory_extract", "observation_summary"} if on and shown == "shown" else set())
                     # Hidden, the screen intake takes nothing; shown, it takes the heartbeats.
                     answers, (before, after) = [answer for _, answer in state["intake"]], state["kept"]
                     if on and shown == "shown":
@@ -241,6 +242,26 @@ class PluginStartupTest(unittest.TestCase):
             self.assertNotIn(item, off)
         self.assertNotIn("Editor", off)
         self.assertEqual([item in state["context_break_muted"] for item in items], [True, True, False])
+
+    def test_reports_of_the_version_before_survive_a_start_without_the_daily_brief(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state, now = Path(directory) / "state", time.time()
+            state.mkdir()
+            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
+                frame = ("obs-1", "aster", now, "native_ax", "k", "r", 0, '["window_text"]', '{"app": "Mail"}', "h", None)
+                db.execute(f"INSERT INTO observation_frames VALUES ({', '.join('?' * len(frame))})", frame)
+                db.execute("INSERT INTO observation_work_events VALUES ('work-1', 'aster', ?, 't', '{}', ?, 'a')",
+                           (now, json.dumps([{"id": "obs-1", "requires": ["window_text"]}])))
+                db.execute("INSERT INTO observation_briefs VALUES ('b', 'aster', 'daily', '2026-11-04', 'UTC', 0, 0, ?, 'completed', 1, ?, ?, 0)",
+                           (now, json.dumps({"observed_details": [{"detail": "wrote the report"}]}),
+                            json.dumps([{"kind": "work_event", "id": "work-1"}])))
+                db.commit()
+            for brief in ("--plugin-off", "--plugin-on"):
+                self.snapshot("--plugin-on", "screen_awareness", "--plugin-off", "light_ai", brief, "daily_brief",
+                              directory=directory, settings={"share_window_text": True})
+            with contextlib.closing(sqlite3.connect(state / "agentd.sqlite")) as db:
+                self.assertEqual(db.execute("SELECT date, headline FROM day_summaries").fetchall(), [("2026-11-04", "wrote the report")])
+                self.assertEqual(db.execute("SELECT count(*) FROM observation_briefs").fetchone(), (0,))
 
     def test_reset_clears_data_from_disabled_plugins(self):
         state = self.snapshot("--plugin-off", "light_ai", TEST_PLUGIN_RESET="1")

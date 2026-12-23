@@ -137,7 +137,6 @@ class SemanticService:
     def __init__(self, controller):
         self.controller = controller
         self.scheduler = SemanticScheduler()
-        self.observation_scheduler = SemanticScheduler()
         self.usage = controller.server.usage
         self.lock = threading.RLock()
         self.epoch = 0
@@ -151,8 +150,7 @@ class SemanticService:
         with self.lock:
             self.epoch += 1
             sessions = list(self.sessions.values())
-        for scheduler in (self.scheduler, self.observation_scheduler):
-            with scheduler.condition: scheduler.condition.notify_all()
+        with self.scheduler.condition: self.scheduler.condition.notify_all()
         for session in sessions: session.interrupt()
 
     def run(self, purpose, instructions, evidence, *, schema=None, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None):
@@ -164,7 +162,6 @@ class SemanticService:
             failure = c.engine.route_error(config)
             if failure: raise ValueError(failure)
         meter = self.usage
-        scheduler = self.observation_scheduler if purpose=='observation_interpret' else self.scheduler
         conversation = purpose == 'memory_extract' and any(
             source.get('kind') == 'conversation' for source in evidence['sources'])
         with self.lock: epoch = self.epoch
@@ -176,7 +173,7 @@ class SemanticService:
             raise ValueError(cap)
         queued_at = time.monotonic()
         try:
-            scheduler.acquire(purpose,queued_current)
+            self.scheduler.acquire(purpose,queued_current)
         except ValueError:
             if meter: meter.attempt(purpose,'cancelled',conversation=conversation)
             raise
@@ -186,7 +183,7 @@ class SemanticService:
                 attempt,outcome = meter.attempt(purpose,'admitted',conversation=conversation)
                 if outcome in CAPS: paused(); raise ValueError(outcome)
         except BaseException:
-            scheduler.release()
+            self.scheduler.release()
             raise
         ident = 'semantic-' + uuid.uuid4().hex
         session, journal = None, None
@@ -208,7 +205,7 @@ class SemanticService:
             config = c.engine.route(settings, row.route)
             _, consent = s.sync_privacy()
             selected_character=s.character
-            if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
+            if character_id is not None and purpose != 'memory_extract': raise ValueError('invalid_semantic_character')
             cid = character_id or selected_character
             current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting \
                 and s.character == selected_character and s.consent.snapshot()[1] == consent
@@ -233,8 +230,7 @@ class SemanticService:
             if row.shown and reply:
                 system += (f'\nWrite the free-text values in {language.SUPPORTED[reply]}; keep JSON keys, enum values, ids, '
                            'names and verbatim quotes as they are.')
-            context = knowledge.sanitize({'evidence': evidence},part='semantic_context',
-                complete=purpose=='observation_interpret')
+            context = knowledge.sanitize({'evidence': evidence},part='semantic_context')
             prompt = json.dumps(context, ensure_ascii=False, allow_nan=False)
             tools = [DEFINITIONS[name] for name in row.tools]
             if image is not None:
@@ -395,7 +391,7 @@ class SemanticService:
                                 sdk_result.get('cost_usd'), round((time.monotonic()-started)*1000)), ident)
                     finally:
                         with self.lock: self.sessions.pop(ident, None)
-                        scheduler.release()
+                        self.scheduler.release()
 
 
 class SemanticJudge:
@@ -409,15 +405,14 @@ class SemanticJudge:
             'A wrong "speak" breaks their focus, and too many make them annoyed enough to turn the character off; a wrong "stay quiet" '
             'only loses one line, and later chances come. So when both answers are defensible, answer false.\n'
             'evidence.state is the scene summary: ' + ('category is the foreground app\'s category, dwell_min the minutes in the same window, '
-            if window else '') + 'hour the current hour, activity the activity judgment (unknown means the rules did not recognize the app, not that it is a '
+            if window else '') + 'hour the current hour, activity what the user does (other means it is none of the known ones, not that it is a '
             'bad time' + (': judge from category and dwell_min' if window else '') + '). evidence.questions are the questions to answer.\n'
-            'Good moments: the user sits at a sticking point and one line will not cut into typing in progress, such as build_failed '
-            '(a failed build sitting there), waiting_approval (a session waits for their approval), comparing_sources (long back-and-forth '
-            'between sources).\n'
-            'Bad moments: editing_code, typing (writing right now), meeting (a meeting or call), watching_video, gaming, fullscreen '
-            'content, reading (focused reading).\n'
-            'Clearly useful: one concrete help tied to the current activity, such as offering to look at the error after a failed build or '
-            'a heads-up that an approval is waiting. Small talk, praising their effort or a vague offer of help do not count.\n'
+            'Good moments: the user sits at a sticking point and one line will not cut into typing in progress, such as failed true '
+            '(a failed command sitting there).\n'
+            'Bad moments: coding, typing (writing right now), meeting (a meeting or call), sharing (their screen is shown to others), '
+            'watching, gaming, fullscreen content, reading (focused reading).\n'
+            'Clearly useful: one concrete help tied to the current activity, such as offering to look at the error after a failed '
+            'command. Small talk, praising their effort or a vague offer of help do not count.\n'
             'A window appearing, a long stay or typing only shows they are doing that thing, not that they finished, decided or need help.\n'
             'Return {"answers":[{"id":"question id","value":answer,"prob":0 to 1}]}, one item per question, in question order. '
             'value is true or false for yes_no, one of options for choice, a number within scale for score; prob is how sure you are.\n</judge>',

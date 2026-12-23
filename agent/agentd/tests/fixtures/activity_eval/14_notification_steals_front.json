@@ -11,9 +11,9 @@
     {"t": 32, "every": 2, "until": 68, "kind": "attention", "ramp": {"input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 503, "window_id": 103, "title": "module_a.py — project-a", "url_host": null}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "scroll_idle_s": 33.0, "click_idle_s": 33.0, "keys_10s": 60, "keys_60s": 360, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 10, "switches_60s": 2}, "front_video": false, "screen_captured": false}}
   ],
   "checks": [
-    {"t": 20, "activity": "editing_code", "mode": "coding"},
-    {"t": 31, "activity": "editing_code", "mode": "coding"},
-    {"t": 40, "activity": "editing_code", "mode": "coding"},
-    {"t": 68, "activity": "editing_code", "mode": "coding"}
+    {"t": 20, "activity": "coding"},
+    {"t": 31, "activity": "coding"},
+    {"t": 40, "activity": "coding"},
+    {"t": 68, "activity": "coding"}
   ]
 }

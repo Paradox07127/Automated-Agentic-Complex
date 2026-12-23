@@ -1,7 +1,10 @@
+from contextlib import ExitStack
+
 from character.desk_log import DeskLog
 from character.focus import Focus
 from character.proactive_log import ProactiveLog
 from daemon.error_record import RESTARTED
+from daemon.lifecycle import derived_stores
 from infra import paths, plugins
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
@@ -23,6 +26,23 @@ def remember_goals(memory):
                 memory.add(objective, "asserted_by_user", kind="agreement", manual=True)
             memory.db.execute("DELETE FROM personal_goals WHERE goal_id=?", (goal_id,))
             memory.db.commit()
+
+
+def follow_work_records(memory):
+    """Drops the copies an earlier version kept of her own tasks, which are in the task ledger, and unties the work records
+    it tied to typed_text for a prompt in them. Only a day report made from ten-minute
+    summaries, and its week, can hold text of an input field."""
+    without = "requires = (SELECT json_group_array(value) FROM json_each(requires) WHERE value != 'typed_text')"
+    typed = "requires LIKE '%\"typed_text\"%'"
+    with memory.lock:
+        memory.db.execute("DELETE FROM task_cards WHERE id LIKE 'task-role-%'")
+        for table, where in (("session_summaries", "1"), ("task_cards", "1"),
+                             ("observation_frames", "json_extract(metadata, '$.kind') = 'live_hook'"),
+                             ("day_summaries", "period = 'day' AND sources NOT LIKE '%\"tl-%'"),
+                             ("day_summaries", "period = 'week' AND NOT EXISTS (SELECT 1 FROM day_summaries d, json_each("
+                              f"day_summaries.sources) s WHERE d.id = s.value AND d.{typed})")):
+            memory.db.execute(f"UPDATE {table} SET {without} WHERE {typed} AND {where}")
+        memory.db.commit()
 
 
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
@@ -55,9 +75,13 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     if light or plugins.on("daily_brief"):
         server.episodes = Episodes(store_db, lock=store_lock, blacklist=lists)
         server.episodes.reindex()
+    worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
+    if store_db.execute("SELECT 1 FROM observation_briefs UNION ALL SELECT 1 FROM observation_brief_failures").fetchone():
+        # Whatever the switches: ObservationService, made after this, and a privacy sync take what the reports name.
+        with ExitStack() as dormant:
+            _, timeline = derived_stores(dormant, state_dir, errors, attention, server.timeline)
+            worklog.carry_reports(timeline, server.episodes or Episodes(store_db, lock=store_lock, blacklist=lists))
     if plugins.on("daily_brief"):
-        worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
-        worklog.carry_reports(server.timeline, server.episodes)  # before a privacy sync can reach the store
         server.worklog = worklog
         server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
     if plugins.on("personal_agent"):
@@ -65,6 +89,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
     server.memory = memory
     remember_goals(memory)
+    follow_work_records(memory)
     if server.character is not None:
         server.character_since = memory.character_came(server.character)
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),

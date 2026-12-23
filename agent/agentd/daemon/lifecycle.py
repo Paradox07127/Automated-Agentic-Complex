@@ -351,7 +351,8 @@ class LifecycleMixin:
             if self.motion is not None:
                 self.motion.clear_library()
             self._heard.clear()
-            self._turn_facts = self._assembled = self._refused = self.correction = None
+            self._turn_facts = self._assembled = self._refused = None
+            self.user_now.correct(None)
             with self._receipts_lock:
                 self._receipts.clear()
             with self._announce_lock:

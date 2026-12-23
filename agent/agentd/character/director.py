@@ -25,7 +25,7 @@ RENEWED = ("accompany", "sit", "listen", "attend_session")
 TARGET_GONE = c1.PHASE_REASONS["blocked"] + ("covered",)
 FOCUS_SETTLE = 10.0  # seconds the focus stays on another window before a walk toward it may be drawn
 AFTER_DROP_STAND = 30.0  # seconds after the user's drag of her ends in which no seated behavior starts
-STILL = ("typing", "gaming", "switching")
+STILL = ("typing", "gaming")
 EYES = ("eyes", "head")
 TICKED = {"idle": (("full_body",), ("speech_start",)),
           "observe": (EYES, ("focus_change", "target_gone")),
@@ -659,7 +659,7 @@ class Director:
         if (hint is None or capabilities is None or kind not in capabilities
                 or now - hint[1] < CLIMB_SETTLE or now - hint[2] > CLIMB_LEASE
                 or self.port.stage() != "normal" or self.port.body_taken() or self.port.performing() or _speech(s)
-                or self._meeting or s.get("activity") in ("switching", "gaming")
+                or self._meeting or s.get("activity") == "gaming"
                 or self.routine.plan is not None and self.routine.plan["name"] != "idle"
                 or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
                        and (r["behavior"]["type"] != "idle" or r["behavior"]["priority"] > 0 or r.get("exiting"))
@@ -1145,7 +1145,7 @@ class Director:
                     return
                 self.port.cancel(record, "expired", "_follow_routine")
             self.routine.end(now)
-        if paused or self._meeting or s.get("activity") == "switching" or self.port.performing():
+        if paused or self._meeting or self.port.performing():
             return
         working = s["session"] is not None and s["state"] in ACCOMPANY
         moment = self._moment(s, working, seated, present)
@@ -1159,7 +1159,7 @@ class Director:
         choices = self._choices(s, now)
         picked = self.routine.choose(now, [kind for kind in TICKED if choices[kind]],
                                      {"activity": s.get("activity"), "working": working, "seated": seated,
-                                      "present": present, "guard": self.port.offers("guard"), "music": s.get("music")})
+                                      "present": present, "failed": s["failed"], "guard": self.port.offers("guard"), "music": s.get("music")})
         if picked is None:
             self._waiting = moment, None
             return
@@ -1187,7 +1187,7 @@ class Director:
         return (self.port.body_state.read()[1],
                 tuple(i for i, r in self.port.active.items() if not r["spec"].get("chosen")), self.port.stage(),
                 _speech(s) or self.port.speaking(s),
-                s.get("activity"), s["typing"], s["fullscreen"], s["window_id"], self.port.window_state(s["window_id"]),
+                s.get("activity"), s["failed"], s["typing"], s["fullscreen"], s["window_id"], self.port.window_state(s["window_id"]),
                 dict(self.port.switches), working, seated, present,
                 tuple(name for name in ACTS if self.routine.wants(name)))
 

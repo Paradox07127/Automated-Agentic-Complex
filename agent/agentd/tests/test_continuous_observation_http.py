@@ -88,7 +88,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
             read=[]
             def run(instructions,evidence,current):
                 read.extend(m for m in marks if m in evidence['record'])
-                return {'title':'t','summary':' '.join(read),'threads':[]}
+                return {'title':'t','summary':' '.join(read),'threads':[],'tasks':[]}
             for segment in timeline.segments(): summarize(timeline,segment['segment'],run,Summarizer(self.server).recording)
             return read
         tab={'url_host':'news.test','title':'News','browser_session':'s','tab_id':1}
@@ -128,18 +128,13 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.addCleanup(self.server.attention.close)
         frames={app:o.ingest('native_ax','notes of '+app,metadata={'app':app,'bundle_id':'x.'+app,'title':app},source_key='k-'+app,at=now-10)
                 for app in ('Xapp','Yapp')}
-        with self.db:
-            self.db.executemany('INSERT INTO observation_work_events VALUES(?,?,?,?,?,?,?)',
-                [('work-'+app,self.server.character,now-5,app,json.dumps({'title':app}),json.dumps([o.dependency(o.get(ident))]),'analysis')
-                 for app,ident in frames.items()])
-        rows=lambda:(sorted(r[0] for r in self.db.execute('SELECT id FROM observation_frames')),  # noqa: E731
-                     sorted(r[0] for r in self.db.execute('SELECT id FROM observation_work_events')))
-        kept=rows();self.assertEqual(len(kept[0]),2)
+        rows=lambda:sorted(r[0] for r in self.db.execute('SELECT id FROM observation_frames'))  # noqa: E731
+        kept=rows();self.assertEqual(len(kept),2)
         exclude=lambda delete:self.request('POST','/blacklist',{'field':'app_names','value':'Xapp','delete_existing':delete})[0]  # noqa: E731
         self.assertEqual(exclude(False),200)
         self.assertEqual(rows(),kept)
         self.assertEqual(exclude(True),200)
-        self.assertEqual(rows(),([frames['Yapp']],['work-Yapp']))
+        self.assertEqual(rows(),[frames['Yapp']])
 
     def test_a_looked_at_window_known_only_by_the_look_is_judged_and_deleted_by_its_metadata(self):
         self.ready();blacklist=self.server.capture.blacklist

@@ -130,7 +130,7 @@
           "sdk_session_id": null,
           "dependencies": [],
           "result": {
-            "purpose": "observation_interpret",
+            "purpose": "observation_summary",
             "duration_ms": 1,
             "timing": {
               "queue_ms": 0,

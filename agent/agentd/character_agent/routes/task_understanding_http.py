@@ -10,7 +10,7 @@ def route(handler, method, path):
                                           'task_understanding_unavailable')
     if refused: return reply(*refused)
     if method == 'GET':
-        return reply(200, service.task_understanding_context())
+        return reply(200, {'available': service.allowed() and not service.memory.paused(), 'tasks': service.tasks()})
     try:
         body = handler.body()
         return reply(200, service.correct_task(path.split('/')[2], body['revision'], action=body.get('action'), text=body.get('text')))

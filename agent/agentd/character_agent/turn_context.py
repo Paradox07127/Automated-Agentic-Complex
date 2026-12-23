@@ -4,7 +4,6 @@ import re
 from brain.language import SYSTEM_RULE
 from brain.markers import unsounded
 from brain.persona import catchphrases_in, prompt_user, render_guide_examples, render_persona
-from character_agent.services import worklog_digest
 from character_agent.services.semantic import MARKER
 from infra import plugins
 from infra.platform import USER_MACHINE
@@ -99,20 +98,15 @@ def _extract_local_time(context):
     return _LOCAL_TIME_SECONDS.sub(r"\1", first), rest if sep else ""
 
 
-def render_observations(observed, screen):
+def render_observations(tasks, screen):
     """screen: what server.recent_screen() gives."""
-    lines = []
-    if observed.get('error'):
-        lines.append('Screen reading is not working right now.')
-    tasks = observed.get('tasks', [])
-    if tasks:
-        lines.append('Tasks:')
+    lines = ['Tasks:'] if tasks else []
     for task in tasks:
         line = f"- {task['title']} [{task['state']}]"
-        if task.get('current_step'):
-            line += f" now: {task['current_step']}"
-        if task.get('next_steps'):
-            line += "; next: " + "; ".join(task['next_steps'][:2])
+        if task['progress']:
+            line += f" {task['progress']}"
+        if task['next_step']:
+            line += f"; next: {task['next_step']}"
         lines.append(line)
     if screen:
         lines.append(screen)
@@ -184,9 +178,9 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     used = []
     directives = []
     quoted = []
-    observed = controller.observations.understanding() if controller.observations and trace.get('remember', True) else None
+    tasks = controller.observations.tasks() if controller.observations and trace.get('remember', True) else None
     local_time_line, context = _extract_local_time(
-        server.context(text, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
+        server.context('knowledge_read' in offered, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
     if trace.get('controls'):
         context += controls_material(card, trace['controls'])
     if trace.get('window_in_front'):
@@ -252,15 +246,14 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         parts.append("An earlier episode this message may recall (a summary of what was seen then, not the user's words): " +
                      f"({episode['date']}) {episode['text']}")
     if not side and trace.get('remember', True) and server.worklog is not None and not server.observation_paused():
-        projects = {worklog_digest.project(s['cwd']) for s in server.registry.snapshot()['sessions']} - {None}
-        worked = server.worklog.inject(turn_started.timestamp(), projects=projects)
+        worked = server.worklog.inject(turn_started.timestamp())
         if worked:
             parts.append(egress.observed(worked))
-    if observed is not None:
-        seen = render_observations(observed, server.recent_screen())
+    if tasks is not None:
+        seen = render_observations(tasks, server.recent_screen())
         if seen:
             parts.append(egress.observed(seen))
-        used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
+        used += [('observation_task', t['id']) for t in tasks]
     if local_time_line:
         parts.append(local_time_line)
     context = "\n".join(parts)

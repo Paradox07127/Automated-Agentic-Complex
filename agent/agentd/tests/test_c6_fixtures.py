@@ -48,7 +48,7 @@ from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
-from observation.timeline import Timeline  # noqa: E402
+from observation.timeline import SEGMENT_S, Timeline  # noqa: E402
 import test_integration_routes  # the module, not its TestCase, so unittest does not collect its tests here again
 from test_plugin_routes import request
 from test_route_registry import SAMPLES, concretise
@@ -233,8 +233,7 @@ class C6SchemaTest(unittest.TestCase):
         "integration-motions.json": ("phrases",),
         "integration-timeline.json": ("segments", "segments[].apps"),
         "memory.json": ("facts",),
-        "memory-task.json": ("sessions",),
-        "memory-tasks.json": ("tasks",),
+        "memory-projects.json": ("projects", "projects.days"),
         "memory-versions.json": ("versions",),
         "memory-export.json": ("facts",),
         "memory-runs.json": ("runs",),
@@ -245,7 +244,7 @@ class C6SchemaTest(unittest.TestCase):
         "session-lines.json": ("lines",),
         "sessions.json": ("sessions",),
         "state.json": ("sessions",),
-        "task-understanding.json": ("hypotheses",),
+        "task-understanding.json": ("tasks",),
         "tasks.json": ("tasks",),
         "trace-events.json": ("events",),
         "trace-events-page.json": ("events",),
@@ -340,7 +339,6 @@ class C6SchemaTest(unittest.TestCase):
         self.assertIsNotNone(controller.deliveries.produce("run-1"))
         server.broker.open("claude", "session", tool_name="Read", tool_summary="file")
         self.params = {"conversation_id": conversation}
-        self.params["task_id"] = "task-hostlink"
         self.seed_day(state, lock)
         self.seed_observation()
         package(state / "plugins" / PLUGIN_EXAMPLE["id"])
@@ -352,7 +350,6 @@ class C6SchemaTest(unittest.TestCase):
         episode = next(e["id"] for e in server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract")
         self.params.update(session_id=next(iter(server.sessions.sessions)), trace_id="5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
                            episode_id=str(episode), run_id="run-1", job_id=jobs.list()[0]["job_id"])
-        # /agent/tasks/:task_id names a canonical task, not the work log card /memory/tasks/:task_id names.
         canonical = {"task_id": "task:" + "a" * 32}
         self.route_params = {"/agent/tasks/:task_id/detail": canonical,
                              "/agent/runs/:run_id/items": {"run_id": "run-1"},
@@ -384,33 +381,26 @@ class C6SchemaTest(unittest.TestCase):
         server.sessions.sessions[own.session_id] = own
 
     def seed_observation(self):
-        """An analysed page with one task rejected, a newer unanalysed page, and yesterday's report, so the observation
-        routes' lists, queue counts and corrections are filled; their model calls go to a fake session."""
+        """Two pages, a task a summary found with another one rejected, and yesterday's report, so the observation routes'
+        lists and corrections are filled; the report's model call goes to a fake session."""
         server, now = self.server, time.time()
         controller, observations = server.character_agent, server.character_agent.observations
         page = {"type": "page", "ts": now, "url_host": "github.com", "title": "CI 运行", "tab_id": 3}
-        first = observations.ingest("browser", "构建失败：render_test 超时", metadata=page, at=now - 60,
+        observations.ingest("browser", "构建失败：render_test 超时", metadata=page, at=now - 60,
                                     source_key="browser:s:3:page")
 
         def script(session, prompt, options):
-            evidence = json.loads(prompt)["evidence"]
-            if "observations" in evidence:
-                quote = [{"observation_id": first, "quote": "render_test"}]
-                task = {"title": "修复渲染测试", "objective": "让 CI 通过", "current_step": "查看失败日志",
-                        "state": "investigating", "unresolved": ["超时原因"], "next_steps": ["本地重跑"],
-                        "confidence": 0.6, "evidence": quote}
-                value = {"observed_facts": [{"text": "CI 构建失败", "evidence": quote}],
-                         "work_events": [{"title": "CI 失败", "summary": "render_test 超时", "task_key": "fix-render-test",
-                                          "state": "investigating", "evidence": quote}],
-                         "task_updates": [{**task, "task_key": "fix-render-test"}, {**task, "task_key": "other-task"}],
-                         "uncertainties": ["未看到本地日志"]}
-            else:
-                value = {"headline": "预算报告改到第二版", "projects": [{"project": "预算", "summary": "核对了来源"}],
-                         "open_loops": ["数据待核验"], "suggestions": ["先定模板"]}
+            value = {"headline": "预算报告改到第二版", "projects": [{"project": "预算", "summary": "核对了来源"}],
+                     "open_loops": ["数据待核验"], "suggestions": ["先定模板"]}
             yield {"type": "result", "success": True, "text": json.dumps(value, ensure_ascii=False), "model": "fixture"}
         controller.engine.session_factory_override = lambda definitions: FakeSession(script)
-        self.assertEqual(observations.run_once()["state"], "completed")
-        rejected = next(t for t in observations.context()["tasks"] if t["task_key"] == "other-task")
+        segment = int(now // SEGMENT_S - 1) * SEGMENT_S
+        server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", Blacklist(deny_blacklist(Path(self.tmp.name) / "timeline-blacklist.json")))
+        self.addCleanup(server.timeline.close)
+        observations.update_tasks(segment, {"character": server.character, "generation": observations.epoch, "segments": [], "current": [], "rejected": []},
+                                  [{"key": key, "title": title, "state": "working", "progress": "查看失败日志", "next_step": "本地重跑"}
+                                   for key, title in (("fix-render-test", "修复渲染测试"), ("other-task", "整理素材"))])
+        rejected = next(t for t in observations.tasks() if t["title"] == "整理素材")
         observations.correct_task(rejected["id"], 1, action="reject")
         self.assertTrue(observations.ingest("browser", "本地重跑通过", metadata=page, source_key="browser:s:3:page"))
         day = datetime.date.today() - datetime.timedelta(days=1)
@@ -585,7 +575,7 @@ class C6SchemaTest(unittest.TestCase):
         self.server.clock = lambda: beat["ts"]
         self.server.user_now = UserNow(clock=self.server.clock)  # the fixture's absence id comes from this start
         full = json.loads((FIXTURES / "user-coarse-reply.json").read_text(encoding="utf-8"))
-        minimal = {"presence": "present", "stage": "normal", "doing": "idle", "absence": None, "revision": 1, "typing": False,
+        minimal = {"presence": "present", "stage": "normal", "doing": "other", "absence": None, "revision": 1, "typing": False,
                    "paused": False}
         for name, expected in (("minimal", (200, minimal)), ("full", (200, full)),
                                ("invalid", (400, {"error": "invalid_payload", "path": "front"}))):

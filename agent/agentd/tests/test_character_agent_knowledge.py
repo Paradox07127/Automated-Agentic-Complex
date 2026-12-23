@@ -165,14 +165,14 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(service.call("knowledge_read", {"source": "memory", "id": hidden})["error"]["code"], "source_unavailable")
 
     def test_a_fact_seen_again_and_expired_activity_cues_leave_a_running_turn_valid(self):
-        cues = {"available": True, "observed_at": self.now, "expires_at": self.now + 120, "mode": "coding"}
+        cues = {"available": True, "observed_at": self.now, "expires_at": self.now + 120, "activity": "coding"}
         ident = self.fact()
         self.permissions["behavior"] = True
         service = self.make_service(behavior_context=lambda: cues)
         self.assertTrue(service.profile(limit=12, max_chars=2000))
         self.assertIn("coding", service.call("knowledge_search", {"query": "在忙什么", "sources": ["behavior"]})["items"][0]["text"])
         self.db.execute("UPDATE facts SET evidence='[\"agent_run:again\"]',reinforcement=reinforcement+1 WHERE fact_id=?", (ident,))
-        cues.update(observed_at=self.now + 60, expires_at=self.now + 180, mode="reading")
+        cues.update(observed_at=self.now + 60, expires_at=self.now + 180, activity="reading")
         self.assertTrue(service.valid())
         self.now += 3600
         self.assertTrue(service.valid())

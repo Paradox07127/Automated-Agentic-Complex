@@ -15,7 +15,7 @@ LESS_STEP = 0.15
 KEPT = 256
 # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
 NO_QUIET = (False, [[22 * 60, 8 * 60]])
-UNSEEN = {"presence": "unknown", "typing": False, "doing": "idle", "stage": "normal",
+UNSEEN = {"presence": "unknown", "typing": False, "doing": "other", "stage": "normal",
           "flags": {"fullscreen": False, "user_speaking": False}, "overrides": {"hidden": False}}
 
 

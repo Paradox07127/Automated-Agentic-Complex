@@ -12,7 +12,8 @@ from observation.attention import BUCKETS
 from observation.blacklist import HIDDEN, bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
-from observation.user_now import ABSENT, CONTENT_KINDS
+from observation import activity
+from observation.user_now import ABSENT
 from daemon.constants import RAW_KINDS, RAW_PAST, RAW_TEXT
 from infra.localtime import midnight
 from infra.numbers import finite_number
@@ -146,13 +147,12 @@ class ContextInputMixin:
         presence = self.server.user_now.snapshot()["presence"]
         if not store.ingest(beat, absent=presence in ABSENT):
             return
+        self.server.user_now.look(beat["ts"], activity.front(store))
         self.server.focus.beat(category(beat["front"]), beat["ts"], presence == "present")
         if self.server.proactive is not None:
             self.server.proactive.beat(beat)
         if self.server.capture is not None:
             self.server.capture.secure_input(beat.get("secure_input") is True)
-        kind = category(store.blacklist.scrub(beat["front"]))
-        self.server.user_now.content(beat["ts"], kind if kind in CONTENT_KINDS else None)
 
     def _attention_events(self, body):
         store = self.server.attention

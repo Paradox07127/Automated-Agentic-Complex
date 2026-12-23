@@ -28,10 +28,9 @@ class LifecycleForgetTests(base.IntegrationFixture):
             'source_run_id': 'r-seen', 'character_id': self.server.character}, conversation_id=active, source_turn_id='r-seen')
         self.controller.jobs.store.settle(job['job_id'], 'succeeded', {'reply': 'PRIVATE REPLY'}, from_states=('queued',))
         work = self.server.stored_worklog()
-        for task_id, title in (('t-seen', 'PRIVATE SEEN TITLE'), ('t-went-on', 'PRIVATE WENT ON TITLE'), ('t-kept', 'Visible kept')):
-            work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': title, 'goal': '', 'goal_authority': '',
-                              'status': 'done', 'status_authority': 'tool_verified', 'progress': 'Answered: ' + title,
-                              'next_step': '', 'blockers': [], 'first_at': 1., 'last_at': 2., 'requires': []})
+        for date, task_id, title in (('2026-11-03', 't-seen', 'PRIVATE SEEN TITLE'), ('2026-11-04', 't-kept', 'Visible kept')):
+            work.put_day('day', date, {'headline': title, 'body': {}, 'inject': title, 'partial': False,
+                                       'sources': ['task-role-' + task_id], 'requires': []})
         # The daemon's state directory, which holds the ledger the agent left.
         controller, self.server.character_agent, self.server.state_dir = self.server.character_agent, None, self.controller.state_dir
         try:
@@ -39,7 +38,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
         finally:
             self.server.character_agent, self.server.state_dir = controller, None
         db = self.server.memory.db
-        texts = {'work memory': json.dumps(work.tasks(), ensure_ascii=False),
+        texts = {'work memory': json.dumps(work.days(), ensure_ascii=False),
                  'deliveries': json.dumps(db.execute('SELECT title,payload FROM personal_deliveries').fetchall(), ensure_ascii=False),
                  'jobs': json.dumps(db.execute('SELECT title,result,payload FROM personal_jobs').fetchall(), ensure_ascii=False),
                  'task titles': json.dumps(db.execute('SELECT title FROM tasks').fetchall(), ensure_ascii=False),

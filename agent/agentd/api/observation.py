@@ -47,13 +47,11 @@ class ObservationMixin:
         body = self.body()
         server = self.server
         if body["activity"] is None:
-            server.correction = None
+            server.user_now.correct(None)
             server._context_changed("activity")
             return self.json(200, {"activity": None, "until": None})
-        chosen, minutes = body["activity"], body["minutes"]
-        scene = server.activity()
-        until, focus_id = server.clock() + minutes * 60, scene and scene["focus_id"]
-        server.correction = {"activity": chosen, "until": until, "focus_id": focus_id}
+        chosen, until = body["activity"], server.clock() + body["minutes"] * 60
+        server.user_now.correct(chosen, until)
         server._context_changed("activity")
         self.json(200, {"activity": chosen, "until": wall(until)})
 

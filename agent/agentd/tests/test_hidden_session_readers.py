@@ -46,7 +46,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
                 "day summary": json.dumps(self.server.day_session_summary(time.strftime("%Y-%m-%d"))),
                 "/sessions": json.dumps(self.request("GET", "/sessions")[1]["sessions"]),
                 "diagnostics": json.dumps(self.server.diag_state()["sessions"]["sessions"]),
-                "context": self.server.context("hi"),
+                "context": self.server.context(),
                 "desktop presence": json.dumps(_session_rows(self.server)[0])}
         db = sqlite3.connect(":memory:"); self.addCleanup(db.close)
         db.execute("CREATE TABLE own_sessions(cwd)"); db.execute("CREATE TABLE tasks(cwd)")
@@ -72,7 +72,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
 
     def test_a_rule_that_names_one_session_s_folder_hides_it_from_every_reader_and_leaves_the_other(self):
         lists, titles = self.watched(), self.server.registry
-        self.server.session_logs = logs = SessionLogs(lambda *_: None, hides=self.server.title_hidden)
+        self.server.session_logs = logs = SessionLogs(lambda *_: None)
         garden = ("claude", "gardensession")
         for case, rule, hide, undo in (
                 ("its folder", "/x/garden", lambda: None, lambda: None),

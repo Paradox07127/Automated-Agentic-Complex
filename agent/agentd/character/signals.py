@@ -18,13 +18,11 @@ from brain.language import localized
 
 EVERY = 5.0
 DAILY_CAP = 12
-TASK_EVERY = 60
 REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of the three days a repeat needs
 RECHECKED = ('approval_wait', 'run_quiet')  # each tick finds these again while they hold; the others are told of once
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
-CATEGORIES = {'task_stalled': 'task', 'repeat': 'repeat'}
 VALUES = {'approval_wait': .8, 'own_approval': .8, 'check_failed': .7, 'session_error': .7, 'run_quiet': .6, 'turn_done': .5,
-          'task_stalled': .55, 'repeat': .5}
+          'repeat': .5}
 ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请求被限流',
                       'authentication_failed': '认证失败', 'authentication_error': '认证失败',
                       'api_error': '接口出错', 'api': '接口出错', 'server_error': '服务出错',
@@ -49,8 +47,7 @@ LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offe
                      'task': '任务', 'approval': '{agent} 等待批准 {target}（已等待 {minutes} 分钟）',
                      'own_approval': '等你批准：{title}',
                      'quiet': '{agent} 的 {target} 已无活动 {minutes} 分钟', 'quiet_offer': '检查会话状态',
-                     'quiet_reply': '检查 {project} 会话是否已阻塞',
-                     'stalled': '「{title}」已停滞一天，上次步骤：{step}', 'stalled_bare': '「{title}」已停滞一天'},
+                     'quiet_reply': '检查 {project} 会话是否已阻塞'},
          'en': {'check': "{agent}'s tests ({label}) did not pass", 'check_offer': 'Open a session to look?',
                 'check_reply': "Open a session to look at why {project}'s {label} did not pass",
                 'error_default': 'the session hit an error',
@@ -61,9 +58,7 @@ LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offe
                 'own_approval': 'Waiting for your approval: {title}',
                 'quiet': "{agent}'s {target} has been quiet for {minutes} min",
                 'quiet_offer': 'Want me to check whether it is stuck?',
-                'quiet_reply': 'Check whether that session in {project} is stuck',
-                'stalled': '"{title}" has not moved for a day; it last stopped at: {step}',
-                'stalled_bare': '"{title}" has not moved for a day'},
+                'quiet_reply': 'Check whether that session in {project} is stuck'},
          'ja': {'check': '{agent} のテスト（{label}）が通らなかった', 'check_offer': 'セッションを開いて見てみる？',
                 'check_reply': 'セッションを開いて、{project} の {label} がなぜ通らなかったか見て',
                 'error_default': 'セッションでエラーが出た',
@@ -73,8 +68,7 @@ LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offe
                 'approval': '{agent} が {target} の承認を {minutes} 分待っている',
                 'own_approval': '承認待ち：{title}',
                 'quiet': '{agent} の {target} が {minutes} 分動いていない', 'quiet_offer': '止まっていないか見てみようか？',
-                'quiet_reply': '{project} のあのセッションが止まっていないか見て',
-                'stalled': '「{title}」が一日止まっている。前回は：{step}', 'stalled_bare': '「{title}」が一日止まっている'}}
+                'quiet_reply': '{project} のあのセッションが止まっていないか見て'}}
 REPEAT = {'zh-Hans': '这周你有 {days} 天都在{what}', 'en': 'This week, on {days} days, you were {what}',
           'ja': '今週は {days} 日、「{what}」をしていたね'}
 MARKDOWN = re.compile(r'^#+\s*|\*+|`+|__')
@@ -98,17 +92,17 @@ class Signals:
         self.worklog, self.semantic, self.report_time = worklog, semantic, report_time
         self.egress = egress
         self.spawn, self.work_allowed = spawn, work_allowed
-        self._task_at = self._present_since = self._repeat_day = None
+        self._repeat_day = None
         self._repeat_checked = None  # clock time
-        self._category_days = {}
+        self._repeat_told = None  # the day one was told
         self._repeat_running = False
         self._generation = 0
         self._seed()
 
     def _seed(self):
         for trigger, _, _, at in self.thoughts.log.thoughts_from('signal.'):
-            reason = trigger.removeprefix('signal.')
-            self._category_days[CATEGORIES.get(reason, reason)] = datetime.date.fromtimestamp(at)
+            if trigger == 'signal.repeat':
+                self._repeat_told = datetime.date.fromtimestamp(at)
 
     def reset(self):
         with self._lock:
@@ -116,7 +110,7 @@ class Signals:
             self._turns.clear()
             self._seen.clear()
             self._day, self._count = None, 0
-            self._category_days.clear()
+            self._repeat_told = None
 
     def _own(self, sid):
         return sid.startswith('own:') or self.sessions is not None and self.sessions.own_id(sid) != sid
@@ -194,10 +188,6 @@ class Signals:
             if self._tick_at is not None and now - self._tick_at < EVERY:
                 return
             self._tick_at = now
-            if self.presence() != 'present':
-                self._present_since = None
-            elif self._present_since is None:
-                self._present_since = now
             rows = self.registry.snapshot(now)['sessions']
             live = {(r['source'], r['session_id']): r for r in rows}
             pending = {r['request_id'] for r in self.pending()}
@@ -222,9 +212,6 @@ class Signals:
                                lines['quiet_offer'],
                                lines['quiet_reply'].format(project=session_names(rows)[row['display_session']]), now=now)
             if self.worklog is not None:
-                if self._task_at is None or now - self._task_at >= TASK_EVERY:
-                    self._task_at = now
-                    self._tasks(now, rows)
                 self._repeat(now)
 
     def returned(self, told=()):
@@ -287,36 +274,8 @@ class Signals:
         return not self._own(sid) and self.work_allowed(summary) and self.allowed(
             {'source': summary.get('agent') or 'worklog', 'session_id': sid, 'cwd': summary.get('cwd')})
 
-    def _task_eligible(self, card, now, rows):
-        if card['status'] != 'active' or not self.work_allowed(card):
-            return False
-        linked = self.worklog.sessions_for_task(card['id'])
-        if any(not self._summary_allowed(s) for s in linked):
-            return False
-        running = {(r['source'], r['session_id']) for r in rows if r['effective_state'] in RUNNING}
-        return self._present_since is not None and now - self._present_since >= 300 \
-            and card['last_at'] < now - 86400 \
-            and not any((s.get('agent'), s['session_key']) in running for s in linked)
-
-    def _tasks(self, now, rows):
-        lines = self._lines()
-        for card in self.worklog.tasks(('active',)):
-            if not self._task_eligible(card, now, rows):
-                continue
-            title, step = card['title'], card['next_step']
-            row = {'category': 'task', 'source': 'task', 'session_id': card['id'],
-                   'display_session': f"task:{card['id']}", 'observed_at': now, 'card': card, 'version': self._version()}
-            offer, reply = reminder_offer(title, step, language=self.semantic.reply())
-            self._emit('task_stalled', row, lines['stalled' if step else 'stalled_bare'].format(title=title, step=step),
-                       offer, reply, now=now)
-
-    def _work_valid(self, row, now):
-        if row['version'] != self._version():
-            return False
-        if row['category'] == 'task':
-            card = next((c for c in self.worklog.tasks(('active',)) if c['id'] == row['card']['id']), None)
-            return card == row['card'] and self._task_eligible(card, now, self.registry.snapshot(now)['sessions'])
-        return all(self._summary_allowed(s) for s in row['evidence'])
+    def _work_valid(self, row):
+        return row['version'] == self._version() and all(self._summary_allowed(s) for s in row['evidence'])
 
     def _repeat(self, now):
         moment = datetime.datetime.fromtimestamp(now)
@@ -358,7 +317,7 @@ class Signals:
             now = self.clock()
             row = {'category': 'repeat', 'source': 'repeat', 'session_id': what,
                    'display_session': f'repeat:{what}', 'observed_at': now, 'version': version, 'evidence': evidence}
-            offer, reply = reminder_offer(what, '', daily=True, language=language) \
+            offer, reply = reminder_offer(what, language) \
                 if found['cadence'] == 'daily' else (None, None)
             text = localized(REPEAT, language).format(days=days, what=what)
             with self._lock:
@@ -372,7 +331,7 @@ class Signals:
         now = self.clock() if now is None else now
         category = row.get('category', 'session')
         if not self.allowed(row) or (self._own(row['session_id']) if category == 'session'
-                                     else not self._work_valid(row, now)):
+                                     else not self._work_valid(row)):
             return False
         turn = self._turns.get((row['source'], row['session_id']))
         if category == 'session' and (turn is None or reason in ('approval_wait', 'run_quiet') and reason in turn['sent']):
@@ -396,7 +355,7 @@ class Signals:
             self._day, self._count = moment.date(), 0
         if self._count >= DAILY_CAP:
             return False
-        if category in ('task', 'repeat') and self._category_days.get(category) == moment.date():
+        if category == 'repeat' and self._repeat_told == moment.date():
             return False
         if not self._post(category, reason, candidate, moment, text=text, offer=offer, reply=reply,
                           session_id=row['display_session'] if category == 'session' else None):
@@ -404,8 +363,8 @@ class Signals:
         self._count += 1
         if turn is not None:
             turn['sent'].add(reason)
-        if category in ('task', 'repeat'):
-            self._category_days[category] = moment.date()
+        if category == 'repeat':
+            self._repeat_told = moment.date()
         if key is not None:
             self._seen[key] = True
             while len(self._seen) > HISTORY:

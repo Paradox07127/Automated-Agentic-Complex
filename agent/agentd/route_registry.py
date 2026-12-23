@@ -22,7 +22,6 @@ CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/moti
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
 CHARACTER_PROFILE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/profile$")
 INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64})$")
-MEMORY_TASK_PATH = re.compile(r"^/memory/tasks/([^/]{1,64})$")
 MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
 OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
 BRIEF_PATH = re.compile(r"^/observation/briefs/(daily|weekly)-(\d{4}-\d{2}-\d{2})$")
@@ -37,8 +36,8 @@ CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
 CANONICAL_TASK_DETAIL_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/detail$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
-OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
-TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$")
+OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:obs-[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
+TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/[A-Za-z0-9_-]{1,128}/correct$")
 STACK_COLLAPSE_PATH = re.compile(r"^/stack/cards/([^/]{1,256})/collapse$")
 PLUGIN_PATH = re.compile(r"^/plugins/([^/]{1,96})$")
 
@@ -153,12 +152,8 @@ REGISTRY = (
     Route("GET", "/memory", UI, ("main",), action="_memory_read", response="memory.json", user_data=True),
     Route("GET", "/memory/sessions", UI, ("main",), owner=WORKLOG_HTTP, response="memory-sessions.json",
           user_data=True),
-    Route("GET", "/memory/tasks", UI, ("main",), owner=WORKLOG_HTTP, response="memory-tasks.json",
+    Route("GET", "/memory/projects", UI, ("main",), owner=WORKLOG_HTTP, response="memory-projects.json",
           user_data=True),
-    Route("GET", MEMORY_TASK_PATH, UI, ("main",), templates=("/memory/tasks/:task_id",), owner=WORKLOG_HTTP,
-          response="memory-task.json", user_data=True),
-    Route("PATCH", MEMORY_TASK_PATH, UI, ("main",), templates=("/memory/tasks/:task_id",), owner=WORKLOG_HTTP,
-          request="memory-task-request.json", response="memory-task-card.json", user_data=True),
     Route("GET", "/memory/export", UI, ("main",), action="_memory_read", response="memory-export.json",
           user_data=True),
     Route("GET", re.compile(r"^/memory/facts/([^/]{1,64})/versions$"), UI, ("main",),

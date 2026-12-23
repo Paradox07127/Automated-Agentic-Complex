@@ -29,7 +29,7 @@ const WATCHED = ['focus', 'window', 'title', 'geometry'];
 export interface UserAnswer {
   presence: string;
   stage: string;
-  /** user_now's `doing`: sharing, meeting, gaming, watching, typing, reading, browsing or idle. */
+  /** user_now's `doing`: sharing, meeting, gaming, watching, coding, typing, reading, away or other. */
   doing: string;
   absence: { id: string; since: number } | null;
   revision: number;
@@ -39,7 +39,7 @@ export interface UserAnswer {
 }
 
 /** What every consumer reads while there is no answer (agentd not up, or the last POST failed, which keeps `paused`). */
-export const NO_ANSWER: UserAnswer = Object.freeze({ presence: 'present', stage: 'normal', doing: 'idle', absence: null, revision: 0, typing: false,
+export const NO_ANSWER: UserAnswer = Object.freeze({ presence: 'present', stage: 'normal', doing: 'other', absence: null, revision: 0, typing: false,
   paused: false });
 
 /** The answer, or null when a field is missing or of another type. */

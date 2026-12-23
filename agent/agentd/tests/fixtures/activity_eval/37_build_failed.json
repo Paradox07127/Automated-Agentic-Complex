@@ -1,7 +1,7 @@
 {
   "name": "37_build_failed",
   "platform": "macos",
-  "why": "会话的构建命令失败：在它的终端里是构建失败，切到编辑器后仍是",
+  "why": "会话的构建命令失败：在它的终端里、切到编辑器后都知道失败了，活动仍是编程",
   "events": [
     {"t": 0, "every": 2, "until": 68, "kind": "coarse", "ramp": {"input.key_idle_s": 1.0}, "body": {"idle_s": 0.4, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
     {"t": 0, "every": 2, "until": 28, "kind": "attention", "ramp": {"input.key_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "iTerm2", "bundle_id": "com.googlecode.iterm2", "pid": 504, "window_id": 104, "title": "project-a — zsh", "url_host": null}, "mouse": null, "idle_s": 0.4, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "scroll_idle_s": 0.5, "click_idle_s": 1.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 75, "moves_10s": 15, "switches_60s": 0}, "front_video": false, "screen_captured": false}},
@@ -11,8 +11,8 @@
     {"t": 10, "kind": "hook", "body": {"hook_event_name": "PostToolUseFailure", "session_id": "s-a", "cwd": "/Users/dev/projects/project-a", "error": "exit 1", "tool_name": "Bash", "tool_input": {"command": "swift build"}, "tool_use_id": "u1"}}
   ],
   "checks": [
-    {"t": 8, "activity": "terminal"},
-    {"t": 20, "activity": "build_failed", "mode": "coding", "related_session_ids": ["claude:s-a"]},
-    {"t": 60, "activity": "build_failed", "related_session_ids": ["claude:s-a"]}
+    {"t": 8, "activity": "coding", "failed": false},
+    {"t": 20, "activity": "coding", "related_session_ids": ["claude:s-a"], "failed": true},
+    {"t": 60, "activity": "coding", "related_session_ids": ["claude:s-a"], "failed": true}
   ]
 }

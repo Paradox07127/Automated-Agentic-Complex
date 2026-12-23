@@ -9,7 +9,7 @@ from infra.localtime import wall
 
 EPISODE_ID = re.compile(r"[0-9]{1,18}")
 EPISODE_FIELDS = ("id", "title", "description", "apps", "hosts", "presence", "edited", "outcome")
-RUN_KINDS = ("memory_extract", "observation_interpret", "observation_vision", "user_vision", "proactive_decide", "conversation")
+RUN_KINDS = ("memory_extract", "observation_summary", "observation_vision", "user_vision", "proactive_decide", "conversation")
 
 
 def _episode_json(episode):

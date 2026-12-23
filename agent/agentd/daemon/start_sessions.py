@@ -40,7 +40,7 @@ def follow_clients(server, args):
         def logged(event, body):
             if server.observe_agent_event(event, body, logged=True):
                 server.presence_feed.poke()
-        server.session_logs = SessionLogs(logged, hides=server.title_hidden)
+        server.session_logs = SessionLogs(logged)
         server.sync_session_logs()
     else:
         settings, url = Path(paths.CLAUDE_SETTINGS).expanduser(), f"http://127.0.0.1:{server.server_port}"

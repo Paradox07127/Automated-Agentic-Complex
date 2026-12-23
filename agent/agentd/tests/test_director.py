@@ -28,7 +28,7 @@ class DirectedCase(SpatialCase):
     def directed(self):
         """The Director's activity layer on, its Behavior publishing to the registry."""
         facts = {"focus_state": "idle", "busy_since": None, "tool_since": None, "pending": 0,
-                 "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "scene": None,
+                 "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "doing": "other",
                  "meeting": False, "fullscreen": False, "typing": False}
         self.spatial.director.facts = lambda: dict(facts)
         self.spatial.director.behavior = Behavior(

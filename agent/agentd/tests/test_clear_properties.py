@@ -43,7 +43,7 @@ from personal.episodes import Episodes  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from personal.worklog import WorkLog  # noqa: E402
-from support import HANG, add_episode, deny_blacklist, enable_plugins, serve_in_thread, wait_for  # noqa: E402
+from support import HANG, add_episode, add_session, deny_blacklist, enable_plugins, serve_in_thread, wait_for  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 
@@ -55,7 +55,7 @@ RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation?range=
 AGES = (60, 1800, 5400)  # seconds before now an observation or summary is from: inside 15m, inside 1h, before both
 QUIET = 3600  # seconds: a conversation this quiet is read by her next memory extraction
 # what the app reads; with the feed a reconnecting client is replayed and the window her next line is written with
-READS = ("/memory", "/memory/tasks", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
+READS = ("/memory", "/memory/projects", "/memory/sessions", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
          "/trace/events", "/trace/turns", "/conversations", "/agent/runs", "/memory/runs",
          "/agent/tasks", "/agent/deliveries", "/attention/summary", "/task-understanding",
          "/observation/briefs", "/tasks", "/memory/sessions")
@@ -266,11 +266,7 @@ class Run:
         self.add("episode", mark, episode_id=ident, app=app, end=end, requires=set(requires))
 
     def work(self, mark, requires, generation=None):
-        now = time.time()
-        self.world.server.worklog.upsert_task(
-            {"project": None, "title": f"任务{mark}", "goal": "g", "goal_authority": "inferred", "status": "active",
-             "status_authority": "inferred", "progress": "p", "next_step": None, "blockers": [], "first_at": now,
-             "last_at": now, "requires": list(requires)}, generation=generation)
+        add_session(self.world.server.worklog, f"会话{mark}", requires, generation=generation)
         if generation is None:
             self.add("work", mark, requires=set(requires))
 
@@ -284,7 +280,7 @@ class Run:
         self.add("unread", mark)
 
     def late_work(self, mark, requires):
-        """A work card her work memory is still writing: it was asked for before the clear."""
+        """A session record her work memory is still writing: it was asked for before the clear."""
         generation = self.world.server.worklog.generation
         self.late.append(lambda: self.work(mark, requires, generation))
         self.add("work", mark, requires=set(requires), late=True)

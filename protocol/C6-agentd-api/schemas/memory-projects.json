@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "properties": {
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "last_at": {
+            "type": "number"
+          },
+          "sessions": {
+            "type": "integer"
+          },
+          "next_steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "date",
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "project",
+          "last_at",
+          "sessions",
+          "next_steps",
+          "days"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "projects"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "projects": [
+        {
+          "project": "Endfield",
+          "last_at": 1793805000.0,
+          "sessions": 1,
+          "next_steps": [
+            "验证主窗口展示"
+          ],
+          "days": [
+            {
+              "date": "2026-11-04",
+              "summary": "断线重连已修好，重连检查通过"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -10,68 +10,50 @@ import type { ObservationSourcesResponse } from '../../bridge/agentd-routes.gene
 import { Btn, Empty, ErrBar, InfoTip, KV, Pill, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { navigate as go } from '../../shell/nav';
-import { Frame, Note, Spacer, Text } from './Detail';
+import { Frame, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from '../../features/error/recordError';
 import { LeftCol } from './Index';
-import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Quote, Row, useNarrow } from './parts';
+import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Row, useNarrow } from './parts';
 import styles from './Cols.module.css';
 import { NowGuess } from './NowGuess';
 import { isAccessChange } from '../../data/accessReset';
 import { dayKey } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 
-type SourceKind = 'work_events' | 'raw';
+type SourceKind = 'summaries' | 'raw';
 type Activity = ObservationSourcesResponse['items'][number];
 interface SourceRead {
   text?: string;
   next_offset?: number | null;
   error?: { code: string };
 }
-interface Reference {
-  observation_id: string;
-  quote?: string;
-  image?: boolean;
-  part?: 'text' | 'tree';
-}
 
 const KEY = ['memory', 'activity'];
-const SOURCE_ID = /^(?:obs|work)-[a-f0-9]{32}$/;
 const day = (t: number) => new Date(t).toLocaleDateString(intlLocale(), { month: 'long', day: 'numeric', weekday: 'short' });
 const SLICE_SECONDS = 600;
 const KINDS: ReadonlyArray<{ id: SourceKind; icon: 'history' | 'eye' }> = [
-  { id: 'work_events', icon: 'history' },
+  { id: 'summaries', icon: 'history' },
   { id: 'raw', icon: 'eye' },
 ];
 const ORIGIN = {
-  work_event: 'memory:review.origin.work_event', native_ax: 'memory:review.origin.native_ax', native_ax_tree: 'memory:review.origin.native_ax_tree',
+  timeline_summary: 'memory:review.origin.timeline_summary', native_ax: 'memory:review.origin.native_ax', native_ax_tree: 'memory:review.origin.native_ax_tree',
   browser: 'memory:review.origin.browser', input_event: 'memory:review.origin.input_event', selection: 'memory:review.origin.selection',
   screen_keyframe: 'memory:review.origin.screen_keyframe', local_ocr: 'plugins:screen_reading', hook: 'plugins:coding_sessions',
 } as const;
-const STATES = ['working', 'reading', 'comparing', 'investigating', 'blocked', 'waiting', 'interrupted', 'resumed', 'result_observed'] as const;
 
 /** agentd answered 200 with `error`: the source expired or was excluded, so a retry cannot read it. */
 class Gone extends Error {}
 
 const field = ({ metadata: m }: Activity, key: string) => (typeof m[key] === 'string' ? m[key] : '');
 const originName = (origin: string) => (Object.hasOwn(ORIGIN, origin) ? i18next.t(ORIGIN[origin as keyof typeof ORIGIN]) : '');
-const stateName = (state: string) => ((STATES as readonly string[]).includes(state) ? i18next.t(`memory:review.state.${state as (typeof STATES)[number]}`) : '');
 const title = (item: Activity) => field(item, 'title') || field(item, 'app') || field(item, 'url_host') || originName(item.origin) || i18next.t('memory:review.untitled');
-const kindOf = (item: Activity) => stateName(field(item, 'state')) || originName(item.origin) || i18next.t('memory:review.observed');
-
-function eventOf(text: string): { title?: string; summary?: string; evidence?: Reference[] } | null {
-  try {
-    const value: unknown = JSON.parse(text);
-    return value && typeof value === 'object' ? value : null;
-  } catch {
-    return null;
-  }
-}
+const kindOf = (item: Activity) => originName(item.origin) || i18next.t('memory:review.observed');
 
 export function Review({ reads = true }: { reads?: boolean }) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
-  const [kind, setKind] = useState<SourceKind>('work_events');
+  const [kind, setKind] = useState<SourceKind>('summaries');
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [sel, setSel] = useState<string | null>(null);
@@ -130,7 +112,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
       <List>
         <Empty
           size="compact"
-          title={query ? t('review.noMatch') : kind === 'work_events' ? t('review.noEvents') : t('review.noRaw')}
+          title={query ? t('review.noMatch') : kind === 'summaries' ? t('review.noEvents') : t('review.noRaw')}
           {...(query
             ? {
                 action: (
@@ -145,7 +127,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
                 ),
               }
             : {
-                desc: kind === 'work_events' ? t('review.noEventsDesc') : t('review.noRawDesc'),
+                desc: kind === 'summaries' ? t('review.noEventsDesc') : t('review.noRawDesc'),
                 action: <Btn onClick={() => go({ page: 'settings', group: 'privacy' })}>{t('review.openSettings')}</Btn>,
               })}
         />
@@ -158,7 +140,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
           const slice = Math.floor(item.at / SLICE_SECONDS);
           const start = slice * SLICE_SECONDS * 1000;
           const head = i === 0 || Math.floor(items[i - 1]!.at / SLICE_SECONDS) !== slice;
-          const summary = field(item, 'summary') || (item.origin === 'work_event' ? eventOf(item.excerpt)?.summary : item.excerpt);
           return (
             <div key={item.id} data-activity={item.id}>
               {head && (
@@ -170,7 +151,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
                 selected={open?.id === item.id}
                 lead={<time dateTime={new Date(item.at * 1000).toISOString()}>{formatClock(item.at * 1000)}</time>}
                 title={title(item)}
-                sub={summary ? <span className={styles.sum} title={summary}>{summary}</span> : undefined}
+                sub={item.excerpt ? <span className={styles.sum} title={item.excerpt}>{item.excerpt}</span> : undefined}
                 end={<Pill tone="mission">{kindOf(item)}</Pill>}
                 onClick={() => (setSel(item.id), setDrawer(narrow))}
               />
@@ -234,89 +215,63 @@ export function Review({ reads = true }: { reads?: boolean }) {
 
 function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: () => void; onClose?: () => void }) {
   const { t } = useTranslation('memory');
-  const [source, setSource] = useState<Reference>({ observation_id: item.id, ...(item.origin === 'screen_keyframe' ? { image: true } : {}) });
-  const target = source.observation_id;
-  const original = target === item.id;
-  const top = useRef<HTMLDivElement>(null);
-  const choose = (value: Reference) => {
-    setSource(value);
-    top.current?.focus();
-  };
+  const picture = item.origin === 'screen_keyframe';
   const read = useInfiniteQuery({
-    queryKey: [...KEY, 'source', target, source.part ?? 'text'],
+    queryKey: [...KEY, 'source', item.id],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
-      const chars = target.startsWith('work-') ? 64000 : 8000;
-      const reply = await get<SourceRead>(`/observation/sources/${seg(target)}?offset=${pageParam}&max_chars=${chars}&part=${source.part === 'tree' ? 'tree' : 'text'}`);
+      const reply = await get<SourceRead>(`/observation/sources/${seg(item.id)}?offset=${pageParam}&max_chars=8000`);
       if (reply.error) throw new Gone(i18next.t('memory:review.sourceGone'));
       return reply;
     },
     getNextPageParam: (last) => last.next_offset ?? undefined,
     gcTime: 0,
-    enabled: !source.image,
+    enabled: !picture,
   });
   const image = useQuery({
-    queryKey: [...KEY, 'image', target],
-    enabled: source.image === true,
+    queryKey: [...KEY, 'image', item.id],
+    enabled: picture,
     gcTime: 0,
     queryFn: async () => {
-      const reply = await get<{ content?: Array<{ mimeType: string; data: string }> }>(`/observation/sources/${seg(target)}/image`);
+      const reply = await get<{ content?: Array<{ mimeType: string; data: string }> }>(`/observation/sources/${seg(item.id)}/image`);
       const entry = reply.content?.[0];
       if (!entry) throw new Gone(i18next.t('memory:review.imageGone'));
       return `data:${entry.mimeType};base64,${entry.data}`;
     },
   });
   const text = read.data?.pages.map((p) => p.text).join('') ?? '';
-  const event = original && item.origin === 'work_event' ? eventOf(text) : null;
-  const error = source.image ? image.error : read.error;
-  const evidence = (Array.isArray(event?.evidence) ? event.evidence : []).filter((entry) => typeof entry?.observation_id === 'string' && SOURCE_ID.test(entry.observation_id));
+  const summary = item.origin === 'timeline_summary';
+  const error = picture ? image.error : read.error;
   const at = item.at * 1000;
   const foot = (
     <>
-      {!original && (
-        <Btn variant="secondary" onClick={() => choose({ observation_id: item.id })}>
-          {t('review.back')}
-        </Btn>
-      )}
       <Spacer />
       <InfoTip>{t('review.briefNote')}</InfoTip>
       <Lnk onClick={onBrief}>{t('review.toBrief')}</Lnk>
     </>
   );
   return (
-    <Frame id={item.id} head={<DetailHead title={original ? title(item) : t('review.evidenceTitle')} micro={`${item.origin === 'work_event' ? 'Event' : 'Raw'} / ${formatClock(at)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
-      <div ref={top} tabIndex={-1}>
-        <KV
-          items={[
-            {
-              key: t('review.time'),
-              value: (
-                <span className="num">
-                  {day(at)} │ {formatClock(at)}
-                </span>
-              ),
-            },
-            { key: t('review.type'), value: original ? kindOf(item) : source.image ? t('review.rawImage') : source.part === 'tree' ? t('review.rawTree') : t('review.rawText') },
-          ]}
-        />
-      </div>
-      {(source.image ? image.isPending : read.isPending) && <Text><Spinner label={t('review.reading')} /> {t('review.readingText')}</Text>}
+    <Frame id={item.id} head={<DetailHead title={title(item)} micro={`${summary ? 'Event' : 'Raw'} / ${formatClock(at)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
+      <KV
+        items={[
+          {
+            key: t('review.time'),
+            value: (
+              <span className="num">
+                {day(at)} │ {formatClock(at)}
+              </span>
+            ),
+          },
+          { key: t('review.type'), value: kindOf(item) },
+        ]}
+      />
+      {(picture ? image.isPending : read.isPending) && <Text><Spinner label={t('review.reading')} /> {t('review.readingText')}</Text>}
       {error &&
-        (error instanceof Gone ? <ErrBar message={error.message} /> : <ErrBar message={errorText(error)} onRetry={() => void (source.image ? image.refetch() : read.refetch())} />)}
-      {(source.image ? image.isError : read.isError && !read.isFetchNextPageError) ? null : source.image ? (
+        (error instanceof Gone ? <ErrBar message={error.message} /> : <ErrBar message={errorText(error)} onRetry={() => void (picture ? image.refetch() : read.refetch())} />)}
+      {(picture ? image.isError : read.isError && !read.isFetchNextPageError) ? null : picture ? (
         image.data && <img className={detail.image} src={image.data} alt={t('review.imageAlt')} />
-      ) : event ? (
-        <>
-          {event.summary && <Text>{unmasked(event.summary)}</Text>}
-          <Block title={t('review.evidence')}>
-            {evidence.length === 0 && <Note>{t('review.noEvidence')}</Note>}
-            {evidence.map((entry, index) => (
-              <Quote key={`${entry.observation_id}-${index}`} meta={<Lnk onClick={() => choose(entry)}>{t('review.viewEvidence', { n: index + 1 })}</Lnk>}>
-                {typeof entry.quote === 'string' ? t('source.quote', { quote: entry.quote }) : t('review.noQuote')}
-              </Quote>
-            ))}
-          </Block>
-        </>
+      ) : summary ? (
+        <Text>{unmasked(text)}</Text>
       ) : (
         text && (
           <Block title={t('review.raw')}>

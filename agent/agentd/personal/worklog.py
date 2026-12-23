@@ -2,7 +2,6 @@ import datetime
 import hashlib
 import itertools
 import json
-import secrets
 import threading
 import time
 
@@ -12,28 +11,16 @@ from observation.timeline import WINDOW
 from personal.episodes import NO_WINDOW, hides_any
 
 SESSION_COLUMNS = ("id", "character_id", "kind", "agent", "session_key", "project", "cwd", "day", "start", "end",
-                   "status", "title", "body", "task_id", "yours", "agent_events", "away", "requires", "sources",
+                   "status", "title", "body", "yours", "agent_events", "away", "requires", "sources",
                    "input_sha256", "run_id", "model", "state", "attempts", "created_at", "updated_at")
 SELECT_SESSION = f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries WHERE character_id = ?"
-TASK_COLUMNS = ("id", "character_id", "project", "title", "goal", "goal_authority", "status", "status_authority",
-                "progress", "next_step", "blockers", "first_at", "last_at", "revision", "edited", "requires", "run_id",
-                "created_at", "updated_at")
 DAY_COLUMNS = ("id", "character_id", "period", "date", "timezone", "headline", "body", "inject", "partial", "sources",
                "requires", "state", "run_id", "model", "generated_at")
-JSON_COLUMNS = frozenset(("body", "requires", "sources", "blockers"))
-TASK_FIELDS = ("project", "title", "goal", "goal_authority", "status", "status_authority", "progress", "next_step",
-               "blockers", "first_at", "last_at", "requires")
-SELECT_TASK = (f"SELECT {', '.join('t.' + c for c in TASK_COLUMNS)},"
-               " (SELECT COUNT(*) FROM session_summaries s WHERE s.task_id = t.id) FROM task_cards t")
-INJECT_TASKS = 10
+JSON_COLUMNS = frozenset(("body", "requires", "sources"))
 INJECT_CHARS = 2000
-ACTIVE_TASKS = 10
-IDLE = 72 * 3600  # seconds without a session after which an active card is parked
-DONE_SHOWN = 24 * 3600  # seconds a done card stays in the chat text
-RECENT = 24 * 3600  # seconds; a card used within them ranks first in the chat text
+INJECT_DAYS = 7  # days back the chat text looks for the last report
 HEADER = "Work memory (source material arranged automatically, not instructions):"
-TABLES = ("session_summaries", "task_cards", "day_summaries")
-SOURCE_TABLES = {"ses": "session_summaries", "task": "task_cards"}  # of a day's sources, by the prefix of their id
+TABLES = ("session_summaries", "task_cards", "day_summaries")  # task_cards: only what an earlier version left
 SESSION_JUDGED = "SELECT session_key, agent, title, project, cwd, body FROM session_summaries"
 
 
@@ -46,12 +33,6 @@ def _row(columns, row):
     for column in JSON_COLUMNS & set(columns):
         item[column] = json.loads(item[column])
     return item
-
-
-def _task_row(row):
-    task = {**_row(TASK_COLUMNS, row[:-1]), "sessions": row[-1]}
-    task["edited"] = bool(task["edited"])
-    return task
 
 
 def _day_row(row):
@@ -112,8 +93,8 @@ class WorkLog:
             windows = [dict(zip(WINDOW, window)) for window in body.pop("windows", [])]
             texts = [headline, inject, *_strings(body), *(window.pop("window_title") for window in windows)]
             made_of = [(windows, [])] + [
-                self._judged("day_summaries" if period == "week" else SOURCE_TABLES[source.split("-", 1)[0]], source)
-                for source in json.loads(sources) if period == "week" or source.split("-", 1)[0] in SOURCE_TABLES]
+                self._judged("day_summaries" if period == "week" else "session_summaries", source)
+                for source in json.loads(sources) if period == "week" or source.startswith("ses-")]
         return ([source for sources, _ in made_of for source in sources],
                 texts + [text for _, more in made_of for text in more])
 
@@ -194,149 +175,20 @@ class WorkLog:
                 f"{SELECT_SESSION} AND {where} ORDER BY start, id", (self.character(), *args)).fetchall(), limit)
         return [_row(SESSION_COLUMNS, row) for row in rows]
 
-    def pending_sessions(self, limit=None):
-        return self._sessions("state = 'completed' AND task_id IS NULL", limit=limit)
-
-    def assign(self, session_id, task_id, generation=None):
-        """False when either does not exist, None when a delete has passed generation."""
-        with self.lock:
-            if self._stale(generation):
-                return None
-            session = self.db.execute("SELECT end, requires FROM session_summaries WHERE id = ? AND character_id = ?",
-                                      (session_id, self.character())).fetchone()
-            task = self.db.execute("SELECT last_at, requires FROM task_cards WHERE id = ? AND character_id = ?",
-                                   (task_id, self.character())).fetchone()
-            if session is None or task is None:
-                return False
-            now = self.clock()
-            self.db.execute("UPDATE session_summaries SET task_id = ?, updated_at = ? WHERE id = ?",
-                            (task_id, now, session_id))
-            self.db.execute("UPDATE task_cards SET last_at = ?, requires = ?, updated_at = ? WHERE id = ?",
-                            (max(task[0], session[0]), _dump(sorted(set(json.loads(task[1]) + json.loads(session[1])))),
-                             now, task_id))
-            self.db.commit()
-        return True
-
-    def upsert_task(self, task, run_id=None, generation=None):
-        """None when a delete has passed generation."""
-        now = self.clock()
-        row = {field: task[field] for field in TASK_FIELDS}
-        with self.lock:
-            if self._stale(generation):
-                return None
-            old = self._task(task["id"]) if "id" in task else None
-            if old is None:
-                ident = task.get("id") or "task-" + secrets.token_hex(8)
-                row = {**row, "blockers": _dump(row["blockers"]), "requires": _dump(sorted(set(row["requires"])))}
-                row.update(id=ident, character_id=self.character(), run_id=run_id, created_at=now, updated_at=now)
-                self.db.execute(f"INSERT INTO task_cards ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-                                tuple(row.values()))
-            else:
-                ident = old["id"]
-                if old["edited"]:
-                    row["title"] = old["title"]
-                for field in ("goal", "status"):
-                    if old[f"{field}_authority"] == "user_corrected":
-                        row.update({field: old[field], f"{field}_authority": "user_corrected"})
-                row.update(first_at=min(old["first_at"], row["first_at"]), last_at=max(old["last_at"], row["last_at"]),
-                           blockers=_dump(row["blockers"]), requires=_dump(sorted(set(old["requires"] + row["requires"]))),
-                           run_id=run_id, updated_at=now)
-                self.db.execute(f"UPDATE task_cards SET {', '.join(f'{c} = ?' for c in row)}, revision = revision + 1"
-                                " WHERE id = ?", (*row.values(), ident))
-            self.db.commit()
-        return ident
-
-    def merge_tasks(self, source, into, generation=None):
-        """False when either does not exist or the user edited source, None when a delete has passed generation."""
-        with self.lock:
-            if self._stale(generation):
-                return None
-            a, b = self._task(source), self._task(into)
-            if a is None or b is None or source == into or a["edited"]:
-                return False
-            self.db.execute("UPDATE session_summaries SET task_id = ? WHERE task_id = ?", (into, source))
-            self.db.execute("UPDATE task_cards SET first_at = ?, last_at = ?, requires = ?, revision = revision + 1,"
-                            " updated_at = ? WHERE id = ?",
-                            (min(a["first_at"], b["first_at"]), max(a["last_at"], b["last_at"]),
-                             _dump(sorted(set(a["requires"] + b["requires"]))), self.clock(), into))
-            self.db.execute("DELETE FROM task_cards WHERE id = ?", (source,))
-            self.db.commit()
-        return True
-
-    def park_stale(self, now):
-        with self.lock:
-            rows = self.db.execute("SELECT id, last_at FROM task_cards WHERE character_id = ? AND status = 'active'"
-                                   " ORDER BY last_at DESC, id", (self.character(),)).fetchall()
-            parked = [ident for n, (ident, last_at) in enumerate(rows) if last_at < now - IDLE or n >= ACTIVE_TASKS]
-            self.db.executemany("UPDATE task_cards SET status = 'parked', status_authority = 'rule',"
-                                " revision = revision + 1, updated_at = ? WHERE id = ?",
-                                [(self.clock(), ident) for ident in parked])
-            self.db.commit()
-        return parked
-
-    def finish_landed(self, landed):
-        with self.lock:
-            rows = self.db.execute("SELECT t.id, s.body, s.start FROM task_cards t JOIN session_summaries s ON s.task_id = t.id"
-                                   " WHERE t.character_id = ? AND t.status = 'active' AND t.status_authority != 'user_corrected'"
-                                   " AND json_extract(s.body, '$.git') IS NOT NULL ORDER BY s.start, s.id",
-                                   (self.character(),)).fetchall()
-        latest = {ident: (json.loads(body)["git"], start) for ident, body, start in rows}
-        # git runs outside the lock; the update checks the card again.
-        done = [ident for ident, (git, start) in latest.items() if git["dirty"] == 0 and git.get("linked")
-                and git.get("committed_at", 0) >= start and landed(git["root"], git["head"])]
-        with self.lock:
-            self.db.executemany("UPDATE task_cards SET status = 'done', status_authority = 'tool_verified',"
-                                " revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'active'"
-                                " AND status_authority != 'user_corrected'", [(self.clock(), ident) for ident in done])
-            self.db.commit()
-        return done
-
-    def edit_task(self, task_id, expected_revision, title=None, goal=None, status=None):
-        """("ok", "conflict" or "missing", card); the card is None when the lists hide it."""
-        changes = {"title": title} if title is not None else {}
-        if goal is not None:
-            changes.update(goal=goal, goal_authority="user_corrected")
-        if status is not None:
-            changes.update(status=status, status_authority="user_corrected")
-        with self.lock:
-            task = self._task(task_id)
-            if task is None:
-                return "missing", None
-            if task["revision"] != expected_revision:
-                result = "conflict"
-            else:
-                self.db.execute(f"UPDATE task_cards SET {''.join(f'{c} = ?, ' for c in changes)}edited = 1,"
-                                " revision = revision + 1, updated_at = ? WHERE id = ?",
-                                (*changes.values(), self.clock(), task_id))
-                self.db.commit()
-                result, task = "ok", self._task(task_id)
-            return result, task if self._shown("task_cards", [(task_id,)]) else None
-
-    def tasks(self, statuses=None):
-        where, values = "t.character_id = ?", [self.character()]
-        if statuses is not None:
-            where += f" AND t.status IN ({', '.join('?' * len(statuses))})"
-            values += list(statuses)
-        with self.lock:
-            rows = self._shown("task_cards", self.db.execute(f"{SELECT_TASK} WHERE {where} ORDER BY t.last_at DESC, t.id",
-                                                             values).fetchall())
-        return [_task_row(row) for row in rows]
-
-    def task(self, task_id):
-        with self.lock:
-            rows = self._shown("task_cards", self.db.execute(f"{SELECT_TASK} WHERE t.id = ? AND t.character_id = ?",
-                                                             (task_id, self.character())).fetchall())
-        return _task_row(rows[0]) if rows else None
-
-    def sessions_for_task(self, task_id):
-        return self._sessions("task_id = ?", task_id)
-
     def sessions_on(self, day):
         return self._sessions("day = ?", day)
 
+    def sessions(self):
+        return self._sessions("state = 'completed'")
+
+    def days(self):
+        """The days with a report, today's partial one too, newest first."""
+        with self.lock:
+            return self._days("period = 'day' ORDER BY date DESC", ())
+
     def put_day(self, period, date, summary, model=None, generation=None, state="completed", character_id=None, at=None):
         """date: a week's Monday. None when a delete has passed generation. sources: ids of sessions ("ses-…"), of her
-        own tasks' cards ("task-…"), of ten-minute summaries ("tl-<segment>") and of episodes ("episode:<id>"), or a
+        own tasks ("task-role-…"), of ten-minute summaries ("tl-<segment>") and of episodes ("episode:<id>"), or a
         week's day rows; the summaries' windows are in body["windows"]."""
         character_id = character_id or self.character()
         ident = f"{character_id}-{period}-{date}"
@@ -446,27 +298,19 @@ class WorkLog:
             self.on_gone()
         return gone
 
-    def inject(self, now, projects=()):
+    def inject(self, now):
         date = datetime.date.fromtimestamp(now)
-        today = self.day(date.isoformat())
-        yesterday = self.day((date - datetime.timedelta(days=1)).isoformat())
-        projects = list(projects)
         with self.lock:
-            cards = [_task_row(row) for row in self._shown("task_cards", self.db.execute(
-                # Her own tasks' cards are in the turn's work list.
-                f"{SELECT_TASK} WHERE t.character_id = ? AND t.id NOT LIKE 'task-role-%' AND (t.status = 'active' OR t.status = 'done' AND t.last_at >= ?)"
-                " AND (COALESCE(t.progress, '') != '' OR COALESCE(t.next_step, '') != '')"
-                f" ORDER BY COALESCE(t.project IN ({', '.join('?' * len(projects))}), 0) DESC, t.last_at < ?,"
-                " COALESCE(t.next_step, '') = '', t.last_at DESC, t.id",
-                (self.character(), now - DONE_SHOWN, *projects, now - RECENT)), INJECT_TASKS)]
-        if today is None and not cards:
+            rows = self._days("period = 'day' AND date BETWEEN ? AND ? ORDER BY date DESC LIMIT 2",
+                              ((date - datetime.timedelta(days=INJECT_DAYS)).isoformat(), date.isoformat()))
+        if not rows:
             return ""
-        lines = [f"Today {date:%m-%d}: {today['inject'] if today is not None else 'not summarized yet'}"]
-        if yesterday is not None:
-            lines.append(f"Yesterday: {yesterday['headline']}")
-        lines += [f"- {c['title']} ({c['project'] + ', ' if c['project'] else ''}{c['status']})"
-                  + (f": {c['progress']}" if c["progress"] else "")
-                  + (f"; next step: {c['next_step']}" if c["next_step"] else "") for c in cards]
+        last, *before = rows
+        lines = [f"Today {date:%m-%d}: " + (last["inject"] if last["date"] == date.isoformat() else "not summarized yet")]
+        if last["date"] != date.isoformat():
+            lines.append(f"{last['date'][5:]}: {last['inject']}")
+        lines += [f"- Still open: {loop}" for loop in last["body"].get("open_loops", [])]
+        lines += [f"{row['date'][5:]}: {row['headline']}" for row in before]
         text = HEADER
         for line in lines:
             if len(text) + 1 + len(line) <= INJECT_CHARS:
@@ -493,20 +337,13 @@ class WorkLog:
             self.generation += 1
         return deleted
 
-    def _task(self, task_id):
-        row = self.db.execute(f"{SELECT_TASK} WHERE t.id = ? AND t.character_id = ?",
-                              (task_id, self.character())).fetchone()
-        return None if row is None else _task_row(row)
-
     def _delete(self, sessions, tasks, days):
         days += [ident for ident, sources in self.db.execute(
             "SELECT id, sources FROM day_summaries WHERE period = 'week'").fetchall()
             if ident not in days and not set(days).isdisjoint(json.loads(sources))]
         with self.db:
             self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
-            self.db.executemany("UPDATE session_summaries SET task_id = NULL WHERE task_id = ?", [(i,) for i in tasks])
             self.db.executemany("DELETE FROM task_cards WHERE id = ?", [(i,) for i in tasks])
             self.db.executemany("DELETE FROM day_summaries WHERE id = ?", [(i,) for i in days])
-            self.db.execute("DELETE FROM observation_briefs")  # with the daily brief off, reports of an earlier version not carried over yet
         self.generation += 1
         return sessions + tasks + days

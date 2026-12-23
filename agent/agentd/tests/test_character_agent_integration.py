@@ -311,13 +311,6 @@ class IntegrationTests(IntegrationFixture):
         own = job('PRIVATE JOB TEXT')
         run(own['run_id'], dependencies=used)
         job('Visible job')
-        # Her work-memory card of each task, as _role_worklog writes it when a run of it ends.
-        work = self.server.stored_worklog()
-        for task_id, title in (('character-kept', 'Visible task'), ('character-taken-back', 'PRIVATE TASK TEXT'),
-                               ('character-' + dispatched['run_id'], 'PRIVATE DISPATCHED TEXT')):
-            work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': title, 'goal': '', 'goal_authority': '',
-                              'status': 'done', 'status_authority': 'tool_verified', 'progress': 'Answered: ' + title,
-                              'next_step': '', 'blockers': [], 'first_at': 1., 'last_at': 2., 'requires': []})
         seq = self.server.feed.seq
         self.take_back(fact)
         # Pages already open are told to read the blanked rows again.
@@ -328,8 +321,7 @@ class IntegrationTests(IntegrationFixture):
         self.line('现在有哪些任务？')
         prompt = self.sessions[-1].calls[-1]['prompt']
         with patch.dict(plugins.resolved, {'personal_agent': True}):
-            readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False),
-                       'work memory': json.dumps(work.tasks(), ensure_ascii=False)}
+            readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False)}
         for reader, text in readers.items():
             with self.subTest(reader=reader):
                 for private in ('PRIVATE TASK TEXT', 'PRIVATE JOB TEXT', 'PRIVATE DISPATCHED TEXT'):
@@ -349,9 +341,6 @@ class IntegrationTests(IntegrationFixture):
         store.begin('done-run', active, self.server.character, 0)
         task('character-done', '写周报', ('approved', 'running', 'succeeded'))
         store.finish('done-run', 'completed', task_id='character-done')
-        self.server.stored_worklog().upsert_task({'id': 'task-role-character-done', 'project': '', 'title': '写周报', 'goal': '',
-            'goal_authority': '', 'status': 'done', 'status_authority': 'tool_verified', 'progress': 'ok', 'next_step': '',
-            'blockers': [], 'first_at': time.time(), 'last_at': time.time(), 'requires': []})
         task('coding', '修登录页', ('approved', 'running'), target='claude',
              requested_by={'kind': 'agent', 'character_id': self.server.character, 'conversation_id': 'other', 'run_id': 'r'})
         old = jobs.submit('上周的事', {'user_request': 'x'}, conversation_id=active)
@@ -365,25 +354,6 @@ class IntegrationTests(IntegrationFixture):
                          ['- 整理发票 (waiting for the user to approve "发送邮件", 2 min) (this conversation)',
                           '- 修登录页 → claude (running)', '- 写周报 (done) (this conversation)'])
         self.assertEqual(prompt.count('发送邮件'), 1)
-
-    def test_taken_back_words_keep_a_work_card_title_the_user_wrote(self):
-        fact, used = self.read_fact()
-        store, active, work = self.controller.store, self.server.history.conversations.active, self.server.stored_worklog()
-        for ident in ('retitled', 'untouched', 'goal only'):
-            task_id = 'character-' + ident
-            self.server.tasks.create(task_id, 'character', str(self.root), 'PRIVATE ' + ident, 'workspace_write')
-            store.begin(ident, active, self.server.character, 0)
-            store.finish(ident, 'completed', task_id=task_id, dependencies=used)
-            card = work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': 'PRIVATE ' + ident, 'goal': '',
-                                     'goal_authority': '', 'status': 'done', 'status_authority': 'tool_verified',
-                                     'progress': 'Answered: PRIVATE', 'next_step': '', 'blockers': [], 'first_at': 1.,
-                                     'last_at': 2., 'requires': []})
-            edit = {'retitled': {'title': '我自己起的名字'}, 'goal only': {'goal': '我的目标'}}.get(ident)
-            if edit: work.edit_task(card, work.task(card)['revision'], **edit)
-        self.take_back(fact)
-        cards = {ident: (work.task('task-role-character-' + ident)['title'], work.task('task-role-character-' + ident)['progress'])
-                 for ident in ('retitled', 'untouched', 'goal only')}
-        self.assertEqual(cards, {'retitled': ('我自己起的名字', ''), 'untouched': ('', ''), 'goal only': ('', '')})
 
     def test_taken_back_words_leave_no_delivery_of_what_they_named_or_what_went_on_from_them(self):
         store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active

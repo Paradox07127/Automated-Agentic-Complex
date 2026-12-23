@@ -37,6 +37,7 @@ SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": 
 def situation(**over):
     return {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
             "typing": False, "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": 101,
+            "activity": "other", "failed": False,
             **over}
 
 

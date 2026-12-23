@@ -127,7 +127,7 @@ class IngestMixin:
         return lists is None or lists.hides({"app": source, "bundle_id": None, "url_host": None, "title": clean_title(title)})
 
     def _log_title(self, event, named, prompt, generation):
-        if (named or prompt) is None or not self.consent.snapshot()[0]["typed_text"] or self.observation_paused():
+        if (named or prompt) is None or self.observation_paused():
             return
         attention = self.attention
         if attention is not None and attention.secure_input():
@@ -156,13 +156,10 @@ class IngestMixin:
         return []
 
     def record_agent_event(self, event, body):
-        """Prompt text only with typed_text; nothing without coding-session sharing or while paused."""
+        """Nothing without coding-session sharing or while paused."""
         attention = self.attention
-        generation = attention and attention.typed_generation  # before consent, so a revocation in between drops the text
-        agent_generation = attention and attention.agent_generation
-        with self.consent.lock:
-            permissions = self.consent.snapshot()[0]
-        if not (plugins.on("coding_sessions") and permissions["agent_sessions"]):
+        generation = attention and attention.agent_generation  # before consent, so a revocation in between drops the text
+        if not (plugins.on("coding_sessions") and self.consent.snapshot()[0]["agent_sessions"]):
             return
         title = body.get("session_title")
         session = {**event.to_dict(), "title": title if isinstance(title, str) and title else None}
@@ -184,10 +181,10 @@ class IngestMixin:
             origin = "subagent" if event.source == "codex" and isinstance(body.get("agent_id"), str) and body["agent_id"] \
                 else "system" if prompt.lstrip().startswith("<") else "unknown"
             attention.ingest_events(
-                [{**row, "kind": "prompt", "role": origin, "value": prompt[:PROMPT_MAX] if permissions["typed_text"] else None,
+                [{**row, "kind": "prompt", "role": origin, "value": prompt[:PROMPT_MAX],
                   "value_len": len(prompt)} if origin == "unknown" else agent("notification", origin)],
-                typed_generation=generation, agent_generation=agent_generation)
-            if observations: observations.ingest_hook(event,body,origin=origin,typed_generation=generation,title=row["window"])
+                agent_generation=generation)
+            if observations: observations.ingest_hook(event,body,origin=origin,title=row["window"])
             return
         message = body.get("last_assistant_message")
         message = message[:AGENT_TEXT_MAX] if isinstance(message, str) and message else None
@@ -197,8 +194,8 @@ class IngestMixin:
             rows = [agent("waiting")]
         else:
             rows = [agent("stop" if event.kind == "stop" else "subagent", value=message)]
-        attention.ingest_events(rows, typed_generation=generation, agent_generation=agent_generation)
-        if observations: observations.ingest_hook(event,body,typed_generation=generation,title=row["window"])
+        attention.ingest_events(rows, agent_generation=generation)
+        if observations: observations.ingest_hook(event,body,title=row["window"])
 
     def _spans(self, spans, until):
         now = self.clock()
