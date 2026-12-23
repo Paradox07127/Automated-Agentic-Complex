@@ -1,12 +1,12 @@
 {
  "agent/agentd": {
   "generated": 3713,
-  "product": 94505,
-  "test": 89621
+  "product": 94580,
+  "test": 89713
  },
  "app/electron": {
   "generated": 1035,
-  "product": 48906,
+  "product": 48969,
   "test": 36452
  },
  "app/helpers/mac": {
@@ -49,5 +49,27 @@
   "product": 5155,
   "test": 2265
  },
- "raised": []
+ "raised": [
+  {
+   "area": "agent/agentd",
+   "kind": "product",
+   "from": 94505,
+   "to": 94580,
+   "why": "Mask card numbers with other separators and credentials on the next line, and leave alone the switches and actions the user ruled out in more wordings."
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 89621,
+   "to": 89713,
+   "why": "Mask card numbers with other separators and credentials on the next line, and leave alone the switches and actions the user ruled out in more wordings."
+  },
+  {
+   "area": "app/electron",
+   "kind": "product",
+   "from": 48906,
+   "to": 48969,
+   "why": "Mask card numbers with other separators and credentials on the next line, and leave alone the switches and actions the user ruled out in more wordings."
+  }
+ ]
 }
