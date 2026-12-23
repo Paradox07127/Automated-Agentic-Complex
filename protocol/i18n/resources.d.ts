@@ -6522,7 +6522,7 @@ export interface Resources {
       "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
       "waiting": "等{{waits}}结束后重启后台服务以{{what}}",
       "waits": {
-        "reply": "她的回复",
+        "reply": "对话",
         "live": "实时桌面协作",
         "task": "任务",
         "coding": "编程会话",
