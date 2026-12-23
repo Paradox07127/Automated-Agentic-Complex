@@ -27,7 +27,7 @@ function windowOptions(area: { width: number; height: number }, platform: ShellP
   };
 }
 
-interface OnboardingWindowOptions {
+export interface OnboardingWindowOptions {
   configPath: string;
   /** The window's background as the settings have it now. */
   ground(): BrowserWindowConstructorOptions;

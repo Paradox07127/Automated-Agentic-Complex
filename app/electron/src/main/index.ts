@@ -29,7 +29,6 @@ import { Inbox, MENU_ROUTES, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
 import { PageSession } from '../common/page.ts';
-import { windowPage } from './page-session.ts';
 import { PLUGIN_IDS, pluginsInUse, readsOn, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
@@ -82,8 +81,9 @@ import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/
 import { recordCrashes } from './crash.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone, startupWindow } from './main-window.ts';
-import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
+import { reloadOnceGone, startupWindow } from './main-window.ts';
+import { shellMainWindow } from './main-window-shell.ts';
+import { appMenu } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { iconFile } from './menus/icon.ts';
 import { shellMenus } from './menus/shell.ts';
@@ -112,7 +112,7 @@ import {
 import { AvatarPlacer } from './placement/controller.ts';
 import { lastCharacter, nextTraceEpoch, savedDevMode, savedDisplayKeys, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
-  c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, insertPageChrome, makeOverlay, openAtLogin, type Overlay,
+  c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
   overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, takesVoice,
   traits, watchForeground,
 } from './platform/index.ts';
@@ -227,7 +227,7 @@ const shellStarted = new Promise<void>((resolve) => { started = resolve; });
 // One instance per support dir, taken before the packaged launch writes anything; a later launch shows the main window.
 if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   on: (event, listener) => app.on(event as 'second-instance', listener),
-  ready: shellStarted, showMain: () => mainOpener.open(true), appPath: app.getAppPath(),
+  ready: shellStarted, showMain: () => mainWindow.open(), appPath: app.getAppPath(),
   log: companionLog, freeBytes: () => diskFreeBytes(app.getPath('userData')),
   language: () => uiLanguage(readObject().ui_language, app.getPreferredSystemLanguages()),
   lockHeld: () => singletonLockHeld(app.getPath('userData')), alert: (title, detail) => dialog.showErrorBox(title, detail) })) process.exit(0);
@@ -561,33 +561,26 @@ const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in native
     }
   },
 });
-const preview = (() => {
-  if (!addon || addon.rendezvous() === null) return null;
-  const catalog = config.characterCatalog;
-  return new PreviewController({
-    view: new WindowPreview({ addon, window: () => mainWindow, log }),
-    avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
-      hiddenLayers: hostLink.hiddenLayers }),
-    library: async (id) => (catalog ? loadMotionLibrary(catalog, id, shellPlatform()) : null),
-    modSettings: (id) => looks.modSettings(id) ?? {},
-    renderArgs: () => [...lookArguments(readObject()), '--agentic-complex-scene-stage', 'charinfo'],
-  });
-})();
+const preview = addon && addon.rendezvous() !== null ? new PreviewController({
+  view: new WindowPreview({ addon, window: () => mainWindow.window, log }),
+  avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
+    hiddenLayers: hostLink.hiddenLayers }),
+  library: async (id) => (config.characterCatalog ? loadMotionLibrary(config.characterCatalog, id, shellPlatform()) : null),
+  modSettings: (id) => looks.modSettings(id) ?? {},
+  renderArgs: () => [...lookArguments(readObject()), '--agentic-complex-scene-stage', 'charinfo'],
+}) : null;
 /** The current character for the pages; null while the one to start with is damaged. */
 const shownCharacter = () => (blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null);
 /** The renderer restart after a package write; the preview keeps each action's old bundle until told. */
 const restartAfterPackageChange = () => { void renderer.restart(); preview?.packagesChanged(); };
-const switcher = (() => {
-  const sw = new CharacterSwitch(linkSwitchPorts({
-    link: hostLink, supportDir, agentd: agentdClient,
-    agentdRunning: () => agentdState.kind === 'running', restartAvatar: () => { void renderer.restart(); },
-    renderable: (id) => !hostLink.hidden && config.characters.find((c) => c.id === id)?.renderEnabled !== false,
-    known: (id) => config.characters.some((c) => c.id === id),
-    log: companionLog,
-  }));
-  hostLink.on((e) => { if (e.kind === 'character' && blockedStartup === null) sw.avatar(e.event); });
-  return sw;
-})();
+const switcher = new CharacterSwitch(linkSwitchPorts({
+  link: hostLink, supportDir, agentd: agentdClient,
+  agentdRunning: () => agentdState.kind === 'running', restartAvatar: () => { void renderer.restart(); },
+  renderable: (id) => !hostLink.hidden && config.characters.find((c) => c.id === id)?.renderEnabled !== false,
+  known: (id) => config.characters.some((c) => c.id === id),
+  log: companionLog,
+}));
+hostLink.on((e) => { if (e.kind === 'character' && blockedStartup === null) switcher.avatar(e.event); });
 const unloadable = config.characterCatalog ? new UnloadablePackages(catalogPackage(config.characterCatalog)) : null;
 if (unloadable) hostLink.on((e) => { if (e.kind === 'character') unloadable.follow(e.event); });
 
@@ -749,12 +742,11 @@ axWatch = readsUser ? new AxWatchMux(helper) : null;
 workspaceWatch = readsUser ? new WorkspaceWatch(helper) : null;
 const processHistory = new ProcessHistory();
 
-const noPushToTalk = process.argv.includes('--no-push-to-talk');
 function savedVoiceHotkey(): string {
   const key = readObject().voice_hotkey;
   return typeof key === 'string' ? key : current({}, null, shellPlatform()).values.voice_hotkey as string;
 }
-const pushToTalk = !noPushToTalk ? new PushToTalk(savedVoiceHotkey(), {
+const pushToTalk = !process.argv.includes('--no-push-to-talk') ? new PushToTalk(savedVoiceHotkey(), {
   helper,
   platform: shellPlatform(),
   sharedVoice: () => collaboration.press(),
@@ -830,8 +822,6 @@ function syncAttentionDemand(): void {
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
 
-/** Seconds since the last key press from the attention sample; falls back to Electron's system idle time before one arrives or when input sensing is off. */
-const readKeyIdle = () => attention?.lastSample?.input?.idles.key ?? powerMonitor.getSystemIdleTime();
 /** `POST /behavior/window_scene`: a reply later than SCENE.answer no longer counts, so the post gives up within it. */
 const sceneClient = new AgentdClient(agentdClient.runtimePath, 0.75);
 /** This process to agentd, whose scene seq starts over with it. */
@@ -1001,13 +991,6 @@ const pages = new Map<number, { surface: Surface; page: PageSession; ops?: Reado
 const pageContents = new WeakMap<PageSession, WebContents>();
 let desktop: DesktopAssembly | null = null;
 runtime.events.subscribe(() => desktop?.pushState());
-let mainWindow: BrowserWindow | null = null;
-/** Where the user left the main window at its last close; null before one. */
-let mainPlace: { bounds: Rectangle; maximized: boolean } | null = null;
-/** Every quit (the menus' 退出, Cmd+Q, a signal, an update, the system's shutdown on macOS) passes `before-quit` before it
- *  closes the windows: the main window then closes instead of hiding. */
-let quitting = false;
-app.on('before-quit', () => { quitting = true; });
 /** Held so the tray icon is not garbage collected. */
 let tray: Tray | null = null;
 /** null when web/dist is missing: the main window then shows `webMissingPage`. */
@@ -1069,9 +1052,9 @@ const appearanceNow = () => appearanceOf(settingsNow(),
   glassOnSystem && !nativeTheme.prefersReducedTransparency);
 const applyGuideAppearance = () => applyAppearance({ ...appearanceNow(), zoom: 1 }, shellPlatform(),
   { theme: nativeTheme, window: guide.window, panels: [] });
-const isPanel = (contents: WebContents) => contents !== mainWindow?.webContents && contents !== guide.window?.webContents;
+const isPanel = (contents: WebContents) => contents !== mainWindow.window?.webContents && contents !== guide.window?.webContents;
 const applyAppearanceNow = () => {
-  applyAppearance(appearanceNow(), shellPlatform(), { theme: nativeTheme, window: mainWindow, panels: webContents.getAllWebContents().filter(isPanel) });
+  applyAppearance(appearanceNow(), shellPlatform(), { theme: nativeTheme, window: mainWindow.window, panels: webContents.getAllWebContents().filter(isPanel) });
   applyGuideAppearance();
 };
 app.on('web-contents-created', (_e, contents) => contents.on('dom-ready', () => {
@@ -1086,59 +1069,18 @@ const applyLanguageNow = () => {
   for (const contents of webContents.getAllWebContents()) contents.send(LANGUAGE_CHANNEL, language);
 };
 
-/** The main window on `route`, hidden. */
-function makeMainWindow(route: string): BrowserWindow {
-  const win = new BrowserWindow({
-    ...mainWindowSize(screen.getPrimaryDisplay().workAreaSize), ...(mainPlace && keptBounds(mainPlace.bounds, screen.getAllDisplays().map((d) => d.workArea))), show: false, title: 'Agentic Complex',
-    ...traits().pageWindow,
-    ...mainWindowGround(shellPlatform(), appearanceNow().glass),
-    webPreferences: { ...pagePreferences(), backgroundThrottling: true },
-  });
-  const contents = win.webContents, id = contents.id;
-  insertPageChrome(contents);
-  contents.on('dom-ready', () => applyAppearanceNow());
-  // Windows shows no menu bar to hold the app menu's page and close keys.
-  contents.on('before-input-event', (e, input) => {
-    if (closeShortcut(shellPlatform(), input)) {
-      e.preventDefault();
-      win.close();
-      return;
-    }
-    const route = pageShortcut(shellPlatform(), input);
-    if (route === null) return;
-    e.preventDefault();
-    openMainAt(route);
-  });
-  // Subscriptions and the live follow end with the document that made them.
-  const page = windowPage(win, endLiveFollows);
-  if (serve) {
-    pages.set(id, { surface: 'main', page });
-    guardWebContents(contents, 'main', webGuard);
-  }
-  reloadOnceGone(win, serve ? `${ORIGIN}/main.html` : webMissingPage(), (line) => companionLog(`main window ${line}`));
-  win.on('unresponsive', () => companionLog('main window page unresponsive'));
-  // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
-  hideOnClose(win, closesOnceGone(contents, () => quitting || mocap.active || win.isFullScreen()), () => {
-    mainPlace = { bounds: win.getNormalBounds(), maximized: win.isMaximized() };
-    mainOpener.closed();
-  });
-  // maximize() shows a hidden window.
-  if (mainPlace?.maximized) win.once('show', () => win.maximize());
-  // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
-  win.on('query-session-end', () => { quitting = true; });
-  win.on('closed', () => {
-    pages.delete(id);
-    if (mainWindow === win) mainWindow = null;
-    installs.told();
-  });
-  void win.loadURL(serve ? `${ORIGIN}/main.html#${route}` : webMissingPage());
-  mainWindow = win;
-  camera.mainWindow(win);
-  return win;
-}
-
-const mainOpener = mainWindowOpener({ current: () => mainWindow, make: makeMainWindow,
-  go: (win, route) => pages.get(win.webContents.id)?.page.pushRoute(route), firstActivates: supportDir === DEFAULT_SUPPORT_DIR });
+/** What the main window and the guide's take alike. */
+const pageWindow = {
+  ground: () => mainWindowGround(shellPlatform(), appearanceNow().glass), pagePreferences,
+  unregister: (id: number) => { pages.delete(id); }, activate: supportDir === DEFAULT_SUPPORT_DIR, guard: webGuard, companionLog,
+};
+const mainWindow = shellMainWindow({
+  ...pageWindow, appearance: applyAppearanceNow,
+  missingPage: () => (serve ? null : webMissingPage()),
+  register: (contents, page) => pages.set(contents.id, { surface: 'main', page }),
+  ending: endLiveFollows, closes: () => mocap.active, made: (win) => camera.mainWindow(win), closed: () => installs.told(),
+});
+const openMainAt = mainWindow.open;
 
 const trayImages = new Map<string, NativeImage>();
 /** The picture `file` of menus/icon.ts, white on a dark Windows task bar. */
@@ -1159,7 +1101,7 @@ function trayIcon(file: string): NativeImage {
 
 async function confirm(text: string): Promise<boolean> {
   const options = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0 };
-  const { response } = mainWindow?.isVisible() ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options);
+  const { response } = mainWindow.window?.isVisible() ? await dialog.showMessageBox(mainWindow.window, options) : await dialog.showMessageBox(options);
   return response === 1;
 }
 
@@ -1167,7 +1109,7 @@ async function pick(properties: ('openFile' | 'openDirectory')[], message: strin
   // macOS shows the message, Windows only the title.
   const options = { properties, title: message, message, buttonLabel: i18n.t('appMain:picker.choose'), filters };
   // A sheet on a hidden main window never shows; a desktop card asks while the main window may be hidden.
-  const parent = mainWindow?.isVisible() ? mainWindow : null;
+  const parent = mainWindow.window?.isVisible() ? mainWindow.window : null;
   const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
   return result.canceled ? null : result.filePaths[0] ?? null;
 }
@@ -1246,7 +1188,7 @@ function opsContext(surface: Surface): OpsContext {
       pickFolder: (purpose) => pick(['openDirectory'], i18n.t(`appMain:picker.folders.${purpose}`)),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
-        const result = mainWindow?.isVisible() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+        const result = mainWindow.window?.isVisible() ? await dialog.showSaveDialog(mainWindow.window, options) : await dialog.showSaveDialog(options);
         if (result.canceled || !result.filePath) return false;
         writeFileSync(result.filePath, data, { mode: 0o600 });
         return true;
@@ -1290,7 +1232,7 @@ function opsContext(surface: Surface): OpsContext {
     recordHotkey: surface !== 'stack' ? (rightOption, page) => {
       const sender = page && pageContents.get(page);
       const win = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
-      return hotkeyRecorder.record(rightOption, win?.webContents ?? mainWindow?.webContents ?? null);
+      return hotkeyRecorder.record(rightOption, win?.webContents ?? mainWindow.window?.webContents ?? null);
     } : null,
     runtime,
     look: context && (() => context.look(true)),
@@ -1334,20 +1276,16 @@ const watchDesktopState: Handler<PageSession> = (args, page) => {
 };
 
 const guide = onboardingWindow({
-  configPath,
-  ground: () => mainWindowGround(shellPlatform(), appearanceNow().glass), pagePreferences, appearance: applyGuideAppearance,
+  ...pageWindow, configPath, appearance: applyGuideAppearance,
   served: () => serve !== null,
   workArea: () => screen.getPrimaryDisplay().workAreaSize,
   context: () => (configError === null ? opsContext('onboarding') : null),
   desktopState: watchDesktopState,
   register: (contents, page, guideOps) => pages.set(contents.id, { surface: 'onboarding', page, ops: guideOps }),
-  unregister: (id) => pages.delete(id),
   openMain: openMainAt,
   greet: () => void agentdClient.text('POST', '/character/greeting', {}).then((r) => { if (r.status !== 200) log(`ONBOARDING no greeting: ${r.status} ${r.body}`); },
     (e: unknown) => log(`ONBOARDING no greeting: ${errorText(e)}`)),
-  activate: supportDir === DEFAULT_SUPPORT_DIR,
-  guard: webGuard,
-  log, companionLog,
+  log,
 });
 
 function desktopState(): Record<string, unknown> {
@@ -1382,12 +1320,6 @@ function runtimeChanged(): void {
   menus.refreshIcon();
 }
 
-function toggleClickThrough(): void {
-  hostLink.clickThroughAll = !hostLink.clickThroughAll;
-  companionLog(`CLICK_THROUGH ${hostLink.clickThroughAll ? 'on' : 'off'}`);
-  menus.refreshIcon();
-}
-
 function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   const wasHidden = hostLink.hidden;
   hostLink.setVisible(!hidden, hidden || !wasHidden);
@@ -1408,17 +1340,6 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   if (hidden) attention?.pauseIntake();
   attention?.refresh();
   runtimeChanged();
-}
-
-function openMainAt(route: string, activate = true): void {
-  if (!activate && mainWindow?.isFocused()) return;
-  mainOpener.open(activate, route.replace(/^#/, ''));
-}
-
-function notifyCaptureSaved(file: string): void {
-  const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });
-  saved.on('click', () => shell.showItemInFolder(join(CAPTURE_DIR, file)));
-  saved.show();
 }
 
 const inbox = new Inbox(agentdClient, log);
@@ -1635,7 +1556,11 @@ function syncHotkeys(): void {
     settings: readObject, context: reading ? context : null,
     avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
     quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
-    toggleClickThrough,
+    toggleClickThrough: () => {
+      hostLink.clickThroughAll = !hostLink.clickThroughAll;
+      companionLog(`CLICK_THROUGH ${hostLink.clickThroughAll ? 'on' : 'off'}`);
+      menus.refreshIcon();
+    },
     commandRing: () => desktop,
     talk: () => (pushToTalk ? pushToTalk.tap() : companionLog('VOICE tap no_push_to_talk')),
     log: companionLog, notify: (title, body) => new Notification({ title, body }).show(),
@@ -1725,25 +1650,27 @@ void app.whenReady().then(async () => {
     for (const service of services.values()) service.start();
     supervisor.start();
     helper.start();
-    // The placer asks every tick; config.json is read at most four times a second.
-    const stay = { on: false, at: -Infinity };
     const p = placer = new AvatarPlacer({
       link: hostLink, supportDir, space: c3Space(screen, screenKeys),
-      stayInPlace: () => {
-        const now = Date.now();
-        if (now - stay.at >= 250) Object.assign(stay, { on: stayInPlace(peekObject()), at: now });
-        return stay.on;
-      },
-      keyIdle: readKeyIdle,
+      stayInPlace: () => stayInPlace(peekObject()),
+      // The system's idle time before a sample arrives or with input sensing off.
+      keyIdle: () => attention?.lastSample?.input?.idles.key ?? powerMonitor.getSystemIdleTime(),
       // Electron has no occlusion state: a covered main window still counts as shown.
-      mainWindow: () => (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
-        ? space.fromDip(mainWindow.getBounds()) : null),
+      mainWindow: () => {
+        const win = mainWindow.window;
+        return win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? space.fromDip(win.getBounds()) : null;
+      },
       keepClearSources: () => [...collaborationAreas(), ...watchers?.keepClear((r) => space.rectFromC3(r)) ?? []],
       unitAt,
       log: hostlinkLog,
     });
     p.start();
-    overlays.start({ placer: p, avatar: hostLink, captureDir: CAPTURE_DIR, captureSaved: notifyCaptureSaved, live: () => live, helper, agentd: agentdClient, log: companionLog });
+    overlays.start({ placer: p, avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
+      captureSaved: (file) => {
+        const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });
+        saved.on('click', () => shell.showItemInFolder(join(CAPTURE_DIR, file)));
+        saved.show();
+      } });
     const screensChanged = (layout = true) => {
       void screenKeys.read();
       if (layout) {
@@ -1759,8 +1686,8 @@ void app.whenReady().then(async () => {
       log(`display ${display.id} metrics changed: ${changed.join(',')}`);
       screensChanged(changed.some(m => m !== 'workArea'));
     });
+    await hostLink.start();
   }
-  if (configError === null) await hostLink.start();
   // Only her launch waits for the display keys, and only with a saved place for them to find again.
   void (async () => {
     if (placer?.launchPlacement(childCharacter(config)) != null && !(await screenKeys.ready(3000, space.screens().map((s) => space.rectToHelper(s.frame)), () => placer?.placeAgain()))) {
@@ -1856,7 +1783,7 @@ void app.whenReady().then(async () => {
   const quitAfter = quitAfterFromArgs(process.argv);
   if (quitAfter !== null) {
     setTimeout(() => {
-      log(`QUIT_AFTER ${quitAfter}s main_window=${mainWindow?.isVisible() ? 'shown' : 'not shown'} url=${mainWindow?.webContents.getURL() ?? ''} tray=${tray !== null}`);
+      log(`QUIT_AFTER ${quitAfter}s main_window=${mainWindow.window?.isVisible() ? 'shown' : 'not shown'} url=${mainWindow.window?.webContents.getURL() ?? ''} tray=${tray !== null}`);
       app.quit();
     }, quitAfter * 1000);
   }

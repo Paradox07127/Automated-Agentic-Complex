@@ -1,7 +1,7 @@
 // What the op handlers reach outside themselves; null or absent parts are what this launch or surface does not have.
 import type { FilePurpose, FolderPurpose } from './files.ts';
 import type { ChildState } from '../../common/agentd.ts';
-import type { Handler, Surface } from '../../common/bridge.ts';
+import type { Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
 import type { OpAnswer, OpArgs, OpName } from '../../common/op-types.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
@@ -32,7 +32,6 @@ import type { ProcessHistory } from './supervisor.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { ServiceId, ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
-export type Op = Handler<PageSession>;
 /** A tool's last stdout line that is not progress, its exit status and, when that is not 0, the end of its stderr. */
 export interface ToolResult { last: string; status: number; stderr: string }
 /** Handlers by op name, each given and answering what the page's bridge type says. The arguments still come from a page: what names a
