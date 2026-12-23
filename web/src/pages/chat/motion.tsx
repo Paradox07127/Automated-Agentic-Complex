@@ -27,7 +27,7 @@ export function Play({ clip, root }: { clip: GameClip; root: RefObject<Element |
   return null;
 }
 
-/** snsFriendIn on the list and dialog columns; snsDialogChange on head, messages and composer after each switch of conversation. */
+/** snsFriendIn on the list and dialog columns; snsDialogChange on messages and composer after each switch of conversation. */
 export function useChatMotion(conv: string | null) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.snsFriendIn, ref, { autoplay: true });
