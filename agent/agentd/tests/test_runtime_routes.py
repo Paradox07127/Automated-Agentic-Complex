@@ -3,6 +3,7 @@ import datetime
 import json
 from pathlib import Path
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -211,6 +212,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.rows[0] = self.found('codex', True)
         signed_in = mended()
         self.assertIsNotNone(signed_in)
+        while time.time() == signed_in: time.sleep(0.001)
         self.put({'model': 'gpt-5.5'})
         self.assertGreater(mended(), signed_in)
 
