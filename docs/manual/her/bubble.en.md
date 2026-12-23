@@ -24,7 +24,7 @@ Move the mouse over a bubble to show its buttons:
 
 Sometimes her thought comes with a suggestion below it. Clicking it is the same as sending her that line.
 
-When an answer fails, the bubble shows **Error**, the reason and a button for the next step. For a line you sent from Quick Input, click **Retry** to send it again. Click **View Details** to read the full explanation on the Chat page.
+When an answer fails, the bubble shows **Error**, the reason and a button for the next step. For a line you sent from Quick Input, **Retry** shows when sending it again can work. When it cannot, the button takes you to the fix, such as **Check API Key**. Click **View Details** to read the full explanation on the Chat page.
 
 ## Notices and cards
 
