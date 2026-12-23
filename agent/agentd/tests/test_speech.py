@@ -307,7 +307,7 @@ class UtteranceTest(unittest.TestCase):
         with relay._wake:  # the worker reads the clock again
             relay._wake.notify_all()
         self.assertEqual(self.states(relay, utterance_id, 3), ["ready"] * 3)
-        self.assertEqual([(b["clause_id"], b["clause_index"], b["spoken_text_revision"]) for _, b in tts.bodies[2:]],
+        self.assertEqual([(v["clause_id"], v["clause_index"], v["spoken_text_revision"]) for _, b in tts.bodies[2:] for v in [relay._v2(b["speech_id"])]],
                          [(f"{utterance_id}.c1", 0, 2), (f"{utterance_id}.c2", 1, 2)])
         for stream in self.streams(self.collect(relay, 4)).values():
             self.assertIsNone(c2.check([json.dumps(line) for line in stream]))
@@ -324,7 +324,7 @@ class UtteranceTest(unittest.TestCase):
                 relay.release()
                 self.assertEqual(self.states(relay, utterance_id, len(texts)), ["ready"] * len(texts))
                 self.assertTrue(relay._utterances[utterance_id].finished.wait(2))
-                self.assertEqual([(b["text"], b["clause_index"], b["spoken_text_revision"]) for _, b in tts.bodies[len(texts):]],
+                self.assertEqual([(b["text"], v["clause_index"], v["spoken_text_revision"]) for _, b in tts.bodies[len(texts):] for v in [relay._v2(b["speech_id"])]],
                                  [(text, n, 2) for n, text in enumerate(texts[1:])])
                 self.assertEqual((relay.heard_utterance(utterance_id), relay.interrupted()), (texts[0], None))
 
