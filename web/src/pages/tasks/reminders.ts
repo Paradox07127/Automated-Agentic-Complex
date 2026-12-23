@@ -2,13 +2,15 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
+import type { CommitmentsResponse } from '../../bridge/agentd-routes.generated';
 import { failureText } from '../../domain/errorText';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import type { DemoState } from '../../shell/demo';
 import { toast } from '../../shell/toast';
-import type { WireCommitment } from '../overview/wire';
 import { dayText, toolLabel, triggerText } from './schedules';
+
+export type WireCommitment = CommitmentsResponse['commitments'][number];
 
 /** One sentence for a failed call; a rejection that never reached agentd reads as not sent. */
 const failText = (e: unknown) => failureText(e instanceof AgentdCallError ? e : { status: 0 }).text;
@@ -19,7 +21,7 @@ export function useReminders(state: DemoState | null, enabled: boolean) {
     enabled: enabled && state !== 'loading',
     queryFn: async () => {
       if (state === 'empty') return [];
-      const res = await get<{ commitments: WireCommitment[] }>('/commitments?state=armed').catch((e: unknown) => {
+      const res = await get<CommitmentsResponse>('/commitments?state=armed').catch((e: unknown) => {
         throw new Error(failText(e), { cause: e });
       });
       return res.commitments.filter((c) => c.state === 'armed');

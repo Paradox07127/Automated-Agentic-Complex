@@ -5,7 +5,7 @@ import { bridgeFailure } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
 import { labelTable } from '../../../features/labelTable';
-import { shellFailure } from '../labels';
+import { shellFailure } from '../../../features/character/labels';
 import { chainFailure } from './chainReasons';
 import { EMPTY_DRAFT, nextOverrides, unsaved, type GraphDraft } from './draft';
 

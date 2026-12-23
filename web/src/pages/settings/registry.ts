@@ -9,7 +9,7 @@ import type { Resources } from '../../../../protocol/i18n/resources';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { itemKey } from '../../../../protocol/i18n/settings-keys.mts';
-import { SHOWN_WHEN } from '../character/sections';
+import { SHOWN_WHEN } from './sections';
 import { useDevMode } from '../../shell/devMode';
 import type { NavTarget } from '../../shell/nav';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';

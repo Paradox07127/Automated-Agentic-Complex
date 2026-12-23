@@ -1,6 +1,6 @@
 import type { ChainProblem } from '../../../bridge';
 import i18next from '../../../i18n';
-import { shellFailure } from '../labels';
+import { shellFailure } from '../../../features/character/labels';
 import { shortName } from './graph';
 
 const REASON_CODES = [

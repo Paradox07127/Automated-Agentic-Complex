@@ -90,7 +90,7 @@ const LITERAL_EXCEPTIONS = [
   ['src/pages/character/ImportWindow.tsx', ['性别', '女', '男', '英文名'], 'profile labels and values a character package writes'],
   ['src/pages/character/modSettingsTable.ts', ['显示', '隐藏'], 'the value names the importer gives a part that can be hidden'],
   ['src/domain/markers.ts', ['[笑]', '[叹气]', '[咳嗽]', '[清嗓子]'], 'the inline sounds a voice reads in her reply'],
-  ['src/pages/observe/model.ts', ['其他'], 'agentd\'s rest bucket in /attention/summary'],
+  ['src/pages/overview/DayTimeline.tsx', ['其他'], 'agentd\'s rest bucket in /attention/summary'],
   ['src/domain/adapt/context.ts', ['新对话'], 'the title agentd stores for a topic nobody named'],
   ['src/pages/settings/groups/Keys.tsx', ['右⌥'], 'the push-to-talk key as the shell saves and reports it'],
   ['src/design/gen-tokens.ts', ['/* 生成文件，勿手改。来源 src/design/tokens.json，运行 npm run gen:tokens 重新生成。 */'], 'the generated stylesheet\'s header'],

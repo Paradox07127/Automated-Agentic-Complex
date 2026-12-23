@@ -16,7 +16,7 @@ import { LeftCol, Plate } from './Index';
 import { catName, catOf, CATS, factText, isCandidate, isDormant, matches, recentText, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
 import { AddPop, DeleteCard } from './Papers';
 import { DetailCol, List, Panel, Row, SrcMark, useNarrow } from './parts';
-import { errorText } from './errors';
+import { errorText } from '../../features/error/recordError';
 import type { FactWrites } from './useFacts';
 import { Votes } from './Votes';
 import styles from './Cols.module.css';

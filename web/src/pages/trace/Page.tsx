@@ -16,7 +16,7 @@ import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { shellFailure } from '../character/labels';
+import { shellFailure } from '../../features/character/labels';
 import { useTurnDemo, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';

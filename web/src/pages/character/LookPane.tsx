@@ -19,7 +19,7 @@ import type { OutfitImport } from './useOutfitImport';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import imp from './LookImport.module.css';
 import styles from './LookPane.module.css';
-import rowStyles from './SettingRows.module.css';
+import rowStyles from '../../ui/PaneRow.module.css';
 
 export type LookTab = 'look' | 'show' | 'mod';
 

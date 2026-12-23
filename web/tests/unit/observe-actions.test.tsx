@@ -5,7 +5,7 @@ import { del, post, put } from '../../src/bridge/agentd';
 import { createQueryClient } from '../../src/data/queryClient';
 import { toast } from '../../src/shell/toast';
 import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
-import { useActions, type ObserveActions } from '../../src/pages/observe/useActions';
+import { useActions, type ObserveActions } from '../../src/features/observe/useActions';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 vi.mock('../../src/bridge/agentd', async (original) => ({ ...(await original<typeof import('../../src/bridge/agentd')>()), post: vi.fn(), put: vi.fn(), del: vi.fn() }));

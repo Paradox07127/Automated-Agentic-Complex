@@ -22,7 +22,7 @@ import { noMocapVersion } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
-import rowStyles from '../character/SettingRows.module.css';
+import rowStyles from '../../ui/PaneRow.module.css';
 import { refusal } from './labels';
 import { ReadError } from './Library';
 import styles from './MocapTry.module.css';

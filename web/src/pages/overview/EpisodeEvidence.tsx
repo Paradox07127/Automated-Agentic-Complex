@@ -8,7 +8,7 @@ import { formatMs } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
-import { BACKEND, errorText } from './data';
+import { BACKEND, errorText } from '../../features/observe/data';
 import s from './Panels.module.css';
 
 const OUTCOME = {

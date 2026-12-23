@@ -70,7 +70,7 @@ src/
   data/     跨页共享的 agentd 查询
   ui/       基础组件
   charts/   图表
-  features/ 跨页复合件：approval character codex delivery error fix help kernel message task trace usage
+  features/ 跨页复合件：approval character codex delivery error fix help kernel message observe task trace usage
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）
@@ -126,7 +126,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 ### `features/approval/`
 
 - 作用：审批卡和提问卡：`ApprovalCard`、`DiffPreview`、`QuestionBox` 和危险规则的文字。
-- 入口：库，从 `features/approval/index.ts` 导入。发请求的 `decide.ts` 不在 `index.ts` 里，要单独导入；`pages/tasks/actions.ts` 和 `pages/overview/useOverviewActions.ts` 导入它。桌面卡片栈、气泡、任务页、每日简报和主页的 `Disc.tsx` 使用这个模块。
+- 入口：库，从 `features/approval/index.ts` 导入。发请求的 `decide.ts` 不在 `index.ts` 里，要单独导入；`pages/tasks/actions.ts` 和 `useOverviewActions.ts` 导入它。桌面卡片栈、气泡、任务页、每日简报和主页的 `Disc.tsx` 使用这个模块。
 - 数据：`decide.ts` 发 `POST /approvals/:id/decision` 和 `POST /agent/interactions/:id/answer`。回答需要继续时，它读 `GET /agent/interactions`，再发 `POST /agent/interactions/:id/continue`。
 - 测试：单测 `approval-view`、`approval-session`、`dangerous-approve`、`question-one-tap`、`features-decision`；e2e `today`、`task-detail`。
 
@@ -192,6 +192,13 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 入口：库。`features/message/index.ts` 只导出 `MessageText` 和 `messageBlocks`；`GuideActions`、`LinkConfirm` 的 `LinkCard` 和 `MessageImage` 要按路径导入。
 - 数据：agentd `/say`（`GuideActions.tsx`）；桥 `clipboard.writeText`、`open.url`。
 - 测试：单测 `chat-messages-rich`、`help-panel`。
+
+### `features/observe/`
+
+- 作用：对观察记录的动作：删除片段、排除应用、更正当前活动、驳回任务猜测、清除上下文。
+- 入口：库，按路径导入。`pages/overview`（`DayTimeline.tsx`）和 `pages/memory`（`NowGuess.tsx`）使用它。
+- 数据：agentd `/task-understanding`、`POST /task-understanding/:id/correct`、`/blacklist`、`/context/activity`、`DELETE /context/items/:type`、`DELETE /episodes/:id`；`data/accessReset`、`data/blacklist`、`data/diag`、`data/memory`。
+- 测试：单测 `observe-actions`。
 
 ### `features/task/`
 
@@ -267,7 +274,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：游戏式的手表菜单：她的状态、第一条审批、待处理数、通往主要页面的大按键、动作和页面按键、时钟条和横幅。
 - 入口：`main.html#/home`；`order` 5，快捷键 `⌘0`。
-- 数据：agentd `/health`；第一条审批和待处理数来自 `pages/overview/useOverview`（`/agent/snapshot`），审批经 `useOverviewActions` 决定；`/character/state` 经 `data/characterState`；桥 `desktop.onState`、`capabilities.avatar`；`data/diag`、`data/memory`、`data/releaseMail`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
+- 数据：第一条审批和待处理数来自 `data/overview`（`/agent/snapshot`），审批经 `features/approval/useOverviewActions` 决定；当前应用、她在做什么和心情每分钟读一次 `/diag/state`（`data/diag`）；桥 `desktop.onState`、`capabilities.avatar`；`data/diag`、`data/memory`、`data/releaseMail`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `home`、`home-list`、`home-onboarding-fixes`、`fx-idle`；e2e `home`、`today`、`inbox`；`e2e:smoke`。
 
 ### `pages/inbox/`（信箱）
@@ -291,13 +298,6 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.setMedia`、`mmd.pickScanAudio`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.actions`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`、`mocap.startLive`、`mocap.stopLive`、`mocap.pushFrame`、`mocap.captureVideo`、`mocap.listSources`；agentd `/components`（`MocapTry.tsx`）；`data/roster`。
 - 测试：单测 `mmd-page`、`mmd-import`、`mocap`、`character-playlist`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：、`light-text`、`overflow-guard`。
 
-### `pages/observe/`
-
-- 作用：观察相关的部件：观察简报的列表、单条、隐藏和生成，片段详情和证据，简报健康度。它自己没有页面。
-- 入口：没有 `route.ts`。`pages/overview`（`DayView.tsx`、`DayTimeline.tsx`）和 `pages/memory`（`Review.tsx` 的 `NowGuess`）导入它。
-- 数据：agentd `/task-understanding`、`POST /task-understanding/:id/correct`、`/blacklist`、`/context/activity`、`DELETE /context/items/:type`、`/observation/briefs`、`GET`/`DELETE /observation/briefs/:id`、`GET /episodes/:id/evidence`、`DELETE /episodes/:id`；桥 `feed.subscribe`；`data/accessReset`、`data/blacklist`、`data/diag`、`data/memory`。
-- 测试：单测 `observe-actions`、`observe-briefs-feed`、`briefs`；没有直接的 e2e。
-
 ### `pages/onboarding/`（首次设置）
 
 - 作用：原生引导窗口打开的页。每一行保存的值和设置页相同。
@@ -309,8 +309,8 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入观察简报和片段时间线。
 - 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。`plugin` 是 `daily_brief`，经 `Gate.tsx` 的 `OverviewGate` 打开。
-- 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/conversations/:id/turns`（`loadBrief.ts`）；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
-- 测试：单测 `overview-page`、`overview-wiring`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`；`e2e:smoke`。
+- 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/conversations/:id/turns`（`loadBrief.ts`）、`/observation/briefs`、`GET`/`DELETE /observation/briefs/:id`（`useBriefs.ts`）、`GET /episodes/:id/evidence`；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
+- 测试：单测 `overview-page`、`overview-wiring`、`observe-briefs-feed`、`briefs`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`；`e2e:smoke`。
 
 ### `pages/settings/`（设置）
 

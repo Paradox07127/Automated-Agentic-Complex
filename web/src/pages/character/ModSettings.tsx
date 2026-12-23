@@ -12,7 +12,7 @@ import { SHOWN_NAMES, type ModSettingRow } from './modSettingsTable';
 import { previewLookChanged } from '../../features/character/usePreview';
 import pane from './LookPane.module.css';
 import head from './ModCard.module.css';
-import rowStyles from './SettingRows.module.css';
+import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './ModSettings.module.css';
 
 interface ModSettingsProps {

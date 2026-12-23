@@ -5,15 +5,15 @@ import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
 import { Btn, DevMark, EffectTag, Fold, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
-import type { Native, SchemaRow } from '../settings/native';
-import { SettingsCtx } from '../settings/ctx';
-import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
-import { SavedMark } from '../settings/SetRow';
-import { SetSection } from '../settings/SetSection';
-import { shellFailure } from './labels';
+import type { Native, SchemaRow } from './native';
+import { SettingsCtx } from './ctx';
+import { DEV_ROWS, rowOf, useRowShown } from './registry';
+import { SavedMark } from './SetRow';
+import { SetSection } from './SetSection';
+import { shellFailure } from '../../features/character/labels';
 import { CHAR_SECTIONS, CUSTOM_ROWS, DROPDOWN_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
-import { dropWidth, gameControl, valueText } from './settings';
-import rowStyles from '../settings/rows.module.css';
+import { dropWidth, gameControl, valueText } from '../character/settings';
+import rowStyles from './rows.module.css';
 import styles from './SettingRows.module.css';
 
 interface SettingRowsProps {

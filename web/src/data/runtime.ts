@@ -3,6 +3,7 @@ import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanst
 import { getBridge } from '../bridge';
 import { get } from '../bridge/agentd';
 import type { WireRuntimePublic } from '../domain';
+import { usePlugins } from '../shell/plugins';
 import { reread } from './queryClient';
 
 /** The one cache entry for `GET /character/runtime`: the sidebar, ⌘K and every page read it. */
@@ -63,4 +64,10 @@ export async function refreshRuntime(qc: QueryClient): Promise<WireRuntimePublic
   await qc.cancelQueries({ queryKey: RUNTIME_KEY });
   qc.setQueryData(RUNTIME_KEY, r);
   return r;
+}
+
+/** `GET /character/runtime` under the shared runtime entry, read only while a kernel plug-in that owns it runs. */
+export function useKernelRead<T>(select: (r: WireRuntimePublic) => T) {
+  const plugins = usePlugins();
+  return useRuntimePublic({ select, enabled: plugins.light_ai || plugins.harness_bridge });
 }

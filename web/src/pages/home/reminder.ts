@@ -3,11 +3,6 @@ import { DAY } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 
-export interface Reminder {
-  title: string;
-  due_at: number;
-}
-
 export function reminderTime(due: number, now: number): string {
   const days = Math.round((localMidnight(due) - localMidnight(now)) / DAY);
   if (days === 0) return formatClock(due);
@@ -16,5 +11,5 @@ export function reminderTime(due: number, now: number): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${formatClock(due)}`;
 }
 
-export const nextReminder = (rs: readonly Reminder[], now: number): Reminder | null =>
+export const nextReminder = <R extends { due_at: number }>(rs: readonly R[], now: number): R | null =>
   rs.filter((r) => r.due_at > now).sort((a, b) => a.due_at - b.due_at)[0] ?? null;

@@ -5,7 +5,7 @@ import { afterEach, expect, it } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { useBriefs } from '../../src/pages/observe/useBriefs';
+import { useBriefs } from '../../src/pages/overview/useBriefs';
 
 afterEach(() => {
   delete window.agenticComplex;

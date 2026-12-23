@@ -1664,16 +1664,16 @@ export interface CommitmentsResponse {
     id: string;
     text: string;
     due_at: number | null;
-    state: string;
+    state: 'armed' | 'triggered' | 'fulfilled' | 'missed' | 'cancelled';
     created_at: number;
-    created_line: unknown;
-    delivered_line: unknown;
+    created_line: string | null;
+    delivered_line: string | null;
     updated_at: number;
     revision: number;
-    repeat: string | null;
-    trigger: unknown;
-    seen_at: unknown;
-    handled_at: unknown;
+    repeat: 'daily' | 'weekdays' | null;
+    trigger: { kind: 'session_done'; agent: 'claude' | 'codex' | null; session_id?: string } | { kind: 'approval_waiting'; minutes: number } | null;
+    seen_at: number | null;
+    handled_at: number | null;
     series_at: number | null;
   }>;
 }

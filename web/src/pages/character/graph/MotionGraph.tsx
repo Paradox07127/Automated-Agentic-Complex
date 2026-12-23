@@ -11,7 +11,7 @@ import { pageKeysOff } from '../../../ui/overlay';
 import { Diamond, RoundKey } from '../../../ui/game';
 import { bridgeFailure } from '../../../domain/errorText';
 import { failure } from '../api';
-import { shellFailure } from '../labels';
+import { shellFailure } from '../../../features/character/labels';
 import { go } from '../Side';
 import { proposedSegs } from './chainEdit';
 import { indexGraph } from './chainPath';

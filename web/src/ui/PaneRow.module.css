@@ -1,4 +1,4 @@
-/* `.row` is the character pane's SRow on 外观, 声线 and 模组设置, `.plate` a group of them; `.marks` the 行为 and 画面 rows' marks on the settings page. */
+/* `.row` is the character pane's SRow on 外观, 声线, 模组设置 and 视频动捕, `.plate` a group of them. */
 
 /* The settings page's 330 control column; a narrower panel narrows it and keeps the title at least 140 px. */
 .row {
@@ -62,52 +62,4 @@
   .row [data-stub='Switch'] {
     --w: 150px;
   }
-}
-
-/* The DEV and restart marks stay whole. */
-.marks {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-}
-
-/* A row's cost tag keeps its words whole beside the control. */
-.item [data-stub='Pill'] {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* 主光方向's 主光源强度: its own name and slider under the direction ball, the slider in the row's control column. */
-.sub {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--cw, 330px));
-  column-gap: var(--ef-sp-20);
-  align-items: center;
-}
-
-.subLabel {
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-}
-
-/* 外观: the sections that change only how she looks, under one heading after 画质与性能. */
-.look {
-  margin-top: var(--ef-sp-32);
-}
-
-.lookHead {
-  margin: 0 0 var(--ef-sp-8);
-  color: var(--ef-text-2);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
-  font-stretch: var(--ef-wide);
-  letter-spacing: 0.08em;
-}
-
-/* 自定义, over the quality rows a tier writes. */
-.item + .lookHead {
-  margin-top: var(--ef-sp-16);
-}
-
-.look > section:first-of-type {
-  margin-top: 0;
 }

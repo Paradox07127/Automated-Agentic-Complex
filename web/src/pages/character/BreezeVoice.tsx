@@ -14,7 +14,7 @@ import { GameSeg } from '../../ui/game';
 import { failure } from './api';
 import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
-import rowStyles from './SettingRows.module.css';
+import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './BreezeVoice.module.css';
 
 interface BreezeVoiceProps {

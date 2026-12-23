@@ -8,7 +8,7 @@ import { Btn, ErrBar, Fold, Region, Row, Sheet, Skel, timeText } from '../../ui'
 import { briefError, dateLabel, NOT_WRITTEN, periodName, useBrief, useBriefs, type Brief, type BriefStatus } from './useBriefs';
 import s from './Briefs.module.css';
 import { BriefHealth } from './BriefHealth';
-import { isOne } from './data';
+import { isOne } from '../../features/observe/data';
 
 const STATE = {
   completed: 'observe:briefs.state.completed',

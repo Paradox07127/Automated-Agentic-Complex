@@ -1,7 +1,7 @@
 // 行的位置表。不在 schema 里的 id 不显示；没排位的行按 settings.json 的 page 排在该分区末尾。
 
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
-import i18next from '../../i18n';
+import i18next, { tKey } from '../../i18n';
 
 export type CharTab = 'behavior' | 'render';
 
@@ -97,12 +97,8 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'beh.stepsGround': firstOff('beh.steps'),
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.mood', 'avatar_click', 'rnd.sway', 'rnd.bustEdge', 'rnd.bustCover', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.selfShadow', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
+const textOf = (table: 'rowDesc' | 'rowTip') => (id: string): string | undefined =>
+  i18next.exists(`character:${table}.${id}`) ? tKey(`character:${table}.${id}`) : undefined;
 
-export const rowDesc = (id: string): string | undefined =>
-  (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;
-
-const TIP_ROWS = ['beh.importedPhysics', 'rnd.quality', 'rnd.detail', 'rnd.texLimit', 'rnd.scale', 'rnd.aa', 'rnd.texture'] as const;
-
-export const rowTip = (id: string): string | undefined =>
-  (TIP_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowTip.${id as (typeof TIP_ROWS)[number]}`) : undefined;
+export const rowDesc = textOf('rowDesc');
+export const rowTip = textOf('rowTip');

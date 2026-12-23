@@ -27,7 +27,7 @@ import { usePcmPlayer } from './usePcmPlayer';
 import { voiceLanguage } from '../../domain/pcm';
 import { voiceLines } from './voiceLines';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
-import rowStyles from './SettingRows.module.css';
+import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './VoicePane.module.css';
 
 type VoiceTab = 'log' | 'cfg';

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import type { CharTab } from '../../src/pages/character/sections';
+import type { CharTab } from '../../src/pages/settings/sections';
 import { gameControl } from '../../src/pages/character/settings';
 import type { SchemaRow } from '../../src/pages/settings/native';
 import { SettingsCtx, type PageReset, type SettingsCtxValue } from '../../src/pages/settings/ctx';

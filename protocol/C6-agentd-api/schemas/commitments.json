@@ -19,13 +19,29 @@
             ]
           },
           "state": {
-            "type": "string"
+            "enum": [
+              "armed",
+              "triggered",
+              "fulfilled",
+              "missed",
+              "cancelled"
+            ]
           },
           "created_at": {
             "type": "number"
           },
-          "created_line": {},
-          "delivered_line": {},
+          "created_line": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivered_line": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "type": "number"
           },
@@ -33,14 +49,70 @@
             "type": "number"
           },
           "repeat": {
+            "enum": [
+              "daily",
+              "weekdays",
+              null
+            ]
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "session_done"
+                  },
+                  "agent": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      null
+                    ]
+                  },
+                  "session_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "agent"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "approval_waiting"
+                  },
+                  "minutes": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "minutes"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seen_at": {
             "type": [
-              "string",
+              "number",
               "null"
             ]
           },
-          "trigger": {},
-          "seen_at": {},
-          "handled_at": {},
+          "handled_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "series_at": {
             "type": [
               "number",
