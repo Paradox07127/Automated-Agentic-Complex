@@ -80,7 +80,7 @@ class GsvCppProcesses(Supervisor):
         super().__init__(Path(state_dir).absolute() / "gsv_cpp",
                          GsvCppStatus(STOPPED, None, None, None, None, None, None), idle_s)
         # Absolute, as the children run in root/work; not resolved, which would leave a venv by its python's symlink.
-        self.server_bin = Path(server_bin).absolute()
+        self.server = Path(server_bin).absolute()
         self.sidecar_python = Path(sidecar_python).absolute()
         self.sidecar_script = Path(sidecar_script).absolute()
         self.models_dir = Path(models_dir).absolute()
@@ -116,4 +116,4 @@ class GsvCppProcesses(Supervisor):
         self._watch(stop, procs, ready_at, f"http://{HOST}:{port}", token)
 
     def _server_argv(self, *args):
-        return [plain_path(self.server_bin), *args]
+        return [plain_path(self.server), *args]
