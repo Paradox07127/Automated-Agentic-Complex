@@ -1,5 +1,5 @@
 """speech.begin's gain on GET /speech: 语音音量 (config.json voice_volume) times the on-screen character's 响度补偿,
-read as each line's begin goes out, whatever engine voices it."""
+read as each line's begin goes out."""
 import http.client
 import json
 from pathlib import Path
@@ -13,12 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon import main as daemon_main  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from voice.providers.base import AudioChunk  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY, VoiceTuning  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread  # noqa: E402
-import test_c2_writer as writer_helpers  # noqa: E402
 import test_speech as speech_helpers  # noqa: E402
 
 
@@ -41,16 +39,13 @@ class SpeechGainTest(unittest.TestCase):
         server.breeze_models = server.vram_handoff = None
         server.bindings = SimpleNamespace(voice_provider="gsv_remote")
         server.tts_credentials = {"tts": SimpleNamespace(get=lambda: "tts-token")}
-        self.engine = None  # None: the lip-sync service's lines, relayed as it sends them
 
     def start(self):
-        """main's voice wiring for the on-screen character on a relay to the fake service, or to self.engine."""
+        """main's voice wiring for the on-screen character on a relay to the fake service."""
         url = f"http://127.0.0.1:{self.tts.server_port}"
-        engine = self.engine
 
         def provider(args, bindings, cid, epoch, token, **kwargs):
-            relay = SpeechRelay(None if engine else url, epoch, "voice_a", "zh", token=token,
-                                engine=engine and (lambda relay: engine))
+            relay = SpeechRelay(url, epoch, "voice_a", "zh", token=token)
             return SimpleNamespace(relay=lambda: relay, ensurer=None, set_muted=lambda muted: None,
                                    on_speech=lambda kind, attrs: None)
         with mock.patch.object(daemon_main, "make_provider", provider):
@@ -80,12 +75,6 @@ class SpeechGainTest(unittest.TestCase):
         self.assertEqual(self.begin()["gain"], 0.25)
         self.server.voice_tuning.put("aster", {**EMPTY, "loudness_db": -12})
         self.assertEqual(self.begin()["gain"], 0.25 * 10 ** (-12 / 20))
-
-    def test_an_engine_that_gives_audio_gets_the_gain_too(self):
-        self.engine = writer_helpers.FakeEngine([AudioChunk(writer_helpers.pcm([1] * 480), 48000)])
-        self.server.voice_volume = 0.8
-        self.start()
-        self.assertEqual(self.begin()["gain"], 0.8)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,6 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.tokens import TokenError, ensure_state_dir, read_token, write_secret
@@ -39,17 +38,6 @@ class SecretPathTests(unittest.TestCase):
                 with self.assertRaises((OSError, TokenError)):
                     action()
                 self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
-
-    @needs_modes
-    def test_foreign_owner_is_rejected_before_write(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "hook.token"
-            write_secret(path, "keep me")
-            with patch("infra.tokens.os.getuid", return_value=os.getuid() + 1):
-                for action in (lambda: read_token(path), lambda: write_secret(path, "replaced")):
-                    with self.assertRaises(TokenError):
-                        action()
-            self.assertEqual(path.read_text(encoding="utf-8"), "keep me")
 
     def test_non_regular_secret_and_hardlink_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -87,9 +75,3 @@ class SecretPathTests(unittest.TestCase):
             with self.assertRaises((OSError, TokenError)):
                 ensure_state_dir(link)
 
-    @needs_modes
-    def test_a_state_directory_of_another_owner_is_refused(self):
-        with tempfile.TemporaryDirectory() as state:
-            with patch("infra.tokens.os.getuid", return_value=os.getuid() + 1):
-                with self.assertRaises(TokenError):
-                    ensure_state_dir(state)

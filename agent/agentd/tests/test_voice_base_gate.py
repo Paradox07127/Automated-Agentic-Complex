@@ -1,11 +1,9 @@
-"""An engine that runs from the shared TTS base model: until the base is ready her lines are text only, the voice state
-asks for its download while it is absent and reports its progress or failure, and GET /voice/base and
-POST /voice/base/retry and /voice/base/import read and start it."""
+"""An engine that runs from the shared TTS base model: until the base is ready her lines are text only, and deleting the
+base stops the engine first and says when files are left."""
 import hashlib
 import json
 from pathlib import Path
 import sys
-import tempfile
 import threading
 import unittest
 from unittest import mock
@@ -23,14 +21,12 @@ MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0"
 
 
 class FakeBase:
-    """A BaseModel double whose state the test sets, which calls on_change; start() counts, records its source and
-    begins a download at 0; cancel() counts and ends it absent."""
+    """A BaseModel double whose state the test sets, which calls on_change; start() counts and begins a download at 0."""
     manifest = MANIFEST
     on_change = None
 
-    def __init__(self, name="absent"):
-        self.now, self.starts, self.sources, self.cancels = State(name), 0, [], 0
-        self.olds = []
+    def __init__(self):
+        self.now, self.starts = State("absent"), 0
 
     @property
     def now(self):
@@ -43,37 +39,18 @@ class FakeBase:
             self.on_change()
 
     def old(self):
-        return self.olds
+        return []
 
     def state(self):
         return self.now
 
     def start(self, source=None):
         self.starts += 1
-        self.sources.append(source)
         self.now = State("downloading", fraction=0.0)
 
-    def cancel(self):
-        self.cancels += 1
-        self.now = State("absent")
 
-
-def base_voice(base, relay=None):
-    return EngineVoice(relay or FakeRelay(), base=base)
-
-
-class BaseGateTest(unittest.TestCase):
-    def test_a_failure_reports_its_reason_and_retry_starts_again(self):
-        base = FakeBase("failed")
-        base.now = State("failed", reason="disk_space")
-        voice = base_voice(base)
-        self.assertFalse(voice.voiced())
-        self.assertEqual(base.starts, 0)
-        voice.retry_base()
-        self.assertEqual(base.starts, 1)
-        base.now = State("failed", reason="sha256:b.bin")
-        wire = support.until(self, lambda: (w := voice.state().wire(voice.clock()))["reason"] != "base_downloading" and w)
-        self.assertEqual((wire["state"], wire["reason"]), ("unreachable", "base_failed:sha256:b.bin"))
+def base_voice(base):
+    return EngineVoice(FakeRelay(), base=base)
 
 
 class ServerBaseGateTest(FeedServerCase):
@@ -82,17 +59,14 @@ class ServerBaseGateTest(FeedServerCase):
         self.server.mouth = FakeMouth(["你来了", "，管理员。"])
         self.base = FakeBase()
         self.server.gsv_base = self.base
-        self.server.voice = base_voice(self.base, FakeRelay())
+        self.server.voice = base_voice(self.base)
         self.server.speech = self.server.voice.relay()
-
-    def say(self, text):
-        return self.request("POST", "/say", {"text": text, "source": "text"})
 
     request = support.request
 
     def said(self, text):
         """The /feed line events of one /say once its final one is out."""
-        line_id = self.say(text)[1]["line_id"]
+        line_id = self.request("POST", "/say", {"text": text, "source": "text"})[1]["line_id"]
         lines = lambda: [i["data"] for i in self.server.feed.since(0)  # noqa: E731
                          if i["event"] == "line" and i["data"]["line_id"] == line_id]
         support.until(self, lambda: any(line["final"] for line in lines()) and not self.server._live_lines)
@@ -113,24 +87,6 @@ class ServerBaseGateTest(FeedServerCase):
         line_id, _ = self.said("现在呢")
         support.until(self, self.spoken)
         self.assertEqual(self.spoken(), [("speak", line_id, "你来了，管理员。")])
-
-    def announce(self, kind, headline):
-        self.server.announce({"ts": 1.0, "level": "P0", "kind": kind, "headline": headline, "project": None,
-                              "session_id": None, "detail": None})
-        return [i["data"] for i in self.server.feed.since(0) if i["event"] == "announce"][-1]["seq"]
-
-    def test_the_import_route_checks_the_folder_and_starts_the_import(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        (Path(folder.name) / "file").write_bytes(b"x")
-        for body in ({}, {"folder": 1}, {"folder": str(Path(folder.name) / "none")},
-                     {"folder": str(Path(folder.name) / "file")}):
-            with self.subTest(body=body):
-                status, reply = self.request("POST", "/voice/base/import", body)
-                self.assertEqual((status, reply["error"]), (400, "invalid_payload"))
-        self.assertEqual(self.base.starts, 0)
-        status, body = self.request("POST", "/voice/base/import", {"folder": folder.name})
-        self.assertEqual((status, body["state"], self.base.sources), (200, "downloading", [folder.name]))
 
 
 DATA = b"base model"

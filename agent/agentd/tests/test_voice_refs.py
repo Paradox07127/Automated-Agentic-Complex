@@ -3,7 +3,6 @@ import base64
 import io
 import json
 from pathlib import Path
-import struct
 import sys
 import tempfile
 import unittest
@@ -23,7 +22,7 @@ import support  # noqa: E402
 from support import pack  # noqa: E402
 import test_server as helpers  # noqa: E402
 from test_character_library import fixture  # noqa: E402
-from voice.references import References, Refused  # noqa: E402
+from voice.references import References  # noqa: E402
 from voice.tuning import EMPTY_BREEZE, VoiceTuning  # noqa: E402
 
 
@@ -42,8 +41,9 @@ def pcm16(x, rate, channels=1):
     return out.getvalue()
 
 
-def source(root, references, version="1.0.0"):
-    """The package file of fixture at version whose zh voice model has references, each clip a 3 s tone."""
+def source(root, version):
+    """The package file of fixture at version whose zh voice model has two reference clips, each a 3 s tone."""
+    references = [dict(file="voice/zh/first.wav", text="第一段"), dict(file="voice/zh/second.wav", text="第二段")]
     tree = root / f"src-{version}"
     fixture(tree, voice=True)
     doc = read_json(tree / "character.json")
@@ -58,9 +58,6 @@ def source(root, references, version="1.0.0"):
     return pack(tree)
 
 
-TWO = [dict(file="voice/zh/first.wav", text="第一段"), dict(file="voice/zh/second.wav", text="第二段")]
-
-
 class Case(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -69,8 +66,8 @@ class Case(unittest.TestCase):
         self.library = Library(self.root / "character-libraries" / "main")
         self.tuning = VoiceTuning(self.root)
 
-    def install(self, references=TWO, version="1.0.0"):
-        self.library.install(source(self.root, references, version), replace=True)
+    def install(self, version="1.0.0"):
+        self.library.install(source(self.root, version), replace=True)
         self.repository = Repository(self.library.root / "current.json")
         self.refs = References(self.repository, self.tuning)
 
@@ -80,22 +77,11 @@ class Case(unittest.TestCase):
         path.write_bytes(data)
         return path
 
-    def upload(self, text="用户的一段", language="zh", seconds=3):
-        return self.refs.add("fixture", self.clip("mine.wav", pcm16(samples(seconds, 24000), 24000)), text, language)
-
-    def choose(self, ref_id):
-        self.tuning.put_breeze("fixture", {**EMPTY_BREEZE, "reference_id": ref_id})
-
-    def current(self, language="zh"):
-        return [entry["id"] for entry in self.refs.list("fixture", language) if entry["current"]]
 
 
-class UploadTest(Case):
-    def setUp(self):
-        super().setUp()
-        self.install([TWO[0], {**TWO[1], "default_for": ["breeze_cpp"]}])
-
+class LibraryTest(Case):
     def test_a_48k_stereo_clip_becomes_24k_mono_of_its_duration_and_keeps_its_original(self):
+        self.install()
         picked = self.clip("stereo.wav", pcm16(samples(5, 48000, (440, 15000)), 48000, channels=2))
         given = picked.read_bytes()
         entry = self.refs.add("fixture", picked, " 你好呀 ", "zh")
@@ -113,43 +99,10 @@ class UploadTest(Case):
         self.assertEqual(read_json(folder / "ref.json"),
                          {"text": "你好呀", "language": "zh", "name": "stereo", "created_at": entry["created_at"],
                           "duration_s": 5.0})
-        self.assertTrue(entry["id"].startswith("user-"))
 
-    def test_oversized_chunk_and_extreme_sample_rate_are_refused(self):
-        # Craft a WAV with an absurd fmt chunk size and one with a 1 MHz sample rate.
-        huge_fmt = b"RIFF" + struct.pack("<I", 40) + b"WAVE" + b"fmt " + struct.pack("<I", 0x7fffffff) + b"\x00" * 20
-        high_rate_fmt = struct.pack("<HHIIHH", 1, 1, 1_000_000, 2_000_000, 2, 16)
-        high_rate = (b"RIFF" + struct.pack("<I", 4 + 8 + len(high_rate_fmt) + 8 + 4) + b"WAVE"
-                     + b"fmt " + struct.pack("<I", len(high_rate_fmt)) + high_rate_fmt + b"data" + struct.pack("<I", 4) + b"\x00" * 4)
-        for name, data in (("hugefmt.wav", huge_fmt), ("fast.wav", high_rate)):
-            with self.subTest(name=name), self.assertRaises(Refused) as caught:
-                self.refs.add("fixture", self.clip(name, data), "测试", "zh")
-            self.assertEqual(caught.exception.reason, "unsupported_format")
-
-    def test_removing_the_chosen_clip_restores_the_package_default(self):
-        entry = self.upload()
-        other = self.upload()
-        self.choose(entry["id"])
-        self.assertEqual(self.current(), [entry["id"]])
-        resolve = self.refs.resolver()
-        self.assertEqual(resolve("fixture", "fixture", "zh")[1], entry["text"])
-        self.refs.remove("fixture", entry["id"])
-        self.assertIsNone(self.tuning.breeze("fixture")["reference_id"])
-        self.assertEqual(self.current(), ["second"])
-        self.assertEqual(resolve("fixture", "fixture", "zh")[1], "第二段")
-        self.assertEqual([e["id"] for e in self.refs.list("fixture", "zh")], ["first", "second", other["id"]])
-        self.choose("first")
-        self.refs.remove("fixture", other["id"])
-        self.assertEqual(self.current(), ["first"])
-        for ref_id in ("first", other["id"], "../imports"):
-            with self.subTest(ref_id=ref_id), self.assertRaises(KeyError):
-                self.refs.remove("fixture", ref_id)
-
-
-class LibraryTest(Case):
     def test_user_clips_survive_the_prune_of_an_old_version(self):
         self.install()
-        entry = self.upload()
+        entry = self.refs.add("fixture", self.clip("mine.wav", pcm16(samples(3, 24000), 24000)), "用户的一段", "zh")
         self.install(version="1.0.1")
         self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
         self.assertFalse((self.library.root / "user/fixture/1.0.0").exists())

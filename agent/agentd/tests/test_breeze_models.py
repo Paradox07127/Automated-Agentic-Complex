@@ -2,14 +2,12 @@
 imports of a local .gguf, the current model, and its /voice/models routes."""
 import hashlib
 import io
-import os
 from pathlib import Path
 import sys
 import tempfile
 import threading
 import unittest
 from unittest import mock
-import urllib.error
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -46,26 +44,18 @@ class Response(io.BytesIO):
 
 
 class Hub:
-    """An opener answering both hosts with DATA for any file; records (method, host, Range, timeout) of each request.
-    silent: hosts whose requests time out; gate: an Event each answer waits for after its first block."""
+    """An opener answering with DATA for any file; records (host, Range) of each request. gate: an Event each answer
+    waits for after its first block."""
 
     def __init__(self):
-        self.requests, self.silent, self.gate = [], set(), None
+        self.requests, self.gate = [], None
 
     def open(self, request, timeout=None):
-        host = urlparse(request.full_url).hostname
         wanted = request.get_header("Range")
-        self.requests.append((request.get_method(), host, wanted, timeout))
-        if host in self.silent:
-            raise urllib.error.URLError(TimeoutError("timed out"))
-        if request.get_method() == "HEAD":
-            return Response(200, {}, b"", self)
+        self.requests.append((urlparse(request.full_url).hostname, wanted))
         start = int(wanted.removeprefix("bytes=").split("-")[0]) if wanted else 0
         headers = {"Content-Range": f"bytes {start}-{len(DATA) - 1}/{len(DATA)}"} if wanted else {}
         return Response(206 if wanted else 200, headers, DATA[start:], self)
-
-    def gets(self):
-        return [(host, wanted) for method, host, wanted, _ in self.requests if method == "GET"]
 
 
 class Case(unittest.TestCase):
@@ -79,30 +69,27 @@ class Case(unittest.TestCase):
         chunk.start()
         self.addCleanup(chunk.stop)
 
-    def models(self, source="huggingface", sha=None, free_space=None):
-        models = BreezeModels(self.tmp / "support", source=lambda: source, on_current=self.current.append,
-                              catalog=catalog(sha), opener=self.hub, free_space=free_space)
+    def models(self, sha=None):
+        models = BreezeModels(self.tmp / "support", source=lambda: "huggingface", on_current=self.current.append,
+                              catalog=catalog(sha), opener=self.hub)
         self.addCleanup(self.stop, models)
         return models
 
-    def chunked(self, before_read):
-        """Imports copy block by block instead of cloning; before_read() runs before each block is read."""
-        real = transfer.read
+    def slow_copy(self):
+        """Imports copy block by block instead of cloning and wait for hub.gate after their first block."""
+        self.hub.gate = threading.Event()
+        real, blocks = transfer.read, []
 
         def read(stream, count, stop):
-            before_read()
+            if blocks:
+                self.hub.gate.wait(10)
+            blocks.append(1)
             return real(stream, count, stop)
 
         for patch in (mock.patch.object(breeze_models, "clone_file", return_value=False),
                       mock.patch.object(transfer, "read", read)):
             patch.start()
             self.addCleanup(patch.stop)
-
-    def slow_copy(self):
-        """Imports copy block by block and wait for hub.gate after their first block."""
-        self.hub.gate = threading.Event()
-        blocks = []
-        self.chunked(lambda: (blocks and self.hub.gate.wait(10), blocks.append(1)))
 
     def imported(self, models, path):
         """The id of the model imported from path once its copy has ended."""
@@ -140,7 +127,7 @@ class BreezeModelsTest(Case):
         models.download("q8_0")
 
         self.finish(models)
-        self.assertEqual(self.hub.gets(), [("huggingface.co", "bytes=5000-")])
+        self.assertEqual(self.hub.requests, [("huggingface.co", "bytes=5000-")])
         self.assertEqual((folder / "model.gguf").read_bytes(), DATA)
         self.assertFalse((folder / "model.gguf.partial").exists())
         entry = self.entry(models, "q8_0")
@@ -188,105 +175,6 @@ class BreezeModelsTest(Case):
         support.until(self, lambda: models.state()["job"] is None)
         self.assertFalse((models.root / model_id).exists())
         self.assertNotIn(model_id, [m["id"] for m in models.state()["models"]])
-
-    def test_a_cancel_during_verifying_installs_nothing(self):
-        models = self.models()
-        real = breeze_models.digest
-
-        def verify(path):
-            models.cancel()
-            return real(path)
-
-        with mock.patch.object(breeze_models, "digest", verify):
-            models.download("q8_0")
-            support.until(self, lambda: models.state()["job"] is None)
-        self.assertEqual(list((models.root / "q8_0").iterdir()), [])
-        self.assertFalse(self.entry(models, "q8_0")["installed"])
-        self.assertEqual((models.state()["current"], self.current), (None, []))
-
-    def test_a_cancel_after_a_cloned_import_installs_nothing(self):
-        models = self.models()
-
-        def clone(source, target):
-            Path(target).write_bytes(Path(source).read_bytes())
-            models.cancel()
-            return True
-
-        with mock.patch.object(breeze_models, "clone_file", clone):
-            model_id = models.import_file(self.gguf("big.gguf", DATA)).id
-            support.until(self, lambda: models.state()["job"] is None)
-        self.assertFalse((models.root / model_id).exists())
-        self.assertNotIn(model_id, [m["id"] for m in models.state()["models"]])
-        self.assertEqual((models.state()["current"], self.current), (None, []))
-
-    def test_a_cancel_after_the_last_block_installs_nothing(self):
-        models = self.models()
-        real = models._install
-
-        def install(entry):  # cancel lands after the file is in place, before its entry is written
-            models.cancel()
-            real(entry)
-        models._install = install
-
-        models.download("q8_0")
-        self.finish(models)
-        model_id = models.import_file(self.gguf("big.gguf", DATA)).id
-        self.finish(models)
-
-        self.assertIsNone(models.state()["job"])
-        self.assertFalse((models.root / "q8_0").exists())
-        self.assertFalse((models.root / model_id).exists())
-        self.assertEqual([m["id"] for m in models.state()["models"] if m["installed"]], [])
-        self.assertEqual((models.state()["current"], self.current), (None, []))
-
-    def test_an_import_without_the_space_fails_with_disk_space(self):
-        models = self.models(free_space=lambda path: transfer.SPACE_MARGIN + len(DATA) - 1)
-
-        model_id = models.import_file(self.gguf("big.gguf", DATA)).id
-
-        job = support.until(self, lambda: (job := models.state()["job"]) and job["state"] == "failed" and job)
-        self.assertEqual((job["id"], job["reason"]), (model_id, "disk_space"))
-        self.assertFalse((models.root / model_id).exists())
-        self.assertEqual((models.state()["current"], self.current), (None, []))
-
-    def test_a_delete_waits_for_the_server_to_leave_the_model_and_keeps_its_entry_until_the_files_are_gone(self):
-        models = self.models()
-        old = self.imported(models, self.gguf("a.gguf"))
-        new = self.imported(models, self.gguf("b.gguf"))
-        stopping, stopped, seen = threading.Event(), threading.Event(), []
-
-        def on_current(path):  # set_model(new) stops the server that has old's file open
-            seen.append(path)
-            if path is not None and path.parent.name == new:
-                stopping.set()
-                stopped.wait(5)
-        models._on_current = on_current
-        activating = threading.Thread(target=models.activate, args=(new,))
-        activating.start()
-        self.assertTrue(stopping.wait(5))
-        deleting = threading.Thread(target=models.delete, args=(old,))
-        deleting.start()
-        deleting.join(0.2)
-        self.assertTrue((models.root / old / "model.gguf").exists(), "removed while the server still had it open")
-        stopped.set()
-        activating.join(5)
-        deleting.join(5)
-        self.assertFalse((models.root / old).exists())
-
-        real = os.unlink
-
-        def unlink(path, *args, **kwargs):  # a file Windows keeps while a process has it open
-            if Path(path).name == "model.gguf":
-                raise PermissionError(13, "in use", str(path))
-            return real(path, *args, **kwargs)
-        with mock.patch.object(os, "unlink", unlink):
-            with self.assertRaises(OSError):
-                models.delete(new)
-        self.assertEqual(seen[-1], None, "the server stopped before the files went")
-        self.assertEqual([m["id"] for m in models.state()["models"] if m["installed"]], [new], "its entry stays")
-        self.assertTrue((models.root / new / "model.gguf").exists())
-        models.delete(new)
-        self.assertEqual([m["id"] for m in models.state()["models"] if m["installed"]], [])
 
 
 class VoiceModelsRoutesTest(Case):

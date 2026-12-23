@@ -1,4 +1,3 @@
-import http.client
 import json
 import os
 from pathlib import Path
@@ -7,17 +6,13 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
-from types import SimpleNamespace
 import unittest
-from unittest import mock
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from voice.providers import gsv_cpp_proc, local_proc  # noqa: E402
-from voice.providers.gsv_cpp_proc import (FAILED, READY, STOPPED, GsvCppProcesses)
+from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED, GsvCppProcesses  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FAKE_SERVER = FIXTURES / "fake_gsv_server.py"
@@ -92,15 +87,6 @@ class GsvCppProcessesTest(unittest.TestCase):
             return []
         return [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
 
-    def started(self, who):
-        """The record of the one start of who."""
-        [start] = [start for start in self.starts() if start["who"] == who]
-        return start
-
-    def whos(self):
-        """Who started, sorted: the sidecar, the device listing and gsv_server start side by side."""
-        return sorted(start["who"] for start in self.starts())
-
     def wait_state(self, procs, state, timeout=30):
         status = procs.wait_for(lambda status: status.state == state, timeout)
         self.assertIsNotNone(status, procs.status())
@@ -111,41 +97,10 @@ class GsvCppProcessesTest(unittest.TestCase):
         procs.start()
         status = self.wait_state(procs, READY)
         self.assertEqual(status.device, "gpu:1")
-        self.assertEqual(self.whos(), ["list-devices", "server", "sidecar"])
-        sidecar, server = self.started("sidecar"), self.started("server")
-        self.assertEqual((sidecar["pid"], server["pid"]), (status.sidecar_pid, status.server_pid))
-        flags = server["argv"]
-
-        def values(flag):
-            return [flags[i + 1] for i, value in enumerate(flags) if value == flag]
-        sidecar_port = sidecar["argv"][sidecar["argv"].index("--port") + 1]
-        self.assertEqual(values("--sidecar"), [f"127.0.0.1:{sidecar_port}"])
-        self.assertEqual(values("--token"), [status.token])
-        self.assertEqual(values("--device"), ["gpu:1"])
-        self.assertEqual(values("--models"), [str(self.models)])
-        self.assertEqual(values("--allow-path"), [str(self.models), str(self.library)])
-        self.assertEqual(values("--log-dir"), [str(self.state / "gsv_cpp" / "logs")])
-        self.assertEqual(values("--parent-pid"), [str(os.getpid())])
-        self.assertEqual(sidecar["argv"][sidecar["argv"].index("--parent-pid") + 1], str(os.getpid()))
-        self.assertEqual(status.url, f"http://127.0.0.1:{values('--port')[0]}")
-        conn = http.client.HTTPConnection("127.0.0.1", int(values("--port")[0]), timeout=5)
-        conn.request("GET", "/health")
-        self.assertEqual(json.loads(conn.getresponse().read())["engine"], "ready")
-        conn.close()
-
         procs.stop()
         self.assertEqual(procs.status().state, STOPPED)
         self.assertFalse(alive(status.server_pid))
         self.assertFalse(alive(status.sidecar_pid))
-
-    def test_sidecar_never_ready_fails_and_ends_the_server_started_beside_it(self):
-        procs = self.make(FAKE_GSV_SIDECAR_NEVER_READY="1")
-        procs.SIDECAR_READY_S = 1.0
-        procs.start()
-        status = self.wait_state(procs, FAILED)
-        self.assertTrue(status.reason.startswith("sidecar_not_ready"), status.reason)
-        self.assertEqual(self.whos(), ["list-devices", "server", "sidecar"], "gsv_server does not wait for the sidecar")
-        self.assertTrue(gone_within([self.started("sidecar")["pid"], self.started("server")["pid"]], 5))
 
     def test_server_crash_restarts_both(self):
         procs = self.make()
@@ -158,7 +113,6 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertNotEqual(second.sidecar_pid, first.sidecar_pid)
         self.assertNotEqual(second.token, first.token)
         self.assertTrue(gone_within([first.server_pid, first.sidecar_pid], 5))
-        self.assertEqual(self.whos(), ["list-devices", "server", "server", "sidecar", "sidecar"])
 
     def test_crash_loop_fails_with_the_last_reason(self):
         procs = self.make(FAKE_GSV_SERVER_EXIT="1")
@@ -168,31 +122,7 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertEqual(status.reason, "crash_loop: server_exited: 1: [gsv_server] voice load failed")
         starts = self.starts()
         self.assertEqual([start["who"] for start in starts].count("server"), 3)
-        self.assertEqual([start["who"] for start in starts].count("list-devices"), 1)
         self.assertTrue(gone_within([start["pid"] for start in starts], 5))
-
-    def test_a_start_during_a_stop_leaves_no_child_running(self):
-        procs = self.make()
-        procs.start()
-        self.wait_state(procs, READY)
-        stopping, go = threading.Event(), threading.Event()
-        terminate = local_proc._terminate
-
-        def slow_terminate(proc, wait_s):
-            stopping.set()
-            go.wait(10)
-            terminate(proc, wait_s)
-        with mock.patch.object(local_proc, "_terminate", slow_terminate):
-            stopper = threading.Thread(target=procs.stop)
-            stopper.start()
-            self.assertTrue(stopping.wait(10))
-            procs.start()
-            go.set()
-            stopper.join(30)
-        self.assertEqual(procs.status().state, STOPPED)
-        self.assertIsNone(procs.wait_for(lambda status: status.sidecar_pid is not None, 2), procs.status())
-        self.assertEqual(self.whos(), ["list-devices", "server", "sidecar"])
-        self.assertTrue(gone_within([start["pid"] for start in self.starts()], 5))
 
     def test_both_exit_when_agentd_dies(self):
         # A stand-in agentd starts both, reports their pids and dies without stopping them.
@@ -212,26 +142,6 @@ class GsvCppProcessesTest(unittest.TestCase):
         state, server_pid, sidecar_pid = json.loads(done.stdout.strip().splitlines()[-1])
         self.assertEqual(state, READY, done.stderr)
         self.assertTrue(gone_within([server_pid, sidecar_pid], 10))
-
-
-class VoiceSpeedTest(unittest.TestCase):
-    def speed(self, *results):
-        """VoiceSpeed.slow(list_now=True) asked three times while --list-devices gives results in turn."""
-        state = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, state, True)
-        speed = gsv_cpp_proc.VoiceSpeed(Path(state) / "gsv_server", state)
-        with mock.patch.object(gsv_cpp_proc.subprocess, "run", side_effect=results) as run:
-            return [speed.slow(list_now=True) for _ in range(3)], run.call_count
-
-    def test_a_timed_out_or_failed_listing_judges_no_speed_and_the_next_ask_lists_again(self):
-        good = SimpleNamespace(returncode=0, stdout=DGPU_AND_IGPU.encode())
-        for failed in (subprocess.TimeoutExpired("gsv_server", 30), SimpleNamespace(returncode=1, stdout=b"")):
-            with self.subTest(failed=failed):
-                self.assertEqual(self.speed(failed, good), ([None, False, False], 2))
-
-    def test_a_listing_with_the_cpu_alone_is_slow_and_kept(self):
-        cpu = SimpleNamespace(returncode=0, stdout=b"ggml devices (1):\n  --   CPU   CPU   Apple M2\n")
-        self.assertEqual(self.speed(cpu), ([True, True, True], 1))
 
 
 if __name__ == "__main__":

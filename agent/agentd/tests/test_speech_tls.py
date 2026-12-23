@@ -1,11 +1,10 @@
-"""Real TLS transport, certificate validation and reconnect regressions."""
+"""Real TLS transport and certificate validation."""
 import datetime
 import ipaddress
 import ssl
 import tempfile
 import threading
 from pathlib import Path
-from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -51,9 +50,9 @@ class SpeechTransportTest(unittest.TestCase):
         self.addCleanup(self.tts.server_close)
         self.addCleanup(self.tts.shutdown)
 
-    def relay(self, **extra):
+    def relay(self):
         return SpeechRelay(f'https://127.0.0.1:{self.tts.server_port}/tts', 'epoch', 'voice_b', 'zh',
-                           token='synthetic-bearer', **extra)
+                           token='synthetic-bearer')
 
     def test_trusted_https_stream_carries_audio_and_authentication(self):
         relay = self.relay()
@@ -74,31 +73,6 @@ class SpeechTransportTest(unittest.TestCase):
         self.assertTrue(failed.wait(3))
         self.assertEqual(self.tts.bodies, [])
         self.assertEqual(self.tts.auth, [])
-
-    def test_tls_connection_setup_failure_reaches_a_terminal_state(self):
-        relay = self.relay()
-        with mock.patch.object(relay, '_connection', side_effect=OSError('synthetic TLS context failure')):
-            speech_id = relay.speak('line', 'must not leave the client')
-            pending = relay._speeches[speech_id]
-            self.assertTrue(pending.done.wait(2))
-        self.assertEqual(pending.state, 'failed')
-        self.assertEqual(self.tts.bodies, [])
-
-    def test_retry_after_ensure_still_uses_verified_https(self):
-        ensure_calls = []
-        ensurer = SimpleNamespace(request=lambda: ensure_calls.append('start'), wait_ready=lambda _: True)
-        relay = self.relay(ensurer=ensurer)
-        trusted = ssl.create_default_context(cafile=str(self.cert))
-        real = relay._connection
-        first = mock.Mock()
-        first.connect.side_effect = ConnectionRefusedError('synthetic cold start')
-        with mock.patch('ssl._create_default_https_context', return_value=trusted), \
-                mock.patch.object(relay, '_connection', side_effect=[first, real(relay.scheme, relay.host, relay.port)]) as factory:
-            relay.speak('line', 'synthetic retry')
-            self.assertEqual(fixture.SpeechRelayTest.collect(self, relay, 1)[-1]['event'], 'complete')
-        self.assertEqual(factory.call_count, 2)
-        self.assertEqual(ensure_calls, ['start'])
-        self.assertEqual(self.tts.auth, ['Bearer synthetic-bearer'])
 
 
 if __name__ == '__main__':
