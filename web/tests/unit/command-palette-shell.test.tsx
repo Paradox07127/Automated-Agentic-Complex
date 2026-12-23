@@ -94,12 +94,12 @@ it('开启语音 on a slow machine saves nothing and opens its card, which asks 
   expect(save).not.toHaveBeenCalled();
 });
 
-it('关闭屏幕感知 saves nothing and opens its card, which asks about the records it made', async () => {
-  await getBridge().settings.save({ 'plugins.screen_awareness': true });
+it.each([['屏幕感知', 'screen_awareness'], ['智能体会话', 'coding_sessions']])('关闭 %s saves nothing and opens its card, which asks about the records it made', async (name, id) => {
+  await getBridge().settings.save({ [`plugins.${id}`]: true });
   const save = vi.spyOn(getBridge().settings, 'save');
-  mount('屏幕感知');
-  await choose(/^关闭 屏幕感知/);
-  await waitFor(() => expect(window.location.hash).toMatch(/item=plugins\.screen_awareness/));
+  mount(name);
+  await choose(new RegExp(`^关闭 ${name}`));
+  await waitFor(() => expect(window.location.hash).toContain(`item=plugins.${id}`));
   expect(save).not.toHaveBeenCalled();
 });
 

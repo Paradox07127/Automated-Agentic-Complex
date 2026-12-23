@@ -92,7 +92,7 @@ async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds
 
 /** 开启 / 关闭 a plug-in, saved as its card on 功能 saves it; the ones whose card asks first go to their card instead. */
 async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined) {
-  if (id === 'screen_awareness' && !on) return navigate(switchRoute(id));
+  if ((id === 'screen_awareness' || id === 'coding_sessions') && !on) return navigate(switchRoute(id));
   const bridge = getBridge();
   const name = i18next.t(`plugins:${id}`);
   const fail = (reason: string) =>
