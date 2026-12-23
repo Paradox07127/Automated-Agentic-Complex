@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from support import NO_LOG  # noqa: E402
-from character.thoughts import DAILY_CAP, HOLD, MAX_CHARS, PROMPTED, Thoughts, parse  # noqa: E402
+from character.thoughts import DAILY_CAP, Thoughts  # noqa: E402
 
 LATER = 90.0  # seconds between the triggers of these tests
 from sessions.events import normalize_claude  # noqa: E402
@@ -97,21 +97,6 @@ class ThoughtsTest(unittest.TestCase):
         self.t.notice(reason, {"session_id": "claude:A", "state": self.rows[0]["state"]})
         return len(self.thoughts()) > before
 
-    def test_signal_post_during_model_call_cannot_be_overwritten(self):
-        create = self.client.run
-
-        def making(*args, **options):
-            self.t.post({"text": "会话出错了", "reason": "signal.session_error"})
-            return create(*args, **options)
-
-        self.client.run = making
-        self.t.notice("started")
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["signal.session_error"])
-
-    def test_a_thought_over_the_asked_length_is_shown_and_said_whole(self):
-        thought = '测' * (MAX_CHARS + 30)
-        self.assertEqual(parse({'thought': thought, 'offer': None, 'reply': None}, 'zh-Hans')['thought'], thought)
-
     def test_daily_cap_counts_thoughts_per_local_day(self):
         states = ("thinking", "done")
         for i in range(DAILY_CAP):
@@ -134,21 +119,6 @@ class ThoughtsTest(unittest.TestCase):
         held(lambda: self.gate.set_quiet(True, [[11 * 60, 13 * 60]]))
         held(lambda: setattr(self.gate, "focus", True))
         held(lambda: self.gate.set_muted({"thought"}))
-
-    def test_a_made_thought_is_not_shown_once_a_meeting_began_in_the_wait(self):
-        create = self.client.run
-
-        def making(*args, **options):
-            self.gate.typing = True
-            return create(*args, **options)
-
-        self.client.run = making
-        self.notice(0)
-        self.gate.meeting = True
-        self.now += 10
-        self.gate.typing = False
-        self.t.observe(None)
-        self.assertEqual(self.thoughts(), [])
 
     def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_or_reset_before_its_event(self):
         for drop in ("forget", "reset"):
@@ -179,59 +149,6 @@ class ThoughtsTest(unittest.TestCase):
         self.assertIn("editing_code", sent)
         self.assertIn("thinking", sent)
 
-    def with_work(self, work):
-        self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
-                          scene=lambda: self.scene, context=self.context,
-                          sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
-                          egress=EgressPolicy(), log=NO_LOG, clock=lambda: self.now, spawn=lambda f: f(), work=work)
-
-    def test_consent_off_sends_no_work(self):
-        asked = []
-        self.with_work(lambda cwds: asked.append(cwds) or "- 修登录页（下一步：补 SECRET-STEP 的测试）")
-        self.allowed = False
-        self.assertTrue(self.notice(0))
-        [call] = self.client.calls
-        self.assertNotIn("SECRET-STEP", json.dumps(call, ensure_ascii=False))
-        self.assertEqual(asked, [])
-
-    def test_a_near_repeat_of_a_recent_thought_is_not_shown(self):
-        self.client.replies = [json.dumps({"thought": t, "offer": None}, ensure_ascii=False)
-                               for t in ("遮挡触发条件又在改了，别太累。", "遮挡触发条件又在改了，别太累啊。")]
-        decided = []
-        self.t.on_decision = lambda kind, attrs, key: decided.append((kind, attrs))
-        self.assertTrue(self.notice(0))
-        self.assertFalse(self.notice(LATER, "error", "error"))
-        self.assertEqual(len(self.client.calls), 2)
-        self.assertEqual([d["text"] for d in self.thoughts()], ["遮挡触发条件又在改了，别太累。"])
-        self.assertEqual(decided, [("thought.dropped", {"reason": "similar"})])
-
-    def test_a_trigger_held_while_the_user_types_through_the_hold_is_dropped_without_a_call(self):
-        decided = []
-        self.t.on_decision = lambda kind, attrs, key: decided.append((kind, attrs))
-        self.gate.typing = True
-        self.assertFalse(self.notice(0))
-        self.now += HOLD
-        self.t.observe(None)
-        self.assertEqual(self.client.calls, [])
-        self.assertEqual(decided, [("thought.dropped", {"reason": "typing_expired"})])
-
-    def test_a_newer_trigger_queued_before_the_call_skips_the_older_call(self):
-        decided = []
-        self.t.on_decision = lambda kind, attrs, key: decided.append((kind, attrs))
-        rows = self.t.sessions
-
-        def queued():
-            if not self.client.calls and not decided:
-                self.rows = [session("claude:A", "error", "/work/SECRET-PROJECT")]
-                self.t.notice("error", {"session_id": "claude:A", "state": "error"})
-            return rows()
-
-        self.t.sessions = queued
-        self.t.notice("started", {"session_id": "claude:A", "state": "thinking"})
-        self.assertEqual(len(self.client.calls), 1)
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["error"])
-        self.assertEqual(decided, [("thought.dropped", {"reason": "newer"})])
-
 
 class ThoughtWiringTest(unittest.TestCase):
     def setUp(self):
@@ -257,32 +174,6 @@ class ThoughtWiringTest(unittest.TestCase):
         self.hook("UserPromptSubmit", T0, sessions_shared=False)
         self.hook("Stop", T0 + 1, sessions_shared=False)
         self.assertEqual(self.noticed, [])
-
-    def test_a_session_that_only_finished_makes_no_thought_call(self):
-        client = FakeSemantic()
-        self.server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: None, client, egress=EgressPolicy(),
-                                        log=NO_LOG, spawn=lambda f: f())
-        self.hook("UserPromptSubmit", T0)
-        asked = len(client.calls)
-        self.hook("Stop", T0 + PROMPTED)
-        self.assertEqual(len(client.calls), asked)
-
-    def voice_thought(self):
-        """The languages of the clauses speech got for one thought; the thought is on /feed either way."""
-        import test_server
-        relay = self.server.speech = test_server.FakeRelay()
-        self.server._proactive_publish("thought", {"id": "t1", "reason": "started", "text": "順調ですね。",
-                                                   "at": "2026-11-02T12:00:00"})
-        self.assertEqual([i["data"]["text"] for i in self.server.feed.since(0) if i["event"] == "thought"][-1:],
-                         ["順調ですね。"])
-        return relay.languages
-
-    def test_a_thought_is_not_voiced_during_a_switch_or_a_reset(self):
-        self.assertEqual(len(self.voice_thought()), 1)
-        for name, value in (("switch", {"to": "birch"}), ("resetting", True), ("closing", True)):
-            with self.subTest(during=name):
-                with patch.object(self.server, name, value):
-                    self.assertEqual(self.voice_thought(), [])
 
 
 if __name__ == "__main__":

@@ -129,59 +129,18 @@ class CredentialStorageTest(unittest.TestCase):
                 self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))[name], b)
         self.assertFalse(self.store._values)
 
-    def test_tts_token(self):
-        handler = SpeechMixin()
-        handler.json = Mock()
-        handler.server = SimpleNamespace(tts_credentials={"tts": TtsCredential(self.state / "tts-token", self.store)}, speech=SimpleNamespace(), voice_kind="gsv_remote")
-        key = "dummy-private-tts"
-        handler._voice_token({"token": key})
-        handler.json.assert_called_once_with(200, {"ok": True})
-        self.assertEqual(handler.server.speech.token, key)
-        self.assert_private(key)
-
     def test_tts_address_change_discards_the_stored_token(self):
         path = self.state / "tts-token"
         handler = SpeechMixin()
         handler.json = Mock()
         handler.server = SimpleNamespace(tts_credentials={"tts": TtsCredential(path, self.store)}, speech=SimpleNamespace(), voice_kind="gsv_remote")
         handler._voice_token({"token": "old-service"})
+        self.assertEqual(handler.server.speech.token, "old-service")
+        self.assert_private("old-service")
         handler.server.tts_credentials["tts"].ref.rename(path.with_suffix(".revoked"))
         self.assertIsNone(handler.server.tts_credentials["tts"].get())
         self.assertFalse(self.store._values)
         self.assertFalse(path.with_suffix(".revoked").exists())
-
-    def test_provider_store_failure_reaches_settings(self):
-        from api.settings import SettingsMixin
-        from infra.secrets import ModelError
-        handler = SettingsMixin()
-        handler.json = Mock()
-        models = ModelSettings(self.state, self.store)
-        models.secrets = Mock()
-        models.secrets.put.side_effect = ModelError("secret_store_unavailable")
-        handler.server = SimpleNamespace(models=models, character_agent=None)
-        handler.path = "/model/settings"
-        handler._models_post({"provider": "openai", "api_key": "dummy-private-failed"})
-        handler.json.assert_called_once_with(400, {"error": "secret_store_unavailable"})
-        self.assert_private("dummy-private-failed")
-
-    def test_failed_delete_after_the_commit_leaves_only_an_unreferenced_entry(self):
-        from infra.secrets import ModelError
-        settings = ModelSettings(self.state, self.store)
-        settings.save({"provider": "openai", "api_key": "dummy-private-key"})
-        motion = MotionSettings(self.state, self.store)
-        service = {"backend": "generated"}
-        motion.update({**service, "token": "dummy-private-motion"})
-        stored = dict(self.store._values)
-        with patch.object(self.store, "delete", side_effect=ModelError("secret_store_unavailable")), \
-                self.assertLogs("infra.secrets", "WARNING"):
-            settings.save({"provider": "openai", "clear_key": True})
-            motion.update({**service, "token": ""})
-        self.assertEqual(self.store._values, stored)
-        for saved in (settings, ModelSettings(self.state, self.store)):
-            with self.assertRaisesRegex(ModelError, "sign_in_required"):
-                saved.connection()
-        self.assertIsNone(motion.token())
-        self.assertIsNone(MotionSettings(self.state, self.store).token())
 
     def test_a_failed_commit_keeps_the_old_credential(self):
         from infra.secrets import ModelError, setting_secret

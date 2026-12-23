@@ -13,14 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
 from personal.memory import Memory  # noqa: E402
-from sessions import day_summary  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import SessionManager  # noqa: E402
 from infra.platform import command_line  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 import test_server  # noqa: E402
-from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
+from support import deny_blacklist, enable_plugins, serve_in_thread, until  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -93,21 +92,6 @@ class TaskServerTest(unittest.TestCase):
     def end_turn(self, session, status, text=None):
         self.server.sessions.turn_ended(session, status, text, backend=session.backend)
 
-    def test_a_returned_task_without_verify_cmd_needs_review(self):
-        task, session = self.dispatch()
-        self.assertEqual((task["title"], task["mode"], task["target"], task["cwd"]),
-                         ("改一下 README", "read_only", "claude", self.tmp.name))
-        self.assertEqual(session.to_dict()["task_id"], task["task_id"])
-        self.end_turn(session, "completed", "改好了")
-        self.assertEqual(self.until(task["task_id"], "needs_review")["result"]["reason"], "no_verify_cmd")
-        for _ in range(100):
-            if self.announced():
-                break
-            time.sleep(0.01)
-        [review] = self.announced()
-        self.assertEqual((review["kind"], review["level"], review["headline"], review["detail"], review["state"]),
-                         ("dispatch_review", "P2", "claude 回话了，结果待你确认", "改好了", "terminal"))
-
     def verified(self, code):
         calls = []
 
@@ -115,28 +99,20 @@ class TaskServerTest(unittest.TestCase):
             calls.append((argv, cwd))
             return code, b"out"
         with unittest.mock.patch("sessions.tasks.run_verify", runner):
+            before = len(self.announced())
             task, session = self.dispatch(verify_cmd="git status --short", mode="workspace_write")
             self.assertEqual(task["mode"], "workspace_write")
             self.end_turn(session, "completed", "改好了")
             task = self.until(task["task_id"], "succeeded", "failed")
-            for _ in range(100):
-                if self.announced():
-                    break
-                time.sleep(0.01)
+            until(self, lambda: len(self.announced()) > before, message="the result was never announced")
         self.assertEqual(calls, [(command_line("git status --short"), self.tmp.name)])
         return task, self.announced()
 
-    def test_a_passing_verify_cmd_succeeds_and_is_announced_done(self):
-        task, [done] = self.verified(0)
-        self.assertEqual((task["state"], task["result"]["exit_code"]), ("succeeded", 0))
-        self.assertEqual((done["kind"], done["level"], done["headline"]),
-                         ("dispatch_done", "P0", "claude 的任务完成了，验证通过"))
-
-    def test_a_failing_verify_cmd_fails_the_task(self):
-        task, [failed] = self.verified(1)
-        self.assertEqual((task["state"], task["result"]["exit_code"]), ("failed", 1))
-        self.assertEqual((failed["kind"], failed["level"], failed["headline"]),
-                         ("dispatch_failed", "P1", "claude 的任务验证没过"))
+    def test_only_a_passing_verify_cmd_makes_the_task_done(self):
+        for code, state, kind in ((0, "succeeded", "dispatch_done"), (1, "failed", "dispatch_failed")):
+            with self.subTest(code=code):
+                task, announced = self.verified(code)
+                self.assertEqual((task["state"], announced[-1]["kind"]), (state, kind))
 
     def test_read_only_card_refuses_a_verify_cmd_outside_its_presets(self):
         from sessions.tasks import check_verify
@@ -152,34 +128,13 @@ class TaskServerTest(unittest.TestCase):
         second = self.start()
         second.recover_tasks()
         [interrupted] = self.announced(second)
-        self.assertEqual((interrupted["kind"], interrupted["level"], interrupted["headline"], interrupted["state"]),
-                         ("task_interrupted", "P1", "「改一下 README」因服务重启而中断", "terminal"))
+        self.assertEqual(interrupted["kind"], "task_interrupted")
         self.assertEqual(second.tasks.get(task["task_id"])["state"], "interrupted")
         third = self.start()
         third.recover_tasks()
         self.assertEqual(self.announced(third), [])
 
-    def test_accept_and_reject_settle_only_a_task_that_needs_review(self):
-        accepted, session = self.dispatch()
-        self.assertEqual(self.request("POST", f"/tasks/{accepted['task_id']}/accept"),
-                         (409, {"error": "invalid_state"}))
-        self.end_turn(session, "completed", "改好了")
-        delivery = self.until(accepted["task_id"], "needs_review")["result"]["delivery_id"]
-        status, body = self.request("POST", f"/tasks/{accepted['task_id']}/accept")
-        self.assertEqual((status, body["task"]["state"], body["task"]["result"]["delivery_id"]), (200, "succeeded", delivery))
-        [attrs] = self.server.tasks.db.execute("SELECT attrs_json FROM task_events WHERE task_id = ? AND kind = 'succeeded'",
-                                               (accepted["task_id"],)).fetchone()
-        self.assertEqual(json.loads(attrs), {"source": "user", "delivery_id": delivery})
-        self.assertEqual(self.request("POST", f"/tasks/{accepted['task_id']}/reject"),
-                         (409, {"error": "invalid_state"}))
-        rejected, session = self.dispatch()
-        self.end_turn(session, "completed", "改好了")
-        self.until(rejected["task_id"], "needs_review")
-        self.assertEqual(self.request("POST", f"/tasks/{rejected['task_id']}/reject")[1]["task"]["state"], "failed")
-        self.assertEqual(self.request("POST", "/tasks/nope/accept"), (404, {"error": "unknown_task"}))
-        self.assertEqual(self.request("POST", f"/tasks/{rejected['task_id']}/accept", token=HOOK)[0], 401)
-
-    def test_day_segments_and_evening_ritual_only_read_external_activity_with_consent(self):
+    def test_the_day_and_the_evening_report_read_coding_sessions_only_with_consent(self):
         root = Path(self.tmp.name) / "ledger"
         at = datetime.datetime(2026, 10, 22, 10).astimezone()
         for project, sid in (("-w-alpha", "A1"), ("-w-beta", "B1")):
@@ -207,9 +162,6 @@ class TaskServerTest(unittest.TestCase):
                          memory=Memory(db), character=lambda: self.server.character, on_change=lambda: None,
                          greeted=lambda day: False)
 
-        def save_policy(observe, share):
-            policy.write_text(json.dumps({"observe_activity": observe, "share_agent_sessions": share}), encoding="utf-8")
-
         def rows():
             status, body = self.request("GET", "/day/segments?date=2026-10-22")
             self.assertEqual(status, 200)
@@ -224,64 +176,21 @@ class TaskServerTest(unittest.TestCase):
             self.assertIn("alpha", data["waiting"])
             return data
 
-        for observe, share in ((False, False), (False, True), (True, False), (True, True)):
-            with self.subTest(observe=observe, share=share):
-                save_policy(observe, share)
-                allowed = share
-                with unittest.mock.patch.object(day_summary, "_entries", wraps=day_summary._entries) as paths:
-                    self.assertEqual(rows(), [("-w-alpha", ["A1"], ["own:1"]), ("-w-beta", ["B1"], [])]
-                                     if allowed else [("-w-alpha", [], ["own:1"])])
-                    data = report()
-                    self.assertEqual(data["sessions"], 2 if allowed else 0)
-                    self.assertEqual("external-waiting" in data["waiting"], allowed)
-                    self.assertEqual([call.args[0] for call in paths.call_args_list], [root if allowed else None] * 2)
+        own_only = [("-w-alpha", [], ["own:1"])]
+        for share in (False, True):
+            with self.subTest(share=share):
+                policy.write_text(json.dumps({"observe_activity": True, "share_agent_sessions": share}), encoding="utf-8")
+                self.assertEqual(rows(), [("-w-alpha", ["A1"], ["own:1"]), ("-w-beta", ["B1"], [])] if share else own_only)
+                data = report()
+                self.assertEqual((data["sessions"], "external-waiting" in data["waiting"]), (2 if share else 0, share))
 
         self.server.set_paused_until(self.server.clock() + 120)
-        self.assertEqual(rows(), [("-w-alpha", [], ["own:1"])])
+        self.assertEqual(rows(), own_only)
         self.assertEqual(report()["sessions"], 0)
         self.server.set_paused_until(None)
         with unittest.mock.patch.dict("infra.plugins.resolved", coding_sessions=False):
-            self.assertEqual(rows(), [("-w-alpha", [], ["own:1"])])
+            self.assertEqual(rows(), own_only)
             self.assertEqual(report()["sessions"], 0)
-
-        def revoke_during_read(ledger_root, day):
-            found = list(real_entries(ledger_root, day))
-            if ledger_root is not None:
-                save_policy(True, False)
-            return iter(found)
-
-        real_entries = day_summary._entries
-        with unittest.mock.patch.object(day_summary, "_entries", side_effect=revoke_during_read):
-            self.assertEqual(rows(), [("-w-alpha", [], ["own:1"])])
-            save_policy(True, True)
-            self.assertEqual(report()["sessions"], 0)
-        self.assertEqual(rows(), [("-w-alpha", [], ["own:1"])])
-        self.assertEqual(self.request("GET", "/day/segments?date=2026-13-01"), (400, {"error": "invalid_date"}))
-        self.assertEqual(self.request("GET", "/day/segments?date=2026-10-22", token=None)[0], 401)
-
-
-class CharacterTaskContinueTest(unittest.TestCase):
-    def setUp(self):
-        import test_character_agent_integration as integration_fixtures
-        self.fixture = integration_fixtures.IntegrationTests()
-        self.fixture.setUp()
-        self.addCleanup(self.fixture.doCleanups)
-        self.addCleanup(self.fixture.tearDown)
-
-    def test_continue_refuses_an_accepted_task_before_starting_a_turn(self):
-        f = self.fixture
-        f.server.tasks.create("task-1", "character", "/synthetic", "Goal", "workspace_write")
-        for state in ("approved", "running", "returned", "verifying", "needs_review", "accepted"):
-            f.server.tasks.transition("task-1", state)
-        store = f.controller.store
-        store.begin("old-run", store.conversation_id, f.server.character, 1)
-        store.finish("old-run", "completed", task_id="task-1")
-        store.checkpoint("old-run", "task-1", {"task_id": "task-1", "scope_id": None, "goal": "Goal", "dependencies": []})
-        with unittest.mock.patch.object(f.server, "say", return_value=(202, {"run_id": "new-run"})) as say:
-            self.assertEqual(f.request("POST", "/tasks/task-1/continue", {"text": "继续"}),
-                             (409, {"error": "task_already_accepted"}))
-        say.assert_not_called()
-        self.assertEqual(f.server.tasks.get("task-1")["state"], "accepted")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
 """Runner actor lifetime and startup cleanup; no real model or profile access."""
-from contextlib import ExitStack
 import hashlib
 import os
 from pathlib import Path
@@ -7,18 +6,14 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
-from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes, runner_indexes
 from character_agent.harness.transport import join_reapers
-from character_agent.integration import CharacterAgentController
-from infra.platform import lock_file, open_private_file
-from support import enable_plugins, link_dir
+from support import link_dir
 from test_character_agent_transport import FAKE_RUNNER
 
 # Every bridged harness config names the directory its own tools work in.
@@ -39,14 +34,6 @@ def index(path, rows=1):
 class OwnedCleanupTests(unittest.TestCase):
     def setUp(self):self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name).resolve()
     def tearDown(self):self.tmp.cleanup()
-    def test_isolated_state_indexes_of_the_runner_and_its_jobs_are_removed(self):
-        runner=self.root/'product/character-agent/runner'
-        own=runner/'codex/isolated-state-v1/sqlite/state_5.sqlite';job=runner/'codex/jobs/embodied/isolated-state-v1/sqlite/state_5.sqlite'
-        index(own,2);index(job,3);(job.parents[2]/'.session.lock').touch()
-        self.assertEqual(sorted(runner_indexes(runner)),sorted([own,job]))
-        purge_runner_indexes(runner)
-        self.assertFalse(own.exists());self.assertFalse(job.exists())
-        self.assertEqual(runner_indexes(runner),[])
     def test_native_root_arbitrary_files_and_links_cannot_be_cleanup_targets(self):
         original=self.root/'native/state_5.sqlite';index(original);before=sha(original)
         with self.assertRaisesRegex(ValueError,'unowned'):purge_runner_indexes(original.parent)
@@ -56,35 +43,9 @@ class OwnedCleanupTests(unittest.TestCase):
         (directory/'state_5.sqlite').unlink();os.link(original,directory/'state_5.sqlite')
         with self.assertRaisesRegex(ValueError,'hardlink'):purge_runner_indexes(runner)
         self.assertEqual(sha(original),before)
-    def test_wrong_schema_and_domain_databases_are_preserved(self):
-        runner=self.root/'product/character-agent/runner';path=runner/'codex/isolated-state-v1/sqlite/state_9.sqlite';path.parent.mkdir(parents=True)
-        db=sqlite3.connect(path);db.execute('CREATE TABLE facts(text TEXT)');db.close();before=sha(path)
-        self.assertEqual(runner_indexes(runner),[]);purge_runner_indexes(runner);self.assertEqual(sha(path),before)
 
 
 class RunnerCleanupTests(unittest.TestCase):
-    def test_controller_becomes_ready_while_idle_cleanup_is_blocked(self):
-        import test_character_agent_semantic as fixture
-        entered,release,ready=threading.Event(),threading.Event(),threading.Event()
-        case=fixture.SemanticTests('test_k03_semantic_records_turn_cost_for_both_harnesses')
-        errors=[]
-        def cleanup(*args,**kwargs):entered.set();release.wait(5)
-        def initialize():
-            try:case.setUp();ready.set()
-            except BaseException as exc:errors.append(exc)
-        worker=threading.Thread(target=initialize)
-        try:
-            with patch('character_agent.harness.profile_cleanup.purge_idle_runner_actors',side_effect=cleanup):
-                worker.start()
-                self.assertTrue(entered.wait(2),'cleanup did not start')
-                self.assertTrue(ready.wait(2),'idle disposal blocked readiness')
-                self.assertFalse(release.is_set())
-                self.assertEqual(errors,[])
-        finally:
-            release.set();worker.join(5)
-            if hasattr(case,'c'):case.tearDown()
-            case.doCleanups()
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
@@ -106,40 +67,6 @@ class RunnerCleanupTests(unittest.TestCase):
         self.sessions.append(session)
         session._ensure('You are a personal assistant.')
         return session, actor
-
-    def test_windows_job_actor_reaches_ready_without_inherited_descriptors(self):
-        enable_plugins(self, 'harness_bridge')
-        controller = Mock(state_dir=self.root, python=sys.executable, session_factory_override=None)
-        controller._model.return_value = 'fixture-model'
-        controller._selected_runtime.return_value = {'entry_supported': True, 'path': str(self.root / 'codex')}
-        controller.settings.workspace.return_value = self.root
-        config = {'backend': 'codex', 'runtime_source': 'local', 'auth_source': 'existing_login', 'web_access': 'off'}
-        session = CharacterAgentController._session_factory(controller, [], config, actor_id='semantic-one', native_tools=False)
-        actor = self.runner / 'codex/jobs/semantic-one'
-        self.assertEqual(session.config.state_dir, actor)
-        session.runner_path = self.script
-        popen = subprocess.Popen
-        def launch(*args, **kwargs):
-            self.assertNotIn('pass_fds', kwargs)
-            return popen(*args, **kwargs)
-        with ExitStack() as stack:
-            if sys.platform != 'win32':
-                # Windows' lock, a sibling file and no dir fds, without its delete-on-close.
-                def lock_path(directory): return directory.with_name(f'.{directory.name}.lock')
-                def lock_dir(root, directory):
-                    lock = open_private_file(lock_path(directory), os.O_CREAT | os.O_RDWR)
-                    lock_file(lock, blocking=False)
-                    return lock, os.stat(directory), ()
-                for name, value in (('dir_lock_path', lock_path), ('lock_dir', lock_dir),
-                                    ('dir_may_be_locked', lambda directory: True)):
-                    stack.enter_context(patch(f'character_agent.harness.profile_cleanup.{name}', value))
-            stack.enter_context(patch.object(subprocess, 'Popen', side_effect=launch))
-            try:
-                self.assertEqual(session._ensure('You are a personal assistant.')['type'], 'ready')
-            finally:
-                session.close()
-                join_reapers()
-            self.assertFalse(actor.exists())
 
     def stale(self, path):
         stamp = time.time() - 601

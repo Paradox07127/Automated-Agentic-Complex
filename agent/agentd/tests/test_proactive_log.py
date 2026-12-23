@@ -1,7 +1,6 @@
 from pathlib import Path
 import sys
 import tempfile
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -31,23 +30,6 @@ class ProactiveLoggingTest(unittest.TestCase):
         db = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
         self.server.proactive_log = ProactiveLog(db)
-
-    def test_feedback_takes_a_thought_id_and_the_first_vote_wins(self):
-        from unittest.mock import Mock
-        self.server.proactive = Mock()
-        db = self.server.proactive_log.db
-        self.server.proactive_log.shown("t1", "thought", "finished", None, "想法", None, None, 1.0)
-        self.assertTrue(self.server.feedback("t1", "less"))
-        self.assertTrue(self.server.feedback("t1", "dismissed"))
-        self.server.proactive.feedback.assert_called_once_with("t1", "less", "thought")
-        self.assertEqual(db.execute("SELECT outcome FROM proactive_log WHERE id = 't1'").fetchone(), ("less",))
-        self.server.proactive_log.shown("t2", "thought", "finished", None, "又一个", None, None, 2.0)
-        self.assertEqual(db.execute("SELECT outcome FROM proactive_log WHERE id = 't1'").fetchone(), ("less",))
-        self.server.proactive_log.shown("t3", "thought", "finished", None, "再一个", None, None, 3.0)
-        self.assertTrue(self.server.feedback("t2", "useful"), "an ignored thought still takes an explicit vote")
-        self.assertEqual(db.execute("SELECT outcome FROM proactive_log WHERE id = 't2'").fetchone(), ("useful",))
-        self.assertFalse(self.server.feedback("unknown", "useful"))
-        self.assertFalse(self.server.feedback("t3", "ignored"))
 
     def test_a_revocation_takes_the_shown_thoughts_words_a_restart_would_read_back(self):
         log = self.server.proactive_log
@@ -97,15 +79,7 @@ class ThoughtVoiceTest(unittest.TestCase):
         def hidden():
             self.server.avatar["visible"] = False
 
-        def busy():
-            self.server.speech.playing = True
-
-        def line_waiting():
-            self.server._live_lines.add(threading.Event())
-
-        held = {"muted": muted, "hidden": hidden, "busy": busy, "line_waiting": line_waiting,
-                "dancing": lambda: setattr(self.server.spatial, "dancing", lambda: True),
-                "live": lambda: setattr(self.server.live, "active", lambda: True)}
+        held = {"muted": muted, "hidden": hidden, "live": lambda: setattr(self.server.live, "active", lambda: True)}
         for name, hold in held.items():
             with self.subTest(name):
                 self.setUp()

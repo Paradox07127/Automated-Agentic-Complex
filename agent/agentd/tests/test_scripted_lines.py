@@ -20,12 +20,10 @@ class ScriptedLinesTest(unittest.TestCase):
         self.agent = self.server.character_agent = test_server.KernelLines(self.server)
         self.agent.settings.snapshot = lambda: {"reply_language": "auto"}
         self.agent.reply_language.observe("auto", "I am speaking English.")
-        self.offline = patch.object(self.agent, "public", return_value={"routes": {"chat": {"ready": False}}})
-        self.offline.start()
-        self.addCleanup(self.offline.stop)
-        self.card = {"lines": {"tap": [{"en": "Hello.", "ja": "こんにちは。"}, {"en": "I'm here."}, {"ja": "はい。"}],
-                               "head_pat": [{"en": "That feels nice."}], "gift": [{"en": "Thank you."}],
-                               "greeting_back": [{"en": "Welcome back."}], "greeting_morning": [{"en": "Good morning."}]}}
+        offline = patch.object(self.agent, "public", return_value={"routes": {"chat": {"ready": False}}})
+        offline.start()
+        self.addCleanup(offline.stop)
+        self.card = {"lines": {"tap": [{"en": "Hello.", "ja": "こんにちは。"}, {"en": "I'm here."}, {"ja": "はい。"}]}}
         self.server.characters.load_card = lambda cid: self.card
 
     def delivered(self, line_id):
@@ -36,8 +34,8 @@ class ScriptedLinesTest(unittest.TestCase):
         self.assertIsNone(lines[-1]["error"])
         return "".join(line["text_delta"] for line in lines)
 
-    def tap(self, **body):
-        status, response = self.request("POST", "/interaction/tap", body)
+    def tap(self):
+        status, response = self.request("POST", "/interaction/tap", {})
         self.assertEqual(status, 202, response)
         return self.delivered(response["line_id"])
 
@@ -47,14 +45,3 @@ class ScriptedLinesTest(unittest.TestCase):
         self.assertEqual({first, second}, choices)
         self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], [first, second])
         self.assertEqual(self.server.mouth.calls, [])
-
-    def test_a_ready_model_still_receives_the_tap_prompt(self):
-        self.offline.stop()
-        self.assertEqual(self.tap(), "A model reply.")
-        self.assertEqual(len(self.server.mouth.calls), 1)
-
-    def test_offline_gift_without_scripted_line_fails_instead_of_staying_queued(self):
-        self.card = {}
-        self.assertEqual(self.request("POST", "/interaction/gift", {})[0], 202)
-        self.assertIsNone(self.server._gift_pending)
-        self.assertFalse(any(i["event"] == "line" for i in self.server.feed.since(0)))

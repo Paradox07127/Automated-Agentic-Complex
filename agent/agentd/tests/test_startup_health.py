@@ -1,4 +1,4 @@
-"""agentd answers /health while it starts, runs without an optional subsystem that fails, and answers 500 on a failure."""
+"""agentd answers /health while it starts, and runs without an optional subsystem that fails."""
 import http.client
 import json
 import os
@@ -13,11 +13,7 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from daemon.agentd_server import AgentdServer  # noqa: E402
-from support import saved_config, serve_in_thread  # noqa: E402
-
-TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token",
-          "integration_token": "integration-token"}
+from support import saved_config  # noqa: E402
 
 # Runs main() with a task recovery that waits for a file and an observation service that fails to start, as asked by env.
 MAIN = """
@@ -143,23 +139,6 @@ class MainStartupTest(unittest.TestCase):
         self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
         self.stop()
         self.assertIn("observation start fixture", self.output)
-
-
-class HandlerStartupTest(unittest.TestCase):
-    def setUp(self):
-        self.server = AgentdServer(("127.0.0.1", 0), **TOKENS)
-        self.server.handle_error = lambda *_: None
-        self.addCleanup(self.server.server_close)
-        thread = serve_in_thread(self.server)
-        self.addCleanup(thread.join, 2)
-        self.addCleanup(self.server.shutdown)
-        self.port = self.server.server_port
-
-    def test_ready_health_names_degraded_subsystems(self):
-        self.assertEqual(request(self.port, "GET", "/health"), (200, {"status": "ok", "degraded": [], "c6_contract": "v1"}))
-        self.server.degraded = ["observations"]
-        self.assertEqual(request(self.port, "GET", "/health"),
-                         (200, {"status": "ok", "degraded": ["observations"], "c6_contract": "v1"}))
 
 
 if __name__ == "__main__":

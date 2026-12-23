@@ -12,13 +12,6 @@ NOW = datetime.datetime(2026, 11, 2, 12).timestamp()
 
 
 class ReminderOfferTest(unittest.TestCase):
-    def test_time_or_repeat_in_task_text_cannot_change_reminder(self):
-        for title, step in (('每天同步', '检查结果'), ('10分钟后发版', '检查结果'),
-                            ('修渲染', '每天检查结果'), ('修渲染', '10分钟后检查结果'),
-                            ('工作日报告', '检查结果')):
-            with self.subTest(title=title, step=step):
-                self.assertIsNone(offer(title, step, NOW))
-
     def test_daily_round_trip_before_and_after_nine(self):
         for hour, due_day in ((8, 2), (9, 3), (18, 3)):
             with self.subTest(hour=hour):

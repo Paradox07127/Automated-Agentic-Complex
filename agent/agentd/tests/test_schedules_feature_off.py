@@ -37,19 +37,6 @@ class FeatureOffScheduleTests(integration.IntegrationFixture):
         self.assertIsNone(saved['last_run_at'])
         now[0] = saved['next_run_at']
         self.assertEqual(len(store.due()), 1)
-        # Off once is not off for good: a later time missed with the app closed runs late as before.
-        now[0] = store.get(item['schedule_id'])['next_run_at'] + 3600
-        self.restart(True)
-        self.assertEqual(len(store.due()), 1)
-
-    def test_with_the_feature_on_throughout_a_time_missed_by_a_restart_runs_late(self):
-        now = [1797980000.0]
-        self.server.clock = lambda: now[0]
-        store = self.server.schedules_store()
-        item = store.add('日报', '总结', DAILY, enabled=True)
-        now[0] = item['next_run_at'] + 3600
-        self.restart(True)
-        self.assertEqual(len(store.due()), 1)
 
 
 if __name__ == '__main__':

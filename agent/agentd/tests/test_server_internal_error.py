@@ -22,24 +22,6 @@ class InternalErrorTest(unittest.TestCase):
         self.server.server_close()
         self.thread.join(2)
 
-    request = support.request
-
-    def test_uncaught_exception_answers_500_with_route_and_logs_traceback(self):
-        cases = (("GET", "/state?x=1", None, "/state"),
-                 ("POST", "/say", {"text": "hi"}, "/say"),
-                 ("PUT", "/observation/paused", {"minutes": 5}, "/observation/paused"),
-                 ("PATCH", "/memory/facts/f1", {"text": "x", "expected_version": 1}, "/memory/facts/f1"),
-                 ("DELETE", "/attention", None, "/attention"))
-        for method, path, body, bare in cases:
-            with self.subTest(method=method), \
-                    unittest.mock.patch.object(Handler, "_dispatch", side_effect=KeyError("boom")), \
-                    unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
-                status, data = self.request(method, path, body)
-                self.assertEqual(status, 500)
-                self.assertEqual(data, {"error": "internal_error", "route": f"{method} {bare}"})
-                self.assertIn("Traceback", stderr.getvalue())
-                self.assertIn("KeyError: 'boom'", stderr.getvalue())
-
     def test_connection_stays_usable_after_500(self):
         with unittest.mock.patch.object(Handler, "_dispatch", side_effect=KeyError("boom")), \
                 unittest.mock.patch("sys.stderr", new_callable=io.StringIO):

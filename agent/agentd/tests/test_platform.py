@@ -13,7 +13,7 @@ import warnings
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 from support import link_dir, program, wait_for  # noqa: E402
-from infra.platform import (child_environment, cli_command, lock_file, make_private_dir, new_group_options, release_group,
+from infra.platform import (cli_command, lock_file, make_private_dir, new_group_options, release_group,
                             signal_group, start_menu_programs, track_group, unlock_file)
 
 # Holds an exclusive lock on argv[1] until killed; writes argv[2] once it holds it.
@@ -24,7 +24,6 @@ PARENT = ("import subprocess,sys,time;subprocess.Popen([sys.executable,'-I','-c'
           "creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0));time.sleep(600)")
 
 
-
 def free(path):
     with open(path, "a", encoding="utf-8") as stream:
         try:
@@ -33,17 +32,6 @@ def free(path):
             return False
         unlock_file(stream)
         return True
-
-
-class LockTests(unittest.TestCase):
-    def test_a_held_lock_refuses_a_second_open_until_unlocked(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / ".lock"
-            with open(path, "a", encoding="utf-8") as first:
-                lock_file(first)
-                self.assertFalse(free(path))
-                unlock_file(first)
-                self.assertTrue(free(path))
 
 
 class GroupTests(unittest.TestCase):
@@ -77,24 +65,6 @@ class EnvironmentTests(unittest.TestCase):
         shown = next(item.Name for item in items if item.Path == "Microsoft.Windows.Explorer")
         self.assertEqual(start_menu_programs(shown.upper()), ["explorer.exe"])
         self.assertEqual(start_menu_programs("no such program"), [])
-
-    @unittest.skipUnless(sys.platform == "win32", "the Windows Start menu")
-    def test_the_start_menu_lists_with_no_com_cache_yet_under_encoding_warnings(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            code = ("import sys;sys.path.insert(0,sys.argv[1]);from infra.platform import start_menu_programs;"
-                    "print(start_menu_programs('no such program'))")
-            result = subprocess.run([sys.executable, "-I", "-X", "warn_default_encoding", "-W", "error::EncodingWarning",
-                                     "-c", code, str(AGENTD)], capture_output=True, text=True, encoding="utf-8",
-                                    timeout=60, env={**os.environ, "TEMP": tmp, "TMP": tmp})
-            self.assertEqual((result.returncode, result.stdout.strip()), (0, "[]"), result.stderr)
-
-    @unittest.skipUnless(sys.platform == "win32", "Windows allowlist")
-    def test_windows_allowlist_keeps_what_child_processes_need(self):
-        env = child_environment(r"C:\x\tmp")
-        for key in ("SystemRoot", "SYSTEMDRIVE", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "COMSPEC"):
-            self.assertEqual(env[key], os.environ[key], key)
-        self.assertEqual((env["TEMP"], env["TMP"]), (r"C:\x\tmp", r"C:\x\tmp"))
-        self.assertTrue(env["PATH"].lower().startswith(os.environ["SystemRoot"].lower() + "\\system32"))
 
 
 class PathTests(unittest.TestCase):

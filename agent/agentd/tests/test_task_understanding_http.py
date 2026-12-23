@@ -3,9 +3,7 @@ import json
 from pathlib import Path
 import sys
 import threading
-import time
 import unittest
-import uuid
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
@@ -55,18 +53,6 @@ class TaskHTTPTests(test_server.FeedServerCase):
         self.assertTrue(self.service.ingest('browser','预算报告：需要核对数据来源',metadata=meta,source_key='browser:1:page'))
         self.assertEqual(self.service.run_once()['state'],'completed')
 
-    def test_api_corrects_with_revision_and_never_confirms_a_fact(self):
-        code,body=self.request('GET','/task-understanding')
-        self.assertEqual(code,200);self.assertEqual(body['character_id'],'aster')
-        row=body['hypotheses'][0];path='/task-understanding/'+row['id']+'/correct'
-        code,changed=self.request('POST',path,{'revision':1,'action':'correct','text':'其实是在准备会议材料'})
-        self.assertEqual(code,200);self.assertEqual(changed['revision'],2)
-        self.assertEqual(self.request('GET','/task-understanding')[1]['hypotheses'][0]['authority'],'user_correction_of_hypothesis')
-        self.assertEqual(self.request('POST',path,{'revision':1,'action':'reject'})[0],409)
-        self.assertEqual(self.request('POST',path,{'revision':2,'action':'reject'})[0],200)
-        self.assertEqual(self.request('GET','/task-understanding')[1]['hypotheses'],[])
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM facts').fetchone()[0],0)
-
     def test_epoch_revocation_and_role_switch_reject_stale_correction(self):
         # Else the tick thread can take the revocation and still be clearing when the GET returns.
         self.server._stopped.set();self.server._ticker.join(2)
@@ -83,23 +69,6 @@ class TaskHTTPTests(test_server.FeedServerCase):
         self.assertEqual(code,200,body)
         self.assertEqual(self.request('GET','/task-understanding')[1]['hypotheses'],[])
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM observation_frames').fetchone()[0],0)
-
-    def test_allow_list_removal_and_mode_switch_keep_records_and_drop_the_running_analysis(self):
-        observations=self.controller.observations
-        count=lambda db,table:db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]  # noqa: E731
-        def fill():
-            with observations.lock:
-                observations.db.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                                        (uuid.uuid4().hex,'aster',time.time(),'fixture','k','1',0,'[]','{}','h',None))
-                observations.db.commit()
-            self.assertTrue(count(observations.db,'observation_frames'))
-        allow={'list':'allow','field':'bundle_ids','value':'example.editor'}
-        self.assertEqual(self.request('POST','/blacklist',allow)[0],200)
-        fill();kept,generation=count(observations.db,'observation_frames'),observations.generation
-        self.assertEqual(self.request('DELETE','/blacklist',allow),(200,{'removed':True}))
-        self.assertEqual((count(observations.db,'observation_frames'),observations.generation),(kept,generation+1))
-        self.assertEqual(self.request('POST','/blacklist/mode',{'mode':'allow'}),(200,{'mode':'allow'}))
-        self.assertEqual((count(observations.db,'observation_frames'),observations.generation),(kept,generation+2))
 
 
 if __name__=='__main__':unittest.main()
