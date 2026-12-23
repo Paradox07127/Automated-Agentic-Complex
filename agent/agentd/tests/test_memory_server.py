@@ -87,6 +87,7 @@ class MemoryServerCase(test_server.FeedServerCase):
 
     def traced(self, line_id):
         """(kind, event, text) of each stored trace event of line_id's turn."""
+        self.server.trace.flush()
         return open_store(self.db).execute("SELECT kind, event, text FROM trace_events WHERE turn_id = ? ORDER BY id",
                                            (line_id,)).fetchall()
 
@@ -156,6 +157,7 @@ class RememberTest(MemoryServerCase):
         conn.close()
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.request("GET", "/history")[1]["turns"], [])
+        self.server.trace.flush()
         rows = open_store(self.db).execute("SELECT kind, event, text FROM trace_events").fetchall()
         self.assertIn("input.received", [kind for kind, *_ in rows])
         self.assertIn("line.parsed", [kind for kind, *_ in rows])

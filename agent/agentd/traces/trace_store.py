@@ -14,6 +14,7 @@ import sqlite3
 import threading
 import time
 import uuid
+import weakref
 import zlib
 
 from infra.localtime import local, wall
@@ -37,6 +38,7 @@ REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.choose
                            "body.state"})
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd
 PURGE_EVERY = 3600
+HOLD_ROWS = 50  # new events that wait in memory to share one commit; the tick loop stores fewer
 HOT = 30 * 86400  # seconds an event stays in trace_events before it moves to the cold archive, while history is kept
 DIAG_KINDS = ("body.state", "motion.chosen", "motion.input", "motion.intent", "motion.state")
 DIAG_HOT = 7 * 86400
@@ -61,6 +63,7 @@ COLUMNS = ("event_id", "trace_id", "turn_id", "producer", "producer_epoch", "seq
            "t_recv_wall", "day", "stored_at", "event", "text")
 # Held while archive files are read or rewritten; taken before the store's lock, never while holding it.
 _archive_lock = threading.Lock()
+_stores = weakref.WeakValueDictionary()  # id of a connection -> its TraceStore
 
 
 def new_trace_id():
@@ -111,6 +114,8 @@ def _forgotten(raw):
 def forget_text(db, turn_ids):
     """Strips trace text in the caller's transaction, keeping the events. The caller runs forget_archived after it
     releases the store's lock."""
+    if (store := _stores.get(id(db))) is not None:
+        store._insert_held()  # else these turns' words would be stored after this
     turn_ids, changed = list(turn_ids), 0
     for start in range(0, len(turn_ids), FORGET_CHUNK):
         chunk = turn_ids[start:start + FORGET_CHUNK]
@@ -212,16 +217,37 @@ class TraceStore:
         self.dropped, self.dropped_since, self.dropped_day = 0, None, None
         self.purged_at = None
         self.archive_due = None  # the archive work the last purge check found due
+        self.hold_rows, self.held = HOLD_ROWS, {}  # held: event_id -> its row not stored yet, oldest first
         self.cleared = 0  # how many times every event was deleted
         self.capped = {}  # (day, motion) -> events of the day that count against DAILY_CAP; seeded from the store
+        _stores[id(db)] = self
+
+    def _insert_held(self):
+        """The caller holds the store's lock and commits."""
+        rows, self.held = self.held, {}
+        self.db.executemany(f"INSERT INTO trace_events ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
+                            rows.values())
+
+    def flush(self):
+        with self.lock:
+            if self.held:
+                self._insert_held()
+                self.db.commit()
+
+    def close(self):
+        """Each later event is stored at once."""
+        self.hold_rows = 1
+        self.flush()
 
     @contextmanager
     def _writing(self):
         """A write under the store's lock; the archive work it found due runs after the lock is released."""
         with self.lock:
             yield
-            self.db.commit()
+            full = len(self.held) >= self.hold_rows
             due, self.archive_due = self.archive_due, None
+        if full:
+            self.flush()
         if due is None:
             return
         try:
@@ -270,8 +296,8 @@ class TraceStore:
                     error = "producer_not_allowed"
                 elif event["kind"] not in REMOTE_KINDS:
                     error = "kind_not_allowed"
-                elif self.db.execute("SELECT 1 FROM trace_events WHERE event_id = ?",
-                                     (event["event_id"],)).fetchone():
+                elif event["event_id"] in self.held or self.db.execute(
+                        "SELECT 1 FROM trace_events WHERE event_id = ?", (event["event_id"],)).fetchone():
                     error = "duplicate_event_id"
                 else:
                     now = self.clock()
@@ -293,6 +319,7 @@ class TraceStore:
             keep = self.retention()
             if keep is not None:
                 self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (now - keep,))
+                self.db.commit()
                 self.capped.clear()
                 self.archive_due = partial(_trim_archive, self.db, now - keep)
             else:
@@ -317,11 +344,10 @@ class TraceStore:
                 return False
         event = dict(event)
         text = event.pop("text", None)
-        self.db.execute(f"INSERT INTO trace_events ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
-                        (event["event_id"], event["trace_id"], event["turn_id"], event["producer"],
-                         event["producer_epoch"], event["seq"], event["kind"], event["status"], event["t_wall"],
-                         event.get("t_recv_wall"), day, now, json.dumps(event, ensure_ascii=False),
-                         None if text is None else json.dumps(text, ensure_ascii=False)))
+        row = (event["event_id"], event["trace_id"], event["turn_id"], event["producer"], event["producer_epoch"],
+               event["seq"], event["kind"], event["status"], event["t_wall"], event.get("t_recv_wall"), day, now,
+               json.dumps(event, ensure_ascii=False), None if text is None else json.dumps(text, ensure_ascii=False))
+        self.held[event["event_id"]] = row
         if capped:
             self.capped[key] += 1
         return True
@@ -375,7 +401,7 @@ class TraceStore:
 
     def clear(self):
         with _archive_lock, self.lock:
-            deleted = self.db.execute("DELETE FROM trace_events").rowcount
+            deleted, self.held = len(self.held) + self.db.execute("DELETE FROM trace_events").rowcount, {}
             self.db.commit()
             self.capped.clear()
             folder = archive_dir(self.db)
@@ -393,6 +419,7 @@ class TraceStore:
 
     def turn(self, trace_id, with_text=False):
         """Every event of one trace, ordered by wall time moved onto agentd's clock per producer epoch."""
+        self.flush()
         with self.lock:
             rows = self.db.execute("SELECT event, text FROM trace_events WHERE trace_id = ? ORDER BY id",
                                    (trace_id,)).fetchall()
@@ -429,6 +456,7 @@ class TraceStore:
         sql += ' ORDER BY julianday(t_wall) DESC,id ASC'
         if result is None:
             sql += ' LIMIT ?'; args.append(limit)
+        self.flush()
         with self.lock:
             selected = []
             cursor = self.db.execute(sql, args)
@@ -519,6 +547,7 @@ class TraceStore:
         if since is not None:
             where += ' AND julianday(t_wall)>=julianday(?)'
             args.append(_parse(since).isoformat())
+        self.flush()
         with self.lock:
             rows = self.db.execute(f"SELECT event FROM trace_events WHERE {where} ORDER BY id DESC LIMIT ?",
                                    [*args, limit]).fetchall()
@@ -541,6 +570,7 @@ class TraceStore:
                 raise ValueError("unknown kind")
             where.append(f"kind IN ({', '.join('?' * len(kinds))})")
             args += kinds
+        self.flush()
         with self.lock:
             rows = self.db.execute(f"SELECT id, event FROM trace_events WHERE {' AND '.join(where)} ORDER BY id LIMIT ?",
                                    [*args, limit + 1]).fetchall()

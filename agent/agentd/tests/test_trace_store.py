@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.store import open_store  # noqa: E402
-from traces.trace_store import TraceStore, new_trace_id, read_archive  # noqa: E402
+from traces.trace_store import TraceStore, forget_text, new_trace_id, read_archive  # noqa: E402
 
 DAY = 86400
 
@@ -41,6 +41,7 @@ class TraceStoreTest(unittest.TestCase):
         trace_id = new_trace_id()
         self.trace.emit("input.received", trace_id, turn_id="t1", turn_generation=1, attrs={"source": "text"},
                         texts={"text": text})
+        self.trace.flush()
         return trace_id
 
     def archived(self):
@@ -117,6 +118,7 @@ class TraceStoreTest(unittest.TestCase):
                 self.now += DAY
                 other = self.trace.emit("input.received", new_trace_id(), turn_id="t2", turn_generation=1,
                                         attrs={"source": "text"}, texts={"text": "另一段对话"})
+                self.trace.flush()
                 self.now += 31 * DAY
                 self.input(text="你好")
                 folder = Path(self.tmp.name) / "trace-archive"
@@ -185,10 +187,28 @@ class TraceStoreTest(unittest.TestCase):
         self.input()
         self.assertEqual(self.archived(), [])
 
+    def test_an_event_still_in_memory_is_cleared_forgotten_with_its_turn_and_stored_at_close(self):
+        def held(text):
+            self.trace.emit("input.received", new_trace_id(), turn_id="t1", attrs={"source": "text"},
+                            texts={"text": text})
+        held("我养了一只猫")
+        self.assertEqual(self.trace.clear(), 1)
+        held("我养了一只猫")
+        with self.trace.lock, self.db:
+            forget_text(self.db, ["t1"])  # as a conversation's deletion does
+        held("你好")
+        self.trace.close()
+        [forgotten, kept] = self.db.execute("SELECT event, text FROM trace_events ORDER BY id").fetchall()
+        self.assertNotIn("猫", str(forgotten))
+        self.assertIn("你好", str(kept))
+        held("再见")  # agentd still ends its turns after the store's close
+        self.assertEqual(self.rows(), 3)
+
     def test_a_turn_read_drops_text_and_heads_unless_asked(self):
         self.input()
         nested = {"text": {"len": 3, "head": "秘密的"}, "inner": [{"len": 2, "head": "密码"}]}
         self.trace.emit("dispatch.proposed", new_trace_id(), attrs={"request_id": "r1", "detail": nested})
+        self.trace.flush()
         ids = [i for i, in self.trace.db.execute("SELECT trace_id FROM trace_events ORDER BY id")]
         read = lambda with_text: [e for i in ids for e in self.trace.turn(i, with_text)["events"]]  # noqa: E731
         plain = json.dumps(read(False), ensure_ascii=False)

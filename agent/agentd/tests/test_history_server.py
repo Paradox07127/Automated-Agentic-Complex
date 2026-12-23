@@ -298,6 +298,7 @@ class ClearTest(HistoryServerCase):
         self.assertEqual(self.server.history.unfinished, set())  # a line the clear outlived keeps nothing hidden
         self.assertEqual(self.server.mouth.history, [])
         self.assertEqual(dict(self.server._line_entries), {})
+        self.server.trace.flush()
         self.assertEqual(self.store().execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
 
     def test_clearing_history_from_memory_mid_line_keeps_that_line_out(self):

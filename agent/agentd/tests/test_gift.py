@@ -56,6 +56,7 @@ class GiftTest(unittest.TestCase):
                                  (line_id, "gift", "（送了你一份礼物）", "谢谢你的礼物。", "completed"))
                 self.assertEqual(self.server.mouth.calls[0][0], "（送了你一份礼物）")
                 self.assertIn(("speak", line_id, "谢谢你的礼物。"), self.server.speech.calls)
+                trace.flush()
                 roots = [json.loads(row[0]) for row in trace.db.execute(
                     "SELECT event FROM trace_events WHERE kind='input.received'")]
                 self.assertEqual(len(roots), 1)

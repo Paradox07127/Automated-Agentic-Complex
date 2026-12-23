@@ -65,7 +65,9 @@ class AnnounceMixin:
         second = expiry = 0.0  # time.monotonic() when each is due
         ritual = time.monotonic() + RITUAL_EVERY
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
-        while not self._stopped.wait(interval):
+        # while she is hidden only the end of a quiet and an announcement that waits need each interval
+        while not self._stopped.wait(interval if self.avatar["visible"] or self.quiet_until is not None
+                                     or self._announce_slots else 2 * interval):
             now, controller = time.monotonic(), self.character_agent
             self._quiet_due()
             if now >= second:
@@ -103,6 +105,9 @@ class AnnounceMixin:
                 with FAILURES("motion_package"):
                     self._motion_package_due()
                 self._focus_due()
+                if summaries is not None and self.capture is not None and not self.screen_paused() \
+                        and not self.resetting:
+                    self.capture.tick()
             if controller is not None:
                 controller.refresh_presentation()
             else:
@@ -110,14 +115,17 @@ class AnnounceMixin:
             if self.signals is not None:
                 self.signals.tick(self.clock())
             self.registry.tick()
-            if summaries is not None and self.capture is not None and not self.screen_paused() and not self.resetting:
-                self.capture.tick()
             if self.switch is not None:
                 self._switch_due()
             if self._gift_pending is not None:
                 self._gift_due()
             if self._announce_slots or self._ended:
                 self._announce_due()
+            if self.trace is not None:
+                with FAILURES("trace.flush"):
+                    self.trace.flush()
+        if self.trace is not None:
+            self.trace.close()
 
     def schedules_store(self):
         if self.memory is None:

@@ -104,6 +104,7 @@ class TraceEndpointTest(TraceServerCase):
         self.server.mouth.stream = cleared_mid_line
         said = self.line("你看我在看什么")
         self.assertEqual(cleared, [200])
+        self.server.trace.flush()
         kinds = open_store(self.db).execute("SELECT kind FROM trace_events WHERE turn_id = ?",
                                             (said["line_id"],)).fetchall()
         self.assertEqual(kinds, [])

@@ -154,6 +154,7 @@ class World:
 
     def dump(self):
         """{place: text}: every table of every SQLite file under the state directory, every file's bytes, each read."""
+        self.server.trace.flush()
         places = {}
         for path in sorted(self.root.rglob("*")):
             if path.is_file():

@@ -13,29 +13,34 @@ SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
 SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))  # the kinds earlier versions signed
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
-_PARSED = {}  # path -> (bytes, body) of its last good read; callers only read the body
-_PARSED_LOCK = threading.Lock()
+SETTLED_NS = 10**9  # a write this long after the file's last one always moves its mtime
+_PARSED = {}  # path -> (bytes, body, _stamp or None) of its last good read; callers only read the body
+
+
+def _stamp(info):
+    return info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size
 
 
 def _saved(path):
     path = Path(path)
     key_path = str(path)
+    cached = _PARSED.get(key_path)
+    if cached is not None and cached[2] == _stamp(path.stat()):
+        return cached[1]
     for attempt in range(4):
+        at = time.time_ns()
         with path.open("rb") as source:
             data = source.read()
             read = os.fstat(source.fileno())
         current = path.stat()
         if (read.st_ino, read.st_mtime_ns) == (current.st_ino, current.st_mtime_ns):
-            # Keyed by the bytes: a same-size rewrite within one clock tick (15.6 ms on Windows) keeps inode and mtime.
-            with _PARSED_LOCK:
-                cached = _PARSED.get(key_path)
-            if cached is not None and cached[0] == data:
-                return cached[1]
-            body = json.loads(data.decode("utf-8"))
+            # a same-size rewrite within one clock tick (15.6 ms on Windows) keeps inode and mtime
+            stamp = _stamp(read) if at - read.st_mtime_ns > SETTLED_NS else None
+            cached = _PARSED.get(key_path)
+            body = cached[1] if cached is not None and cached[0] == data else json.loads(data.decode("utf-8"))
             if not isinstance(body, dict):
                 raise ValueError("changing policy")
-            with _PARSED_LOCK:
-                _PARSED[key_path] = (data, body)
+            _PARSED[key_path] = (data, body, stamp)
             return body
         if attempt < 3:
             time.sleep(0.01)

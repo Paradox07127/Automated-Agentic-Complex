@@ -42,15 +42,21 @@ class Repository:
         self._cards = {}  # (Package.key, card entry) -> (parsed card, original bytes)
         self._default = None
 
-    def _current(self):
+    def _current(self, cid):
+        """Whether the catalog and cid's files, or with None every character's, are as last read."""
         verified = self._verified
-        return verified is not None and _stamps(verified[0]) == verified[1]
+        if verified is None:
+            return False
+        paths, stamps = verified
+        if (check := self._checks.get(cid)) is not None:
+            paths, stamps = [self.catalog, *check[1]], [stamps[0], *check[2]]
+        return _stamps(paths) == stamps
 
-    def _refresh(self):
-        if self.catalog is None or self._current():
+    def _refresh(self, cid=None):
+        if self.catalog is None or self._current(cid):
             return
         with self._refresh_lock:
-            if not self._current():
+            if not self._current(cid):
                 try:
                     self._reload()
                 finally:
@@ -131,7 +137,7 @@ class Repository:
         return cid
 
     def package(self, cid):
-        self._refresh()
+        self._refresh(cid)
         if cid in self._unavailable:
             from character_library import PackageError
             raise PackageError(self._unavailable[cid])

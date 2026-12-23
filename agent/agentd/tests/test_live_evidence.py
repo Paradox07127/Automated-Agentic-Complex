@@ -45,12 +45,14 @@ class ConsentAndEffects(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = open_store(Path(tmp) / "agentd.sqlite")
             try:
-                s.live.trace = TraceStore(db, 1).emit
+                trace = TraceStore(db, 1)
+                s.live.trace = trace.emit
                 s.request("教我怎么处理绝密样稿", "auto")
                 for command in Lines(1, s.revision, 800, 500, read_only=True).feed(
                         '["say","只在界面显示"]\n["unexpected-secret","hidden"]', final=True):
                     s.provider.emit(command)
                 s.done()
+                trace.flush()
                 rows = db.execute("SELECT event FROM trace_events WHERE kind='live.step' ORDER BY seq").fetchall()
                 events = [json.loads(row[0]) for row in rows]
             finally:

@@ -251,6 +251,7 @@ class ResetTest(unittest.TestCase):
 
     def test_reset_empties_every_store_and_log_and_keeps_settings(self):
         self.seed()
+        self.server.trace.flush()
         for name, tables in CLEARED.items():
             for table in tables:
                 self.assertGreater(self.count(name, table), 0, table)
@@ -263,6 +264,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(set(body["deleted"]), set(body["rows"]))
         self.assertTrue(all(n > 0 for n in body["deleted"].values()), body["deleted"])
         self.assertEqual(sorted(body["logs"]), sorted(LOGS))
+        self.server.trace.flush()
         for name, tables in CLEARED.items():
             for table in tables:
                 self.assertEqual(self.count(name, table), 0, table)
