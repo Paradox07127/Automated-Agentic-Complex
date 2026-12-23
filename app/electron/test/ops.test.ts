@@ -432,7 +432,7 @@ test('a scope reads only what the shell issued: a picked handle or the handle on
       } as unknown as OpsContext['agentd'];
       const cards: HandedItem[][] = [];
       const drops = new DropHandover({ desktop: () => ({ addDrop: (items) => cards.push(items), notice: () => {} }),
-        importMotion: async () => ({ ok: true, action: {} }), dance: () => true, log: () => {} });
+        importMotion: async () => ({ ok: true, action: {} }), dance: () => true });
       const ops = registry({ ...context(dir), agentd, dropped: drops.dropped }), page = new PageSession(() => {});
       const scope = async (body: unknown) =>
         (await handle('main', page0, { op: 'agentd.request', args: ['POST', '/agent/scopes', body] }, ops, page)) as

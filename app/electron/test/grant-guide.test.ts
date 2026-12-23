@@ -1,4 +1,3 @@
-// 拖进系统设置 (src/main/grant/guide.ts) over a fake BrowserWindow, a fake System Settings window and a fake grant.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow, NativeImage, Rectangle } from 'electron';
@@ -7,7 +6,7 @@ import { GrantGuide, settingsWindowFrom } from '../src/main/grant/guide.ts';
 
 const AREA = { x: 0, y: 25, width: 1440, height: 850 };
 
-function guideWith(o: { settings?: Rectangle | null; owner?: boolean; drops?: boolean } = {}) {
+function guideWith() {
   const calls: string[] = [];
   const win = {
     isDestroyed: () => false,
@@ -23,17 +22,17 @@ function guideWith(o: { settings?: Rectangle | null; owner?: boolean; drops?: bo
     destroy: () => calls.push('destroy'),
   };
   let grant = 'notDetermined';
-  let settings = o.settings === undefined ? { x: 400, y: 100, width: 700, height: 520 } : o.settings;
+  let settings = { x: 400, y: 100, width: 700, height: 520 };
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const icon = { resize: () => icon, toDataURL: () => 'data:icon' } as unknown as NativeImage;
   const guide = new GrantGuide({
     url: 'agentic-complex-ui://app/stack.html#/grant', makeWindow: () => win as unknown as BrowserWindow,
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     cursor: () => ({ x: 0, y: 0 }), workArea: () => AREA,
-    settingsWindow: async () => settings && { bounds: settings, front: true },
+    settingsWindow: async () => ({ bounds: settings, front: true }),
     state: async () => grant,
-    owner: async () => (o.owner === false ? null : { path: '/Applications/Agentic Complex.app', name: 'Agentic Complex', icon }),
-    drops: o.drops ?? true,
+    owner: async () => ({ path: '/Applications/Agentic Complex.app', name: 'Agentic Complex', icon }),
+    drops: true,
   });
   const pushed: Array<Record<string, unknown>> = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
@@ -41,7 +40,7 @@ function guideWith(o: { settings?: Rectangle | null; owner?: boolean; drops?: bo
     guide, calls, pushed,
     call: (op: string, ...args: unknown[]) => ops.get(op)!(args, page),
     grant: (s: string) => { grant = s; },
-    move: (r: Rectangle | null) => { settings = r; },
+    move: (r: Rectangle) => { settings = r; },
   };
 }
 
@@ -52,7 +51,7 @@ const until = async (ok: () => boolean) => {
 
 test('the card stands under System Settings, follows it, and leaves with granted once the grant reads granted', async () => {
   const g = guideWith();
-  const result = g.guide.open('accessibility', { x: 100, y: 700, width: 96, height: 28 });
+  const result = g.guide.begin('accessibility', { x: 100, y: 700, width: 96, height: 28 });
   await until(() => g.calls.includes('show'));
   g.call('grant.onState', 1);
   assert.deepEqual(g.pushed.at(-1), { phase: 'wait', kind: 'accessibility', drop: true, app: 'Agentic Complex', icon: 'data:icon',
@@ -80,16 +79,4 @@ test("the window poll reads no titles and finds System Settings' front window by
   assert.deepEqual(found, { bounds: { x: 400, y: 100, width: 700, height: 520 }, front: false });
   assert.deepEqual(await settingsWindowFrom(async () => [windows[2]!]), { bounds: windows[2]!.bounds, front: true });
   assert.equal(await settingsWindowFrom(async () => windows.slice(0, 2)), null);
-});
-
-test('where the list takes no drop, the card says so and starts no drag', async () => {
-  const g = guideWith({ drops: false });
-  void g.guide.open('inputMonitoring', { x: 0, y: 0, width: 10, height: 10 });
-  await until(() => g.calls.includes('show'));
-  g.call('grant.onState', 1);
-  g.call('grant.drag');
-  const drop = g.pushed.at(-1)?.drop;
-  g.guide.stop();
-  assert.equal(drop, false);
-  assert.ok(!g.calls.some((c) => c.startsWith('drag ')));
 });

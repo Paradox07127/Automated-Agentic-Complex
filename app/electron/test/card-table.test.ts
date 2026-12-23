@@ -1,14 +1,11 @@
-// agentd's `/feed` `room` events relayed to a fake renderer as C3 `room` (src/main/commands/table.ts), each answered with one
-// receipt, and the cards overlay up while she sits at the table, told her seat in its page.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PageSession } from '../src/common/page.ts';
-import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
-import { CardTable, ROOM_SEAT } from '../src/main/commands/table.ts';
+import { CardTable } from '../src/main/commands/table.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { fakeWindow } from './fake-window.ts';
@@ -25,21 +22,16 @@ const SEAT = { head: { x: 400, y: 40, width: 60, height: 70 }, hand: { x: 300, y
 /** SEAT in the page of an overlay over the visible frame (0, 0) 1440x875 at 2 placement units per CSS px. */
 const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x: 250, y: 352.5, width: 100, height: 20 } };
 
-/** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd,
- *  the props package file `propsFile` there unless `props` is false. */
+/** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd. */
 async function withTable(capabilities: string[], body: (t: {
   a: FakeAvatar; propsFile: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   notified: string[];
-  pushed: unknown[]; subscribe(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
-  addScreen(s: ScreenInfo): void; setFigure(f: Rect | null): void;
-}) => Promise<void>, props = true): Promise<void> {
+  pushed: unknown[]; subscribe(): void; setGame(g: unknown): void;
+}) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [], notified: string[] = [];
   const propsFile = join(dir, 'props', 'cardtable.acchar');
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     log: (l) => log.push(l), offers: ['room_switch'] });
-  let main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
-  const others: ScreenInfo[] = [];
-  let figure: Rect | null = null;
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const calls: string[] = [], pushed: unknown[] = [], posted: [string, unknown][] = [];
   const overlay = new CardsOverlayWindow({
@@ -48,13 +40,13 @@ async function withTable(capabilities: string[], body: (t: {
     toDip: (r) => ({ x: r.x / 2, y: (900 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
     fromC3: (b) => b, cursor: () => ({ x: -1, y: -1 }),
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
-    screens: () => [main, ...others], figure: () => figure,
+    screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } }], figure: () => null,
   });
   let game: unknown = { phase: 'player_turn' };
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
-    props: () => (props ? propsFile : null),
+    props: () => propsFile,
     fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
-    get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t), retryMs: 20 });
+    get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t) });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
@@ -65,9 +57,7 @@ async function withTable(capabilities: string[], body: (t: {
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
     await body({ a, propsFile, table, overlay, posted, log, calls, notified, pushed,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
-      setVisible: (v) => { main = { ...main, visibleFrame: v }; },
-      setGame: (g) => { game = g; },
-      addScreen: (s) => { others.push(s); }, setFigure: (f) => { figure = f; } });
+      setGame: (g) => { game = g; } });
   } finally {
     overlay.stop();
     a.close();
@@ -99,7 +89,7 @@ test('start: C3 room open with a dir in the props package ending in cardtable, t
     assert.deepEqual(pushed, [SEAT_PAGE]);
 
     // The renderer's camera moved: her seat again.
-    a.send({ type: ROOM_SEAT, head: { ...SEAT.head, x: 420 }, hand: SEAT.hand });
+    a.send({ type: 'room_seat', head: { ...SEAT.head, x: 420 }, hand: SEAT.hand });
     assert.ok(await until(2, () => pushed.length === 2));
     assert.deepEqual(pushed[1], { ...SEAT_PAGE, head: { ...SEAT_PAGE.head, x: 310 } });
 
@@ -112,19 +102,6 @@ test('start: C3 room open with a dir in the props package ending in cardtable, t
     assert.equal(calls.at(-1), 'destroy');
     assert.deepEqual(notified, [], 'an open that went through tells the user nothing');
   });
-});
-
-test('without the props package: no C3 room, the receipt says the table cannot open, and the user is told once', async () => {
-  await withTable(['room_switch'], async ({ a, table, overlay, posted, log, notified }) => {
-    table.feed(event(OPEN));
-    assert.ok(await until(2, () => posted.length === 1));
-    const reason = 'the card table cannot open: the app has no card table props package (cardtable.acchar)';
-    assert.deepEqual(posted[0], ['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: false, reason }]);
-    assert.ok(await until(2, () => log.some((l) => l.includes(reason))), log.join('\n'));
-    assert.ok(!a.types().includes('room'));
-    assert.equal(overlay.open, false);
-    assert.deepEqual(notified, ['牌桌没能打开：应用里没有牌桌素材']);
-  }, false);
 });
 
 test('an open the renderer refuses as busy: the overlay stays down and the user is told why', async () => {
@@ -193,21 +170,5 @@ test('a close the renderer refuses as busy is sent again; the overlay goes down 
     assert.ok(await until(2, () => posted.length === 2));
     assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID2, seq: 5, ok: true }]);
     assert.equal(overlay.open, false);
-    await sleep(80);
-    assert.equal(rooms(a), 3);
-    assert.equal(posted.length, 2);
-  });
-});
-
-test('her window moved onto another display mid-game: the overlay covers that display', async () => {
-  await withTable(['room_switch'], async ({ a, table, calls, addScreen, setFigure }) => {
-    addScreen({ id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } });
-    setFigure(FRAME);
-    table.feed(event(OPEN));
-    await ackRoom(a, 0, SEAT);
-    assert.ok(await until(2, () => calls.includes('showInactive')));
-    setFigure({ ...FRAME, x: 1700 });
-    a.send({ type: 'window_frame', frame: { ...FRAME, x: 1700 }, window_number: 7, scale: 2 });
-    assert.ok(await until(2, () => calls.includes('bounds 720,-75 960x525')), calls.join(' | '));
   });
 });

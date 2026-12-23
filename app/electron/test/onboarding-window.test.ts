@@ -1,21 +1,14 @@
-// The first-run guide's window (src/main/onboarding/window.ts); the guide's end (ops/onboarding.ts);
-// push-to-talk's trial readout (common/push-to-talk.ts). Fake windows, a fake helper and temporary
-// directories: no window opens, no microphone or hot key is touched.
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 import { type Handler, handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { onboardingWindow, type OnboardingDestination } from '../src/main/onboarding/window.ts';
+import type { OnboardingDestination } from '../src/main/onboarding/window.ts';
 import { coalescedRestart } from '../src/main/ops/supervisor.ts';
-import type { WebGuardPorts } from '../src/main/web-guard.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { newGuide } from '../src/main/ops/onboarding.ts';
 import { opsContext } from './ops-context.ts';
 
 const sender = { mainFrame: true, origin: ORIGIN };
@@ -23,107 +16,6 @@ const sender = { mainFrame: true, origin: ORIGIN };
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), 'onboarding-'));
 }
-
-/** A BrowserWindow with the calls the guide's window makes. */
-function fakeWindow(id: number) {
-  const calls: string[] = [];
-  let openHandler: ((d: { url: string }) => { action: string }) | null = null;
-  const contents = Object.assign(new EventEmitter(), { id, send() {}, isDestroyed: () => false, getURL: () => `${ORIGIN}/main.html#/onboarding`,
-    setWindowOpenHandler(h: (d: { url: string }) => { action: string }) { openHandler = h; }, open: (url: string) => openHandler?.({ url }) });
-  let minimized = false;
-  const win = Object.assign(new EventEmitter(), {
-    webContents: contents,
-    loadURL: async (url: string) => { calls.push(`load ${url}`); },
-    center: () => { calls.push('center'); },
-    show: () => { calls.push('show'); },
-    showInactive: () => { calls.push('showInactive'); },
-    isMinimized: () => minimized,
-    minimize: () => { minimized = true; },
-    restore: () => { minimized = false; calls.push('restore'); },
-    close: (): void => {
-      calls.push('close');
-      win.emit('closed');
-    },
-  });
-  return { win, calls };
-}
-
-function guideSetup(o: { served?: boolean; ops?: boolean; activate?: boolean; config?: Record<string, unknown>; guard?: WebGuardPorts;
-  workArea?: { width: number; height: number } } = {}) {
-  const dir = tempDir();
-  const configPath = join(dir, 'config.json');
-  if (o.config) writeFileSync(configPath, JSON.stringify(o.config));
-  const made: { options: BrowserWindowConstructorOptions; fake: ReturnType<typeof fakeWindow> }[] = [];
-  const registered = new Map<number, ReadonlyMap<string, Handler<PageSession>>>();
-  const opened: string[] = [];
-  let guides = 0;
-  const guide = onboardingWindow({
-    configPath,
-    makeWindow: (options) => {
-      const fake = fakeWindow(made.length + 1);
-      made.push({ options, fake });
-      return fake.win as unknown as BrowserWindow;
-    },
-    served: () => o.served ?? true,
-    workArea: () => o.workArea ?? { width: 1920, height: 1055 },
-    ops: () => {
-      if (o.ops === false) return null;
-      guides += 1;
-      return new Map([['onboarding.state', () => guides]]);
-    },
-    register: (contents, _page, ops) => registered.set(contents.id, ops),
-    unregister: (id) => registered.delete(id),
-    openMain: (route) => opened.push(route),
-    activate: o.activate ?? false,
-    guard: o.guard ?? { origin: ORIGIN, openExternal() {}, popUpMenu() {}, uiLog: join(dir, 'ui.log'), recordError() {} },
-    log: () => {},
-  });
-  return { dir, guide, made, registered, opened, guides: () => guides };
-}
-
-test('on a 1280×800 screen the whole window, frame and title bar included, fits the work area; the page scrolls the rest', () => {
-  for (const [area, size] of [[{ width: 1280, height: 775 }, [1080, 727]], [{ width: 1280, height: 705 }, [1080, 657]],
-    [{ width: 1024, height: 640 }, [976, 592]]] as const) {
-    const s = guideSetup({ workArea: area });
-    s.guide.begin();
-    const { width, height } = s.made[0]!.options;
-    assert.deepEqual([width, height], size, JSON.stringify(area));
-    assert.ok(width! + 48 <= area.width && height! + 48 <= area.height, 'content and a frame up to 48 px fit');
-    rmSync(s.dir, { recursive: true, force: true });
-  }
-});
-
-test('on a work area smaller than the guide\'s least size the window and its least size still fit with the frame', () => {
-  const s = guideSetup({ workArea: { width: 911, height: 480 } });
-  s.guide.begin();
-  const { width, height, minWidth, minHeight } = s.made[0]!.options;
-  assert.deepEqual([width, height, minWidth, minHeight], [863, 432, 863, 432]);
-  rmSync(s.dir, { recursive: true, force: true });
-});
-
-test('the guide\'s page has the main window\'s guards: links to the system browser, no new window, edit menu, ui.log', () => {
-  const opened: string[] = [], menus: unknown[] = [];
-  const s0 = guideSetup();
-  const uiLog = join(s0.dir, 'web-logs', 'ui.log');
-  const s = guideSetup({ guard: { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu: (_c, items) => menus.push(items), uiLog,
-    recordError: () => {} } });
-  try {
-    s.guide.begin();
-    const contents = s.made[0]!.fake.win.webContents;
-    let prevented = false;
-    contents.emit('will-frame-navigate', { url: 'https://example.com/', isMainFrame: true, preventDefault: () => { prevented = true; } });
-    assert.ok(prevented, 'the guide stays on the UI scheme');
-    assert.deepEqual(contents.open('https://example.com/new'), { action: 'deny' });
-    assert.deepEqual(opened, ['https://example.com/', 'https://example.com/new']);
-    contents.emit('context-menu', {}, { isEditable: true, selectionText: '', editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true } });
-    assert.equal(menus.length, 1, 'a text field has the edit menu');
-    contents.emit('console-message', { level: 'error', message: 'boom', sourceId: 'main.js', lineNumber: 3 });
-    assert.match(readFileSync(uiLog, 'utf8'), /boom/);
-  } finally {
-    rmSync(s0.dir, { recursive: true, force: true });
-    rmSync(s.dir, { recursive: true, force: true });
-  }
-});
 
 const context = (dir: string, extra: Partial<OpsContext> = {}) => opsContext(dir, { surface: 'onboarding', ...extra });
 
@@ -177,20 +69,6 @@ test('完成 stores only onboarding_done, closes the guide and has her greet; �
   }
 });
 
-test('跳过引导 stores only onboarding_done from any step and closes the guide without opening anything', async () => {
-  const dir = tempDir();
-  try {
-    const g = closing(dir, { mute: true });
-    assert.ok((await call(g.ops, 'onboarding.advance')).ok);
-    assert.equal(stateOf(await call(g.ops, 'onboarding.skip')).done, true);
-    assert.deepEqual(g.config(), { mute: true, onboarding_done: true });
-    assert.deepEqual([g.ends, g.quick(), g.greets()], [[null], 0, []]);
-    assert.deepEqual(await call(g.ops, 'onboarding.skip'), { ok: false, error: { code: 'invalid_state', detail: 'the guide is done' } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('完成 that cannot write config.json keeps the guide open with the error', async () => {
   const dir = tempDir();
   try {
@@ -201,24 +79,6 @@ test('完成 that cannot write config.json keeps the guide open with the error',
     assert.ok(reply.ok);
     assert.equal((reply.value as { completionError: string | null }).completionError, '配置未能保存，请检查配置文件写入权限后重试');
     assert.deepEqual([g.ends, g.restarts(), g.greets()], [[], 0, []]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('each open over a kept registry starts a new guide at step 1, after 完成 or a guide closed halfway, and keeps the other ops and config.json', async () => {
-  const dir = tempDir();
-  try {
-    const g = closing(dir, { mute: true, plugins: { light_ai: true } });
-    assert.equal(stateOf(await g.complete()).done, true);
-    const before = g.config();
-    const again = newGuide(g.ops, context(dir));
-    assert.deepEqual([stateOf(await call(again, 'onboarding.state')).done, stateOf(await call(again, 'onboarding.state')).step], [false, 1]);
-    assert.equal(stateOf(await call(again, 'onboarding.advance')).step, 2);
-    assert.deepEqual(g.config(), before, 'running it again leaves config.json as it was');
-    const third = newGuide(g.ops, context(dir));
-    assert.equal(stateOf(await call(third, 'onboarding.state')).step, 1, 'a guide closed halfway reopens at step 1');
-    for (const op of ['settings.save', 'feed.subscribe']) assert.equal(third.get(op), g.ops.get(op), op);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

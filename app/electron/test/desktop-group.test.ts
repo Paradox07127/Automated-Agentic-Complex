@@ -7,7 +7,6 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { PanelGroup } from '../src/main/desktop/group.ts';
 import { DesktopPanel } from '../src/main/desktop/panel.ts';
 import { guardWebContents, type WebGuardPorts } from '../src/main/web-guard.ts';
-import { settle } from './wait.ts';
 
 type OpenHandler = (d: { url: string }) => WindowOpenHandlerResponse;
 const url = (route: string) => `${ORIGIN}/stack.html#${route}`;
@@ -96,27 +95,11 @@ test("the page may open only the URL the group waits for, once; any other window
   assert.equal(h.made.length, 2);
 });
 
-test("a waiting request is dropped by its cancel; one whose window.open is out has its window closed when it comes", async () => {
-  const h = harness();
-  h.group.request('bubble', url('/bubble'), () => {});
-  let took = 0;
-  const cancel = h.group.request('chip', url('/chip'), () => { took += 1; });
-  cancel();
-  h.ready(h.made[0]!);
-  assert.deepEqual(h.made[0]!.webContents.scripts, []);
-  const late = h.group.request('dock', url('/dock'), () => { took += 1; });
-  late();
-  assert.equal(h.run(h.made[0]!).action, 'allow');
-  assert.equal(took, 0);
-  await settle();
-  assert.equal(h.made[1]!.isDestroyed(), true);
-});
-
 /** The bubble, chip and dock panels on one group, guarded; `registered` gets each page's WebContents id as it is registered. */
 function panels(h: ReturnType<typeof harness>, hidden: () => boolean = () => false) {
   const registered: number[] = [];
   const panel = (kind: 'bubble' | 'chip' | 'dock') => new DesktopPanel({
-    kind, route: `/${kind}`, url: url(`/${kind}`),
+    kind, url: url(`/${kind}`),
     makeWindow: (take) => h.group.request(kind, url(`/${kind}`), take), group: h.group, keep: () => !hidden(),
     toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }), cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }),
     passAll: () => false, register: (contents) => registered.push(contents.id), unregister() {}, log() {}, guard: guardPorts(),

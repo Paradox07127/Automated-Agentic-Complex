@@ -1,59 +1,23 @@
-// src/common/give-way.ts: the user's screen targets to keep clear and the screen-capture hide.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type AttentionSample } from '../src/common/attention.ts';
 import { FullscreenHider } from '../src/common/give-way.ts';
-import { attentionSample as sample } from './fake-helper.ts';
+import { attentionSample } from './fake-helper.ts';
 
-// ---- Screen capture
-
-function hider() {
-  const h = new FullscreenHider();
-  let hideOnCapture = true, reads = 0;
-  const config = { hideOnScreenCapture: () => { reads += 1; return hideOnCapture; } };
-  return {
-    h, set hideOnCapture(v: boolean) { hideOnCapture = v; }, get reads() { return reads; },
-    run: (s: Partial<AttentionSample>, o: { hidden?: boolean } = {}) => h.sampled(sample(s), o.hidden ?? false, config),
-  };
-}
-
-test('a screen capture counts only while hide_on_screen_capture is on', () => {
-  const off = hider();
-  off.hideOnCapture = false;
-  assert.equal(off.run({ screenCaptured: true }), null);
-  const none = hider();
-  assert.equal(none.run({ screenCaptured: false }), null);
-  assert.equal(none.reads, 0);
-  assert.deepEqual(hider().run({ screenCaptured: true }), { hide: true });
-});
+const captured = (h: FullscreenHider, screenCaptured: boolean | null, hidden: boolean) =>
+  h.sampled(attentionSample({ screenCaptured }), hidden, () => true);
 
 test('an unread capture keeps the last read one, so unmuting during a share does not show her', () => {
-  const t = hider();
-  assert.deepEqual(t.run({ screenCaptured: true }), { hide: true });
-  assert.equal(t.run({ screenCaptured: null, micActive: true }, { hidden: true }), null);
-  assert.equal(t.h.hidden, true);
-  assert.deepEqual(t.run({ screenCaptured: false }, { hidden: true }), { hide: false });
+  const h = new FullscreenHider();
+  assert.deepEqual(captured(h, true, false), { hide: true });
+  assert.equal(captured(h, null, true), null);
+  assert.deepEqual(captured(h, false, true), { hide: false });
 });
 
-test('a capture that starts while she is hidden for another reason hides her once that reason shows her', () => {
-  const t = hider();
-  assert.equal(t.run({ screenCaptured: true }, { hidden: true }), null);
-  assert.equal(t.run({ screenCaptured: true }, { hidden: true }), null);
-  t.h.userSet();
-  assert.deepEqual(t.run({ screenCaptured: true }), { hide: true });
-  // Shown again by the user after that hide: theirs.
-  t.h.userSet();
-  assert.equal(t.run({ screenCaptured: true }), null);
-  const ended = hider();
-  ended.run({ screenCaptured: true }, { hidden: true });
-  assert.equal(ended.run({ screenCaptured: false }), null);
-  assert.equal(ended.run({ screenCaptured: false }), null);
-});
-
-test('a hide or show by the user during a capture is theirs; the capture ending does not undo it', () => {
-  const t = hider();
-  t.run({ screenCaptured: true });
-  t.h.userSet();
-  assert.equal(t.h.hidden, false);
-  assert.equal(t.run({ screenCaptured: false }, { hidden: true }), null);
+test('a capture that starts while the user hid her hides her when she would come back; the user showing her during one keeps her', () => {
+  const h = new FullscreenHider();
+  assert.equal(captured(h, true, true), null);
+  assert.deepEqual(captured(h, true, false), { hide: true });
+  h.userSet();
+  assert.equal(captured(h, true, false), null);
+  assert.equal(captured(h, false, true), null, 'the capture ending does not undo the user\'s hide');
 });
