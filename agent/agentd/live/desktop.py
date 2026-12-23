@@ -180,6 +180,7 @@ _COMPOSE = re.compile(r"消息|信息|讯息|私信|聊天|回复|评论|弹幕|
 _BIN = re.compile(r"废纸篓|回收站|ゴミ箱|trash|recycle bin", re.I)
 _DIALOGS = {"AXSheet", "AXDialog", "AXSystemDialog"}
 _CAPTION_LENGTH = 60  # characters; a longer text in a row or a link is a title or a sentence, not a button's name
+_TEXT_LENGTH = 24  # the same for a text that is no part of a button
 
 
 def _said(table, texts):
@@ -214,19 +215,25 @@ def _captions(role, texts):
 
 def _named(rows, i):
     own = [t for t in (rows[i].label, rows[i].description) if t.strip()]
+    if rows[i].role == "AXStaticText" and len(rows[i].value) <= _TEXT_LENGTH:
+        own.append(rows[i].value)
     if not any(re.search(r"\w", t) for t in own):
         own += _captions(rows[i].role, _texts(_inside(rows, i)))
     return own
 
 
 def _warned(rows, i):
-    """What the dialog around row i is about; without one, what its window asks or warns of."""
-    at = next((j for j in (i, *_above(rows, i)) if rows[j].role in _DIALOGS), None) if i is not None else \
-        next((j for j, r in enumerate(rows) if r.role in _DIALOGS), None)
+    """What the dialog around row i, or for None the one in the window, is about; without one, what the window asks or warns of."""
+    at = next((j for j in (range(len(rows)) if i is None else (i, *_above(rows, i))) if rows[j].role in _DIALOGS), None)
     if at is not None:
         said = [t for r in (rows[at], *_inside(rows, at)) if r.role not in _PRESS for t in (r.label, r.description, r.value)]
         return at, _said(_TEXTS, said)
-    return None, _said(_TEXTS, [t for t in _texts(rows) if _ASKS.search(t)])
+    return None, _said(_TEXTS, [t for t in _texts(r for r in rows if r.role not in _FIELDS) if _ASKS.search(t)])
+
+
+def _pressed(c):
+    """Return and Space press control c when it has the focus."""
+    return c.role in _PRESS or c.pressable and c.role not in _FIELDS
 
 
 def weighs(view, key, *names):
@@ -248,17 +255,20 @@ def _return_weighs(view, field=None):
     """What Return does: a dialog's default button, a focused button, or a form or message sent from the field in focus."""
     rows, focus = view.rows, field or next((c for c in view.controls if c.id == view.get("focused")), None)
     i = next((n for n, r in enumerate(rows) if focus and r.id == focus.id), None)
-    at, said = _warned(rows, i)
+    at, said = _warned(rows, i if focus and (focus.role in _FIELDS or _pressed(focus)) else None)
     if at is not None:
-        buttons = [t for r in _inside(rows, at) if r.role in _PRESS for t in (r.label, r.description)]
+        buttons = [t for n, r in enumerate(_inside(rows, at), at + 1) if r.role in _PRESS for t in _named(rows, n)]
         return frozenset(said | _said(_LABELS, [t for t in buttons if not heavy(re.compile("不保存|保存しない|don['’]?t save", re.I), t)]))
-    if focus is None or focus.role in _PRESS or focus.pressable and focus.role not in _FIELDS:
+    if focus is None or _pressed(focus):
         return frozenset(said) if focus is None else weighs(view, focus.id)
     if focus.role == "AXSearchField" or any(_SEARCH.search(t) for t in (focus.label, focus.description)):
         return frozenset()
-    found = _said(_LABELS, [t for c in view.controls if c.role in _PRESS and c.enabled
-                            for t in _captions(c.role, (c.label, c.description))]) & {"send", "pay"}
-    return frozenset(found | ({"send"} if any(_COMPOSE.search(t) for t in (focus.label, focus.description)) else set()))
+    enabled = {c.id for c in view.controls if c.role in _PRESS and c.enabled}
+    found = _said(_LABELS, [t for n, r in enumerate(rows) if r.id in enabled for t in _captions(r.role, _named(rows, n))]) & \
+        {"send", "pay"}
+    # In a multi-line text Return is a line break, unless it sends.
+    return frozenset(found | (said if focus.role != "AXTextArea" else set()) |
+                     ({"send"} if any(_COMPOSE.search(t) for t in (focus.label, focus.description)) else set()))
 
 
 def named(view, title):
@@ -443,12 +453,21 @@ def format_action(view, kind, desired):
                   already=toggled(target) == desired, toggle=(kind, desired))
 
 
-def under(view, point):
-    """The one smallest control at point, None without it."""
+def _hits(view, point):
+    return [c for c in view.controls if c.rect and contains(c.rect, *point)]
+
+
+def _smallest(view, point):
     def area(c):
         return c.rect["width"] * c.rect["height"]
-    hits = [c for c in view.controls if c.rect and contains(c.rect, *point)]
-    smallest = [c for c in hits if area(c) == min(map(area, hits))]
+    hits = _hits(view, point)
+    least = min(map(area, hits), default=0)
+    return [c for c in hits if area(c) == least]
+
+
+def under(view, point):
+    """The one smallest control at point, None without it."""
+    smallest = _smallest(view, point)
     return smallest[0] if len(smallest) == 1 else None
 
 
@@ -462,7 +481,7 @@ def resolve(command, frame, view):
             raise Refused("unsupported")
         focus = next((c for c in view.controls if c.id == view.get("focused")), None)
         kinds = _return_weighs(view) if key == "return" else \
-            weighs(view, focus.id) if key == "space" and focus and focus.role in _PRESS else \
+            weighs(view, focus.id) if key == "space" and focus and _pressed(focus) else \
             frozenset(("delete",)) if key in ("delete", "backspace") and not (focus and focus.role in _FIELDS) else \
             frozenset(("save",)) if mods == [SHORTCUT_MODIFIER] and key == "s" else frozenset()
         return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], kinds=kinds)
@@ -486,7 +505,7 @@ def resolve(command, frame, view):
         # A right click only opens a menu.
         kinds = frozenset() if op == "right" else \
             weighs(view, button.id) if button else \
-            weighs(view, target.id, text) if (target := under(view, point)) else weighs(view, None, text)
+            frozenset().union(*(weighs(view, key, text) for key in [c.id for c in _smallest(view, point)] or [None]))
         desired = None
         if op == "click" and button and button.role in _TOGGLES and (state := toggled(button)) is not None:
             desired = wanted if wanted is not None else button.role == "AXRadioButton" or not state
@@ -505,9 +524,9 @@ def resolve(command, frame, view):
         return Action({"action": "scroll", "x": x, "y": y, "delta_y": args[2]}, spot(x, y))
     if op == "drag":
         to_x, to_y = _local(frame, *args[2:])
-        end = under(view, (to_x, to_y))
+        ends = [t for c in _hits(view, (to_x, to_y)) for t in (c.label, c.description, c.value if c.role == "AXStaticText" else "")]
         return Action({"action": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}, spot(to_x, to_y),
-                      kinds=frozenset(("delete",)) if end and any(_BIN.search(t) for t in says(end)) else frozenset())
+                      kinds=frozenset(("delete",)) if any(map(_BIN.search, ends)) else frozenset())
     raise Refused("unsupported")
 
 

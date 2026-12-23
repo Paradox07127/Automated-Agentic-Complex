@@ -7,7 +7,7 @@ from live import provider, realtime
 from live.realtime import receive, send
 
 ROUTES = ("ask", "guide", "act", "handoff", "stop")
-WHEN = ("now", "after")
+WHEN = ("now", "instead", "after")
 TARGETS = ("app", "website", "search")
 GRAVE = ("send", "pay", "delete", "allow")  # what cannot be taken back
 BUDGET = 1.2  # seconds a request waits for the router before she only looks and answers
@@ -29,7 +29,7 @@ TOOL = {"type": "function", "name": "route", "description": "Say where this requ
             "bans": {"type": "array", "items": {"type": "string", "enum": [*GRAVE, "save"]},
                      "description": "only for an act: what the user told you not to do while you carry it out"},
             "when": {"type": "string", "enum": list(WHEN),
-                     "description": "after: wait until the operation in progress is done; always now when idle"}}}}
+                     "description": "instead: drop the operation in progress for another task; after: wait until it is done; always now when idle"}}}}
 
 INSTRUCTIONS = """You are a desktop companion in a live session: you can see the user's screen and operate their computer for them. Decide where one request goes. Call the function `route` once.
 route:
@@ -49,7 +49,8 @@ asks: for an act, every kind below that the user told you to do in their own wor
 bans: for an act, every kind the user told you not to do, with "save" for not saving.
 target: only for an "act" that is nothing but opening one app, opening one website or searching the web; otherwise leave it out, also when anything is to be done after opening. value is copied word for word from the request: the app's name, the address or the site's name, or the words to search for.
 when: the State line says "idle", or "operating: " and the start of the request you are carrying out right now. When idle, always "now". When operating:
-- "now": a correction, change or addition to what you are doing ("not that one, the left one", "use my work address instead", "make the title bold too"), or the user wants you to stop it at once and do something else instead.
+- "now": a correction, change or addition to what you are doing ("not that one, the left one", "use my work address instead", "make the title bold too").
+- "instead": the user wants you to drop what you are doing at once and do another task ("forget that, open my calendar instead").
 - "after": a separate new task, or a question that can wait until what you are doing is done.
 Examples:
 User: 帮我把右上角的通知关掉 -> act, view true, steps one, when now

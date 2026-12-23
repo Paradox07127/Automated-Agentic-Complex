@@ -162,6 +162,7 @@ class Turn:
         self.form = form
         self.asks = frozenset(asks)  # what cannot be taken back and the user told her to do
         self.bans = frozenset(bans)
+        self._once = {"pay"} if many else {"send", "pay"}  # what her being told to do covers one time only
         self.journal = journal
         self.destination = destination
         self.context = "editor" if not destination and not handoff and not form and editor.eligible(goal) else None
@@ -211,6 +212,7 @@ class Turn:
         self.queue = queue.Queue(MAX_LINES + 2)
         self.desktop = None
         self.receipts = []
+        self.spent = set()  # of _once, what went out
         self.sent = False  # whether an input other than a scroll went out, its result known or not
         self.task = live.task
         self._writes = {}  # id(receipt) -> its write in live.writes, None for a scroll
@@ -235,7 +237,7 @@ class Turn:
 
     def carry(self, turn):
         self.receipts = [dict(r) for r in turn.receipts]
-        self.sent, self._done = turn.sent, list(turn._done)
+        self.sent, self.spent, self._done = turn.sent, set(turn.spent), list(turn._done)
         self.voice, self._anchor, self._edited = turn.voice, turn._anchor, turn._edited
         self._progress = sum(r.get("sent") is True for r in self.receipts)
 
@@ -365,9 +367,8 @@ class Turn:
             raise Refused("forbidden")
         grave = action.kinds & set(KINDS)
         # Both helpers send a double click as two clicks without a look between them.
-        again = grave & {"send", "pay"} if action.params["action"] == "double_click" else \
-            grave & ({"pay"} if self.many else {"send", "pay"}) and any(
-                w.task == self.task and w.state == VERIFIED and w.step == self._step(action) for w in self.live.writes)
+        again = grave if action.params["action"] == "double_click" else grave & self._once and any(
+            w.task == self.task and w.state == VERIFIED and w.step == self._step(action) for w in self.live.writes)
         return replace(action, review=bool(grave - self.asks or again or wants_confirmation(self.goal)))
 
     def _review(self, action, command, frame):
@@ -406,7 +407,7 @@ class Turn:
             self.corrected = True
             corrected = Command(command.op, (*command.args[:-1], self.review_text), command.seq, command.revision)
             try:
-                return resolve(corrected, frame, after)
+                return self._resolve(corrected, frame, after)
             except Refused as exc:
                 if exc.code == "manual":
                     self.manual = self.review_text
@@ -569,6 +570,7 @@ class Turn:
 
         still_shown()
         write = self._writes[id(receipt)] = self._begin(action)
+        self.spent |= action.kinds & self._once
         self.sent = before or write is not None
         step = self._named(action, old)
         if first and not reviewed and step:
@@ -1378,7 +1380,7 @@ class Turn:
             if self.result:
                 text = message(self.result, self.owner._language(), self.expected)
                 said = "" if self._said.casefold().strip(" .!") == "done" else self._said
-                if self.receipts and (self.many or said):
+                if (self.many or said) and any(r["verified"] or r.get("sent") is not False for r in self.receipts):
                     # Only the receipts tell whether what she says stands.
                     checked = message("checked", self.owner._language()).format(n=sum(bool(r["verified"]) for r in self.receipts))
                     text = checked if self.result == "verified" and not self.expected else text + "\n" + checked

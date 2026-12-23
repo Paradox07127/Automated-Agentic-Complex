@@ -361,7 +361,8 @@ class LiveSessions:
         """Under _lock. answer: the router's; without one the request waits for her work."""
         acting = live.turn is not None and live.turn.mode == "act"
         route = answer["route"] if answer else None
-        now = route in ("act", "handoff") and answer.get("when", "now") == "now"
+        when = answer.get("when", "now") if route in ("act", "handoff") else "after"
+        now = when != "after"
         if route == "stop":
             live.drop_queue()
             if live.turn or live.waiting or self._speaking():
@@ -378,10 +379,11 @@ class LiveSessions:
                              hint=message("queued", self._language()).format(n=len(live.queued)))
             return
         if live.turn or live.waiting:
-            if now and acting:
+            if when == "now" and acting:
                 # What the user told her to do and not to do holds for the correction too, unless its words say otherwise.
                 asks, bans = set(answer.get("asks", [])), set(answer.get("bans", []))
-                answer = {**answer, "asks": sorted(live.turn.asks - bans | asks), "bans": sorted(live.turn.bans - asks | bans)}
+                answer = {**answer, "asks": sorted(live.turn.asks - live.turn.spent - bans | asks),
+                          "bans": sorted(live.turn.bans - asks | bans)}
             live.new_request()
             self._interrupt(live, keep_queue=True)
             live.takeover = []
@@ -826,11 +828,13 @@ class LiveSessions:
                 # After a step of hers its anchor follows the focus, and refuses only a move of the user's.
                 moved = bool(draft) and live.draft_target is not None and data.get("target") != live.draft_target and \
                     not (live.moves and live.voice_anchor)
+                if draft and live.voice_anchor == HERS and "focus_id" in data.get("target", {}):
+                    live.voice_anchor = data["target"]  # the recording ended before the window she opened was read
                 if not stop:
                     was_acting = live.turn and live.turn.mode == "act"
                     if was_acting and not takes_over(text):
                         return self._during(live, text, egress, request, accepted, bool(draft))
-                    if moved and destination(text):
+                    if moved and (found := _local(text)) and found.mode == "act":
                         return 409, {"error": "stale_draft"}
                     anchor = live.voice_anchor if draft else None
                     cue = live.reactor.cue() if draft else None

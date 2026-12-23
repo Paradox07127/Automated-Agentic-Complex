@@ -550,7 +550,8 @@ class QueuedRequestTest(unittest.TestCase):
 
     def test_a_correction_keeps_what_the_user_told_her_to_do_and_not_to_do(self):
         for first, then, card in ((dict(asks=["send"]), {}, False), (dict(asks=["send"]), dict(bans=["send"]), None),
-                                  (dict(bans=["send"]), {}, None), (dict(bans=["send"]), dict(asks=["send"]), False), ({}, {}, True)):
+                                  (dict(bans=["send"]), {}, None), (dict(bans=["send"]), dict(asks=["send"]), False), ({}, {}, True),
+                                  (dict(asks=["send"]), dict(when="instead"), True), (dict(bans=["send"]), dict(when="instead"), True)):
             with self.subTest(first=first, then=then):
                 s = self.stream()
                 s.after = lambda _: dict(verified=True)
@@ -567,6 +568,20 @@ class QueuedRequestTest(unittest.TestCase):
                     ended = "forbidden" if card is None else "verified"
                     self.assertTrue(support.wait_for(lambda: results[-1:] == [ended]), results)
                 self.assertEqual(s.dispatches, ["2"] if card is False else [])
+
+    def test_a_payment_that_went_out_is_not_told_again_by_a_correction(self):
+        s = self.stream()
+        s.actions, s.after = {"1": "付款", "2": "保存"}, lambda _: dict(verified=True)
+        s.router.always = dict(ACT, asks=["pay"], steps="many")
+        turn = self.acting(s)
+        s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: any(r.get("verified") for r in getattr(s.provider, "receipts", []))))
+        s.router.always = ACT
+        self.assertEqual(self.type(s, "字号改大一点")[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, turn) and s.live._live.turn.yields))
+        s.provider.emit(Command("click", ("付款",), 1, s.live._live.revision))
+        s.notice("review")
+        self.assertEqual(s.dispatches, ["1"])
 
     def test_a_spoken_correction_follows_her_own_step_but_not_the_users_move(self):
         for text, op, value, sent in (("click Review instead", "click", "Review", "2"), ('Fill Name with "Bob"', "fill", "Bob", "1")):
@@ -691,6 +706,36 @@ class QueuedRequestTest(unittest.TestCase):
                     self.assertTrue(support.wait_for(lambda: results))
                     self.assertEqual((s.dispatches, results[-1] == "target_changed"),
                                      ([], True) if mover == "user" else (["insert_text"], False))
+
+    def test_a_recording_that_ends_as_her_window_opens_goes_only_into_the_window_it_ended_in(self):
+        for window in (123, 456):
+            with self.subTest(window=window):
+                s = self.stream()
+                self.acting(s)
+                self.assertTrue(support.wait_for(lambda: s.live._live.turn.yields))
+                self.assertEqual(self.draft(s, "draft_begin"), 200)
+                s.provider.emit(Command("click", ("保存草稿",), 1, s.live._live.revision))
+                self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
+                s.live.invalidate(s.session)
+                self.assertEqual(self.draft(s, "draft_ready"), 200)
+                results = s.results()
+                bounds = dict(x=-800, y=45, width=800, height=520)
+                target = dict(pid=88, window_id=window, bounds=bounds, focus_id="a")
+                self.assertEqual(self.draft(s, "text", text="点击审核", request_id="spoken", target=target), 200)
+                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, bounds, time.time(), .2, pid=88)
+                self.assertTrue(support.wait_for(lambda: results or s.live._live.turn and s.live._live.turn.yields))
+                s.provider.emit(Command("click", ("审核",), 9, s.live._live.revision))
+                s.provider.emit(Say("", True, 9, s.live._live.revision))
+                self.assertTrue(support.wait_for(lambda: results))
+                self.assertEqual(s.dispatches, ["1", "3"] if window == 123 else ["1"])
+
+    def test_a_dictated_form_spoken_over_another_field_is_refused(self):
+        s = self.stream()
+        s.form()
+        target = dict(pid=88, window_id=123, bounds=dict(x=-800, y=45, width=800, height=520), focus_id="a")
+        self.assertEqual([self.draft(s, "draft_begin", target=target), self.draft(s, "draft_ready")], [200, 200])
+        self.assertEqual(self.draft(s, "text", text="在Name填入「BLUE」，点击Review，最后显示「Ready」。", request_id="spoken",
+                                    target=dict(target, focus_id="b")), 409)
 
     def test_a_spoken_correction_is_taken_after_her_own_step_moved_the_focus_and_she_finished(self):
         for hers in (True, False):
