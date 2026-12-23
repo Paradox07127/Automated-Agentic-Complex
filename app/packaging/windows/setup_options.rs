@@ -10,6 +10,7 @@ use std::{
 };
 use velopack::{
     bundle::{read_manifest_from_string, BundleZip, Manifest},
+    locator::{auto_locate_app_manifest, LocationContext},
     wide_strings::wide_to_os_string,
 };
 use windows::{
@@ -65,7 +66,7 @@ fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
 }
 
 fn prompt(
-    title: &str, heading: &str, body: &str, actions: &[(i32, &str)], (check_label, checked): (&str, bool),
+    title: &str, heading: &str, body: &str, actions: &[(i32, &str)], check: Option<(&str, bool)>,
 ) -> Result<(i32, bool)> {
     let title = wide(title);
     let heading = wide(heading);
@@ -75,7 +76,7 @@ fn prompt(
         nButtonID: *id,
         pszButtonText: PCWSTR(label.as_ptr()),
     }).collect();
-    let check_label = wide(check_label);
+    let (check_label, checked) = check.map_or((None, false), |(label, checked)| (Some(wide(label)), checked));
     let mut flags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
     if checked {
         flags |= TDF_VERIFICATION_FLAG_CHECKED;
@@ -90,7 +91,7 @@ fn prompt(
         cButtons: buttons.len() as u32,
         pButtons: buttons.as_ptr(),
         nDefaultButton: actions[0].0,
-        pszVerificationText: PCWSTR(check_label.as_ptr()),
+        pszVerificationText: PCWSTR(check_label.as_ref().map_or(std::ptr::null(), |label| label.as_ptr())),
         ..Default::default()
     };
     let mut button = 0;
@@ -275,6 +276,39 @@ pub fn remove_old_roots(root: &Path, app: &Manifest) {
     }
 }
 
+/// The folder holds a newer version of this program, which Setup leaves as it is.
+#[derive(Debug)]
+struct Newer {
+    root: PathBuf,
+    version: Version,
+}
+
+impl std::error::Error for Newer {}
+
+impl std::fmt::Display for Newer {
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(out, "{}{}\n{}", words("A newer version is installed: ", "已安装更高版本："), self.version,
+               words("Run the Setup of that version or newer.", "请运行该版本或更高版本的安装程序。"))
+    }
+}
+
+/// Offers to open the newer version. False when it cannot start, or nobody is there to ask.
+fn offer_to_open(app: &Manifest, newer: &Newer) -> Result<bool> {
+    let Ok(program) = auto_locate_app_manifest(LocationContext::FromSpecifiedRootDir(newer.root.clone(), None)) else {
+        return Ok(false);
+    };
+    if dialogs::get_silent() || !program.get_main_exe_path().is_file() {
+        return Ok(false);
+    }
+    let body = format!("{}: {}\n{}: {}\n{}: {}", words("Installed version", "已安装版本"), newer.version,
+        words("Setup version", "安装包版本"), app.version, words("Program location", "程序位置"), newer.root.display());
+    let open = format!("{} {}", words("Open", "打开"), app.title);
+    if prompt(&app.title, words("A newer version is installed", "已安装更高版本"), &body, &[(ACCEPT, &open)], None)?.0 == ACCEPT {
+        shared::start_package(&program, None, None)?;
+    }
+    Ok(true)
+}
+
 /// The folder this program is in, with its version, or the one to offer for a new installation.
 fn locate(app: &Manifest, default: &Path, registered: Option<&PathBuf>, requested: Option<&PathBuf>, longest: usize)
     -> Result<(PathBuf, Option<Option<Version>>)>
@@ -291,8 +325,7 @@ fn locate(app: &Manifest, default: &Path, registered: Option<&PathBuf>, requeste
                               "此版本需要更短的安装位置。请在 Windows 设置中卸载后再运行安装程序。"));
         }
         if let Some(newer) = version.as_ref().filter(|version| **version > app.version) {
-            bail!("{}{newer}\n{}", words("A newer version is installed: ", "已安装更高版本："),
-                  words("Run the Setup of that version or newer.", "请运行该版本或更高版本的安装程序。"));
+            return Err(Newer { root, version: newer.clone() }.into());
         }
         refuse_foreign(&root, app)?;
         return Ok((root, Some(version)));
@@ -334,7 +367,13 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
         .filter_map(|name| name.splitn(3, ['/', '\\']).nth(2))
         .map(|name| name.encode_utf16().count()).max().unwrap_or(0);
     let registered = read_registration(&app.id);
-    let (mut root, version) = locate(app, &default, registered.as_ref(), requested, longest)?;
+    let (mut root, version) = match locate(app, &default, registered.as_ref(), requested, longest) {
+        Ok(found) => found,
+        Err(error) => return match error.downcast_ref::<Newer>() {
+            Some(newer) if offer_to_open(app, newer)? => Ok(None),
+            _ => Err(error),
+        },
+    };
     let (compressed, extracted) = pkg.calculate_size();
     let needed = compressed + extracted + 50_000_000;
     let mut desktop = false;
@@ -355,7 +394,7 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
                 if let Some(error) = problem.take() { body.push_str(&format!("\n\n{error}")); }
                 let actions = [(ACCEPT, words("Install", "安装")), (BROWSE, words("Choose location…", "选择位置…"))];
                 let (action, checked) = prompt(&app.title, &heading, &body, &actions,
-                    (words("Create a desktop shortcut", "创建桌面快捷方式"), desktop))?;
+                    Some((words("Create a desktop shortcut", "创建桌面快捷方式"), desktop)))?;
                 desktop = checked;
                 match action {
                     ACCEPT => (),
