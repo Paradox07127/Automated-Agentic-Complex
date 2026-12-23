@@ -20,6 +20,7 @@ from personal import conversation_deletion
 from personal.history import History
 from personal.worklog import WorkLog
 
+CLEARED = "0" * 32  # the conversation id a chat clear's pending deletion goes under: no conversation has it
 # What the replay keeps of a cleared line's end: that it ended, for a stream still showing it, and none of what it said.
 LINE_END = ("seq", "line_id", "run_id", "conversation_id", "final", "generation", "cancelled", "lane")
 
@@ -282,16 +283,18 @@ class LifecycleMixin:
                 from character_agent.services.store import RunStore
                 runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))  # the ledger chat left
             with (runs.lock if runs is not None else nullcontext()):
-                # The run ids History.clear forgot: those it left (a job still queued or running then) are linked after.
-                linked = ("SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE"
-                          " conversation_id IS NOT NULL UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL")
+                # The run ids History.clear forgot, recorded in its commit as a pending deletion that a start finishes
+                # (conversation_deletion.recover) should this process end before the ledger forgets them too.
+                pending = conversation_deletion.PENDING + CLEARED
+                deleted = history.clear(pending=pending)
                 with history.lock:
-                    run_ids = {row[0] for row in history.db.execute(linked)}
-                deleted = history.clear()
-                with history.lock:
-                    run_ids -= {row[0] for row in history.db.execute(linked)}
+                    run_ids = set(json.loads(history.db.execute("SELECT value FROM conversation_settings WHERE key=?",
+                                                                (pending,)).fetchone()[0])["run_ids"])
                 if runs is not None:
-                    runs.forget_runs(run_ids)
+                    # Its id makes the ledger flush this before the record goes, as for a conversation's deletion.
+                    runs.forget_runs(run_ids, conversation_id=CLEARED if run_ids else None)
+                with history.lock, history.db:
+                    history.db.execute("DELETE FROM conversation_settings WHERE key=?", (pending,))
         self.stack_view.forget_runs(run_ids, self.feed)
         if self.memory is not None:
             with self.memory.lock:  # the memory runs' copies of what was said, as MemoryJournal.redact
@@ -445,13 +448,15 @@ class LifecycleMixin:
             # Nothing is placed until the reset is numbered: an announcement a follower placed in between would put its
             # headline after the reset in the replay.
             self.stack_view.clear(math.inf)
-            self.inbox.clear(math.inf)
-            for buffer in (self.feed, self.diag, self.speech and self.speech.lines):
-                if buffer is not None:
-                    buffer.reset()
-            seq = self.feed.publish("reset", {"at": wall(time.time())})["seq"]
-            self.stack_view.clear(seq)
-            kept += self.inbox.clear(seq) + forget_set_aside(self.focus.path)
+            try:
+                self.inbox.clear(math.inf)
+            finally:  # an inbox file that stays still leaves the replay emptied and no infinite cutoff behind
+                for buffer in (self.feed, self.diag, self.speech and self.speech.lines):
+                    if buffer is not None:
+                        buffer.reset()
+                seq = self.feed.publish("reset", {"at": wall(time.time())})["seq"]
+                self.stack_view.clear(seq)
+                kept += self.inbox.clear(seq) + forget_set_aside(self.focus.path)
             rows = {table: count_rows(path, table) for table, path in files.items()}
             rows.update(lifecycle.counts())
             if self.mocap is not None and self.mocap.store.left:  # clip files another process held through every try

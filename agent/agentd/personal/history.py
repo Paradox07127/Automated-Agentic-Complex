@@ -221,9 +221,11 @@ class History:
                                  if state == "cancelled"])
         return changed
 
-    def clear(self):
+    def clear(self, pending=None):
         """Every conversation goes with the shared-store copies deleting it removes (Conversations.begin_delete), except
-        a queued or running job's run ids and character tasks; the run ledger in runs.sqlite is the caller's."""
+        a queued or running job's run ids and character tasks; the run ledger in runs.sqlite is the caller's. pending: a
+        conversation_settings key that gets, in the same commit, the run ids forgotten as a pending deletion
+        (conversation_deletion.recover finishes it)."""
         with self.lock:
             with self.db:
                 live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
@@ -241,6 +243,11 @@ class History:
                 self.db.execute("DELETE FROM history_fts")
                 self.conversations._forget_journal()
                 self.conversations.clear()
+                if pending is not None:  # with those of an earlier clear whose ledger step failed in this process
+                    left = self.db.execute("SELECT value FROM conversation_settings WHERE key=?", (pending,)).fetchone()
+                    run_ids = sorted({*run_ids, *(json.loads(left[0])["run_ids"] if left else ())} - {None})
+                    self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)",
+                                    (pending, json.dumps({"revision": 0, "character": "", "run_ids": run_ids})))
             self.unfinished.clear()  # once committed: a rolled-back clear leaves running rows running
         return deleted
 

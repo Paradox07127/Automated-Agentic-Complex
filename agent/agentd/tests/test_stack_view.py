@@ -278,6 +278,101 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual((entry["title"], entry["card"]["item"]["title"]), ("忘记记忆", "忘记记忆"))
         self.assertNotIn("我住在杭州", json.dumps(self.view.view(), ensure_ascii=False))
 
+    def test_a_question_no_longer_listed_takes_its_preview_off_its_card_and_every_stack_event_the_feed_replays(self):
+        feed = Feed()
+        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+
+        def question(ident, preview, expires_at=0):
+            return {"request_id": ident * 32, "kind": "approval", "state": "pending", "revision": 1, "created_at": 990.0,
+                    "expires_at": expires_at, "data": {"questions": [{"id": "decision", "question": "忘记记忆",
+                                                                    "options": [{"label": "允许"}, {"label": "拒绝"}]}],
+                                                       "preview_text": preview}}
+        listed = [question("a", "我住在杭州"), question("b", "我养了猫", expires_at=1005.0), question("c", "另一条预览")]
+        self.sources.rows["questions"] = listed
+        view.refresh(feed)
+        self.assertIn("我住在杭州", json.dumps(feed.since(0), ensure_ascii=False))
+        self.sources.rows["questions"] = listed[1:]  # answered: the fact it names is deleted
+        view.refresh(feed)
+        self.now = 1006.0  # the second one lapses
+        view.sweep(feed)
+        shown = json.dumps([view.view(), feed.since(0)], ensure_ascii=False)
+        self.assertEqual(("我住在杭州" in shown, "我养了猫" in shown), (False, False))
+        self.assertEqual(view.view()["cards"][-1]["item"]["preview_text"], "另一条预览")
+        self.assertEqual([c["item"].get("preview_text") for c in feed.since(0)[-1]["data"]["cards"]],
+                         [None, None, "另一条预览"])
+
+    def test_a_cleared_runs_delivery_sent_to_a_system_notification_is_withdrawn_and_anothers_stays(self):
+        feed = Feed()
+        self.settings["system"] = True
+        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        rows = self.sources.rows["tasks"] = [produced("cleared"), produced("kept")]
+        rows[0]["delivery"]["run_id"], rows[1]["delivery"]["run_id"] = "run-a", "run-b"
+        rows[1]["delivery"]["summary"] = "另一份"
+        view.refresh(feed)
+        self.assertTrue(view.presented("d-cleared", True) and view.presented("d-kept", True))
+        self.assertEqual((view.view()["cards"], view.view()["notes"]), ([], ["d-cleared", "d-kept"]))
+        view.forget_runs({"run-a"}, feed)
+        self.assertEqual(view.view()["notes"], ["d-kept"])  # the shell withdraws a notification once it leaves notes
+        replay = json.dumps(feed.since(0), ensure_ascii=False)
+        self.assertEqual(("写好了" in replay, "另一份" in replay), (False, True))
+
+    def test_forgetting_runs_takes_their_cards_off_the_replay_wherever_they_are_and_leaves_every_other_event(self):
+        feed = Feed()
+        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        tasks = self.sources.rows["tasks"]
+
+        def delivered(ident, run, summary="写好了", collapse=True):
+            row = produced(ident)
+            row["delivery"].update(run_id=run, summary=summary)
+            tasks.append(row)
+            view.refresh(feed)
+            if collapse:
+                view.collapse(f"d-{ident}")
+
+        def asked(ident, run, text):
+            return {"request_id": ident * 32, "run_id": run, "kind": "question", "state": "pending", "revision": 1,
+                    "created_at": 990.0, "expires_at": 0,
+                    "data": {"questions": [{"id": "q", "question": text, "options": [{"label": "好"}]}]}}
+        delivered("old", "run-a", "被清的交付")
+        for n in range(21):  # pushes it out of the history the stack keeps; only the replay still holds it
+            delivered(f"other{n}", f"run-{n}")
+        delivered("hist", "run-a", "被清的历史")
+        delivered("live", "run-a", "被清的当前", collapse=False)
+        delivered("kept", "run-b", "留下的交付", collapse=False)
+        self.sources.rows["questions"] = [asked("a", "run-a", "被清的问题"), asked("b", "run-b", "留下的问题")]
+        self.sources.rows["commitments"] = [{"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0,
+                                             "state": "triggered", "handled_at": None}]
+        view.announce(feed.publish("announce", {"level": "P2", "kind": "session_done", "headline": "公告", "speak": False,
+                                                "state": "progress"})["data"])
+        view.refresh(feed)
+        before = feed.since(0)
+        self.assertTrue(all(text in json.dumps(before, ensure_ascii=False) for text in ("被清的交付", "被清的问题")))
+
+        def of_run_a(item):
+            if item["event"] != "stack":
+                return False
+            cards = (*item["data"]["cards"], *(h["card"] for h in item["data"]["history"]))
+            return any("run-a" in ((c.get("delivery") or {}).get("run_id"),
+                                                                  c.get("item", {}).get("run_id")) for c in cards)
+        view.forget_runs({"run-a"}, feed)
+        after, kept = feed.since(0), [item for item in before if not of_run_a(item)]
+        shown = json.dumps([view.view(), after], ensure_ascii=False)
+        self.assertEqual([text for text in ("被清的交付", "被清的历史", "被清的当前", "被清的问题") if text in shown], [])
+        self.assertEqual(after[:len(kept)], kept)
+        self.assertEqual([item["event"] for item in after[len(kept):]], ["stack"])
+        latest = {c["id"] for c in after[-1]["data"]["cards"]}
+        self.assertTrue({"d-kept", "b" * 32, "rem-c1"} <= latest and any(x.startswith("announce-") for x in latest))
+        self.assertTrue(all(text in json.dumps(after, ensure_ascii=False) for text in ("留下的交付", "留下的问题", "公告")))
+
+    def test_a_desktop_approval_card_says_when_its_content_preview_was_cut(self):
+        self.sources.rows["approvals"] = [
+            approval("cut", content_preview="+" * 10, content_preview_truncated=True, content_preview_length=5000),
+            approval("whole", content_preview="+a", content_preview_truncated=False, content_preview_length=2)]
+        self.view.refresh()
+        cut, whole = self.cards()["cut"]["item"], self.cards()["whole"]["item"]
+        self.assertEqual((cut["content_preview"], cut["content_truncated"], cut["content_len"]), ("+" * 10, True, 5000))
+        self.assertEqual((whole["content_preview"], "content_truncated" in whole, "content_len" in whole), ("+a", False, False))
+
     def test_a_due_announcement_replaces_the_listed_reminder_it_covers_and_leaves_once_handled(self):
         commitment = {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None}
         self.sources.rows["commitments"] = [commitment]

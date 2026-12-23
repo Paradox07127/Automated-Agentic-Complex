@@ -314,6 +314,30 @@ class ResetTest(unittest.TestCase):
         inbox, cards, _ = views()
         self.assertEqual(([x["id"] for x in inbox["recent"]], [c["id"] for c in cards]), ([f"announce-{after['seq']}"],) * 2)
 
+    def test_a_reset_whose_inbox_file_cannot_go_lets_what_comes_after_through_and_nothing_from_before(self):
+        server, path = self.server, self.state / "inbox.json"
+        server.inbox.keep(path, "launch-1")
+
+        def announced(headline):
+            data = server.feed.publish("announce", {"level": "P2", "kind": "session_done", "headline": headline,
+                                                    "speak": False, "state": "progress"})["data"]
+            server.inbox.announced(data)
+            server.stack_view.announce(data)
+            return data
+        before = announced("私密提醒")
+        path.unlink()
+        (path / "copy").mkdir(parents=True)  # a name unlink cannot take
+        with patch.object(server, "handle_error"):
+            self.assertEqual(self.request("POST", "/reset", CONFIRM)[1]["error"], "internal_error")
+        server.inbox.announced(before)  # a follower that took it off the feed before the reset
+        server.stack_view.announce(before)
+        self.assertNotIn("私密提醒", json.dumps([server.feed.since(0), self.request("GET", "/stack")[1],
+                                               self.request("GET", "/desktop/inbox")[1]], ensure_ascii=False))
+        after = announced("新提醒")
+        cards = self.request("GET", "/stack")[1]["cards"]
+        recent = self.request("GET", "/desktop/inbox")[1]["recent"]
+        self.assertEqual(([c["id"] for c in cards], [x["id"] for x in recent]), ([f"announce-{after['seq']}"],) * 2)
+
     def test_reset_deletes_the_inbox_and_focus_files_set_aside_as_unreadable_and_says_when_one_stays(self):
         from character.focus import Focus
         from infra import paths
@@ -647,14 +671,85 @@ class ResetTest(unittest.TestCase):
         job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'}, conversation_id=conversation)
         controller.store.begin(job['run_id'], conversation, 'aster', 0)
         clear = history.clear
-        def settled_meanwhile():  # its worker settles it after clear_history read which jobs still run
+        def settled_meanwhile(**kw):  # its worker settles it after clear_history read which jobs still run
             with history.lock, history.db:
                 history.db.execute("UPDATE personal_jobs SET state='completed' WHERE job_id=?", (job['job_id'],))
-            return clear()
+            return clear(**kw)
         with patch.object(history, "clear", settled_meanwhile):
             status, body = self.request("DELETE", "/memory?scope=history")
         self.assertEqual(status, 200, body)
         self.assertEqual(controller.store.db.execute("SELECT run_id FROM character_runs").fetchall(), [])
+
+    def ledger_runs(self):
+        """A chat turn and its run t, a queued job's run and a run no chat line links: (history, runs, job's run id,
+        ledger(), pending())."""
+        from character_agent.integration import CharacterAgentController
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
+        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
+        history, runs = self.server.history, controller.store
+        conversation = history.conversations.active
+        self.turn("你好")
+        runs.begin("t", conversation, "aster", 0)
+        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'}, conversation_id=conversation)
+        runs.begin(job['run_id'], conversation, 'aster', 0)
+        runs.begin("unlinked", "e" * 32, "aster", 0)  # no chat line links it
+
+        def ledger():
+            return sorted(r[0] for r in runs.db.execute("SELECT run_id FROM character_runs"))
+
+        def pending():
+            with history.lock:
+                return history.db.execute("SELECT COUNT(*) FROM conversation_settings WHERE key GLOB ?",
+                                          (conversation_deletion.PENDING + '*',)).fetchone()[0]
+        return history, runs, job['run_id'], ledger, pending
+
+    def test_a_history_clear_cut_off_before_the_run_ledger_forgot_its_runs_is_finished_on_the_next_start(self):
+        history, runs, job, ledger, pending = self.ledger_runs()
+        with patch.object(runs, "forget_runs", side_effect=RuntimeError), patch.object(self.server, "handle_error"):
+            self.request("DELETE", "/memory?scope=history")  # as a process that ends between the two stores' commits
+        self.assertEqual((self.count("agentd.sqlite", "history_turns"), "t" in ledger(), pending()), (0, True, 1))
+        conversation_deletion.recover(history.db, history.lock, None, runs=runs)  # as a start does
+        self.assertEqual((ledger(), pending()), (sorted([job, "unlinked"]), 0))
+        self.turn("再来")
+        runs.begin("t", history.conversations.active, "aster", 0)
+        self.assertEqual(self.request("DELETE", "/memory?scope=history")[0], 200)
+        self.assertEqual((ledger(), pending()), (sorted([job, "unlinked"]), 0))
+
+    def test_a_history_clear_whose_ledger_step_failed_is_finished_by_the_next_clear_in_the_same_process(self):
+        history, runs, job, ledger, pending = self.ledger_runs()
+        history.record(turn_id=None, source="text", character_id="aster", persona_revision=None, user_text="旧行",
+                       reply="旧行", state="completed", started_at=time.time())  # a row with no run
+        with patch.object(runs, "forget_runs", side_effect=sqlite3.OperationalError("database is locked")), \
+                patch.object(self.server, "handle_error"):
+            self.assertEqual(self.request("DELETE", "/memory?scope=history")[0], 500)
+        self.assertEqual(self.request("DELETE", "/memory?scope=history")[0], 200)
+        self.assertEqual((ledger(), pending()), (sorted([job, "unlinked"]), 0))
+
+    def test_a_history_clear_that_fails_leaves_the_chat_and_every_run_after_the_next_start(self):
+        history, runs, job, ledger, pending = self.ledger_runs()
+        with patch.object(history.conversations, "clear", side_effect=sqlite3.OperationalError("database or disk is full")), \
+                patch.object(self.server, "handle_error"):
+            self.assertEqual(self.request("DELETE", "/memory?scope=history")[0], 500)
+        self.assertEqual(pending(), 0)
+        conversation_deletion.recover(history.db, history.lock, None, runs=runs)  # as a start does
+        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (1, sorted([job, "t", "unlinked"])))
+
+    def test_a_run_that_begins_once_history_cleared_outlives_a_clear_cut_off_before_the_ledger(self):
+        history, runs, job, ledger, pending = self.ledger_runs()
+        clear = history.clear
+
+        def then_a_turn(**kw):  # her next line, recorded and begun once the chat's rows went
+            deleted = clear(**kw)
+            history.record(turn_id="t2", source="text", character_id="aster", persona_revision=None, user_text="新的",
+                           reply="回新的", state="completed", started_at=time.time())
+            runs.begin("t2", history.conversations.active, "aster", 0)
+            return deleted
+        with patch.object(history, "clear", then_a_turn), patch.object(runs, "forget_runs", side_effect=RuntimeError), \
+                patch.object(self.server, "handle_error"):
+            self.request("DELETE", "/memory?scope=history")
+        conversation_deletion.recover(history.db, history.lock, None, runs=runs)  # as a start does
+        self.assertEqual((ledger(), pending(), self.count("agentd.sqlite", "history_turns")),
+                         (sorted([job, "t2", "unlinked"]), 0, 1))
 
     def test_history_clear_takes_the_cleared_runs_delivery_cards_off_the_stack_and_keeps_a_queued_jobs(self):
         from test_stack_view import Sources, produced

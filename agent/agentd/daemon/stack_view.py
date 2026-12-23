@@ -87,6 +87,8 @@ def approval_card(a, fetched_at):
                        ("danger_rule", "danger_rule"), ("trace_id", "trace_id")):
         if a.get(field) is not None:
             item[key] = a[field]
+    if a.get("content_preview_truncated"):  # the names the page's approval card reads
+        item["content_truncated"], item["content_len"] = True, a["content_preview_length"]
     # Own sessions and dispatches open their task; anything else is an external terminal session.
     own = dispatch or (a.get("display_session") or "").startswith("own:")
     return {"id": a["request_id"], "kind": "approval", "item": item, "session": "task" if own else "terminal", "task_id": None}
@@ -200,6 +202,8 @@ class StackView:
         self._announced = {}  # announcement seq -> placed
         self._progress = {}  # announce slot -> ids of its progress cards
         self._notes = []  # ids of system notifications the shell posted that still stand
+        self._note_runs = {}  # note id of a delivery -> the run that delivered it
+        self._unlisted = set()  # ids of questions no longer listed whose preview the feed's stack events may still carry
         self._retired = set()  # delivery ids whose card ran out or went to a notification
         self._away = {}  # card id -> revision sent to a notification instead of the stack
         self._unposted = {}  # card id -> revision whose notification the system did not show
@@ -229,6 +233,7 @@ class StackView:
             self._sweep(now)
             self._let_go("announce-", self._entries)
             self._changed()
+            self._scrub_previews(feed)
 
     def _sync_approvals(self, rows, now):
         self._sync("approvals", [(a["request_id"], str(a["generation"]), {"kind": "approval", "approval": a, "fetched_at": now},
@@ -474,6 +479,9 @@ class StackView:
                 self._changed()
                 return True
             self._notes = [*(x for x in self._notes if x != ident), ident][-NOTES_KEEP:]
+            if r["kind"] == "delivery":
+                self._note_runs[ident] = e["card"]["delivery"]["run_id"]
+            self._note_runs = {x: run for x, run in self._note_runs.items() if x in self._notes}
             due = {r["commitment"]["id"]: r["commitment"]["revision"]} if r["kind"] == "reminder" else r.get("due") or {}
             for commitment, rev in due.items():
                 try:
@@ -488,16 +496,22 @@ class StackView:
         to seq is placed after."""
         with self._lock:
             self._cleared = seq
-            for kept in (self._entries, self._history, self._announced, self._progress, self._notes, self._retired, self._away,
-                         self._unposted, self._presented):
+            for kept in (self._entries, self._history, self._announced, self._progress, self._notes, self._note_runs,
+                         self._unlisted, self._retired, self._away, self._unposted, self._presented):
                 kept.clear()
             self._changed()
 
     def forget_runs(self, run_ids, feed):
-        """Chat history cleared: the delivery cards of run_ids go as a revoked delivery's do."""
+        """Chat history cleared: the delivery and question cards of run_ids, and their system notifications, go as a
+        revoked delivery's do, those only the feed's stack events still carry too."""
         with self._lock:
             cards = [*(e["card"] for e in self._entries.values()), *(h["card"] for h in self._history)]
-            self._forget({c["delivery"]["id"] for c in cards if (c.get("delivery") or {}).get("run_id") in run_ids}, feed)
+            if feed is not None:
+                cards += [c for item in feed.since(0) if item.get("event") == "stack"
+                          for c in (*item["data"]["cards"], *(h["card"] for h in item["data"]["history"]))]
+            self._forget({c["delivery"]["id"] for c in cards if (c.get("delivery") or {}).get("run_id") in run_ids}
+                         | {x[2:] for x, run in self._note_runs.items() if run in run_ids}, feed,
+                         {c["id"] for c in cards if c["kind"] == "question" and c["item"]["run_id"] in run_ids})
 
     def _revoke(self, delivery_id, feed):
         """A delivery whose scope or permission was revoked: its cards, history and notification go, and with them the feed's
@@ -509,14 +523,14 @@ class StackView:
         cards = [*(e["card"] for e in self._entries.values()), *(h["card"] for h in self._history)]
         return {c["delivery"]["id"] for c in cards if c.get("delivery")} | {x[2:] for x in self._notes if x.startswith("d-")}
 
-    def _forget(self, delivery_ids, feed):
-        """See _revoke; feed None leaves the feed as it is."""
-        if not delivery_ids:
+    def _forget(self, delivery_ids, feed, card_ids=frozenset()):
+        """See _revoke; card_ids: other cards that go the same way; feed None leaves the feed as it is."""
+        if not delivery_ids and not card_ids:
             return
         def carries(card):
-            return (card.get("delivery") or {}).get("id") in delivery_ids
+            return (card.get("delivery") or {}).get("id") in delivery_ids or card["id"] in card_ids
         with self._lock:
-            for ident in (f"{kind}-{d}" for d in delivery_ids for kind in ("r", "d")):
+            for ident in (*(f"{kind}-{d}" for d in delivery_ids for kind in ("r", "d")), *card_ids):
                 self._entries.pop(ident, None)
             self._history = [h for h in self._history if not carries(h["card"])]
             self._notes = [x for x in self._notes if x not in {f"d-{d}" for d in delivery_ids}]
@@ -551,6 +565,10 @@ class StackView:
                 else {"kind": "elsewhere", "at": ms(now), "text": ELSEWHERE}
             e["receipt"] = None
         elif r["kind"] == "question":
+            # What it asked about, a forget's facts too, is kept only while it is listed.
+            if "preview_text" in e["card"]["item"]:
+                e["card"] = {**e["card"], "item": {k: v for k, v in e["card"]["item"].items() if k != "preview_text"}}
+                self._unlisted.add(ident)
             expires = r["question"].get("expires_at") or 0
             expired = lapsed or (expires > 0 and expires <= now)
             e["receipt"] = EXPIRED if expired else ELSEWHERE
@@ -575,10 +593,27 @@ class StackView:
         self._history.insert(0, {"id": f"h-{ident}-{ms(now)}", "at": ms(now), "title": e["title"], "card": card})
         del self._history[HISTORY_LIMIT:]
 
-    def sweep(self):
+    def sweep(self, feed=None):
+        """feed: the one a question that lapsed takes its preview out of."""
         with self._lock:
             self._sweep(self._clock())
             self._changed()
+            self._scrub_previews(feed)
+
+    def _scrub_previews(self, feed):
+        """The preview_text of the questions no longer listed out of feed's stack events; feed None leaves them for
+        the next call with one."""
+        if feed is None or not self._unlisted:
+            return
+        gone, self._unlisted = self._unlisted, set()
+
+        def strip(card):
+            if card["id"] not in gone or "preview_text" not in card.get("item", {}):
+                return card
+            return {**card, "item": {k: v for k, v in card["item"].items() if k != "preview_text"}}
+        feed.redact(lambda item: item if item.get("event") != "stack" else {**item, "data": {
+            **item["data"], "cards": [strip(c) for c in item["data"]["cards"]],
+            "history": [{**h, "card": strip(h["card"])} for h in item["data"]["history"]]}})
 
     def _sweep(self, now):
         """Cards whose time is up go to history; a question past its deadline lapses (no event says so)."""
@@ -679,7 +714,7 @@ class StackView:
                 last = self._clock()
                 self.refresh(feed)
             else:
-                self.sweep()
+                self.sweep(feed)
 
     def _settle_commitment(self, data):
         """A reminder cancelled, snoozed or completed elsewhere: its due card leaves for history at once."""

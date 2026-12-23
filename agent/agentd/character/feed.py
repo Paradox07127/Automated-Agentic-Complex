@@ -56,6 +56,7 @@ class Feed:
             return [item for item in self.items if item["seq"] > seq]
 
     def wait(self, seq, timeout):
+        """Until an item after seq is held, at most timeout: one a redact dropped is not one to read."""
         with self.cv:
-            if self.seq <= seq:
+            if not self.items or self.items[-1]["seq"] <= seq:
                 self.cv.wait(timeout)
