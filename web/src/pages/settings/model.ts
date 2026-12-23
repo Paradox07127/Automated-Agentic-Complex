@@ -80,7 +80,7 @@ export function useSettingsModel(src: Sources) {
 
   /** Shows 已保存 on the row that holds `id`. */
   const flash = useCallback((id: string) => {
-    const row = id.startsWith('route_') ? 'routes' : rowOf(id);
+    const row = rowOf(id);
     setOk(row);
     window.setTimeout(() => setOk((o) => (o === row ? null : o)), 1200);
   }, []);

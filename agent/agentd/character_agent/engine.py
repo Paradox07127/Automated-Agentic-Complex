@@ -11,7 +11,7 @@ from character_agent.harness.registry import HARNESSES, acp_agent, native_web
 from character_agent.services.capabilities import describe as describe_capabilities
 from character_agent.services.kernel_login import KernelLogin
 from character_agent.services.providers import PROFILES, catalog, connection
-from character_agent.services.settings import ROUTES, RuntimeSettings
+from character_agent.services.settings import RuntimeSettings, engine_defaults
 from infra import paths, plugins
 from infra.platform import shell_quote
 from infra.secrets import ModelError
@@ -20,6 +20,9 @@ from infra.urls import api_url_problem, is_loopback
 # The trace format refuses an empty model.
 DEFAULT_MODEL = "default"
 NO_CHARACTER_CONTEXT = "character_context_unavailable"
+# The ways to one account, (backend, auth_source), each with a sign-in of its own; Pi's is the ChatGPT connection.
+WAYS = ((("codex", "existing_login"), ("codex", "product_login"), ("pi", "existing_login")),
+        (("claude", "existing_login"), ("claude", "product_login")))
 
 
 def finished_attrs(answer, provider, channel):
@@ -63,7 +66,7 @@ class Engine:
         self._auto_chosen = False
         self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed,
                                            picked=self._picked)
-                          if plugins.on("harness_bridge") else None)
+                          if plugins.on("light_ai") else None)
         self._last_public = None
         self._broken = False
         self.mended_at = None  # epoch s: from then on a request that failed for the engine's own reason may work
@@ -112,6 +115,45 @@ class Engine:
                          if Path(row["path"]).resolve() == picked.resolve()), None)
         return min(rows, key=lambda row: (not row["entry_supported"], not row["authenticated"]), default=None)
 
+    def config(self, *, background=False, wait=False):
+        return self.effective(self.settings.snapshot(), background=background, wait=wait)
+
+    def effective(self, config, *, background=False, wait=False):
+        """The saved config on the engine that runs it: while its way to an account is signed out, on the first that is signed in."""
+        config = RuntimeSettings.on_engine(config, config["background"] if background else None)
+        backend = config["backend"]
+        way = (backend, "existing_login" if backend == "pi" else config["auth_source"])
+        ways = next((group for group in WAYS if way in group), ())
+        if self.session_factory_override is not None or backend == "pi" and (
+                config["provider"] or self.server.models.snapshot()["provider"] != "chatgpt"):
+            return config
+        if self._signed_in(config, wait) is not False:
+            return config
+        for backend, auth in ways:
+            moved = {**config, "auth_source": auth}
+            if backend != config["backend"]:
+                moved = {**config, **engine_defaults(backend), "backend": backend, "auth_source": auth,
+                         "model": config["models_by_backend"].get(backend, "")}
+            if (backend, auth) != way and self._signed_in(moved, wait, moved=True):
+                return moved
+        return config
+
+    def _signed_in(self, config, wait, *, moved=False):
+        """None while it is not known yet; moved: only where it costs no more than the account's own plan."""
+        if config["backend"] == "pi":
+            saved = self.server.models.snapshot()
+            return saved["provider"] == "chatgpt" and self._chatgpt() is not None and (
+                not moved or bool(saved["backends"]["chatgpt"]["model"]))
+        if config["auth_source"] not in ("existing_login", "product_login"):
+            return None
+        selected = self._selected_runtime(config, wait=wait)
+        if selected is None or not selected["entry_supported"]:
+            pending = self.discovery is not None and self.discovery.scan(wait=False)["scanned_at"] is None
+            return None if pending else False
+        if config["auth_source"] == "product_login":
+            return self.logins.signed_in(config["backend"], selected["path"], wait)
+        return bool(selected["authenticated"]) and not (moved and selected["auth_method"] == "api_key")
+
     def program(self, backend):
         config = self.settings.snapshot()
         found = self._selected_runtime({"backend": backend,
@@ -146,12 +188,14 @@ class Engine:
         return Path(node).is_file() and (Path(runtime) / "node_modules/@earendil-works/pi-coding-agent/package.json").is_file()
 
     def available_backends(self, *, wait=True):
+        config = self.settings.snapshot()
+        # Pi and an ACP agent need no word from the CLIs.
+        wait = wait and any(HARNESSES[entry["backend"]].discovery_name for entry in (config, config["background"]) if entry)
         rows = self.installed_runtimes(wait=wait)
         pi = plugins.on("light_ai") and self._pi_available()
         acp = self.discovery is not None and (bool(acp_agents.find_local()) or any(
             shutil.which(runner, path=acp_agents.search_path()) for runner in ("npx", "uvx")))
         found = {row["backend"] for row in rows if row["entry_supported"]}
-        config = self.settings.snapshot()
         backend = config["backend"]
         if config["executable"] and HARNESSES[backend].discovery_name and backend not in found and \
                 self._selected_runtime(config, wait=wait):
@@ -161,7 +205,7 @@ class Engine:
         return [self._backend_row(key, found) for key in HARNESSES]
 
     def _backend_row(self, key, found):
-        enabled = plugins.on("light_ai" if key == "pi" else "harness_bridge")
+        enabled = plugins.on("light_ai")
         available = enabled and (key in found or self.session_factory_override is not None)
         reason = None if available else "runtime_missing" if enabled else "plugin_off"
         return {"id": key, "title": HARNESSES[key].title, "available": available, "reason": reason}
@@ -173,25 +217,24 @@ class Engine:
         pending = (not wait and self.discovery is not None and
                    self.discovery.scan(wait=False)['scanned_at'] is None)
         auto_selected = self._auto_select(refresh=discover, wait=wait)
-        config = self.settings.snapshot()
+        saved, config = self.settings.snapshot(), self.config(wait=wait)
         available = self.available_backends(wait=wait)
         error, selected = self._readiness(config, available, pending, wait, self.settings.error)
-        routes = {}
-        for purpose in ROUTES:
-            entry = config["routes"].get(purpose)
-            if entry is None:
-                routes[purpose] = {"backend": config["backend"],
-                                   "acp_agent": config["acp_agent"] if config["backend"] == "acp" else None,
-                                   "model": None, "effort": None, "follows_main": True, "ready": error is None, "error": error}
-            else:
-                failure = self._readiness(RuntimeSettings.route(config, purpose), available, pending, wait)[0]
-                routes[purpose] = {**entry, "follows_main": False, "ready": failure is None, "error": failure}
+        routes = {"chat": {"backend": config["backend"], "ready": error is None, "error": error}}
+        routes["background"] = routes["chat"]
+        if saved["background"] is not None:
+            work = self.config(background=True, wait=wait)
+            failure = self._readiness(work, available, pending, wait)[0]
+            routes["background"] = {"backend": work["backend"], "ready": failure is None, "error": failure}
+        using = None
+        if any(config[key] != saved[key] for key in ("backend", "auth_source")):
+            using = {"backend": config["backend"], "auth_source": config["auth_source"], "email": self._email(config)}
         if error is None and self._broken:
             self.mended_at = time.time()
         # A probe still running says nothing yet.
         if error is None or not error.endswith(("_pending", "_checking")):
             self._broken = error is not None
-        value = {**config, "routes": routes, "mended_at": self.mended_at, "ready": error is None, "error": error, "auto_selected": auto_selected,
+        value = {**saved, "routes": routes, "using": using, "mended_at": self.mended_at, "ready": error is None, "error": error, "auto_selected": auto_selected,
                 "available_backends": available,
                 "installed_runtimes": self.installed_runtimes() if discover else [],
                 "installed_runtimes_pending": pending,
@@ -199,9 +242,21 @@ class Engine:
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
         value["capabilities"] = describe_capabilities(config, selected, computer_use_ready='act' in self._desktop_task_modes(config),
-            kernel_web=native_web(RuntimeSettings.route(config, "chat")), search_ready=self.web_search.backend() is not None)
+            kernel_web=native_web(config), search_ready=self.web_search.backend() is not None)
         value['provider_profiles'] = catalog()
         return value
+
+    def _chatgpt(self):
+        """Pi's ChatGPT account in use while it is signed in."""
+        gpt = self.server.models.auth.state()
+        return next((row for row in gpt["profiles"] if row["id"] == gpt["active"] and row["connected"]), None)
+
+    def _email(self, config):
+        """The account's address where the app keeps the sign-in; None for a CLI's own."""
+        if config["backend"] == "pi":
+            return self._chatgpt()["email"]
+        account = self.logins.public()["accounts"].get(config["backend"]) if config["auth_source"] == "product_login" else None
+        return account and account["email"]
 
     def runtime_snapshot(self, wait=False):
         """wait True waits for the discovery cache but forces no rescan, which takes seconds."""
@@ -355,7 +410,7 @@ class Engine:
 
     def kernel_models(self, kernel, acp_agent=None, refresh=False):
         from character_agent.harness import model_list
-        config = model_list.kernel_config(self.settings.snapshot(), kernel, acp_agent)
+        config = model_list.kernel_config(self.config(), kernel, acp_agent)
         key = (kernel, acp_agent, config["auth_source"], config["executable"])
         if kernel == "pi":
             saved = self.server.models.snapshot()
@@ -380,7 +435,7 @@ class Engine:
 
     def _desktop_task_modes(self, config):
         bridge = self.server.computer_control
-        return self._can_run_desktop_task(RuntimeSettings.route(config, 'computer'), bridge) if bridge else ()
+        return self._can_run_desktop_task(config, bridge) if bridge else ()
 
     def _can_run_desktop_task(self, config, bridge):
         from tool_gateway.computer_toolset import available
@@ -463,7 +518,7 @@ class Engine:
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True, max_turns=None, private_workspace=False,
                          retry=True):
-        if not plugins.on("light_ai" if config["backend"] == "pi" else "harness_bridge"):
+        if not plugins.on("light_ai"):
             raise ValueError("plugin_off")
         if self.session_factory_override:
             return self.session_factory_override(definitions)

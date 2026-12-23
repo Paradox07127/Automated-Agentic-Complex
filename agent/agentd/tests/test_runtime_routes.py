@@ -23,10 +23,6 @@ from personal.memory import Memory
 PORT = 48810
 
 
-def route(backend, model=None, effort=None, acp_agent=None):
-    return {'backend': backend, 'acp_agent': acp_agent, 'model': model, 'effort': effort}
-
-
 class RuntimeRouteTests(unittest.TestCase):
     def setUp(self):
         enable_plugins(self)
@@ -66,7 +62,8 @@ class RuntimeRouteTests(unittest.TestCase):
     @staticmethod
     def found(backend, authenticated):
         return {'backend': backend, 'runtime_source': 'local_cli', 'path': '/synthetic/local_cli/' + backend,
-                'version': 'test', 'entry_supported': True, 'authenticated': authenticated}
+                'version': 'test', 'entry_supported': True, 'authenticated': authenticated,
+                'auth_method': 'chatgpt' if authenticated else 'none'}
 
     def real_discovery(self):
         """agentd's own discovery over one fake Codex; returns its probes so far, its clock and its sign-in."""
@@ -140,11 +137,10 @@ class RuntimeRouteTests(unittest.TestCase):
                 updated = self.put(changes)
                 code, after = self.request('GET')
                 self.assertEqual(code, 200)
-                # The reply's routes add readiness to the saved ones.
-                expected = {**{key: before[key] for key in DEFAULTS if key != 'routes'}, **changes}
+                expected = {**{key: before[key] for key in DEFAULTS}, **changes}
                 self.assertEqual({key: updated[key] for key in expected}, expected)
                 self.assertEqual({key: after[key] for key in expected}, expected)
-                self.assertEqual(RuntimeSettings(self.root).snapshot(), {**expected, 'routes': {}})
+                self.assertEqual(RuntimeSettings(self.root).snapshot(), expected)
 
     def test_a_switch_that_names_only_the_engine_is_accepted_from_every_other_one(self):
         engines = {'pi': {'auth_source': 'local_no_auth'}, 'codex': {'auth_source': 'product_login', 'provider': 'openai'},
@@ -215,6 +211,34 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertGreater(mended(), signed_in)
 
 
+    def test_a_signed_out_way_to_an_account_gives_way_to_a_signed_in_one_and_says_so_but_never_to_an_api_key(self):
+        self.put({'backend': 'codex'})
+        apps = {}
+        engine, models = self.controller.engine, self.server.models
+        engine.logins.signed_in = lambda backend, *_: apps.get(backend, False)
+        ran = lambda: (engine.config()['backend'], engine.config()['auth_source'])  # noqa: E731
+        using = lambda: self.request('GET')[1]['using']  # noqa: E731
+        self.assertEqual((ran(), using()), (('codex', 'existing_login'), None))
+        self.rows[0] = self.found('codex', False)
+        self.assertEqual((using(), self.request('GET')[1]['error']), (None, 'native_login_required'))
+        apps['codex'] = True
+        self.assertEqual((ran(), using()['auth_source'], self.request('GET')[1]['auth_source']),
+                         (('codex', 'product_login'), 'product_login', 'existing_login'))
+        # Pi's ChatGPT connection signed out: Codex's own sign-in runs, unless it is an API key billed by use.
+        apps.clear()
+        self.put({'backend': 'pi'})
+        self.assertEqual(models.snapshot()['provider'], 'chatgpt')
+        self.assertEqual(ran()[0], 'pi')
+        self.rows[0] = self.found('codex', True)
+        self.assertEqual(ran(), ('codex', 'existing_login'))
+        self.rows[0] = {**self.rows[0], 'auth_method': 'api_key'}
+        self.assertEqual(ran()[0], 'pi')
+        # Another service is another account.
+        self.rows[0] = {**self.rows[0], 'auth_method': 'chatgpt'}
+        models.save({'provider': 'deepseek'})
+        self.assertEqual(ran()[0], 'pi')
+
+
 class SemanticRouteTests(unittest.TestCase):
     setUp = semantic_fixture.SemanticTests.setUp
     tearDown = semantic_fixture.SemanticTests.tearDown
@@ -229,8 +253,10 @@ class SemanticRouteTests(unittest.TestCase):
                                                     'model': 'fixture-model'}]))
         return configs, patch.object(self.c.engine, '_session_factory', side_effect=factory)
 
-    def test_semantic_run_on_a_route_that_cannot_run_fails_with_its_error_and_never_runs_the_main_kernel(self):
-        self.c.settings.save({'backend': 'codex', 'runtime_source': 'local', 'routes': {'judge': route('claude')}})
+    def test_background_work_whose_engine_cannot_run_fails_with_its_error_and_never_runs_the_main_one(self):
+        self.c.settings.save({'backend': 'codex', 'runtime_source': 'local',
+                              'background': {'backend': 'claude', 'acp_agent': None, 'model': None}})
+        self.c.engine.logins.signed_in = lambda *_: False
         self.c.engine.session_factory_override = None
         rows = [RuntimeRouteTests.found('codex', True)]
         self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': rows, 'scanned_at': 0})
@@ -241,8 +267,9 @@ class SemanticRouteTests(unittest.TestCase):
             rows.append(RuntimeRouteTests.found('claude', False))
             with self.assertRaisesRegex(ValueError, '^native_login_required$'):
                 self.c.semantic.run('thought', '返回JSON', {})
-            self.assertEqual(self.c.engine.public()['routes']['judge']['error'], 'native_login_required')
+            self.assertEqual(self.c.engine.public()['routes']['background']['error'], 'native_login_required')
             self.assertEqual(configs, [])
+            self.c.settings.save({**self.c.settings.snapshot(), 'background': None})
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'codex')
         self.assertEqual([c['backend'] for c in configs], ['codex'])
         self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
@@ -251,14 +278,13 @@ class SemanticRouteTests(unittest.TestCase):
     def test_semantic_run_following_a_main_acp_agent_without_vendor_lock_runs_locked(self):
         agents = [{'id': agent, 'name': agent, 'source': 'local', 'command': ['/synthetic/' + agent, 'acp']}
                   for agent in ('goose', 'opencode')]
-        main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login',
-                'routes': {}}
+        main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login'}
         self.c.settings.save(main)
         self.c.engine.session_factory_override = None
         self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         configs, factory = self.recorded()
         with patch('character_agent.harness.acp_agents.find_local', return_value=agents), factory:
-            self.assertIsNone(self.c.engine.public()['routes']['memory']['error'])
+            self.assertIsNone(self.c.engine.public()['routes']['background']['error'])
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')
             self.c.settings.save({**main, 'acp_agent': 'opencode'})
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')

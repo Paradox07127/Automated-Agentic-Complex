@@ -71,7 +71,7 @@ class AcpChainTest(Chain, AcpHarnessCase):
         store = self.runtime.store
         controller = SimpleNamespace(python=sys.executable, store=store, interactions=None, _acp_logins={},
                                      _harness_permission=lambda request, source, name: None)
-        config = {**DEFAULTS, **ACP, "_turn_effort": None}
+        config = {**DEFAULTS, **ACP}
         common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="",
                       workspace_dir=str(self.root), native_tools=True)
         session = HARNESSES["acp"].session(controller, config, common, definitions)
@@ -101,7 +101,7 @@ class ClaudeChainTest(Chain, unittest.TestCase):
         controller = SimpleNamespace(python=sys.executable,
                                      _selected_runtime=lambda config: {'path': self.cli, 'entry_supported': True},
                                      _harness_permission=lambda request, source, name: None)
-        config = {**DEFAULTS, 'backend': 'claude', 'runtime_source': 'local', '_turn_effort': None}
+        config = {**DEFAULTS, 'backend': 'claude', 'runtime_source': 'local'}
         common = dict(state_dir=self.root / 'runner' / 'claude', api_key='', model='',
                       workspace_dir=str(self.root), native_tools=True)
         session = HARNESSES['claude'].session(controller, config, common, definitions)

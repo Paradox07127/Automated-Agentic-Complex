@@ -56,8 +56,7 @@
       "apiKey": "使用 API 凭据",
       "modelAccount": "模型服务账号",
       "localNoAuth": "本地无需密钥",
-      "cliLogin": "复用本机 CLI 登录",
-      "productLogin": "在应用内登录"
+      "chatgpt": "ChatGPT 账号（自动选择）"
     },
     "defaultAccount": "默认账号",
     "inherit": "沿用 AI 引擎配置",
@@ -187,7 +186,6 @@
     "unreadTip": "{{label}}：尚未读取后台设置",
     "unread": "未读取",
     "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-    "turnOnAbove": "请先在「功能」里开启「{{plugin}}」",
     "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
   },
   "overlays": {
@@ -298,8 +296,6 @@
   },
   "fold": {
     "service": "{{name}}：在「{{group}}」开启「{{plugin}}」后可设置",
-    "llm": "{{name}}：AI 引擎用 Pi、模型提供方选「兼容 API」时在这里设置",
-    "changeKernel": "更换 AI 引擎",
     "notify_other": "另有 {{count}} 类在对应功能开启后可设置"
   },
   "lists": {
@@ -498,7 +494,7 @@
     "brief_weekly": "启用每周简报",
     "briefHour": "简报生成时间",
     "exclude": "排除名单与允许名单",
-    "kcur": "当前 AI 引擎 │ 重新检测",
+    "kcur": "当前 AI 引擎",
     "kernel": "AI 引擎",
     "acpAgent": "ACP 智能体",
     "svc": "模型提供方",
@@ -516,15 +512,13 @@
     "reasoning": "思考",
     "mainModel": "主会话模型",
     "mainEffort": "主会话强度",
-    "routes": "按用途分配 AI 引擎",
+    "background": "后台用的模型",
     "piApproval": "写文件或运行命令前请求批准",
     "maxCost": "单次运行费用上限",
     "runsrc": "运行来源",
     "piTools": "Pi 内置工具",
     "capUsd": "每日费用上限",
     "capTokens": "每日 Token 上限",
-    "unpricedIn": "未计价模型输入单价",
-    "unpricedOut": "未计价模型输出单价",
     "workspace": "工作区",
     "exe": "可执行文件",
     "svc_motion": "动作生成服务",
@@ -619,7 +613,7 @@
     "capHide": "录屏 共享屏幕 隐藏",
     "switchTitle": "切换角色 名字 标题 显示",
     "kcur": "运行时 codex claude 登录 内核 pi 能力",
-    "kernel": "codex claude pi acp 内核 选择内核",
+    "kernel": "codex claude pi acp 内核 选择内核 重新检测 能力",
     "acpAgent": "acp claude gemini npx uvx agent 启动方式 local launcher",
     "svc": "pi anthropic deepseek grok xai openai 兼容 chatgpt 订阅 服务提供方 模型服务 openrouter groq mistral moonshot qwen zai 目录提供方 catalog",
     "apiBase": "pi url",
@@ -636,15 +630,13 @@
     "reasoning": "pi 兼容 推理 reasoning",
     "mainModel": "模型 默认模型",
     "mainEffort": "强度 推理 思考 effort",
-    "routes": "用途 对话 后台 判断 理解 记忆 电脑操作 模型",
+    "background": "用途 后台 任务 判断 屏幕理解 记忆 日志 简报 模型 引擎",
     "piApproval": "工具审批 批准 确认 审批卡 bash powershell write edit pi_tool_approval",
     "maxCost": "预算 限额 费用 max_budget_usd",
     "runsrc": "cli 内置",
     "piTools": "read bash edit write grep find ls shell powershell rg fd",
     "capUsd": "预算 限额 费用 用量 美元 daily_budget_usd",
     "capTokens": "限额 用量 token daily_token_cap",
-    "unpricedIn": "估价 单价 价格 用量 unpriced_usd_per_mtok",
-    "unpricedOut": "估价 单价 价格 用量 unpriced_usd_per_mtok",
     "workspace": "workspace 工作目录 文件夹 AgenticComplex",
     "exe": "路径",
     "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
@@ -662,7 +654,6 @@
     "svc_mocap": "视频 动捕 地址 本机 命令 高级 日志 内置 安装 下载 移除",
     "mocapToken": "视频 动捕 令牌 token",
     "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 本机 命令 高级 日志 key 密钥",
-    "svc_llm_presets": "Ollama LM Studio 本地模型 本机 预设 一键 填入 无需密钥 兼容 API",
     "hk_ptt": "语音 快捷键",
     "hk_talk": "语音 快捷键 说话",
     "micDevice": "麦克风 话筒 输入设备 录音 耳机 按住说话",
@@ -833,10 +824,6 @@
     "motion_capture": {
       "desc": "在「角色 › 舞蹈 › 视频动捕」或右键轮盘导入视频，提取身体、手指和表情动作套用到角色上。",
       "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频或开始实时跟跳时调用动捕服务。实时跟跳会读取你选的窗口或屏幕，排除名单和无痕窗口也不例外；连接远程服务时，这些画面会发到那台电脑。可在「功能 › 视频动捕」连接本机极速（Windows 上要 NVIDIA 显卡）或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
-    },
-    "harness_bridge": {
-      "desc": "在「设置 › AI 引擎」切换为本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
-      "tip": "开启后可将 AI 引擎切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 引擎。修改后需重启后台服务生效。"
     }
   },
   "webSearch": {
@@ -851,8 +838,6 @@
     "provider": "选择调用模型所使用的服务提供方",
     "capUsd": "当日模型费用达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
     "capTokens": "当日 Token 用量达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
-    "unpricedIn": "对于无公开定价的模型，按此单价估算输入 Token 费用",
-    "unpricedOut": "对于无公开定价的模型，按此单价估算输出 Token 费用",
     "mainModel": "该 AI 引擎默认使用的模型",
     "svc": "选择内置 Pi 引擎所使用的模型提供方",
     "apiBase": "该提供方的接口地址",
@@ -967,7 +952,6 @@
       "daily_brief": "按时自动生成日报与周报",
       "coding_sessions": "跟进你交给编程智能体的任务",
       "personal_agent": "在后台执行长任务与定时计划",
-      "harness_bridge": "使用本机已安装的外部 AI 引擎",
       "computer_use": "代为点击与输入，排除名单和浏览器除外",
       "external_access": "本机其他智能体能和{{ta}}对话",
       "motion_generation": "用一句话为{{ta}}生成新动作",
@@ -1002,7 +986,8 @@
         "profile": "「档案」页签",
         "keys": "「对话」和「档案」键",
         "ring": "「打开对话」",
-        "palette": "「打开 AI 对话」"
+        "palette": "「打开 AI 对话」",
+        "kernel": "「设置 › AI 引擎」的 AI 引擎选择"
       },
       "voice": {
         "mic": "输入框旁的麦克风键",
@@ -1038,10 +1023,6 @@
         "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
         "home": "「定时」键",
         "palette": "「派发任务」{{key}}"
-      },
-      "harness_bridge": {
-        "kernel": "「设置 › AI 引擎」的 AI 引擎选择",
-        "palette": "「重新检测 AI 引擎」"
       },
       "computer_use": {
         "banner": "{{ta}}操作时出现「电脑操作进行中」横幅",
@@ -1083,9 +1064,13 @@
     "stops": "关闭后，{{names}}也将同步停用。",
     "turnOn": "开启",
     "turnOff": "关闭",
-    "cliPath": "命令行程序路径",
+    "mcp": {
+      "json": "Claude Code、Gemini CLI、Cursor 等的配置",
+      "jsonFile": "粘贴到该工具的 MCP 配置文件，如 ~/.claude.json、~/.gemini/settings.json、~/.cursor/mcp.json；文件里已有 mcpServers 时，只把其中的 agentic-complex 一项加进去",
+      "codex": "Codex 的配置",
+      "codexFile": "粘贴到 ~/.codex/config.toml 的末尾"
+    },
     "turnOnWith": "连同{{names}}一起开启",
-    "pickKernel": "前往 AI 引擎选择",
     "nodeLabel": "{{name}}，{{state}}",
     "jump": {
       "keys": "{{name}}的快捷键",

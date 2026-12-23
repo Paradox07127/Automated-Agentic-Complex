@@ -70,7 +70,7 @@ class AcpSessionTest(AcpHarnessCase):
         self.interactions.resume_answer(self.interactions.record_answer(event["request_id"], row["revision"], {"decision": [self.decision]}))
 
     def session(self):
-        config = {**DEFAULTS, **ACP, "_turn_effort": None}
+        config = {**DEFAULTS, **ACP}
         common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="",
                       workspace_dir=str(self.root), native_tools=True)
         session = HARNESSES["acp"].session(self.controller, config, common, TOOLS)

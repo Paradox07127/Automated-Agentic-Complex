@@ -42,11 +42,6 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   computer_use: {
     docId: 'computer-use',
   },
-  harness_bridge: {
-    docId: 'other-kernels',
-    guideId: 'local-models',
-    tour: 'teach-kernel',
-  },
   coding_sessions: {
     docId: 'coding-sessions',
   },

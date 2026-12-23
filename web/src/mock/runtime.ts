@@ -42,11 +42,12 @@ const PUBLIC = {
   ],
 };
 
-/** `GET /character/runtime`; `demo=kernel` and `kernel-off` sign the selected Codex out, `demo=pi` runs Pi on the saved Anthropic key, `demo=nomodel` the same without the key, and `demo=chatgpt` on the ChatGPT subscription. */
+/** `GET /character/runtime`; `demo=kernel` and `kernel-off` sign the selected Codex out, `demo=pi` runs Pi on the saved Anthropic key, `demo=nomodel` the same without the key, `demo=chatgpt` on the ChatGPT subscription, and `demo=using` Codex on the app's sign-in while the CLI is signed out. */
 export function runtime(demo: string | null): WireRuntimePublic & Pick<CharacterRuntimeResponse, 'provider_profiles'> {
   if (demo === 'pi') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled', provider: 'anthropic', auth_source: 'api_key' };
   if (demo === 'nomodel') return { ...runtime('pi'), ready: false, error: 'pi_connection_missing' };
   if (demo === 'chatgpt') return { ...PUBLIC, backend: 'pi', runtime_source: 'bundled' };
+  if (demo === 'using') return { ...runtime('kernel'), ready: true, error: null, using: { backend: 'codex', auth_source: 'product_login', email: 'me@example.com' } };
   if (demo !== 'kernel' && demo !== 'kernel-off') return PUBLIC;
   const out = (r: WireRuntimePublic['installed_runtimes'][number]) => (r.backend === 'codex' ? { ...r, authenticated: false } : r);
   return {
@@ -65,10 +66,9 @@ export const forgetRuntime = () => void (put = {});
 /** `GET /character/runtime` with what was saved. */
 export const savedRuntime = (demo: string | null) => ({ ...runtime(demo), ...put });
 
-/** integration.py configure(): the executable belongs to the kernel it was picked for, and `routes` names only the rows off the main kernel; the reply is the whole public(). */
-export function putRuntime(demo: string | null, b: Record<string, unknown> & { routes?: Record<string, object> }) {
+/** integration.py configure(): the executable belongs to the kernel it was picked for; the reply is the whole public(). */
+export function putRuntime(demo: string | null, b: Record<string, unknown>) {
   const moved = 'backend' in b && b.backend !== savedRuntime(demo).backend ? { executable: null } : {};
-  const routes = b.routes && Object.fromEntries(Object.entries(WIRE_RUNTIME.routes).map(([p, main]) => [p, b.routes![p] ? { ...main, ...b.routes![p], follows_main: false } : main]));
-  put = { ...put, ...moved, ...b, ...(routes && { routes }) } as typeof put;
+  put = { ...put, ...moved, ...b } as typeof put;
   return savedRuntime(demo);
 }

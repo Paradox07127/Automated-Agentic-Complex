@@ -10,10 +10,13 @@ export const PLUGINS = [
       "memory.profile",
       "home.keys",
       "ring.ring",
+      "settings.kernel",
       "palette.palette"
     ],
     "permissions": [],
-    "asks_permissions": [],
+    "asks_permissions": [
+      "automation"
+    ],
     "required_services": [],
     "requires": [],
     "cost": "model",
@@ -28,6 +31,7 @@ export const PLUGINS = [
         "/conversations",
         "/memory",
         "/model",
+        "/character/acp",
         "/character/runtime",
         "/character/models",
         "/feedback",
@@ -39,7 +43,9 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "settings": []
+      "settings": [
+        "kernel"
+      ]
     }
   },
   {
@@ -110,7 +116,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge"
+      "light_ai"
     ],
     "cost": "model",
     "outbound": [
@@ -157,7 +163,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge|screen_live"
+      "light_ai|screen_live"
     ],
     "cost": "model_high",
     "outbound": [
@@ -305,45 +311,6 @@ export const PLUGINS = [
     }
   },
   {
-    "id": "harness_bridge",
-    "default": false,
-    "icon": "kernel",
-    "section": "external",
-    "entries": [
-      "settings.kernel",
-      "palette.palette"
-    ],
-    "permissions": [],
-    "asks_permissions": [
-      "automation"
-    ],
-    "required_services": [],
-    "requires": [],
-    "cost": "own_account",
-    "outbound": [
-      "kernel"
-    ],
-    "agentd": {
-      "routes": [
-        "/character/acp",
-        "/character/runtime",
-        "/character/models",
-        "/say",
-        "/conversations",
-        "/turn/cancel",
-        "/agent/interactions"
-      ]
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "settings": [
-        "kernel"
-      ]
-    }
-  },
-  {
     "id": "coding_sessions",
     "default": false,
     "icon": "file",
@@ -396,7 +363,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge"
+      "light_ai"
     ],
     "cost": "model",
     "outbound": [
@@ -439,7 +406,7 @@ export const PLUGINS = [
     ],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge"
+      "light_ai"
     ],
     "cost": "model",
     "outbound": [

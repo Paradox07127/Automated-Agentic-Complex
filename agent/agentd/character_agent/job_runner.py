@@ -149,7 +149,7 @@ class JobRunner:
     def _run_job(self, job, cancel, trace):
         s, p = self.server, job['payload']
         config, cid = p['config'], p['character_id']
-        config = RuntimeSettings.route(config, 'background')
+        config = self.engine.effective(RuntimeSettings.readable(config), background=True)
         current = lambda: not cancel.is_set() and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
             and self.controller.jobs.store.get(job['job_id']) is not None
         card, motion = bound(s.characters.load_card(cid), effective(s, cid),
@@ -204,7 +204,7 @@ class JobRunner:
                                                                  private_workspace=private),
             self.workspace, tasks=s.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
-            run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=s.egress)
+            run_store=self.store, tools=self.tools, effort=config['effort'], egress=s.egress)
         with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()
         s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": config["backend"]})

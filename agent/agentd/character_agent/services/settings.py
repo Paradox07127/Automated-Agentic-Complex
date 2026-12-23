@@ -18,12 +18,11 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "auth_source": "existing_login", "provider": "",
             "model": "", "effort": None, "max_budget_usd": 10.0,
             "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "search",
-            "routes": {}, "models_by_backend": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
+            "background": None, "models_by_backend": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
             "reply_language": "auto", "pi_tool_approval": True,
-            # Daily caps over every kernel's calls (None: none) and the USD per million tokens of an unpriced call.
+            # Daily caps over every kernel's calls; None: none.
             **NO_LIMITS}
 BACKENDS = ("codex", "pi", "acp", "claude")
-ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
 
@@ -44,20 +43,20 @@ def _name(value):
 
 
 # No session is built from these; from COST only a Pi session.
-OUTSIDE_SESSION = frozenset(("history_retention", "reply_language", "daily_budget_usd", "daily_token_cap", "routes",
+OUTSIDE_SESSION = frozenset(("history_retention", "reply_language", "daily_budget_usd", "daily_token_cap", "background",
                              "models_by_backend", "scope_id"))
-COST = frozenset(("max_budget_usd", "unpriced_usd_per_mtok"))
+COST = frozenset(("max_budget_usd",))
 
 
-def session_part(route):
-    """What a session of `route` (RuntimeSettings.route) is built from."""
-    skipped = OUTSIDE_SESSION if route["backend"] == "pi" else OUTSIDE_SESSION | COST
-    return {key: value for key, value in route.items() if key not in skipped}
+def session_part(config):
+    """What a session of config is built from."""
+    skipped = OUTSIDE_SESSION if config["backend"] == "pi" else OUTSIDE_SESSION | COST
+    return {key: value for key, value in config.items() if key not in skipped}
 
 
-def kernel_part(route):
-    """What a kernel process of `route` starts with; another one makes the next turn start a new kernel."""
-    return session_part(route), proxies.current()
+def kernel_part(config):
+    """What a kernel process of config starts with; another one makes the next turn start a new kernel."""
+    return session_part(config), proxies.current()
 
 
 # history_retention -> seconds that trace events, run items and the character state log are kept; None: for good
@@ -92,15 +91,10 @@ class RuntimeSettings:
     @classmethod
     def readable(cls, data):
         result, left = dict(DEFAULTS), {key: data[key] for key in DEFAULTS if key in data}
-        if isinstance(left.get("routes"), dict):
-            routes = {}
-            for purpose, entry in left["routes"].items():
-                try:
-                    cls.validate({"routes": {purpose: entry}})
-                except ValueError:
-                    continue
-                routes[purpose] = entry
-            left["routes"] = routes
+        # Files and queued jobs from before one engine did all background work.
+        old = data["routes"].get("background") if "background" not in data and isinstance(data.get("routes"), dict) else None
+        if isinstance(old, dict):
+            left["background"] = {key: value for key, value in old.items() if key != "effort"}
         kept = True
         while kept:
             kept = False
@@ -151,28 +145,22 @@ class RuntimeSettings:
             if result["auth_source"] not in ("existing_login", "api_key") or \
                     result["auth_source"] == "api_key" and result["acp_agent"] != "deepseek-harness":
                 raise ValueError("unsupported_auth_source")
-        routes = result["routes"]
-        if not isinstance(routes, dict) or set(routes) - set(ROUTES):
-            raise ValueError("invalid_routes")
-        for entry in routes.values():
-            if not isinstance(entry, dict) or set(entry) != {"backend", "acp_agent", "model", "effort"}:
-                raise ValueError("invalid_routes")
-            if entry["backend"] not in BACKENDS:
-                raise ValueError("invalid_route_backend")
+        # The engine of everything but the conversation; None: the main one.
+        entry = result["background"]
+        if entry is not None:
+            if not isinstance(entry, dict) or set(entry) != {"backend", "acp_agent", "model"} or \
+                    entry["backend"] not in BACKENDS:
+                raise ValueError("invalid_background")
             if _agent_problem(entry):
                 raise ValueError("invalid_acp_agent")
             # None: the main model on the main kernel, else the kernel's own.
             if entry["model"] is not None and (not entry["model"] or not _name(entry["model"])):
-                raise ValueError("invalid_route_model")
-            # In place of the main one. None: the purpose's own for semantic work, else the harness's.
-            if entry["effort"] not in EFFORTS:
-                raise ValueError("invalid_route_effort")
+                raise ValueError("invalid_background")
         for key, code in (("executable", "invalid_runtime_executable"), ("workspace_dir", "invalid_workspace_dir")):
             path = result[key]
             if path is not None and (not isinstance(path, str) or not os.path.isabs(path) or len(path) > 4096):
                 raise ValueError(code)
-        # The effort of the purposes without a routes entry, but semantic work's. None: low for her own lines, else the
-        # harness's own.
+        # Semantic work has its own. None: low for her own lines, else the harness's own.
         if result["effort"] not in EFFORTS:
             raise ValueError("invalid_runtime_effort")
         kept = result["models_by_backend"]
@@ -199,19 +187,13 @@ class RuntimeSettings:
         tokens = result["daily_token_cap"]
         if tokens is not None and (type(tokens) is not int or not 0 < tokens <= 10**12):
             raise ValueError("invalid_daily_token_cap")
-        rate = result["unpriced_usd_per_mtok"]
-        if not isinstance(rate, dict) or set(rate) != {"input", "output"} or any(
-                type(v) not in (int, float) or not 0 <= v <= 1000 for v in rate.values()):
-            raise ValueError("invalid_unpriced_usd_per_mtok")
         return result
 
     @staticmethod
-    def route(config, purpose):
-        """_turn_effort None leaves the harness's own effort."""
-        entry = config["routes"].get(purpose)
-        value, effort = dict(config), config["effort"]
+    def on_engine(config, entry):
+        """config on entry's engine and model; entry None: on its own."""
+        value = dict(config)
         if entry is not None:
-            effort = entry["effort"]
             engine = {"backend": entry["backend"]}
             if entry["backend"] == "acp":
                 engine["acp_agent"] = entry["acp_agent"]
@@ -221,7 +203,6 @@ class RuntimeSettings:
                 value["acp_launcher"] = "local"
             if entry["model"] is not None:
                 value["model"] = entry["model"]
-        value["_turn_effort"] = effort
         return value
 
     def snapshot(self):

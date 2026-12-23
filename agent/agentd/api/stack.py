@@ -46,7 +46,7 @@ class ServerSources:
         return self.server.broker.pending()
 
     def questions(self):
-        if not any(map(plugins.on, ("light_ai", "harness_bridge"))):
+        if not plugins.on("light_ai"):
             return None
         status, body = snapshot_part(self.server, "interactions")
         if status != 200:

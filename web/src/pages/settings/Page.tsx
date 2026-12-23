@@ -30,7 +30,7 @@ import { AboutGroup } from './groups/About';
 import { BehaviorGroup, RenderGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
-import { engineStop, stepRow } from './groups/KernelSteps';
+import { engineStop } from './groups/KernelSteps';
 import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
@@ -90,7 +90,6 @@ function useSearchParams(features: boolean) {
     const p = new URLSearchParams(search);
     const g = p.get('group');
     const linked = p.get('item');
-    // 功能 has a node for every plug-in switch, plugins.harness_bridge's too.
     const item = linked ? (features && PLUGINS.some((x) => pluginKey(x.id) === linked) ? linked : rowOf(linked)) : null;
     // A row opens the group it is in now, whatever group the link names: a card she wrote can name 设置 for a row on 功能.
     const own = item != null ? groupOf(item) : null;
@@ -235,7 +234,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const shell = useRuntimeSnapshot();
   const update = shell?.update;
   const configError = shell?.config_error ?? null;
-  if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
+  if (engine) attention.kcur = engine.reason;
   const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
     const g = groupOf(id);

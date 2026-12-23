@@ -2,7 +2,6 @@
   "listSep": "、",
   "agentdOffline": "バックグラウンドサービスが停止しています",
   "switches": {
-    "harnessBridgeOff": "OFF：「設定 › AIエンジン」で Codex、Claude Code または ACP を選んでください",
     "offReason": "OFF：「機能」で「{{name}}」をONにしてください"
   },
   "newTask": {

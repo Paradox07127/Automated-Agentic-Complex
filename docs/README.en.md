@@ -7,7 +7,7 @@ This directory holds public, current-state documentation organized into end-user
 ## Using the App
 
 - [User manual](manual/README.en.md): grouped by what you want to do; what each feature does, where it is, how to turn it on, what happens then, and the first steps for common problems.
-- [Features](features.en.md): what each of the 15 features does, what it needs, and whether it is on by default.
+- [Features](features.en.md): what each of the 14 features does, what it needs, and whether it is on by default.
 - [Product guide](product.en.md): control panel pages, all 15 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
 - [Components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, and downloadable components.
 - [Importing external motion](guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA, and FBX import and retargeting limits, MMD project import, and desktop window-edge interactions.

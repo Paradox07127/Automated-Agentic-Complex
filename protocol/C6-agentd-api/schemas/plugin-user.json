@@ -452,7 +452,7 @@
       "section": "custom",
       "default": true,
       "requires": [
-        "light_ai|harness_bridge",
+        "light_ai",
         "screen_reading"
       ],
       "permissions": [

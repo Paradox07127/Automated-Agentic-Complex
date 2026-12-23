@@ -56,8 +56,7 @@
       "apiKey": "Use API Credentials",
       "modelAccount": "Model Service Account",
       "localNoAuth": "Local, No Key Needed",
-      "cliLogin": "Reuse Local CLI Sign-In",
-      "productLogin": "Sign In Within the App"
+      "chatgpt": "ChatGPT Account (Automatic)"
     },
     "defaultAccount": "Default Account",
     "inherit": "Use AI Engine’s Settings",
@@ -189,7 +188,6 @@
     "unreadTip": "{{label}}: not read from the background service yet",
     "unread": "Not Read",
     "pluginOff": "{{plugin}} is off. Turn it on in {{group}}",
-    "turnOnAbove": "Turn on {{plugin}} in Features",
     "voiceNeedsMacos": "Voice input needs macOS 26 or later"
   },
   "overlays": {
@@ -302,8 +300,6 @@
   },
   "fold": {
     "service": "{{name}}: turn on {{plugin}} in {{group}} to set this up",
-    "llm": "{{name}}: set up here when the AI engine is Pi and the model provider is Compatible API",
-    "changeKernel": "Change AI Engine",
     "notify_one": "{{count}} more type can be set once its feature is on",
     "notify_other": "{{count}} more types can be set once their features are on"
   },
@@ -505,7 +501,7 @@
     "brief_weekly": "Enable Weekly Report",
     "briefHour": "Report Time",
     "exclude": "Exclude List & Allow List",
-    "kcur": "Current AI Engine │ Check Again",
+    "kcur": "Current AI Engine",
     "kernel": "AI Engine",
     "acpAgent": "ACP Agent",
     "svc": "Model Provider",
@@ -523,15 +519,13 @@
     "reasoning": "Thinking",
     "mainModel": "Main Session Model",
     "mainEffort": "Main Session Effort",
-    "routes": "AI Engine by Purpose",
+    "background": "Model for Background Work",
     "piApproval": "Ask Before Writing Files or Running Commands",
     "maxCost": "Spending Limit per Run",
     "runsrc": "Runtime Source",
     "piTools": "Pi Built-in Tools",
     "capUsd": "Daily Spending Limit",
     "capTokens": "Daily Token Limit",
-    "unpricedIn": "Input Price for Unpriced Models",
-    "unpricedOut": "Output Price for Unpriced Models",
     "workspace": "Workspace",
     "exe": "Executable",
     "svc_motion": "Motion Generation Service",
@@ -626,7 +620,7 @@
     "capHide": "screen recording screen sharing hide",
     "switchTitle": "switch operator name title show",
     "kcur": "runtime codex claude sign in engine pi abilities check again",
-    "kernel": "codex claude pi acp engine choose engine",
+    "kernel": "codex claude pi acp engine choose engine check again abilities",
     "acpAgent": "acp claude gemini npx uvx agent launch method local launcher",
     "svc": "pi anthropic deepseek grok xai openai compatible chatgpt subscription service provider model service openrouter groq mistral moonshot qwen zai catalog provider catalog",
     "apiBase": "pi url address",
@@ -643,15 +637,13 @@
     "reasoning": "pi compatible reasoning",
     "mainModel": "model default model",
     "mainEffort": "effort reasoning thinking",
-    "routes": "purpose chat background judge understand memory computer control model",
+    "background": "purpose background tasks judge screen memory journal brief model engine",
     "piApproval": "tool approval approve confirm approval card bash powershell write edit pi_tool_approval",
     "maxCost": "budget limit cost max_budget_usd",
     "runsrc": "cli built-in",
     "piTools": "read bash edit write grep find ls shell powershell rg fd",
     "capUsd": "budget limit cost usage dollars daily_budget_usd",
     "capTokens": "limit usage token daily_token_cap",
-    "unpricedIn": "estimate unit price price usage unpriced_usd_per_mtok",
-    "unpricedOut": "estimate unit price price usage unpriced_usd_per_mtok",
     "workspace": "workspace working folder folder AgenticComplex",
     "exe": "path",
     "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible lip sync built-in engine local engine provider run mode voice model base model",
@@ -669,7 +661,6 @@
     "svc_mocap": "video motion capture URL local command advanced log built in install download remove",
     "mocapToken": "video motion capture token",
     "svc_llm": "Ollama vLLM compatible API openai model service URL local command advanced log key",
-    "svc_llm_presets": "Ollama LM Studio local model this computer preset fill in no key compatible API",
     "hk_ptt": "voice shortcut",
     "hk_talk": "voice shortcut talk",
     "micDevice": "microphone mic input device recording headset hold to talk",
@@ -840,10 +831,6 @@
     "motion_capture": {
       "desc": "Import a video in Operator › Dance › Video Motion Capture or from the right-click wheel to apply its body, hand, and face motion.",
       "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (on Windows, needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
-    },
-    "harness_bridge": {
-      "desc": "Switch in Settings › AI Engine to run chats and tasks with Claude Code, Codex, or an ACP agent installed on this computer.",
-      "tip": "When on, the AI engine can be switched to the Codex, Claude Code or ACP agent on this computer; install and sign in to that CLI first, and it uses its own account and quota. When off, only the built-in Pi engine is used. Takes effect after the background service restarts."
     }
   },
   "webSearch": {
@@ -858,8 +845,6 @@
     "provider": "Which service the models are called through",
     "capUsd": "Once today’s model spending reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
     "capTokens": "Once today’s token use reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
-    "unpricedIn": "Estimates input cost for models without a published price",
-    "unpricedOut": "Estimates output cost for models without a published price",
     "mainModel": "The model this AI engine uses by default",
     "svc": "Whose models Pi uses",
     "apiBase": "This provider’s API address",
@@ -974,7 +959,6 @@
       "daily_brief": "Writes daily and weekly summaries",
       "coding_sessions": "Follows the tasks of your coding agents",
       "personal_agent": "Runs longer jobs & schedules in background",
-      "harness_bridge": "Uses an installed local agent as engine",
       "computer_use": "Clicks and types in apps; no browsers",
       "external_access": "Lets other agents here talk to the Operator",
       "motion_generation": "Makes the Operator a new motion from one sentence",
@@ -1009,7 +993,8 @@
         "profile": "The Profile tab",
         "keys": "The Chat and Profile keys",
         "ring": "Open Chat",
-        "palette": "Open AI Chat"
+        "palette": "Open AI Chat",
+        "kernel": "Engine picker in Settings › AI Engine"
       },
       "voice": {
         "mic": "Mic button beside the input",
@@ -1045,10 +1030,6 @@
         "attach": "Input + to add files, or drop files on the Operator",
         "home": "The Scheduled key",
         "palette": "Assign Task {{key}}"
-      },
-      "harness_bridge": {
-        "kernel": "Engine picker in Settings › AI Engine",
-        "palette": "Recheck AI Engine"
       },
       "computer_use": {
         "banner": "The “Computer Control in Progress” banner shows while the Operator acts",
@@ -1090,9 +1071,13 @@
     "stops": "Turning it off stops {{names}} too.",
     "turnOn": "Turn On",
     "turnOff": "Turn Off",
-    "cliPath": "Command-Line Program Path",
+    "mcp": {
+      "json": "Config for Claude Code, Gemini CLI, Cursor and others",
+      "jsonFile": "Paste it into that tool’s MCP config file, such as ~/.claude.json, ~/.gemini/settings.json or ~/.cursor/mcp.json; if the file already has mcpServers, add only the agentic-complex entry to it",
+      "codex": "Config for Codex",
+      "codexFile": "Paste it at the end of ~/.codex/config.toml"
+    },
     "turnOnWith": "Turn on with {{names}}",
-    "pickKernel": "Pick an engine on AI Engine",
     "nodeLabel": "{{name}}: {{state}}",
     "jump": {
       "keys": "{{name}} Shortcuts",

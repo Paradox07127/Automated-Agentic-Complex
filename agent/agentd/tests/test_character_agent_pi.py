@@ -245,7 +245,7 @@ class PiSDKTests(unittest.TestCase):
         models.save({'provider': 'pi_catalog', 'model': 'fixture'})
         log = self.root / 'frames.log'
         with patch.object(transport, 'FRAME_LOG', str(log)):
-            session = engine._session_factory([], RuntimeSettings.route(engine.settings.snapshot(), 'chat'))
+            session = engine._session_factory([], engine.settings.snapshot())
             self.resources.append(session)
             self.assertTrue(self.run_session(session)[-1]['success'])
             (folder / 'models.json').write_text(json.dumps({'providers': {'relay': self.relay(second.url, 'relay-key-two')}}),
@@ -557,7 +557,7 @@ class PiSDKTests(unittest.TestCase):
     def test_a_model_on_this_computer_from_the_users_pi_costs_nothing_until_it_moves(self):
         engine, folder = self.user_pi(relay=self.relay(self.model().url, 'relay-key'))
         engine.server.models.save({'provider': 'pi_catalog', 'pi_provider': 'relay', 'model': 'fixture'})
-        config = {**RuntimeSettings.route(engine.settings.snapshot(), 'chat'), 'max_budget_usd': 1e-9}
+        config = {**engine.settings.snapshot(), 'max_budget_usd': 1e-9}
         session = engine._session_factory([], config)
         self.resources.append(session)
         self.assertTrue(self.run_session(session)[-1]['success'])

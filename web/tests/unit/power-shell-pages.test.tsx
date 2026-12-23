@@ -38,7 +38,7 @@ it.each([
   ['任务', TasksGate, '派发任务与定时任务', 'plugins.personal_agent'],
   ['对话', ChatGate, 'AI 对话', 'plugins.light_ai'],
 ])('%s', async (_, Gate, board, item) => {
-  setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+  setPlugins({ 'plugins.light_ai': false });
   const { part, reads, feeds } = await open(Gate, board);
   expect(part.textContent).toContain('已关闭');
   expect(reads).toEqual([]);

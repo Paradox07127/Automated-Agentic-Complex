@@ -42,8 +42,6 @@ def parse_args(argv=None):
     parser.add_argument("--port", type=int, default=paths.AGENTD_PORT)
     parser.add_argument("--state-dir", default=paths.STATE_DIR_DEFAULT,
                         help="holds hook.token and ui-runtime.json (both 0600)")
-    parser.add_argument("--bin-dir", help="the shell's <support>/bin; agentd removes MCP server entries that run its launcher "
-                                          "only when given")
     parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
     parser.add_argument("--privacy-config", help="Native config.json: the saved settings, read at start and on POST /settings/changed; the table defaults without it")
     parser.add_argument("--settings-defaulted", action="store_true",

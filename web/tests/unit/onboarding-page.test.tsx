@@ -13,6 +13,9 @@ import { ToastHost } from '../../src/shell/toast';
 import { isDisabled } from './dom';
 import { pluginsReset } from './plugins';
 
+/** The app starts on Pi. */
+const PI = { backend: 'pi', auth_source: 'existing_login' };
+
 type Fake = AgenticComplexBridge;
 type Reply = { status: number; body: unknown; error?: { code: string } };
 type Answer = (body: unknown) => Reply | Promise<Reply> | undefined;
@@ -26,6 +29,7 @@ const bodies = (route: string) => sent.filter(([r]) => r === route).map(([, body
 function open(over: Record<string, Answer> = {}, patch: (fake: Fake) => Partial<Fake> = () => ({})) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   sent = [];
+  void fake.agentd.request('PUT', '/character/runtime', PI);
   const request = ((method: HttpMethod, path: string, body?: unknown) => {
     sent.push([`${method} ${path}`, body]);
     const r = over[`${method} ${path}`]?.(body);
@@ -56,13 +60,11 @@ async function choose(name: RegExp) {
   fireEvent.click(cell);
 }
 
-const harnessBridge = async () => (await shell.settings.read()).saved['plugins.harness_bridge'];
 const KERNELS = [
   { backend: 'claude', acp_agent: null, name: 'Claude Code', version: null, state: 'signed_out' },
   { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null, state: 'ready' },
 ];
 const localKernels = { 'GET /character/local-kernels': () => ({ status: 200, body: { kernels: KERNELS } }) };
-const PI = { backend: 'pi', auth_source: 'existing_login' };
 
 async function pick(select: string, option: string) {
   fireEvent.click(await screen.findByRole('button', { name: select }));
@@ -255,9 +257,9 @@ describe('首次设置', () => {
     open(localKernels);
     await toStep(2);
     await choose(/^DeepSeek Harness/);
-    await waitFor(async () => expect(await harnessBridge()).toBe(true));
+    await waitFor(() => expect(bodies('PUT /character/runtime')).toHaveLength(1));
     await choose(/^Pi/);
-    await waitFor(async () => expect(await harnessBridge()).toBe(false));
+    await waitFor(() => expect(bodies('PUT /character/runtime')).toHaveLength(2));
     expect(bodies('PUT /character/runtime')).toEqual([
       { ...PI, backend: 'acp', acp_agent: 'deepseek-harness' },
       PI,
@@ -265,9 +267,7 @@ describe('首次设置', () => {
   });
 
   it('names a saved ACP agent the guide does not offer, never by its id', async () => {
-    open({ ...localKernels, 'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), backend: 'acp', acp_agent: 'gemini' } }) }, (fake) => ({
-      settings: { ...fake.settings, read: async () => fake.settings.read().then((r) => ({ ...r, saved: { ...r.saved, 'plugins.harness_bridge': true } })) },
-    }));
+    open({ ...localKernels, 'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), backend: 'acp', acp_agent: 'gemini' } }) });
     await toStep(2);
     expect((await screen.findByRole('radio', { name: /^Gemini CLI/ })).getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByRole('radio', { name: /^(acp:)?gemini/ })).toBeNull();
@@ -309,14 +309,6 @@ describe('首次设置', () => {
     await pick('模型提供方', 'DeepSeek');
     await waitFor(() => expect(bodies('POST /model/settings')).toEqual([{ provider: 'deepseek' }]));
     expect(bodies('PUT /character/runtime')).toEqual([{ auth_source: 'api_key' }]);
-  });
-
-  it('gives 对话 back to Pi when the picked kernel’s switch is refused', async () => {
-    open(localKernels, (fake) => ({ settings: { ...fake.settings, save: async () => ({ error: 'not_allowed', restart: 'none', notApplied: [] }) } }));
-    await toStep(2);
-    await choose(/^DeepSeek Harness/);
-    await waitFor(() => expect(bodies('PUT /character/runtime').at(-1)).toEqual(PI));
-    expect(await harnessBridge()).not.toBe(true);
   });
 
   it('takes the next kernel only once the first is saved, so the later pick is the one that runs', async () => {

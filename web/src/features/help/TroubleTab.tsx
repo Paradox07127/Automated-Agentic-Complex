@@ -5,7 +5,6 @@ import { failureEntry, failureWords } from '../../domain/errorText';
 import { intlLocale } from '../../i18n';
 import { openChatDraft } from '../../shell/chatInput';
 import { usePlugins } from '../../shell/plugins';
-import { chatRuns } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Empty, Fold } from '../../ui';
 import type { CodexEntry } from '../codex/types';
@@ -85,7 +84,7 @@ export function ErrorPaper({ record, actions }: { record: ErrorRecordRow; action
   const w = failureWords({ code, detail });
   const raw = [w.code, detail].filter(Boolean).join('\n');
   const onNav = () => actions.leave(() => {});
-  const canAsk = chatRuns(usePlugins());
+  const canAsk = usePlugins().light_ai;
   const copy = () => void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts));
   return (
     <Paper title={w.reason} foot={

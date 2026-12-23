@@ -17,7 +17,7 @@ The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), *
 
 Each capability is a plug-in with its own switch, managed on the separate **Features** page (`⌘6` / `Ctrl+6`, with a skill-tree canvas, a list view and import of local custom plug-ins). Only **AI Chat**, **Voice** (on slower machines the first launch mutes her voice; you can still talk to her) and **Dance** are on by default; everything else starts off. A disabled plug-in does no background polling or model calls, keeps only its switch in the feature detail, and its settings stay greyed out until it is on; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. After you change a plug-in switch, the background service restarts by itself and applies it.
 
-### 15 Built-in Plug-ins (+ Custom Plug-ins)
+### 14 Built-in Plug-ins (+ Custom Plug-ins)
 
 - **Enabled by default**:
   - **AI Chat** (`Features`): character conversations, memory, and proactive interaction.
@@ -28,7 +28,6 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
   - **Screen Reading** (`Features`): reads the foreground window, selected text, or clipboard only when you press its hotkey, click a button, or hold to talk; it can point at the screen with a box and guide you step by step.
   - **Agent Sessions** (`Features`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
   - **Daily Brief** (`Features`): generates scheduled daily and weekly briefings and tallies the character’s day; screen awareness is not required.
-  - **External AI Engines** (`Settings › AI Engine`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
   - **Tasks & Schedules** (`Features`): longer tasks and recurring schedules in the background; she reads your files only after you give them to her.
   - **Computer Use** (`Features`): inspection, reading, screenshots, and UI actions on native windows; it stops when you touch the keyboard or mouse.
   - **External Access** (`Features`): allows other local agents to talk to the character via MCP or CLI.
@@ -46,12 +45,12 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
 | **Character & Desktop** | Character movement & framing (full/bust, click action), window interaction, touch & gaze, expression/physics toggles, and desktop overlays (shared across characters) |
 | **Graphics** | Quality presets, FPS and battery limits, anti-aliasing (SSAA / temporal TAA / SMAA / off), key light & outline, ground shadow, camera, and weather (shared across characters) |
 | **Features** | Voice (plug-in toggle, Operator Voice Output, global speech volume, TTS status), proactive interaction (Only When Asked or one proactive level) and quiet hours, screen awareness / screen reading / agent sessions / daily brief, and computer use / tasks / external access / motion generation / video mocap plug-ins |
-| **AI Engine** | Light AI & External AI Engines plug-ins, accounts & API keys, OpenAI-compatible LLM service, model & per-purpose routing (developer mode), question card toggle, web access mode & search backend, Pi per-run cap, and global daily usage caps |
+| **AI Engine** | AI engine choice, accounts & API keys, OpenAI-compatible LLM service, model & the model for background work, question card toggle, web access mode & search backend, Pi per-run cap, and global daily usage caps |
 | **Privacy & Data** | Outbound data overview, system permissions, sensitive redaction, allow/exclude lists, retention periods and the data folder, and local data cleanup and reset to defaults |
 | **Shortcuts** | Global shortcut bindings and conflict indicators |
 | **About** | Version info and updates, downloadable components, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
 
-Only troubleshooting rows show in developer mode alone: the AI Engine troubleshooting rows (run source, executable, provider, API address, unpriced model rates) under AI Engine, the test notification card under General, and Log Folder, the background service and the developer parameters under About. Turn developer mode on under **Settings › About › Troubleshooting**.
+Only troubleshooting rows show in developer mode alone: the AI Engine troubleshooting rows (run source, executable, provider, API address) under AI Engine, the test notification card under General, and Log Folder, the background service and the developer parameters under About. Turn developer mode on under **Settings › About › Troubleshooting**.
 
 ---
 
@@ -69,9 +68,9 @@ Only troubleshooting rows show in developer mode alone: the AI Engine troublesho
 Configure the active AI Engine under **Settings › AI Engine**:
 
 - **Pi** (default, bundled Node SDK runtime): configure providers under **Settings › AI Engine › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › AI Engine**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
-- **Local Codex / Claude Code / ACP agents** (requires **External AI Engines**): executables are auto-detected, or chosen manually in developer mode; accounts reuse each CLI's own login by default; Claude Code and Codex can also sign in inside the app, and Codex can use API credentials. Turning **External AI Engines** on or off for the first time needs a restart of the background service.
+- **Local Codex / Claude Code / ACP agents**: executables are auto-detected, or chosen manually in developer mode; accounts reuse each CLI's own login by default; Claude Code and Codex can also sign in inside the app, and Codex can use API credentials. One ChatGPT account works from Pi, Codex in the app or Codex in the terminal: while the chosen one is signed out another is used and named in the steps bar, never a pay-as-you-go API key.
 
-With **Developer mode** enabled, **Settings › AI Engine › 模型** unlocks per-purpose routing to assign distinct AI Engines, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control** (any engine other than Pi needs **External AI Engines**). Reply language is configured globally under **Settings › General › Language** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).
+**Model for Background Work** under **Settings › AI Engine › Model** picks another AI engine and model for background tasks, the proactive judge, screen understanding, memory, journal and briefs; chat and computer control within a chat use the main AI engine. Reply language is configured globally under **Settings › General › Language** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).
 
 Persona and performance come from the character package; history, tasks, memory, tool calls, and authorizations stay in the app across AI Engine switches. See [Character AI Engines](architecture/agentd.en.md#character-ai-engines).
 

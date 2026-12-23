@@ -4,19 +4,14 @@ JSON-RPC only); every other subcommand calls one of agentd's /integration routes
 Both read <state-dir>/integration-runtime.json on each call, so they follow agentd across restarts."""
 import argparse
 import datetime
-import difflib
 import http.client
 import json
-import os
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 import re
-import subprocess
 import sys
-import tomllib
 from urllib.parse import urlencode, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fsutil import atomic_write_text  # noqa: E402
 from infra import paths  # noqa: E402
 from infra.mcp_stdio import RpcError, schema, serve_stdio  # noqa: E402
 
@@ -187,214 +182,12 @@ def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
             raise RpcError(-32602, f"Unknown tool: {name}")
         return tool_result(client, name, arguments, caller)
 
-    serve_stdio(stream, output, NAME, tools, call, MAX_REQUEST, initialized)
-
-
-# `agentic-complex install-mcp`: the MCP server's entry in one agent client's user settings. Files and formats:
-# - claude: `claude mcp add-json --scope user` writes ~/.claude.json, https://code.claude.com/docs/en/mcp
-# - codex: [mcp_servers.<name>] in ~/.codex/config.toml, https://developers.openai.com/codex/mcp
-# - gemini: mcpServers in ~/.gemini/settings.json, https://geminicli.com/docs/tools/mcp-server/
-# - cursor: mcpServers in ~/.cursor/mcp.json, https://cursor.com/docs/mcp
-NAME = "agentic-complex"
-CLIENTS = ("claude", "codex", "gemini", "cursor")
-SCRIPT = str(Path(__file__).resolve().parent / "agentic_complex.py")
-
-
-def server(launcher, state_dir):
-    if launcher is None:
-        return {"command": sys.executable, "args": ["-I", SCRIPT, "--state-dir", str(state_dir), "mcp"]}
-    if launcher.lower().endswith(".cmd"):
-        return {"command": "cmd", "args": ["/c", launcher, "mcp"]}
-    return {"command": launcher, "args": ["mcp"]}
-
-
-def config_path(client):
-    if client == "claude":
-        return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()) / ".claude.json"
-    if client == "codex":
-        return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
-    return Path.home() / {"gemini": ".gemini/settings.json", "cursor": ".cursor/mcp.json"}[client]
-
-
-def _others(text):
-    data = tomllib.loads(text)
-    servers = data.get("mcp_servers", {})
-    servers.pop(NAME, None)
-    if not servers:
-        data.pop("mcp_servers", None)
-    return data
-
-
-HEADER = re.compile(rf"^[ \t]*\[\s*mcp_servers\.(?:{re.escape(NAME)}|\"{re.escape(NAME)}\")\s*(?:\]|\.)", re.M)
-
-
-def _codex_span(old):
-    """(start, stop, whether another table follows) of our table and its subtables in config.toml; None without it."""
-    found = HEADER.search(old)
-    if found is None:
-        return None
-    rest = re.compile(r"^[ \t]*\[", re.M)
-    end = found.end()
-    while (following := rest.search(old, end)) is not None and HEADER.match(old, following.start()):
-        end = following.end()
-    return found.start(), following.start() if following else len(old), following is not None
-
-
-def codex_text(old, entry):
-    # A JSON string is a TOML basic string.
-    block = (f"[mcp_servers.{NAME}]\ncommand = {json.dumps(entry['command'], ensure_ascii=False)}\n"
-             f"args = [{', '.join(json.dumps(arg, ensure_ascii=False) for arg in entry['args'])}]\n")
-    span = _codex_span(old)
-    if span is None:
-        new = old + ("\n" if old and not old.endswith("\n") else "") + ("\n" if old else "") + block
-    else:
-        start, stop, following = span
-        new = old[:start] + block + ("\n" if following else "") + old[stop:]
-    # A header-like line inside a multiline string can still end the table early.
-    if _others(new) != _others(old):
-        raise ValueError(f"replacing [mcp_servers.{NAME}] would change other settings")
-    return new
-
-
-def codex_removed(old):
-    span = _codex_span(old)
-    if span is None:
-        raise ValueError(f"[mcp_servers.{NAME}] is not a table of its own")
-    start, stop, following = span
-    if following:
-        new = old[:start] + old[stop:]
-    else:
-        head = old[:start]
-        new = head.rstrip("\r\n") + (("\r\n" if head.endswith("\r\n") else "\n") if head.strip() else "")
-    if _others(new) != _others(old) or NAME in tomllib.loads(new).get("mcp_servers", {}):
-        raise ValueError(f"removing [mcp_servers.{NAME}] would change other settings")
-    return new
-
-
-def json_text(old, entry):
-    data = json.loads(old) if old.strip() else {}
-    if not isinstance(data, dict) or not isinstance(data.setdefault("mcpServers", {}), dict):
-        raise ValueError("mcpServers is not an object")
-    data["mcpServers"][NAME] = entry
-    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-
-
-CLAUDE_TIMEOUT = 30  # seconds `claude mcp remove` may take
-
-
-def _entry(client, old):
-    """The server under our name in one client's settings text, None without it."""
-    if client == "codex":
-        return tomllib.loads(old).get("mcp_servers", {}).get(NAME)
-    data = json.loads(old) if old.strip() else {}
-    if not isinstance(data, dict):
-        raise ValueError("the settings are not an object")
-    servers = data.get("mcpServers")
-    return servers.get(NAME) if isinstance(servers, dict) else None
-
-
-def ours(entry, bin_dir, state_dir):
-    """Whether entry is one `server()` writes for this installation; bin_dir None: no launcher is ours."""
-    command, args = entry.get("command"), entry.get("args")
-    if not isinstance(command, str) or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
-        return False
-    if bin_dir is not None:
-        if args == ["mcp"] and Path(command) == Path(bin_dir, NAME):
-            return True
-        if command == "cmd" and len(args) == 3 and args[0] == "/c" and args[2] == "mcp" \
-                and PureWindowsPath(args[1]) == PureWindowsPath(bin_dir, f"{NAME}.cmd"):
-            return True
-    return len(args) == 5 and args[0] == "-I" and Path(args[1]) == Path(SCRIPT) and args[2] == "--state-dir" \
-        and Path(args[3]) == Path(state_dir) and args[4] == "mcp"
-
-
-def uninstall(client, bin_dir, state_dir):
-    path = config_path(client).resolve()
-    if not path.exists():
-        return False
-    original = path.read_bytes()
-    old = original.decode("utf-8")
-    entry = _entry(client, old)
-    if entry is None:
-        return False
-    if not isinstance(entry, dict) or not ours(entry, bin_dir, state_dir):
-        raise ValueError(f"its {NAME} server is not this installation's")
-    if client == "claude":
-        from character_agent.harness.acp_agents import _which, acp_child_env, search_path
-        if (claude := _which("claude", search_path())) is None:
-            raise ValueError("claude is not installed")
-        try:
-            subprocess.run([claude, "mcp", "remove", "--scope", "user", NAME], check=True, env=acp_child_env(),
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=CLAUDE_TIMEOUT)
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            raise ValueError(str(error)) from None
-        if _entry(client, path.read_text(encoding="utf-8")) is not None:
-            raise ValueError(f"claude mcp remove left {NAME} in place")
-        return True
-    if client == "codex":
-        new = codex_removed(old)
-    else:
-        data = json.loads(old)
-        del data["mcpServers"][NAME]
-        new = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-    if path.read_bytes() != original:
-        raise ValueError("the settings changed while being edited")
-    atomic_write_text(path, new, mode=path.stat().st_mode & 0o777)
-    return True
-
-
-def run(args):
-    entry = server(args.launcher, args.state_dir)
-    path = config_path(args.client)
-    old = path.read_text(encoding="utf-8") if path.exists() else ""
-    summary = {"client": args.client, "file": str(path), "server": entry}
-    try:
-        if args.client == "claude":
-            current = _entry("claude", old)
-            wanted = {"type": "stdio", **entry, "env": {}}
-            before, after = json.dumps(current, indent=2) + "\n", json.dumps(wanted, indent=2) + "\n"
-            commands = [["claude", "mcp", "add-json", "--scope", "user", NAME, json.dumps(wanted)]]
-            summary["commands"] = commands
-            if current is not None:
-                commands.insert(0, ["claude", "mcp", "remove", "--scope", "user", NAME])
-        elif args.client == "codex":
-            before, after = old, codex_text(old, entry)
-        else:
-            before, after = old, json_text(old, {"type": "stdio", **entry} if args.client == "cursor" else entry)
-    except ValueError as error:
-        print(json.dumps({**summary, "error": "unreadable_settings", "detail": str(error)}, ensure_ascii=False))
-        return 1
-    diff = "".join(difflib.unified_diff(before.splitlines(True), after.splitlines(True), str(path), str(path)))
-    summary.update(changed=before != after, written=False)
-    print(diff or f"{path}: no change\n", end="", file=sys.stderr)
-    if args.write and summary["changed"]:
-        if args.client == "claude":
-            from character_agent.harness.acp_agents import _which, search_path
-            if (claude := _which("claude", search_path())) is None:
-                print(json.dumps({**summary, "error": "claude_not_found"}, ensure_ascii=False))
-                return 1
-            try:
-                for command in commands:
-                    subprocess.run([claude, *command[1:]], check=True, stdout=subprocess.DEVNULL)
-            except subprocess.CalledProcessError as error:
-                if current is not None and command is commands[-1]:
-                    subprocess.run([claude, "mcp", "add-json", "--scope", "user", NAME, json.dumps(current)],
-                                   stdout=subprocess.DEVNULL)
-                print(json.dumps({**summary, "error": "claude_failed", "detail": str(error)}, ensure_ascii=False))
-                return 1
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_text(path, after, mode=path.stat().st_mode & 0o777 if path.exists() else None)
-        summary["written"] = True
-    print(json.dumps(summary, ensure_ascii=False, indent=1))
-    return 0
+    serve_stdio(stream, output, "agentic-complex", tools, call, MAX_REQUEST, initialized)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="agentic-complex", description=__doc__.split("\n")[0])
     parser.add_argument("--state-dir", type=Path, default=paths.app_state_dir(), help="agentd's state directory")
-    parser.add_argument("--launcher", help="the script that runs this program; install-mcp writes it as the command")
     parser.add_argument("--source", default="cli", help="the caller's name on cards and memory candidates")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("mcp", help="serve the tools over MCP stdio")
@@ -406,15 +199,10 @@ def main(argv=None):
                 sub.add_argument(field, type=kind)
             else:
                 sub.add_argument("--" + field.replace("_", "-"), dest=field, type=kind, choices=spec.get("enum"))
-    sub = commands.add_parser("install-mcp", help="add this MCP server to one agent client's user settings")
-    sub.add_argument("--client", choices=CLIENTS, required=True)
-    sub.add_argument("--write", action="store_true", help="make the change; without it only show it")
     args = parser.parse_args(argv)
     client = Client(args.state_dir)
     if args.command == "mcp":
         return serve(client)
-    if args.command == "install-mcp":
-        return run(args)
     name = args.command.replace("-", "_")
     status, body = run_tool(client, name, {k: v for k in TOOLS[name][1]["properties"] if (v := getattr(args, k)) is not None},
                             _source(args.source))

@@ -163,7 +163,7 @@ test('a stop while a restart is stopping agentd wins: agentd stays stopped', asy
 test('<support>/bin holds the hook script only with coding sessions on and the CLI only with external access on, and keeps other files', async () => {
   await withAgentd(async ({ dir, supervisor, save, running }) => {
     const bin = join(dir, 's/bin'), platform = process.platform === 'win32' ? 'windows' : 'mac';
-    const hook = hookScript('', [], '', platform).name, cli = cliScript('', [], '', '', '', platform).name;
+    const hook = hookScript('', [], '', platform).name, cli = cliScript('', [], '', '', platform).name;
     mkdirSync(bin);
     writeFileSync(join(bin, 'native-host'), 'kept');
     let launch = 0;

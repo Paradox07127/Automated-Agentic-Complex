@@ -56,7 +56,7 @@ export function SeeGroup() {
 function PermSection({ open: linked }: { open: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, perms } = useSettings();
-  const { plugins } = usePluginsOn();
+  const plugins = usePluginsOn();
   const needing = (p: PermRow) => permUsers(p.kind, plugins, model.value('sysnotify') === true, true);
   const known = perms.filter((p) => p.state !== 'loading' && p.state !== 'unread' && p.state !== 'unsupported');
   const granted = known.filter((p) => p.state === 'granted').length;

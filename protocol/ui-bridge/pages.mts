@@ -34,7 +34,7 @@ export const PAGES = {
   home: { name: 'home', icon: 'grid', en: 'Home', order: 5, hotkey: '⌘0', exit: 'watchOut' },
   overview: { name: 'dailyReport', icon: 'sun', en: 'Briefing', order: 10, hotkey: '⌘1',
     look: 'path', glyph: 'adventurebook_icon', underTop: true, exit: 'missionOut' },
-  chat: { name: 'chat', icon: 'send', en: 'Chat', order: 20, hotkey: '⌘2', pluginsAny: ['light_ai', 'harness_bridge'], lattice: false, exit: 'snsFriendOut' },
+  chat: { name: 'chat', icon: 'send', en: 'Chat', order: 20, hotkey: '⌘2', pluginsAny: ['light_ai'], lattice: false, exit: 'snsFriendOut' },
   memory: { name: 'memory', icon: 'data', en: 'Memory', order: 30, hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],
     look: 'path', glyph: 'narrate', underTop: true, exit: 'prtsOut' },
   character: { name: 'operator', icon: 'user', en: 'Character', order: 15, hotkey: '⌘4', look: 'stage', glyph: 'charinfo_icon', underTop: true, exit: 'charInfoOut' },

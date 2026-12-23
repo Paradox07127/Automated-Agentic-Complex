@@ -45,7 +45,7 @@ const installed = (backend: 'codex', path: string, version: string) => ({
   login_command: `${path} login`,
 });
 
-/** `GET /character/runtime` (integration.py public()): the 21 settings keys, each purpose's route and discovery. */
+/** `GET /character/runtime` (integration.py public()): the settings keys, the state of both routes and discovery. */
 export const WIRE_RUNTIME: WireRuntimePublic = {
   backend: 'codex',
   runtime_source: 'local',
@@ -60,11 +60,9 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   interactive_tools: true,
   history_retention: 'keep',
   web_access: 'search',
-  routes: {
-    ...Object.fromEntries(
-      (['chat', 'background', 'judge', 'understand', 'memory', 'computer'] as const).map((p) => [p, { backend: 'codex', acp_agent: null, model: null, effort: null, follows_main: true, ready: true, error: null }]),
-    ),
-  } as WireRuntimePublic['routes'],
+  routes: { chat: { backend: 'codex', ready: true, error: null }, background: { backend: 'codex', ready: true, error: null } },
+  background: null,
+  using: null,
   acp_agent: null,
   acp_launcher: 'local',
   workspace_dir: null,
@@ -72,7 +70,6 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   pi_tool_approval: true,
   daily_budget_usd: null,
   daily_token_cap: null,
-  unpriced_usd_per_mtok: { input: 3, output: 15 },
   ready: true,
   error: null,
   auto_selected: false,

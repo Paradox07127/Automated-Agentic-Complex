@@ -13,7 +13,7 @@ import type { ModelProvider, WireModelSettings } from '../wire';
 import { keySaved } from './useModelTest';
 
 /** agentd dropped this provider's key with its old address, and none is saved since. */
-export const keyCleared = (models: WireModelSettings | null, provider: ModelProvider) =>
+const keyCleared = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.key_cleared?.includes(provider) === true && !models.backends[provider]?.has_key;
 
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>

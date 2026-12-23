@@ -1,4 +1,5 @@
 """Runtime choice and credential-source tests; never inspect real account state."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -23,6 +24,18 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(RuntimeSettings(self.root).snapshot(), saved)
         assert_private(self, self.settings.path)
         self.assertFalse(any(key in self.settings.snapshot() for key in ('persona', 'memory', 'api_key')))
+
+    def test_the_table_of_purposes_becomes_the_choice_of_its_background_row(self):
+        row = {'backend': 'claude', 'acp_agent': None, 'model': 'sonnet', 'effort': 'high'}
+        kept = {'backend': 'claude', 'acp_agent': None, 'model': 'sonnet'}
+        for routes, background in (({'background': row, 'memory': {**row, 'model': 'haiku'}}, kept),
+                                   ({'memory': row}, None), ({'background': {**row, 'backend': 'gone'}}, None), ('bad', None)):
+            with self.subTest(routes=routes):
+                atomic_write_text(self.settings.path, json.dumps({'model': 'kept', 'routes': routes,
+                                                                  'unpriced_usd_per_mtok': {'input': 1, 'output': 2}}))
+                loaded = RuntimeSettings(self.root)
+                self.assertEqual((loaded.error, loaded.snapshot()['model'], loaded.snapshot()['background']), (None, 'kept', background))
+                self.assertEqual(loaded.save(loaded.snapshot()), loaded.snapshot())
 
     def test_a_save_over_a_config_past_reading_keeps_it_aside_and_one_that_cannot_be_opened_is_not_written_over(self):
         path = self.settings.path

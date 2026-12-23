@@ -56,8 +56,24 @@ describe('a plug-in\'s details', () => {
   });
 });
 
+it.each([
+  ['mac', '/Users/me/App Support/logs', { command: '/Users/me/App Support/bin/agentic-complex', args: ['mcp'] }],
+  ['windows', 'C:\\Users\\me\\app\\logs', { command: 'cmd', args: ['/c', 'C:\\Users\\me\\app\\bin\\agentic-complex.cmd', 'mcp'] }],
+] as const)('gives other tools a config that starts her MCP server as it is on %s', async (platform, support, server) => {
+  const fake = createFakeBridge({ surface: 'main', still: true });
+  const logs = { ...fake.logs, sources: async () => ({ ...(await fake.logs.sources()), dirs: { support, web: support } }) };
+  window.agenticComplex = { ...fake, platform, logs };
+  pluginsOn('light_ai', 'external_access');
+  await mount('&item=plugins.external_access');
+  await waitFor(() => expect(document.getElementById('set-external-json')).not.toBeNull());
+  const text = (kind: string) => document.querySelector(`#set-external-${kind} code`)!.textContent!;
+  expect(JSON.parse(text('json'))).toEqual({ mcpServers: { 'agentic-complex': server } });
+  // A TOML basic string and a JSON one escape alike.
+  expect(text('codex')).toBe(`[mcp_servers.agentic-complex]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}`);
+});
+
 it('says what else stops before a feature is turned off', async () => {
-  pluginsOn('light_ai', 'harness_bridge', 'personal_agent');
+  pluginsOn('light_ai', 'personal_agent');
   await mount('&item=plugins.light_ai');
   const panel = await screen.findByRole('complementary');
   await within(panel).findByText(/^关闭后，.*派发任务与定时任务.*也将同步停用。$/);

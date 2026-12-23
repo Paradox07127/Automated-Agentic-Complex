@@ -345,7 +345,7 @@ def brief_day(server, day: date, now: float):
         "SELECT c.id,c.title,MIN(h.started_at),COUNT(*) FROM history_turns h JOIN conversation_turns t USING(event_id)"
         " JOIN conversations c ON c.id=t.conversation_id WHERE c.character_id=? AND NOT c.archived AND h.started_at>=? AND h.started_at<?"
         " AND NOT EXISTS (SELECT 1 FROM conversation_settings s WHERE s.key=?||h.event_id) GROUP BY c.id ORDER BY MIN(h.started_at)",
-        (server.character, start, stop, RUNNING))] if plugins.on('light_ai') or plugins.on('harness_bridge') else []
+        (server.character, start, stop, RUNNING))] if plugins.on('light_ai') else []
     focus, fg_hours = _focus(server, switches['scr'], switches['sites'], start, end)
     seen = _traces(rows, switches, server.spatial, since, start, stop, now)
     rollup = _rollup(server, day, day)

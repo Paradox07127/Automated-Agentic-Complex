@@ -1,6 +1,5 @@
 import logging
 from pathlib import Path
-import threading
 
 from character.guide import SESSION as GUIDE_SESSION
 from infra import paths, plugins
@@ -9,7 +8,7 @@ from sessions.approvals import HOOK_TIMEOUT
 from sessions.logs import SessionLogs
 from sessions.own import SessionManager, installed_argv, real_argv
 from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
-from tools import agentic_complex, install_hooks
+from tools import install_hooks
 
 LOG = logging.getLogger("daemon.main")
 
@@ -53,16 +52,3 @@ def follow_clients(server, args):
         else:
             if had:
                 LOG.info("removed the approval hook from %s because coding sessions is off", settings)
-    if not plugins.switched("external_access"):
-        def remove_mcp_entries():
-            for client in agentic_complex.CLIENTS:
-                try:
-                    removed = agentic_complex.uninstall(client, args.bin_dir, server.state_dir)
-                except (ValueError, OSError) as e:
-                    LOG.info("left the %s MCP server in %s: %s", agentic_complex.NAME, agentic_complex.config_path(client), e)
-                else:
-                    if removed:
-                        LOG.info("removed the %s MCP server from %s because external access is off",
-                                 agentic_complex.NAME, agentic_complex.config_path(client))
-        # the claude CLI can take seconds
-        threading.Thread(target=remove_mcp_entries, name="mcp-entry-removal", daemon=True).start()

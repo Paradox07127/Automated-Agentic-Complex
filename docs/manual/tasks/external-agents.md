@@ -43,9 +43,9 @@ related: other-kernels, screen-awareness, memory, reminders
 
 ## 打开它
 
-1. 先打开[AI 对话](app:features/plugins.light_ai)或[外部 AI 引擎接入](app:features/plugins.harness_bridge)。
+1. 先打开[AI 对话](app:features/plugins.light_ai)。
 2. 打开[功能 › 外部智能体接入](app:features/plugins.external_access)，等几秒。
-3. 把你的智能体接上。这一步要在终端里运行一条命令，命令在文档站本页的后半部分。
+3. 在它的详情里复制一段配置，粘贴到你的智能体的设置文件。Claude Code、Gemini CLI、Cursor 用第一段，Codex 用第二段。
 4. 重新打开那个智能体，跟它说：「让我的桌面角色跟我说一声你好」。
 
 她开口，或者身边出现一张卡片，就是接上了。
@@ -54,7 +54,7 @@ related: other-kernels, screen-awareness, memory, reminders
 
 ## 断开
 
-关掉[外部智能体接入](app:features/plugins.external_access)。几秒后，所有程序都连不上了，写进 Claude Code、Codex 等设置里的那一条也会自动删掉。
+关掉[外部智能体接入](app:features/plugins.external_access)。几秒后，所有程序都连不上了。粘贴进那些程序的那一段留着也没有用，可以自己删掉。
 
 > [!NOTE]
 > 不能只断开其中一个程序。只要开着，用你这个账户运行的程序都能接入。
@@ -82,38 +82,18 @@ related: other-kernels, screen-awareness, memory, reminders
 | macOS | `~/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex` |
 | Windows | `%APPDATA%\local.agenticcomplex.companion\bin\agentic-complex.cmd` |
 
-它能替你改好四种智能体的用户设置。先不带 `--write` 运行，只看会改什么。
+功能的详情里有两段配置，路径已经填好，点「复制」就能拿走：
 
-macOS：
-
-```bash
-AC="$HOME/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex"
-"$AC" install-mcp --client claude
-"$AC" install-mcp --client claude --write
-```
-
-Windows（PowerShell）：
-
-```powershell
-$AC = "$env:APPDATA\local.agenticcomplex.companion\bin\agentic-complex.cmd"
-& $AC install-mcp --client claude
-& $AC install-mcp --client claude --write
-```
-
-最后一条的结果里有 `"written": true`，就是写好了。
-
-| 智能体 | `--client` | 改哪个文件 |
+| 智能体 | 用哪一段 | 粘贴到哪个文件 |
 | --- | --- | --- |
-| Claude Code | `claude` | `~/.claude.json`，通过 `claude mcp add-json` 写入 |
-| Codex | `codex` | `~/.codex/config.toml` |
-| Gemini CLI | `gemini` | `~/.gemini/settings.json` |
-| Cursor | `cursor` | `~/.cursor/mcp.json` |
+| Claude Code | 第一段 | `~/.claude.json` |
+| Gemini CLI | 第一段 | `~/.gemini/settings.json` |
+| Cursor | 第一段 | `~/.cursor/mcp.json` |
+| Codex | 第二段 | `~/.codex/config.toml` 的末尾 |
 
-写完后重新启动那个智能体。
+粘贴完重新启动那个智能体。其他支持 stdio 方式 MCP 服务器的程序，多半也用第一段。
 
-### 接其他智能体
-
-任何支持 stdio 方式 MCP 服务器的程序都能接。命令写上面的完整路径，参数写 `mcp`：
+第一段在 macOS 上是这样：
 
 ```json
 {
@@ -126,15 +106,14 @@ $AC = "$env:APPDATA\local.agenticcomplex.companion\bin\agentic-complex.cmd"
 }
 ```
 
-Windows 上，`command` 写 `cmd`，`args` 依次写 `/c`、`agentic-complex.cmd` 的完整路径、`mcp`。
-
-自己手动加的条目，名字是 `agentic-complex`、路径和参数也照上面写时，关掉功能会从 Claude Code、Codex、Gemini CLI 和 Cursor 里自动删除。其他程序里的要自己删。
+文件里已经有 `mcpServers` 时，只把 `agentic-complex` 这一项加进去，不要再写一个 `mcpServers`。Windows 上，`command` 是 `cmd`，`args` 依次是 `/c`、`agentic-complex.cmd` 的完整路径、`mcp`，复制到的就是这样。
 
 ### 在脚本里用
 
 同一个程序也能直接当命令用，比如编译完让她说一声：
 
 ```bash
+AC="$HOME/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex"
 make && "$AC" --source build character-notify "编译完成，没有报错"
 ```
 

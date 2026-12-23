@@ -16,12 +16,12 @@ const STEP: Record<string, number> = {
 
 const CONNECTED = new Set(['chat-ok', 'voice', 'voice-loading', 'voice-nochar', 'voice-novoice', 'voice-granted', 'done']);
 
-/** The views on a kernel of this machine. */
+/** The views on Codex; the others start on Pi, as the app does. */
 const LOCAL = new Set(['chat-local', 'chat-login']);
 
-/** The view's saved values: 和她对话 off on chat-off, on elsewhere; the other kernels' plug-in on where one is picked. */
+/** The view's saved values: 和她对话 off on chat-off, on elsewhere. */
 function demoSaved(demo: string | null, saved: Record<string, SettingValue>): Record<string, SettingValue> {
-  return { ...saved, 'plugins.light_ai': demo !== 'chat-off', 'plugins.harness_bridge': LOCAL.has(demo ?? ''), mute: false, tts: 'local' };
+  return { ...saved, 'plugins.light_ai': demo !== 'chat-off', mute: false, tts: 'local' };
 }
 
 /** The view's account: one ChatGPT sign-in with a model once connected, none before; DeepSeek without a key on chat-key. */
@@ -48,7 +48,7 @@ function demoKernels(demo: string | null, found: LocalKernel[]): LocalKernel[] {
   ];
 }
 
-/** The view's kernel: Codex, not signed in on chat-login. */
+/** The view's kernel: not signed in on chat-login. */
 function demoRuntime(demo: string | null, r: WireRuntimePublic): WireRuntimePublic {
   if (demo !== 'chat-login') return r;
   return { ...r, auth_source: 'product_login', ready: false, error: 'product_login_required', product_login: { pending: null, error: null, detail: null, accounts: { codex: { signed_in: false, email: null, plan: null } } } };
@@ -80,6 +80,7 @@ export function guideDemo(base: AgenticComplexBridge): AgenticComplexBridge {
   const demo = () => hashQuery().get('demo');
   if (demo()) sessionStorage.setItem('onboarding.step', String(STEP[demo()!] ?? 1));
   const off = () => demo() === 'agentd-off', { request } = base.agentd;
+  if (!LOCAL.has(demo() ?? '')) void request('PUT', '/character/runtime', { backend: 'pi' });
   const answer = (method: HttpMethod, path: string, body: unknown): unknown => {
     if (method !== 'GET') return body;
     if (path === '/model/settings') return demoModels(demo(), body as WireModelSettings);

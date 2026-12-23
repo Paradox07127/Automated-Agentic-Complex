@@ -64,7 +64,7 @@
     "noModel": "无可用模型",
     "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
     "noModelPiKey": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key",
-    "noModelPiKeyOr": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key，或在「设置 › AI 引擎 › 更换 AI 引擎」换回已登录的 {{name}}",
+    "noModelPiKeyOr": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key，或在「设置 › AI 引擎 › 谁来回答」换回已登录的 {{name}}",
     "setUp": "前往配置"
   },
   "send": {
@@ -230,7 +230,6 @@
     "activateFailed": "未能切换对话",
     "kernelReady": "AI 引擎已就绪",
     "mainKernelNotReady": "重新检测：主 AI 引擎仍未就绪",
-    "chatKernelNotReady": "重新检测：对话用的 AI 引擎仍未就绪，请到 设置 › AI 引擎 › 按用途分配 AI 引擎 检查对话的 AI 引擎",
     "kernelNotReady": "重新检测：AI 引擎仍未就绪",
     "copiedMessage": "已复制消息",
     "copyMessageFailed": "未能复制消息",

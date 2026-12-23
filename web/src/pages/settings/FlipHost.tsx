@@ -5,7 +5,6 @@ import type { WireRuntimePublic } from '../../domain/wire';
 import type { PluginFlipRequest } from '../../shell/CmdPalette.data';
 import { navigate } from '../../shell/nav';
 import { useCharSettings } from '../character/settings';
-import { runtimeView } from './ctx';
 import { pluginFlip } from './flip';
 import { useSettingsModel } from './model';
 import type { Native } from './native';
@@ -25,7 +24,7 @@ function Flip({ request, native, runtime }: { request: PluginFlipRequest; native
   const model = useSettingsModel({ native, runtime, everyUndo: true });
   const client = useQueryClient();
   useEffect(() => {
-    void pluginFlip({ model, runtime: runtime && runtimeView(runtime), goRow: (item) => navigate({ page: 'features', item }), client })(request.id, request.on, request.with);
+    void pluginFlip({ model, goRow: (item) => navigate({ page: 'features', item }), client })(request.id, request.on, request.with);
     // Once for each press in ⌘K.
   }, [request]);
   return <SettingsOverlays model={model} />;

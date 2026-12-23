@@ -21,7 +21,6 @@ ATTEMPT_DAYS = 8
 
 
 class Purpose(NamedTuple):
-    route: str
     effort: str
     seconds: int = 120
     calls: int | None = 8  # tool calls; None: no limit
@@ -35,25 +34,25 @@ class Purpose(NamedTuple):
 
 
 PURPOSES = {
-    "proactive_decide": Purpose("judge", "low", seconds=30, calls=4, shown=False, priority=1, day=10),
-    "thought": Purpose("judge", "low", seconds=30, calls=4, priority=1, day=120, hour=30),
-    "look": Purpose("judge", "low", seconds=30, calls=4, priority=0),
-    "repeat": Purpose("judge", "low", seconds=30, calls=4, day=1, hour=1),
-    "observation_interpret": Purpose("understand", "low", calls=16, output=64_000,
+    "proactive_decide": Purpose("low", seconds=30, calls=4, shown=False, priority=1, day=10),
+    "thought": Purpose("low", seconds=30, calls=4, priority=1, day=120, hour=30),
+    "look": Purpose("low", seconds=30, calls=4, priority=0),
+    "repeat": Purpose("low", seconds=30, calls=4, day=1, hour=1),
+    "observation_interpret": Purpose("low", calls=16, output=64_000,
                                      tools=("observation_read", "observation_changes", "observation_image"), day=240, hour=30),
-    "observation_vision": Purpose("understand", "low", calls=None, output=None, day=20),
-    "user_vision": Purpose("understand", "low", calls=None, output=None, priority=0),
-    "observation_brief": Purpose("understand", "medium", calls=12, tools=("knowledge_search", "knowledge_read"), day=3, day_tokens=160_000),
-    "observation_summary": Purpose("understand", "low", calls=4, shown=False, day=144, hour=12),
-    "memory_extract": Purpose("memory", "medium", output=64_000, priority=2, day=40),
-    "worklog_fast": Purpose("memory", "low", day=120, hour=30),
-    "worklog_deep": Purpose("memory", "medium", day=38),
+    "observation_vision": Purpose("low", calls=None, output=None, day=20),
+    "user_vision": Purpose("low", calls=None, output=None, priority=0),
+    "observation_brief": Purpose("medium", calls=12, tools=("knowledge_search", "knowledge_read"), day=3, day_tokens=160_000),
+    "observation_summary": Purpose("low", calls=4, shown=False, day=144, hour=12),
+    "memory_extract": Purpose("medium", output=64_000, priority=2, day=40),
+    "worklog_fast": Purpose("low", day=120, hour=30),
+    "worklog_deep": Purpose("medium", day=38),
 }
 BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)
 SHARED_HOUR = tuple(name for name in PURPOSES if name in BACKGROUND and PURPOSES[name].hour is None)
 # USD per million tokens for a call without a price: Sonnet-class list prices, above most compatible APIs.
 UNPRICED_USD_PER_MTOK = {"input": 3.0, "output": 15.0}
-NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None, "unpriced_usd_per_mtok": UNPRICED_USD_PER_MTOK}
+NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None}
 
 
 def _raw(usage, name):
@@ -147,7 +146,7 @@ class UsageMeter:
             price = cost_usd
         unpriced = int(not local and price is None)
         limits = self.limits()
-        rate = limits["unpriced_usd_per_mtok"]
+        rate = UNPRICED_USD_PER_MTOK
         watch = self.on_near_cap is not None and (limits["daily_budget_usd"] is not None or limits["daily_token_cap"] is not None)
         caps = (limits["daily_budget_usd"], limits["daily_token_cap"])
         estimate = (sum(tokens[:3]) * rate["input"] + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0

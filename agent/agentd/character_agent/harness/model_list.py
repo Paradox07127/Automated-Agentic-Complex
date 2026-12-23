@@ -105,8 +105,7 @@ def acp(command, env, session_meta):
 
 
 def kernel_config(snapshot, kernel, acp_agent=None):
-    return RuntimeSettings.route({**snapshot, "routes": {"chat": {
-        "backend": kernel, "acp_agent": acp_agent, "model": None, "effort": None}}}, "chat")
+    return RuntimeSettings.on_engine(snapshot, {"backend": kernel, "acp_agent": acp_agent, "model": None})
 
 
 def listing(integration, config):

@@ -199,7 +199,7 @@ class StoreTest(Scratch):
         store.confirm(store.stage(package(self.tmp / "src"))["token"])
         with running("light_ai"):
             self.assertFalse(store.on(ID))
-        with running("harness_bridge", "screen_reading"):
+        with running("light_ai", "screen_reading"):
             self.assertTrue(store.on(ID))
             store.set(ID, on=False)
             self.assertFalse(store.on(ID))

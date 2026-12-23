@@ -136,7 +136,7 @@ export function usePending() {
   const plugins = usePlugins();
   const on: PendingReads = {
     approvals: plugins.personal_agent || plugins.coding_sessions || plugins.external_access,
-    interactions: plugins.light_ai || plugins.harness_bridge,
+    interactions: plugins.light_ai,
   };
   return useQuery({
     queryKey: [...PENDING_KEY, on.approvals, on.interactions],

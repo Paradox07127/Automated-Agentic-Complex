@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { chatRuns } from '../../shell/switches';
 import { PowerState } from '../../ui/game';
 import { ChatPage } from './Page';
 
@@ -9,7 +8,7 @@ import { ChatPage } from './Page';
 export function ChatGate() {
   const { t } = useTranslation(['chat', 'common', 'plugins']);
   const plugins = usePlugins();
-  if (chatRuns(plugins)) return <ChatPage />;
+  if (plugins.light_ai) return <ChatPage />;
   return (
     <PowerState state="off" mode="page" title={t('plugins:light_ai')} reason={t('gate.off')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'features', item: 'plugins.light_ai' }) }}>
       <div data-page="chat">

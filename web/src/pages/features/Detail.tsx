@@ -7,7 +7,7 @@ import { shellPlatform } from '../../bridge/platformText';
 import { useCopy } from '../../features/trace/CodeBlock';
 import { navigate } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute, unmet } from '../../shell/switches';
+import { offReason, PLUGIN_OPEN, unmet } from '../../shell/switches';
 import { openHelp } from '../../features/help';
 import { guideOf, SHOWCASE_ITEMS } from '../../features/codex/showcase';
 import { startTour } from '../../guide/GuideLayer';
@@ -16,7 +16,7 @@ import { FeatureIcon } from '../../ui/game';
 import { sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
-import { usePluginFlip, kernelKnown, switchingOf } from '../settings/flip';
+import { usePluginFlip, switchingOf } from '../settings/flip';
 import { FirstUseLine } from '../settings/firstUse';
 import { permMissingText, type PermRow, unconfirmed } from '../settings/perms';
 import { type Components, useMissing } from '../settings/groups/Components';
@@ -51,9 +51,9 @@ function Chips({ ids, on, onPick }: { ids: readonly string[]; on: (id: string) =
   ));
 }
 
-/** The `agentic-complex` program 外部智能体接入 puts in the support dir's `bin`, found from the log folder beside it; null until read. */
-function useCliPath(want: boolean): string | null {
-  const [path, setPath] = useState<string | null>(null);
+/** What starts the `agentic-complex` MCP server 外部智能体接入 puts in the support dir's `bin`, found from the log folder beside it; null until read. */
+function useMcpServer(want: boolean): { command: string; args: string[] } | null {
+  const [server, setServer] = useState<{ command: string; args: string[] } | null>(null);
   useEffect(() => {
     if (!want) return;
     let live = true;
@@ -61,29 +61,37 @@ function useCliPath(want: boolean): string | null {
       ({ dirs }) => {
         const windows = shellPlatform() === 'windows', sep = windows ? '\\' : '/';
         const support = dirs.support.slice(0, dirs.support.lastIndexOf(sep));
-        if (live && support) setPath(`${support}${sep}bin${sep}agentic-complex${windows ? '.cmd' : ''}`);
+        const program = `${support}${sep}bin${sep}agentic-complex`;
+        if (live && support) setServer(windows ? { command: 'cmd', args: ['/c', `${program}.cmd`, 'mcp'] } : { command: program, args: ['mcp'] });
       },
       () => {},
     );
     return () => void (live = false);
   }, [want]);
-  return want ? path : null;
+  return want ? server : null;
 }
 
-function CliRow({ path }: { path: string }) {
+/** The server as the clients' settings files take it: JSON for all but Codex, whose TOML reads a JSON string as its own. */
+const configText = {
+  json: (s: { command: string; args: string[] }) => JSON.stringify({ mcpServers: { 'agentic-complex': s } }, null, 2),
+  codex: (s: { command: string; args: string[] }) => `[mcp_servers.agentic-complex]\ncommand = ${JSON.stringify(s.command)}\nargs = ${JSON.stringify(s.args)}`,
+};
+
+function ConfigRow({ kind, text }: { kind: keyof typeof configText; text: string }) {
   const { t } = useTranslation(['settings', 'common', 'features']);
-  const { copied, copy } = useCopy(path);
+  const { copied, copy } = useCopy(text);
   return (
     <SRow
-      id="external-cli"
-      title={t('featureBoard.cliPath')}
+      id={`external-${kind}`}
+      title={t(`featureBoard.mcp.${kind}`)}
       control={
         <Btn size="sm" variant="ghost" icon="copy" onClick={copy}>
           {copied ? t('features:help.codeCopied') : t('common:actions.copy')}
         </Btn>
       }
     >
-      <code className={styles.path}>{path}</code>
+      <p className={styles.paste}>{t(`featureBoard.mcp.${kind}File`)}</p>
+      <code className={styles.path}>{text}</code>
     </SRow>
   );
 }
@@ -112,34 +120,22 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const switching = switchingOf(model).find((s) => s.id === id);
   const p = PLUGINS.find((x) => x.id === id)!;
   const state = graph.nodes.find((n) => n.id === id)!.state;
-  const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';
-  // 「AI 对话」 is on only with every plug-in its kernel runs on, as its card's switch reads it.
-  const isOn = id === 'light_ai' ? !kernelOff(pi, on) : on(id);
+  const isOn = on(id);
   // The program is there only while the feature is on.
-  const cli = useCliPath(id === 'external_access' && isOn);
+  const server = useMcpServer(id === 'external_access' && isOn);
   const reqs = p.requires as readonly string[];
   const lacks = unmet(reqs, on);
   const drives = items.filter((it) => it.requires.some((r) => r.split('|').includes(id))).map((it) => it.id);
   const itemOf = (x: string) => items.find((it) => it.id === x);
   const named = (x: string) => nameOf(x, itemOf(x)?.user);
-  // Turned off, these lose their last running prerequisite; 「AI 对话」 takes harness_bridge off with it.
-  const off = new Set(Object.keys(pluginSaveChanges(id, false, pi)));
-  const without = (x: string) => !off.has(pluginKey(x as PluginId)) && on(x);
-  const stops = isOn
-    ? [
-        ...(id === 'light_ai' && on('harness_bridge') ? ['harness_bridge'] : []),
-        ...drives.filter((d) => on(d) && itemOf(d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some(without))),
-      ]
-    : [];
+  // Turned off, these lose their last running prerequisite.
+  const stops = isOn ? drives.filter((d) => on(d) && itemOf(d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some((x) => x !== id && on(x)))) : [];
   const rows = featureRows(id).filter((r) => groupOf(r) === 'features');
-  // harness_bridge's switch is the kernel picked on AI 引擎.
-  const kernel = id === 'harness_bridge';
-  const open = isOn || kernel;
   const entries = entriesOf(itemOf(id)!);
   const to = PLUGIN_OPEN[id];
   const showcase = SHOWCASE_ITEMS.find((s) => s.id === id)!;
   const guide = guideOf(showcase, model.value('voiceProvider'));
-  const openOff = !openable(id, running) ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
+  const openOff = !running[id] ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
   const go = to && (
     <Btn size="sm" go disabled={openOff != null} disabledReason={openOff ?? undefined} onClick={() => navigate(to)}>
       {t('common:actions.open')}
@@ -157,17 +153,11 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const lacking = missing.filter((row) => f.missing.includes(row.kind));
   const sends = sendsOf(id, model.value);
   const withIds = lacks.map((r) => r.split('|')[0] as PluginId);
-  const blocked = !native || ([id, ...withIds].includes('light_ai') && !kernelKnown(model, runtime));
+  const blocked = !native;
 
   // Yellow is for turning on alone; what an on plug-in offers is a white capsule.
   let key;
-  if (kernel)
-    key = (
-      <Btn variant={isOn ? undefined : 'primary'} size="lg" minWidth={180} go onClick={() => navigate(switchRoute('harness_bridge'))}>
-        {t('featureBoard.pickKernel')}
-      </Btn>
-    );
-  else if (isOn)
+  if (isOn)
     key = (
       <Btn variant="secondary" size="lg" minWidth={180} tail="close" disabled={blocked} disabledReason={t('bandRow.unread')} onClick={() => flip(id, false)}>
         {t('featureBoard.turnOff')}
@@ -266,15 +256,15 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
 
         <h4 className={styles.sec}>
           {t('featureBoard.settings')}
-          {!open && rows.length > 0 && <small>{t('featureBoard.settingsOff')}</small>}
+          {!isOn && rows.length > 0 && <small>{t('featureBoard.settingsOff')}</small>}
         </h4>
-        {open && !NO_ROWS.has(id) ? (
+        {isOn && !NO_ROWS.has(id) ? (
           <div className={styles.rows}>
             <SRowCompactScope>
               <FeatureSettings plugin={id} services={services} components={components} />
             </SRowCompactScope>
           </div>
-        ) : !open && rows.length ? (
+        ) : !isOn && rows.length ? (
           <>
             {/* Off: the rows' names only; their controls read and write nothing until it is on. */}
             <div className={styles.rows} data-off="">
@@ -292,10 +282,11 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
               </div>
             )}
           </>
-        ) : cli ? (
+        ) : server ? (
           <div className={styles.rows}>
             <SRowCompactScope>
-              <CliRow path={cli} />
+              <ConfigRow kind="json" text={configText.json(server)} />
+              <ConfigRow kind="codex" text={configText.codex(server)} />
             </SRowCompactScope>
           </div>
         ) : (

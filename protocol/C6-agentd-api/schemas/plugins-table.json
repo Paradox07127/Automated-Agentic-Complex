@@ -108,7 +108,7 @@
           "on": true,
           "runs": false,
           "unmet": [
-            "light_ai|harness_bridge|screen_live"
+            "light_ai|screen_live"
           ],
           "state": "missing_prerequisite",
           "account": {
@@ -140,7 +140,7 @@
           "section": "custom",
           "default": true,
           "requires": [
-            "light_ai|harness_bridge",
+            "light_ai",
             "screen_reading"
           ],
           "permissions": [

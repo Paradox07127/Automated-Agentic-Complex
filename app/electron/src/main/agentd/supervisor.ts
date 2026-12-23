@@ -393,7 +393,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = launchAgentdDir(this.config);
     const scripts = [
       { on: shellPlan(this.config.plugins).has('hooks'), ...hookScript(this.config.python, flags, agentd, shellPlatform()) },
-      { on: this.config.plugins.external_access, ...cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, dir, shellPlatform()) },
+      { on: this.config.plugins.external_access, ...cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, shellPlatform()) },
     ];
     for (const { on, name, text: script } of scripts) {
       const path = join(dir, name);

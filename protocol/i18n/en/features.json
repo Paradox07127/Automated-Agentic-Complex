@@ -134,26 +134,16 @@
   },
   "kernel": {
     "label": "{{name}} readiness",
-    "steps": {
-      "installed": "Installed",
-      "entry": "Entry Ready",
-      "signedIn": "Signed In"
-    },
-    "builtinSdk": "Built-in",
-    "detected": "Detected",
     "notDetected": "Not found",
     "noLogin": "No sign-in needed",
     "signedIn": "Signed in",
-    "notSignedIn": "Not signed in",
-    "unreachable": "Not reached",
     "reason": {
       "notInstalled": "No executable found. Install it, then click “Check Again”",
       "noEntry": "The AI engine’s entry is unavailable. Update this command-line tool in a terminal, then click “Check Again”",
       "noLoginCommand": "No automatic sign-in command. Sign in as the tool’s docs describe, then click “Check Again”"
     },
     "runLead": "Run in a terminal",
-    "runInTerminal": "Run in Terminal",
-    "switchTo": "Use {{name}}"
+    "runInTerminal": "Run in Terminal"
   },
   "task": {
     "decideFail": {
@@ -553,7 +543,7 @@
   "guides": {
     "localModels": {
       "title": "Local Models & External AI Engines",
-      "subtitle": "Ollama / LM Studio one-click presets, or reuse Claude Code / Codex"
+      "subtitle": "Enter the address of a model you run in Ollama, LM Studio and so on, or reuse Claude Code / Codex"
     },
     "ttsDeploy": {
       "title": "Voice Service Deployment & Voicepacks",

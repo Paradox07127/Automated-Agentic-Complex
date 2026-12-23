@@ -18,7 +18,7 @@ MAX_ACTIONS = 16
 MAX_PROMPT = 4000
 MAX_TEXT_VALUE = 200
 ICON_TYPES = {".png": "image/png", ".svg": "image/svg+xml"}
-KERNEL = "light_ai|harness_bridge"
+KERNEL = "light_ai"
 
 
 class PluginError(Exception):

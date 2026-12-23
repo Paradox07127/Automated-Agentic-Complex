@@ -657,7 +657,7 @@ class IntegrationTests(IntegrationFixture):
         put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
         runtime = self.controller.runtime
         for change in ({'daily_budget_usd': 5}, {'daily_token_cap': 1000000}, {'max_budget_usd': 2.5},
-                       {'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': 'small', 'effort': None}}}):
+                       {'background': {'backend': 'pi', 'acp_agent': None, 'model': 'small'}}):
             with self.subTest(change=change):
                 put(change)
                 self.assertEqual((self.state(task['run_id']), self.sessions[0].closed), ('running', 0))
@@ -825,7 +825,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_saved_or_unreadable_configuration_is_never_replaced(self):
         found = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/codex', 'version': 'test',
-                 'entry_supported': True, 'authenticated': True}
+                 'entry_supported': True, 'authenticated': True, 'auth_method': 'chatgpt'}
         self.controller.engine.discovery = SimpleNamespace(
             scan=lambda refresh=False, *, wait=True: {'runtimes': [found], 'scanned_at': 0})
         self.controller.engine.session_factory_override = None  # with one, nothing is chosen by itself

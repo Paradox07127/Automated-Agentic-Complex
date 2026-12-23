@@ -111,9 +111,9 @@ class CodexPolicyTests(unittest.TestCase):
                                           snapshot=lambda: saved)))
         common = dict(state_dir='/tmp/codex', api_key='old-key', model='m', **WORK)
         with self.assertRaisesRegex(ValueError, 'missing_provider_api_key'):
-            _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key'}, common, [])
+            _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key', 'effort': None}, common, [])
         saved['backends']['openai']['api_key'] = 'new-key'
-        session = _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key'}, dict(common), [])
+        session = _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key', 'effort': None}, dict(common), [])
         self.assertEqual((session.config.api_key, session.config.base_url), ('new-key', 'https://new.example/v1'))
 
 

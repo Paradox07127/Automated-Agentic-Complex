@@ -29,29 +29,21 @@ export const switchingText = (model: Pick<SettingsModel, 'restarting' | 'restart
       .join(i18next.t('settings:listSep')),
   });
 
-/** Whether the kernel 「AI 对话」 runs on is read: saved, or the runtime's. With 「AI 对话」 off agentd answers no runtime, so it turns on
- *  with selectedKernel's Pi. */
-export const kernelKnown = (model: Pick<SettingsModel, 'value'>, runtime: RuntimeView | null) =>
-  model.value('kernel') != null || runtime?.selected != null || (model.value(pluginKey('light_ai')) === false && model.value(pluginKey('harness_bridge')) === false);
-
 /** The kernel 「AI 对话」 runs on: saved, else the runtime's, else Pi. */
 export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: RuntimeView | null) => String(model.value('kernel') ?? runtime?.selected ?? 'pi');
 
 /**
- * Turns a plug-in on or off as its card's switch does, `with` (prerequisites to turn on) saved with it. 「AI 对话」 takes
- * harness_bridge with it for another kernel than Pi, saved at once with undo. Resolves false when nothing was saved: the kernel
- * is not read yet, the save failed or was cancelled at its ask, or the card table is downloaded first.
+ * Turns a plug-in on or off as its card's switch does, `with` (prerequisites to turn on) saved with it; 「AI 对话」
+ * at once with undo. Resolves false when nothing was saved: the save failed or was cancelled at its ask, or the card table is
+ * downloaded first.
  */
 export const usePluginFlip = () => pluginFlip({ ...useSettings(), client: useQueryClient() });
 
-export function pluginFlip({ model, runtime, goRow, client }: Pick<SettingsCtxValue, 'model' | 'runtime' | 'goRow'> & { client: QueryClient }) {
-  const known = kernelKnown(model, runtime);
-  const pi = selectedKernel(model, runtime) === 'pi';
+export function pluginFlip({ model, goRow, client }: Pick<SettingsCtxValue, 'model' | 'goRow'> & { client: QueryClient }) {
   return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []): Promise<boolean> => {
-    if (!known && [id, ...withIds].includes('light_ai')) return Promise.resolve(false);
-    const prereqs: Vals = Object.assign({}, ...withIds.map((p) => pluginSaveChanges(p, true, pi)));
+    const prereqs: Vals = Object.assign({}, ...withIds.map((p) => pluginSaveChanges(p, true)));
     if (id === 'light_ai') {
-      const want: Vals = { ...pluginSaveChanges('light_ai', next, pi), ...prereqs };
+      const want: Vals = { ...pluginSaveChanges('light_ai', next), ...prereqs };
       const changes = Object.fromEntries(Object.entries(want).filter(([k, v]) => model.vals[k] !== v));
       if (Object.keys(changes).length === 0) return Promise.resolve(true);
       const old = Object.fromEntries(Object.keys(changes).map((k) => [k, model.vals[k] ?? null]));

@@ -149,7 +149,7 @@ export const clearAttention = () => del<AttentionDeleteResponse>('/attention');
 
 export const disconnectHooks = (target: 'claude') => post<HooksDisconnectResponse>('/integrations/hooks/disconnect', { target });
 
-/** Codex, Claude Code and DeepSeek Harness as this machine has them, with harness_bridge off too; agentd runs their CLIs for seconds. */
+/** Codex, Claude Code and DeepSeek Harness as this machine has them; agentd runs their CLIs for seconds. */
 export const readLocalKernels = () => get<{ kernels: LocalKernel[] }>('/character/local-kernels');
 
 export const readScopes = () => get<AgentScopesResponse>('/agent/scopes');

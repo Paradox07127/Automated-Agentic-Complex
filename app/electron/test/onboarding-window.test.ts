@@ -118,9 +118,6 @@ test('the guide saves only its own rows, at once, restarts agentd for a row the 
     assert.deepEqual(await call(g.ops, 'settings.save', [{ hk_ptt: '⌃⌥V' }]), { ok: true, value: { restart: 'none', notApplied: [] } });
     t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 1, 'a hot key needs no restart');
-    assert.deepEqual(await call(g.ops, 'settings.save', [{ 'plugins.harness_bridge': true }]), { ok: true, value: { restart: 'backend', notApplied: [] } });
-    t.mock.timers.tick(2000);
-    assert.equal(g.restarts(), 2, 'a local kernel the guide picks runs on the bridge');
     assert.deepEqual(await call(g.ops, 'settings.save', [{ 'rnd.quality': 'low' }]), { ok: true, value: { restart: 'avatar', notApplied: [] } });
     assert.equal(g.config().render_quality, 'low');
     for (const id of ['plugins.computer_use', 'login', 'kernel']) {
@@ -128,8 +125,8 @@ test('the guide saves only its own rows, at once, restarts agentd for a row the 
         { ok: false, error: { code: 'op_not_allowed', detail: `settings.save ${id}` } });
     }
     assert.deepEqual([g.config().plugins, g.config().voice_hotkey, 'mute' in g.config()],
-      [{ light_ai: true, harness_bridge: true }, 'control+option+v', false]);
-    assert.equal(g.told.length, 4, 'refused saves tell no one');
+      [{ light_ai: true }, 'control+option+v', false]);
+    assert.equal(g.told.length, 3, 'refused saves tell no one');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

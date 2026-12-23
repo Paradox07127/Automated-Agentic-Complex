@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type OnboardingStep } from '../../bridge';
+import type { OnboardingStep } from '../../bridge';
 import { tKey } from '../../i18n';
 import { hotkeyText, keyStoredText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
@@ -15,19 +15,18 @@ import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
 import { useControls } from '../settings/controls';
 import { SettingsCtx, useSettings } from '../settings/ctx';
-import { COMPATIBLE_THINKING, effortOptions, isLoopback, keyOptions, listsOwnModels, modelOptions, SVC, thinkOptions } from '../settings/fields';
+import { COMPATIBLE_THINKING, effortOptions, listsOwnModels, modelOptions, SVC, thinkOptions } from '../settings/fields';
 import { capsOf } from '../settings/groups/Keys';
 import { KernelLoginRow } from '../settings/groups/KernelLogin';
-import { useKernelModels } from '../settings/groups/KernelRoutes';
+import { useKernelModels } from '../settings/groups/KernelModels';
 import { ChatgptRow } from '../settings/groups/ModelChatgpt';
+import { OwnModelRows } from '../settings/groups/OwnModel';
 import { KeyCell, Masked } from '../settings/kit';
 import type { PermRow } from '../settings/perms';
 import { labelOf } from '../settings/registry';
-import { applyService } from '../settings/servicesDraft';
 import { SetRow } from '../settings/SetRow';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
-import type { ServiceMode } from '../../../../protocol/ui-bridge/shell.mts';
 import { backendIndicator, doneCopy } from './copy';
 import { GuideCard } from './GuideCard';
 import { KernelRow } from './KernelRow';
@@ -191,53 +190,6 @@ function LocalRows({ g }: { g: GuideSettings }) {
   );
 }
 
-/** 兼容 API's address: config.json's model service, which the shell saves by its address alone and restarts the backend with. */
-function LlmUrlRow({ url, local, hasKey, onUrl, onSaved }: { url: string | null; local: boolean; hasKey: boolean; onUrl: (url: string) => void; onSaved: () => void }) {
-  const { t } = useTranslation(['settings', 'common', 'onboarding']);
-  const { model, ro } = useSettings();
-  const [typed, setTyped] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const shown = typed ?? url ?? '';
-  const off = ro || url === null || saving;
-  const save = async () => {
-    const to = shown.trim();
-    const noKey = model.value('acct') === 'local_no_auth';
-    // A server on this machine is taken without a key unless one is saved; agentd takes no other address so.
-    const acct = isLoopback(to) ? !hasKey && !noKey && 'local_no_auth' : noKey && 'api_key';
-    setSaving(true);
-    try {
-      // Before the address, whose save restarts agentd.
-      if (acct && !(await model.save({ acct }, labelOf('apikey')))) return;
-      const r = await applyService('llm', { mode: 'url', url: to, command: '', cwd: '' });
-      if (r.ok) {
-        setTyped(null);
-        onUrl(to);
-        model.notify({ message: t('model.changed', { label: labelOf('apiBase') }), severity: 'success' });
-        onSaved();
-      } else if (r.message) model.notify({ message: r.message, severity: 'danger' });
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <SetRow
-      id="svc_llm"
-      title={labelOf('apiBase')}
-      desc={local ? t('onboarding:chat.localCommand') : undefined}
-      control={
-        <>
-          <span className={styles.url}>
-            <Field label={labelOf('apiBase')} placeholder="http://127.0.0.1:11434/v1" value={shown} disabled={off} onChange={setTyped} />
-          </span>
-          <Btn loading={saving} disabled={off || !shown.trim()} onClick={() => void save()}>
-            {t('common:actions.save')}
-          </Btn>
-        </>
-      }
-    />
-  );
-}
-
 /** The service's account row: ChatGPT sign-in, or an API key kept by agentd and never read back. */
 function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => void; onService: () => void }) {
   const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
@@ -257,17 +209,6 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
   const services = [...GUIDE_SVC, ...g.providers.map((p) => ({ value: PI + p.id, label: p.user_key ? t('settingsGroups:model.piUserKey', { name: p.name }) : p.name }))];
   const picked = svc === 'pi_catalog' ? PI + catalogId : svc;
   if (!services.some((o) => o.value === picked)) services.push({ value: picked, label: catalogId });
-  // null until the shell answers.
-  const [llm, setLlm] = useState<{ mode: ServiceMode; url: string } | null>(null);
-  const url = llm && (llm.mode === 'url' ? llm.url : '');
-  useEffect(() => {
-    let live = true;
-    const none = { mode: 'off', url: '' } as const;
-    getBridge().services.read().then((r) => live && setLlm(r.llm ?? none), () => live && setLlm(none));
-    return () => {
-      live = false;
-    };
-  }, [models]);
   const noKey = svc === 'compatible' && model.value('acct') === 'local_no_auth';
   const pickService = (v: string) => {
     const to: Record<string, string> = v.startsWith(PI) ? { svc: 'pi_catalog', piProvider: v.slice(PI.length) } : { svc: v };
@@ -300,18 +241,18 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
         control={<Select label={labelOf('svc')} value={picked} options={services} disabled={ro} onChange={pickService} />}
       />
       {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro)} />}
-      {svc === 'compatible' && <LlmUrlRow url={url} local={llm?.mode === 'local'} hasKey={cfg?.has_key === true} onUrl={(to) => setLlm({ mode: 'url', url: to })} onSaved={onService} />}
       {svc === 'chatgpt' ? (
         <ChatgptRow list={false} />
+      ) : svc === 'compatible' ? (
+        <OwnModelRows onAddress={onService} onKey={() => (setKeys((n) => n + 1), onKey())} />
       ) : (
         <SetRow
           id="apikey"
           title={labelOf('apikey')}
-          desc={noKey ? t('settingsGroups:model.noKeyNeeded') : cfg?.user_key ? t('settingsGroups:apiKey.fromPi') : cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
-          descTone={noKey || cfg?.has_key ? undefined : 'attention'}
+          desc={cfg?.user_key ? t('settingsGroups:apiKey.fromPi') : cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
+          descTone={cfg?.has_key ? undefined : 'attention'}
           control={<>
-            {(noKey || (svc === 'compatible' && url !== null && isLoopback(url))) && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}
-            {noKey ? null : cfg?.has_key && !cfg.user_key && !replacing ? (
+            {cfg?.has_key && !cfg.user_key && !replacing ? (
               <>
                 <Masked>{t('common:status.saved')}</Masked>
                 <Btn disabled={ro} onClick={() => setReplacing(true)}>
@@ -339,7 +280,6 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
 export function StepChat({ g }: { g: GuideSettings }) {
   const { t } = useTranslation('onboarding');
   const { ctx, backendStatus, accountError, connected, kernelError, test, runTest } = g;
-  const bridge = usePlugins().harness_bridge;
   const pi = g.kernel === 'pi';
   const readable = backendReachable(backendStatus);
   const lamp = backendIndicator(backendStatus);
@@ -355,7 +295,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
       <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')}>
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
-          {pi ? <AccountRows g={g} onKey={g.touched} onService={g.serviceSaved} /> : bridge && <LocalRows g={g} />}
+          {pi ? <AccountRows g={g} onKey={g.touched} onService={g.serviceSaved} /> : <LocalRows g={g} />}
           {!ro && <SetRow
             id="mtest"
             title={labelOf('mtest')}

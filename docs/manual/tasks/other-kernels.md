@@ -3,7 +3,7 @@ id: other-kernels
 group: tasks
 title: 外部 AI 引擎接入
 order: 4
-plugin: harness_bridge
+plugin: light_ai
 target: {"page":"settings","group":"kernel","item":"kernel"}
 tour: teach-kernel
 related: ai-chat, model-offline, coding-sessions, dispatch-tasks
@@ -27,20 +27,20 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 ## 换过去
 
 1. 在电脑上装好并登录那个程序。Claude Code 用 `claude auth login`，Codex 用 `codex login`。
-2. 打开[设置 › AI 引擎](app:settings/kernel/kernel)，点开「更换 AI 引擎」，选中它。
+2. 打开[设置 › AI 引擎](app:settings/kernel/kernel)，在「谁来回答」里选中它。
 3. 选 ACP 时，再在[ACP 智能体](app:settings/kernel/acpAgent)里挑一个。
 
-第一次换会连同「外部 AI 引擎接入」一起打开，等几秒。然后跟她说一句话，她能回答就好了。
+几秒后就换好了。然后跟她说一句话，她能回答就好了。
 
 ### 找不到它
 
-页面上写着卡在哪一步：
+页面顶上的三步条写着卡在哪一步，也给出要运行的命令：
 
-| 停在 | 怎么办 |
+| 写着 | 怎么办 |
 | --- | --- |
-| 已安装 | 没有找到这个程序。装好后点「重新检测」 |
-| 入口可用 | 版本太旧或装坏了。更新它，再点「重新检测」 |
-| 已登录 | 点「在终端运行」登录，回来点「重新检测」 |
+| 未找到可执行文件 | 没有找到这个程序。装好后点「重新检测」 |
+| 通信入口不可用 | 版本太旧或装坏了。更新它，再点「重新检测」 |
+| 未登录 | 点「在终端运行」登录，回来点「重新检测」；也可以在下面的「登录」里直接登录 |
 
 ### 挑一个 ACP 智能体
 
@@ -52,14 +52,31 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 | 设置 | 怎么选 |
 | --- | --- |
-| [账号来源](app:settings/kernel/acct) | 「复用本机 CLI 登录」用终端里登录的账号；「在应用内登录」另登一个，互不影响。Codex 还能选「使用 API 凭据」，只支持 OpenAI 官方的 Key |
-| [登录](app:settings/kernel/kernelLogin) | 选了「在应用内登录」时，在这里打开浏览器登录或登出。5 分钟内没登完要重来 |
+| [账号来源](app:settings/kernel/acct) | 只有 Codex 有。「ChatGPT 账号（自动选择）」用已登录的那一处，见下面；「使用 API 凭据」按用量付费，只支持 OpenAI 官方的 Key |
+| [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或登出，和终端里的登录互不影响。5 分钟内没登完要重来 |
 | [主会话模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
 | [主会话强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
+
+同一个 ChatGPT 账号有三处可以登录：终端里的 Codex、应用内的 Codex、自带的 Pi。只要有一处登录了，她就能回答：
+
+- 你选的那一处登录着，就一直用它。
+- 它没有登录时，应用自动改用另一处，顶上的三步条会写明现在用的是哪个引擎、哪个账号。
+- 不会自动改用按用量付费的 API Key，也不会替你登录、登出或搬动登录信息。
 
 自带的 Pi 会读你自己的 Pi 配置：`~/.pi/agent/models.json`（设了 `PI_CODING_AGENT_DIR` 就读那个文件夹）里直接写了密钥的服务商，会出现在「模型提供方」里，标着「用 Pi 配置里的密钥」。选中它以后，用 CC Switch 这类工具改了它的地址或密钥，下一句话就生效。应用里给同一个服务商存过密钥时，用应用里的。应用只读这个文件，不改它；里面对 Anthropic、OpenAI 等应用自带提供方的改动不生效。
 
 ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek Harness 可以选用 DeepSeek 账号，或用应用里存的 DeepSeek Key。
+
+## 后台用的模型
+
+[后台用的模型](app:settings/kernel/background)可以给后台的事另选一个 AI 引擎和模型，默认跟随你选的 AI 引擎。
+
+| 用哪个 | 做什么 |
+| --- | --- |
+| 上面选的 AI 引擎 | 你和她聊天，她在聊天里替你操作电脑 |
+| 后台用的模型 | 派出去的任务和定时任务、决定要不要搭话、看懂屏幕、整理记忆、写日志和简报 |
+
+常见的分法是聊天用聪明的，后台用便宜的。
 
 ## 能做多少事
 
@@ -85,23 +102,9 @@ ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek H
 
 | 设置 | 管什么 | 默认 |
 | --- | --- | --- |
-| [按用途分配 AI 引擎](app:settings/kernel/routes) | 让不同的事用不同的 AI 引擎、模型和强度 | 跟随主 AI 引擎 |
 | [Pi 内置工具](app:settings/kernel/piTools) | 只供查看：Pi 有哪些工具、哪些要审批、哪些电脑上没装 | — |
 | [运行来源](app:settings/kernel/runsrc) | 用应用自带的 Pi，还是电脑上另装的 | 随应用提供 |
 | [可执行文件](app:settings/kernel/exe) | 指定用哪一个程序，电脑上装了好几个版本时用 | 自动检测 |
-
-「按用途分配 AI 引擎」分成六种用途：
-
-| 用途 | 什么时候用到 |
-| --- | --- |
-| 对话 | 你和她聊天 |
-| 后台任务 | 派出去的任务和定时任务 |
-| 主动判断 | 决定现在要不要搭话 |
-| 屏幕理解 | 看懂屏幕感知读到的内容 |
-| 记忆与日志 | 整理记忆、写工作记录 |
-| 电脑操作 | 连着替你操作一个窗口 |
-
-常见的分法是对话用聪明的，「主动判断」和「记忆与日志」用便宜的。
 
 ## 换了以后
 
@@ -110,13 +113,13 @@ ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek H
 - **能联网的方式会变**。Claude Code 和 Codex 自带搜索，Pi 要另配一个搜索服务。
 - **说话的感觉会变**。人设一样，模型不一样。
 
-换回来：在「更换 AI 引擎」里选 Pi。
+换回来：在「谁来回答」里选 Pi。
 
 ## 常见问题
 
 **没有「测试连接」**：只有 Pi 有。外部 AI 引擎直接跟她说句话就知道通不通。
 
-**终端里登录了，这里还写未登录**：点「重新检测」。「账号来源」要选「复用本机 CLI 登录」。
+**终端里登录了，这里还写未登录**：点「重新检测」。「账号来源」不要选「使用 API 凭据」。
 
 **提示 API 凭据仅支持 OpenAI 官方地址**：Codex 不能接别家的兼容接口。用 Pi 的「兼容 API」。
 

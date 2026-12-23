@@ -147,12 +147,6 @@ function Hotkeys({ ids }: { ids: readonly string[] }) {
   return ids.map((id) => <HotkeyRow key={id} id={id} rec={rec} />);
 }
 
-function KernelRows() {
-  const { t } = useTranslation('settings');
-  const { goRow } = useSettings();
-  return <SetRow id="feature-kernel" title={t('featureBoard.kernelRows')} control={<Btn go onClick={() => goRow('kernel')}>{t('featureBoard.kernelGo')}</Btn>} />;
-}
-
 export interface FeatureSettingsProps {
   plugin: PluginId;
   /** The page's one read of the services and of the components (useServices, useComponents). */
@@ -165,14 +159,19 @@ export const NO_ROWS: ReadonlySet<PluginId> = new Set(['external_access', 'card_
 
 /** A plug-in's own settings rows by its id, its switch left out: in its details on the canvas. */
 export function FeatureSettings({ plugin, services, components }: FeatureSettingsProps) {
-  const { t } = useTranslation('settingsGroups');
+  const { t } = useTranslation(['settingsGroups', 'settings']);
   const c = useControls();
-  const { diag } = useSettings();
+  const { diag, goRow } = useSettings();
   const used = diag.screenshots ? t('see.shotsUsed', { used: diag.screenshots.used, limit: diag.screenshots.limit }) : (unreadText(diag, 'screenshots') ?? '');
   const shot = <SetRow id="shot" title={labelOf('shot')} desc={t('see.shotDesc')} info={t('see.shotInfo') + used} indent control={c.toggle('shot')} />;
   switch (plugin) {
     case 'light_ai':
-      return <ProactiveRows />;
+      return (
+        <>
+          <ProactiveRows />
+          <SetRow id="feature-kernel" title={t('settings:featureBoard.kernelRows')} control={<Btn go onClick={() => goRow('kernel')}>{t('settings:featureBoard.kernelGo')}</Btn>} />
+        </>
+      );
     case 'voice':
       return (
         <>
@@ -213,8 +212,6 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
           <ScopeList />
         </RowSource>
       );
-    case 'harness_bridge':
-      return <KernelRows />;
     case 'screen_live':
       return <LiveScreen />;
     case 'motion_generation':

@@ -27,8 +27,9 @@ export function useSignInAct(reloadKey: Reloadable) {
   return { acting, act };
 }
 
-/** `backend` "deepseek" is DeepSeek Harness's account in the DeepSeek desktop client; `before` runs ahead of the sign-in. */
-export function KernelLoginRow({ backend, methods = [], before }: { backend: string; methods?: Method[]; before?: (() => Promise<unknown>) | undefined }) {
+/** `backend` "deepseek" is DeepSeek Harness's account in the DeepSeek desktop client; `before` runs ahead of a sign-in or a sign-out;
+ *  `note` is what the row says while nothing is under way. */
+export function KernelLoginRow({ backend, methods = [], before, note }: { backend: string; methods?: Method[]; before?: (() => Promise<unknown>) | undefined; note?: string }) {
   const { t } = useTranslation('settingsGroups');
   const { ro, agentdOff, runtime } = useSettings();
   const login = runtime!.wire.product_login;
@@ -44,7 +45,7 @@ export function KernelLoginRow({ backend, methods = [], before }: { backend: str
     ? deepseek
       ? t('kernelLogin.pendingDeepseek')
       : t('shared.loginPendingBrowser')
-    : (failed ?? (account?.signed_in ? [account.email, account.plan].filter(Boolean).join(' │ ') || t('shared.signedIn') : account ? t('kernelLogin.notYet') : undefined));
+    : (failed ?? note);
   const signedIn = account?.signed_in === true;
 
   return (
@@ -72,7 +73,7 @@ export function KernelLoginRow({ backend, methods = [], before }: { backend: str
               </Btn>
             )}
             {((signedIn && !deepseek) || backend === 'acp') && (
-              <Btn loading={acting === 'logout'} disabled={off} onClick={() => act('logout', loginLogout, t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
+              <Btn loading={acting === 'logout'} disabled={off} onClick={() => act('logout', async () => (await before?.(), loginLogout()), t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
                 {t('kernelLogin.logout')}
               </Btn>
             )}

@@ -148,9 +148,9 @@ How it differs from the other features:
 
 ## Use a model you host yourself
 
-Read My Screen needs no separate service. Reading text, drawing boxes and guiding step by step use the same model as chat. Screenshots are described by the model set for “Screen Understanding” in [AI Engine by Purpose](app:settings/kernel/routes), which by default is the same as the main AI Engine.
+Read My Screen needs no separate service. Reading text, drawing boxes and guiding step by step use the same model as chat. Screenshots are described by the [Model for Background Work](app:settings/kernel/background), which by default is the same as the AI engine.
 
 - Reading text, drawing boxes and guiding step by step: a text model that supports tool calls is enough.
 - Looking at screenshots: the Screen Understanding model must see pictures, and “Image Input” must be on.
 
-For how to connect a local model, see [AI Chat › Host your own model service](../talk/ai-chat.md). To keep content on your computer, choose Ollama or LM Studio on this machine as the main AI Engine, and make sure “Screen Understanding” in “AI Engine by Purpose” is “Same as Main Engine” or also points to this machine: window text and screenshots are then processed only here.
+For how to connect a local model, see [AI Chat › Host your own model service](../talk/ai-chat.md). To keep content on your computer, connect the AI engine to Ollama or LM Studio on this machine, and make sure “Model for Background Work” is “Same as AI Engine” or also points to this machine: window text and screenshots are then processed only here.

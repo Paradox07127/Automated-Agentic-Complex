@@ -1,22 +1,31 @@
 import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
-import { kernelBreak, kernelFix, kernelNodes } from '../../../features/kernel';
+import { kernelBreak, kernelFix } from '../../../features/kernel';
 import i18next from '../../../i18n';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { useSettings, type RuntimeView } from '../ctx';
 import { unreadText } from '../diag';
-import { ROUTES, routeIds, SVC, type Vals } from '../fields';
+import { SVC, type Vals } from '../fields';
 import { runtimeProblem } from '../runtimeProblem';
 import { useKernelActions } from '../useKernelActions';
 import type { WireModelSettings } from '../wire';
 import { SetSection } from '../SetSection';
-import { breakLabel } from './KernelCard';
 import styles from './KernelSteps.module.css';
 
 const LIGHT = 'plugins.light_ai';
-export const OTHERS = 'plugins.harness_bridge';
+
+const BREAK = ['noExecutable', 'noProtocol', 'notSignedIn'] as const;
+export const breakLabel = (i: number): string | undefined => {
+  const step = BREAK[i];
+  return step && i18next.t(`settingsGroups:kernelCard.break.${step}`);
+};
+
+export const usable = (r: RuntimeInfo) => r.available !== false;
+
+/** The vendors' npm packages; both need Node.js. */
+export const INSTALL: Partial<Record<string, string>> = { codex: 'npm install -g @openai/codex', claude: 'npm install -g @anthropic-ai/claude-code' };
 
 export type StepId = 'who' | 'account' | 'model';
 export type StepState = 'done' | 'stop' | 'wait';
@@ -31,9 +40,8 @@ export interface StepStop {
 
 /** Rows a fix may name, by the step they belong to; any other row is the kernel's own. */
 const ACCOUNT_ROWS: ReadonlySet<string> = new Set(['svc', 'apiBase', 'apikey', 'acct', 'kernelLogin', 'provider', 'chatgpt']);
-const MODEL_ROWS: ReadonlySet<string> = new Set(['chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'mainModel', 'mainEffort', 'routes',
-  ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
-const WHO_ROWS: ReadonlySet<string> = new Set(['aiState', 'kcur', 'kernel', 'acpAgent']);
+const MODEL_ROWS: ReadonlySet<string> = new Set(['chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'mainModel', 'mainEffort', 'background']);
+const WHO_ROWS: ReadonlySet<string> = new Set(['kcur', 'kernel', 'acpAgent']);
 /** Readiness codes with no fix row that are about the account's credentials or sign-in. */
 const ACCOUNT_CODES: ReadonlySet<string> = new Set(['native_login_required', 'credentials_rejected', 'subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable',
   'sign_in_required', 'plan_usage_not_enabled', 'product_login_checking', 'login_pending', 'login_rejected', 'browser_unavailable', 'deepseek_desktop_missing', 'unknown_auth_method']);
@@ -47,8 +55,6 @@ export function stepOfRow(row: string): StepId | null {
 }
 
 export const capOf = (vals: Vals, id: string) => (typeof vals[id] === 'number' ? (vals[id] as number) : null);
-
-export const stepRow = (step: StepId, pi: boolean): string => (step === 'who' ? 'kcur' : step === 'account' ? (pi ? 'svc' : 'acct') : pi ? 'chatModel' : 'mainModel');
 
 export function piAccount(models: WireModelSettings, vals: Vals): StepStop | null {
   const p = models.provider;
@@ -73,7 +79,9 @@ export function providerName(models: WireModelSettings): string {
 export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSettings | null): StepStop | null {
   const k = runtime.selected;
   const pi = k === 'pi';
-  if (!(vals[LIGHT] === true && (pi || vals[OTHERS] === true))) return { step: 'who', reason: i18next.t('settingsGroups:engineSteps.aiOff'), fix: { row: LIGHT, label: i18next.t('settingsGroups:shared.goConfigure') } };
+  if (vals[LIGHT] !== true) return { step: 'who', reason: i18next.t('settingsGroups:engineSteps.aiOff'), fix: { row: LIGHT, label: i18next.t('settingsGroups:shared.goConfigure') } };
+  // Another way to the account stands in for the saved one, which the checks below look at.
+  if (runtime.wire.using && runtime.ready) return null;
   const cur = runtime.runtimes.find((r) => r.id === k);
   if (cur && !pi) {
     const bi = kernelBreak(cur);
@@ -86,7 +94,7 @@ export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSe
   }
   if (runtime.ready) return null;
   if (!runtime.error) return { step: 'who', reason: i18next.t('settingsGroups:kernelCard.notReady', { reason: i18next.t('settingsGroups:shared.unknownReason') }) };
-  const p = runtimeProblem(runtime.error, k, vals);
+  const p = runtimeProblem(runtime.error, vals);
   const row = p.fix?.row;
   const step: StepId = row ? (stepOfRow(row) ?? 'who') : ACCOUNT_CODES.has(runtime.error) ? 'account' : 'who';
   return { step, reason: p.label, ...(p.fix ? { fix: { row: p.fix.row, label: p.fix.action } } : {}) };
@@ -99,7 +107,6 @@ export function stepStates(stop: StepStop | null): Record<StepId, StepState> {
 
 interface StepsCtxValue {
   open: (step: StepId) => boolean;
-  summary: (step: StepId) => ReactNode;
   toggle: (step: StepId, open: boolean) => void;
 }
 
@@ -110,7 +117,7 @@ export function StepFold({ step, children }: { step: StepId; children: ReactNode
   const title = i18next.t(`settingsGroups:engineSteps.${step}`);
   if (!c) return <SetSection title={title}>{children}</SetSection>;
   return (
-    <Fold variant="head" label={title} head={{ no: NO[step] }} open={c.open(step)} onToggle={(o) => c.toggle(step, o)} summary={c.summary(step)}>
+    <Fold variant="head" label={title} head={{ no: NO[step] }} open={c.open(step)} onToggle={(o) => c.toggle(step, o)}>
       {children}
     </Fold>
   );
@@ -160,7 +167,7 @@ export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOp
       {cells.map((c) => {
         const waitModel = c.id === 'model' && c.state === 'wait';
         return (
-          <div key={c.id} className={styles.step} data-state={c.state} role="listitem" {...(c.id === 'who' ? { id: 'set-aiState', 'data-row': 'aiState', 'data-nav-target': 'set-aiState' } : {})}>
+          <div key={c.id} className={styles.step} data-state={c.state} role="listitem" {...(c.id === 'who' ? { id: 'set-kcur', 'data-row': 'kcur', 'data-nav-target': 'set-kcur' } : {})}>
             <button type="button" className={styles.head} aria-disabled={waitModel || undefined} title={waitModel ? c.value : undefined} onClick={() => !waitModel && go(c.id)}>
               <span className={styles.top}>
                 <span className={styles.name}>
@@ -202,11 +209,12 @@ export function useChainFix(cur: RuntimeInfo | undefined): Pick<StepCell, 'why' 
   const k = useKernelActions();
   const fix = cur ? kernelFix(cur) : null;
   if (!cur || !fix) return null;
-  const { cmd, reason } = fix;
+  const install = fix.reason === 'notInstalled' ? INSTALL[cur.id] : undefined;
+  const cmd = fix.cmd ?? install, { reason } = fix;
   return {
     why: cmd ? (
       <>
-        {tr('kernel.runLead')} <code className={styles.cmd}>{cmd}</code>
+        {install ? tr('settingsGroups:kernel.install', { name: cur.name }) : tr('kernel.runLead')} <code className={styles.cmd}>{cmd}</code>
       </>
     ) : (
       tr(`kernel.reason.${reason}`)
@@ -231,5 +239,5 @@ export function useChainFix(cur: RuntimeInfo | undefined): Pick<StepCell, 'why' 
   };
 }
 
-/** The sign-in node's word for another kernel that passed its chain (已登录, 无需登录). */
-export const signInWord = (cur: RuntimeInfo) => kernelNodes(cur)[2]?.sub ?? '';
+/** The account step's word for another kernel that passed its chain. */
+export const signInWord = (cur: RuntimeInfo) => i18next.t(cur.authenticated == null ? 'features:kernel.noLogin' : 'features:kernel.signedIn');

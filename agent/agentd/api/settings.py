@@ -14,7 +14,7 @@ from personal.brief_day import RANGE_DAYS, brief_day, brief_range
 def _backends_read(agent, saved):
     from character_agent.harness.registry import HARNESSES
     config = agent.settings.snapshot()
-    kernels = [config["backend"], *(entry["backend"] for entry in config["routes"].values() if entry)]
+    kernels = [config["backend"], (config["background"] or config)["backend"]]
     return {saved["provider"], config["provider"]} | {
         "deepseek" if h.provider == "acp" else h.provider for h in filter(None, map(HARNESSES.get, kernels))}
 
@@ -74,12 +74,11 @@ class SettingsMixin:
     def _model_test(self):
         from character_agent.harness.transport import HarnessError, failure_detail
         from character_agent.services.semantic import failure_code
-        from character_agent.services.settings import RuntimeSettings
         from models.model_backends import served_window
         agent = self.server.character_agent
         prompt = '<ping>\nThis is a connection test. Reply with only {"ok":true}.\n</ping>'
         started = time.monotonic()
-        config = RuntimeSettings.route({**agent.settings.snapshot(), "routes": {}}, "chat")
+        config = agent.engine.config(wait=True)
         error = agent.engine.route_error(config)
         if error:
             raise ValueError(error)

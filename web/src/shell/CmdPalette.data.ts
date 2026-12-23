@@ -10,7 +10,7 @@ import { type PluginId, PLUGINS } from '../../../protocol/plugins/plugins.genera
 import { navRoute, pageTitle, type NavTarget, type PageId } from './nav';
 import { pluginState, type PluginState } from './plugins';
 import type { ActionInput, PluginAction } from './pluginTable';
-import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
+import { offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
 import type { CodexOpenDetail } from '../features/codex/types';
 import type { IconName } from '../ui/Icon';
 import type { KitGlyphName } from '../ui/game/KitGlyph';
@@ -118,7 +118,7 @@ export function paletteItems(
   index: PaletteIndex,
   keys: HotkeyLabels,
   plugins: PluginState,
-  { dev, saved, pi, quietOn }: { dev: boolean; saved: Vals | null; pi: boolean | null; quietOn: boolean },
+  { dev, saved, quietOn }: { dev: boolean; saved: Vals | null; quietOn: boolean },
   pluginActions: readonly PluginAction[],
   manual?: typeof import('../features/codex/data'),
 ): PaletteItem[] {
@@ -163,22 +163,18 @@ export function paletteItems(
     if (switches![id]) return { label: t('shell:palette.plugin.off', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOff')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id, on: false, with: [] } };
     const withIds = unmetRequires(id, switches!).map((r) => r.split('|')[0] as PluginId);
     const on = { label: t('shell:palette.plugin.on', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOn')}` };
-    // 「AI 对话」 saves harness_bridge with it unless the kernel is Pi, so it waits for the kernel as its card on 功能 does.
-    if (pi === null && [id, ...withIds].includes('light_ai')) return { ...on, ...closed(t('settings:bandRow.unread')) };
     const hint = withIds.length ? t('settings:featureBoard.turnOnWith', { names: withIds.map(name).join(t('settings:listSep')) }) : t('common:nav.features');
     return { ...on, hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
   };
-  // Each plug-in's switch, found by a query; harness_bridge turns on with 「AI 对话」.
-  const features = q ? PLUGINS.filter((p) => p.id !== 'harness_bridge').map((p) => ({ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) })) : [];
-  // The kernel recheck needs the kernel's plug-ins.
-  const engineOff = kernelOff(pi !== false, (id) => plugins[id]);
+  // Each plug-in's switch, found by a query.
+  const features = q ? PLUGINS.map((p) => ({ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) })) : [];
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint')) },
     { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...blocked(pluginBlock('screen_reading', plugins), () => desktop('look', t('shell:palette.look.hint'))) },
     { key: 'quiet', group: actionGroup, words: t('shell:palette.quiet.words'), ...(quietOn
       ? { label: t('surfaces:ring.quietEnd'), hint: t('surfaces:ring.quietEndDesc'), run: { kind: 'quietEnd' as const } }
       : { label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), run: { kind: 'quiet' as const } }) },
-    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(offReason(engineOff)) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
+    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(!plugins.light_ai ? closed(offReason('light_ai')) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
     { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('common:nav.chat'), run: { kind: 'assign' as const } })) },
     { key: 'codex-open', group: actionGroup, label: t('features:help.title'), hint: t('features:help.tabs.manual'), icon: 'help' as const, words: t('shell:palette.codex.words'), run: { kind: 'codex' as const } },
     // Its row in 设置 › 关于 asks first: setup clears which page tours were seen.
@@ -255,7 +251,7 @@ export function paletteItems(
   ];
   // The rows 设置's own search finds, without those that are actions above.
   const settings: PaletteItem[] = saved
-    ? searchSettings(q, { ...saved, ...(pi !== null && { kernel: pi ? 'pi' : (saved.kernel ?? null) }) }, plugins, () => dev, true)
+    ? searchSettings(q, saved, plugins, () => dev, true)
         .filter((r) => !r.id.startsWith('plugins.') && r.id !== 'onb')
         .slice(0, MAX_SETTINGS)
         .map((r) => ({ key: `setting-${r.id}`, group: t('common:nav.settings'), label: r.label, hint: r.group.startsWith('@') ? r.section : r.group === 'features' ? t('common:nav.features') : groupLabel(r.group), run: { kind: 'nav' as const, target: entryTarget(r) } }))

@@ -67,7 +67,7 @@
     "noModel": "No Model Available",
     "noModelReason": "Sign in to Claude Code / Codex in Settings › AI Engine, or set an API Key for Pi",
     "noModelPiKey": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key",
-    "noModelPiKeyOr": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key, or switch back to {{name}}, which is signed in, in Settings › AI Engine › Change AI Engine",
+    "noModelPiKeyOr": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key, or switch back to {{name}}, which is signed in, in Settings › AI Engine › Who Answers",
     "setUp": "Set Up"
   },
   "send": {
@@ -239,7 +239,6 @@
     "activateFailed": "Couldn’t switch chats",
     "kernelReady": "The AI engine is ready",
     "mainKernelNotReady": "Checked again: the main AI engine still isn’t ready",
-    "chatKernelNotReady": "Checked again: the AI engine set for chat still isn’t ready. Check it in Settings › AI Engine › AI Engine by Purpose",
     "kernelNotReady": "Checked again: the AI engine still isn’t ready",
     "copiedMessage": "Message copied",
     "copyMessageFailed": "Couldn’t copy the message",

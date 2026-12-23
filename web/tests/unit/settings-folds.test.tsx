@@ -7,7 +7,6 @@ import { MORE_ROWS } from '../../src/pages/character/sections';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { BehaviorGroup, RenderGroup } from '../../src/pages/settings/groups/Character';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
-import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -27,7 +26,6 @@ afterEach(() => {
 
 it.each([
   [BehaviorGroup, 'beh.steps', [...MORE_ROWS].filter((id) => id.startsWith('beh.'))],
-  [KernelGroup, 'capUsd', ['capTokens', 'unpricedIn']],
   [KeysGroup, 'hk_quick', ['hk_main', 'hk_cmdk']],
 ])('keeps the rows few change shut, and opens them for a search hit or a link: %o', async (Group, always, folded) => {
   const native = await demoNative();

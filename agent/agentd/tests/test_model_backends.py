@@ -433,7 +433,7 @@ class ModelEndpointsTest(unittest.TestCase):
         from api.settings import SettingsMixin
         from infra.store import open_store
         from models.usage import HOUR_CAP, NO_LIMITS, UsageMeter
-        main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key", "routes": {}}
+        main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key"}
 
         class Session:
             def stream(self, prompt, **options):
@@ -446,7 +446,7 @@ class ModelEndpointsTest(unittest.TestCase):
             meter = UsageMeter(db)
             handler = SettingsMixin()
             handler.server = NS(usage=meter, character_agent=NS(
-                settings=NS(snapshot=lambda: main), engine=NS(route_error=lambda config: None,
+                engine=NS(config=lambda wait: main, route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
             for _ in range(HOUR_CAP):

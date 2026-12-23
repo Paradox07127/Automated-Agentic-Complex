@@ -208,7 +208,7 @@
   },
   "look": {
     "unanswered": "「$t(plugins:screen_reading)」は今は回答できません",
-    "unansweredWhy": "クリックして機能ページを開き、「$t(plugins:light_ai)」か「$t(plugins:harness_bridge)」をONにしてください"
+    "unansweredWhy": "クリックして機能ページを開き、「$t(plugins:light_ai)」をONにしてください"
   },
   "capture": {
     "saved": "スクリーンショットを保存しました"

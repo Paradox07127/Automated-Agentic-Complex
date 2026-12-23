@@ -33,7 +33,7 @@ export function GeneralGroup() {
   const { model, ro, native, perms, recheckPerms, item, hl, caps } = useSettings();
   const c = useControls();
   const shown = useRowShown();
-  const { plugins } = usePluginsOn();
+  const plugins = usePluginsOn();
   const bridge = getBridge();
   const shortcutRow = caps.desktopShortcut;
   const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);

@@ -64,7 +64,7 @@
     "noModel": "利用できるモデルがありません",
     "noModelReason": "「設定 › AIエンジン」で Claude Code / Codex にログインするか、Pi の API Keyを設定してください",
     "noModelPiKey": "使用中の内蔵エンジン Pi に {{provider}} の API Keyがないため、返信できません。「設定する」からキーを入力してください",
-    "noModelPiKeyOr": "使用中の内蔵エンジン Pi に {{provider}} の API Keyがないため、返信できません。「設定する」からキーを入力するか、「設定 › AIエンジン › AIエンジンを変更」でログイン済みの {{name}} に戻してください",
+    "noModelPiKeyOr": "使用中の内蔵エンジン Pi に {{provider}} の API Keyがないため、返信できません。「設定する」からキーを入力するか、「設定 › AIエンジン › 誰が答えるか」でログイン済みの {{name}} に戻してください",
     "setUp": "設定する"
   },
   "send": {
@@ -230,7 +230,6 @@
     "activateFailed": "会話を切り替えられませんでした",
     "kernelReady": "AIエンジンの準備ができました",
     "mainKernelNotReady": "再チェック：メインのAIエンジンはまだ準備できていません",
-    "chatKernelNotReady": "再チェック：会話用のAIエンジンはまだ準備できていません。設定 › AIエンジン › 用途別のAIエンジン で確認してください",
     "kernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
     "copiedMessage": "メッセージをコピーしました",
     "copyMessageFailed": "メッセージをコピーできませんでした",

@@ -162,9 +162,8 @@ class SemanticService:
     def run(self, purpose, instructions, evidence, *, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None):
         c, s = self.controller, self.controller.server
         row = PURPOSES[purpose]
-        settings = c.settings.snapshot()
-        config = RuntimeSettings.route(settings, row.route)
-        if row.route in settings['routes'] or config['backend'] in ('pi', 'acp'):
+        config = c.engine.config(background=True)
+        if config['background'] or config['backend'] in ('pi', 'acp'):
             failure = c.engine.route_error(config)
             if failure: raise ValueError(failure)
         meter = self.usage
@@ -209,24 +208,25 @@ class SemanticService:
         started = time.monotonic()
         timing = {'queue_ms': round((started-queued_at)*1000), 'adapter_ready_ms': None, 'first_output_ms': None}
         try:
-            settings = c.settings.snapshot()
-            route = settings['routes'].get(row.route)
-            config = RuntimeSettings.route(settings, row.route)
-            built = session_part(config)
+            config = c.engine.config(background=True)
+            def saved():
+                now = c.settings.snapshot()
+                return session_part(RuntimeSettings.on_engine(now, now['background']))
+            built = saved()
             _, consent = s.sync_privacy()
             selected_character=s.character
             if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
             cid = character_id or selected_character
             current = lambda: valid() and epoch == self.epoch and not s.closing \
                 and s.character == selected_character and s.consent.snapshot()[1] == consent \
-                and session_part(RuntimeSettings.route(c.settings.snapshot(), row.route)) == built
+                and saved() == built
             if not current(): raise ValueError('semantic_cancelled')
             knowledge = knowledge_service or c.knowledge(character_id=cid)
             if purpose == 'observation_brief':
                 # Guesses and derived reports are no input to what is kept.
                 knowledge.task_understanding = knowledge.observation_briefs = None
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
-            reply = c.reply_language.current(settings['reply_language'])
+            reply = c.reply_language.current(config['reply_language'])
             title = None if s.memory is None else s.memory.title()
             system = thought_persona(called(localized(card, reply), title)) if purpose in ('thought', 'look') else \
                 'You run a background analysis; a program parses your output.'
@@ -254,7 +254,7 @@ class SemanticService:
                 prompt += IMAGE
             policy = {'timeout_seconds':row.seconds,
                       'max_turns':row.calls,
-                      'effort':config['_turn_effort'] if route and route['effort'] else row.effort}
+                      'effort':row.effort}
             if c.memory_journal is None: raise ValueError('memory_journal_unavailable')
             journal = c.memory_journal.turn(ident, '', config['backend'], c.engine._model(config), cid,
                 {'purpose':purpose,'system_prompt':system,'prompt':prompt,'history':[],
@@ -262,7 +262,7 @@ class SemanticService:
             journal.open(current)
             c.store.begin(ident, c.store.conversation_id, cid, 0)
             c._event({'run_id':ident, 'phase':'semantic_started','purpose':purpose,'queue_ms':timing['queue_ms']})
-            session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']}, actor_id=ident,
+            session = c.engine._session_factory(tools, {**config, 'effort':policy['effort']}, actor_id=ident,
                 native_tools=False, max_turns=policy['max_turns'])
             with self.lock: self.sessions[ident] = session
 
@@ -296,7 +296,7 @@ class SemanticService:
                     journal.record('repair_request',{'prompt':attempt_prompt,'timeout_seconds':remaining,
                         'max_turns':calls_left})
                     session.close()
-                    session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']},
+                    session = c.engine._session_factory(tools, {**config, 'effort':policy['effort']},
                         actor_id=ident+'-repair', native_tools=False, max_turns=calls_left)
                     with self.lock: self.sessions[ident] = session
                 output_parts.clear()

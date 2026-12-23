@@ -2,7 +2,6 @@
   "listSep": "、",
   "agentdOffline": "后台服务未运行",
   "switches": {
-    "harnessBridgeOff": "已关闭：请在「设置 › AI 引擎」选用 Codex、Claude Code 或 ACP",
     "offReason": "已关闭：请在「功能」开启「{{name}}」"
   },
   "newTask": {

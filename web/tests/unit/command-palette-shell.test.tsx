@@ -137,7 +137,7 @@ it.each([
   [false, /已关闭/],
   [true, /需重启后台服务/],
 ])('重新检测 with AI 对话 saved %s and not running says what to do', async (on, words) => {
-  await getBridge().settings.save({ 'plugins.light_ai': on, 'plugins.harness_bridge': on });
+  await getBridge().settings.save({ 'plugins.light_ai': on });
   serve((_, path) => (path.startsWith('/character/runtime') ? { status: 200, body: { ...runtime(null), ready: false, error: 'plugin_off' } } : null));
   mount('重新检测 AI 引擎');
   await choose(/^重新检测 AI 引擎/);
@@ -146,7 +146,7 @@ it.each([
 
 it('search reads no tasks, sessions or conversations while their plug-ins are off', async () => {
   const spy = serve();
-  setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false, 'plugins.personal_agent': false, 'plugins.coding_sessions': false });
+  setPlugins({ 'plugins.light_ai': false, 'plugins.personal_agent': false, 'plugins.coding_sessions': false });
   mount('周报');
   await waitFor(() => expect(spy.mock.calls.some(([, path]) => path === '/memory')).toBe(true));
   expect(spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(agent|tasks|sessions|conversations)/.test(p))).toEqual([]);

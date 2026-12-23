@@ -181,9 +181,8 @@ export function createChatActions(d: ChatDeps) {
 
     async recheck() {
       const r = await d.reload.runtime(true).catch(() => undefined);
-      // agentd answers a line through the chat route, whatever the main kernel is.
       if (r?.wire.routes.chat.ready) toast(i18next.t('chat:actions.kernelReady'), { severity: 'success' });
-      else toast(!r ? i18next.t('chat:actions.kernelNotReady') : r.wire.routes.chat.follows_main ? i18next.t('chat:actions.mainKernelNotReady') : i18next.t('chat:actions.chatKernelNotReady'), { severity: 'warning' });
+      else toast(i18next.t(r ? 'chat:actions.mainKernelNotReady' : 'chat:actions.kernelNotReady'), { severity: 'warning' });
     },
   };
 }

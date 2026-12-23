@@ -13,7 +13,6 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import Gate  # noqa: E402
-from character_agent.harness import acp_agents  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
@@ -88,7 +87,7 @@ class CliTest(unittest.TestCase):
 
     def test_a_program_that_starts_it_reads_utf8(self):
         # Without a terminal and without -X utf8: a Windows pipe takes the system's code page unless the tool says otherwise.
-        command = [sys.executable, "-I", agentic_complex.SCRIPT, "--state-dir", str(self.state)]
+        command = [sys.executable, "-I", agentic_complex.__file__, "--state-dir", str(self.state)]
         search = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_search", "arguments": {"query": "茶"}}}
         with unittest.mock.patch("api.integration._memory_search", lambda h, query: h.json(200, {"facts": [{"text": "窗边的茶", "recorded_at": 0}]})):
             for args, sent in ((["memory-search", "茶"], b""), (["mcp"], json.dumps(search).encode() + b"\n")):
@@ -108,148 +107,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("character-motion", "nods her head", "--seconds", "2.5"), (1, {"error": "no_motion"}))
         self.connect("stale")
         self.assertEqual(self.run_cli("timeline-query"), (1, {"error": "unauthorized"}))
-
-
-class InstallMcpTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)
-        for patch in (unittest.mock.patch.object(Path, "home", return_value=self.home),
-                      unittest.mock.patch.dict("os.environ", {"CODEX_HOME": "", "CLAUDE_CONFIG_DIR": ""}),
-                      unittest.mock.patch("tools.agentic_complex.subprocess.run",
-                                          side_effect=AssertionError("ran a real client CLI"))):
-            patch.start()
-            self.addCleanup(patch.stop)
-
-    def install(self, client, *flags):
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = agentic_complex.main(["--state-dir", "/st", "--launcher", "/s/bin/agentic-complex", "install-mcp",
-                                         "--client", client, *flags])
-        return code, json.loads(out.getvalue()), err.getvalue()
-
-    def test_claude_restores_the_old_entry_when_add_json_fails(self):
-        old = {"command": "/old"}
-        (self.home / ".claude.json").write_text(json.dumps({"mcpServers": {"agentic-complex": old}}), encoding="utf-8")
-        ran = []
-
-        def run(command, check=False, **_kwargs):
-            ran.append(command)
-            code = 1 if command[2] == "add-json" and json.loads(command[-1]) != old else 0
-            if check and code:
-                raise subprocess.CalledProcessError(code, command)
-            return subprocess.CompletedProcess(command, code)
-
-        with unittest.mock.patch("tools.agentic_complex.subprocess.run", side_effect=run), \
-                unittest.mock.patch("character_agent.harness.acp_agents._which", return_value="/bin/claude"):
-            code, summary, _ = self.install("claude", "--write")
-        self.assertEqual((code, summary["error"], summary["written"]), (1, "claude_failed", False))
-        self.assertEqual([c[2] for c in ran], ["remove", "add-json", "add-json"])
-        self.assertEqual(json.loads(ran[-1][-1]), old)
-
-    def test_json_clients_keep_other_settings(self):
-        settings = self.home / ".gemini" / "settings.json"
-        settings.parent.mkdir()
-        settings.write_text(json.dumps({"theme": "dark", "mcpServers": {"other": {"command": "o"}}}), encoding="utf-8")
-        self.install("gemini", "--write")
-        self.assertEqual(json.loads(settings.read_text(encoding="utf-8")), {"theme": "dark", "mcpServers": {
-            "other": {"command": "o"}, "agentic-complex": {"command": "/s/bin/agentic-complex", "args": ["mcp"]}}})
-        self.install("cursor", "--write")
-        self.assertEqual(json.loads((self.home / ".cursor" / "mcp.json").read_text(encoding="utf-8")), {"mcpServers": {
-            "agentic-complex": {"type": "stdio", "command": "/s/bin/agentic-complex", "args": ["mcp"]}}})
-
-
-class UninstallTest(unittest.TestCase):
-    """Removing our entry from each client's settings, as agentd does while external access is off."""
-
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)
-        self.bin, self.state = str(self.home / "support" / "bin"), self.home / "state"
-        self.launcher = agentic_complex.server(str(Path(self.bin, "agentic-complex")), self.state)
-        # Only on the search path agentd adds to PATH, as for an agentd the Dock started.
-        tools = self.home / "tools"
-        tools.mkdir()
-        self.argv = self.home / "argv.json"
-        self.recorder = tools / "record.py"
-        if sys.platform == "win32":
-            (tools / "claude.cmd").write_text(f'@"{sys.executable}" -I "{self.recorder}" %*\r\n', encoding="utf-8")
-        else:
-            (tools / "claude").write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{self.recorder}" "$@"\n', encoding="utf-8")
-            (tools / "claude").chmod(0o755)
-        self.fake_claude("")
-        for patch in (unittest.mock.patch.object(Path, "home", return_value=self.home),
-                      unittest.mock.patch.dict("os.environ", {"CODEX_HOME": "", "CLAUDE_CONFIG_DIR": "",
-                                                              "PATH": str(self.home / "empty")}),
-                      unittest.mock.patch.object(acp_agents, "SEARCH_DIRS", (str(tools),))):
-            patch.start()
-            self.addCleanup(patch.stop)
-
-    def fake_claude(self, then):
-        """The fake claude records its arguments, then runs `then` (Python, with `path` its settings file)."""
-        self.recorder.write_text(f"import json, sys, time\nopen({str(self.argv)!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
-                                 f"path = {str(self.home / '.claude.json')!r}\n{then}\n", encoding="utf-8")
-
-    def settings(self, client, text):
-        path = agentic_complex.config_path(client)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
-
-    def uninstall(self, client):
-        return agentic_complex.uninstall(client, self.bin, self.state)
-
-    def test_another_server_under_our_name_stays(self):
-        others = {"another command": ({"command": str(self.home / "elsewhere" / "agentic-complex"), "args": ["mcp"]}, self.bin),
-                  "another agentd": (agentic_complex.server(None, self.home / "real-state"), self.bin),
-                  "launcher without the bin dir": (self.launcher, "")}
-        for name, (entry, bin_dir) in others.items():
-            for client in agentic_complex.CLIENTS:
-                with self.subTest(entry=name, client=client):
-                    text = agentic_complex.codex_text("", entry) if client == "codex" else json.dumps({"mcpServers": {"agentic-complex": entry}})
-                    path = self.settings(client, text)
-                    with self.assertRaises(ValueError):
-                        agentic_complex.uninstall(client, bin_dir or None, self.state)
-                    self.assertEqual(path.read_text(encoding="utf-8"), text)
-                    self.assertFalse(self.argv.exists())
-
-    def test_a_symlinked_settings_file_stays_a_symlink(self):
-        target = self.home / "dotfiles" / "config.toml"
-        target.parent.mkdir()
-        target.write_text(agentic_complex.codex_text('model = "gpt-5"\n', self.launcher), encoding="utf-8")
-        link = agentic_complex.config_path("codex")
-        link.parent.mkdir()
-        try:
-            link.symlink_to(target)
-        except OSError as error:
-            self.skipTest(f"no symlinks here: {error}")
-        self.assertTrue(self.uninstall("codex"))
-        self.assertTrue(link.is_symlink())
-        self.assertEqual(target.read_text(encoding="utf-8"), 'model = "gpt-5"\n')
-
-    def test_unparsable_settings_are_untouched(self):
-        texts = {"codex": '[mcp_servers.agentic-complex]\ncommand = \n', "gemini": "{ // a comment\n}",
-                 "cursor": '{"mcpServers": {"agentic-complex": {}},}'}
-        for client, text in texts.items():
-            with self.subTest(client=client):
-                path = self.settings(client, text)
-                with self.assertRaises(ValueError):
-                    self.uninstall(client)
-                self.assertEqual(path.read_text(encoding="utf-8"), text)
-
-    def test_a_claude_that_hangs_or_leaves_the_entry_leaves_it(self):
-        text = json.dumps({"mcpServers": {"agentic-complex": {"type": "stdio", **self.launcher, "env": {}}}})
-        path = self.settings("claude", text)
-        for name, then in (("hangs", "time.sleep(30)"), ("leaves it", ""), ("fails", "sys.exit(1)")):
-            with self.subTest(claude=name), unittest.mock.patch.object(agentic_complex, "CLAUDE_TIMEOUT", 2):
-                self.fake_claude(then)
-                started = time.monotonic()
-                with self.assertRaises(ValueError):
-                    self.uninstall("claude")
-                self.assertLess(time.monotonic() - started, 20)
-                self.assertEqual(path.read_text(encoding="utf-8"), text)
 
 
 if __name__ == "__main__":

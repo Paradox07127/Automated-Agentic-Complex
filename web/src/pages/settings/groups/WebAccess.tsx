@@ -54,7 +54,8 @@ function WebAccessSection() {
   };
   const via = (v: WebFeature['search_via']) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
   const searchVia = via(web?.search_via ?? null);
-  const desc = !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
+  const same = runtime?.selected === 'codex' && web !== undefined && web.mode !== 'off';
+  const desc = same ? t('webAccess.codexSame') : !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
     : web.backend_required ? t('webAccess.noSearch')
     : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
   // agentd drops the saved key whenever the service changes, so a switch asks as 移除 does.
@@ -70,7 +71,7 @@ function WebAccessSection() {
   const pickProvider = (v: string) => (backend?.key_set ? removeKey(v || null) : void save({ provider: v || null }));
   return (
     <>
-      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
+      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={same} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
       {needsService && !backend && readFailed && (
         <SetRow
           id="webSearchProvider"

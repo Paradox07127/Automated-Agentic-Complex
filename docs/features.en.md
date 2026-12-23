@@ -1,6 +1,6 @@
 # Features
 
-The app has 15 features, each with its own switch on the Features page, except External AI Engines, which is switched by picking an engine in Settings › AI Engine. Only AI Chat, Voice, and Dance are on by default. A feature that is off does not run in the background and costs nothing.
+The app has 14 features, each with its own switch on the Features page. Only AI Chat, Voice, and Dance are on by default. A feature that is off does not run in the background and costs nothing.
 
 "Model account" means the one you connect in Settings › AI Engine: an API key from a provider, a ChatGPT subscription, or Ollama on your own computer. See [local models and external engines](guides/local-models.en.md). The pages linked in the table are in Chinese.
 
@@ -14,11 +14,10 @@ The app has 15 features, each with its own switch on the Features page, except E
 | [Live Desktop Collaboration](manual/sense/screen-live.md) | Start a session and she explains, guides, or acts while looking at your screen, until you end it | An OpenAI API key, billed separately, with heavy usage; Screen Recording and Accessibility permissions; Computer Control turned on if she is to act | Off |
 | [Screen Awareness](manual/sense/screen-awareness.md) | She knows which window you are using and what you are busy with, and picks a good moment to talk | Accessibility and Screen Recording permissions | Off |
 | [Daily Report](manual/sense/daily-brief.md) | Writes a report every day and every week: what you did and what you could do next | A model account; Screen Awareness adds computer and app time | Off |
-| [Tasks & Schedules](manual/tasks/dispatch-tasks.md) | Give her longer work such as sorting files or writing a report, to do in the background or on a schedule | AI Chat or External AI Engines turned on; a model account; to let her read your files, give them to her first | Off |
-| [Computer Control](manual/tasks/computer-use.md) | When you ask in chat, she clicks and types for you in app windows, and stops as soon as you move the mouse. Turning it on is your consent; she does not ask each time | AI Chat, External AI Engines, or Live Desktop Collaboration turned on; Accessibility and Screen Recording permissions; heavy usage | Off |
-| [External AI Engines](manual/tasks/other-kernels.md) | Claude Code, Codex, or another compatible agent on your computer answers and does the work instead | That program installed and signed in; it uses its own account and quota | Off |
+| [Tasks & Schedules](manual/tasks/dispatch-tasks.md) | Give her longer work such as sorting files or writing a report, to do in the background or on a schedule | AI Chat turned on; a model account; to let her read your files, give them to her first | Off |
+| [Computer Control](manual/tasks/computer-use.md) | When you ask in chat, she clicks and types for you in app windows, and stops as soon as you move the mouse. Turning it on is your consent; she does not ask each time | AI Chat or Live Desktop Collaboration turned on; Accessibility and Screen Recording permissions; heavy usage | Off |
 | [Agent Sessions](manual/sense/coding-sessions.md) | While you use Claude Code or Codex in a terminal, she tells you when one fails or waits for you, and you can approve Claude Code's requests on the desktop | Claude Code or Codex in use on your computer; no model cost | Off |
-| [External Agent Access](manual/tasks/external-agents.md) | Lets other agents on your computer talk to her and ask her to remind you; they can also look up her memories and the apps you used | AI Chat or External AI Engines turned on; a model account | Off |
+| [External Agent Access](manual/tasks/external-agents.md) | Lets other agents on your computer talk to her and ask her to remind you; they can also look up her memories and the apps you used | AI Chat turned on; a model account | Off |
 | [Motion Generation](manual/character/motion-generation.md) | Write one sentence and get a new motion for her | A motion generation service you host, usually on a computer with a dedicated GPU | Off |
 | [Video Motion Capture](manual/character/motion-capture.md) | Play a video and she moves along with the person in it on your desktop, or take the motion from a video file and preview it | The motion capture component, installed with one click in Settings (Windows needs an NVIDIA GPU), or a motion capture service you deploy yourself; Screen Recording permission to follow live | Off |
 

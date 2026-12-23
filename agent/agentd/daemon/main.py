@@ -105,7 +105,7 @@ def main(secret_store=None):
     light = plugins.on("light_ai")
     awareness = plugins.on("screen_awareness")
     needs_runtime = light or awareness or any(plugins.on(i) for i in (
-        "screen_reading", "screen_live", "daily_brief", "personal_agent", "harness_bridge"))
+        "screen_reading", "screen_live", "daily_brief", "personal_agent"))
     interaction = preset(args.interaction_preset)
     state_dir = Path(args.state_dir)
     ensure_state_dir(state_dir)
@@ -165,8 +165,7 @@ def main(secret_store=None):
             return []
         return catalog.phrases(catalog.playable(root))
     factory = lambda cid: Mouth(lore=repository.lore_file(cid), motion_phrases=motion_phrases(cid))  # noqa: E731
-    chat = light or plugins.on("harness_bridge")
-    mouth = factory(args.character) if chat and args.character is not None else None
+    mouth = factory(args.character) if light and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
     # the shell passes <support>/tts-token, so its logs folder is beside it
     logs = Path(args.tts_token_file).parent / "logs" if args.tts_token_file else state_dir / "logs"
@@ -196,7 +195,7 @@ def main(secret_store=None):
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
     enter("storage")
-    start_storage.start(server, args, store_db, memory, models, factory if chat else None, secret_store)
+    start_storage.start(server, args, store_db, memory, models, factory if light else None, secret_store)
     start_motion.start(server, args, motion_settings, mocap_settings)
     start_character.start(server, args, store_db, mouth)
     server.egress, server.usage = egress, usage
@@ -234,7 +233,7 @@ def main(secret_store=None):
     signal.signal(signal.SIGINT, stop)
     if args.exit_with_parent:
         watch_parent_process(parent, lambda: threading.Thread(target=server.shutdown_cleanly).start())
-    if chat and args.character is not None and server.character_agent is not None:
+    if light and args.character is not None and server.character_agent is not None:
         start_agent.warm_chat(server.character_agent)
     enter("publishing")
     # once every route answers: tools wait for these files before their first request

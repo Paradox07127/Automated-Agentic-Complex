@@ -8,21 +8,15 @@ import type {
 export type WireCharacterState = CharacterStateResponse;
 
 
-/** settings.py ROUTES: the purposes that can run on their own kernel. */
-export type WireRoutePurpose = keyof CharacterRuntimeResponse['routes'];
-
 /** A reasoning effort a kernel's model takes. */
 export type WireEffortLevel = NonNullable<CharacterRuntimeRequestRequest['effort']>;
-
-/** One `routes` entry. null model: the main model on the main kernel, else the kernel's own; null effort: the product default. */
-export type WireRoute = NonNullable<NonNullable<CharacterRuntimeRequestRequest['routes']>[WireRoutePurpose]>;
 
 /** `default` marks the one the kernel runs when the saved model is ''. */
 export type WireKernelModel = CharacterModelsResponse['models'][number];
 
 export type WireKernelModels = CharacterModelsResponse;
 
-/** settings.py DEFAULTS: the keys PUT /character/runtime takes; a purpose without a `routes` entry follows the main kernel. */
+/** settings.py DEFAULTS: the keys PUT /character/runtime takes. */
 export type WireRuntimeSettings = Required<CharacterRuntimeRequestRequest>;
 
 export type WireRuntimePublic = CharacterRuntimeResponse;

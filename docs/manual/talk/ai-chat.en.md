@@ -24,7 +24,7 @@ Once it is connected, press {key:hk_quick} and type to talk to her.
 | You have a ChatGPT account | ChatGPT Subscription | Uses your account’s own quota |
 | You have an API key | Anthropic, OpenAI, DeepSeek, Grok and others | Pay the provider for what you use |
 | You want to work offline, or not pay | Compatible API, with Ollama or LM Studio | No model cost; the computer needs at least 16 GB of memory or 8 GB of graphics memory |
-| Claude Code or Codex is signed in on this computer | Change AI Engine | Uses their existing account |
+| Claude Code or Codex is signed in on this computer | Who Answers | Uses their existing account |
 
 ## Connect a model
 
@@ -62,7 +62,7 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
    ```
 
    `qwen3` is about 5 GB. The download takes a few minutes to half an hour, depending on your network. With LM Studio, download a model from its search, then click Start Server on the Local Server page.
-3. Under “Account”, choose “Compatible API”, then click “Use Ollama” or “Use LM Studio”. The background service restarts by itself. Wait a few seconds.
+3. Under “Account”, choose “Compatible API”, then enter the address, `http://127.0.0.1:11434/v1` for Ollama or `http://127.0.0.1:1234/v1` for LM Studio, and click “Save”. The background service restarts by itself. Wait a few seconds.
 4. Under “Model”, click “Refresh List” and choose the model.
 5. Click “Test”, then say something to her. The first time a model loads, the first reply may take from ten-odd seconds to a minute. With Ollama, the app also shows under the test result how many tokens the model can read at once right now. Below 16384 it tells you to raise it; see “Ollama” under “Host your own model service” below.
 
@@ -72,7 +72,7 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
 ### Use Claude Code or Codex
 
 1. Sign in from a terminal first: `claude auth login` for Claude Code, `codex login` for Codex.
-2. Under “Who Answers”, open “Change AI Engine” and choose it.
+2. Under “Who Answers”, choose it.
 3. The first time you switch, the background service restarts by itself. Wait a few seconds.
 
 They have no “Test Connection”. Say something to her and you will know whether it works. For more, see [External AI Engines](../tasks/other-kernels.md).

@@ -21,7 +21,7 @@ import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
 import { ComponentLine, MocapServiceLine, noMocapVersion, setFirstUse, useFirstUses, useMissing, type Components } from './Components';
-import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
+import { MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 import band from '../band.module.css';
@@ -40,7 +40,7 @@ interface ServicesGroupProps {
   components?: Components;
 }
 
-const SERVICES = ['tts', 'motion', 'mocap', 'llm'] as const;
+const SERVICES = ['tts', 'motion', 'mocap'] as const;
 
 export type ServiceCard = (typeof SERVICES)[number];
 
@@ -86,11 +86,9 @@ const GSV_SPEAKING_GIB = 2.7;
 
 export function ServicesGroup({ ids, records, runtimes, disabled, components, ...on }: ServicesGroupProps) {
   const { t } = useTranslation('settingsGroups');
-  const { model, item } = useSettings();
+  const { item } = useSettings();
   // A feature saved on opens its card before the restart, as its band does.
-  const { plugins } = usePluginsOn();
-  // The compatible API is Pi's only, and a service still set up keeps its card for its run controls.
-  const llmUsed = (model.value('kernel') === 'pi' && model.value('svc') === 'compatible') || records.llm.mode !== 'off';
+  const plugins = usePluginsOn();
   const folded = (id: ServiceId): string | null => {
     if (item && inCard(item, id)) return null;
     const owner = OWNER.get(id);
@@ -98,7 +96,7 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
       const sw = pluginKey(owner);
       return i18next.t('settings:fold.service', { name: serviceName(id), plugin: labelOf(sw), group: i18next.t('common:nav.features') });
     }
-    return id === 'llm' && !llmUsed ? i18next.t('settings:fold.llm', { name: serviceName(id) }) : null;
+    return null;
   };
   return (
     <>
@@ -296,7 +294,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
   const { t } = useTranslation(['settingsGroups', 'common']);
   const compact = useCompact();
   const plugins = usePlugins();
-  const savedOn = usePluginsOn().plugins;
+  const savedOn = usePluginsOn();
   const owner = OWNER.get(id);
   const pluginOff = owner !== undefined && !plugins[owner];
   const unreachable = !pluginOff && record.mode === 'url' && runtime?.mode === 'url' && runtime.reachable === false;
@@ -322,7 +320,6 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
       {/* Keyed by the saved record: a test result, a typed token and the read belong to the service it names. */}
       {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} configured={record.mode !== 'off'} />}
       {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} unpublished={components?.body != null && noMocapVersion(components.body)} />}
-      {id === 'llm' && <LlmSecretRows pending={dirty} />}
     </>
   );
   if (compact)

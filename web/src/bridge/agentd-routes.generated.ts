@@ -1325,7 +1325,6 @@ export interface CapabilitiesResponse {
     daily_brief: boolean;
     coding_sessions: boolean;
     personal_agent: boolean;
-    harness_bridge: boolean;
     computer_use: boolean;
     external_access: boolean;
     motion_generation: boolean;
@@ -1914,61 +1913,15 @@ export interface CharacterRuntimeResponse {
   history_retention: 'keep' | '7d' | '30d';
   web_access: 'off' | 'search' | 'search_and_fetch';
   routes: {
-    chat: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
-    background: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
-    judge: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
-    understand: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
-    memory: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
-    computer: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
+    chat: { backend: 'codex' | 'pi' | 'acp' | 'claude'; ready: boolean; error: string | null };
+    background: { backend: 'codex' | 'pi' | 'acp' | 'claude'; ready: boolean; error: string | null };
   };
+  background: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string | null } | null;
+  using: {
+    backend: 'codex' | 'pi' | 'acp' | 'claude';
+    auth_source: 'existing_login' | 'product_login';
+    email: string | null;
+  } | null;
   models_by_backend: { codex?: string; pi?: string; acp?: string; claude?: string };
   acp_agent: string | null;
   acp_launcher: 'local' | 'npx' | 'uvx';
@@ -1977,7 +1930,6 @@ export interface CharacterRuntimeResponse {
   pi_tool_approval: boolean;
   daily_budget_usd: number | null;
   daily_token_cap: number | null;
-  unpriced_usd_per_mtok: { input: number; output: number };
   ready: boolean;
   error: string | null;
   auto_selected: boolean;
@@ -4421,44 +4373,7 @@ export interface CharacterRuntimeRequestRequest {
   interactive_tools?: boolean;
   history_retention?: 'keep' | '7d' | '30d';
   web_access?: 'off' | 'search' | 'search_and_fetch';
-  routes?: {
-    chat?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    background?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    judge?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    understand?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    memory?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    computer?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-  };
+  background?: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string | null } | null;
   acp_agent?: string | null;
   acp_launcher?: 'local' | 'npx' | 'uvx';
   workspace_dir?: string | null;
@@ -4466,7 +4381,6 @@ export interface CharacterRuntimeRequestRequest {
   pi_tool_approval?: boolean;
   daily_budget_usd?: number | null;
   daily_token_cap?: number | null;
-  unpriced_usd_per_mtok?: { input: number; output: number };
 }
 
 /** protocol/C6-agentd-api/schemas/agent-web-search-request.json */

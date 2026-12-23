@@ -433,7 +433,7 @@ export interface Resources {
     },
     "look": {
       "unanswered": "「$t(plugins:screen_reading)」现在没法回答",
-      "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」或「$t(plugins:harness_bridge)」"
+      "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」"
     },
     "capture": {
       "saved": "已保存截图"
@@ -1725,7 +1725,7 @@ export interface Resources {
       "noModel": "无可用模型",
       "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
       "noModelPiKey": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key",
-      "noModelPiKeyOr": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key，或在「设置 › AI 引擎 › 更换 AI 引擎」换回已登录的 {{name}}",
+      "noModelPiKeyOr": "当前用的内置引擎 Pi 还没有 {{provider}} 的 API Key，所以回不了话。点「前往配置」填入 Key，或在「设置 › AI 引擎 › 谁来回答」换回已登录的 {{name}}",
       "setUp": "前往配置"
     },
     "send": {
@@ -1891,7 +1891,6 @@ export interface Resources {
       "activateFailed": "未能切换对话",
       "kernelReady": "AI 引擎已就绪",
       "mainKernelNotReady": "重新检测：主 AI 引擎仍未就绪",
-      "chatKernelNotReady": "重新检测：对话用的 AI 引擎仍未就绪，请到 设置 › AI 引擎 › 按用途分配 AI 引擎 检查对话的 AI 引擎",
       "kernelNotReady": "重新检测：AI 引擎仍未就绪",
       "copiedMessage": "已复制消息",
       "copyMessageFailed": "未能复制消息",
@@ -2532,12 +2531,12 @@ export interface Resources {
         "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
         "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
         "product_login_checking": "正在检查登录状态…",
-        "product_login_not_selected": "当前账号来源未设置为「在应用内登录」",
+        "product_login_not_selected": "登录设置刚刚变了，请再点一次「登录」",
         "login_pending": "已有登录流程进行中，请先完成或取消",
         "login_denied": "登录未完成：已在浏览器取消或未授权",
         "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
         "login_rejected": "AI 引擎拒绝发起登录，请更新该工具后重试",
-        "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」",
+        "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录，再点「重新检测」",
         "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
         "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
         "logout_failed": "登出超时（30 秒内未完成），请重试",
@@ -2551,7 +2550,7 @@ export interface Resources {
         "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
         "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
         "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
-        "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
+        "native_login_requires_native_provider": "兼容 API 不支持使用本机 CLI 的登录",
         "credentials_missing": "该连接尚未配置 API Key",
         "pi_model_unavailable": "Pi 未找到所选模型",
         "pi_runner_error": "Pi 运行异常，请重新检测",
@@ -3427,26 +3426,16 @@ export interface Resources {
     },
     "kernel": {
       "label": "{{name}} 就绪状态",
-      "steps": {
-        "installed": "已安装",
-        "entry": "入口可用",
-        "signedIn": "已登录"
-      },
-      "builtinSdk": "内置",
-      "detected": "已检测",
       "notDetected": "未检测到",
       "noLogin": "无需登录",
       "signedIn": "已登录",
-      "notSignedIn": "未登录",
-      "unreachable": "不可达",
       "reason": {
         "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
         "noEntry": "AI 引擎入口不可用，请在终端里更新该命令行工具后点击「重新检测」",
         "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
       },
       "runLead": "在终端执行",
-      "runInTerminal": "在终端运行",
-      "switchTo": "改用 {{name}}"
+      "runInTerminal": "在终端运行"
     },
     "task": {
       "decideFail": {
@@ -3844,7 +3833,7 @@ export interface Resources {
     "guides": {
       "localModels": {
         "title": "本地模型与外部 AI 引擎快速接入",
-        "subtitle": "Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex"
+        "subtitle": "填入 Ollama、LM Studio 等自建模型的地址，或直接复用 Claude Code / Codex"
       },
       "ttsDeploy": {
         "title": "语音服务部署与声线微调指南",
@@ -4026,7 +4015,7 @@ export interface Resources {
         "3": "模型连接成功后，即可前往「对话」页或按 {key:hk_quick} 与我开始对话。"
       },
       "teach-kernel": {
-        "1": "在这里点开「更换 AI 引擎」，即可切换为你本机已安装并登录的 Claude Code、Codex 或其他兼容智能体。",
+        "1": "在这里点开「谁来回答」，即可切换为你本机已安装并登录的 Claude Code、Codex 或其他兼容智能体。",
         "2": "保存并重启后台后，我将直接由你选中的外部 AI 引擎驱动，无需另配 API 密钥。"
       }
     },
@@ -6172,7 +6161,6 @@ export interface Resources {
     "daily_brief": "每日简报",
     "coding_sessions": "智能体会话",
     "personal_agent": "派发任务与定时任务",
-    "harness_bridge": "外部 AI 引擎接入",
     "computer_use": "电脑操作",
     "external_access": "外部智能体接入",
     "motion_generation": "动作生成",
@@ -6239,8 +6227,7 @@ export interface Resources {
         "apiKey": "使用 API 凭据",
         "modelAccount": "模型服务账号",
         "localNoAuth": "本地无需密钥",
-        "cliLogin": "复用本机 CLI 登录",
-        "productLogin": "在应用内登录"
+        "chatgpt": "ChatGPT 账号（自动选择）"
       },
       "defaultAccount": "默认账号",
       "inherit": "沿用 AI 引擎配置",
@@ -6370,7 +6357,6 @@ export interface Resources {
       "unreadTip": "{{label}}：尚未读取后台设置",
       "unread": "未读取",
       "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-      "turnOnAbove": "请先在「功能」里开启「{{plugin}}」",
       "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
     },
     "overlays": {
@@ -6481,8 +6467,6 @@ export interface Resources {
     },
     "fold": {
       "service": "{{name}}：在「{{group}}」开启「{{plugin}}」后可设置",
-      "llm": "{{name}}：AI 引擎用 Pi、模型提供方选「兼容 API」时在这里设置",
-      "changeKernel": "更换 AI 引擎",
       "notify_other": "另有 {{count}} 类在对应功能开启后可设置"
     },
     "lists": {
@@ -6681,7 +6665,7 @@ export interface Resources {
       "brief_weekly": "启用每周简报",
       "briefHour": "简报生成时间",
       "exclude": "排除名单与允许名单",
-      "kcur": "当前 AI 引擎 │ 重新检测",
+      "kcur": "当前 AI 引擎",
       "kernel": "AI 引擎",
       "acpAgent": "ACP 智能体",
       "svc": "模型提供方",
@@ -6699,15 +6683,13 @@ export interface Resources {
       "reasoning": "思考",
       "mainModel": "主会话模型",
       "mainEffort": "主会话强度",
-      "routes": "按用途分配 AI 引擎",
+      "background": "后台用的模型",
       "piApproval": "写文件或运行命令前请求批准",
       "maxCost": "单次运行费用上限",
       "runsrc": "运行来源",
       "piTools": "Pi 内置工具",
       "capUsd": "每日费用上限",
       "capTokens": "每日 Token 上限",
-      "unpricedIn": "未计价模型输入单价",
-      "unpricedOut": "未计价模型输出单价",
       "workspace": "工作区",
       "exe": "可执行文件",
       "svc_motion": "动作生成服务",
@@ -6802,7 +6784,7 @@ export interface Resources {
       "capHide": "录屏 共享屏幕 隐藏",
       "switchTitle": "切换角色 名字 标题 显示",
       "kcur": "运行时 codex claude 登录 内核 pi 能力",
-      "kernel": "codex claude pi acp 内核 选择内核",
+      "kernel": "codex claude pi acp 内核 选择内核 重新检测 能力",
       "acpAgent": "acp claude gemini npx uvx agent 启动方式 local launcher",
       "svc": "pi anthropic deepseek grok xai openai 兼容 chatgpt 订阅 服务提供方 模型服务 openrouter groq mistral moonshot qwen zai 目录提供方 catalog",
       "apiBase": "pi url",
@@ -6819,15 +6801,13 @@ export interface Resources {
       "reasoning": "pi 兼容 推理 reasoning",
       "mainModel": "模型 默认模型",
       "mainEffort": "强度 推理 思考 effort",
-      "routes": "用途 对话 后台 判断 理解 记忆 电脑操作 模型",
+      "background": "用途 后台 任务 判断 屏幕理解 记忆 日志 简报 模型 引擎",
       "piApproval": "工具审批 批准 确认 审批卡 bash powershell write edit pi_tool_approval",
       "maxCost": "预算 限额 费用 max_budget_usd",
       "runsrc": "cli 内置",
       "piTools": "read bash edit write grep find ls shell powershell rg fd",
       "capUsd": "预算 限额 费用 用量 美元 daily_budget_usd",
       "capTokens": "限额 用量 token daily_token_cap",
-      "unpricedIn": "估价 单价 价格 用量 unpriced_usd_per_mtok",
-      "unpricedOut": "估价 单价 价格 用量 unpriced_usd_per_mtok",
       "workspace": "workspace 工作目录 文件夹 AgenticComplex",
       "exe": "路径",
       "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
@@ -6845,7 +6825,6 @@ export interface Resources {
       "svc_mocap": "视频 动捕 地址 本机 命令 高级 日志 内置 安装 下载 移除",
       "mocapToken": "视频 动捕 令牌 token",
       "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 本机 命令 高级 日志 key 密钥",
-      "svc_llm_presets": "Ollama LM Studio 本地模型 本机 预设 一键 填入 无需密钥 兼容 API",
       "hk_ptt": "语音 快捷键",
       "hk_talk": "语音 快捷键 说话",
       "micDevice": "麦克风 话筒 输入设备 录音 耳机 按住说话",
@@ -7016,10 +6995,6 @@ export interface Resources {
       "motion_capture": {
         "desc": "在「角色 › 舞蹈 › 视频动捕」或右键轮盘导入视频，提取身体、手指和表情动作套用到角色上。",
         "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频或开始实时跟跳时调用动捕服务。实时跟跳会读取你选的窗口或屏幕，排除名单和无痕窗口也不例外；连接远程服务时，这些画面会发到那台电脑。可在「功能 › 视频动捕」连接本机极速（Windows 上要 NVIDIA 显卡）或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
-      },
-      "harness_bridge": {
-        "desc": "在「设置 › AI 引擎」切换为本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
-        "tip": "开启后可将 AI 引擎切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 引擎。修改后需重启后台服务生效。"
       }
     },
     "webSearch": {
@@ -7034,8 +7009,6 @@ export interface Resources {
       "provider": "选择调用模型所使用的服务提供方",
       "capUsd": "当日模型费用达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
       "capTokens": "当日 Token 用量达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
-      "unpricedIn": "对于无公开定价的模型，按此单价估算输入 Token 费用",
-      "unpricedOut": "对于无公开定价的模型，按此单价估算输出 Token 费用",
       "mainModel": "该 AI 引擎默认使用的模型",
       "svc": "选择内置 Pi 引擎所使用的模型提供方",
       "apiBase": "该提供方的接口地址",
@@ -7150,7 +7123,6 @@ export interface Resources {
         "daily_brief": "按时自动生成日报与周报",
         "coding_sessions": "跟进你交给编程智能体的任务",
         "personal_agent": "在后台执行长任务与定时计划",
-        "harness_bridge": "使用本机已安装的外部 AI 引擎",
         "computer_use": "代为点击与输入，排除名单和浏览器除外",
         "external_access": "本机其他智能体能和{{ta}}对话",
         "motion_generation": "用一句话为{{ta}}生成新动作",
@@ -7185,7 +7157,8 @@ export interface Resources {
           "profile": "「档案」页签",
           "keys": "「对话」和「档案」键",
           "ring": "「打开对话」",
-          "palette": "「打开 AI 对话」"
+          "palette": "「打开 AI 对话」",
+          "kernel": "「设置 › AI 引擎」的 AI 引擎选择"
         },
         "voice": {
           "mic": "输入框旁的麦克风键",
@@ -7221,10 +7194,6 @@ export interface Resources {
           "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
           "home": "「定时」键",
           "palette": "「派发任务」{{key}}"
-        },
-        "harness_bridge": {
-          "kernel": "「设置 › AI 引擎」的 AI 引擎选择",
-          "palette": "「重新检测 AI 引擎」"
         },
         "computer_use": {
           "banner": "{{ta}}操作时出现「电脑操作进行中」横幅",
@@ -7266,9 +7235,13 @@ export interface Resources {
       "stops": "关闭后，{{names}}也将同步停用。",
       "turnOn": "开启",
       "turnOff": "关闭",
-      "cliPath": "命令行程序路径",
+      "mcp": {
+        "json": "Claude Code、Gemini CLI、Cursor 等的配置",
+        "jsonFile": "粘贴到该工具的 MCP 配置文件，如 ~/.claude.json、~/.gemini/settings.json、~/.cursor/mcp.json；文件里已有 mcpServers 时，只把其中的 agentic-complex 一项加进去",
+        "codex": "Codex 的配置",
+        "codexFile": "粘贴到 ~/.codex/config.toml 的末尾"
+      },
       "turnOnWith": "连同{{names}}一起开启",
-      "pickKernel": "前往 AI 引擎选择",
       "nodeLabel": "{{name}}，{{state}}",
       "jump": {
         "keys": "{{name}}的快捷键",
@@ -7373,7 +7346,6 @@ export interface Resources {
       "cancelLogin": "取消登录",
       "logoutFailed": "未能退出登录：{{error}}",
       "signedIn": "已登录",
-      "notSignedIn": "未登录",
       "token": "令牌",
       "pasteToken": "粘贴令牌",
       "tokenSaved": "令牌已保存",
@@ -7788,10 +7760,7 @@ export interface Resources {
     "kernel": {
       "offHint": "开启后可设置 AI 引擎、账号与模型",
       "readingState": "正在读取 AI 引擎状态…",
-      "loginHead": "登录",
       "status": {
-        "restartToUse": "重启后台服务后可用",
-        "offWillEnable": "未开启，选择此项将同步启用",
         "unavailable": "暂不可用",
         "ready": "已就绪",
         "notReady": "未就绪"
@@ -7799,20 +7768,17 @@ export interface Resources {
       "notDetected": "未检测到",
       "install": "未检测到 {{name}}，现在还选不了。在终端运行下面的命令安装（需要先装好 Node.js），装好后点「重新检测」。",
       "noLogin": "无需登录",
-      "piNoConnection": "未设服务商或密钥",
       "acct": {
         "dshKey": "使用下方保存的 DeepSeek API Key",
         "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
         "api_key": "使用下方保存的 API Key（按用量计费）",
-        "product_login": "在应用内单独登录，与终端 CLI 登录相互独立",
-        "own": "使用 AI 引擎自身登录状态",
-        "info": "「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。"
+        "own": "自动使用已登录的那一处，并在上方写明",
+        "info": "ChatGPT 账号可以在终端的 Codex、应用内的 Codex 或 Pi 里登录，任一处登录了就能用；你选的那一处没有登录时才改用别处，且不会改用按量计费的 API Key。「使用 API 凭据」使用下方保存的 API Key（按用量计费）。"
       },
       "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体后，可在此完成登录",
       "mainModelDesc": "留空时使用引擎默认模型",
       "effortInfo": "等级越高，回答复杂问题越准确，但更慢，也更费用量。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省。",
       "pickAcpFirst": "请先选择 ACP 智能体",
-      "perMillion": "每百万 Token",
       "usedUsd": "今日已用费用",
       "usedTokens": "今日已用 Token",
       "capBad": "未保存：上限要大于 0。请填一个大于 0 的数，或清空表示不设上限",
@@ -7831,7 +7797,6 @@ export interface Resources {
       "costTokens": "今日已用 Token",
       "costSection": "用量上限",
       "run": "运行",
-      "llmSection": "自建模型接口",
       "state": {
         "done": "已完成",
         "stop": "待完成",
@@ -7857,16 +7822,11 @@ export interface Resources {
       "today": "今日 {{used}} / 上限 {{cap}}",
       "todayNoCap": "今日 {{used}} │ 未设上限",
       "noUsage": "未能读取今日用量",
-      "agentdOff": "后台服务未运行：上方「谁来回答」「账号」「模型」「用量上限」与「运行」设置暂不可修改。自建模型接口保存于本机配置文件中，不依赖后台服务，仍可正常修改。",
-      "localPreset": {
-        "title": "本地模型一键预设",
-        "desc": "免手填地址与认证：选择本机运行中的 Ollama 或 LM Studio 即可使用",
-        "fillOllama": "使用 Ollama",
-        "fillLmStudio": "使用 LM Studio",
-        "guide": "接入指南",
-        "info": "先安装 Ollama（ollama.com）或 LM Studio，在其中下载一个模型，并让它在这台电脑上运行。日常聊天（7B–9B 量化模型）要 16 GB 统一内存或 8 GB 显存；看屏幕和调用工具（14B–32B）要 32 GB 统一内存或 16–24 GB 显存。完整步骤见接入指南。",
-        "saved": "已改用 {{name}} 本地地址（{{url}}），请刷新模型列表",
-        "savedCleared": "已改用 {{name}} 本地地址（{{url}}）；原模型 ID「{{model}}」已清空，因为新地址上未必有这个模型。请刷新模型列表，再选一个模型"
+      "using": "{{saved}}没有登录，现在自动改用{{now}}",
+      "way": {
+        "pi": "应用内的 ChatGPT 账号（{{name}}）",
+        "cli": "{{name}} 自己的登录",
+        "app": "在应用内登录的 {{name}} 账号"
       }
     },
     "kernelAcp": {
@@ -7909,10 +7869,8 @@ export interface Resources {
         "native_resume": "AI 引擎原生会话恢复",
         "native_computer_use": "AI 引擎原生电脑操作"
       },
-      "current": "当前 AI 引擎",
       "notReady": "未就绪：{{reason}}",
       "autoSelected": "自动选择",
-      "supportsOf": "{{name}} 支持的能力",
       "supports": "支持能力",
       "noFeatures": "保存并刷新后将显示该 AI 引擎支持的能力",
       "busy": "当前正在执行任务；切换 AI 引擎或更改配置将中断本次运行"
@@ -7921,14 +7879,14 @@ export interface Resources {
       "openedDeepseek": "已打开 DeepSeek 客户端，请在其中完成登录",
       "openedBrowser": "已在浏览器中打开登录页面，请完成登录",
       "pendingDeepseek": "请在 DeepSeek 客户端中完成登录后返回",
-      "notYet": "尚未登录",
       "failedUnknown": "登录没有完成，原因未知。请再登录一次；仍不行请在「设置 › 关于」复制诊断信息",
       "relogin": "重新登录",
       "login": "登录",
       "reloginWith": "重新登录：{{method}}",
       "loginWith": "登录：{{method}}",
       "loggedOut": "已退出登录",
-      "logout": "登出"
+      "logout": "登出",
+      "note": "在应用内登录，与终端里的登录互不影响"
     },
     "kernelPi": {
       "toolMissing": {
@@ -7956,24 +7914,10 @@ export interface Resources {
       "notStarted": "未启动",
       "tasksOff": "开启「派发任务与定时任务」后可用"
     },
-    "kernelRoutes": {
-      "purpose": {
-        "chat": "对话",
-        "background": "后台任务",
-        "judge": "主动判断",
-        "understand": "屏幕理解",
-        "memory": "记忆与日志",
-        "computer": "电脑操作"
-      },
-      "followMain": "跟随主 AI 引擎",
-      "label": "按用途指定",
-      "purposeHead": "用途",
-      "effort": "强度",
-      "sameAsMain": "同主 AI 引擎",
-      "modelOf": "{{purpose}}的模型",
-      "kernelOf": "{{purpose}}的 AI 引擎",
-      "effortOf": "{{purpose}}的强度",
-      "appDefault": "应用默认"
+    "background": {
+      "desc": "后台任务、主动判断、屏幕理解、记忆与简报用它；对话和电脑操作用上面的 AI 引擎",
+      "followMain": "跟随 AI 引擎",
+      "model": "后台用的模型名称"
     },
     "keys": {
       "desc": {
@@ -8007,8 +7951,6 @@ export interface Resources {
       "piCatalog": "{{name}}（Pi 目录）",
       "piUserKey": "{{name}}（Pi 目录：用 Pi 配置里的密钥）",
       "noKeyNeeded": "本机连接无需配置密钥",
-      "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
-      "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
       "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
       "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
       "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
@@ -8052,7 +7994,7 @@ export interface Resources {
       "shotDesc": "屏幕识读、对话和电脑操作读取窗口时附上截图",
       "shotInfo": "仅在使用屏幕识读、在对话中让{{ta}}看窗口或操作电脑时截取该窗口。关闭时仅读取文字和按钮，没有可读内容的窗口无法识读或操作。屏幕识读的截图计入每日上限，超出后仅发送文字。",
       "bgshotDesc": "窗口文字过少时，在后台自动截取前台窗口",
-      "bgshotInfo": "窗口文字过少时，自动截取前台窗口，发给负责看懂屏幕的模型识别（在「AI 引擎 › 按用途分配 AI 引擎」里可以看到是哪一个），计入模型用量和每日截图上限。截图在本机保留 2 小时。关闭时会一并删除由后台截图生成的摘要和记忆。",
+      "bgshotInfo": "窗口文字过少时，自动截取前台窗口，发给负责看懂屏幕的模型识别（在「AI 引擎 › 后台用的模型」里可以看到是哪一个），计入模型用量和每日截图上限。截图在本机保留 2 小时。关闭时会一并删除由后台截图生成的摘要和记忆。",
       "shotsUsed": "最近 24 小时已发送 {{used}} / {{limit}} 张。",
       "briefWeekly": "每周 {{time}} 后生成上一周的简报",
       "briefHour": {
@@ -8120,16 +8062,12 @@ export interface Resources {
       "mocapTokenStored": "可不填；填了才会校验。令牌仅保存于后台服务，不予回显；更换地址后须重新保存",
       "mocapTokenLabel": "动捕服务令牌",
       "mocapOff": "视频动捕未开启",
-      "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试",
-      "llmKeyLabel": "自建模型接口 API Key",
-      "llmNeedPi": "需将 AI 引擎设为 Pi 且模型提供方选择「兼容 API」后方可测试",
-      "llmNotUsed": "Pi 当前未使用该接口"
+      "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试"
     },
     "services": {
       "use": {
         "motion": "用于生成角色动作",
-        "mocap": "用于视频动作捕捉",
-        "llm": "Pi 选择「兼容 API」时使用"
+        "mocap": "用于视频动作捕捉"
       },
       "mode": {
         "off": "关闭",
@@ -8371,6 +8309,7 @@ export interface Resources {
       "noSearch": "当前 AI 引擎未内置联网搜索，请配置下方搜索服务后使用",
       "searchVia": "搜索：{{via}}",
       "fetchVia": "读网页：{{via}}",
+      "codexSame": "使用 Codex 时，「仅搜索」和「搜索并读网页」效果相同：Codex 自带的搜索本来就会打开网页",
       "readFailed": "读取失败：{{error}}",
       "url": "服务地址",
       "key": "API 密钥",
@@ -8699,7 +8638,6 @@ export interface Resources {
     "listSep": "、",
     "agentdOffline": "后台服务未运行",
     "switches": {
-      "harnessBridgeOff": "已关闭：请在「设置 › AI 引擎」选用 Codex、Claude Code 或 ACP",
       "offReason": "已关闭：请在「功能」开启「{{name}}」"
     },
     "newTask": {

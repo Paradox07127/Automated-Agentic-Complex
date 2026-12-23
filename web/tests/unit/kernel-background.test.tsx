@@ -11,10 +11,9 @@ import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
 import { openSteps, SettingsHost } from './settingsHarness';
 
-const CHAT = { backend: 'codex' as const, acp_agent: null, model: 'fast-model', effort: 'high' as const };
 const WIRE: WireRuntimePublic = {
   ...WIRE_RUNTIME,
-  routes: { ...WIRE_RUNTIME.routes, chat: { ...CHAT, follows_main: false, ready: true, error: null } },
+  background: { backend: 'codex', acp_agent: null, model: 'fast-model' },
   available_backends: [...WIRE_RUNTIME.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],
 };
 
@@ -30,7 +29,7 @@ beforeEach(() => {
     still: true,
     routes: [
       { method: 'GET', path: '/character/models', handler: () => ({ status: 503, body: { error: 'models_unavailable' } }) },
-      { method: 'PUT', path: '/character/runtime', handler: ({ body }) => ({ status: 200, body: { ...WIRE, routes: { ...WIRE_RUNTIME.routes, ...(body as Pick<WireRuntimePublic, 'routes'>).routes } } }) },
+      { method: 'PUT', path: '/character/runtime', handler: ({ body }) => ({ status: 200, body: { ...WIRE, ...(body as object) } }) },
     ],
   });
 });
@@ -40,7 +39,7 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-it('saves one purpose’s kernel, model and effort, keeps the others, and sends no kernel a model picked for another', async () => {
+it('saves 后台用的模型 with its engine, sends no engine a model picked for another, and goes back to the main one', async () => {
   const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
   render(
     <SettingsHost native={await demoNative()} runtime={runtimeView(WIRE)}>
@@ -49,22 +48,13 @@ it('saves one purpose’s kernel, model and effort, keeps the others, and sends 
   );
   openSteps();
   await act(async () => {});
-  await pick('主动判断的 AI 引擎', 'Claude Code');
-  const input = screen.getByRole('textbox', { name: '主动判断的模型' });
+  await pick('后台用的模型', 'Claude Code');
+  const input = screen.getByRole('textbox', { name: '后台用的模型名称' }) as HTMLInputElement;
+  expect(input.value).toBe('');
   fireEvent.change(input, { target: { value: 'sonnet' } });
   await act(async () => fireEvent.blur(input));
-  await pick('主动判断的强度', '高 High');
-  const judge = { backend: 'claude', acp_agent: null, model: 'sonnet', effort: 'high' };
-  expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { routes: { chat: CHAT, judge } }, undefined);
-  await pick('对话的 AI 引擎', 'Claude Code');
-  expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('');
-  // 撤销.
-  await act(async () => fireEvent.click(screen.getByTestId('toast-action')));
-  expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('fast-model');
-});
-
-it('drops a route set back to 跟随主内核', () => {
-  expect(runtimeBody(WIRE, { route_chat: '' })).toEqual({ routes: {} });
+  expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { background: { backend: 'claude', acp_agent: null, model: 'sonnet' } }, undefined);
+  expect(runtimeBody(WIRE, { background: '' })).toEqual({ background: null });
 });
 
 it('stops Pi at ② while its provider has no key, and leads to the key row', async () => {
