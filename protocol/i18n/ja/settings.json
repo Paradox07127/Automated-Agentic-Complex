@@ -230,6 +230,7 @@
     "notSaved": "「{{what}}」を保存できませんでした：{{reason}}",
     "savedNeedsRestart": "保存しました。{{list}}は Agentic Complex の再起動後に反映されます",
     "changed": "「{{label}}」を変更しました",
+    "changedAgain": "「{{label}}」はその後また変更されたため、元に戻しませんでした",
     "keyCleared": "モデルサービスのアドレスが変わったため、以前のアドレス用の API Key を消去しました。「API Key」の行でもう一度入力してください",
     "defaults": "デフォルト設定"
   },

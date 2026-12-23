@@ -6417,6 +6417,7 @@ export interface Resources {
       "notSaved": "未能保存「{{what}}」：{{reason}}",
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
       "changed": "已更改「{{label}}」",
+      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
       "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
       "defaults": "默认设置"
     },

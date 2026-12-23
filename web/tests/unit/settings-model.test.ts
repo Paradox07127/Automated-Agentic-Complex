@@ -8,6 +8,7 @@ import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeBody } from '../../src/pages/settings/fields';
 import { useSettingsModel } from '../../src/pages/settings/model';
+import { labelOf } from '../../src/pages/settings/registry';
 
 const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: createQueryClient() }, children);
 
@@ -59,6 +60,33 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   const save = vi.spyOn(bridge.settings, 'save');
   await act(async () => result.current.toast!.action!.onClick());
   expect(save.mock.calls).toEqual([[{ n_done: 'card', n_err: 'sound' }]]);
+});
+
+it('撤销 puts nothing back and says so once a row it would write has changed again, here or elsewhere', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  let native = { ...await demoNative(), ...await bridge.settings.read() };
+  const { result, rerender } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
+  const undo = async () => {
+    const save = vi.spyOn(bridge.settings, 'save');
+    await act(async () => result.current.toast!.action!.onClick());
+    const sent = save.mock.calls.length;
+    save.mockRestore();
+    return [sent, result.current.toast!.message];
+  };
+  await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
+  await bridge.settings.save({ n_err: 'card' });
+  native = { ...native, ...await bridge.settings.read() };
+  rerender();
+  expect(await undo()).toEqual([0, `「${labelOf('n_done')}」已被再次修改，未执行撤销`]);
+  expect((await bridge.settings.read()).saved).toMatchObject({ n_done: 'silent', n_err: 'card' });
+
+  await act(async () => void (await result.current.set('rnd.quality', 'medium')));
+  const back = result.current.toast!;
+  await act(async () => void (await result.current.set('rnd.bloom', false)));
+  await act(async () => void (await result.current.set('rnd.bloom', true)));
+  act(() => result.current.notify(back));
+  expect(await undo()).toEqual([0, `「${labelOf('rnd.quality')}」已被再次修改，未执行撤销`]);
 });
 
 it('her voice output going on asks first where it would be slow, 语音 itself does not', async () => {

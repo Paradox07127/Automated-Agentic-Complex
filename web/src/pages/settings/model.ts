@@ -158,8 +158,14 @@ export function useSettingsModel(src: Sources) {
   }, []);
 
   const commit = useCallback(
-    async (changes: Vals, what: string): Promise<Saved> =>
-      Object.keys(changes).every((id) => targetOf(id)) ? { saved: await saveAgentd(changes, what), notApplied: false, changed: NO_VALUES } : saveNative(changes, what),
+    async (changes: Vals, what: string): Promise<Saved> => {
+      const ids = Object.keys(changes);
+      if (!ids.every((id) => targetOf(id))) return saveNative(changes, what);
+      const saved = await saveAgentd(changes, what);
+      const { runtime, models } = s.current;
+      const held: Vals = { ...(runtime && runtimeVals(runtime)), ...(models && modelVals(models)) };
+      return { saved, notApplied: false, changed: Object.fromEntries(ids.filter((id) => id in held).map((id) => [id, held[id]!])) };
+    },
     [saveAgentd, saveNative],
   );
   const save = useCallback(async (changes: Vals, what: string) => (await commit(changes, what)).saved, [commit]);
@@ -186,7 +192,13 @@ export function useSettingsModel(src: Sources) {
         const others = Object.keys({ ...extra, ...r.changed }).filter((k) => k !== id);
         // The warning that it did not take stays on screen.
         if (!r.notApplied && (everyUndo || others.length > 0)) {
-          setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: () => void set(id, old ?? null, Object.fromEntries(others.map((k) => [k, before[k] ?? null]))) } });
+          const left = Object.entries({ ...all, ...r.changed });
+          const undo = () => {
+            const held: Vals = { ...now.current, ...writing.current };
+            if (left.some(([k, x]) => k in held && JSON.stringify(held[k]) !== JSON.stringify(x))) return setToast({ message: i18next.t('settings:model.changedAgain', { label: labelOf(id) }) });
+            void set(id, old ?? null, Object.fromEntries(others.map((k) => [k, before[k] ?? null])));
+          };
+          setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: undo } });
         }
         return true;
       };

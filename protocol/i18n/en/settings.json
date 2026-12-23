@@ -233,6 +233,7 @@
     "notSaved": "“{{what}}” wasn’t saved: {{reason}}",
     "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
     "changed": "Changed “{{label}}”",
+    "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
     "keyCleared": "The model service URL changed and the API Key saved for the old one was cleared. Enter the key again in the API Key row.",
     "defaults": "Default settings"
   },
