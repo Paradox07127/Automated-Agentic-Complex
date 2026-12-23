@@ -336,6 +336,16 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   }
 });
 
+test('what the talk key has to say opens a bubble not loaded yet, unless she is hidden', () => {
+  for (const hidden of [false, true]) {
+    const kinds: string[] = [], h = setup({ makeWindow: (kind) => kinds.push(kind), hidden: () => hidden });
+    h.desktop.start();
+    h.desktop.source.setVoiceHint({ kind: 'downloadAsk', bytes: null, source: 'apple' });
+    assert.equal(kinds.includes('bubble'), !hidden);
+    h.done();
+  }
+});
+
 test('desktop.say: 附上当前窗口 names the window 屏幕识读 would read; a refused one sends nothing and says why', async () => {
   const said: unknown[] = [];
   let target: Awaited<ReturnType<DesktopOptions['lookTarget']>> = { title: 'notes.txt',

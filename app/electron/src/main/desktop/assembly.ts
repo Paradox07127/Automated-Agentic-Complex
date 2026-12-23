@@ -20,6 +20,7 @@ import { boxContains } from '../../common/c3.ts';
 import { asObject, errorText, finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
+import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import { configStore } from '../config-store.ts';
@@ -277,7 +278,7 @@ export class DesktopAssembly {
       delete this.openingFeed.chip;
     } else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.startPanel('chip');
     this.presenceShown = presenceShown;
-    if (this.started) this.wakeForReminder();
+    if (this.started) this.wakeForNotice();
     this.state.send({ ...state, dock, unread: this.o.unread() });
   }
 
@@ -435,7 +436,7 @@ export class DesktopAssembly {
     const open = ids.filter((id) => !away.has(id));
     if (open.some((id) => !this.openCards.has(id))) this.wakeBubble();
     this.openCards = new Set(open);
-    this.wakeForReminder();
+    this.wakeForNotice();
     const presenting = ids.some((id) => this.source.presents(id));
     if (presenting && !this.panels.bubble.isShown) this.follow.present(randomUUID());
     else if (!presenting) this.follow.dismissPresent();
@@ -461,8 +462,10 @@ export class DesktopAssembly {
     this.panels[kind].start();
   }
 
-  private wakeForReminder(): void {
-    if (!this.panels.bubble.loaded && !this.o.avatarHidden() && this.source.snapshot().cards.some((c) => c.variant === 'reminder' && c.collapsed !== true)) this.wakeBubble();
+  /** A reminder, and what the talk key has to say, show in a bubble not loaded yet too. */
+  private wakeForNotice(): void {
+    if (!this.panels.bubble.loaded && !this.o.avatarHidden()
+      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.id === VOICE_HINT_ID) && c.collapsed !== true)) this.wakeBubble();
   }
 
   private wakeForLine(event: StreamEvent): void {
