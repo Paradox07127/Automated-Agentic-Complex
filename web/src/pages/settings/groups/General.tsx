@@ -34,6 +34,7 @@ export function GeneralGroup() {
   const c = useControls();
   const shown = useRowShown();
   const { plugins } = usePluginsOn();
+  const breezeSpeaks = plugins.voice && model.value('mute') !== true && String(model.value('voiceProvider')).startsWith('breeze');
   const bridge = getBridge();
   const shortcutRow = caps.desktopShortcut;
   const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
@@ -108,7 +109,7 @@ export function GeneralGroup() {
           id="replyLang"
           title={labelOf('replyLang')}
           subtitle={t('general.replyLang.subtitle')}
-          desc={t('general.replyLang.desc')}
+          {...(breezeSpeaks && model.value('replyLang') === 'ja' ? { desc: t('general.replyLang.textOnly'), descTone: 'attention' } : { desc: t('general.replyLang.desc') })}
           info={t('general.replyLang.info')}
           control={c.select('replyLang', REPLY_LANGUAGE)}
         />

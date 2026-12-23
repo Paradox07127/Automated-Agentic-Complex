@@ -202,7 +202,7 @@ Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声�
 
 ### 语言
 
-Breeze 只说 `zh` 和 `en`。声线语言是别的（如 `ja`）时，`unsupported:language_unsupported`，这个角色只出文字；用户可在「功能 › 语音」换 GPT-SoVITS。
+Breeze 只说 `zh` 和 `en`。声线语言是别的（如 `ja`）时，`unsupported:language_unsupported`，这个角色只出文字；用户可在「功能 › 语音」换 GPT-SoVITS。回复语言是 Breeze 不会说的（日语）时，那句回复或播报只出文字。
 
 ### 与本机动作生成的显存交接
 

@@ -202,7 +202,7 @@ Each request (one clause, or a group of them; see Clauses and inline sounds belo
 
 ### Languages
 
-Breeze speaks `zh` and `en` only. When the voice's language is another (such as `ja`), the reason is `unsupported:language_unsupported` and the character gives text only; the user can switch to GPT-SoVITS in **Features › Voice**.
+Breeze speaks `zh` and `en` only. When the voice's language is another (such as `ja`), the reason is `unsupported:language_unsupported` and the character gives text only; the user can switch to GPT-SoVITS in **Features › Voice**. A reply or an announcement in a language Breeze does not speak (Japanese) is text only.
 
 ### Graphics memory hand-off to local motion generation
 

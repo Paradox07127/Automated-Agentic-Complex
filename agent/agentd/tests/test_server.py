@@ -568,6 +568,18 @@ class SayTest(FeedServerCase):
         self.server.mouth = FakeMouth(["[intent:gr", "eet]你来了", "，管理员。"])
         self.server.speech = FakeRelay()
 
+    def test_a_reply_in_a_language_the_voice_cannot_speak_is_text_only(self):
+        self.server.speech.engine = SimpleNamespace(provider="breeze_cpp", wire_provider="local-breeze")
+        for language, spoken in (("ja", False), ("en", True)):
+            self.server.reply_language_now = lambda: language
+            conn, response = self.open_feed()
+            self.start_line("你好")
+            events = self.lines_until_final(response)
+            conn.close()
+            self.assertEqual({event["speak"] for event in events}, {spoken}, language)
+            self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+            self.assertEqual("speak" in [c[0] for c in self.server.speech.calls], spoken, language)
+
     def test_stop_and_mute_cancel_speech(self):
         self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
         conn, response = self.open_feed()

@@ -3,7 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireVoiceModel, WireVoiceModels } from '../../src/domain/wire';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
+import { runtimeView } from '../../src/pages/settings/ctx';
+import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -88,4 +91,15 @@ it('follows a running download through a failed read', async () => {
   expect(progress()).toBe('42');
   lib = job(0.8);
   await waitFor(() => expect(progress()).toBe('80'));
+});
+
+it('says at 回复语言 that Breeze shows Japanese replies as text only', async () => {
+  const n = await demoNative();
+  const runtime = runtimeView({ ...WIRE_RUNTIME, reply_language: 'ja' });
+  for (const [provider, told] of [['breeze_cpp', true], ['gsv_cpp', false]] as const) {
+    render(<SettingsHost runtime={runtime} native={{ ...n, saved: { ...n.saved, mute: false, voiceProvider: provider } }}><GeneralGroup /></SettingsHost>);
+    expect((await screen.findByRole('button', { name: /回复用的语言/ })).textContent).toContain('日本語');
+    expect(screen.queryByText('Breeze 不会说日语，日语回复只显示文字') !== null).toBe(told);
+    cleanup();
+  }
 });

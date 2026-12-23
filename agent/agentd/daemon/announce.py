@@ -11,6 +11,7 @@ from observation.privacy import saved_value
 from observation.summary import Summarizer
 from personal.commitments import awaited
 from traces.trace_store import new_trace_id
+from voice.providers.base import ENGINE_INFO
 from voice.speech import TEXT_LANGUAGES
 
 LOG = logging.getLogger(__name__)
@@ -52,6 +53,11 @@ class AnnounceMixin:
     def word_language(self):
         """The language of the ready-made texts she says."""
         return self.reply_language_now() or self.ui_language
+
+    def _speaks(self, language):
+        """Whether her voice's engine reads language (zh, en, ja; None: the voice's own) aloud."""
+        languages = ENGINE_INFO[self.speech.engine.provider].languages
+        return languages is None or (language or self.speech.language) in languages
 
     def _headlines(self):
         return localized(HEADLINES, self.word_language())
@@ -452,11 +458,11 @@ class AnnounceMixin:
 
     def _voice_announcement(self, seq, headline, kind):
         """The utterance that says it; None when it stays text."""
-        if not self.voice.voiced():
+        language = TEXT_LANGUAGES[self.word_language()]
+        if not self.voice.voiced() or not self._speaks(language):
             return self._text_announcement(seq, headline, kind)
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
-        self._speaking = self.speech.add_clause(utterance, headline,
-                                                text_language=TEXT_LANGUAGES[self.word_language()])
+        self._speaking = self.speech.add_clause(utterance, headline, text_language=language)
         self.speech.end_utterance(utterance)
         return utterance
 

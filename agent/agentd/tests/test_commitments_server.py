@@ -71,11 +71,10 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual((done["id"], done["state"]), (item["id"], "fulfilled"))
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
 
-    def test_a_reminder_is_said_in_the_language_of_her_voice_unless_the_user_picked_one(self):
+    def test_a_reminder_is_said_in_the_language_the_user_writes_in_unless_the_user_picked_one(self):
         agent = self.server.character_agent
-        self.server.ui_language = agent.reply_language.pinned = "en"
-        agent.reply_language.voice = lambda: "zh"
-        for setting, said in (("auto", ("日程提醒：tea", "zh")), ("en", ("Reminder: tea", "en"))):
+        agent.reply_language.pinned = "en"
+        for setting, said in (("auto", ("Reminder: tea", "en")), ("zh-Hans", ("日程提醒：tea", "zh"))):
             with self.subTest(setting=setting):
                 agent.settings.snapshot = lambda setting=setting: {"reply_language": setting}
                 with mock.patch.object(self.server.speech, "add_clause", wraps=self.server.speech.add_clause) as clause:

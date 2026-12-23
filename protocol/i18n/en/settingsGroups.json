@@ -440,8 +440,9 @@
     "language": "Language",
     "replyLang": {
       "desc": "The Operator replies, speaks and understands your speech in this language",
-      "info": "Follow the Chat: while the Operator speaks with a voice, replies, speaks and listens in that voice’s language; otherwise in the language of your latest message, or the display language before any chat. Per AI Engine Settings: the AI engine’s own settings decide the reply language, and speech is understood in the display language.",
-      "subtitle": "Follow the Chat: replies in the voice’s language while voice is on, otherwise in the language you use"
+      "info": "Follow the Chat: replies, speaks and listens in the language of your latest message, or the display language before any chat. Breeze speaks Chinese and English, not Japanese, so Japanese replies are text only. Per AI Engine Settings: the AI engine’s own settings decide the reply language, and speech is understood in the display language.",
+      "subtitle": "Follow the Chat: replies in the language of your latest message",
+      "textOnly": "Breeze cannot speak Japanese, so Japanese replies are text only"
     },
     "desktop": "Desktop",
     "switchTitleDesc": "After you switch Operators, a short entrance with the Operator’s name plays on the desktop.",

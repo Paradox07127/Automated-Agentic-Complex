@@ -28,18 +28,11 @@ class ReplyLanguageTests(unittest.TestCase):
         lang.observe("auto", "我的の电脑有点卡")
         self.assertEqual(lang.current("auto"), "zh-Hans")
 
-    def test_auto_replies_in_the_voice_s_language_while_she_has_one(self):
-        voice = ["zh"]
-        lang = ReplyLanguage("en", voice=lambda: voice[0])
-        lang.observe("auto", "Can you check why the build failed?")
-        self.assertEqual(lang.current("auto"), "zh-Hans")
-        self.assertEqual(lang.tag("auto"), "<reply_language>Simplified Chinese</reply_language>")
-        self.assertEqual(lang.current("en"), "en", "a language the user picked wins over the voice")
+    def test_a_picked_language_wins_over_the_user_s_and_harness_names_none(self):
+        lang = ReplyLanguage()
+        lang.observe("en", "帮我看下这个")
+        self.assertEqual(lang.current("en"), "en")
         self.assertIsNone(lang.current("harness"))
-        voice[0] = "ja"
-        self.assertEqual(lang.current("auto"), "ja")
-        voice[0] = None
-        self.assertEqual(lang.current("auto"), "en", "without a voice her words pin it again")
 
 
 if __name__ == "__main__":

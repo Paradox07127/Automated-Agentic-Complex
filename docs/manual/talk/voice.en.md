@@ -110,7 +110,7 @@ When you change the main “Voice” switch or the interface, the background ser
 
 ## Things to know
 
-- **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers in the language of her current voice style, whatever language you type in. To fix one language, see [Reply Language](reply-language.md).
+- **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers and speaks in the language you use. To fix one language, see [Reply Language](reply-language.md).
 - **After you hide her**: when you ask her something, she still speaks. What she says on her own, and reminders, appear only as text.
 - **No load while she is quiet**: the voice model loads when she is about to speak, and after 5 minutes without speech its memory is given back. The first line after that is a second or two slower. Change the time in [Free the Voice Model When Idle](app:features/voiceUnload).
 - **If speech cannot be made, there is only text**: she does not switch to the system’s own reading voice.
