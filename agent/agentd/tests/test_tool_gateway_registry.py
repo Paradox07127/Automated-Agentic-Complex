@@ -9,7 +9,7 @@ import test_character_agent_integration as integration
 from tool_gateway.computer_use import ComputerControlConfig
 
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act']
-EMBODIED = ['avatar_face', 'avatar_motions_list', 'avatar_motion', 'avatar_move', 'avatar_outfits_list', 'avatar_outfit']
+EMBODIED = ['avatar_face', 'avatar_move', 'avatar_outfits_list', 'avatar_outfit']
 ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'dispatch_session', 'dispatch_status', 'schedule_propose', 'schedules_list', 'schedule_update',
                  'background_start', 'background_status', 'background_cancel', 'task_continue',
                  'focus_start', 'focus_status', 'focus_stop']

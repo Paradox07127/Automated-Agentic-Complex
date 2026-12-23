@@ -44,8 +44,8 @@ MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker w
 MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion this time, or none."
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
 MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate something or play a game with you. Then your marker is no "
-                     "listed act: write it yourself for exactly that thing. Asked for a duck, for example: "
-                     "[motion:walks like a duck while swinging her arms|5].")
+                     "listed act: write it yourself for exactly that thing. Asked for a chicken, for example: "
+                     "[motion:flaps her bent elbows like a chicken|4].")
 MOTION_BUSY_NOTE = "No [motion:] marker this turn."
 MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if this message of the user's asks you to do a motion: "
                     "you will stand up first by yourself, so leave standing up out of it, and going somewhere is not an act.")
@@ -271,7 +271,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                        source, side, resume_run_id, scope_id, setting, card, motion, embodied, own_model, mouth,
                        history, lore, unheard, egress, offer, knowledge):
-    phrases = mouth.motion_phrases
+    phrases = server.motion.phrases() if motion and server.motion is not None else []
     server.sync_privacy()  # a consent revoked in the saved config holds for the profile and observation context too
     mode, offered = offer.mode, {definition['name'] for definition in offer.definitions}
     knowledge.lore = mouth.lore

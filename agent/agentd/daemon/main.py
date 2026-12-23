@@ -157,15 +157,7 @@ def main(secret_store=None):
     egress = EgressPolicy(redact=args.redact)
     from models.usage import UsageMeter
     usage = UsageMeter(store_db, lock=store_lock)
-    def motion_phrases(cid):
-        """None for the development sources."""
-        from motion import catalog
-        try:
-            root = repository.package(cid).root
-        except ValueError:
-            return []
-        return catalog.phrases(catalog.playable(root))
-    factory = lambda cid: Mouth(lore=repository.lore_file(cid), motion_phrases=motion_phrases(cid))  # noqa: E731
+    factory = lambda cid: Mouth(lore=repository.lore_file(cid))  # noqa: E731
     chat = light or plugins.on("harness_bridge")
     mouth = factory(args.character) if chat and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"

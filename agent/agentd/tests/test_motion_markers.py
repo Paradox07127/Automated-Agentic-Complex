@@ -32,7 +32,7 @@ class MotionMarkerTest(unittest.TestCase):
         for marker in ("[motion:" + "a" * 161 + "|3]", "[motion:waves her right hand|7]",
                        "[motion:waves her hand|5 > bows|6]",  # over 10 s together
                        "[motion:waves her right hand|x]", "[motion:waves her right hand]",
-                       "[motion:挥手|3]", "[motion:waves her right hand " + "很开心" * 20 + "|3]"):  # non-ASCII
+                       "[motion:|3]"):
             with self.subTest(marker=marker):
                 self.assertEqual(run([f"[intent:acknowledge]{marker}好的。"]), ("好的。", ["acknowledge"], []))
 

@@ -38,7 +38,7 @@ from character.looks import OUTFITS_LIST_TOOL, Looks
 from infra import paths, plugins
 from infra.secrets import MemorySecrets
 from infra.store import checkpoint
-from motion.performer import MOTION_TOOL, MOTIONS_LIST_TOOL, MOVE_TOOL, move_spec
+from motion.performer import MOVE_TOOL, move_spec
 from observation.facing_decisions import FACING_TOOL
 from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
@@ -49,7 +49,7 @@ from tool_gateway.registry import native_definitions
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
 from traces.trace_store import new_span_id, new_trace_id
 
-AVATAR_TOOLS = frozenset(t["name"] for t in (FACING_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL))
+AVATAR_TOOLS = frozenset(t["name"] for t in (FACING_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL))
 _INFER_CONVERSATION = object()
 
 
@@ -532,12 +532,6 @@ class CharacterAgentController:
             observations=self.observations if not temporary else None,
             worklog=s.worklog if not temporary else None)
 
-    def _avatar_motions(self):
-        motion, chooser = self.server.motion, self.server.spatial.chooser
-        rows = [m for m in motion.motions() if chooser is None or m['id'] not in chooser.pack.missing]
-        off = {m['id'] for m in rows if chooser is not None and not chooser.switches.get(m['id'], True)}
-        return [m for m in rows if m['id'] not in off], off
-
     def _native(self, name, args, *, run_id, is_current):
         if not is_current():
             return {"error": {"code": "run_cancelled"}}
@@ -598,8 +592,6 @@ class CharacterAgentController:
 
     def _avatar(self, name, args, run_id):
         server = self.server
-        if name == 'avatar_motions_list':
-            return {'motions': self._avatar_motions()[0]}
         if name == 'avatar_outfits_list':
             return self.looks.outfits()
         trace = run_trace(server, run_id)
@@ -611,31 +603,19 @@ class CharacterAgentController:
         if name == 'avatar_face':
             refused = server.glance(trace, new_span_id())
             return {'accepted': False, 'reason': refused} if refused else {'accepted': True}
-        if name == 'avatar_motion':
-            kind = 'perform'
-            listed, off = self._avatar_motions()
-            if args['action_id'] in off:
-                return {'accepted': False, 'reason': 'switched_off'}
-            if args['action_id'] not in {m['id'] for m in listed}:
-                return {'accepted': False, 'reason': 'unknown_action'}
-            result = server.motion.play_action(args['action_id'], generation=generation, trace_id=trace_id,
-                                               asked=asked, **linkage)
-        else:
-            kind = 'short_walk'
-            stage = server.spatial.motion_stage()
-            if stage is None:
-                return {'accepted': False, 'reason': 'no_stage'}
-            spec = move_spec(args['where'], stage, generation, trace_id, linkage, asked)
-            if spec is None:
-                return {'accepted': False, 'reason': 'already_there'}
-            admitted, reason = server.spatial.offer(spec)
-            if not admitted:
-                return {'accepted': False, 'reason': reason}
-            result = {'accepted': True, 'behavior_id': spec['behavior_id']}
-        if trace and result['accepted']:
+        stage = server.spatial.motion_stage()
+        if stage is None:
+            return {'accepted': False, 'reason': 'no_stage'}
+        spec = move_spec(args['where'], stage, generation, trace_id, linkage, asked)
+        if spec is None:
+            return {'accepted': False, 'reason': 'already_there'}
+        admitted, reason = server.spatial.offer(spec)
+        if not admitted:
+            return {'accepted': False, 'reason': reason}
+        if trace:
             server._step(trace, 'behavior.dispatched', new_span_id(),
-                         attrs={'behavior_id': result['behavior_id'], 'behavior_type': kind})
-        return result
+                         attrs={'behavior_id': spec['behavior_id'], 'behavior_type': 'short_walk'})
+        return {'accepted': True, 'behavior_id': spec['behavior_id']}
 
     def _metered(self, purpose, config, model, status, usage, cost_usd, duration_ms):
         provider, channel = account(config)

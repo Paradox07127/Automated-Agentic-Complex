@@ -38,7 +38,8 @@ MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you d
                "e.g. [motion:thinks with her hand on her chin|3] (this shows the format; pick the act from this "
                "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
                "actions in plain English (letters and common punctuation only), with left, right, up, down, forward or "
-               "backward where it matters. You may take a few steps, turn, crouch, jump and dance. No angles or distances, "
+               "backward where it matters. Act on the spot: turn, crouch, jump or dance as you like; only avatar_move takes you to "
+               "another place. No angles or distances, "
                "single fingers, faces or speech. Seconds 1 to 6. Join up to three acts that follow each other with >, each "
                "a verb first and its own seconds last, at most 10 seconds together: [motion:stretches her arms up|2 > "
                "waves with her right hand|2]. At most one marker per reply, after the intent marker.")
