@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { AgentdCallError, del, post, put, readBreezeReferences, readBreezeVoice, readVoiceReference, seg } from '../../bridge/agentd';
@@ -13,6 +13,7 @@ import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, S
 import { GameSeg } from '../../ui/game';
 import { failure } from './api';
 import { useAppTheme } from './useAppTheme';
+import { SETTLE_MS, useAutosave } from './useAutosave';
 import rowStyles from './SettingRows.module.css';
 import styles from './BreezeVoice.module.css';
 
@@ -33,7 +34,6 @@ const CLIP_RATE = 24000;
 const FORMATS = '.wav,.mp3,.m4a,.ogg,.flac';
 /** Decoding a larger file would take gigabytes; no clip of 30 s comes near it. */
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
-const SETTLE_MS = 400;
 
 export const refsKey = (character: string, lang: Lang) => ['character', 'voice', character, 'breeze', 'references', lang];
 export const voiceKey = (character: string) => ['character', 'voice', character, 'breeze', 'tuning'];
@@ -84,7 +84,6 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   // Only the newest play plays.
   const asked = useRef(0);
   const input = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState<WireBreezeTuning | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingClip, setLoadingClip] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -96,53 +95,20 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const [advanced, setAdvanced] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [table, setTable] = useState<Lang>(lang);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pending = useRef<WireBreezeTuning | null>(null);
-  const sent = useRef(0);
 
-  const rereadClips = useCallback(() => void qc.invalidateQueries({ queryKey: refsKey(characterId, lang) }), [characterId, lang, qc]);
-  const send = useCallback(
-    (next: WireBreezeTuning) => {
-      pending.current = null;
-      // Each PUT carries the whole tuning, and the newest includes every earlier change: only its answer counts.
-      const n = ++sent.current;
-      put<{ tuning: WireBreezeTuning }>(`/characters/${seg(characterId)}/voice/breeze`, { tuning: next }).then(
-        (r) => {
-          if (n !== sent.current) return;
-          setError(null);
-          qc.setQueryData<WireBreezeVoice>(voiceKey(characterId), (old) => old && { ...old, tuning: r.tuning });
-          setDraft((d) => (d === next ? null : d));
-          rereadClips();
-        },
-        (e: unknown) => {
-          if (n !== sent.current) return;
-          setDraft((d) => (d === next ? null : d));
-          setError(failed(i18next.t('character:breeze.saveWhat'), e));
-          void qc.invalidateQueries({ queryKey: voiceKey(characterId) });
-        },
-      );
+  const rereadClips = () => void qc.invalidateQueries({ queryKey: refsKey(characterId, lang) });
+  const { cur, set: save } = useAutosave(voice.data?.tuning, {
+    put: (tuning) => put<{ tuning: WireBreezeTuning }>(`/characters/${seg(characterId)}/voice/breeze`, { tuning }),
+    saved: (r) => {
+      setError(null);
+      qc.setQueryData<WireBreezeVoice>(voiceKey(characterId), (old) => old && { ...old, tuning: r.tuning });
+      rereadClips();
     },
-    [characterId, qc, rereadClips],
-  );
-  // A change still settling is saved when the pane closes.
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-      if (pending.current) send(pending.current);
+    failed: (e) => {
+      setError(failed(i18next.t('character:breeze.saveWhat'), e));
+      void qc.invalidateQueries({ queryKey: voiceKey(characterId) });
     },
-    [send],
-  );
-
-  const cur = draft ?? voice.data?.tuning ?? null;
-  const save = (patch: Partial<WireBreezeTuning>, wait = 0) => {
-    if (!cur) return;
-    const next = { ...cur, ...patch };
-    setDraft(next);
-    if (timer.current) clearTimeout(timer.current);
-    pending.current = next;
-    if (wait === 0) send(next);
-    else timer.current = setTimeout(() => send(next), wait);
-  };
+  });
 
   if (refs.isError || voice.isError) {
     return (
@@ -187,7 +153,6 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     void del<{ tuning: WireBreezeTuning }>(`/characters/${seg(characterId)}/voice/references/${seg(clip.id)}`).then(
       (r) => {
         qc.setQueryData<WireBreezeVoice>(voiceKey(characterId), (old) => old && { ...old, tuning: r.tuning });
-        setDraft((d) => d && { ...d, reference_id: r.tuning.reference_id });
         rereadClips();
         toast(t('breeze.deleted'));
       },

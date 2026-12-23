@@ -83,7 +83,7 @@ Any online service that offers an OpenAI-compatible voice API (`/v1/audio/speech
 
 1. In [Voice interface](app:features/voiceProvider), choose “OpenAI-Compatible API”. Set “Run Mode” to “Address”, enter the provider’s web address without a path (for OpenAI, `https://api.openai.com`; a trailing `/v1` is also fine and is removed when you apply), and click “Apply” at the bottom.
 2. Paste the key from the provider into “API Key” and click “Save”.
-3. Click “Choose a Voice”, enter the model and the voice in the Operator’s “Voice Style”, and click “Apply”. OpenAI models include `tts-1` and `gpt-4o-mini-tts`, and voices include `alloy` and `nova`. For other providers, see their documentation.
+3. Click “Choose a Voice” and enter the model and the voice in the Operator’s “Voice Style”; they are saved as you fill them in. OpenAI models include `tts-1` and `gpt-4o-mini-tts`, and voices include `alloy` and `nova`. For other providers, see their documentation.
 
 Before a voice is chosen, “Test” checks only that the address can be reached. “No voice chosen” means the address answered; the key is only verified when you test again after choosing a voice. “No API Key saved” or “Invalid token” means you should paste the key again.
 
@@ -211,7 +211,7 @@ Check with `curl http://127.0.0.1:8880/v1/models`. Do not remove the `127.0.0.1:
 
 ### Step 3: Choose a voice for each Operator
 
-Fill it in under “Voice Style” on [Operator › Voice](app:character/voice), then click “Apply”. For everything except Breeze, **if you skip this step she only shows text**.
+Fill it in under “Voice Style” on [Operator › Voice](app:character/voice); it is saved as you fill it in. For everything except Breeze, **if you skip this step she only shows text**.
 
 | Voice interface | What to fill in |
 | --- | --- |

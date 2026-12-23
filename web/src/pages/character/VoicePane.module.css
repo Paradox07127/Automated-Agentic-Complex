@@ -70,21 +70,10 @@
   background: currentColor;
 }
 
-/* 试听使用 and the last synthesis' timing under the list. */
-.foot {
+/* The last synthesis' timing under the list. */
+.stat {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ef-sp-8) var(--ef-sp-16);
-}
-
-.foot[hidden] {
-  display: none;
-}
-
-.stat {
-  display: inline-flex;
   gap: var(--ef-sp-12);
   font-size: var(--ef-fs-caption);
   color: var(--ef-text-2);
@@ -131,11 +120,6 @@
   overflow-wrap: normal;
 }
 
-.num {
-  font-family: var(--ef-font-ui);
-  font-variant-numeric: tabular-nums;
-}
-
 /* The compact pane's control column is as wide as its control: a cap keeps 接口's title readable beside it. */
 @container op (max-width: 1100px) or (max-height: 560px) {
   .iface {
@@ -158,10 +142,4 @@
   display: flex;
   flex: none;
   justify-content: flex-end;
-}
-
-/* 改了 n 项 before 撤销 and 应用 in the foot bar. */
-.note {
-  font: var(--ef-t-table);
-  white-space: nowrap;
 }

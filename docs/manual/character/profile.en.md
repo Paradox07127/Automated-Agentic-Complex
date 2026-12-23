@@ -68,7 +68,7 @@ Lines marked "Cached" don't need to be synthesized again. When you use an outsid
 - With another interface, see [Voice](../talk/voice.md) for what to fill in.
 - **Loudness Adjustment** is there for every interface. Use it when she is quieter or louder than other Operators.
 
-After changing settings like Loudness Adjustment, click "Apply" at the bottom to save them, or "Undo" to give up the changes. Before you apply, you can switch between "Saved" and "Edited" under "Audio Log" to compare the two. Breeze's own reference audio and emotion settings don't need this; they are saved as you change them.
+Changes are saved as you make them; click a line in "Audio Log" to hear the result. To go back, click "Reset to Default" for that group.
 
 ## Common problems
 

@@ -20,6 +20,7 @@ import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../.
 import { MODELS_KEY } from '../settings/groups/BreezeModels';
 import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { useAppTheme } from './useAppTheme';
+import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
 import { readFail, useCharSettings } from './settings';
 import { usePcmPlayer } from './usePcmPlayer';
@@ -134,12 +135,10 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   const { t } = useTranslation(['character', 'common', 'plugins']);
   const plugins = usePlugins();
   const [tab, setTab] = useState<VoiceTab>(opensOn ?? 'log');
-  const key = ['character', 'voice', character];
-  const q = useQuery({ queryKey: key, queryFn: () => readCharacterVoice(character), enabled: character !== '' && plugins.voice });
+  const q = useQuery({ queryKey: ['character', 'voice', character], queryFn: () => readCharacterVoice(character), enabled: character !== '' && plugins.voice });
   const settings = useCharSettings().q;
   const provider = settings.data?.saved.voiceProvider;
   const volume = settings.data?.saved.voice_volume;
-  const qc = useQueryClient();
   const pack = usePackImport(character, toast);
   // Only the 口型同步接口 takes a voice pack.
   const empty = (title: string) => (
@@ -181,11 +180,6 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
       tab={tab}
       toast={toast}
       pack={pack}
-      onSaved={(saved) => {
-        qc.setQueryData<WireCharacterVoice>(key, (old) => old && { ...old, ...saved });
-        // agentd derives her voice and its language from what was saved.
-        void qc.invalidateQueries({ queryKey: key });
-      }}
     />
   );
   return (
@@ -213,14 +207,17 @@ interface VoiceBodyProps {
   tab: VoiceTab;
   toast: Toast;
   pack: PackImport;
-  onSaved: (saved: Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>) => void;
 }
+
+type Saved = Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>;
+/** agentd refuses an OpenAI 兼容接口 voice without a model. */
+const lacksModel = (v: WireOpenaiVoice | null) => v !== null && v.model.trim() === '';
 
 type Clip = { pcm: string; rate: number };
 /** The newest clips the pane keeps: every fixed line under two tunings, and a few typed ones. */
 const CLIPS_KEPT = 16;
 
-function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSaved }: VoiceBodyProps) {
+function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: VoiceBodyProps) {
   const { t } = useTranslation(['character', 'common']);
   const theme = useAppTheme();
   const dev = useDevMode();
@@ -238,17 +235,14 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   // Built-in Breeze speaks with the model 设置 › 语音 made current.
   const breezeModels = useQuery({ queryKey: MODELS_KEY, queryFn: readVoiceModels, enabled: provider === 'breeze_cpp' });
   const player = usePcmPlayer();
-  const [draft, setDraft] = useState<WireVoiceTuning | null>(null);
-  const [apiDraft, setApiDraft] = useState<WireGsvApiVoice | null>(null);
-  const [openaiDraft, setOpenaiDraft] = useState<WireOpenaiVoice | null>(null);
-  const [against, setAgainst] = useState<'saved' | 'draft'>('draft');
+  /** An OpenAI 兼容接口 voice that still lacks its model: shown, not stored. */
+  const [unsent, setUnsent] = useState<WireOpenaiVoice | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [loadingRef, setLoadingRef] = useState(false);
   const [last, setLast] = useState<{ first: number | null; rtf: number | null } | null>(null);
   const [text, setText] = useState('');
   const lineBox = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const live = useRef(true);
   // Only the newest request plays.
   const asked = useRef(0);
@@ -257,25 +251,62 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     return () => void (live.current = false);
   }, []);
 
-  const saved = voice.tuning;
-  const cur = draft ?? saved;
-  const savedApi = voice.gsv_api ?? API_EMPTY;
-  const api = apiDraft ?? savedApi;
-  const savedOpenai = voice.openai_speech ?? OPENAI_EMPTY;
-  const openai = openaiDraft ?? savedOpenai;
-  const tuned = diffs(cur, saved);
-  const changed = tuned + diffs(api, savedApi) + diffs(openai, savedOpenai);
-  const listen = tuned > 0 && against === 'draft' ? cur : saved;
-  // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another saved voice or pack is not.
+  const voiceQuery = ['character', 'voice', character];
+  const saves = useAutosave<Saved, Saved>(
+    { tuning: voice.tuning, gsv_api: voice.gsv_api, openai_speech: unsent ?? voice.openai_speech },
+    {
+      put: (next) => {
+        const incomplete = lacksModel(next.openai_speech);
+        setUnsent(incomplete ? next.openai_speech : null);
+        const body: WireCharacterVoiceSave = {
+          tuning: next.tuning,
+          ...(provider === 'gsv_api' ? { gsv_api: next.gsv_api } : {}),
+          ...(provider === 'openai_speech' && !incomplete ? { openai_speech: next.openai_speech } : {}),
+        };
+        return put<Saved>(`/characters/${seg(character)}/voice`, body);
+      },
+      saved: (r) => {
+        // agentd derives her voice and its language from an interface's voice; a read that began before this save would bring the old values back.
+        const reread = JSON.stringify([r.gsv_api, r.openai_speech]) !== JSON.stringify([voice.gsv_api, voice.openai_speech]) || qc.isFetching({ queryKey: voiceQuery, exact: true }) > 0;
+        qc.setQueryData<WireCharacterVoice>(voiceQuery, (old) => old && { ...old, ...r });
+        if (reread) void qc.invalidateQueries({ queryKey: voiceQuery });
+      },
+      failed: (e) => {
+        toast(t('voice.saveFailed', { error: failText(e) }), { severity: 'danger' });
+        void qc.invalidateQueries({ queryKey: voiceQuery });
+      },
+    },
+  );
+  const { tuning: cur, gsv_api: curApi, openai_speech: curOpenai } = saves.cur;
+  const api = curApi ?? API_EMPTY;
+  const openai = curOpenai ?? OPENAI_EMPTY;
+  const noModel = lacksModel(curOpenai);
+  const setVoice = (patch: Partial<Saved>, wait?: number | 'blur') => {
+    // A line asked for before the change is in the voice before it.
+    asked.current++;
+    setBusy(null);
+    saves.set(patch, wait);
+  };
+  const set = (patch: Partial<WireVoiceTuning>, wait?: number) => setVoice({ tuning: { ...cur, ...patch } }, wait);
+  // An interface's voice with nothing filled in is none.
+  const setApi = (patch: Partial<WireGsvApiVoice>, wait?: 'blur') => {
+    const next = { ...api, ...patch };
+    setVoice({ gsv_api: diffs(next, API_EMPTY) ? next : null }, wait);
+  };
+  const setOpenai = (patch: Partial<WireOpenaiVoice>, wait?: 'blur') => {
+    const next = { ...openai, ...patch };
+    setVoice({ openai_speech: diffs(next, OPENAI_EMPTY) ? next : null }, wait);
+  };
+  // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another voice or pack is not.
   // The Breeze reads that name a clip; undefined while one has not arrived yet.
   const reads = [
     breezeVoice.data && (breezeVoice.data.tuning ?? null),
     !breeze ? null : breezeRefs.data && (breezeRefs.data.find((r) => r.current)?.id ?? null),
     provider !== 'breeze_cpp' ? null : breezeModels.data && (breezeModels.data.current ?? null),
   ];
-  const sourceOf = (r: typeof reads) => JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported, ...r.map((x) => x ?? null)]);
+  const sourceOf = (r: typeof reads) => JSON.stringify([provider, curApi, noModel ? voice.openai_speech : curOpenai, voice.service.profiles.map((x) => x.version), pack.imported, ...r.map((x) => x ?? null)]);
   const source = sourceOf(reads);
-  const clipKey = (t: string, src = source) => `${t}\n${src}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
+  const clipKey = (t: string, src = source) => `${t}\n${src}\n${JSON.stringify({ ...cur, loudness_db: null })}`;
   // A line pressed before a Breeze read arrives is filed under what that read says when its clip comes back.
   const readsNow = useRef(reads);
   useLayoutEffect(() => {
@@ -285,10 +316,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   // import or a package change invalidates the voice key and so drops them.
   const clipsKey = ['character', 'voice', character, 'clips'];
   const clips = useQuery({ queryKey: clipsKey, queryFn: (): Record<string, Clip> => ({}), staleTime: Infinity }).data ?? {};
-  const gain = speechGain(volume, listen.loudness_db);
+  const gain = speechGain(volume, cur.loudness_db);
   const profiles = voice.service.profiles;
   const prof = profiles.find((x) => x.id === (cur.profile ?? '')) ?? profiles[0];
-  const set = (patch: Partial<WireVoiceTuning>) => setDraft({ ...cur, ...patch });
 
   const say = (id: string, line: string) => {
     const playing = player.at === id;
@@ -305,10 +335,12 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     const mine = () => live.current && n === asked.current;
     const fail = (why: string) => toast(t('voice.previewFailed', { reason: why }), { severity: 'danger' });
     setBusy(id);
-    previewVoice({ character, text: line, tuning: listen }).then(
+    // agentd speaks with the interface's voice it has stored; a refused save has told its reason.
+    saves.flush().then((ok) => (ok ? previewVoice({ character, text: line, tuning: cur }) : null)).then(
       (r) => {
         if (!mine()) return;
         setBusy(null);
+        if (!r) return;
         if (!r.ok || r.pcm_base64 == null || r.sample_rate == null)
           return BUILT_IN.includes(provider) && ENGINE_BROKE.includes(r.reason ?? '') ? toast(t('voice.previewBroke'), { severity: 'danger' }) : fail(voiceFailure(r.reason, provider === 'openai_speech'));
         const clip = { pcm: r.pcm_base64, rate: r.sample_rate };
@@ -333,7 +365,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     const n = ++asked.current;
     setBusy(null);
     setLoadingRef(true);
-    // A line or a save asked for after it drops the clip, but its key waits only for this answer.
+    // A line asked for or a change made after it drops the clip, but its key waits only for this answer.
     void readVoiceReference(character, prof?.id ?? '', ref).then(
       (r) => {
         if (!live.current) return;
@@ -344,41 +376,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         if (!live.current) return;
         setLoadingRef(false);
         if (n === asked.current) toast(t('voice.refFailed', { error: failText(e) }), { severity: 'danger' });
-      },
-    );
-  };
-
-  const drop = () => {
-    setDraft(null);
-    setApiDraft(null);
-    setOpenaiDraft(null);
-  };
-  const apply = () => {
-    setSaving(true);
-    // What is typed while it saves stays a draft.
-    const sent = { draft, apiDraft, openaiDraft };
-    // An interface's voice with nothing filled in is none.
-    const body: WireCharacterVoiceSave = {
-      tuning: cur,
-      ...(provider === 'gsv_api' ? { gsv_api: diffs(api, API_EMPTY) ? api : null } : {}),
-      ...(provider === 'openai_speech' ? { openai_speech: diffs(openai, OPENAI_EMPTY) ? openai : null } : {}),
-    };
-    put<Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>>(`/characters/${seg(character)}/voice`, body).then(
-      (r) => {
-        if (!live.current) return;
-        setSaving(false);
-        setDraft((d) => (d === sent.draft ? null : d));
-        setApiDraft((d) => (d === sent.apiDraft ? null : d));
-        setOpenaiDraft((d) => (d === sent.openaiDraft ? null : d));
-        // A line asked for before plays the voice saved before.
-        asked.current++;
-        setBusy(null);
-        onSaved(r);
-        toast(t('voice.saved'));
-      },
-      (e: unknown) => {
-        if (live.current) setSaving(false);
-        toast(t('voice.saveFailed', { error: failText(e) }), { severity: 'danger' });
       },
     );
   };
@@ -433,33 +430,20 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
           </div>
         ))}
       </div>
-      <div className={styles.foot} hidden={tuned === 0 && !stat}>
-        {tuned > 0 && (
-          <GameSeg
-            label={t('voice.against')}
-            value={against}
-            onChange={(v) => setAgainst(v as 'saved' | 'draft')}
-            options={[
-              { value: 'saved', label: t('common:status.saved') },
-              { value: 'draft', label: t('voice.draft') },
-            ]}
-          />
-        )}
-        {stat && (
-          <span className={styles.stat} role="status">
-            {stat.first != null && (
-              <span>
-                <Trans t={t} i18nKey="voice.firstAudio" values={{ seconds: (stat.first / 1000).toFixed(2) }} components={{ b: <b /> }} />
-              </span>
-            )}
-            {stat.rtf != null && (
-              <span>
-                RTF <b>{stat.rtf.toFixed(2)}</b>
-              </span>
-            )}
-          </span>
-        )}
-      </div>
+      {stat && (
+        <span className={styles.stat} role="status">
+          {stat.first != null && (
+            <span>
+              <Trans t={t} i18nKey="voice.firstAudio" values={{ seconds: (stat.first / 1000).toFixed(2) }} components={{ b: <b /> }} />
+            </span>
+          )}
+          {stat.rtf != null && (
+            <span>
+              RTF <b>{stat.rtf.toFixed(2)}</b>
+            </span>
+          )}
+        </span>
+      )}
     </div>
   );
 
@@ -479,11 +463,11 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       title,
       desc,
       <span className={styles.input}>
-        <Field label={title} value={value} placeholder={placeholder} spellCheck={false} onChange={onChange} />
+        <Field label={title} value={value} placeholder={placeholder} spellCheck={false} onChange={onChange} onBlur={() => void saves.flush()} />
       </span>,
     );
   const apiRow = (key: 'gpt_weights' | 'sovits_weights' | 'ref_audio_path' | 'prompt_text', title: string, desc: string, placeholder?: string) =>
-    textRow(`voice_${key}`, title, desc, api[key], (v) => setApiDraft({ ...api, [key]: v }), placeholder);
+    textRow(`voice_${key}`, title, desc, api[key], (v) => setApi({ [key]: v }, 'blur'), placeholder);
   const loudness = row(
     'voice_loudness',
     t('voice.loudness'),
@@ -499,16 +483,25 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       value={cur.loudness_db ?? 0}
       onChange={(v) => {
         const db = Math.round(v * 2) / 2;
-        set({ loudness_db: db === 0 ? null : db });
+        set({ loudness_db: db === 0 ? null : db }, SETTLE_MS);
       }}
     />,
   );
   const setParams = PARAMS.filter((x) => cur[x.key] != null).length;
-  const resetTuning = (
-    <Btn size="sm" disabled={setParams === 0} disabledReason={t('voice.allDefault')} onClick={() => set({ temperature: null, top_k: null, sample_steps: null, cfg_rate: null })}>
+  const resetBtn = (atDefault: boolean, onClick: () => void) => (
+    <Btn size="sm" disabled={atDefault} disabledReason={t('voice.allDefault')} onClick={onClick}>
       {t('common:actions.resetToDefault')}
     </Btn>
   );
+  // Breeze's own block has its 恢复默认.
+  const soundReset =
+    provider === 'gsv_api' ? resetBtn(curApi === null, () => setVoice({ gsv_api: null }))
+    : provider === 'openai_speech' ? resetBtn(curOpenai === null, () => setVoice({ openai_speech: null }))
+    : breeze ? undefined
+    : resetBtn(cur.reference_id === null, () => set({ reference_id: null }));
+  // Steps and guidance belong to the profile they were set for.
+  const styleKeys: Array<keyof WireVoiceTuning> =
+    provider !== 'gsv_remote' ? ['loudness_db'] : ['loudness_db', 'postprocess', 'profile', ...(cur.profile === null ? [] : (['sample_steps', 'cfg_rate'] as const))];
   const advanced = (defaults: Partial<Record<Param, number | null>>) => (
     <Fold label={t('voice.advanced')} summary={t('voice.advancedSummary', { state: setParams > 0 ? t('voice.advancedSet', { count: setParams }) : t('voice.advancedDefault') })}>
       <div className={rowStyles.plate} data-theme="dark">
@@ -533,24 +526,27 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                     max={x.max}
                     step={x.step}
                     int={x.step === 1}
-                    onChange={(v) => set({ [x.key]: typeof v === 'number' ? v : null })}
+                    onChange={(v) => {
+                      if (typeof v === 'number') set({ [x.key]: v }, SETTLE_MS);
+                      else if (v === 'service') set({ [x.key]: null });
+                    }}
                   />
                 ) : (
-                  <Slider label={label} min={x.min} max={x.max} step={x.step} value={value ?? fallback} onChange={(v) => set({ [x.key]: v })} />
+                  <Slider label={label} min={x.min} max={x.max} step={x.step} value={value ?? fallback} onChange={(v) => set({ [x.key]: v }, SETTLE_MS)} />
                 )
               }
             />
           );
         })}
       </div>
-      <span className={styles.reset}>{resetTuning}</span>
+      <span className={styles.reset}>{resetBtn(setParams === 0, () => set({ temperature: null, top_k: null, sample_steps: null, cfg_rate: null }))}</span>
     </Fold>
   );
 
   // Whether she can be read out on the interface in use, by what is saved; a service that does not answer blocks the pane below.
   const unsupported =
-    provider === 'gsv_api' ? (savedApi.gpt_weights && savedApi.sovits_weights && savedApi.ref_audio_path ? null : 'unsupported:no_api_voice')
-    : provider === 'openai_speech' ? (savedOpenai.voice ? null : 'unsupported:no_openai_voice')
+    provider === 'gsv_api' ? (voice.gsv_api?.gpt_weights && voice.gsv_api.sovits_weights && voice.gsv_api.ref_audio_path ? null : 'unsupported:no_api_voice')
+    : provider === 'openai_speech' ? (voice.openai_speech?.voice ? null : 'unsupported:no_openai_voice')
     : breeze ? (voice.language == null ? 'unsupported:no_voice' : !breezeLang ? 'unsupported:language_unsupported' : breezeRefs.data?.length === 0 ? 'unsupported:no_reference' : null)
     : profiles.length === 0 ? (provider === 'gsv_cpp' ? 'unsupported:no_reference' : 'unsupported:no_voice')
     : null;
@@ -578,11 +574,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     </span>,
   );
   const voices = voice.openai_voices;
-  // agentd refuses an OpenAI 兼容接口 voice without a model.
-  const noModel = provider === 'openai_speech' && diffs(openai, OPENAI_EMPTY) > 0 && openai.model.trim() === '';
-  const section = (title: string, rows: ReactNode) => (
+  const section = (title: string, rows: ReactNode, reset?: ReactNode) => (
     <>
-      <SecHead title={title} />
+      <SecHead title={title} right={reset} />
       <div className={rowStyles.plate} data-theme="dark">
         {rows}
       </div>
@@ -628,7 +622,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                   'voice_prompt_lang',
                   t('voice.referenceLang'),
                   t('voice.desc.referenceLang'),
-                  <GameSeg label={t('voice.referenceLang')} value={api.prompt_lang} options={LANGS.map((l) => ({ value: l, label: t(`voice.lang.${l}`) }))} onChange={(v) => setApiDraft({ ...api, prompt_lang: v as WireGsvApiVoice['prompt_lang'] })} />,
+                  <GameSeg label={t('voice.referenceLang')} value={api.prompt_lang} options={LANGS.map((l) => ({ value: l, label: t(`voice.lang.${l}`) }))} onChange={(v) => setApi({ prompt_lang: v as WireGsvApiVoice['prompt_lang'] })} />,
                 )}
               </>
             )}
@@ -639,11 +633,11 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                   t('voice.openaiModel'),
                   t('voice.desc.openaiModel'),
                   <span className={styles.input}>
-                    <Field label={t('voice.openaiModel')} value={openai.model} placeholder={t('voice.openaiModelPlaceholder')} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
+                    <Field label={t('voice.openaiModel')} value={openai.model} placeholder={t('voice.openaiModelPlaceholder')} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenai({ model: v }, 'blur')} onBlur={() => void saves.flush()} />
                   </span>,
                 )}
                 {voices.length === 0 ? (
-                  textRow('voice_openai_voice', t('voice.openaiVoice'), t('voice.desc.openaiVoice'), openai.voice, (v) => setOpenaiDraft({ ...openai, voice: v }), t('voice.openaiVoicePlaceholder'))
+                  textRow('voice_openai_voice', t('voice.openaiVoice'), t('voice.desc.openaiVoice'), openai.voice, (v) => setOpenai({ voice: v }, 'blur'), t('voice.openaiVoicePlaceholder'))
                 ) : (
                   row(
                     'voice_openai_voice',
@@ -654,7 +648,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                         label={t('voice.openaiVoice')}
                         value={openai.voice}
                         options={[...(voices.includes(openai.voice) ? [] : [{ value: openai.voice, label: openai.voice || '—' }]), ...voices.map((v) => ({ value: v, label: v }))]}
-                        onChange={(v) => setOpenaiDraft({ ...openai, voice: v })}
+                        onChange={(v) => setOpenai({ voice: v })}
                       />
                     </span>,
                   )
@@ -679,6 +673,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               </>
             )}
           </>,
+          soundReset,
         )}
         {section(
           t('voice.sec.style'),
@@ -718,24 +713,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             )}
             {loudness}
           </>,
+          resetBtn(styleKeys.every((k) => cur[k] === null), () => set(Object.fromEntries(styleKeys.map((k) => [k, null])))),
         )}
         {(provider === 'gsv_cpp' || provider === 'gsv_remote') && advanced(prof?.defaults ?? {})}
         {provider === 'gsv_api' && advanced(API_DEFAULTS)}
-        {provider === 'openai_speech' && (
-          <span className={styles.reset}>
-            <Btn
-              size="sm"
-              disabled={diffs(openai, OPENAI_EMPTY) === 0 && cur.loudness_db === null}
-              disabledReason={t('voice.allDefault')}
-              onClick={() => {
-                setOpenaiDraft(OPENAI_EMPTY);
-                set({ loudness_db: null });
-              }}
-            >
-              {t('common:actions.resetToDefault')}
-            </Btn>
-          </span>
-        )}
       </div>
     </div>
   );
@@ -744,29 +725,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     <SRowFootScope>
       <div className={styles.pane} data-voice="">
         {tab === 'log' ? log : cfg}
-        {(tab === 'cfg' || changed > 0) && (
-          <FootBar
-            label={changed > 0 ? t('voice.changes') : t('voice.notes')}
-            hint={tab === 'cfg' ? <SRowFoot /> : undefined}
-            actions={
-              <>
-                {changed > 0 && (
-                  <span className={styles.note}>
-                    <span>
-                      <Trans t={t} i18nKey="commit.changed" count={changed} components={{ num: <span className={styles.num} /> }} />
-                    </span>
-                  </span>
-                )}
-                <Btn size="sm" disabled={saving || changed === 0} disabledReason={t('voice.noChanges')} onClick={drop}>
-                  {t('common:actions.undo')}
-                </Btn>
-                <Btn size="sm" variant="primary" loading={saving} disabled={changed === 0 || noModel} disabledReason={changed === 0 ? t('voice.noChanges') : t('voice.modelNeeded')} onClick={apply}>
-                  {t('common:actions.apply')}
-                </Btn>
-              </>
-            }
-          />
-        )}
+        {tab === 'cfg' && <FootBar label={t('voice.notes')} hint={<SRowFoot />} />}
       </div>
     </SRowFootScope>
   );

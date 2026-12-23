@@ -83,7 +83,7 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 
 1. 在[语音接口](app:features/voiceProvider)里选「OpenAI 兼容接口」，「运行方式」选「地址」，填服务商的网址，不带路径（OpenAI 是 `https://api.openai.com`；末尾带着 `/v1` 也行，应用时会去掉），点底部的「应用」。
 2. 在「API Key」里粘贴服务商给的 Key，点「保存」。
-3. 点「选择音色」，在角色的「声线」里填模型和音色，再点「应用」。OpenAI 的模型如 `tts-1`、`gpt-4o-mini-tts`，音色如 `alloy`、`nova`；别家看它的说明。
+3. 点「选择音色」，在角色的「声线」里填模型和音色，填好就保存。OpenAI 的模型如 `tts-1`、`gpt-4o-mini-tts`，音色如 `alloy`、`nova`；别家看它的说明。
 
 还没选音色时，「测试」只检查地址能否连上：写「尚未选择音色」说明地址连上了，Key 要选好音色后再测一次才算验证；写「未保存 API Key」或「令牌无效」就重新粘贴 Key。
 
@@ -211,7 +211,7 @@ docker run -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
 
 ### 第 3 步：给每个角色选声音
 
-到[角色 › 语音](app:character/voice)的「声线」里填，再点「应用」。除了 Breeze，**漏了这一步她只会显示文字**。
+到[角色 › 语音](app:character/voice)的「声线」里填，填好就保存。除了 Breeze，**漏了这一步她只会显示文字**。
 
 | 语音接口 | 要填什么 |
 | --- | --- |

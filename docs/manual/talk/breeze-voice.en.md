@@ -44,7 +44,7 @@ With built-in Breeze, uploaded audio stays only on your computer, and it stays w
 
 ## Tune emotion
 
-Everything is in “Voice Style”, saved separately for each Operator. Emotion Strength and Advanced Parameters are saved as soon as you change them and take effect from the next line; “Undo” cannot take them back. To go back, set them to their old values, or click “Reset to Default” for Advanced Parameters. Loudness Adjustment needs “Apply” in the bottom bar; before you click “Apply”, click “Undo” to drop it.
+Everything is in “Voice Style”, saved separately for each Operator. Changes are saved as you make them and take effect from the next line.
 
 | Setting | What it does | Range |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ Everything is in “Voice Style”, saved separately for each Operator. Emotion 
 | Loudness Adjustment | Brings this Operator to the same volume when she is quieter or louder than others | -12 to +12 dB, default 0 |
 | Advanced Parameters | Randomness, candidate count, random seed and emotion instructions. With a fixed number as the random seed, the same line is read the same way every time; by default each line is random. If you are not sure, leave them alone | |
 
-If you mess things up: for Advanced Parameters, click “Reset to Default”; this takes effect at once. Set Emotion Strength back to 1.5. Set Loudness Adjustment back to 0, then click “Apply”.
+If you mess things up: click “Reset to Default” for Advanced Parameters and for Loudness Adjustment, and set Emotion Strength back to 1.5.
 
 ## Laughs and sighs
 
