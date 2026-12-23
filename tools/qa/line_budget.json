@@ -1,0 +1,53 @@
+{
+ "agent/agentd": {
+  "generated": 3713,
+  "product": 94505,
+  "test": 89621
+ },
+ "app/electron": {
+  "generated": 1035,
+  "product": 48906,
+  "test": 36452
+ },
+ "app/helpers/mac": {
+  "generated": 1082,
+  "product": 7865,
+  "test": 5513
+ },
+ "app/helpers/windows": {
+  "generated": 1107,
+  "product": 12381,
+  "test": 6235
+ },
+ "characters": {
+  "generated": 705,
+  "product": 74694,
+  "test": 5249
+ },
+ "docs": {
+  "product": 367,
+  "style": 74
+ },
+ "mocap": {
+  "product": 2127,
+  "test": 1248
+ },
+ "motion": {
+  "product": 2838,
+  "test": 1257
+ },
+ "protocol": {
+  "generated": 1766,
+  "product": 3404,
+  "test": 624
+ },
+ "tools": {
+  "product": 12750,
+  "test": 6949
+ },
+ "voice": {
+  "product": 5155,
+  "test": 2265
+ },
+ "raised": []
+}
