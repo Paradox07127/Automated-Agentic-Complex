@@ -144,8 +144,11 @@ enum Mic {
     /// Mutable tap state shared across configuration changes so silence detection survives a hot-swap.
     final class Feed: @unchecked Sendable {
         private let lock = NSLock()
-        private let input: AsyncStream<AnalyzerInput>.Continuation?
         private let levels: Bool
+        /// The analyzer's format and input from `connect` on.
+        private var analyzer: (format: AVAudioFormat, input: AsyncStream<AnalyzerInput>.Continuation)?
+        /// The audio from before `connect`, oldest first; nil after it and in a take without an analyzer.
+        private var early: [AVAudioPCMBuffer]?
         private var converter: AVAudioConverter?
         private var watch: SilenceWatch
         /// mic.start asked for end_silence_ms or no_speech_ms; else `watch` only tells the first speech.
@@ -156,10 +159,8 @@ enum Mic {
         private var told = false
         private var waiting: Double?
 
-        init(converter: AVAudioConverter?, input: AsyncStream<AnalyzerInput>.Continuation?, levels: Bool,
-             watch: SilenceWatch?) {
-            self.converter = converter
-            self.input = input
+        init(transcribe: Bool, levels: Bool, watch: SilenceWatch?) {
+            self.early = transcribe ? [] : nil
             self.levels = levels
             self.watch = watch ?? SilenceWatch(endSilence: nil, noSpeech: nil)
             self.timed = watch != nil
@@ -167,31 +168,36 @@ enum Mic {
 
         func restart() { lock.withLock { lastBufferAt = ProcessInfo.processInfo.systemUptime } }
 
-        func restart(_ converter: AVAudioConverter?) {
-            lock.withLock { self.converter = converter }
-            restart()
+        /// The analyzer takes the audio so far, then each buffer as it comes.
+        func connect(_ format: AVAudioFormat, _ input: AsyncStream<AnalyzerInput>.Continuation) {
+            lock.withLock {
+                analyzer = (format, input)
+                for buffer in early ?? [] { analyze(buffer) }
+                early = nil
+            }
         }
 
         var timeSinceLastBuffer: TimeInterval { lock.withLock { ProcessInfo.processInfo.systemUptime - lastBufferAt } }
 
-        /// Each input buffer's RMS for mic.level and `watch`, and the buffer converted for the analyzer; runs on the audio
-        /// thread. The level waits for stdout on `writer`; mic.silence goes out after the levels before it.
+        /// Each input buffer's RMS for mic.level and `watch`, and the buffer for the analyzer; runs on the audio thread.
+        /// The level waits for stdout on `writer`; mic.silence goes out after the levels before it.
         func process(_ buffer: AVAudioPCMBuffer, for recording: Recording) {
             let count = Int(buffer.frameLength), sampleRate = buffer.format.sampleRate
             let isLive = live(recording)
             let now = ProcessInfo.processInfo.systemUptime
             let measured = buffer.floatChannelData.flatMap { count > 0 ? rms($0[0], count) : nil }
-            let (heard, starts, writes, converter) = lock.withLock { () -> (Bool?, Bool, Bool, AVAudioConverter?) in
+            let (heard, starts, writes) = lock.withLock { () -> (Bool?, Bool, Bool) in
                 lastBufferAt = now
-                guard let measured, sampleRate > 0 else { return (nil, false, false, self.converter) }
+                if early == nil { analyze(buffer) } else { early?.append(buffer) }
+                guard let measured, sampleRate > 0 else { return (nil, false, false) }
                 // A timed watch counts from mic.start's answer on: its one mic.silence cannot go before that.
                 let heard = isLive || !timed ? watch.add(level: measured, seconds: Double(count) / sampleRate) : nil
                 let starts = isLive && watch.spoken && !told
                 told = told || starts
-                guard levels, now - lastLevelAt >= levelInterval - 1e-9 else { return (heard, starts, false, self.converter) }
+                guard levels, now - lastLevelAt >= levelInterval - 1e-9 else { return (heard, starts, false) }
                 lastLevelAt = now
                 defer { waiting = measured }
-                return (heard, starts, waiting == nil, self.converter)
+                return (heard, starts, waiting == nil)
             }
             if starts {
                 writer.async { Events.emit("speech.started", ["session": recording.id], live: { live(recording) }) }
@@ -203,14 +209,22 @@ enum Mic {
                     Events.emit("mic.level", ["session": recording.id, "rms": level], live: { live(recording) })
                 }
             }
-            // A buffer of the format before a configuration change may still come.
+        }
+
+        /// `buffer` in the analyzer's format into its input, under `lock`; another input format, as after a configuration
+        /// change, gets a converter of its own.
+        private func analyze(_ buffer: AVAudioPCMBuffer) {
+            let from = buffer.format
+            guard let (format, input) = analyzer, from.sampleRate > 0 else { return }
             // A channel layout of its own does not make it another format.
-            guard let converter, let input, sampleRate > 0, buffer.format.sampleRate == converter.inputFormat.sampleRate,
-                  buffer.format.channelCount == converter.inputFormat.channelCount, buffer.format.commonFormat == converter.inputFormat.commonFormat,
-                  buffer.format.isInterleaved == converter.inputFormat.isInterleaved else { return }
-            let format = converter.outputFormat
-            let capacity = AVAudioFrameCount((Double(count) * format.sampleRate / sampleRate).rounded(.up))
-            guard capacity > 0, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
+            let known = converter?.inputFormat
+            if known?.sampleRate != from.sampleRate || known?.channelCount != from.channelCount
+                || known?.commonFormat != from.commonFormat || known?.isInterleaved != from.isInterleaved {
+                converter = AVAudioConverter(from: from, to: format)
+                converter?.primeMethod = .none
+            }
+            let capacity = AVAudioFrameCount((Double(buffer.frameLength) * format.sampleRate / from.sampleRate).rounded(.up))
+            guard let converter, capacity > 0, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
             var fed = false
             var error: NSError?
             let status = converter.convert(to: out, error: &error) { _, inputStatus in
@@ -261,7 +275,6 @@ enum Mic {
         var running = false
         var audio = Audio()
         var analyzer: SpeechAnalyzer?
-        var analyzerFormat: AVAudioFormat?
         var askedDevice: String?
         var feed: Feed?
         var input: AsyncStream<AnalyzerInput>.Continuation?
@@ -383,73 +396,68 @@ enum Mic {
         return false
     }
 
-    /// Prepares the transcriber, whose assets only speech.fetch installs, and opens `input`, or the default one when it is
-    /// nil.
+    /// Opens `input`, or the default one when it is nil, then prepares the transcriber, whose assets only speech.fetch
+    /// installs: the feed keeps the audio until the transcriber takes it.
     private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, preview: Bool, levels: Bool, watch: SilenceWatch?,
                               input: MicInputs.Input?) async throws -> String {
         // A start that was cancelled or timed out meanwhile closes what this task opened, also when it then throws.
         defer { if !isCurrent(recording) { teardown(recording) } }
-        var locale = Locale(identifier: asked).identifier(.bcp47)
-        var analyzerFormat: AVAudioFormat?
-        if transcribe {
-            guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: asked)) else {
-                throw Failure.localeUnsupported
-            }
-            locale = supported.identifier(.bcp47)
-            // Faster hypotheses are only appropriate for editable dictation, never auto-sent chat; `watch` needs them as they change.
-            let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [],
-                                                reportingOptions: preview ? [.volatileResults, .fastResults] : watch != nil ? [.volatileResults] : [],
-                                                attributeOptions: [])
-            guard await AssetInventory.status(forModules: [transcriber]) == .installed else { throw Failure.modelMissing }
-            guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
-                throw Failure.noFormat
-            }
-            let analyzer = SpeechAnalyzer(modules: [transcriber])
-            try await analyzer.prepareToAnalyze(in: format)
-            let (stream, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
-            let text = Task {
-                // The final pieces; the volatile one after them, when asked for, gives way to the next result.
-                var final = "", last = ""
-                do {
-                    for try await result in transcriber.results {
-                        let sofar = final + String(result.text.characters)
-                        if result.isFinal { final = sofar }
-                        let words = sofar.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if words != last {
-                            last = words
-                            if !words.isEmpty { recording.lock.withLock { recording.feed }?.words() }
-                        }
-                        if preview { Events.emit("speech.partial", ["session": recording.id, "text": sofar], live: { live(recording) }) }
-                    }
-                } catch is CancellationError {
-                } catch {
-                    // The transcript so far still answers; the cut is only visible here.
-                    logError("speech recognition ended early: \(error)")
-                }
-                return final
-            }
-            recording.lock.withLock {
-                recording.analyzer = analyzer
-                recording.input = input
-                recording.text = text
-            }
-            guard isCurrent(recording) else { throw CancellationError() }
-            try await analyzer.start(inputSequence: stream)
-            analyzerFormat = format
-        }
         let engine = synthetic ? nil : AVAudioEngine()
         if let engine, let input, !input.isDefault, !MicInputs.select(input, on: engine) { throw Failure.inputRefused }
         let inputFormat = engine?.inputNode.outputFormat(forBus: 0) ?? Tone.format
         guard inputFormat.sampleRate > 0 else { throw Failure.noDevice }
-        let feed = feeder(recording, converter: try analyzerFormat.map { try converter(from: inputFormat, to: $0) },
-                          input: recording.lock.withLock { recording.input }, levels: levels, watch: watch)
-        recording.lock.withLock { recording.analyzerFormat = analyzerFormat }
+        let feed = feeder(recording, transcribe: transcribe, levels: levels, watch: watch)
         try open(recording) {
             guard let engine else { return Audio(tone: Tone.start(feed, seconds: toneSeconds)) }
             let observer = try startEngine(engine, format: inputFormat, for: recording, feed: feed)
             return Audio(engine: engine, observer: observer, stallTimer: watch != nil ? startStallWatch(for: recording) : nil)
         }
-        return locale
+        guard transcribe else { return Locale(identifier: asked).identifier(.bcp47) }
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: asked)) else {
+            throw Failure.localeUnsupported
+        }
+        // Faster hypotheses are only appropriate for editable dictation, never auto-sent chat; `watch` needs them as they change.
+        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [],
+                                            reportingOptions: preview ? [.volatileResults, .fastResults] : watch != nil ? [.volatileResults] : [],
+                                            attributeOptions: [])
+        guard await AssetInventory.status(forModules: [transcriber]) == .installed else { throw Failure.modelMissing }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
+              AVAudioConverter(from: inputFormat, to: format) != nil else {
+            throw Failure.noFormat
+        }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        try await analyzer.prepareToAnalyze(in: format)
+        let (stream, spoken) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        let text = Task {
+            // The final pieces; the volatile one after them, when asked for, gives way to the next result.
+            var final = "", last = ""
+            do {
+                for try await result in transcriber.results {
+                    let sofar = final + String(result.text.characters)
+                    if result.isFinal { final = sofar }
+                    let words = sofar.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if words != last {
+                        last = words
+                        if !words.isEmpty { recording.lock.withLock { recording.feed }?.words() }
+                    }
+                    if preview { Events.emit("speech.partial", ["session": recording.id, "text": sofar], live: { live(recording) }) }
+                }
+            } catch is CancellationError {
+            } catch {
+                // The transcript so far still answers; the cut is only visible here.
+                logError("speech recognition ended early: \(error)")
+            }
+            return final
+        }
+        recording.lock.withLock {
+            recording.analyzer = analyzer
+            recording.input = spoken
+            recording.text = text
+        }
+        guard isCurrent(recording) else { throw CancellationError() }
+        try await analyzer.start(inputSequence: stream)
+        recording.lock.withLock { recording.feed }?.connect(format, spoken)
+        return locale.identifier(.bcp47)
     }
 
     static func open(_ recording: Recording, _ start: () throws -> Audio) throws {
@@ -461,18 +469,11 @@ enum Mic {
         }
     }
 
-    static func feeder(_ recording: Recording, converter: AVAudioConverter?,
-                       input: AsyncStream<AnalyzerInput>.Continuation?, levels: Bool,
+    static func feeder(_ recording: Recording, transcribe: Bool = false, levels: Bool,
                        watch: SilenceWatch? = nil) -> (AVAudioPCMBuffer) -> Void {
-        let feed = Feed(converter: converter, input: input, levels: levels, watch: watch)
+        let feed = Feed(transcribe: transcribe, levels: levels, watch: watch)
         recording.lock.withLock { recording.feed = feed }
         return { buffer in feed.process(buffer, for: recording) }
-    }
-
-    private static func converter(from input: AVAudioFormat, to output: AVAudioFormat) throws -> AVAudioConverter {
-        guard let converter = AVAudioConverter(from: input, to: output) else { throw Failure.noFormat }
-        converter.primeMethod = .none
-        return converter
     }
 
     /// Taps `engine`'s input into `feed` and starts it; the configuration observer it returns is the caller's to remove.
@@ -511,12 +512,12 @@ enum Mic {
     }
 
     private static func handleConfigurationChange(for recording: Recording, from failedEngine: AVAudioEngine) {
-        let taken = recording.lock.withLock { () -> (Audio, String?, AVAudioFormat?, Feed)? in
+        let taken = recording.lock.withLock { () -> (Audio, String?, Feed)? in
             guard recording.running, recording.audio.engine === failedEngine, let feed = recording.feed else { return nil }
             defer { (recording.audio.engine, recording.audio.observer) = (nil, nil) }
-            return (Audio(engine: failedEngine, observer: recording.audio.observer), recording.askedDevice, recording.analyzerFormat, feed)
+            return (Audio(engine: failedEngine, observer: recording.audio.observer), recording.askedDevice, feed)
         }
-        guard let (audio, askedDevice, analyzerFormat, feed) = taken else { return }
+        guard let (audio, askedDevice, feed) = taken else { return }
         audio.stop()
         reconfigure(recording) {
             guard let chosen = try MicInputs.reopen(askedDevice, from: MicInputs.list()) else { return nil }
@@ -524,7 +525,6 @@ enum Mic {
             if !chosen.isDefault, !MicInputs.select(chosen, on: engine) { throw MicInputs.Gone() }
             let format = engine.inputNode.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else { return nil }
-            feed.restart(try analyzerFormat.map { try converter(from: format, to: $0) })
             return Audio(engine: engine, observer: try startEngine(engine, format: format, for: recording) { feed.process($0, for: recording) })
         }
     }
