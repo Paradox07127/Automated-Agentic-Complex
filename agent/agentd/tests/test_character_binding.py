@@ -1,5 +1,4 @@
 """Character bindings keep package defaults and change only the selected character's elements."""
-from argparse import Namespace
 import io
 import json
 from pathlib import Path
@@ -13,7 +12,6 @@ from brain import persona
 from api.handler import Handler
 from character.binding import Bindings, bound, effective
 from daemon.agentd_server import AgentdServer
-from voice.voice_provider import make_provider
 import test_server as helpers
 
 
@@ -134,16 +132,3 @@ class BindingRoutesTest(BindingCase):
         self.assertEqual((status, reply["persona"]["overrides"], reply["persona"]["source"], reply["motion"]["source"]),
                          (200, {}, "package", "user"))
         self.assertEqual(bound_prompt(self.server), persona.render_persona(self.server.characters.load_card("aster"), "game"))
-
-    def test_switch_and_provider_use_persisted_user_voice(self):
-        (self.state_dir / "character-bindings.json").write_text(
-            json.dumps({"revision": 1, "characters": {"birch": {"voice": {"voice_id": "custom", "language": "ja"}}}}),
-            encoding="utf-8")
-        self.server.bindings = self.load()
-        relay = make_provider(Namespace(character="birch", tts_url="http://127.0.0.1:9", tts_ensure_host=None, tts_ensure_script=None),
-                              self.server.bindings, "birch", 7, None).relay()
-        self.assertEqual((relay.character, relay.language), ("custom", "ja"))
-        with self.server._mouth_lock, self.server._switch_lock:
-            self.server._swap_held("birch", None)
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("custom", "ja"))
-        self.assertTrue(self.server.character_voice_enabled)

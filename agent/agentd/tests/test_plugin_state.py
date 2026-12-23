@@ -18,7 +18,7 @@ from test_capabilities import no_network, voice
 
 def server(**overrides):
     fields = dict(character_agent=NS(engine=NS(capability=lambda: {"state": "configured", "reason": None})),
-                  voice=voice(None), voice_kind="gsv_remote", speech=object(), muted=False, _speech_failed=None,
+                  voice=voice(None), voice_kind="gsv_api", speech=object(), muted=False, _speech_failed=None,
                   _tts_last=None, motion=NS(service_url="http://127.0.0.1:1"), mocap=None)
     fields.update(overrides)
     return NS(**fields)

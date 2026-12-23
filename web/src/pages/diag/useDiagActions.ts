@@ -16,7 +16,7 @@ export type RestartTarget = 'agentd' | 'avatar' | 'all';
 export type RowAction = { kind: 'restart'; phase: 'busy' | 'done'; at: number; text?: string };
 
 /** The 日志 tab's source of a process row; voice runs inside agentd, the services share one log. */
-const LOG_OF: Record<ProcKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts: 'services', tts_api: 'services', tts_openai: 'services', tts_breeze: 'services', motion: 'services', mocap: 'services', llm: 'services' };
+const LOG_OF: Record<ProcKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts_api: 'services', tts_openai: 'services', tts_breeze: 'services', motion: 'services', mocap: 'services', llm: 'services' };
 
 /** 查看日志 opens that process's log on the 日志 tab. */
 export const viewLogs = (key: ProcKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });

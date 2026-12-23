@@ -34,13 +34,6 @@
     "version": {
       "type": "string"
     },
-    "variant": {
-      "enum": [
-        "v5turbo",
-        "v5dev",
-        null
-      ]
-    },
     "in_use": {
       "type": "boolean"
     },
@@ -75,7 +68,6 @@
     "bytes_total",
     "reason",
     "version",
-    "variant",
     "in_use",
     "old"
   ],
@@ -88,7 +80,6 @@
       "bytes_total": 10,
       "reason": null,
       "version": "v1",
-      "variant": "v5turbo",
       "in_use": false,
       "old": [
         {

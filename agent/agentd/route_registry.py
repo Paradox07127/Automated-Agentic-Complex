@@ -377,8 +377,6 @@ REGISTRY = (
           response="voice-test-result.json", needs_character=True),
     Route("POST", "/voice/preview", UI, ("main",), action="_voice_preview",
           request="voice-preview-request.json"),
-    Route("POST", "/voice/packs", UI, (), action="_voice_packs",
-          request="voice-packs-request.json"),
     Route("POST", CHARACTER_VOICE_REFERENCES_PATH, UI, ("main",),
           templates=("/characters/:character_id/voice/references",), action="_voice_references_add",
           request="voice-reference-request.json", response="voice-reference.json"),

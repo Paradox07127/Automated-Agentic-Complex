@@ -2,6 +2,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -11,6 +12,7 @@ import unittest
 from unittest import mock
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 import urllib.response
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -51,7 +53,7 @@ class FileServer:
                 pass
 
             def do_GET(self):
-                name = self.path.lstrip("/")
+                name = urlsplit(self.path).path.lstrip("/")  # a proxy is asked for a whole URL
                 wanted = self.headers.get("Range")
                 outer.requests.append((name, wanted))
                 data = (outer.directory / name).read_bytes()
@@ -185,6 +187,16 @@ class BaseModelTest(unittest.TestCase):
         self.assert_files(model)
         self.assertIn(("model.bin", f"bytes={kept}-"), self.server.requests)
 
+    def test_a_proxy_set_while_agentd_runs_serves_the_next_download(self):
+        manifest = load_manifest({"version": "v1", "files": [
+            {"name": name, "url": f"http://files.test/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+            for name, data in self.blobs.items()]})
+        model = BaseModel(base_model.root_for(self.support, manifest), manifest)
+        with mock.patch.dict(os.environ, {"http_proxy": self.server.url(""), "no_proxy": ""}):
+            model.start()
+            self.assertEqual(self.finish(model).name, "ready")
+        self.assert_files(model)
+
     def test_the_recognizers_download_goes_on_where_it_broke_off_from_the_mirror_when_hugging_face_does_not_answer(self):
         self.blobs = {"model.int8.onnx": bytes(range(256)) * 400, "tokens.txt": b"a 0"}
         doc = {"version": "sensevoice-1", "files": [
@@ -197,10 +209,9 @@ class BaseModelTest(unittest.TestCase):
         with mock.patch.object(base_model, "RECOGNIZER_MANIFEST", manifest), \
                 mock.patch.object(urllib.request, "build_opener", return_value=OnlyTheMirror(self.server)):
             model = base_model.recognizer_model(lambda: "auto", self.support)
+            model.start()
+            self.assertEqual(self.finish(model).name, "ready")
 
-        model.start()
-
-        self.assertEqual(self.finish(model).name, "ready")
         self.assertEqual(model.root, self.support / "sensevoice-1")
         self.assert_files(model)
         kept = len(self.blobs["model.int8.onnx"]) * 9 // 10
@@ -313,6 +324,30 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((model.root / "frontend/open_jtalk_dic/sys.dic").read_bytes(), b"dic")
         self.assertEqual((opener.requests, self.server.requests), ([], []))
         self.assertEqual(self.model(manifest).state().name, "ready")
+
+    def test_the_model_no_longer_offered_is_removed_once_the_base_is_ready_and_nothing_else(self):
+        model = self.model()
+        old = ["gsv-v5dev-dit-f16all.gguf", "gsv-v5dev-cond-f16.gguf" + transfer.PARTIAL, "voices/v5dev/manifest.json"]
+        kept = ["gsv-dit-f16all.gguf", "voices/v5turbo/manifest.json", "note.txt"]
+        for name in old + kept:
+            (model.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (model.root / name).write_bytes(b"x")
+        left = lambda: [name for name in old + kept if (model.root / name).exists()]
+        model.resume()
+        self.assertEqual(left(), old + kept, "the base is not whole yet")
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        until(self, lambda: left() == kept)
+        (model.root / old[0]).write_bytes(b"x")
+        self.model().resume()
+        self.assertEqual(left(), kept, "a start with a whole base removes it too")
+
+    def test_a_download_brings_only_what_is_missing(self):
+        model = self.model()
+        model.start()
+        self.assertEqual((self.finish(model).name, model.missing_bytes()), ("ready", 0))
+        (model.root / "config.json").unlink()
+        self.assertEqual((self.model().state().name, self.model().missing_bytes()), ("absent", len(self.blobs["config.json"])))
 
     def test_another_spelling_of_the_current_version_is_not_deleted_as_old(self):
         model = self.model()

@@ -179,7 +179,6 @@
       "noReference": "This Operator has no reference audio yet. For Breeze, add one under Voice › Voice Style on the Operator page; GPT-SoVITS uses only the clips in the Operator’s package",
       "languageUnsupported": "Breeze doesn’t support this language yet; switch to GPT-SoVITS in Features › Voice",
       "pluginOff": "Voice is off",
-      "syncNoAddress": "Lip sync interface has no address",
       "gsvEngineMissing": "GPT-SoVITS engine is not installed or incomplete",
       "breezeEngineMissing": "Breeze voice engine is not installed or incomplete",
       "breezeModelAbsent": "Breeze voice model not installed yet; download or import one in Features › Voice",
@@ -197,8 +196,7 @@
       "breeze": "Breeze",
       "breezeService": "Breeze server",
       "gsv": "GPT-SoVITS Interface",
-      "openai": "OpenAI-Compatible Interface",
-      "sync": "Lip Sync Interface"
+      "openai": "OpenAI-Compatible Interface"
     },
     "baseAbsent": "Base model not downloaded",
     "baseDownloading": "Downloading base model",

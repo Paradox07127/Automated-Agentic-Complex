@@ -179,7 +179,6 @@
       "noReference": "当前角色缺少参考音频。用 Breeze 可在角色页「语音 › 声线」中上传，GPT-SoVITS 只用角色包自带的",
       "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
       "pluginOff": "语音已关闭",
-      "syncNoAddress": "口型同步接口未填写地址",
       "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",
       "breezeEngineMissing": "Breeze 语音引擎未安装或文件不完整",
       "breezeModelAbsent": "尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入",
@@ -196,8 +195,7 @@
       "breeze": "Breeze",
       "breezeService": "Breeze 服务",
       "gsv": "GPT-SoVITS 接口",
-      "openai": "OpenAI 兼容接口",
-      "sync": "口型同步接口"
+      "openai": "OpenAI 兼容接口"
     },
     "baseAbsent": "底模未下载",
     "baseDownloading": "底模下载中",

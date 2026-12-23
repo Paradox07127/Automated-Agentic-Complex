@@ -557,10 +557,6 @@
       "title": "Local Models & External AI Engines",
       "subtitle": "Ollama / LM Studio one-click presets, or reuse Claude Code / Codex"
     },
-    "ttsDeploy": {
-      "title": "Voice Service Deployment & Voicepacks",
-      "subtitle": "Self-hosted GPT-SoVITS lip-sync service, voicepacks, and connection"
-    },
     "motionImport": {
       "title": "External Motions & MMD Dance Import",
       "subtitle": "VMD, BVH, glTF, VRMA, FBX retargeting and full MMD stage playback"

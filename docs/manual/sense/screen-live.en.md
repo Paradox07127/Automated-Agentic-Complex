@@ -60,7 +60,7 @@ A confirmation covers only that one step. You can edit the text on the card. Aft
 | --- | --- |
 | Dot | Yellow means a collaboration is running. Hold the pointer over it to see the scope or “Standing by” |
 | Input box | Return sends. Shift+Return starts a new line |
-| Microphone | Hold to talk and release to finish, or click once to start and once more to finish, up to 60 seconds. The recognized text goes into the input box first and is sent only when you press Return |
+| Microphone | Hold to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. The recognized text goes into the input box first and is sent only when you press Return |
 | “Cancel”, “Undo” | Drop this recording, or clear the text just recognized |
 | Keyboard icon | When pressed, what you say with {key:hk_ptt} also goes to the collaboration bar. Click again to switch back to chat. It switches back by itself when the collaboration ends |
 | “Stop” | Stops what she is doing. The collaboration goes on |

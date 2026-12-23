@@ -54,7 +54,7 @@ class ServerTest(unittest.TestCase):
         with self.server.running() as url:
             with self.server.running() as other:
                 self.assertEqual(other, url)
-            support.until(self, lambda: self.server._users == 1)
+            support.until(self, lambda: self.server._streams == 1)
             self.assertEqual(urllib.request.urlopen(url + "/v1/health", timeout=5).status, 200)
         support.until(self, lambda: self.server.status().state == "stopped")
         with self.assertRaises(OSError):

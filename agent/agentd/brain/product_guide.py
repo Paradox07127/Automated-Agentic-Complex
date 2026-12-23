@@ -70,7 +70,7 @@ def tool_definitions():
             "doc_id": {"type": "string", "minLength": 1, "maxLength": 128,
                        "description": "Manual document id from app_docs_search; opens the article in the app."},
             "guide_id": {"type": "string", "minLength": 1, "maxLength": 128,
-                         "description": "Deployment/tuning guide id (e.g. tts-deploy, motion-import, browser-extension); opens the guide on the website."},
+                         "description": "Deployment/tuning guide id (e.g. motion-import, browser-extension); opens the guide on the website."},
             "tab": {"type": "string", "enum": list(VALID_CODEX_TABS),
                     "description": "Tab of the announcement window: notice (news), manual, or trouble (recent errors and common problems)."},
             "prompt": {"type": "string", "minLength": 1, "maxLength": 300,
@@ -126,7 +126,7 @@ def tool_definitions():
         tool(
             "app_config_propose",
             "Propose a safe configuration change (only plugins.<id>, voice_provider in "
-            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech','gsv_remote'], proactive_speech (whether you may "
+            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech'], proactive_speech (whether you may "
             "speak on your own at all; reminders still come), quiet_enabled (whether do not disturb turns on by itself in the hours the user set), reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
             "Never use this for API keys, tokens, passwords or secrets: use app_guide_action(kind='open_page') instead.",
             {

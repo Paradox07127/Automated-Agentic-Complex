@@ -1,4 +1,4 @@
-import { screen, type BrowserWindow, type Rectangle } from 'electron';
+import { screen, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
 import { PANEL_ACTION, PANEL_DRAFT, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -9,7 +9,7 @@ import { PanelDictation, type DictationPorts } from './dictation.ts';
 import { panelLocation } from './entry.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
-import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
+import type { CollaborationState, PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 // Never load web content or expose the general application bridge on this surface.
 // One row at rest; a card or a reply takes a line above it and a draft grows the input, both upwards from the bottom edge.
@@ -105,7 +105,8 @@ interface PanelOptions {
   voiceAvailable(): boolean;
   verifyFocus?(): Promise<boolean>;
   avoid(): Rectangle[];
-  dictation?: DictationPorts;
+  /** `press` takes the bar's microphone button; false when another take runs. */
+  dictation?: DictationPorts & { press(phase: PressPhase, page: WebContents, to: { share: SharedVoicePress }): boolean };
   draftTarget(): Promise<{ pid: number; window_id: number; bounds: Rectangle } | null> | null;
   log(message: string): void;
   withdraw(cause: string): void;
@@ -148,8 +149,8 @@ export class CollaborationPanel {
   private open(): BrowserWindow | null { return this.win && !this.win.isDestroyed() ? this.win : null; }
 
   /** To the page, once it has its labels. */
-  private post(code: string, request?: PanelRequest, press?: string, tap?: boolean) {
-    if (this.ready) this.open()?.webContents.send(PANEL_STATE, code, undefined, request, press, tap);
+  private post(code: string, request?: PanelRequest, press?: string) {
+    if (this.ready) this.open()?.webContents.send(PANEL_STATE, code, undefined, request, press);
   }
 
   state(s: CollaborationState) {
@@ -196,10 +197,14 @@ export class CollaborationPanel {
 
   press(): SharedVoicePress | null {
     const win = this.open();
-    if (!this.sharedVoice || !this.ready || !win) return null;
+    return this.sharedVoice && this.ready && win ? this.route(win, () => this.sharedVoice) : null;
+  }
+
+  /** A press whose words go into the bar's box, while `wanted`. */
+  private route(win: BrowserWindow, wanted = () => true): SharedVoicePress {
     let id = '';
-    return (action, cancelled, options) => {
-      if (win !== this.open() || !this.sharedVoice) return cancelled?.();
+    return (action, cancelled) => {
+      if (win !== this.open() || !wanted()) return cancelled?.();
       if (action === 'start') {
         if (this.external) return cancelled?.();
         id = String(++this.serial);
@@ -208,7 +213,7 @@ export class CollaborationPanel {
         if (this.external?.id !== id) return;
         this.external = null;
       }
-      this.post(action === 'start' ? 'voiceBegin' : action === 'stop' ? 'voiceEnd' : 'voiceDiscard', undefined, id, options?.tap === true);
+      this.post(action === 'start' ? 'voiceBegin' : action === 'stop' ? 'voiceEnd' : 'voiceDiscard', undefined, id);
     };
   }
 
@@ -220,11 +225,13 @@ export class CollaborationPanel {
   }
 
   private voice(on: boolean) {
-    if (on === this.sharedVoice) return;
     if (!on && this.external) {
-      this.post('voiceDiscard', undefined, this.external.id);
+      const { id, cancelled } = this.external;
+      this.post('voiceDiscard', undefined, id);
       this.external = null;
+      cancelled?.();
     }
+    if (on === this.sharedVoice) return;
     this.sharedVoice = on;
     this.o.changed();
   }
@@ -362,6 +369,12 @@ export class CollaborationPanel {
         void this.o.client.json('POST', '/live/input', { phase: 'presence', mode: 'ask', session_id: id }).catch(() => {});
         return;
       }
+      if (data.phase === 'mic') {
+        const took = this.o.dictation?.press(data.press as PressPhase, win.webContents, { share: this.route(win) });
+        // A take the hot key or 说话 opened in this bar goes on.
+        if (took === false && !this.external) this.refused('micBusy');
+        return;
+      }
       if (data.phase === 'voiceClosed') {
         if (this.external && this.external.id === data.press) {
           const { cancelled } = this.external;
@@ -382,11 +395,6 @@ export class CollaborationPanel {
         return;
       }
       if (!['draft_begin', 'draft_ready', 'draft_discard', 'text', 'confirm', 'decline', 'interrupt', 'dismiss'].includes(data.phase)) return;
-      if (!this.dictation && (data.phase === 'draft_begin' || data.phase === 'draft_discard')) {
-        // Without dictation no draft exists for agentd to begin or drop.
-        if (data.phase === 'draft_begin') this.refused('asrError');
-        return;
-      }
       if (data.phase === 'draft_begin') {
         this.recording = data.draft_id;
         this.o.log('dictation requested');
@@ -420,8 +428,7 @@ export class CollaborationPanel {
           !unbound && await this.o.draftTarget();
         if (!current() || this.standby || (data.phase === 'draft_begin' && data.draft_id !== this.recording)) return;
         if ((data.phase === 'text' || data.phase === 'confirm') && pauses !== this.pauses) return answer('sendFailed');
-        const { tap, ...fields } = data;
-        const r = await this.o.client.json('POST', '/live/input', { ...fields, session_id: id, ...(unbound && { unbound }),
+        const r = await this.o.client.json('POST', '/live/input', { ...data, session_id: id, ...(unbound && { unbound }),
           ...(target && { target }) });
         if (!current() || this.standby) return;
         if (data.phase === 'draft_discard' || (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
@@ -430,7 +437,7 @@ export class CollaborationPanel {
           answer(r.status > 0 && r.status < 500 ? 'sendFailed' : 'uncertainDelivery');
           this.refused(r.status ? String(r.body?.error ?? 'failed') : 'connectionError');
         } else if (data.phase === 'draft_begin' && this.recording === data.draft_id) {
-          void this.dictation?.start(this.recording, tap === 'true');
+          void this.dictation?.start(this.recording);
         } else answer('accepted');
       }).catch(() => {
         if (!current() || this.standby) return;

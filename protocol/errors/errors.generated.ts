@@ -100,7 +100,6 @@ export type FailureCode =
   | 'http_4xx'
   | 'http_5xx'
   | 'speech_failed'
-  | 'tts_token_missing'
   | 'blacklist_pattern_invalid'
   | 'blacklist_unreadable'
   | 'timeout'

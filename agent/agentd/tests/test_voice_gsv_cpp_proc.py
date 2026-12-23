@@ -34,6 +34,9 @@ class FakeProcesses(GsvCppProcesses):
     SIDECAR_READY_S = 20.0
     SERVER_READY_S = 20.0
 
+    def __init__(self, *args, idle_s=lambda: None, **kwargs):
+        super().__init__(*args, idle_s=idle_s, **kwargs)
+
     def _server_argv(self, *args):
         return [sys.executable, "-I", str(FAKE_SERVER), "server", *args]
 

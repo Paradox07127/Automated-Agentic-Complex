@@ -242,13 +242,13 @@ it('asks before another service drops the saved key, and keeps the service when 
 });
 
 it('stores the token once and tests without sending it again', async () => {
-  render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+  render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts_api" /></Harness>);
   const token = screen.getByLabelText('令牌', { selector: 'input' }) as HTMLInputElement;
   expect(token.type).toBe('password');
   expect(token.value).toBe('');
   fireEvent.change(token, { target: { value: 'secret' } });
   await click(screen.getByRole('button', { name: '保存' }));
-  expect(sent('POST', '/voice/token')).toEqual({ token: 'secret' });
+  expect(sent('POST', '/voice/token')).toEqual({ token: 'secret', service: 'tts_api' });
   expect(token.value).toBe('');
   expect(screen.getByTestId('toast').textContent).not.toContain('secret');
   await click(screen.getByRole('button', { name: '测试' }));

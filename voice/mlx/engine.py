@@ -23,8 +23,8 @@ import base_gguf
 from gsvmlx.sovits.cfm import denorm_spec, norm_spec, synthesize_v5_mel
 from gsvmlx.text.mel_frontend import mel_spectrogram, spectrogram
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tts-service"))
-import postprocess  # noqa: E402  the ws service's `fix`, numpy only
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../agent/agentd/voice"))
+import postprocess  # noqa: E402  the same fix as agentd's own GPT-SoVITS
 
 SR = 48000
 # The base model's files, as agentd's gsv_base_manifest.json names them (gsv_cpp.py BASE_FILES).
@@ -318,7 +318,7 @@ class Engine:
                     last = i + 1 == len(segs)
                     if not last:  # the next segment generates while this one is post-processed and sent
                         job = self._mlx.submit(self.segment, ref, segs[i + 1], p, timing, g2ps[i + 1])
-                    audio = postprocess.fix(audio, SR) if last else postprocess.suppress_lines(audio, SR)
+                    audio = postprocess.suppress_lines(postprocess.trim_tail(audio, SR) if last else audio, SR)
                     yield audio
                     if not last and p["fragment_interval"] > 0:
                         yield np.zeros(int(p["fragment_interval"] * SR), np.float32)

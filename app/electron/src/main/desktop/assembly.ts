@@ -15,12 +15,14 @@ import { parseJson } from '../../common/json.ts';
 import { unreadItem } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
 import { boxContains } from '../../common/c3.ts';
+import type { PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText, finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
+import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
@@ -85,6 +87,10 @@ const PRESENCE_MS = 10_000;
 const PRESENCE_OFFLINE_MS = 3000;
 const TEST_COMMAND = /^--open-desktop-command=(ring|input|console)(?:@(\d+))?$/;
 const OFFSETS_FILE = 'desktop-offsets.json';
+const VOICE_CHANGED_ID = 'voice-changed';
+const REMOVED_VOICE = 'gsv_remote';
+const VOICE_UNSPOKEN_ID = 'voice-unspoken';
+const TOLD_IDS: unknown[] = [VOICE_HINT_ID, VOICE_CHANGED_ID, VOICE_UNSPOKEN_ID];
 /** Points. */
 const COMPACT_HEIGHT = 200;
 const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock']);
@@ -216,6 +222,32 @@ export class DesktopAssembly {
 
   get wheelOpen(): boolean { return this.follow.wheelOpen; }
 
+  /** A saved 口型同步接口, which is gone, is told on a card at each start until the user had it before them. */
+  private tellRemovedVoice(): void {
+    if (configStore.peek(this.o.configPath)?.voice_provider === REMOVED_VOICE) {
+      this.source.addNotice(VOICE_CHANGED_ID, 'brief', i18n.t('appCommon:stack.voiceChanged'));
+    }
+  }
+
+  /** Why she is silent when her voice does not speak the reply language: told on a card until the user had it before them. */
+  private tellUnspoken(): void {
+    if (configStore.peek(this.o.configPath)?.voice_unspoken_told === true) return;
+    this.source.addNotice(VOICE_UNSPOKEN_ID, 'brief', i18n.t('appCommon:stack.voiceUnspoken'), { body: i18n.t('appCommon:stack.voiceUnspokenText') });
+  }
+
+  /** Her bubble puts a card away once its time is over or the user closed it. */
+  private told(id: string): void {
+    if (id !== VOICE_CHANGED_ID && id !== VOICE_UNSPOKEN_ID || this.userAway()) return;
+    try {
+      configStore.update(this.o.configPath, (saved) => {
+        if (id === VOICE_UNSPOKEN_ID) return { ...saved, voice_unspoken_told: true };
+        return saved.voice_provider === REMOVED_VOICE ? { ...saved, voice_provider: 'breeze_cpp' } : null;
+      });
+    } catch (e) {
+      this.o.log(`desk: ${id} not kept as told: ${errorText(e)}`);
+    }
+  }
+
   start(): void {
     const test = this.o.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
     if (test) {
@@ -227,6 +259,7 @@ export class DesktopAssembly {
       }, Number(test[2] ?? 1) * 1000);
     }
     this.started = true;
+    this.tellRemovedVoice();
     this.pushState();
     this.unlisten = this.o.feed?.subscribe((e) => {
       if (e.event === 'line' || e.event === 'turn_accepted') {
@@ -234,6 +267,7 @@ export class DesktopAssembly {
         this.keepForOpening(e);
       } else if (e.event === 'conversation' || e.event === 'agent_run') this.keepForOpening(e);
       else if (e.event === 'presence') this.presenceEvent(e.data);
+      else if (e.event === 'voice_unspoken') this.tellUnspoken();
       else if (e.event === 'reset' || e.event === 'gap') this.openingFeed = {};
     }, () => { void this.pollPresence(); }) ?? null;
   }
@@ -424,10 +458,10 @@ export class DesktopAssembly {
     this.panels[kind].start();
   }
 
-  /** A reminder, and what the talk key has to say, show in a bubble not loaded yet too. */
+  /** A reminder, what the talk key has to say and what is told about her voice show in a bubble not loaded yet too. */
   private wakeForNotice(): void {
     if (!this.panels.bubble.loaded && !this.o.avatarHidden()
-      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.id === VOICE_HINT_ID) && c.collapsed !== true)) this.wakeBubble();
+      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || TOLD_IDS.includes(c.id)) && c.collapsed !== true)) this.wakeBubble();
   }
 
   private wakeForLine(): void {
@@ -626,9 +660,11 @@ export class DesktopAssembly {
           if (item) this.tellBubble({ kind: 'reopen', item });
         }, (e) => this.o.log(`desk: unread not opened: ${errorText(e)}`));
       },
-      ...(talk && { talk: (phase: 'start' | 'stop', page: unknown) => {
-        this.talking = phase === 'start';
-        this.pushState();
+      ...(talk && { talk: (phase: PressPhase, page: unknown) => {
+        if (phase === 'down') {
+          this.talking = true;
+          this.pushState();
+        }
         talk(phase, page);
       } }),
     });
@@ -733,7 +769,11 @@ export class DesktopAssembly {
         return result;
       }],
       ['stack.decide', ([id, decision]) => { this.source.decide(cardId(id), decision); return null; }],
-      ['stack.collapse', ([id]) => { this.source.collapse(cardId(id)); return null; }],
+      ['stack.collapse', ([id]) => {
+        this.source.collapse(cardId(id));
+        this.told(cardId(id));
+        return null;
+      }],
     ];
     return new Map([...this.o.baseOps, ...own]);
   }

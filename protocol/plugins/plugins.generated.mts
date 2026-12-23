@@ -63,7 +63,6 @@ export const PLUGINS = [
       "inputMonitoring"
     ],
     "required_services": [
-      "tts",
       "tts_api",
       "tts_openai",
       "tts_breeze"

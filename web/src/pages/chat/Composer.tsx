@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import type { TFunction } from 'i18next';
+import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
@@ -9,7 +10,7 @@ import type { RuntimeInfo } from '../../domain';
 import { bridgeFailure, codeText } from '../../domain/errorText';
 import { FixActions, OPS } from '../../features/fix';
 import { navigate } from '../../shell/nav';
-import { append, typeInto } from '../../shell/dictation';
+import { append, typeInto, useDictation, type MicState } from '../../shell/dictation';
 import { keepsPage } from '../../shell/pageInUse';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
@@ -146,96 +147,46 @@ const without = (cur: Draft, sent: Draft): Draft => ({
   ...(cur.scope && cur.scope !== sent.scope ? { scope: cur.scope } : {}),
 });
 
-/** 语音输入: records while held down, with the pointer or Space; `dictate` puts the words into the input. Off, it says why; with
- *  the voice plug-in off a click opens its card, without the microphone its permission row. */
-function MicKey({ dictate }: { dictate: () => Promise<void> }) {
-  const { t } = useTranslation(['surfaces', 'shell', 'chat', 'features']);
+/** 语音输入's failure, with a fix. */
+function micFailed(e: unknown, noMic: boolean, t: TFunction<['chat', 'features']>) {
+  const { code, detail } = bridgeFailure(e);
+  // Without an input nothing records, whatever the shell found missing first (it asks for the model before the microphone).
+  if (noMic) {
+    toast(t('chat:actions.voiceNoMic'), {
+      severity: 'warning',
+      action: { label: t('chat:actions.chooseMic'), onClick: () => navigate({ page: 'features', item: 'micDevice' }) },
+    });
+  } else if (code === 'declined' && detail) toast(detail, { severity: 'danger' });
+  else {
+    toast(t('chat:actions.voiceFailed'), {
+      severity: 'danger',
+      action: { label: t('features:fix.actions.copy_diagnostics'), onClick: () => void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts)) },
+    });
+  }
+}
+
+/** 语音输入. Off, it says why; with the voice plug-in off a click opens its card, without the microphone its permission row. */
+function MicKey({ state, keys }: { state: MicState; keys: HTMLAttributes<HTMLElement> }) {
+  const { t } = useTranslation(['surfaces', 'shell']);
   const on = usePlugins().voice;
   const [voice, setVoice] = useState<DesktopState['pips']['voice'] | null>(null);
   useEffect(() => getBridge().desktop.onState((s) => setVoice(s.pips.voice)), []);
-  const [held, setHeld] = useState(false);
-  const noMic = useNoMicrophone();
-  const holding = useRef(false);
-  const hold = (on: boolean) => {
-    holding.current = on;
-    setHeld(on);
-  };
-  const start = () => {
-    if (holding.current) return;
-    hold(true);
-    void dictate().catch((e: unknown) => {
-      const { code, detail } = bridgeFailure(e);
-      // Without an input nothing records, whatever the shell found missing first (it asks for the model before the microphone).
-      if (noMic) {
-        toast(t('chat:actions.voiceNoMic'), {
-          severity: 'warning',
-          action: { label: t('chat:actions.chooseMic'), onClick: () => navigate({ page: 'features', item: 'micDevice' }) },
-        });
-      } else if (code === 'declined' && detail) toast(detail, { severity: 'danger' });
-      else {
-        toast(t('chat:actions.voiceFailed'), {
-          severity: 'danger',
-          action: { label: t('features:fix.actions.copy_diagnostics'), onClick: () => void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts)) },
-        });
-      }
-    }).finally(() => hold(false));
-  };
-  const stop = () => {
-    if (!holding.current) return;
-    hold(false);
-    void getBridge().desktop.dictate('stop');
-  };
-  useEffect(() => {
-    window.addEventListener('blur', stop);
-    return () => {
-      window.removeEventListener('blur', stop);
-      stop();
-    };
-  }, []);
-  useEffect(() => {
-    if (!held) return;
-    // Space may be let go after focus left the key.
-    const up = (e: globalThis.KeyboardEvent) => e.key === ' ' && stop();
-    window.addEventListener('keyup', up);
-    return () => window.removeEventListener('keyup', up);
-  }, [held]);
   const off = !on ? offReason('voice') : voice === 'denied' ? t('dock.micDenied') : voice !== 'on' ? t('dock.voiceOff') : null;
   const openOff = () => {
     if (!on) navigate(switchRoute('voice'));
     else if (voice === 'denied') navigate({ page: 'settings', group: 'privacy', item: 'microphone' });
   };
   return (
-    <span
-      className={styles.round}
-      data-mic=""
-      onClick={off ? openOff : undefined}
-      onPointerDown={(e) => {
-        if (off || e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        start();
-      }}
-      onPointerUp={stop}
-      onPointerCancel={stop}
-      onLostPointerCapture={stop}
-      onBlur={stop}
-      onKeyDown={(e) => {
-        if (off || e.key !== ' ') return;
-        e.preventDefault();
-        if (!e.repeat) start();
-      }}
-      onKeyUp={(e) => {
-        if (e.key !== ' ') return;
-        e.preventDefault();
-        stop();
-      }}>
-      <IconBtn icon="mic" label={held ? t('dock.talkHoldDraft') : t('shared.voiceInput')} pressed={held} disabled={off != null} disabledReason={off ?? undefined} />
+    <span className={styles.round} data-mic="" {...(off ? { onClick: openOff } : keys)}>
+      <IconBtn icon="mic" label={state ? t(state === 'held' ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : t('shared.voiceInput')} pressed={state != null}
+        disabled={off != null} disabledReason={off ?? undefined} />
     </span>
   );
 }
 
 /** Input area: kernel / model notices, send failure with the original text kept, quote, tray, then the input, 停止, 按住说话 and ＋; Enter sends. */
 export function Composer(p: ComposerProps) {
-  const { t, i18n } = useTranslation(['chat', 'common', 'plugins']);
+  const { t, i18n } = useTranslation(['chat', 'common', 'plugins', 'features']);
   const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
   const key = p.topicId;
   const [shown, setShown] = useState(key);
@@ -254,8 +205,6 @@ export function Composer(p: ComposerProps) {
   quoteNow.current = p.quote;
   /** Topics whose send is in flight. */
   const inflight = useRef(new Set<string>());
-  /** A take whose words are still to come: Enter waits for them. */
-  const speaking = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   // A kept draft mounts with the cursor before it.
   const mounted = useCallback((el: HTMLTextAreaElement | null) => {
@@ -277,6 +226,11 @@ export function Composer(p: ComposerProps) {
     }
   };
   const tell = (k: string, text: string | null) => onScreen(k) && setNote(text);
+  const noMic = useNoMicrophone();
+  const mic = useDictation((words) => {
+    if (field.current && onScreen(key)) typeInto(field.current, words);
+    else update(key, (cur) => ({ ...cur, text: append(cur.text, words) }));
+  }, (e) => micFailed(e, noMic, t));
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
   useEffect(() => {
     if (p.history || d.text.trim() === '' || prewarmed.current === warmKey) return;
@@ -325,7 +279,9 @@ export function Composer(p: ComposerProps) {
   const look = d.look && !p.lookOff;
   const said = d.text.trim();
   const send = async () => {
-    if (said === '' || p.sending || p.busy || speaking.current || inflight.current.has(key)) return;
+    // The words still to come go with this line: Enter ends the take, and again sends them.
+    if (mic.live.current) return mic.end();
+    if (said === '' || p.sending || p.busy || inflight.current.has(key)) return;
     if ([...said].length > MAX_MESSAGE) return setNote(t('composer.tooLong', { max: MAX_MESSAGE }));
     // A kept scope goes in place of files; files picked since wait in the tray for the next line. With personal_agent off agentd
     // takes neither, so the line goes without them and they wait too.
@@ -397,17 +353,6 @@ export function Composer(p: ComposerProps) {
     const left = files.length - got.length;
     const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig', { max: MAX_IMAGE_BYTES / 1024 / 1024 }) : null);
     take(k, got, left, left > 0 ? reason : null);
-  };
-  const dictate = async () => {
-    const k = key;
-    speaking.current = true;
-    try {
-      const said = await getBridge().desktop.dictate('start');
-      if (field.current && onScreen(k)) typeInto(field.current, said);
-      else update(k, (cur) => ({ ...cur, text: append(cur.text, said) }));
-    } finally {
-      speaking.current = false;
-    }
   };
   const plus: MenuItem[] = [
     { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_SCOPE_FILES, reason: canAttach ? t('composer.maxFiles', { max: MAX_SCOPE_FILES }) : noAttach, onSelect: () => void addFile() },
@@ -506,7 +451,7 @@ export function Composer(p: ComposerProps) {
           }}
         />
         {stop}
-        <MicKey dictate={dictate} />
+        <MicKey state={mic.state} keys={mic.keys} />
         <span className={styles.round}>
           <Menu label={t('composer.attach')} icon="plus" align="right" items={plus} />
         </span>

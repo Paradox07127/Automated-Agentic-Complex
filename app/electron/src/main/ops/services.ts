@@ -16,7 +16,7 @@ import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../
 
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
 
-const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts${string}`> => id.startsWith('tts');
+const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts_${string}`> => id.startsWith('tts_');
 
 export function servicesOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, guide = ctx.surface === 'onboarding';

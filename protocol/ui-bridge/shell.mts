@@ -68,9 +68,9 @@ export interface LogLine {
   turn: string | null;
 }
 
-/** The external services config.json's `services` connects: `tts` the 口型同步接口, `tts_api` the GPT-SoVITS 接口,
+/** The external services config.json's `services` connects: `tts_api` the GPT-SoVITS 接口,
  *  `tts_openai` the OpenAI 兼容接口, `tts_breeze` the Breeze 服务; each keeps its own address and token. */
-export const SERVICE_IDS = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'] as const;
+export const SERVICE_IDS = ['tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
 /** `off` not used; `url` connected as it is; `local` a command the shell runs here. */
 export const SERVICE_MODES = ['off', 'app', 'url', 'local'] as const;

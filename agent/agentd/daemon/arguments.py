@@ -1,7 +1,6 @@
 """The command line: --describe and --reset-local-data answer here, and the saved settings join the arguments."""
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
 
@@ -18,7 +17,7 @@ from voice.voice_provider import SERVICES
 DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONTRACT, "c8_protocol": C8_PROTOCOL,
             "c9_contract": "v1"}
 
-REMOTE = {"tts": "remote TTS service", "tts_api": "GPT-SoVITS /tts service",
+REMOTE = {"tts_api": "GPT-SoVITS /tts service",
           "tts_openai": "OpenAI-compatible speech service", "tts_breeze": "Breeze server",
           "motion": "motion generation service", "mocap": "video mocap service",
           "llm": "OpenAI-compatible model API"}
@@ -68,22 +67,18 @@ def parse_args(argv=None):
                             help=f"script on that host whose `ensure` starts the {name} and answers ready or fail")
     for service in SERVICES.values():
         parser.add_argument(f"--{service}-token-file",
-                            default=os.environ.get("AAC_TTS_TOKEN_FILE") if service == "tts" else None,
                             help=f"credential reference basename; default {service}-token in the app support directory")
     parser.add_argument("--voice-provider",
                         choices=SPECS["voice_provider"]["options"], default=SPECS["voice_provider"]["default"],
                         help="the TTS engine every character speaks through: breeze_cpp (default), the local Breeze "
                         "engine at --breeze-server on the current Breeze model; breeze_api, the Breeze server at "
-                        "--tts_breeze-url; gsv_cpp, the local gsv.cpp engine; gsv_api, the GPT-SoVITS /tts service at --tts_api-url; openai_speech, the OpenAI-compatible "
-                        "speech service at --tts_openai-url; or gsv_remote, the remote service at --tts-url")
+                        "--tts_breeze-url; gsv_cpp, the local gsv.cpp engine; gsv_api, the GPT-SoVITS /tts service at --tts_api-url; or openai_speech, the "
+                        "OpenAI-compatible speech service at --tts_openai-url")
     parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
                         "--gsv-sidecar-python and --gsv-sidecar-script")
     parser.add_argument("--breeze-server", help="Breeze-TTS-2.cpp's breeze-server program, the local Breeze engine")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
     parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
-    parser.add_argument("--gsv-variant", choices=SPECS["gsv_variant"]["options"],
-                        default=SPECS["gsv_variant"]["default"],
-                        help="the base model every gsv_cpp voice runs on: v5turbo, 4 steps; v5dev, 32 steps with cfg")
     parser.add_argument("--mocap-app", action="store_true",
                         help="use the mocap service installed as the component service.mocap, in place of --mocap-url")
     parser.add_argument("--plugin-on", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
