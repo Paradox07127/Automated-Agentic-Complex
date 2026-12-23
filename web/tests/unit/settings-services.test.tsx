@@ -3,6 +3,7 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
+import type { WireComponents } from '../../src/bridge/components';
 import type { WireDiagSlice } from '../../src/pages/settings/wire';
 import { WIRE_DIAG_CONNECTIONS, WIRE_TTS } from '../../src/mock/fixtures';
 import { DIAG_STATE } from '../../src/mock/diag';
@@ -670,5 +671,29 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(toast()).toBe('正在启动动作生成服务，请稍候');
     await act(async () => started({ ok: true, line: null }));
     expect(toast()).toBe('已启动动作生成服务');
+  });
+
+  it('on 应用内置 with no built-in mocap version for this computer, the mocap card\'s 测试 says to connect another service, not to install', async () => {
+    const request = bridge().agentd.request.bind(bridge().agentd);
+    const unpublished: WireComponents['index'] = { state: 'failed', reason: 'unpublished', at: null, url_set: true };
+    const noEntry: WireComponents['index'] = { state: 'ready', reason: null, at: '2026-12-04T03:20:00Z', url_set: true };
+    for (const index of [unpublished, noEntry]) {
+      vi.spyOn(bridge().agentd, 'request').mockImplementation(async (method, path, body) => {
+        if (path === '/mocap/health') return { status: 200, body: { ok: false, configured: false, reason: 'no_service' } } as never;
+        const r = await request(method, path, body);
+        if (path !== '/components') return r;
+        const b = r.body as WireComponents;
+        return { ...r, body: { ...b, index, available: b.available.filter((e) => e.id !== 'service.mocap') } } as never;
+      });
+      await mount();
+      const row = () => card('动捕服务').querySelector<HTMLElement>('[data-row="svc_mocap_test"]')!;
+      await within(card('动捕服务')).findByText(/内置组件还没有发布适合这台电脑的版本/);
+      const test = within(row()).getByRole('button', { name: '测试' });
+      await waitFor(() => expect(test.getAttribute('aria-disabled')).toBeNull());
+      await click(test);
+      await waitFor(() => expect(row().textContent, index.state).toContain('选「地址」「SSH」或「本机命令」'));
+      expect(row().textContent, index.state).not.toContain('安装');
+      cleanup();
+    }
   });
 });

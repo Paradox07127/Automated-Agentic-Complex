@@ -773,6 +773,7 @@
     "mocapFailNote": {
       "no_service": "Nothing was tested. Pick Address, SSH or Local above to connect a service you run, click Apply, then test again",
       "no_service_app": "Nothing was tested. The built-in motion capture component is not installed yet: install it in the Motion Capture Component row above, then test again. If it can’t be installed, pick Address, SSH or Local to connect a service you run",
+      "no_service_unpublished": "Nothing was tested. This computer has no built-in motion capture component. Pick Address, SSH or Local above to connect a service you run, click Apply, then test again",
       "ensure_failed": "Nothing was tested. Wait a moment and test again; if it still doesn’t start, check the connection type and its settings above, click Apply, then test again",
       "weights_missing": "The service answered, but it has no model weights, so it can’t capture motion. Put the weights in place on the computer that runs the service, restart it, then test again"
     },
@@ -1041,6 +1042,7 @@
     "noOpenaiVoiceNote": "The service at this address answered with its model list. Nothing was read aloud, so the API Key is only checked once a voice is chosen. Click Choose a Voice to enter a model and a voice",
     "noKey": "No API Key saved",
     "noKeyNote": "The service refused the test because no API Key is saved. Paste the key your provider gave you, save it, then test again",
+    "keyRefused": "Invalid API Key",
     "keyRefusedNote": "The service refused this API Key. Check the key your provider gave you, paste and save it again, then test again",
     "notOpenai": "Not an OpenAI-compatible voice interface",
     "notOpenaiNote": "The address answered, but it has no /v1/models as an OpenAI-compatible interface does, so nothing was read aloud. Check that this is the service’s OpenAI-compatible address, fix it, then test again",

@@ -863,7 +863,7 @@
     "plugin_off": "需重启后台服务后生效",
     "runtime_discovery_pending": "正在检测本地 AI 引擎…",
     "runtime_probe_pending": "正在检查所选可执行文件…",
-    "character_context_unavailable": "角色对话上下文尚未就绪",
+    "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
     "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
     "product_login_checking": "正在检查登录状态…",
     "product_login_not_selected": "当前账号来源未设置为「在应用内登录」",
@@ -932,7 +932,7 @@
       "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。macOS 上读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
     },
     "coding_sessions": {
-      "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。",
+      "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",
       "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能并重启后台服务，即从该文件中移除。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
     },
     "daily_brief": {

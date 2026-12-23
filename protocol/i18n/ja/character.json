@@ -680,6 +680,7 @@
     },
     "failure": {
       "badToken": "トークンが無効です",
+      "badKey": "API Key が無効です",
       "status": "サービスがステータスコード {{status}} を返しました",
       "unreachable": "接続できません",
       "bad_stream": "応答が有効な音声ストリームではありません",

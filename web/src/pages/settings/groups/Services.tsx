@@ -17,7 +17,7 @@ import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft
 import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
-import { ComponentLine, MocapServiceLine, VOICE_ENGINE, type Components } from './Components';
+import { ComponentLine, MocapServiceLine, noMocapVersion, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -306,7 +306,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
       {draft.mode === 'app' ? components && <MocapServiceLine c={components} /> : fields}
       {/* Keyed by the saved record: a test result, a typed token and the read belong to the service it names. */}
       {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} configured={record.mode !== 'off'} />}
-      {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} />}
+      {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} unpublished={components?.body != null && noMocapVersion(components.body)} />}
       {id === 'llm' && <LlmSecretRows pending={dirty} record={record} />}
     </>
   );

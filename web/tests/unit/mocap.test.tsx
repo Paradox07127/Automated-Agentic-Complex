@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MocapCaptureResult } from '../../src/bridge/protocol';
+import { MOCAP_SERVICE, type WireComponents } from '../../src/bridge/components';
 import { MocapTry } from '../../src/pages/mmd/MocapTry';
 import { pluginsOn, pluginsReset } from './plugins';
 import { isDisabled } from './dom';
@@ -70,6 +71,26 @@ describe('视频动捕', () => {
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     expect(await screen.findByRole('button', { name: /前往连接/ })).toBeTruthy();
     expect(screen.queryByRole('radiogroup', { name: '视频来源' })).toBeNull();
+  });
+
+  it('does not send 应用内置 to an install when no built-in version is published for this computer', async () => {
+    mocapService('app');
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    // agentd's index answered 404, or it was read and lists no mocap service for this computer.
+    for (const index of [{ state: 'failed', reason: 'unpublished' }, { state: 'ready', reason: null }]) {
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+        const r = await real(method, path, body);
+        if (path !== '/components') return r;
+        const b = r.body as WireComponents;
+        return { ...r, body: { ...b, index: { ...b.index, ...index }, available: b.available.filter((e) => e.id !== MOCAP_SERVICE) } } as never;
+      });
+      render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+      await screen.findByRole('button', { name: /前往连接/ });
+      const box = document.querySelector('[data-mocap="off"]')!.textContent ?? '';
+      expect(box, index.state).not.toContain('安装');
+      expect(box, index.state).toContain('「地址」「SSH」或「本机命令」');
+      cleanup();
+    }
   });
 
   it('says why only 前往连接 is shown when no mocap service is connected', async () => {

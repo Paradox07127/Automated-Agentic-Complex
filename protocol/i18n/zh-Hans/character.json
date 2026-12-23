@@ -680,6 +680,7 @@
     },
     "failure": {
       "badToken": "令牌无效",
+      "badKey": "API Key 无效",
       "status": "服务返回状态码 {{status}}",
       "unreachable": "无法连接",
       "bad_stream": "返回值非有效语音流",

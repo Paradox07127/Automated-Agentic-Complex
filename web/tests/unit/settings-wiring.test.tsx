@@ -727,6 +727,8 @@ describe('外部语音服务', () => {
     await click(screen.getByRole('button', { name: '测试' }));
     await waitFor(() => expect(row.textContent).toContain('服务拒绝了这个 API Key'));
     expect(row.textContent).not.toContain('未保存 API Key');
+    // The field is called API Key, so the tag names that, not a token.
+    expect(row.querySelector('[data-stub="StatusTag"]')?.textContent).toBe('API Key 无效');
     reason = 'http_403';
     await click(screen.getByRole('button', { name: '测试' }));
     await waitFor(() => expect(row.textContent).toContain('服务拒绝了这个 API Key'));

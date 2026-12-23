@@ -707,6 +707,7 @@
     },
     "failure": {
       "badToken": "Invalid token",
+      "badKey": "Invalid API Key",
       "status": "The service returned status {{status}}",
       "unreachable": "Can’t connect",
       "bad_stream": "The response isn’t a valid audio stream",

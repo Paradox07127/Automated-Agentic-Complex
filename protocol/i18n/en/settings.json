@@ -875,7 +875,7 @@
     "plugin_off": "Takes effect after the background service restarts",
     "runtime_discovery_pending": "Looking for local AI engines…",
     "runtime_probe_pending": "Checking the selected executable…",
-    "character_context_unavailable": "The Operator’s chat context isn’t ready yet",
+    "character_context_unavailable": "No Operator is loaded yet: import an Operator Pack on the Operator page; if one is already listed there, wait a moment",
     "product_login_required": "This AI engine isn’t signed in within the app, or the sign-in has expired",
     "product_login_checking": "Checking sign-in status…",
     "product_login_not_selected": "The account source isn’t set to “Sign In Within the App”",
@@ -944,7 +944,7 @@
       "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
     },
     "coding_sessions": {
-      "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop.",
+      "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop. Installing Claude Code Desktop Approvals adds one rule to Claude Code’s user settings; uninstalling it or turning this off removes only that rule.",
       "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing the approval integration once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. That integration is written into Claude Code’s own settings file (~/.claude/settings.json); Codex’s settings aren’t changed. Uninstall it from Claude Code Desktop Approvals, or turn this feature off, and it is removed from that file once the background service restarts. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
     },
     "daily_brief": {

@@ -16,6 +16,7 @@ import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { testMocap } from '../settings/api';
+import { noMocapVersion } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
@@ -98,6 +99,8 @@ const failed = (key: 'pickFailed' | 'playFailed', toast: Toast) => (e: unknown) 
 export function MocapTry(p: MocapTryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [off, setOff] = useState<boolean | null>(null);
+  // 应用内置 has no version for this computer, so 前往连接 cannot lead to an install.
+  const [unpublished, setUnpublished] = useState(false);
   const [unread, setUnread] = useState(false);
   // Why the set-up service did not answer 设置 › 测试's call on entering; null while it did or is not asked yet.
   const [down, setDown] = useState<string | null>(null);
@@ -172,11 +175,16 @@ export function MocapTry(p: MocapTryProps) {
     getBridge()
       .services.read()
       // 应用内置 is there once it is installed.
-      .then(({ mocap }) => (mocap.mode === 'app' ? get<WireComponents>('/components').then((b) => !b.store.installed.some((c) => c.id === MOCAP_SERVICE)) : mocap.mode === 'off'))
+      .then(({ mocap }) =>
+        mocap.mode === 'app'
+          ? get<WireComponents>('/components').then((b) => ({ none: !b.store.installed.some((c) => c.id === MOCAP_SERVICE), unpublished: noMocapVersion(b) }))
+          : { none: mocap.mode === 'off', unpublished: false },
+      )
       .then(
-        (none) => {
+        ({ none, unpublished }) => {
           if (!live.current) return;
           setOff(none);
+          setUnpublished(unpublished);
           if (!none) checkService();
         },
         () => live.current && setUnread(true),
@@ -372,7 +380,7 @@ export function MocapTry(p: MocapTryProps) {
     if (off) {
       return (
         <div className={styles.connect} data-mocap="off">
-          <p className={styles.why}>{t('mocap.noService')}</p>
+          <p className={styles.why}>{t(unpublished ? 'mocap.noServiceUnpublished' : 'mocap.noService')}</p>
           <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_mocap' })}>
             {t('mocap.connect')}
           </Btn>

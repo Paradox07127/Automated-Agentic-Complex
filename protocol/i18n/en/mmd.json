@@ -184,6 +184,7 @@
     "turnOn": "Turn On",
     "connect": "Connect",
     "noService": "No motion capture service is connected, so no motion can be taken from a video. Click Connect, then install the built-in component or connect a motion capture service you run",
+    "noServiceUnpublished": "No motion capture service is connected, so no motion can be taken from a video. This computer has no built-in version: click Connect, then pick Address, SSH or Local to connect a motion capture service you run",
     "unreachableNow": "The mocap service can’t be used right now ({{reason}}), so nothing can be followed or extracted yet. Click Connect to check and test the service in Settings",
     "sourceHead": "Video Source",
     "source": "Source",

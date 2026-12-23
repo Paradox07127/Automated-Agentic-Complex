@@ -371,6 +371,24 @@ describe('声线 failures', () => {
     expect(text).not.toContain('socket hang up');
   });
 
+  it('a 试听 the OpenAI 兼容接口 refuses names the API Key its field is called, not a token', async () => {
+    const toast = vi.fn();
+    const voiced: MockRoute = {
+      method: 'GET',
+      path: '/characters/:character_id/voice',
+      handler: () => ({ status: 200, body: { tuning: UNSET_TUNING, language: 'zh', service: { profiles: [], reason: null }, gsv_api: null, openai_speech: { model: 'tts-1', voice: 'alloy' }, openai_voices: [] } }),
+    };
+    const refused: MockRoute = {
+      method: 'POST',
+      path: '/voice/preview',
+      handler: () => ({ status: 200, body: { ok: false, reason: 'http_401', first_audio_ms: null, total_ms: null, audio_ms: null, rtf: null, sample_rate: null, pcm_base64: null } }),
+    };
+    await open({ toast }, [voiced, refused], undefined, 'openai_speech');
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('试听失败：API Key 无效', { severity: 'danger' }));
+  });
+
   it('a built-in engine that stops mid-试听 says the try did not finish, that it restarts itself and to press again', async () => {
     const toast = vi.fn();
     const broke: MockRoute = {

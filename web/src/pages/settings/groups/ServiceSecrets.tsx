@@ -45,11 +45,11 @@ function mocapTestFailure(reason: string | undefined): string {
   });
 }
 
-/** `app`: the built-in service is chosen, so "no service" means its component is not installed. */
-function mocapTestNote(reason: string | undefined, app: boolean): string | undefined {
+/** `app`: the built-in service is chosen, so "no service" means its component is not installed; `unpublished`: none can be. */
+function mocapTestNote(reason: string | undefined, app: boolean, unpublished: boolean): string | undefined {
   const known = MOCAP_FAIL.find((x) => x === reason);
   if (!known) return testFailureNote(reason);
-  return i18next.t(`settingsGroups:secrets.mocapFailNote.${known === 'no_service' && app ? 'no_service_app' : known}`);
+  return i18next.t(`settingsGroups:secrets.mocapFailNote.${known === 'no_service' && app ? (unpublished ? 'no_service_unpublished' : 'no_service_app') : known}`);
 }
 
 /** A service's secrets read while its plug-in `on` runs, and its token saved through `write` with the rest of `src`. */
@@ -384,8 +384,8 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
 }
 
 /** The mocap service card's token (`GET`/`PUT /mocap/settings`), which the app's own service (`app`) has none of, and connection
- *  test (`GET /mocap/health`). */
-export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean }) {
+ *  test (`GET /mocap/health`). `unpublished`: the component index has no version of that service for this computer. */
+export function MocapTokenRow({ pending, app, unpublished = false }: { pending: boolean; app: boolean; unpublished?: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
@@ -408,7 +408,7 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
     try {
       const r: MocapHealth = await testMocap();
       const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
-      result = r.ok ? { ok: true, text: detail ? t('shared.connectedDetail', { detail }) : t('shared.connected') } : { ok: false, text: mocapTestFailure(r.reason), note: mocapTestNote(r.reason, app) };
+      result = r.ok ? { ok: true, text: detail ? t('shared.connectedDetail', { detail }) : t('shared.connected') } : { ok: false, text: mocapTestFailure(r.reason), note: mocapTestNote(r.reason, app, unpublished) };
     } catch (e) {
       const f = failure(e);
       result = { ok: false, text: t('shared.notConnected', { error: f.reason }), ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) };

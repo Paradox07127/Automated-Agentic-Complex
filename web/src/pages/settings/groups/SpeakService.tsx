@@ -54,7 +54,7 @@ function openaiTestFailure(reason: string | null, keyGiven: boolean, unvoiced: b
   if (reason === 'secret_store_unavailable') return { text: i18next.t('settingsGroups:voiceTest.keyUnreadable'), note: i18next.t('settingsGroups:voiceTest.keyUnreadableNote') };
   if (reason !== 'http_401' && reason !== 'http_403') return null;
   return keyGiven
-    ? { text: i18next.t('settingsGroups:shared.testFail.badToken'), note: i18next.t('settingsGroups:voiceTest.keyRefusedNote') }
+    ? { text: i18next.t('settingsGroups:voiceTest.keyRefused'), note: i18next.t('settingsGroups:voiceTest.keyRefusedNote') }
     : { text: i18next.t('settingsGroups:voiceTest.noKey'), note: i18next.t('settingsGroups:voiceTest.noKeyNote') };
 }
 

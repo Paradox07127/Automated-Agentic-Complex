@@ -270,6 +270,10 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
   );
 }
 
+/** The index has no built-in mocap service for this computer and none is installed, so 应用内置 cannot be installed here. */
+export const noMocapVersion = (b: WireComponents) =>
+  !b.available.some((e) => e.id === MOCAP_SERVICE) && !b.store.installed.some((c) => c.id === MOCAP_SERVICE) && (b.index.state === 'ready' || b.index.reason === 'unpublished');
+
 /** The mocap service's row on its card. An install or update first lists what it downloads and needs; with nothing to install, why. */
 export function MocapServiceLine({ c }: { c: Components }) {
   const { t } = useTranslation('settingsGroups');

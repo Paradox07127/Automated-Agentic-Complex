@@ -1448,6 +1448,7 @@ export interface Resources {
       },
       "failure": {
         "badToken": "令牌无效",
+        "badKey": "API Key 无效",
         "status": "服务返回状态码 {{status}}",
         "unreachable": "无法连接",
         "bad_stream": "返回值非有效语音流",
@@ -5202,6 +5203,7 @@ export interface Resources {
       "turnOn": "前往开启",
       "connect": "前往连接",
       "noService": "尚未连接视频动捕服务，暂时无法从视频提取动作。点「前往连接」，安装内置组件，或接上你自己运行的动捕服务",
+      "noServiceUnpublished": "尚未连接视频动捕服务，暂时无法从视频提取动作。这台电脑没有内置版本：点「前往连接」，选「地址」「SSH」或「本机命令」接上你自己运行的动捕服务",
       "unreachableNow": "视频动捕服务现在用不了（{{reason}}），暂时无法跟跳或提取动作。点「前往连接」在设置里检查并测试这项服务",
       "sourceHead": "视频来源",
       "source": "来源",
@@ -7958,7 +7960,7 @@ export interface Resources {
       "plugin_off": "需重启后台服务后生效",
       "runtime_discovery_pending": "正在检测本地 AI 引擎…",
       "runtime_probe_pending": "正在检查所选可执行文件…",
-      "character_context_unavailable": "角色对话上下文尚未就绪",
+      "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
       "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
       "product_login_checking": "正在检查登录状态…",
       "product_login_not_selected": "当前账号来源未设置为「在应用内登录」",
@@ -8027,7 +8029,7 @@ export interface Resources {
         "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。macOS 上读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
       },
       "coding_sessions": {
-        "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。",
+        "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",
         "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能并重启后台服务，即从该文件中移除。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
       },
       "daily_brief": {
@@ -9173,6 +9175,7 @@ export interface Resources {
       "mocapFailNote": {
         "no_service": "这次没有测试。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，点「应用」后再测试",
         "no_service_app": "这次没有测试。内置的动捕组件还没有安装：请在上方「动捕组件」一行安装后再测试；装不了时，改选「地址」「SSH」或「本机命令」接上你自己运行的服务",
+        "no_service_unpublished": "这次没有测试。这台电脑没有内置的动捕组件。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，点「应用」后再测试",
         "ensure_failed": "这次没有测试。请稍等片刻再测试；仍然启动不了的话，请检查上方的连接方式及其设置，点「应用」后再测试",
         "weights_missing": "服务连上了，但它没有模型权重，做不了动捕。请在运行这个服务的电脑上放好权重并重启服务，再测试"
       },
@@ -9440,6 +9443,7 @@ export interface Resources {
       "noOpenaiVoiceNote": "这个地址的服务回应了模型列表；还没试读，所以 API Key 要等选好音色再测才算验证。点「选择音色」填写模型和音色",
       "noKey": "未保存 API Key",
       "noKeyNote": "服务拒绝了测试：还没有保存 API Key。粘贴服务商给的 Key，保存后再测试",
+      "keyRefused": "API Key 无效",
       "keyRefusedNote": "服务拒绝了这个 API Key。请核对服务商给的 Key，重新粘贴并保存后再测试",
       "notOpenai": "不是 OpenAI 兼容的语音接口",
       "notOpenaiNote": "地址有回应，但那里没有 OpenAI 兼容接口应有的 /v1/models，所以没有试读。请核对地址是不是这个服务的 OpenAI 兼容地址，改好后再测试",

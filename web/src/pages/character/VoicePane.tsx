@@ -69,10 +69,10 @@ const langName = (id: string) => (LANGS.some((l) => l === id) ? i18next.t(`chara
 /** The keys of `a` whose value differs in `b`. */
 const diffs = <T extends object>(a: T, b: T) => (Object.keys(a) as Array<keyof T>).filter((k) => a[k] !== b[k]).length;
 
-/** A preview's or the service's `reason` as the user reads it (the voice test's wording). */
-function voiceFailure(reason: string | null): string {
+/** A preview's or the service's `reason` as the user reads it (the voice test's wording); `apiKey`: the interface's secret is called API Key. */
+function voiceFailure(reason: string | null, apiKey = false): string {
   const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
-  if (reason === 'http_401') return i18next.t('character:voice.failure.badToken');
+  if (reason === 'http_401') return i18next.t(apiKey ? 'character:voice.failure.badKey' : 'character:voice.failure.badToken');
   if (status) return i18next.t('character:voice.failure.status', { status });
   const known = ['unreachable', 'bad_stream', 'timeout', 'no_voice', 'no_tts', 'base_not_ready'] as const;
   const code = known.find((k) => k === reason);
@@ -348,7 +348,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         if (!mine()) return;
         setBusy(null);
         if (!r.ok || r.pcm_base64 == null || r.sample_rate == null)
-          return BUILT_IN.includes(provider) && ENGINE_BROKE.includes(r.reason ?? '') ? toast(t('voice.previewBroke'), { severity: 'danger' }) : fail(voiceFailure(r.reason));
+          return BUILT_IN.includes(provider) && ENGINE_BROKE.includes(r.reason ?? '') ? toast(t('voice.previewBroke'), { severity: 'danger' }) : fail(voiceFailure(r.reason, provider === 'openai_speech'));
         const clip = { pcm: r.pcm_base64, rate: r.sample_rate };
         const got = clipKey(line, sourceOf(reads.map((x, i) => (x === undefined ? readsNow.current[i] : x))));
         qc.setQueryData<Record<string, Clip>>(clipsKey, (c) => Object.fromEntries([...Object.entries(c ?? {}).filter(([x]) => x !== got), [got, clip]].slice(-CLIPS_KEPT)));
@@ -359,7 +359,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         if (!mine()) return;
         setBusy(null);
         const code = bridgeFailure(e).code;
-        const said = code ? voiceFailure(code) : null;
+        const said = code ? voiceFailure(code, provider === 'openai_speech') : null;
         // For a code it does not know voiceFailure only says 原因未知, where the failed call's own words say more.
         fail(said && said !== i18next.t('domain:voice.result.other') ? said : failText(e));
       },

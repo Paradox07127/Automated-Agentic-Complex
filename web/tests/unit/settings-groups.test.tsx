@@ -780,6 +780,31 @@ describe('groups follow live state and the agentd-off lock', () => {
       }
     });
 
+    it('MocapTokenRow on 应用内置 with no version published for this computer says to connect another service, not to install', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const realRequest = bridge.agentd.request.bind(bridge.agentd);
+      let read = false;
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+        if (path === '/mocap/health') return { status: 200, body: { ok: false, configured: false, reason: 'no_service' } } as never;
+        const r = await realRequest(method, path, body);
+        if (path === '/mocap/settings') read = true;
+        return r;
+      });
+      window.agenticComplex = bridge;
+      pluginsOn('motion_capture');
+      render(
+        <SettingsHost native={await demoNative(null)}>
+          <MocapTokenRow pending={false} app unpublished />
+        </SettingsHost>,
+      );
+      await waitFor(() => expect(read).toBe(true));
+      await act(async () => {});
+      fireEvent.click(screen.getByRole('button', { name: '测试' }));
+      const row = document.querySelector<HTMLElement>('[data-row="svc_mocap_test"]')!;
+      await waitFor(() => expect(within(row).getByText(/选「地址」「SSH」或「本机命令」/)).toBeTruthy());
+      expect(row.textContent).not.toContain('安装');
+    });
+
     it('MocapTokenRow drops the last result while a new test runs', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       const realRequest = bridge.agentd.request.bind(bridge.agentd);
