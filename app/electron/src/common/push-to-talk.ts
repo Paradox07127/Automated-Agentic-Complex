@@ -197,6 +197,8 @@ export class PushToTalk {
   /** The helper's error code for `failedHotkey`; null with it. */
   failedCode: string | null = null;
   private readonly ports: PushToTalkPorts;
+  /** The Windows recogniser hears Chinese, English and Japanese alike: no locale is read, and no words are dropped for theirs. */
+  private get anyLanguage(): boolean { return this.ports.platform === 'windows'; }
   /** The hot key's config.json name; null is no hold key, though 说话 still records. */
   private name: string | null;
   private agentdRunning = false;
@@ -278,7 +280,7 @@ export class PushToTalk {
     this.ports = ports;
     this.name = canonicalHotkey(name, ports.platform) === null ? null : name;
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
-    this.recorder = new Recorder({ helper: ports.helper, device: () => ports.micDevice(), downloading: () => this.fetching !== null,
+    this.recorder = new Recorder({ helper: ports.helper, locale: this.anyLanguage ? 'zh-CN' : null, device: () => ports.micDevice(), downloading: () => this.fetching !== null,
       offer: (locale, model) => this.offerModel(locale, model), changed: () => ports.onRecording(), log: (line) => ports.log(line) });
   }
 
@@ -337,7 +339,7 @@ export class PushToTalk {
   /** Invalidates the reply locale and starts reading it again while agentd runs, for a press to join. */
   refreshLocale(): void {
     this.invalidateLocale();
-    if (this.agentdRunning) void this.resolveLocale();
+    if (this.agentdRunning && !this.anyLanguage) void this.resolveLocale();
   }
 
   /** Empty drops the hold key; a name that is no hot key keeps the current one. */
@@ -633,7 +635,7 @@ export class PushToTalk {
     this.releasedAt = null;
     this.barged = false;
     // Under auto a chat turn re-pins the reply language without any event here: read it at every press, which its recording is sent only in.
-    this.pressLocale = !this.share && this.agentdRunning ? this.resolveLocale() : null;
+    this.pressLocale = !this.share && this.agentdRunning && !this.anyLanguage ? this.resolveLocale() : null;
   }
 
   /** A key typed while right Option or right Ctrl is held means Option typing or a Ctrl shortcut,

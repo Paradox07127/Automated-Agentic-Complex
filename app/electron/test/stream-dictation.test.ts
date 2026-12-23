@@ -15,7 +15,7 @@ function setup(overrides: Record<string, () => FakeAnswer | Promise<FakeAnswer>>
       requests.push({ op, data });
       return overrides[op]?.() ?? ok({ microphone: 'granted', state: 'ready', text: ' 最 终 文 字 ' });
     } },
-    device: () => 'selected', downloading: () => downloading, offer: (locale) => offered.push(locale), changed: () => marks.push(recorder.recording), log: () => {},
+    locale: null, device: () => 'selected', downloading: () => downloading, offer: (locale) => offered.push(locale), changed: () => marks.push(recorder.recording), log: () => {},
   });
   const d = new PanelDictation({ recorder, locale: async () => 'zh-CN' }, (e) => sent.push(e));
   return { d, recorder, requests, sent, offered, marks, mic: () => requests.filter((r) => r.op === 'mic.start').at(-1)!.data };

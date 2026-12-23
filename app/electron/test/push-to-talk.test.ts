@@ -711,6 +711,14 @@ test('a dictation neither ends another recording nor is ended by the hover butto
   assert.deepEqual(await answered(heard), { text: '明天下午三点开会' });
 });
 
+test('on Windows, whose recogniser hears every language, a press waits for no language and its words are always sent', async () => {
+  const s = setup({ platform: 'windows', locale: () => assert.fail('read the language') });
+  await s.up();
+  s.ptt.refreshLocale();
+  await s.hold(500);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
+});
+
 test('words heard in a language the press turns out not to be in are not sent', async () => {
   let reading: Promise<string> = Promise.resolve('zh-CN');
   const s = setup({ locale: () => reading });

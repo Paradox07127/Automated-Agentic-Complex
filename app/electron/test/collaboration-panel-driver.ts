@@ -62,7 +62,7 @@ const recorder = new Recorder({ helper: {
     helper.push(method);
     return micOpens ? { ok: true, result: MIC[method] } : { ok: false, error: { code: 'unsupported', message: '' } };
   }) as HelperPort['request'] },
-  device: () => '', downloading: () => false, offer: () => {}, changed: () => {}, log: () => {} });
+  locale: null, device: () => '', downloading: () => false, offer: () => {}, changed: () => {}, log: () => {} });
 const services = { preload, client: client as never, addon: null, changed: () => {}, voiceAvailable: () => true, avoid: () => [],
    dictation: { recorder, locale: async () => 'zh-CN',
      press: (phase: string, _page: unknown, to: { share: SharedVoicePress }) => { if (phase === 'down') to.share('start'); return true; } }, restart: async () => {},

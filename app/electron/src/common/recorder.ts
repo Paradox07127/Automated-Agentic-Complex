@@ -30,6 +30,7 @@ export interface TakeSink {
 }
 
 interface TakeOptions {
+  /** Asked only where the recogniser hears one language. */
   locale(): Promise<string>;
   /** Partial results while the user speaks. */
   preview?: boolean;
@@ -45,6 +46,8 @@ export interface SpeechModel { bytes: number | null; source: string }
 
 interface RecorderPorts {
   helper: HelperPort;
+  /** The locale of every take, of a recogniser that hears all its languages at once; null hears the one of the take. */
+  locale: string | null;
   /** config.json `mic_device`, a C12 `mic.devices` id; empty records the system's default input. */
   device(): string;
   downloading(): boolean;
@@ -149,7 +152,7 @@ export class Recorder {
       if (this.mic !== 'granted') return 'permission_denied';
     }
     if (this.ports.downloading()) return 'model_downloading';
-    const [locale, inputs] = await Promise.all([o.locale(), o.opening && helper.request('mic.devices')]);
+    const [locale, inputs] = await Promise.all([this.ports.locale ?? o.locale(), o.opening && helper.request('mic.devices')]);
     if (gone()) return 'cancelled';
     if (this.readyLocale !== locale) {
       const why = await this.model(t, locale);
