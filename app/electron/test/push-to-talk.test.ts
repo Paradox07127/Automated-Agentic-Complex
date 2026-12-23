@@ -441,6 +441,18 @@ test('on Windows agentd downloads the model: its progress shows, a failure offer
   assert.equal(off.posts.at(-1)?.[0], 'POST /recognizer/model/cancel');
 });
 
+test('a model download that fails for a full disk says so on its card, not to check the network', async () => {
+  const says = { disk_space: i18n.t('appCommon:cards.base.failures.disk_space'), 'download:model.onnx': i18n.t('appCommon:pushToTalk.fetchFailed.download_failed') };
+  for (const [why, reason] of Object.entries(says)) {
+    const failed = model('failed');
+    const s = windowsModel({ ...failed, body: { ...failed.body, reason: why } }, failed);
+    await s.up();
+    await s.hold(800);
+    await s.ptt.download();
+    assert.deepEqual(s.hints.at(-1), { kind: 'downloadFailed', reason });
+  }
+});
+
 /** What a press did to her: `hold`, `release` and `cancel` as agentd got them, `stop` as the avatar did. */
 const toHer = (s: ReturnType<typeof setup>) => s.her.join(' ');
 

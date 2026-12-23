@@ -451,7 +451,7 @@ export class PushToTalk {
         now = await model('GET');
       }
       if (this.fetching === null) await model('POST', '/cancel');
-      return now?.state === 'ready' ? null : 'download_failed';
+      return now?.state === 'ready' ? null : now?.reason === 'disk_space' ? 'disk_space' : 'download_failed';
     } catch (e) {
       this.ports.log(`VOICE model download: ${errorText(e)}`);
       return 'download_failed';
@@ -474,7 +474,8 @@ export class PushToTalk {
     this.cancelDismissal?.();
     if (code !== null) {
       this.ports.log(`VOICE failed model_download ${code}`);
-      return this.show({ kind: 'downloadFailed', reason: oneOf(FETCH_FAILED, code) ? i18n.t(`appCommon:pushToTalk.fetchFailed.${code}`)
+      return this.show({ kind: 'downloadFailed', reason: code === 'disk_space' ? i18n.t('appCommon:cards.base.failures.disk_space')
+        : oneOf(FETCH_FAILED, code) ? i18n.t(`appCommon:pushToTalk.fetchFailed.${code}`)
         : i18n.t('appCommon:downloadError') });
     }
     this.ports.log('VOICE model_fetched');
