@@ -101,6 +101,7 @@ A message can be at most 8000 characters.
 - If you ask something while she is busy with a task, the answer is marked “Side”, and the task goes on as before. She can set a reminder, start or stop a focus timer and remember what you tell her at once. She does not change files, use the computer or take on a new task then.
 - When you click a web address in a reply, you see the full address first. It opens in your browser only after you confirm.
 - To stop a reply that is still being written, click “Stop” to the right of the input box. You can also type or say “stop”.
+- When “Not saved: the disk may be full.” shows under a reply, that exchange is gone after a restart. Free some disk space, then say again what you want to keep.
 - “＋” adds files and images. Turn on [Features › Tasks & Schedules](app:features) first; it is off by default. Each image can be at most 5 MiB.
 - “Include Read My Screen” under “＋” also sends her the window behind the main window. [Read My Screen](app:features/plugins.screen_reading) must be on. When the window has no text to read, [Attach Screenshots](app:features/shot) must be on as well. When the window cannot be read, the message is not sent, and the reason appears next to the input box.
 

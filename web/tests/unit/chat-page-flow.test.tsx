@@ -221,6 +221,19 @@ describe('a live reply', () => {
     expect(await within(live(thread)[0]!).findByText('已经核对。共三条。')).toBeTruthy();
   });
 
+  it('that agentd could not store keeps her whole reply in place of the part it has, and says so', async () => {
+    let turns: unknown[] = C1_TURNS;
+    const b = chatBridge([takesLines(), { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns, before: null, running: [] } }) }]);
+    const thread = await mountChat();
+    await sendLive(thread, '统计表好了吗？', 'line-1');
+    turns = [...C1_TURNS, { ...C1_TURNS[0]!, id: 9001, turn_id: 'line-1', user_text: '统计表好了吗？', reply: '好了，', state: 'failed' }];
+    await act(async () => b.emit('line', { line_id: 'line-1', text_delta: '好了，共三条。', final: true, saved: false, conversation_id: C1 }));
+    expect(await within(live(thread)[0]!).findByText('没有保存：磁盘可能已满。')).toBeTruthy();
+    expect(within(thread).getByText('好了，共三条。')).toBeTruthy();
+    expect(within(thread).queryByText('好了，')).toBeNull();
+    expect(within(thread).getAllByText('统计表好了吗？')).toHaveLength(1);
+  });
+
   it('stays in the topic it was sent from', async () => {
     chatBridge([takesLines()]);
     const thread = await mountChat();

@@ -97,6 +97,7 @@ class Line(threading.Event):
         self.end = None  # (final_item_id, guide_actions) of its answer
         self.state = self.error = self.message = self.detail = self.outcome = None
         self.waiting_user, self.model_route, self.history_event = False, {}, None
+        self.unsaved = False  # its turn could not be stored
         self.glance_over = None
 
     def stale(self):
@@ -584,6 +585,7 @@ class Line(threading.Event):
                     daemon.history.retract(self.line_id, blank=True)
             except sqlite3.Error:
                 LOG.exception("history_write_failed")  # a lost row must not end the line
+                self.unsaved = not begin
 
     def _record_progress(self, reply, raw_reply):
         if self.history_event is None:
@@ -619,6 +621,7 @@ class Line(threading.Event):
                                          "remembered": bool(trace["remember"] and plugins.on("light_ai")),
                                          "run_id": run_id,
                                          **(self.model_route if final else {}),
+                                         **({"saved": False} if final and self.unsaved else {}),
                                          "lane": "agent" if run_id else "side" if self.side else "character",
                                          "conversation_id": trace["conversation_id"],
                                          **({"final_item_id": self.end[0]} if final and self.end else {}),

@@ -17,6 +17,8 @@ interface LineEvent {
   final: boolean;
   cancelled: boolean;
   error?: string | null;
+  /** False on the final of a line whose turn could not be stored. */
+  saved?: boolean;
   /** `agent`: the role's foreground run answers (run_id set); `side`: a line outside that run while it works;
    * `character` otherwise. */
   lane: 'agent' | 'side' | 'character';
@@ -46,6 +48,8 @@ export interface Bar {
   /** An error bar's code: the line's `error`, or `LOST` when the feed broke off. */
   error: string | null;
   held: boolean;
+  /** agentd could not store its turn. */
+  unsaved?: boolean;
   /** Its run lost the network and is trying again. */
   offline?: boolean;
   /** ms left in the current phase; Infinity while agentd works on the line, which it always ends itself. */
@@ -127,6 +131,7 @@ export function lingerMs(text: string): number {
 /** The phase a final event moves a streaming bar to; null when nothing is left to show. */
 function settle(bar: Bar, e: LineEvent): Bar | null {
   if (!e.final) return bar;
+  if (e.saved === false) bar = { ...bar, unsaved: true };
   if (e.error) return { ...bar, phase: 'error', error: e.error, left: ERROR_MS };
   if (!bar.text.trim()) return null;
   if (e.cancelled) return { ...bar, phase: 'interrupted', left: INTERRUPTED_MS };

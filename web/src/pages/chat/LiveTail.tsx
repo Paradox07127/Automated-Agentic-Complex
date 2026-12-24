@@ -112,6 +112,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, runEnd, onFro
                 />
               </p>
             )}
+            {r.unsaved && <p className={styles.note} role="status">{t('domain:reply.unsaved')}</p>}
           </div>
         );
       })}

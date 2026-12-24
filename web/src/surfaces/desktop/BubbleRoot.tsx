@@ -456,7 +456,7 @@ export function BubbleRoot() {
         ms: spoken ? lingerMs(bar.text) : undefined,
         own: spoken && asksFeedback(bar.reason) ? { ...item, text: bar.text } : undefined,
         line: true,
-        wide: !spoken,
+        wide: !spoken || bar.unsaved === true,
       };
     }
     return null;

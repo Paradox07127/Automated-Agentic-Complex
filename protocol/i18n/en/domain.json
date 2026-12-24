@@ -334,7 +334,8 @@
     "changeModel": "Change Model",
     "testConnection": "Test Connection",
     "reconnecting": "The network is down; reconnecting. The answer goes on once it is back, so there is no need to send again.",
-    "empty": "No answer this time: the model returned no content. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
+    "empty": "No answer this time: the model returned no content. Send your message again; if it keeps happening, switch models in Settings › AI Engine.",
+    "unsaved": "Not saved: the disk may be full."
   },
   "conversation": {
     "unnamed": "New Topic",

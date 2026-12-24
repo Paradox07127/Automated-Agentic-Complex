@@ -597,6 +597,14 @@ describe('停止', () => {
 });
 
 describe('what she says', () => {
+  it('says that it was not saved when agentd could not store it', async () => {
+    const h = mount();
+    await h.push.line('u1', '好了。', { final: true });
+    expect(said('没有保存：磁盘可能已满。')).toBeNull();
+    await h.push.line('u2', '还有一条。', { final: true, saved: false });
+    expect(said('没有保存：磁盘可能已满。')).toBeTruthy();
+  });
+
   it('ends with why when the feed lost its end', async () => {
     const h = mount();
     await h.push.line('u1', '我看看');

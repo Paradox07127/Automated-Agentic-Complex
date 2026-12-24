@@ -132,14 +132,19 @@ export function ChatPage() {
   const requests: Question[] = useMemo(() => (tasksQ.data?.questions ?? []).filter((r) => r.conversation_id === conv), [tasksQ.data, conv]);
   // An approval is decided at the stream's end, under the reply that waits for it.
   const asks = (tasksQ.data?.approvals ?? []).filter((a) => a.work && !a.work.job_id && a.work.conversation_id === conv);
-  const kept = useMemo(() => turns.messages.filter((m) => !wordless.includes(m) || ('turn_id' in m && settled.data?.has(m.turn_id ?? ''))), [turns.messages, settled.data]);
+  // What agentd kept of a turn it could not store whole is less than the live reply, which stays in its place.
+  const unsaved = feed.replies.flatMap((r) => (r.unsaved ? [r.line_id] : [])).join('\n');
+  const kept = useMemo(() => turns.messages.filter((m) => {
+    const id = ('turn_id' in m && m.turn_id) || '';
+    return !(id && unsaved.split('\n').includes(id)) && (!wordless.includes(m) || settled.data?.has(id));
+  }), [turns.messages, settled.data, unsaved]);
   const messages = useMemo(() => chatStream(kept, requests), [kept, requests]);
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
   const named = useRef(new Set<string>());
   for (const c of [...list, ...archived]) named.current.add(c.id);
   const sentHere = feed.replies.filter((r) => r.conversation_id === slot || (r.opened === slot && !named.current.has(r.conversation_id ?? '')));
   // A command's note is never a turn: it goes once a line sent after it is, or it would sit below that line.
-  const replies = sentHere.filter((r, i) => !turns.turnIds.has(r.line_id) && !(r.note != null && sentHere.slice(i + 1).some((x) => turns.turnIds.has(x.line_id))));
+  const replies = sentHere.filter((r, i) => (r.unsaved || !turns.turnIds.has(r.line_id)) && !(r.note != null && sentHere.slice(i + 1).some((x) => turns.turnIds.has(x.line_id))));
   // An ended line whose turn is in, and a note gone with it, never show again; together they leave what shows as it is.
   const gone = sentHere.filter((r) => r.final && !replies.includes(r)).map((r) => r.line_id).join('\n');
   useEffect(() => {

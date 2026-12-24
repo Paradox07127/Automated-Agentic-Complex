@@ -1,5 +1,7 @@
 """Chat history in the server: every mouth line lands in history_turns; the mouth's window survives a restart."""
+import contextlib
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -254,6 +256,16 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.turns(), [(said["line_id"], "帮我记一下明天的会", "", None, "failed")])
         self.assertEqual(History(self.store(), character_id="aster").recover(), [])  # failed by its run, not a restart
+
+    def test_a_line_whose_turn_cannot_be_stored_ends_and_says_it_was_not_saved(self):
+        history, full = self.server.history, sqlite3.OperationalError("database or disk is full")
+        # A turn refused at its start is written whole at its end when it can be.
+        for refused, saved in (({"record": full}, False), ({"finish": full}, False), ({"record": [full, "event"]}, None), ({}, None)):
+            with self.subTest(refused), contextlib.ExitStack() as patches:
+                for name, effect in refused.items():
+                    patches.enter_context(patch.object(history, name, side_effect=effect))
+                end = self.line("你好")[1][-1]
+                self.assertEqual((end["final"], end["error"], end["cancelled"], end.get("saved")), (True, None, False, saved))
 
     def test_a_turn_the_user_stops_mid_reply_is_listed_with_what_was_shown(self):
         line_id = self.hold_reply("你好")

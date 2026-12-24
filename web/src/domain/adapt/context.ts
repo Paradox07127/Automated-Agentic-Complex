@@ -43,7 +43,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
     const start = secToMs(t.started_at);
     const end = secToMsOrNull(t.ended_at);
     const his = t.source === 'text' || t.source === 'voice';
-    if (t.user_text && his) out.push({ kind: 'me', at: start, text: t.user_text });
+    if (t.user_text && his) out.push({ kind: 'me', at: start, text: t.user_text, ...(t.turn_id ? { turn_id: t.turn_id } : {}) });
     // A completed line of his with no reply and nothing else keeps a row; the chat page tells an empty reply from a question to him.
     const empty = t.state === 'completed' && his && !t.guide_actions?.length;
     // Deleting a memory blanks the words of the turns that used it, his too (history.py retract); any other end keeps his.

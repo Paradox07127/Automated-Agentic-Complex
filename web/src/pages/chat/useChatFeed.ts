@@ -31,6 +31,8 @@ export interface LiveReply {
   /** The line's failure as the model service reported it, credentials removed; null when agentd sent none. */
   detail?: string | null;
   cancelled: boolean;
+  /** agentd could not store its turn. */
+  unsaved?: boolean;
   /** Its run stopped to ask the user a question (`agent_run` waiting_user): the line then ends with no words. */
   asking?: boolean;
   /** Its run lost the network and is trying again. */
@@ -70,7 +72,7 @@ const EVENTS = new Set(['line', 'agent_run', 'agent_interaction', 'approval', 'w
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-type LineUpdate = Pick<LiveReply, 'text'> & Partial<Pick<LiveReply, 'final' | 'error' | 'detail' | 'cancelled' | 'guide_actions'>>;
+type LineUpdate = Pick<LiveReply, 'text'> & Partial<Pick<LiveReply, 'final' | 'error' | 'detail' | 'cancelled' | 'unsaved' | 'guide_actions'>>;
 /** The error of a line that was open when agentd restarted; the desktop bubble's `LOST`. */
 const LOST = 'feed_lost';
 /** The error of a line that was open when the shell found agentd stopped (backoff or failed). */
@@ -134,7 +136,7 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
         case 'line': {
           const id = str(d.line_id);
           const delta = str(d.text_delta) ?? '';
-          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), cancelled: d.cancelled === true, guide_actions: d.guide_actions as WireGuideAction[] | undefined } : {};
+          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), cancelled: d.cancelled === true, unsaved: d.saved === false, guide_actions: d.guide_actions as WireGuideAction[] | undefined } : {};
           if (id) {
             const parts = heard.current.get(id) ?? [];
             parts.push([Number(d.seq), { text: delta, ...finish }]);
