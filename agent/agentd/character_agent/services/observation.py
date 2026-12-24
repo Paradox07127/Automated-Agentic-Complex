@@ -267,7 +267,6 @@ class ObservationService:
 
     def refresh(self, mode='text', observation_id=None):
         capture = self.server.capture
-        if capture is None: return {'state':'unavailable','reason':'capture_unavailable'}
         row = self.get(observation_id) if observation_id else None
         if observation_id and row is None: return {'state':'unavailable','reason':'source_unavailable'}
         return capture.refresh(mode, window_id=row['metadata'].get('window_id') if row else None)

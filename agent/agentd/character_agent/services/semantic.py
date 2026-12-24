@@ -177,7 +177,7 @@ class SemanticService:
             knowledge = knowledge_service or c.knowledge(character_id=cid)
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
             reply = c.reply_language.current(config['reply_language'])
-            title = None if s.memory is None else s.memory.title()
+            title = s.memory.title()
             system = thought_persona(called(localized(card, reply), title)) if purpose == 'thought' else \
                 'You run a background analysis; a program parses your output.'
             system += ('\n<semantic_task>\nPurpose: ' + purpose + '. The user message is a JSON object: evidence is the material '

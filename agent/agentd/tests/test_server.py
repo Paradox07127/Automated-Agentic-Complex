@@ -86,6 +86,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.request(method, path, body, token=EVENTS)[0], 401, path)
 
     def test_shutdown_refuses_new_work_retires_cards_and_keeps_reads(self):
+        self.server.character_agent = KernelLines(self.server)
         self.server.broker.window = 5.0
         closing, release = threading.Event(), threading.Event()
 
@@ -451,7 +452,11 @@ class MouthReply:
 
 class KernelLines:
     """A ready character agent whose turns stream the server's mouth double (MouthReply)."""
-    jobs = on_configured = observations = workspace = _embodied = None  # no prewarm here, the observation plug-in off
+    jobs = on_configured = observations = worklog = workspace = _embodied = None  # no prewarm here, the plug-ins of the others off
+
+    @property
+    def store(self):
+        return self.server.runs
 
     def retention(self):
         return None
@@ -467,7 +472,7 @@ class KernelLines:
         self._lock, self.runtime, self._runtime_config = threading.RLock(), None, None  # a conversation switch closes these
         self._side_runtimes = {}  # line_id -> (cancel, runtime) of the side lines a stop waits for
         self.settings = SimpleNamespace(snapshot=lambda: {"backend": "pi", "provider": "", "background": None, "interactive_tools": True, "approval_mode": "auto",
-                                                          "reply_language": "zh-Hans"})
+                                                          "reply_language": "zh-Hans", "scope_id": None})
         ready = {"ready": True, "error": None, "backend": "pi"}
         self.engine = SimpleNamespace(
             public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}},

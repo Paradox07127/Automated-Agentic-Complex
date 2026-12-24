@@ -205,7 +205,7 @@ def page(server, *, cursor=None, limit=50, conversation_id=None):
 def run_files(server, run_ids, of_jobs=()):
     """{run id: its files}, without those of a run whose words, or whose folder, the user took back. Of a run kept no longer only
     an earlier version's delivery tells that, or its job (of_jobs: the runs whose job tells it was not)."""
-    workspace = getattr(server.character_agent, 'workspace', None)
+    workspace = server.character_agent.workspace
     if workspace is None or not run_ids: return {}
     delivered = dict(_read(server.memory, 'SELECT run_id,redacted FROM personal_deliveries WHERE run_id' + AMONG, list(run_ids)))
     known = {row[0] for row in _read(server.runs, 'SELECT run_id FROM character_runs WHERE run_id' + AMONG, list(run_ids))}
@@ -298,7 +298,7 @@ def steps(controller, work):
 
 def _revoked_scopes(server):
     """{scope id: its folders} of those the user took back."""
-    workspace = getattr(server.character_agent, 'workspace', None)
+    workspace = server.character_agent.workspace
     return {ident: [root['path'] for root in json.loads(data)['roots']] for ident, data in _read(
         workspace, 'SELECT id,data FROM scopes WHERE revoked')} if workspace else {}
 

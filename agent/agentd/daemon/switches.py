@@ -1,4 +1,3 @@
-import contextlib
 import datetime
 import math
 import threading
@@ -85,12 +84,11 @@ class SwitchesMixin:
     def mark_forgotten(self):
         """What was seen before now was excluded, or deleted without ending the runs that read it: a record of it that is
         gone did not just age out."""
-        if self.memory is not None:
-            self.memory.set_setting("observations_forgotten_at", str(self.clock()))
+        self.memory.set_setting("observations_forgotten_at", str(self.clock()))
 
     def narrowed_since_stored(self):
         """The kinds the switches no longer grant since the stored scope; None when config.json cannot be read."""
-        granted = None if self.memory is None else stored_grants(self.memory.setting("observation_permission_signature"))
+        granted = stored_grants(self.memory.setting("observation_permission_signature"))
         if granted is None:
             return set()
         try:
@@ -115,7 +113,7 @@ class SwitchesMixin:
             checkpoint(self.memory)
 
     def forget_switched_off(self, kept, wait=True):
-        before = None if self.memory is None else self.memory.db.total_changes
+        before = self.memory.db.total_changes
         narrowed = self.narrowed_since_stored()
         self.forget_rescoped_observations()
         self._forget_narrowed_thoughts()
@@ -125,7 +123,7 @@ class SwitchesMixin:
         self._forget_kinds((self.consent.capabilities().keys() - kept) | (narrowed or set()), wait)
         if narrowed:
             self.keep_scope()
-        if self.memory is not None and self.memory.db.total_changes != before:
+        if self.memory.db.total_changes != before:
             checkpoint(self.memory)
 
     def _forget_kinds(self, kinds, wait=False):
@@ -208,10 +206,9 @@ class SwitchesMixin:
         if settings["mute"] != self.muted:
             self.set_mute(settings["mute"])
         self.voice_volume = settings["voice_volume"]
-        if self.character_agent is not None:
-            if settings["ui_language"] != self.ui_language:
-                self.character_agent.reply_language.follow(settings["ui_language"])
-            self.character_agent.follow_choices({key: settings[key] for key in CHOICES})
+        if settings["ui_language"] != self.ui_language:
+            self.character_agent.reply_language.follow(settings["ui_language"])
+        self.character_agent.follow_choices({key: settings[key] for key in CHOICES})
         if self.motion is not None:
             backend = self.motion.settings.backend
             self.motion.settings.follow(settings)
@@ -223,19 +220,18 @@ class SwitchesMixin:
         awareness, capture = plugins.on("screen_awareness"), self.capture
         reads = awareness or plugins.on("screen_reading")
         # the capture lock before the consent lock, the order CaptureManager._allowed takes them in
-        with (capture._lock if capture is not None else contextlib.nullcontext()), self.consent.lock:
+        with capture._lock, self.consent.lock:
             self.share_screen_text = awareness and settings["share_screen_text"]
             self.share_typed_text = awareness and settings["share_typed_text"]
             self.share_agent_sessions = plugins.on("coding_sessions") and settings["share_agent_sessions"]
             self.share_screenshots = reads and settings["share_screenshots"]
             self.share_background_screenshots = awareness and settings["share_background_screenshots"]
-            if capture is not None:
-                capture.share_text = reads and settings["share_screen_text"]
-                if not (self.share_screenshots or self.share_background_screenshots):
-                    capture.vision = None
-                elif capture.vision is None:
-                    from character_agent.services.semantic import SemanticVision
-                    capture.vision = SemanticVision(self.character_agent.semantic)
+            capture.share_text = reads and settings["share_screen_text"]
+            if not (self.share_screenshots or self.share_background_screenshots):
+                capture.vision = None
+            elif capture.vision is None:
+                from character_agent.services.semantic import SemanticVision
+                capture.vision = SemanticVision(self.character_agent.semantic)
         self.sync_privacy()
         bust = settings["framing"] == "bust"
         with self._switch_lock:
@@ -320,8 +316,7 @@ class SwitchesMixin:
 
     def _skip_hours(self, until):
         self._hours_skipped = until
-        if self.memory is not None:
-            self.memory.set_setting("quiet_hours_skipped", repr(until))
+        self.memory.set_setting("quiet_hours_skipped", repr(until))
 
     def set_quiet_hours(self, on, ranges):
         with self._quiet_lock:
@@ -366,8 +361,6 @@ class SwitchesMixin:
             "kinds": counts})
 
     def load_quiet(self):
-        if self.memory is None:
-            return
         self._hours_skipped = float(self.memory.setting("quiet_hours_skipped") or 0)
         # a build that paused observation by itself may have left a pause that still runs
         ends = [float(end) for key in ("quiet_until", "observation_paused_until")

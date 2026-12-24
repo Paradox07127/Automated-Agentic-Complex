@@ -5,7 +5,7 @@ from character_agent.routes import served
 
 def _read(action):
     """An action that returns what of her observations the query asks for."""
-    @served(lambda server: getattr(server.character_agent, 'observations', None), 'observation_unavailable')
+    @served(lambda server: server.character_agent.observations, 'observation_unavailable')
     @wraps(action)
     def answer(h, service, *args):
         try:

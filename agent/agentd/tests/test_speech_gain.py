@@ -17,6 +17,7 @@ from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY, VoiceTuning  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+from test_server import KernelLines  # noqa: E402
 import test_speech as speech_helpers  # noqa: E402
 
 
@@ -30,6 +31,8 @@ class SpeechGainTest(unittest.TestCase):
         self.addCleanup(self.tts.server_close)
         self.addCleanup(self.tts.shutdown)
         self.server = server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI)
+        support.give_stores(self, server, self.tmp)
+        server.character_agent = KernelLines(server)
         thread = serve_in_thread(server)
         self.addCleanup(thread.join, 2)
         self.addCleanup(server.server_close)

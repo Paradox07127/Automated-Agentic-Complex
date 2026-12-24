@@ -303,9 +303,8 @@ def _outcomes(server, rows, switches, since, start, stop):
         if kept is None or kept['at'] <= at:
             done[day, ident] = {'id': ident, 'title': title or '', 'at': at, 'files': list(files or (kept or {}).get('files', ()))}
     if switches['agent']:
-        if server.character_agent is not None:
-            runs = _failed_runs(server.character_agent, rows, since, stop)
-            _chat_work(server, rows, since, stop, finished, errors)
+        runs = _failed_runs(server.character_agent, rows, since, stop)
+        _chat_work(server, rows, since, stop, finished, errors)
         _agent_work(server, rows, since, stop, {run['task_id'] for run in runs.values()}, finished, errors)
     if switches['code']:
         _coding_sessions(server, rows, since, stop, finished, errors)
@@ -396,7 +395,7 @@ def brief_day(server, day: date, now: float):
             if key == 'active':
                 fg_hours[hour] += seconds / 60
     focus.update(categories=categories if focus['enabled'] else [], quiet=seen['quiet'] if focus['enabled'] else [])
-    touch, on_desk = _desk_log(rows, server.desk.running() if server.desk is not None else None, start, stop, end)
+    touch, on_desk = _desk_log(rows, server.desk.running(), start, stop, end)
 
     def counted(key):
         today = totals[key].pop(day, 0)

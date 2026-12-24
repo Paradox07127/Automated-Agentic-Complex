@@ -39,8 +39,8 @@ class SpeechMixin:
     def _chat_prewarm(self, body):
         from character_agent.harness.transport import HarnessError
         agent = self.server.character_agent
-        if self.server.closing or agent is None:
-            return self.json(503, {"error": "shutting_down" if self.server.closing else "no_llm"})
+        if self.server.closing:
+            return self.json(503, {"error": "shutting_down"})
         status = agent.engine.public()["routes"]["chat"]
         if not status["ready"]:
             return self.json(503, {"error": status["error"]})
@@ -110,7 +110,7 @@ class SpeechMixin:
             return self.json(404, {"error": "unknown_speech"})
         # The renderer's word for a stop pressed there. After her run her voice was all there was to stop.
         agent = self.server.character_agent
-        if reason == "client_cancel" and not barge_in and agent is not None and not agent.busy() and not self.server._live_lines:
+        if reason == "client_cancel" and not barge_in and not agent.busy() and not self.server._live_lines:
             agent.drop_waiting()
         if result == "ended":
             return self.json(409, {"error": "already_ended"})

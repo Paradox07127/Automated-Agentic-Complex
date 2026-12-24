@@ -11,6 +11,7 @@ from daemon.agentd_server import AgentdServer
 from play.table import Table
 from test_play_director import Timers
 from test_plugin_routes import request
+from test_server import KernelLines
 
 OPEN = {"open": True}
 
@@ -35,6 +36,8 @@ class SeatRouteTest(unittest.TestCase):
         self.turns = Timers()  # the table's turn timers
         server.card_table = Table(random.Random(7), timer=self.turns)
         self.server = server
+        support.give_stores(self, server)
+        server.character_agent = KernelLines(server)
         self.addCleanup(server.server_close)
         self.timers = Timers()
         play_api.director(server, timer=self.timers)

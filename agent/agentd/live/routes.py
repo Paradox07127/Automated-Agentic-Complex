@@ -9,7 +9,7 @@ from observation.capture import image_size
 
 def _keys(server):
     credential, agent = server.live_key, server.character_agent
-    return {"has_key": bool(credential.own()), "shared": bool(credential.shared()), "chat": agent is not None and usable(agent.engine)}
+    return {"has_key": bool(credential.own()), "shared": bool(credential.shared()), "chat": usable(agent.engine)}
 
 
 def _secrets(action):

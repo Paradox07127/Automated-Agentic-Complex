@@ -2,10 +2,8 @@
 import json
 import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -191,9 +189,6 @@ class ControlPanelTest(test_server.FeedServerCase):
         runs.begin('turn-original', item['id'], self.server.character, 1)
         old_task(self.history.db, 'task-original', 'TITLE')
         runs.finish('turn-original', 'completed', task_id='task-original')
-        self.server.character_agent = SimpleNamespace(store=runs, jobs=None, busy=lambda: False, _lock=threading.RLock(),
-            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None, end_waiting=lambda ident: None)
-        self.addCleanup(setattr, self.server, 'character_agent', None)
         trace = self.server._open_trace('turn-original', 1, 'text', 'deleted trace', detached=True)
         self.server.feed.publish('agent_item', {'run_id': 'turn-original', 'text_delta': 'deleted item'})
         self.server.feed.publish('agent_item', {'run_id': 'retained', 'text_delta': 'retained item'})
@@ -223,9 +218,6 @@ class ControlPanelTest(test_server.FeedServerCase):
     def test_a_failed_turn_says_why_from_its_run_else_its_trace(self):
         ident = self.conversations()[0]['id']
         runs = self.server.runs
-        self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
-            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None, end_waiting=lambda ident: None)
-        self.addCleanup(setattr, self.server, 'character_agent', None)
         for turn_id, state in (('ok', 'completed'), ('run', 'failed'), ('plain', 'failed'), ('traced', 'failed'), ('lost', 'failed')):
             self.history.record(turn_id=turn_id, source='text', character_id=self.server.character, persona_revision='1',
                                 user_text='hi', reply='', state=state, started_at=1)

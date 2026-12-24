@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import json
 import time
 
+import support
 from support import open_timeline
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
@@ -65,6 +66,7 @@ class NowContextTest(unittest.TestCase):
         self.addCleanup(attention.close)
         self.server = AgentdServer(("127.0.0.1", 0), "hook", "ui", attention=attention, share_screen_text=True,
                                    tick_interval=1000)
+        support.give_stores(self, self.server, root)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config = str(self.config)
         self.server.timeline = open_timeline(self, root / "timeline.sqlite", black)

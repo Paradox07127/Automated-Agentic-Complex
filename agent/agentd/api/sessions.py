@@ -89,8 +89,7 @@ class SessionsMixin:
         self._idempotent(lambda: self._timed_create(body), body)
 
     def _chosen_scope(self):
-        settings = getattr(self.server.character_agent, "settings", None)
-        return settings and settings.snapshot().get("scope_id")
+        return self.server.character_agent.settings.snapshot()["scope_id"]
 
     def _timed_create(self, body):
         server = self.server

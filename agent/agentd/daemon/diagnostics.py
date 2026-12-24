@@ -172,10 +172,7 @@ class DiagnosticsMixin:
                 "today": [{**entry, "at": wall(entry["at"])} for entry in self.rituals.today()]}
 
     def _diag_observation(self):
-        """The records are None without a capture."""
         capture = self.capture
-        if capture is None:
-            return {"pending": [], "recent": [], "policy_epoch": None, **self.observation_state()}, None
         with capture._lock:  # the request threads change both dicts
             now, opened = capture.clock(), dict(capture.open)
             records = [r for r in map(capture.observation, list(capture.observations)) if r is not None]
@@ -190,7 +187,7 @@ class DiagnosticsMixin:
                 **self.observation_state()}, records
 
     def _diag_budget(self):
-        return {"screenshots": self.capture.budget.today() if self.capture else None,
+        return {"screenshots": self.capture.budget.today(),
                 "model": self.usage.today() if self.usage else None,
                 "redactions": dict(self.egress.redactions) if self.egress is not None else None}
 
@@ -224,7 +221,7 @@ class DiagnosticsMixin:
         shown = []
         for item in items:
             seen = capture.observation(item["observation_id"]) \
-                if capture is not None and item["type"] == "view" and item["observation_id"] else None
+                if item["type"] == "view" and item["observation_id"] else None
             expires = ((seen or {}).get("observed_at") or assembled_at) + FRESH[item["type"]] \
                 if item["type"] in FRESH else None
             shown.append({**item, "expires_at": expires and wall(expires), "expired": bool(expires) and now > expires})
@@ -238,21 +235,19 @@ class DiagnosticsMixin:
                 "activity": scene and {"activity": doing, "why": why, "corrected": corrected,
                                        "until": wall(correction["until"]) if corrected and correction else None},
                 "rejected": self._rejected(records),
-                "sources": {"screenshots": connected(capture is not None and capture.vision is not None),
-                            "window_text": connected(capture is not None and capture.share_text)}}
+                "sources": {"screenshots": connected(capture.vision is not None),
+                            "window_text": connected(capture.share_text)}}
 
     def _rejected(self, records):
         found = [self._refused] if self._refused else []
-        capture = self.capture
-        if capture is not None:
-            for record in records:
-                if record["status"] in REJECTED:
-                    found.append({"request_id": record["request_id"], "state": record["status"],
-                                  "detail": record["reason"], "at": _settled_at(record)})
-            view = capture.view()
-            if view is not None and time.time() - view["ts"] > VIEW_FRESH:
-                found.append({"request_id": view["request_id"], "state": "expired", "detail": "view_stale",
-                              "at": view["ts"] + VIEW_FRESH})
+        for record in records:
+            if record["status"] in REJECTED:
+                found.append({"request_id": record["request_id"], "state": record["status"],
+                              "detail": record["reason"], "at": _settled_at(record)})
+        view = self.capture.view()
+        if view is not None and time.time() - view["ts"] > VIEW_FRESH:
+            found.append({"request_id": view["request_id"], "state": "expired", "detail": "view_stale",
+                          "at": view["ts"] + VIEW_FRESH})
         if not found:
             return None
         last = max(found, key=lambda r: r["at"])

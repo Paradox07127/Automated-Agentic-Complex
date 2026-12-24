@@ -50,14 +50,16 @@ class LiveRoutesTest(unittest.TestCase):
         registered.start()
         self.addCleanup(registered.stop)
         support.enable_plugins(self, "screen_live")
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.addCleanup(tmp.cleanup)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, support.UI)
+        support.give_stores(self, self.server, tmp.name)
+        self.server.character_agent = test_server.KernelLines(self.server)
         thread = support.serve_in_thread(self.server)
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.addCleanup(self.server.live.stop)
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(tmp.cleanup)
         self.config = Path(tmp.name) / "config.json"
         self.secrets = MemorySecrets()
         self.server.live_key = LiveCredential(self.config.parent, self.secrets)
@@ -144,7 +146,6 @@ class LiveRoutesTest(unittest.TestCase):
 
     def test_a_session_uses_the_ai_engines_openai_key_until_it_has_its_own(self):
         self.server.avatar["visible"] = True
-        self.server.character_agent = test_server.KernelLines(self.server)
         models = self.server.models = ModelSettings(self.config.parent, self.secrets)
         self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
         self.provide(provider.REALTIME)

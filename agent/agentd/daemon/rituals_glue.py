@@ -43,7 +43,7 @@ class RitualsGlueMixin:
             return None
         card = self.characters.load_card(self.character)
         language = self.reply_language_now() or BASE_LANGUAGE
-        title = self.memory and self.memory.title()
+        title = self.memory.title()
         own = persona.localized(card, language).get("user_title", "")
         if title is not None and len(own) >= 2:
             card = {**card, "lines": {event: [{code: text.replace(own, title) for code, text in entry.items()}
@@ -69,8 +69,7 @@ class RitualsGlueMixin:
                     return 200, {"kind": None}
             if self.busy() or self._live_lines:
                 speaking = self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy())
-                working = not speaking and (bool(self._live_lines) or
-                                            self.character_agent is not None and self.character_agent.busy())
+                working = not speaking and (bool(self._live_lines) or self.character_agent.busy())
                 return 409, {"error": "busy", "while": "working" if working else "speaking"}
             facts, aim = TAP if count == 1 else TAPS
             line_id = secrets.token_hex(6)
@@ -96,9 +95,9 @@ class RitualsGlueMixin:
                 or self._results_waiting() is not None:
             return
         kinds, scripted = self.rituals.due(), None
-        route = self.character_agent and self.character_agent.engine.public(wait=False)["routes"]["chat"]
-        if not route or not route["ready"]:
-            if route and (route["error"] or "").endswith(("_pending", "_checking")):
+        route = self.character_agent.engine.public(wait=False)["routes"]["chat"]
+        if not route["ready"]:
+            if (route["error"] or "").endswith(("_pending", "_checking")):
                 return
             scripted = self._scripted_line("greeting_morning" if kinds[0] == "morning" else kinds[0])
             if scripted is None:

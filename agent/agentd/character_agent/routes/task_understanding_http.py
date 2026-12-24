@@ -1,6 +1,6 @@
 from character_agent.routes import served
 
-_action = served(lambda server: getattr(server.character_agent, 'observations', None), 'task_understanding_unavailable')
+_action = served(lambda server: server.character_agent.observations, 'task_understanding_unavailable')
 
 
 @_action

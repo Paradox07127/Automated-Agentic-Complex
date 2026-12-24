@@ -181,7 +181,7 @@ class LifecycleMixin:
             self._cut_lines.clear()
         run_ids, found = self.history.clear(self.runs)
         self.runs.redact_items((), screen=True)  # of a job that goes on, too
-        jobs = self.character_agent and self.character_agent.jobs
+        jobs = self.character_agent.jobs
         stop_readers(self, found, "context_changed", jobs)
         if jobs:
             self.character_agent.job_runner.drop_cards()
@@ -198,10 +198,9 @@ class LifecycleMixin:
                 return item
             return {**item, "data": line_end(data)} if item.get("event") == "line" and data["final"] else None
         self.feed.redact(scrub)
-        if self.character_agent is not None:
-            for runtime in (self.character_agent.runtime, self.character_agent._embodied):
-                if runtime is not None:
-                    runtime.invalidate("history_cleared")
+        for runtime in (self.character_agent.runtime, self.character_agent._embodied):
+            if runtime is not None:
+                runtime.invalidate("history_cleared")
         if self.trace is not None:
             self.trace.clear()
             checkpoint(self.trace)

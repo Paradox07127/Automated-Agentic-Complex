@@ -106,15 +106,14 @@ class AnnounceMixin:
         return None if agent is None else agent.reply_language.current(agent.settings.snapshot()['reply_language'])
 
     def reply_language_fixed(self):
-        """The one the setting names; None when it follows the user, under "harness" or without a character agent."""
-        agent = self.character_agent
-        setting = None if agent is None else agent.settings.snapshot()['reply_language']
+        """The one the setting names; None when it follows the user or under "harness"."""
+        setting = self.character_agent.settings.snapshot()['reply_language']
         return setting if setting in SUPPORTED else None
 
     def listen_language_now(self):
-        """The language to recognize the user's speech in; None as in reply_language_now."""
+        """The language to recognize the user's speech in; None under "harness"."""
         agent = self.character_agent
-        return None if agent is None else agent.reply_language.listening(agent.settings.snapshot()['reply_language'])
+        return agent.reply_language.listening(agent.settings.snapshot()['reply_language'])
 
     def word_language(self):
         """The language of the ready-made texts she says."""

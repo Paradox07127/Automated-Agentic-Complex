@@ -9,7 +9,7 @@ from voice.tuning import VoiceTuning
 def move_user_title(server):
     """The name she calls the user by is a memory; one that an older build kept in a persona becomes it when there is none."""
     titles = server.bindings.user_titles()
-    if not titles or server.memory is None:
+    if not titles:
         return
     if server.memory.title() is None:
         server.memory.add(titles.get(server.character) or next(iter(titles.values())), "confirmed_by_user", kind="name", manual=True)

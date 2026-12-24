@@ -30,7 +30,7 @@ class CharacterSwitchMixin:
     _motion_key = None
 
     def user_title(self):
-        title = None if self.memory is None else self.memory.title()
+        title = self.memory.title()
         card = persona.localized(self.characters.load_card(self.character), self.word_language())
         return persona.prompt_user(persona.called(card, title))
 
@@ -184,10 +184,10 @@ class CharacterSwitchMixin:
                 self.speech.character, self.speech.language, self.speech.package = speaker, language, package
             self.character, self.character_since = cid, self.clock()
         # She has changed: a step failing from here is logged and the switch still answers 200.
-        steps = (("noting the character's time", lambda: self.memory and self.memory.character_came(cid)),
+        steps = (("noting the character's time", lambda: self.memory.character_came(cid)),
                  ("leaving the card table", lambda: self._leave_table("leave")),
                  ("retiring foreground", self.retire_foreground),
-                 ("character agent switch", lambda: self.character_agent and self.character_agent.restart_lines()),
+                 ("character agent switch", lambda: self.character_agent.restart_lines()),
                  ("motion chooser", lambda: self.spatial.use_motion(chooser, reactions=reactions)),
                  ("feed replay", self.registry.feed_again),
                  ("motion prewarm", lambda: motion_service_available(self)
@@ -238,8 +238,7 @@ class CharacterSwitchMixin:
         self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)
         self.spatial.wake()
-        if self.desk is not None:
-            self.desk.visible(visible)
+        self.desk.visible(visible)
         voiced = self._voiced
         if hiding and voiced is not None and (voiced[0].startswith("announce-") or voiced[0] in self._proactive_lines):
             self._cut("hide")

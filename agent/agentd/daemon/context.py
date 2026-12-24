@@ -46,7 +46,7 @@ class ContextMixin:
         if self._presence is None or self._presence[0] != presence:
             self._presence = (presence, now)
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
-        jobs = getattr(self.character_agent, "jobs", None)
+        jobs = self.character_agent.jobs
         return {"hour": datetime.datetime.now().hour, "focus_state": focus["state"],
                 "pending": len(self.broker.pending()), "presence": presence,
                 "presence_s": now - since, "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
@@ -210,7 +210,7 @@ class ContextMixin:
         self.sync_privacy()
         read = [] if quoted is None else quoted
         note = used.append if used is not None else lambda _: None
-        front = self.capture.window_text() if self.capture is not None else None
+        front = self.capture.window_text()
         text = self._screen_context(note, front, directives=directives) if self.attention is not None else ""
         if refused is not None:
             text += f"\nCould not see the user's window this time (reason: {refused})"
@@ -225,7 +225,7 @@ class ContextMixin:
                 why = "timeout" if seen["status"] == "pending" else seen["reason"] or seen["status"]
                 text += f"\nCould not see the user's window this time (reason: {why})"
         else:
-            view = self.capture.view() if self.capture is not None else None
+            view = self.capture.view()
             if view and datetime.datetime.now().timestamp() - view["ts"] <= VIEW_FRESH:
                 read.append(f"\nThe user's window, just looked at: {view['text']}")
                 note(("view", view["request_id"]))

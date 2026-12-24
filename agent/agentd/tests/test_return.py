@@ -93,13 +93,14 @@ class ServerCase(unittest.TestCase):
     """agentd with the greeting pack's chooser, the user just back."""
 
     def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, events_token=EVENTS)
+        support.give_stores(self, self.server, tmp.name)
         self.thread = support.serve_in_thread(self.server)
         self.addCleanup(self.thread.join, 2)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
         self.server.spatial.observe = lambda: test_spatial.situation()
         self.server.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
         self.server.spatial.body_report(test_spatial.BODY)

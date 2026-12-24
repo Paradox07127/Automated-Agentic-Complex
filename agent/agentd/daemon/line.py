@@ -294,7 +294,7 @@ class Line(threading.Event):
             framed = 0
             performed = 0
             policy = "clause_end" if source == "proactive" else "immediate"
-            language = (daemon.reply_language_now() if daemon.character_agent else daemon.ui_language) \
+            language = daemon.reply_language_now() \
                 or getattr(daemon.speech, "language", None)
             breeze = daemon.speech is not None and ENGINE_INFO[daemon.speech.engine.provider].breeze
             splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
@@ -480,8 +480,7 @@ class Line(threading.Event):
                          attrs={"line_id": line_id, "intents": intents})
             if state == "completed":
                 show(words)
-                agent = daemon.character_agent
-                reply_language = None if agent is None else agent.settings.snapshot()["reply_language"]
+                reply_language = daemon.character_agent.settings.snapshot()["reply_language"]
                 if reply_language in SUPPORTED:
                     daemon.language_lines += 1
                     daemon.language_mismatched += mismatch(reply_language, words)

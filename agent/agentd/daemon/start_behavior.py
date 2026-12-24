@@ -69,8 +69,7 @@ def start(server, store_db):
             server.character_agent.observations.on_tasks = server.thoughts.followed
     server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine)
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
-    if server.character_agent is not None:
-        server.character_agent.semantic.on_usage = server._decision
+    server.character_agent.semantic.on_usage = server._decision
     server.spatial_thread = threading.Thread(target=server.spatial.run, args=(server._stopped,),
                                              daemon=True)
     server.spatial_thread.start()

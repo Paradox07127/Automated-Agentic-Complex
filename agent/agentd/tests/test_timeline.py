@@ -16,6 +16,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import KEEP_S, SCHEMA_VERSION, Timeline  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from test_server import KernelLines  # noqa: E402
 
 T0 = 1_800_000_000.0  # a segment start
 FIXTURE = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures" / "context-timeline.json"
@@ -176,6 +177,7 @@ class TimelineServerTest(unittest.TestCase):
         clock = lambda: self.now  # noqa: E731
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", UI)
         support.give_stores(self, self.server, state)
+        self.server.character_agent = KernelLines(self.server)
         self.server.clock = clock
         blacklist = Blacklist(state / "blacklist.json")
         self.server.attention = AttentionStore(state / "attention.sqlite", blacklist, clock=clock)

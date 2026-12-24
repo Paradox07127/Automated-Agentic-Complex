@@ -50,7 +50,7 @@ class TimedWorkTests(unittest.TestCase):
         self.controller =self.server.character_agent = SimpleNamespace(
             jobs=SimpleNamespace(store=SimpleNamespace(get=Mock(return_value=None), results_since=Mock(return_value=[])), pause=Mock()),
             submit_job=Mock(side_effect=self.submit), close=lambda: None,
-            settings=SimpleNamespace(snapshot=lambda: {'reply_language': 'zh-Hans'}), reply_language=ReplyLanguage())
+            settings=SimpleNamespace(snapshot=lambda: {'reply_language': 'zh-Hans', 'scope_id': None}), reply_language=ReplyLanguage())
 
     def submit(self, *args, stored, **kwargs):
         stored('job-1')

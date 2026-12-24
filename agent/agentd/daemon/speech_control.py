@@ -79,7 +79,7 @@ class SpeechControlMixin:
                     taken_back = self.history.retract(line_id)
             except sqlite3.Error:
                 LOG.exception("history_write_failed")
-            if facts is not None and self.memory is not None:
+            if facts is not None:
                 self.memory.record_uses([(fact_id, version) for fact_id, version, text in facts if mentions(heard, text)],
                                         line_id, "mentioned")
             if taken_back and line_id not in self._erased:
@@ -87,18 +87,16 @@ class SpeechControlMixin:
 
     def retire_foreground(self):
         controller = self.character_agent
-        if controller is not None:
-            with controller._lock:
-                runtime, controller.runtime = controller.runtime, None
-                controller._runtime_config = None
-                if runtime is not None:
-                    runtime.close()
+        with controller._lock:
+            runtime, controller.runtime = controller.runtime, None
+            controller._runtime_config = None
+            if runtime is not None:
+                runtime.close()
 
     def reload_conversation(self):
         self.retire_foreground()
-        controller = self.character_agent
-        if controller is not None and controller.on_configured:
-            controller.on_configured()
+        if self.character_agent.on_configured:
+            self.character_agent.on_configured()
 
     def window(self):
         """[(turn_id, [user, assistant])] of the last turns she remembers, oldest first."""
@@ -205,7 +203,7 @@ class SpeechControlMixin:
             return self._cut(reason, generation)
 
     def _keeping(self, kind, line_id=None):
-        if self.character_agent is None or not self.character_agent.busy():
+        if not self.character_agent.busy():
             return kind
         if line_id is not None:
             spare = line_id != self._line.line_id
@@ -222,7 +220,7 @@ class SpeechControlMixin:
             result = self.cancel_turn(kind, generation, line_id)
             if result[0] == "stale_line" and line_id in ending and self._harness_runs({line_id}):
                 result = "cancelled", self.turn_generation, {"line": False, "speech": False, "observation": False}
-            if result[0] == "cancelled" and kind in ("client_cancel", "stop") and self.character_agent is not None:
+            if result[0] == "cancelled" and kind in ("client_cancel", "stop"):
                 self.character_agent.drop_waiting()
         deadline = time.monotonic() + STOP_WAIT
         while result[0] == "cancelled" and self._harness_runs(ending):
@@ -233,7 +231,7 @@ class SpeechControlMixin:
 
     def _harness_runs(self, line_ids):
         agent = self.character_agent
-        if agent is None or not line_ids:
+        if not line_ids:
             return False
         with agent._lock:
             runtimes = [agent.runtime, *(runtime for _, runtime in agent._side_runtimes.values())]
@@ -248,7 +246,7 @@ class SpeechControlMixin:
         cut = any(not side.is_set() for side in sides)
         for side in sides:
             side.set()
-        if sides and self.character_agent is not None:
+        if sides:
             self.character_agent.cancel_sides(sides, reason)
         return cut
 
@@ -280,7 +278,7 @@ class SpeechControlMixin:
                 line.set()
                 if cut and row["sides"] == "begun" and line.line_id == self._greeting_line:
                     self._greeting_owed = True  # said once she has answered them, unless its words had come
-                if line in self._live_lines and self.character_agent is not None:
+                if line in self._live_lines:
                     self.character_agent.cancel("turn_cancelled")
             cut = self._end_sides(sides, reason) or cut
             going = [side for side in self._sides() if not side.is_set()]
@@ -312,7 +310,7 @@ class SpeechControlMixin:
             looks = ({self._look, *self._looks} - {None}) if row["look"] else set()
             if row["look"]:
                 self._looks.clear()
-            observation = self.capture is not None and any([self.capture.cancel(look, "turn_cancelled") for look in looks])
+            observation = any([self.capture.cancel(look, "turn_cancelled") for look in looks])
             return "cancelled", self.turn_generation, {"line": cut, "speech": bool(speech),
                                                        "observation": observation}
 

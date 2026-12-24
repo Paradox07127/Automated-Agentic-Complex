@@ -12,6 +12,7 @@ import support
 from support import trace_events
 from api.handler import Handler
 from character.desk_log import DeskLog
+from character_agent.services.store import RunStore
 from infra import plugins
 from infra.localtime import wall
 from infra.store import open_activity, open_store
@@ -41,7 +42,7 @@ class BriefDayTest(unittest.TestCase):
         self.server = SimpleNamespace(
             clock=lambda: self.now, character='aster', memory=Memory(self.db),
             consent=SimpleNamespace(snapshot=lambda: (self.permissions, 0)), muted=False,
-            observation_paused=lambda: False, character_voice_enabled=True, speech=None, character_agent=None, registry=Registry(),
+            observation_paused=lambda: False, character_voice_enabled=True, speech=None, registry=Registry(),
             attention=None, spatial=SimpleNamespace(running=lambda: []),
             history_retention=lambda: None,
             characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package'), motion_titles=lambda cid: {}))
@@ -53,6 +54,9 @@ class BriefDayTest(unittest.TestCase):
         activity = open_activity(root / 'activity.sqlite')
         self.addCleanup(activity.close)
         self.trace = TraceStore(activity, 1, clock=lambda: self.at, retention=lambda: None)
+        runs = RunStore(root / 'runs.sqlite')
+        self.addCleanup(runs.close)
+        self.server.character_agent = SimpleNamespace(store=runs, workspace=None)
         self.server.trace, self.server.desk = self.trace, DeskLog(self.db, clock=lambda: self.at)
         self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(root / 'blacklist.json'),
                                         clock=lambda: self.at)

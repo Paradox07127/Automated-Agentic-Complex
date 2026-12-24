@@ -50,7 +50,7 @@ def _projects(sessions, days):
 
 
 _records = served(lambda server: server.worklog, 'worklog_unavailable')
-_reports = served(lambda server: getattr(server.character_agent, 'worklog', None), 'worklog_unavailable')
+_reports = served(lambda server: server.character_agent.worklog, 'worklog_unavailable')
 
 
 @_reports
@@ -84,7 +84,7 @@ def write_report(h, service, body):
 @_records
 def dismiss_report(h, work, ident):
     period, _, date = ident.partition('-')
-    service = getattr(h.server.character_agent, 'worklog', None)
+    service = h.server.character_agent.worklog
     try:
         (work.dismiss_day if service is None else service.dismiss)(_date(date).isoformat(), PERIODS[period])
     except ValueError as error:

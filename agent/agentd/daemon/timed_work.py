@@ -30,7 +30,7 @@ class TimedMixin:
             return
         controller = self.character_agent
         # With its plug-in on, work waits for the program that does it.
-        items, missed, work = self.timed.due(not plugins.on("personal_agent") or controller is not None and controller.jobs is not None)
+        items, missed, work = self.timed.due(not plugins.on("personal_agent") or controller.jobs is not None)
         words = self._headlines()
         for item in missed:
             self._announce_reminders("reminder_missed", RESULT, words["missed_time"].format(
@@ -80,8 +80,6 @@ class TimedMixin:
             if not conversation:
                 raise ValueError("conversation_unavailable")
         if scope_id is not None:
-            if self.character_agent is None:
-                raise ValueError("plugin_off")
             self.character_agent.workspace.validate_scope(scope_id)
         return conversation and conversation["character_id"]
 
@@ -120,7 +118,7 @@ class TimedMixin:
         """Starts the work of an entry; its job. ahead: the user wants it now, whatever its time."""
         controller, halt = self.character_agent, False
         try:
-            if controller is None or not plugins.on("personal_agent"):
+            if not plugins.on("personal_agent"):
                 raise ValueError("plugin_off")
             try:
                 character_id = self._work_place(item["conversation_id"], item["scope_id"])

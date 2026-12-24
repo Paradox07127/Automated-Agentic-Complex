@@ -29,16 +29,13 @@ class MemorySyncMixin:
     def delete_facts(self, fact_ids, delete):
         """By the user: what was said and done with them stays. The work that read them stops before delete() takes them, so
         that a failure leaves them to be deleted again."""
-        if self.character_agent is not None:
-            self.character_agent.forget_facts(set(fact_ids))
+        self.character_agent.forget_facts(set(fact_ids))
         delete()
         self.forget_said()
         checkpoint(self.memory)
 
     def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed", hides=None, revoked=()):
         """episode_ids None: from any; hides, revoked: from windows it hides and under those permissions too. wait False: the turns go on a thread, for a caller that may hold _mouth_lock."""
-        if self.memory is None:
-            return []
         gone = episode_ids and {f"episode:{ident}" for ident in episode_ids}
         if gone is None or gone:
             self.worklog.forget_days(lambda source: source.startswith("episode:") if gone is None else source in gone)
@@ -85,8 +82,7 @@ class MemorySyncMixin:
         checkpoint(self.memory)
 
     def _context_changed(self, kind, *, reason="context_changed", since=None):
-        if self.character_agent is not None:
-            self.character_agent.cancel(reason, context_kind=kind, since=since)
+        self.character_agent.cancel(reason, context_kind=kind, since=since)
         line = self._line
         live = line in self._live_lines and not line.is_set()
         if kind not in line.kinds or not (live or self.speech is not None and self._voiced is not None

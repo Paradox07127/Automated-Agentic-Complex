@@ -21,10 +21,9 @@ def _incomplete(error):
 
 
 def _add_guide_actions(server, turns):
-    store = getattr(getattr(server, "character_agent", None), "store", None)
-    if store is None or not turns:
+    if not turns:
         return
-    actions = store.guide_actions_for_runs(turn.get("turn_id") for turn in turns)
+    actions = server.character_agent.store.guide_actions_for_runs(turn.get("turn_id") for turn in turns)
     for turn in turns:
         if found := actions.get(turn.get("turn_id")):
             turn["guide_actions"] = found
@@ -36,8 +35,7 @@ def _add_failures(server, turns):
     if not failed:
         return
     ids = [turn["turn_id"] for turn in failed]
-    store = getattr(server.character_agent, "store", None)
-    runs = store.results_of_runs(ids) if store is not None else {}
+    runs = server.character_agent.store.results_of_runs(ids)
     rest = [ident for ident in ids if ident not in runs]
     codes = server.trace.error_codes(rest) if rest and server.trace is not None else {}
     for turn in failed:

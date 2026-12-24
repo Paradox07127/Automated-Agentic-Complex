@@ -21,8 +21,7 @@ class TurnsMixin:
     language_lines = language_mismatched = 0
 
     def _line_lane(self):
-        return self.character_agent is not None and \
-            self.character_agent.engine.public(wait=False)["routes"]["chat"]["ready"]
+        return self.character_agent.engine.public(wait=False)["routes"]["chat"]["ready"]
 
     def _active_conversation(self):
         """A store error must not refuse the line."""
@@ -154,7 +153,7 @@ class TurnsMixin:
             trace["shown"] = shown
         line.shown = said.shown
         if said.source == "voice" and window and not look and not about_screen(said.text):
-            target = self._controls_target(window) if self.capture is not None else None
+            target = self._controls_target(window)
             if target is not None:
                 trace["window_in_front"] = target
             window = None
@@ -164,15 +163,14 @@ class TurnsMixin:
         wait = refused = controls = image_later = None
         if look or window:
             body["command"] = "look"
-            if self.capture is not None:
-                controls = self._controls_target(window) if window or not self.screen_paused() else None
-                if look and controls is not None and plugins.on("screen_reading"):
-                    image_later = (window,)
-                else:
-                    with self._turn_lock:  # a stop comes before the request, or finds it in self._look
-                        if not line.is_set():
-                            wait, refused = self._ask_look(trace, window, look)
-                        self._look = wait
+            controls = self._controls_target(window) if window or not self.screen_paused() else None
+            if look and controls is not None and plugins.on("screen_reading"):
+                image_later = (window,)
+            else:
+                with self._turn_lock:  # a stop comes before the request, or finds it in self._look
+                    if not line.is_set():
+                        wait, refused = self._ask_look(trace, window, look)
+                    self._look = wait
         if wait is None:
             self._look = wait
         line.conversation_id = trace["conversation_id"] = self._active_conversation()

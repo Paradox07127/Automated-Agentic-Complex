@@ -41,12 +41,13 @@ class LiveSettingsTest(unittest.TestCase):
             self.server = server = AgentdServer(("127.0.0.1", 48810), "hook-token", support.UI,
                                                 events_token="events-token", gate=Gate(enabled=True))
         server.server_port = 48810
+        support.give_stores(self, server, self.tmp)
         self.addCleanup(server.server_close)
         self.addCleanup(server._stopped.set)
         server.egress = EgressPolicy()
         server.thoughts = Thoughts(server.gate, lambda *_: None, None, egress=server.egress, log=support.NO_LOG)
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
-                                                 follow_choices=lambda choices: None,
+                                                 follow_choices=lambda choices: None, retention=lambda: None,
                                                  refresh_presentation=lambda: None,  # the ticker's
                                                  interactions=SimpleNamespace(held=lambda resuming=False: []))
         server.capture = build_capture(server.feed, None, self.tmp, False, support.budget_store(self))

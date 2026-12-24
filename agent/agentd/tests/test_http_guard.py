@@ -16,6 +16,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 import daemon.main as agentd_main  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 from test_route_registry import concretise  # noqa: E402
+from test_server import KernelLines  # noqa: E402
 # Loaded here, not by the first /agent/ request: under gate load that import alone outlasts the 2 s reply timeouts.
 import character_agent.routes.http  # noqa: E402,F401
 
@@ -33,6 +34,7 @@ class HttpGuardTest(unittest.TestCase):
         enable_plugins(self)
         self.server = AgentdServer(("127.0.0.1", 0), **TOKENS)
         self.addCleanup(self.server.server_close)
+        self.server.character_agent = KernelLines(self.server)
         self.port = self.server.server_port
         self.thread = serve_in_thread(self.server)
         self.addCleanup(self.thread.join, 2)
