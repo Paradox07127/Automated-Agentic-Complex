@@ -237,12 +237,12 @@ describe('home character card', () => {
     const her = (await bridge.character.list()).find((c) => c.active)!;
     const real = bridge.agentd.request;
     vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) => (path === '/diag/state' ? Promise.resolve({ status: 500, body: null, error: { code: 'internal' } }) : real(method, path, body)));
-    mount();
-    expect(await screen.findByRole('button', { name: new RegExp(her.name) })).toBeTruthy();
+    await mountRead();
+    expect(screen.getByRole('button', { name: new RegExp(her.name) })).toBeTruthy();
     cleanup();
     vi.spyOn(bridge.character, 'list').mockRejectedValue({ code: 'failed' });
-    mount();
-    await screen.findByRole('button', { name: '退出 Agentic Complex' });
+    await mountRead();
+    expect(screen.getByRole('button', { name: '退出 Agentic Complex' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: new RegExp(her.name) })).toBeNull();
     expect(document.querySelector('[data-stub="CharCard"]')?.textContent).toContain(i18n.t('common:nav.operator'));
     expect(screen.queryByRole('alert')).toBeNull();
