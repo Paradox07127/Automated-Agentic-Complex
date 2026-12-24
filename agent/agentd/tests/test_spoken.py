@@ -26,6 +26,12 @@ class SpokenTest(unittest.TestCase):
                 with self.subTest(written=written, shaper=shaper.__name__):
                     self.assertEqual(shaper(written), said)
 
+    def test_the_editor_vs_code_keeps_its_name(self):
+        for written, said in (("用 VS Code 打开", "用 维艾斯 Code 打开"), ("VSCode debug 一下", "维艾斯 Code 调试 一下"),
+                              ("A vs B，看 code", "诶 对比 必，看 代码")):
+            with self.subTest(written=written):
+                self.assertEqual(spoken_zh(written), said)
+
     def test_a_word_outside_the_lexicon_and_an_inline_sound_are_kept(self):
         self.assertEqual(spoken_zh("不要删除 staging 数据库，只删除 testing 数据库。"),
                          "不要删除 staging 数据库，只删除 testing 数据库。")

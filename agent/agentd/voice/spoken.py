@@ -61,7 +61,8 @@ _FILE = re.compile(r"([A-Za-z0-9_-]+)\.(?:json|ya?ml|toml|md|txt|py|js|ts|swift|
 _DEGREE_C = re.compile(r"°C(?![A-Za-z])")
 # 4K, 5G, 3 T 恤, 3-4K: the letter is a name rather than a unit, so all of it stays as written
 _LETTERED = re.compile(r"\d+(?:[-.]\d+)*\s?[KGT](?![A-Za-z])")
-_TOKEN = re.compile(_LETTERED.pattern + r"|[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
+_VS_CODE = re.compile(r"(?i:vs ?code)(?![A-Za-z0-9])")
+_TOKEN = re.compile(_LETTERED.pattern + "|" + _VS_CODE.pattern + r"|[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
 _RUN = re.compile(r"[A-Za-z]+|[0-9]+|[-_.]")
 _CLOCK = r"(?<![\d:])([01]?\d|2[0-4]):([0-5]\d)"  # hours up to 24
 _DURATION = re.compile(_CLOCK + r":([0-5]\d)(?![\d:])")
@@ -158,6 +159,8 @@ def _token(match):
     token = match[0]
     if not re.search(r"[A-Za-z]", token):
         return token  # no letter: the time and decimal rules and the frontend read it
+    if _VS_CODE.fullmatch(token):
+        return "维艾斯 Code"
     known = WORDS.get(re.sub(r"[-_.]", "", token).lower())
     if known is not None:
         after = match.string[match.end():].lstrip()
