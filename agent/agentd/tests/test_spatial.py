@@ -758,13 +758,24 @@ class HandoverTest(SpatialCase):
         self.run_clock(1)
         self.assertEqual(self.performs()[0]["clip"]["id"], "wave")
 
-    def test_a_motion_the_renderer_refuses_is_asked_for_less_and_less_often(self):
+    def test_a_motion_the_renderer_cannot_play_is_let_alone_until_it_loads_her_package_again(self):
+        """A clip with a damaged file must not keep her still while she asks for it again and again."""
+        def asked(key):
+            before = len(self.performs())
+            self.spatial.motion({"kind": "event", "key": key})
+            self.run_clock(4)
+            return [m["clip"]["id"] for m in self.performs()[before:]]
+        self.connect("demo", {"perform": True})
         self.run_clock(1)
         self.unsupported.add("wave")
-        self.spatial.motion({"kind": "event", "key": "user.greet"})
-        self.run_clock(50)
-        waves = [m for m in self.performs() if m["clip"]["id"] == "wave"]
-        self.assertLessEqual(len(waves), 7)
+        self.assertEqual(asked("user.greet"), ["wave"])
+        self.assertIn("cheer", asked("session.done"))
+        self.spatial.reload_motion(MotionChooser(PACK))  # the user edited a chain, or the renderer still holds the old package
+        self.assertNotIn("wave", asked("user.greet"))
+        self.unsupported.clear()
+        self.connect("demo", {"perform": True})
+        self.run_clock(1)
+        self.assertIn("wave", asked("user.greet"))
 
     def test_she_sends_no_step_a_second_while_nothing_changes(self):
         """An idle hour of her rest loop wakes her daemon for its cycles, its renewals and her idle motions only."""

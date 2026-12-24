@@ -380,6 +380,7 @@ class Spatial:
                 'facing_yaw':yaw,'phase':'requested'}
 
     def set_capabilities(self, character, capabilities):
+        """The shell tells them each time the renderer has loaded her package."""
         def end(records, reason):
             for record in records:
                 self.cancel(record, reason, "set_capabilities")
@@ -389,6 +390,8 @@ class Spatial:
             self.body_state.lost()
             end([r for r in self.active.values() if r["phase"] is None], "expired")
             self._unsupported.clear()
+            if self.chooser is not None:
+                self._unplayable(set())
             self.director.forget()
             if same:
                 return dict(self.capabilities)
@@ -477,6 +480,8 @@ class Spatial:
                 behavior = record["behavior"]
                 self._unsupported[_unsupported_key(behavior["type"], behavior["target"],
                                                    _asked(record["spec"]))] = now
+                if play is not None:
+                    self._unplayable(self.chooser.unplayable | {record["spec"]["clip"]["id"]})
             spec = record["spec"]
             if phase == "rejected" and body.get("reason") == "busy" \
                     and not (spec["type"] == "perform" and "clip" not in spec):
@@ -817,6 +822,11 @@ class Spatial:
             adjusted = self.chooser.set_motion_overrides(**overrides)
             self._publish_reactions()
             return adjusted
+
+    def _unplayable(self, clips):
+        if clips != self.chooser.unplayable:
+            self.chooser.set_unplayable(clips)
+            self._publish_reactions()
 
     def _publish_reactions(self):
         reactions = _reactions(self.chooser, self._standing, None if self._seated else self._body_posture)

@@ -509,6 +509,7 @@ class MotionChooser:
         self.pack = Pack(root, links, graph)
         self.package_key = None
         self.pool_overrides, self.framing = {}, "full"
+        self.unplayable = set()  # the clips the renderer refused since it loaded her package
         self.walks = {}  # Performer.walks: these clips play from her library, not from the package
         self.now = self.wound = 0.0  # seconds the clock was set back since: her own time never does
         self.play = self.next = None  # what runs on her body, and what was sent and does not run yet
@@ -542,6 +543,7 @@ class MotionChooser:
         known = lambda play: play is None or play.seated or self.pack.rules.keys() >= {*play.steps}  # noqa: E731
         self.play, self.next = (play if known(play) else None for play in (old.play, old.next))
         self.base = old.clip if old.clip in self.pack.rules else self.base
+        self.set_unplayable(old.unplayable)
 
     def at(self, now):
         """Clock time now in her own time, in which every time she keeps is."""
@@ -599,7 +601,7 @@ class MotionChooser:
         disabled.update(i for i, on in self.switches.items() if not on and i in p.rules)
         if self.framing == "bust":
             disabled.update(p.outside_bust)
-        self.disabled = disabled
+        self.disabled = disabled | self.unplayable
 
     # What she is told
 
@@ -745,6 +747,10 @@ class MotionChooser:
             self._rests()
             if self.seat is not None:
                 self.seat.settled, self.seat.look = now, now + self.pack.lengths[self.seat.loop]
+
+    def set_unplayable(self, clips):
+        self.unplayable = clips
+        self._rebuild_disabled()
 
     def back(self, play):
         """What took its place was refused."""

@@ -149,6 +149,8 @@ export function rendererReports(o: ReportPorts) {
         return;
       }
       if (e.kind === 'layers' && o.weaponHidden() !== toldWeaponHidden) putVisibility();
+      // Loaded again with the same table: agentd lets her try the motions the old package's files refused.
+      if (e.kind === 'character' && e.event.kind === 'changed' && e.event.id === capabilities?.character_id) deliver(true);
       if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
       if (e.message.error === undefined) {

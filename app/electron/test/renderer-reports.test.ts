@@ -72,6 +72,16 @@ test('agentd hears that her weapon is hidden when the switch changes, and not ag
   assert.deepEqual(sent(), [true, false]);
 });
 
+test('agentd hears what she can do again once she has loaded her package again, also when that is the same', async () => {
+  const { reports, posted } = setup();
+  const puts = () => posted('/behavior/capabilities');
+  reports.linkEvent({ kind: 'message', message: { v: 1, type: 'actions', character: 'aster', actions: [], switches: {}, behavior_capabilities: { perform: true } } });
+  assert.ok(await until(1, () => puts().length === 1));
+  reports.linkEvent({ kind: 'character', event: { kind: 'changed', id: 'aster' } });
+  assert.ok(await until(1, () => puts().length === 2));
+  assert.deepEqual(puts()[1], puts()[0]);
+});
+
 test('her motion edits are asked of agentd with each list and go to the renderer, her switches beside the settings; a stopped speech and one cut by a lost link reach agentd', async () => {
   const { reports, state, shown, posted } = setup({ look_at_cursor: false });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
