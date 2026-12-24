@@ -233,25 +233,26 @@ def sample(keys, starts, counts, wraps, times):
     """ActorClip.evaluate of every curve, its counts keys from starts on in the EFKEY001 keys: (curves, times). wraps: the pre and
     the post modes, one of each or one per curve; 2 loops, 4 goes back and forth, every other mode holds the end keys."""
     starts, counts, each = np.asarray(starts, int), np.asarray(counts, int), np.asarray(times, float)
-    first = np.cumsum(counts)-counts
-    k = keys[np.repeat(starts-first, counts)+np.arange(counts.sum())]
-    need(np.all(k['m'][np.repeat(counts > 1, counts)] == 0), 'weighted_tangents')
-    t, v = k['t'].astype(float), k['v'].astype(float)
-    (lo, hi), (begin, end) = ((x[first][:, None], x[first+counts-1][:, None]) for x in (t, v))
-    span = hi-lo; cycle = np.where(span > 0, span, 1)
-    loop = lo+np.mod(each-lo, cycle); bounce = np.mod(each-lo, 2*cycle); back = lo+np.minimum(bounce, 2*cycle-bounce)
-    when = np.broadcast_to(each, loop.shape)
-    for side, mode in zip((each < lo, each > hi), wraps):
-        mode = np.reshape(mode, (-1, 1)); side = side & (span > 0)
-        when = np.where(side & (mode == 2), loop, np.where(side & (mode == 4), back, when))
-    # searchsorted(t of the curve, time, 'right') of every curve at once: complex numbers order by real (the curve), then imag.
-    curve = np.arange(len(counts), dtype=float)
-    rank = np.searchsorted(np.repeat(curve, counts)+1j*t, curve[:, None]+1j*when, 'right')-first[:, None]
-    i = first[:, None]+np.clip(rank-1, 0, np.maximum(counts-2, 0)[:, None]); j = np.minimum(i+1, len(t)-1)
-    step = t[j]-t[i]; x = (when-t[i])/np.where(step > 0, step, 1); out, into = k['o'][i].astype(float), k['i'][j].astype(float)
-    m0, m1 = (np.where(np.isfinite(m), m, 0)*step for m in (out, into))
-    a, b = 2*v[i]-2*v[j]+m0+m1, -3*v[i]+3*v[j]-2*m0-m1
-    # An infinite slope steps, as the player's ActorCurveMath: +inf holds the segment's first key, -inf its last.
-    value = np.where((out == np.inf) | (into == np.inf), v[i], ((a*x+b)*x+m0)*x+v[i])
-    value = np.where((out == -np.inf) | (into == -np.inf), v[j], value)
-    return np.where((counts[:, None] == 1) | (when < lo), begin, np.where(when >= hi, end, value))
+    values = np.repeat(keys['v'][starts].astype(float)[:, None], len(each), 1)  # a curve of one key holds it
+    # The curves of a baked clip share their key times: each time's segment is found once for all of them.
+    shared = {}
+    for curve, *modes in zip(np.flatnonzero(counts > 1).tolist(), *(np.broadcast_to(w, len(counts))[counts > 1].tolist() for w in wraps)):
+        shared.setdefault((keys['t'][starts[curve]:starts[curve]+counts[curve]].tobytes(), *modes), []).append(curve)
+    for (stamps, *modes), curves in shared.items():
+        t = np.frombuffer(stamps, '<f4').astype(float); lo, hi = t[0], t[-1]; when = each
+        if hi > lo:
+            bounce = np.mod(each-lo, 2*(hi-lo))
+            for side, mode in zip((each < lo, each > hi), modes):
+                if mode in (2, 4):when = np.where(side, lo+(np.mod(each-lo, hi-lo) if mode == 2 else np.minimum(bounce, 2*(hi-lo)-bounce)), when)
+        i = np.clip(np.searchsorted(t, when, 'right')-1, 0, len(t)-2); step = t[i+1]-t[i]; x = (when-t[i])/np.where(step > 0, step, 1)
+        a, b = (keys[starts[curves][:, None]+j] for j in (i, i+1))
+        need(not a['m'].any() and not b['m'].any(), 'weighted_tangents')
+        v0, v1, out, into = (k[f].astype(float) for k, f in ((a, 'v'), (b, 'v'), (a, 'o'), (b, 'i')))
+        m0, m1 = (np.where(np.isfinite(m), m, 0)*step for m in (out, into))
+        value = (((2*v0-2*v1+m0+m1)*x+(-3*v0+3*v1-2*m0-m1))*x+m0)*x+v0
+        # An infinite slope steps, as the player's ActorCurveMath: +inf holds the segment's first key, -inf its last.
+        value = np.where((out == np.inf) | (into == np.inf), v0, value)
+        value = np.where((out == -np.inf) | (into == -np.inf), v1, value)
+        ends = keys['v'][starts[curves]+len(t)-1].astype(float)[:, None]
+        values[curves] = np.where(when < lo, values[curves], np.where(when >= hi, ends, value))
+    return values
