@@ -1,4 +1,4 @@
-"""The pixels of a model's pictures and the BC7 blocks of its textures, through the library native/ builds (stb_image and bc7enc)."""
+"""The pixels of pictures and of BC7 blocks, and the BC7 blocks of a texture, through the library native/ builds (stb_image and bc7enc)."""
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import functools
@@ -24,10 +24,11 @@ HELD = []
 @functools.cache
 def library():
     lib = ctypes.CDLL(native_library.path('image'))
-    size = ctypes.POINTER(ctypes.c_int); lib.image_bc7.restype = lib.image_bc7_init.restype = None
+    size = ctypes.POINTER(ctypes.c_int); lib.image_bc7.restype = lib.image_bc7_init.restype = lib.image_bc7_rgba.restype = None
     lib.image_info.argtypes = [ctypes.c_char_p, ctypes.c_int, size, size]
     lib.image_rgba.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
     lib.image_bc7.argtypes = [ctypes.c_void_p, *[ctypes.c_int]*4, ctypes.c_void_p]
+    lib.image_bc7_rgba.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p]
     lib.image_bc7_init(); return lib
 
 
@@ -72,6 +73,11 @@ def compressed(levels, threads=None):
     with ThreadPoolExecutor(threads or os.cpu_count()) as pool:
         for done in [pool.submit(strip, a, b, first) for a, b in zip(levels, out) for first in range(0, len(b), STRIP)]:done.result()
     return [b.tobytes() for b in out]
+
+
+def bc7_pixels(blocks):
+    """The (n, 16, 4) uint8 RGBA of (n, 16) BC7 bytes; a block of no mode is zeros."""
+    out = np.empty((len(blocks), 16, 4), np.uint8); library().image_bc7_rgba(blocks.tobytes(), len(blocks), out.ctypes.data); return out
 
 
 def stored(levels, color, plain=False):

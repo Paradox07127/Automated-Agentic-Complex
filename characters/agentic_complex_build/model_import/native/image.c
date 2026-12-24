@@ -23,7 +23,8 @@ static void *capped_realloc(void *p, size_t n) { return n > allowed ? NULL : rea
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
-#include "bc7enc.h"
+/* The source itself: the decoder below reads its tables. */
+#include "bc7enc.c"
 
 /* The size of a picture, read from its header alone; 0 for one that is no picture or over STBI_MAX_DIMENSIONS. A BMP that
    starts with its top row has a negative height. */
@@ -102,4 +103,53 @@ EXPORT void image_bc7(const unsigned char *rgba, int width, int height, int firs
             }
             bc7enc_compress_block(out, block, &params);
         }
+}
+
+/* The next n bits of a block from bit *at on. */
+static int bits(const unsigned char *block, int *at, int n) {
+    int v = 0;
+    for (int i = 0; i < n; i++, ++*at) v |= (block[*at >> 3] >> (*at & 7) & 1) << i;
+    return v;
+}
+
+/* Writes the 16 RGBA pixels of each of count BC7 blocks to out; a block of no mode becomes zeros. */
+EXPORT void image_bc7_rgba(const unsigned char *blocks, int count, unsigned char *out) {
+    static const uint32_t *const weights[5] = {0, 0, g_bc7_weights2, g_bc7_weights3, g_bc7_weights4};
+    for (const unsigned char *end = blocks + (size_t)count * 16; blocks < end; blocks += 16, out += 64) {
+        memset(out, 0, 64);
+        int mode = 0, at = 0;
+        while (mode < 8 && !bits(blocks, &at, 1)) mode++;
+        if (mode == 8) continue;
+        int subsets = g_bc7_num_subsets[mode], partition = bits(blocks, &at, g_bc7_partition_bits[mode]);
+        int rotation = bits(blocks, &at, mode == 4 || mode == 5 ? 2 : 0), swapped = bits(blocks, &at, mode == 4);
+        int ends[6][4], p[6] = {0}, pbits = g_bc7_mode_has_p_bits[mode], shared = g_bc7_mode_has_shared_p_bits[mode], extra = pbits || shared;
+        for (int c = 0; c < 4; c++)
+            for (int e = 0; e < subsets * 2; e++) ends[e][c] = bits(blocks, &at, c < 3 ? g_bc7_color_precision_table[mode] : g_bc7_alpha_precision_table[mode]);
+        for (int e = 0; e < subsets * 2; e++) p[e] = shared && e % 2 ? p[e - 1] : bits(blocks, &at, extra);
+        for (int e = 0; e < subsets * 2; e++)
+            for (int c = 0; c < 4; c++) {
+                int n = (c < 3 ? g_bc7_color_precision_table[mode] : g_bc7_alpha_precision_table[mode]) + extra, v = ends[e][c] << extra | p[e];
+                ends[e][c] = c == 3 && !g_bc7_alpha_precision_table[mode] ? 255 : v << (8 - n) | v >> (2 * n - 8);
+            }
+        const uint8_t *subset = subsets == 3 ? g_bc7_partition3 + partition * 16 : subsets == 2 ? g_bc7_partition2 + partition * 16 : g_bc7_partition1;
+        int second = subsets == 3 ? g_bc7_table_anchor_index_third_subset_1[partition] : subsets == 2 ? g_bc7_table_anchor_index_second_subset[partition] : 0;
+        int third = subsets == 3 ? g_bc7_table_anchor_index_third_subset_2[partition] : 0;
+        int color[16], alpha[16], cn = g_bc7_color_index_bitcount[mode], an = mode == 4 ? 3 : mode == 5 ? 2 : 0;
+        for (int i = 0; i < 16; i++) alpha[i] = color[i] = bits(blocks, &at, cn - (!i || i == second || i == third));
+        for (int i = 0; an && i < 16; i++) alpha[i] = bits(blocks, &at, an - !i);
+        const int *ci = swapped ? alpha : color, *ai = swapped ? color : alpha;
+        const uint32_t *cw = weights[swapped ? an : cn], *aw = weights[swapped || !an ? cn : an];
+        for (int i = 0; i < 16; i++) {
+            const int *a = ends[subset[i] * 2], *b = ends[subset[i] * 2 + 1];
+            for (int c = 0; c < 4; c++) {
+                int w = c < 3 ? cw[ci[i]] : aw[ai[i]];
+                out[i * 4 + c] = (unsigned char)(((64 - w) * a[c] + w * b[c] + 32) >> 6);
+            }
+            if (rotation) {
+                unsigned char v = out[i * 4 + 3];
+                out[i * 4 + 3] = out[i * 4 + rotation - 1];
+                out[i * 4 + rotation - 1] = v;
+            }
+        }
+    }
 }

@@ -234,10 +234,9 @@ def picture(path):
     if fmt not in texture_mips.CODECS or texture_mips.CODECS[fmt][5]:return None
     m = next((m for m in blob.mips if max(m['width'], m['height']) <= ICON_SIZE), blob.mips[0])
     data, w, h = blob.data[m['offset']:m['offset']+m['size']], m['width'], m['height']
-    if texture_mips.CODECS[fmt][0] == 4 and max(w, h) > ICON_SIZE and w % 4 == 0 and h % 4 == 0:texels, w, h = texture_mips.first_level(fmt, data, w, h)
-    else:texels = texture_mips.decode_level(fmt, data, w, h)
-    while max(w, h) > ICON_SIZE:texels, w, h = texture_mips.downsample(fmt, texels, w, h)
-    rows = b''.join(b'\0'+bytes(min(255, max(0, int(c+0.5))) for t in texels[y*w:(y+1)*w] for c in texture_mips.from_filter(fmt, t)) for y in range(h))
+    level = texture_mips.decode_level(fmt, data, w, h)
+    while max(level.shape[:2]) > ICON_SIZE:level = texture_mips.halved(fmt, level)
+    h, w = level.shape[:2]; rows = b''.join(b'\0'+row.tobytes() for row in np.rint(texture_mips.values(fmt, level)).astype(np.uint8))
     def chunk(kind, body):return struct.pack('>I', len(body))+kind+body+struct.pack('>I', zlib.crc32(kind+body))
     png = b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR', struct.pack('>2I5B', w, h, 8, 6, 0, 0, 0))+chunk(b'IDAT', zlib.compress(rows, 9))+chunk(b'IEND', b'')
     url = 'data:image/png;base64,'+base64.b64encode(png).decode()
@@ -655,8 +654,7 @@ def place_variants(appearance, source, items, read, put, warn):
             warn('variants_too_large:'+sid); continue
         stored.update(new); size += grown; count += len(mine)
         placed.append((sid, mine))
-    order = list(stored)
-    blobs = dict(zip(order, texture_mips.fill_all([(stored[k], k[1]) for k in order])))
+    blobs = {k: texture_mips.filled(blob, k[1]) for k, blob in stored.items()}
     entries, textures = [], {}
     for sid, mine in placed:
         for v, mesh, resource, f, spec, names, block in mine:

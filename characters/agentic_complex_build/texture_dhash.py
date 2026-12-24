@@ -1,61 +1,37 @@
 """The 64-bit difference hash (dHash) XXMI computes on the GPU for a texture (DHash64Gpu.cpp), so that a mod's texture filter
-(`match_dhash`, `match_confidence`) can be matched to the original texture it names. Standard library only: this module ships
-in the app's content."""
+(`match_dhash`, `match_confidence`) can be matched to the original texture it names."""
 import math
 
-from .texture_mips import CODECS, filter_texel
+import numpy as np
+
+from .texture_mips import CODECS, pixels
 
 # XXMI's [Rendering] dhash_mip_size: the shorter side of the smallest level it prefers to hash.
 MIP_SIZE = 256
 
 
-def sampler(fmt, width, height, data):
-    """A function of (u, v) giving the bilinear, clamp-addressed RGBA sample of a level, decoding each block once."""
-    bw, nb, decode, _, srgb, _ = CODECS[fmt]
-    bx = (width+bw-1)//bw
-    blocks = {}
+def sampled(fmt, width, height, data, u, v):
+    """The bilinear, clamp-addressed RGBA samples of a level at arrays u, v, as a D3D11 view of the format returns them."""
+    n, nb = CODECS[fmt][:2]; blocks, across = np.frombuffer(data, np.uint8).reshape(-1, nb), (width+n-1)//n
+    x, y = u*width-.5, v*height-.5; x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int); fx, fy = (x-x0)[:, None], (y-y0)[:, None]
 
     def texel(x, y):
-        i, j = x//bw, y//bw
-        texels = blocks.get((i, j))
-        if texels is None:
-            k = (j*bx+i)*nb
-            values = decode(data[k:k+nb])
-            # As a D3D11 view of the format returns it; BC5's decoder already gives (R, G, 0, 255).
-            texels = blocks[i, j] = [filter_texel(srgb, values[p:p+4]) for p in range(0, len(values), 4)]
-        return texels[(y-j*bw)*bw+x-i*bw]
-
-    def sample(u, v):
-        tx, ty = u*width-0.5, v*height-0.5
-        x0, y0 = math.floor(tx), math.floor(ty)
-        fx, fy = tx-x0, ty-y0
-        xa, xb = min(max(x0, 0), width-1), min(max(x0+1, 0), width-1)
-        ya, yb = min(max(y0, 0), height-1), min(max(y0+1, 0), height-1)
-        c00, c10, c01, c11 = texel(xa, ya), texel(xb, ya), texel(xa, yb), texel(xb, yb)
-        # a+f*(b-a) keeps a flat region exactly flat, so equal neighbours never set a bit.
-        out = []
-        for a, b, c, d in zip(c00, c10, c01, c11):
-            top, bottom = a+fx*(b-a), c+fx*(d-c)
-            out.append(top+fy*(bottom-top))
-        return out
-
-    return sample
+        x, y = x.clip(0, width-1), y.clip(0, height-1)
+        return pixels(fmt, blocks[y//n*across+x//n])[np.arange(len(x)), y % n*n+x % n]
+    # a+f*(b-a) keeps a flat region exactly flat, so equal neighbours never set a bit.
+    def between(a, b, f):return a+f*(b-a)
+    return between(between(texel(x0, y0), texel(x0+1, y0), fx), between(texel(x0, y0+1), texel(x0+1, y0+1), fx), fy)
 
 
 def dhash(rd_format_name, levels):
     """The dHash of a texture whose levels are [(width, height, data)] from level 0 down, `rd_format_name` a CODECS key."""
-    if rd_format_name not in CODECS:raise ValueError('unsupported_texture_format')
     # The level XXMI hashes: the smallest whose shorter side is at least MIP_SIZE, else level 0.
     width, height, data = next((v for v in reversed(levels) if min(v[:2]) >= MIP_SIZE), levels[0])
-    sample = sampler(rd_format_name, width, height, data)
-    rows = [[0.25*sum(sample((x+0.5)/9, (y+0.5)/8)) for x in range(9)] for y in range(8)]
-    h = 0
-    for y, row in enumerate(rows):
-        for x in range(8):
-            if row[x] > row[x+1]:h |= 1 << (y*8+x)
+    y, x = np.mgrid[:8, :9]; grey = sampled(rd_format_name, width, height, data, (x.ravel()+.5)/9, (y.ravel()+.5)/8).sum(-1).reshape(8, 9)
+    h = sum(1 << int(i) for i in np.flatnonzero(grey[:, :-1] > grey[:, 1:]))
     if not h:
         # Flat image: the centre RGBA as 16-bit thermometer codes, R G in the high word, B A in the low.
-        r, g, b, a = ((1 << math.floor(min(max(c, 0.0), 1.0)*16+0.5))-1 for c in sample(0.5, 0.5))
+        r, g, b, a = ((1 << math.floor(min(max(c, 0.0), 1.0)*16+0.5))-1 for c in sampled(rd_format_name, width, height, data, np.array([.5]), np.array([.5]))[0])
         h = (r << 16 | g) << 32 | b << 16 | a
     return h
 

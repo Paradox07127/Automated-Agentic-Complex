@@ -26,10 +26,9 @@ def strands(shape=SHAPE):
 
 
 def levels(blob):
-    """The uint8 RGBA levels of a BC7 blob, bottom row first as it holds them."""
-    for m in blob.mips:
-        w, h = m['width'], m['height']; across = (w+3)//4; raw = blob.data[m['offset']:m['offset']+m['size']]
-        blocks = np.array([texture_mips.bc7_decode(raw[k:k+16]) for k in range(0, len(raw), 16)], np.uint8).reshape(-1, across, 4, 4, 4); yield blocks.transpose(0, 2, 1, 3, 4).reshape(-1, across*4, 4)[:h, :w]
+    """The RGBA levels of a texture from 0 to 255, bottom row first as it holds them."""
+    fmt = blob.rd_format_name
+    for m in blob.mips:yield np.rint(texture_mips.values(fmt, texture_mips.decode_level(fmt, blob.data[m['offset']:m['offset']+m['size']], m['width'], m['height'])))
 
 
 def psnr(a, b):return 10*np.log10(255**2/((np.asarray(a, float)-b)**2).mean())
@@ -58,7 +57,34 @@ RED, BLUE = b'\0\0\xff', b'\xff\0\0'
 def light(pixels):return 255*parts.linear(np.asarray(pixels, float)/255)
 
 
+# One block of each BC7 mode and the CRC-32 of its 64 RGBA bytes.
+BC7_BLOCKS = (('8b4ae5f1a94106a0956a26afbccdafe5', 0xdcc47786), ('62f90a945f5693c642276ad5ab2da739', 0x1760bc96), ('4451370e99b2d74c3427fa48d732a1df', 0x8e9ed785),
+              ('78aca1e926115901dd06f27f8f063cd2', 0xe98f5538), ('5019a621f9bd0ccc21397c1ec795ca77', 0xc542bc6e), ('60dc03d17a88934d85527357a2e64647', 0x764c1884),
+              ('c03e2fb81f223f4192c58efd5185f071', 0xa0bc8648), ('80f7677a1f132a818d882195a100b28d', 0x7e519229))
+
+
 class ModelImages(unittest.TestCase):
+    def test_a_bc7_block_of_every_mode_has_its_pixels(self):
+        found = images.bc7_pixels(np.frombuffer(bytes.fromhex(''.join(b for b, _ in BC7_BLOCKS)), np.uint8).reshape(-1, 16))
+        self.assertEqual([zlib.crc32(px.tobytes()) for px in found], [crc for _, crc in BC7_BLOCKS])
+
+    def test_a_mods_texture_of_one_level_gets_the_rest_in_its_own_format(self):
+        a = np.dstack([painted(), strands()])/255
+        for fmt, (_, _, _, _, color, normal) in texture_mips.CODECS.items():
+            if normal:continue
+            first = texture_mips.encode_level(fmt, np.concatenate([parts.linear(a[..., :3]), a[..., 3:]], -1) if color else a)
+            one = texture_mips.TextureBlob(first, SHAPE[1], SHAPE[0], fmt, texture_mips.chain(fmt, SHAPE[1], SHAPE[0], 1)); blob = texture_mips.filled(one, 8)
+            self.assertEqual((blob.data[:len(first)], len(blob.mips), blob.mips[-1]['width']), (first, 8, 1)); want, *rest = levels(blob)
+            for level in rest[:3]:
+                want = np.concatenate([255*parts.srgb(images.halved(light(want[..., :3]))/255), images.halved(want[..., 3:])], -1) if color else images.halved(want)
+                self.assertEqual(level.shape, want.shape); self.assertGreater(psnr(level, want), 24, fmt)
+
+    def test_a_normal_maps_levels_hold_unit_vectors(self):
+        # Two slopes that lean apart average to a flat surface's vector, not to a shorter one.
+        level = np.empty((16, 16, 2)); level[..., 0] = (1+np.where(np.arange(16)//4 % 2, .6, -.6))/2; level[..., 1] = (1+.48)/2
+        for _ in range(3):level = texture_mips.halved('BC5_UNORM_BLOCK', level)
+        np.testing.assert_allclose(2*level-1, np.broadcast_to([0, .6], level.shape), atol=1e-6)
+
     def test_a_compressed_texture_looks_like_its_picture_at_every_size(self):
         a = painted()
         for color in (True, False):

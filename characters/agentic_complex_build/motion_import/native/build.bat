@@ -67,7 +67,7 @@ cl /nologo /LD /O2 /MT /W0 /DLZFSE_DLL /DLZFSE_DLL_EXPORTS "%HERE%lzfse\lzfse_de
 goto compiled
 
 :image
-cl /nologo /LD /O2 /MT /W0 /DNDEBUG "%IMAGE%\image.c" "%IMAGE%\bc7enc.c" /Fe:%BUILT%
+cl /nologo /LD /O2 /MT /W0 /DNDEBUG "%IMAGE%\image.c" /Fe:%BUILT%
 
 :compiled
 set "CODE=%errorlevel%"

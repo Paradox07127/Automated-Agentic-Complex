@@ -14,7 +14,7 @@ fbx)
 lzfse)
 	library "$here"/lzfse/{lzfse_decode,lzfse_decode_base,lzfse_fse,lzvn_decode_base}.c -o "$2" ;;
 image)
-	library -DNDEBUG "$image/image.c" "$image/bc7enc.c" -o "$2" ;;
+	library -DNDEBUG "$image/image.c" -o "$2" ;;
 *)
 	echo "build.sh: no target $1" >&2; exit 1 ;;
 esac

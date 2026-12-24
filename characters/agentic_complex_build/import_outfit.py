@@ -537,7 +537,7 @@ def fill_mips(short, blob_of, warnings, filled):
     warnings += ['needs_mips:'+f for f in dict.fromkeys(f for f, _ in short) if blob_of(f).rd_format_name not in texture_mips.CODECS]
     jobs = [k for k in short if k not in filled and blob_of(k[0]).rd_format_name in texture_mips.CODECS]
     # A texture smaller than its slot's template has fewer levels than the template's chain, down to 1x1.
-    filled.update(zip(jobs, texture_mips.fill_all([(blob_of(f), min(n, max(blob_of(f).width, blob_of(f).height).bit_length())) for f, n in jobs])))
+    filled.update({(f, n): texture_mips.filled(blob_of(f), min(n, max(blob_of(f).width, blob_of(f).height).bit_length())) for f, n in jobs})
     for k in short:
         for held, key in short[k] if k in filled else ():held[key] = filled[k]
 
