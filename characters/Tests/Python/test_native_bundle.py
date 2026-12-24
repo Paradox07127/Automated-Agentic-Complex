@@ -20,13 +20,13 @@ def frame(blob, data):
 
 
 def package(root):
-    """Writes the package tree at root; returns its bundle.json document."""
+    """Writes the package tree at root."""
     ref = lambda name: dict(file=name)
     shader = b'\3\2\x23\7'
-    bundle = dict(schema='metal-native-character-bundle/v1', characters=[dict(
-        id='t', default_clip='A', default_appearance='default', presentation=ref('presentation.json'), actor_archive=ref('actor/manifest.json'),
+    bundle = dict(
+        default_clip='A', presentation=ref('presentation.json'), actor_archive=ref('actor/manifest.json'),
         source=ref('source/manifest.json'), library=ref('programs/manifest.json'), graph=ref('graph/frame-graph.json'),
-        lighting=ref('lighting/lighting.json'), vulkan_frame=ref('vulkan/frame.bin'))])
+        lighting=ref('lighting/lighting.json'), vulkan_frame=ref('vulkan/frame.bin'))
     voice = dict(character='t', language='zh', model=dict(languages=dict(zh=dict(
         references=[dict(ref('voice/zh/reference-1.wav'), text='x')]))))
     files = {
@@ -52,7 +52,6 @@ def package(root):
            'voice/zh/reference-1.wav': b'wav'}
     for name, data in raw.items():
         (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_bytes(data)
-    return bundle
 
 
 def names(root):return sorted(p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file())
@@ -60,19 +59,19 @@ def names(root):return sorted(p.relative_to(root).as_posix() for p in root.rglob
 
 class ExtractedPackageTest(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.TemporaryDirectory(); self.root = Path(self.dir.name); self.bundle = package(self.root)
+        self.dir = tempfile.TemporaryDirectory(); self.root = Path(self.dir.name); package(self.root)
 
     def tearDown(self):self.dir.cleanup()
 
     def test_prune_removes_what_nothing_names_and_keeps_the_rest(self):
         before = names(self.root)
-        self.assertEqual(native_bundle.prune(self.root, self.bundle), ['interaction/unread.json'])
+        self.assertEqual(native_bundle.prune(self.root), ['interaction/unread.json'])
         self.assertEqual(names(self.root), [n for n in before if n != 'interaction/unread.json'])
-        self.assertEqual(native_bundle.verify(self.root)['characters'], ['t'])
+        self.assertEqual(native_bundle.verify(self.root)['id'], 't')
 
     def test_a_missing_entry_is_named(self):
         (self.root/'actor/clips/A.keys').unlink()
-        with self.assertRaisesRegex(native_bundle.BundleError, 'actor/clips/A.keys'):native_bundle.prune(self.root, self.bundle)
+        with self.assertRaisesRegex(native_bundle.BundleError, 'actor/clips/A.keys'):native_bundle.prune(self.root)
 
 
 if __name__ == '__main__':

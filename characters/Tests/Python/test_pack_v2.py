@@ -55,9 +55,9 @@ def package_tree(root):
     rig = b'{"nodes": []}'
     members = {
         'character.json': json.dumps(dict(id='t', version='1.0.0', components=dict(render=dict(native_bundle=ref('bundle.json'))))).encode(),
-        'bundle.json': json.dumps(dict(schema='metal-native-character-bundle/v1', characters=[dict(
-            id='t', source=ref('source/manifest.json'), actor_archive=ref('actor/manifest.json'),
-            vulkan_frame=ref('vulkan/frame.bin'), graph=ref('graph/frame-graph.json'))])).encode(),
+        'bundle.json': json.dumps(dict(
+            source=ref('source/manifest.json'), actor_archive=ref('actor/manifest.json'),
+            vulkan_frame=ref('vulkan/frame.bin'), graph=ref('graph/frame-graph.json'))).encode(),
         'source/manifest.json': json.dumps(dict(schema='endfield-native-character-manifest-v1', draws=[draw], texture_variants=[texture_variant]),
                                              indent=2).encode(),
         'graph/frame-graph.json': json.dumps(dict(schema='metal-frame-graph-v1', sampler_overrides={'0:%s:1:0' % ('ab'*32): 'clamp'},

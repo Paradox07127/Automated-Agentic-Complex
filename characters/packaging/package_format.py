@@ -210,16 +210,14 @@ def file_names(value):
         for child in value:yield from file_names(child)
 
 
-def package_files(root, manifest):
-    """The names an extracted package at root reaches from its character.json and manifest, its bundle.json: each "file" of a
+def package_files(root):
+    """The names an extracted package at root reaches from its character.json, bundle.json among them: each "file" of a
     reached document, from the package root, and each blob a reached frame table names, but those under STAGE. ValueError for a missing document and
     for a clip without its own keys."""
-    runtime = {'character.json'}; queue = [json.loads((root/'character.json').read_bytes()), manifest]
-    frames = {e[VULKAN[0]]['file'] for e in manifest['characters'] if VULKAN[0] in e}
+    runtime = {'character.json'}; queue = [json.loads((root/'character.json').read_bytes())]
     while queue:
         for name in file_names(queue.pop()):
-            # character.json's render.native_bundle: manifest stands for it.
-            if name == 'bundle.json' or name in runtime or name.startswith(STAGE):continue
+            if name in runtime or name.startswith(STAGE):continue
             runtime.add(name)
             if name.endswith('.json'):
                 if not (root/name).is_file():raise ValueError('reference names no package entry: '+name)
@@ -229,7 +227,7 @@ def package_files(root, manifest):
                     required = [doc.get('keys')]+([doc['base'].get('keys'), doc['base'].get('bones')] if 'base' in doc else [])
                     if not all(isinstance(r, dict) and isinstance(r.get('file'), str) for r in required):
                         raise ValueError('actor clip names no keys or base keys/bones: '+name)
-            elif name in frames:runtime.update(n for n in blob_names((root/name).read_bytes()) if not n.startswith(STAGE))
+            elif name == VULKAN[1]:runtime.update(n for n in blob_names((root/name).read_bytes()) if not n.startswith(STAGE))
     return runtime
 
 

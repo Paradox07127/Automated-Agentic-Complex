@@ -101,14 +101,14 @@ def left_behind(package):
     from motion_tool import animation_rows, motion_import
     from package_format import package_files as reached
     if not package.render_enabled or not package.has_overlay(): return set()
-    shipped, take, manifest = PackagePath(package.root._archive, None), motion_import(".take"), read_json(package.resolve(package.native_ref))
+    shipped, take = PackagePath(package.root._archive, None), motion_import(".take")
     outfits = {"outfit-" + a["id"] for a in read_json(package.resolve(package.native_entry["presentation"]))["appearances"]}
     actions = {row["id"] for row in animation_rows(package)}
     def gone(path):
         report = take.read_report(path)
         return report["action"]["id"] not in actions if report.get("schema") == take.RESULT_SCHEMA else \
             path.name.startswith("outfit-") and path.name[:-len(".json")] not in outfits
-    return reached(shipped, manifest) - reached(package.root, manifest) | {path._at for path in shipped.glob("provenance/*.json") if gone(path)}
+    return reached(shipped) - reached(package.root) | {path._at for path in shipped.glob("provenance/*.json") if gone(path)}
 
 
 def main():

@@ -53,11 +53,11 @@ def motion_fixture(root, cid="fixture", rig=None):
                                                                                    for name, (length, loop) in lengths.items()], "meshes": []}),
                       "data": [put("animation/" + name, value) for name, value in animation.items()]},
         "interaction": {"data": [put("interaction/" + name, value) for name, value in interaction.items()]}})
-    entry = dict(id=cid, default_clip="idle", default_appearance="default", presentation=pack, actor_archive=archive, source=source,
+    entry = dict(default_clip="idle", presentation=pack, actor_archive=archive, source=source,
         library=put("programs/manifest.json", {"schema": "metal-program-library-v1", "programs": []}),
         graph=put("graph/frame-graph.json", {"schema": "metal-frame-graph-v1", "passes": []}),
         lighting=put("lighting/lighting.json", {"schema": "metal-product-lighting/v1", "sphere_source": put("lighting/sphere.json", {})}))
-    put("bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [entry]})
+    put("bundle.json", entry)
 
 
 class MotionToolTests(unittest.TestCase):

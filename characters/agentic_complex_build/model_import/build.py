@@ -322,7 +322,6 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
         retold(work, character, model, fit, contacts, list(names.values())); cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
-        entry.update(id=character, default_appearance='default')
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license),
                           capabilities=[c for c in base.capabilities if c.startswith(('motion.', 'render.', 'persona.'))],
@@ -332,13 +331,11 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
             shown = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); work.place(shown).write_bytes(picture)
             definition['components']['ui'] = dict(head=dict(file=shown), portrait=dict(file=shown))
         for path, doc in ((work.source_name, work.source), (work.graph_name, work.graph), (work.palette_name, work.palette), (work.pack_name, work.pack),
-                          (work.native_name, work.native), ('character.json', definition), ('persona/card.json', dict(card, name=name)),
+                          ('character.json', definition), ('persona/card.json', dict(card, name=name)),
                           ('persona/lore.json', dict(budget_tokens=0, entries=[]))):
             work.write(path, doc)
         tell('package'); work.place(entry['vulkan_frame']['file']).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put))
-        # The bundle's files inventory lists the base's entries, the dropped ones too.
-        named = package_format.package_files(work.root, {k: v for k, v in work.native.items() if k != 'files'})
-        container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in {work.native_name, *named}})
+        container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in package_format.package_files(work.root)})
     return dict(scale=round(float(fit.scale), 4), left_out=model.left_out, license=model.info.license,
                 parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],
                 pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])

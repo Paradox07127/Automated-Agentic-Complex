@@ -652,7 +652,7 @@ class Copy:
     def __init__(self, package):
         self.package, self.root, self.stage = package, package.root, package.overlay
         self.native_name = package.native_ref['file']
-        self.native = read_json(self.root/self.native_name); self.entry = self.native['characters'][0]
+        self.entry = read_json(self.root/self.native_name)
         self.source_name, self.graph_name, self.pack_name = (self.entry[k]['file'] for k in ('source', 'graph', 'presentation'))
         self.source, self.graph, self.pack = (read_json(self.root/n) for n in (self.source_name, self.graph_name, self.pack_name))
         self.palette_name = pack_rows.single(self.pack, 'animation', 'palette_contract')
@@ -863,7 +863,7 @@ def write_package(package, copy, appearance, cloned, hidden, warnings, progress)
         if m['mesh'].startswith('outfit:') or m['mesh'] in cloned:continue
         if m['mesh'] in hidden:
             if m.get('appearances') is None:m['appearances'] = others
-        elif copy.entry['default_appearance'] in (m.get('appearances') or ()):m['appearances'] = m['appearances']+[appearance['id']]
+        elif others[0] in (m.get('appearances') or ()):m['appearances'] = m['appearances']+[appearance['id']]
     progress('compose', 1); progress('write', 0)
     for name, document in ((copy.source_name, copy.source), (copy.graph_name, copy.graph), (copy.palette_name, palette), (copy.pack_name, pack)):
         copy.write(name, document)

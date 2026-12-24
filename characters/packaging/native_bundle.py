@@ -2,7 +2,6 @@
 """Verify and prune an extracted character package, whose references name entries from its root."""
 import argparse, json, pathlib, sys
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'agent/agentd'))
-from resource_store import digest
 from character import pack_rows
 from package_format import package_files
 
@@ -22,6 +21,7 @@ def load(path):
     return json.loads(path.read_bytes(),object_pairs_hook=unique,parse_constant=lambda v:(_ for _ in ()).throw(BundleError(f'nonfinite JSON: {v}')))
 def check_coverage(root,entry):
     """The frame graph prepares every draw of the default clip in the default appearance."""
+    # agentd and both renderers start her in the first appearance.
     source=load(root/entry['source']['file']);graph=load(root/entry['graph']['file']);pack=load(root/entry['presentation']['file']);archive=load(root/entry['actor_archive']['file'])
     presentation=(root/entry['presentation']['file']).parent
     contract=load(pack_rows.resolve(presentation,pack_rows.single(pack,'animation','palette_contract')))
@@ -38,9 +38,8 @@ def check_coverage(root,entry):
     for i,d in enumerate(source['draws']):
         # NativeEndfieldRenderer source schedule: opaque PreGBuffer only.
         if (d['pass_name']!='PreGBuffer' or d['queue']<=2500) and d.get('serialized_disabled_lightmode_match') is not True:by_mesh.setdefault(d['mesh'],[]).append(i)
-    appearances=[a['id'] for a in pack['appearances']];default=entry['default_clip'];worn=set()
-    require(pack['id']==entry['id'],'bundle/presentation document character identity mismatch')
-    require(entry['default_appearance'] in appearances,'default appearance absent from the presentation document')
+    appearances=[a['id'] for a in pack['appearances']];default,first=entry['default_clip'],appearances[0];worn=set()
+    require(pack['id']==load(root/DEFINITION)['id'],'definition/presentation document character identity mismatch')
     owner_clips={c['name'] for c in archive['clips']}
     require(default in owner_clips,'default clip absent from ActorArchive')
     composite_path=pack_rows.find(presentation,pack,'interaction','composites.json')
@@ -62,8 +61,8 @@ def check_coverage(root,entry):
     clip=aliases.get(default,default)
     missing=[m for m in contract['meshes'] if (m.get('visible_with_clips') is None or clip in m['visible_with_clips']) and unprepared(m['mesh'])]
     held=any(unprepared(mesh) for mesh in worn)
-    require(not held and not any(m.get('appearances') is None or entry['default_appearance'] in m['appearances'] for m in missing),
-            'default clip is not fully prepared in appearance '+entry['default_appearance'])
+    require(not held and not any(m.get('appearances') is None or first in m['appearances'] for m in missing),
+            'default clip is not fully prepared in appearance '+first)
 
 def motion_media_faces(root,entry):
     path=root/entry['presentation']['file'];pack=load(path)
@@ -75,30 +74,26 @@ def motion_media_faces(root,entry):
     require(all(isinstance(f,dict) and isinstance(f.get('facial_animation'),str) and f['facial_animation'] in ids for f in faces),'motion media face names an absent facial animation')
 
 
-def reached(root,manifest,indexed):
-    """The paths of indexed (those of the files under root but bundle.json) that manifest (root's bundle.json) and character.json reach:
-    package_files and the import reports. A name indexed lacks raises."""
-    runtime=package_files(root,manifest)
-    require(runtime<=set(indexed)|{DEFINITION},'references name no package entry: '+', '.join(sorted(runtime-set(indexed)-{DEFINITION})))
-    reports={n for n in indexed if n.startswith('provenance/') and n.endswith('.json') and isinstance(d:=load(root/n),dict) and d.get('schema') in REPORTS}
+def reached(root,present):
+    """The paths of present (those of the files under root) that character.json reaches: package_files and the import reports.
+    A name present lacks raises."""
+    runtime=package_files(root)
+    require(runtime<=present,'references name no package entry: '+', '.join(sorted(runtime-present)))
+    reports={n for n in present if n.startswith('provenance/') and n.endswith('.json') and isinstance(d:=load(root/n),dict) and d.get('schema') in REPORTS}
     return runtime|reports
 
-def verify(root):
-    root=pathlib.Path(root).resolve();manifest=load(root/'bundle.json')
-    require(len({e['id'] for e in manifest['characters']})==len(manifest['characters']),'duplicate character ID')
-    sizes={p.relative_to(root).as_posix():p.stat().st_size for p in root.rglob('*') if p.is_file() and p!=root/'bundle.json'}
-    runtime=reached(root,manifest,sizes)
-    for e in manifest['characters']:check_coverage(root,e);motion_media_faces(root,e)
-    unreached=sorted(set(sizes)-runtime);require(not unreached,'packaged files no runtime document names: '+', '.join(unreached))
-    return dict(schema='metal-native-bundle-verify/v1',bundle_sha256=digest(root/'bundle.json'),characters=[e['id'] for e in manifest['characters']],file_count=len(sizes),byte_count=sum(sizes.values()))
+def files(root):return {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}
 
-def prune(root,manifest):
-    """For a tool that edits the extracted package at root, before it lists root's files again: deletes each
-    file under root that reached (manifest: its bundle.json as the tool will write it) leaves out, and each directory it leaves
-    empty. Returns the deleted paths."""
-    root=pathlib.Path(root)
-    present={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}-{'bundle.json'}
-    gone=present-reached(root,manifest,present)
+def verify(root):
+    root=pathlib.Path(root).resolve();present=files(root)
+    unreached=sorted(present-reached(root,present));require(not unreached,'packaged files no runtime document names: '+', '.join(unreached))
+    entry=load(root/load(root/DEFINITION)['components']['render']['native_bundle']['file']);check_coverage(root,entry);motion_media_faces(root,entry)
+    return dict(id=load(root/DEFINITION)['id'],file_count=len(present),byte_count=sum((root/n).stat().st_size for n in present))
+
+def prune(root):
+    """Deletes each file of the extracted package at root that reached leaves out, and each directory it leaves empty. Returns the
+    deleted paths."""
+    root=pathlib.Path(root);present=files(root);gone=present-reached(root,present)
     for rel in gone:
         (root/rel).unlink();folder=(root/rel).parent
         while folder!=root and not any(folder.iterdir()):folder.rmdir();folder=folder.parent

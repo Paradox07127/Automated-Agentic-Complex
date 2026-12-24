@@ -363,19 +363,14 @@ class Package:
                  for k in ("character", "language")), "invalid_voice_profile")
             if "model" in c["voice"]:
                 self.voice_references = self._voice_references(c["voice"]["model"], c["voice"]["language"])
-        self.native = self.native_entry = None
+        self.native_entry = None
         if not self.render_enabled: return
-        self.native = read_json(self.resolve(self.native_ref))
-        entries = self.native.get("characters") if isinstance(self.native, dict) else None
-        need(isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict)
-             and entries[0].get("id") == self.id, "native_character_identity_mismatch")
-        self.native_entry = entry = entries[0]
-        # The Mac renderer decodes these for every character of the published bundle: one missing field fails it whole.
+        self.native_entry = entry = read_json(self.resolve(self.native_ref))
+        # The renderers decode these for every character of the published bundle: one missing field fails it whole.
         for field in NATIVE_FIELDS:
-            need(isinstance(entry.get(field), dict) and isinstance(entry[field].get("file"), str),
+            need(isinstance(entry, dict) and isinstance(entry.get(field), dict) and isinstance(entry[field].get("file"), str),
                  "invalid_native_entry: " + field)
-        for field in ("default_clip", "default_appearance"):
-            need(isinstance(entry.get(field), str), "invalid_native_entry: " + field)
+        need(isinstance(entry.get("default_clip"), str), "invalid_native_entry: default_clip")
 
     @staticmethod
     def _voice_references(model, language):
