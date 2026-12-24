@@ -14,7 +14,7 @@ from infra.schema import problems  # noqa: E402
 from test_c6_fixtures import schema  # noqa: E402
 import test_spatial  # noqa: E402
 
-GRAPH = {"schema": "endfield-motion-graph/v1", "character": "hero", "edges": [], "clips": [], "chains": {}}
+GRAPH = {"schema": "endfield-motion-graph/v1", "character": "hero", "edges": [], "clips": [], "chains": {}, "poses": {}}
 
 
 def groups_pack(root):
@@ -64,6 +64,19 @@ class MotionGroupsRouteTest(test_spatial.ServerCase):
             body = self.request("GET", "/characters/hero/motion-graph")[1]
         links = self.server.motion_edits.links("hero")
         self.assertEqual((body["chains"], body["chain_links"], asked), ({"wave": []}, links, [links]))
+
+    def test_an_imported_dance_is_no_motion_of_hers(self):
+        dance, own = "imported_vmd_short", {"name": "wave"}
+        test_spatial.add_clips(self.pack, {dance: (8.0, False, "stand", "stand", {"interruptible": True})})
+        test_spatial.edit(self.pack, "animation/actions.json", lambda d: d["actions"].append(
+            {"id": "mmd_short", "section": "idle", "clips": [dance]}))
+        graph = {**GRAPH, "clips": [own, {"name": dance}], "chains": {"wave": [], dance: []}, "poses": {"wave": {}, dance: {}}}
+        test_spatial.edit(self.pack, "animation/motion-graph.json", lambda d: d.update(graph))
+        chooser = MotionChooser(self.pack)
+        chooser.set_action_switches({})
+        self.assertNotIn("mmd_short", chooser.switches)
+        body = self.request("GET", "/characters/hero/motion-graph")[1]
+        self.assertEqual((body["clips"], body["chains"], body["poses"]), ([own], {"wave": []}, {"wave": {}}))
 
 
 if __name__ == "__main__":

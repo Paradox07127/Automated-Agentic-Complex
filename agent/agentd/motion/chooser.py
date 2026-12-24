@@ -10,6 +10,7 @@ import struct
 from character import pack_rows
 from character.routine import BUSY
 from character_library import CHAIN_LINKS
+from motion.catalog import DANCE_ACTION
 from motion.edits import laid
 
 LOG = logging.getLogger(__name__)
@@ -328,7 +329,8 @@ class Pack:
         self.excluded = {c for c in pooled if self.start_posture(c) in ("stand", *LIFTED)
                          and self._excluded_family(c, self.rest_clip(c))}
         self.actions = [r for section in ("animation", "interaction") for r in table(section + "/actions.json")["actions"]
-                        if r["id"] not in SETTING_ROWS and r.get("command") not in ("camera", "scene")]
+                        if r["id"] not in SETTING_ROWS and not r["id"].startswith(DANCE_ACTION)
+                        and r.get("command") not in ("camera", "scene")]
         self.missing = {r["id"] for r in self.actions if r.get("unavailable_reason") is not None
                         or not self.rules.keys() >= {*(r.get("clips") or ()), *(r.get("required_clips") or ())}}
         # The seconds of each action whose chain the user changed: one cycle of each clip.

@@ -19,8 +19,10 @@ ROWS = [
     {"id": "lost", "name": "Lost", "section": "idle", "clips": ["a", "missing"]},
     {"id": "dance", "name": "Dance", "section": "idle", "clips": ["long"]},
     {"id": "ready", "name": "备战", "section": "idle", "clips": ["b"]},
+    {"id": "mmd_short", "name": "极乐净土", "section": "idle", "clips": ["imported_vmd_short"]},
 ]
-CLIPS = [{"name": "a", "length": 2.0}, {"name": "b", "length": 5.0}, {"name": "long", "length": 30.0}]
+CLIPS = [{"name": "a", "length": 2.0}, {"name": "b", "length": 5.0}, {"name": "long", "length": 30.0},
+         {"name": "imported_vmd_short", "length": 8.0}]
 
 
 class NoGenerator:
@@ -46,7 +48,8 @@ class MotionNamesTest(integration.IntegrationFixture):
 
     def test_a_marker_plays_the_motion_it_names_and_never_one_switched_off(self):
         for text, seconds, played in (("招手", 2.0, "wave_long"), ("Wave", 5.0, "wave"), ("waves her hand", 2.0, "wave"), ("备战", 3.0, "ready"),
-                                      ("点点头", 2.0, None), ("nods her head", 2.0, None), ("Lost", 2.0, None), ("Dance", 2.0, None)):
+                                      ("点点头", 2.0, None), ("nods her head", 2.0, None), ("Lost", 2.0, None), ("Dance", 2.0, None),
+                                      ("极乐净土", 6.0, None)):
             with self.subTest(text):
                 self.offered.clear()
                 [[(name, length)]] = self.parsed(f"[intent:greet][motion:{text}|{seconds}]你好。")
@@ -73,6 +76,7 @@ class MotionNamesTest(integration.IntegrationFixture):
                 self.assertIn("招手", prompt)
                 self.assertIn("备战", prompt)
                 self.assertNotIn("点点头", prompt)
+                self.assertNotIn("极乐净土", prompt)
                 self.assertFalse([example for example in re.findall(r"\[motion:[^\]]*\]", prompt)
                                   if re.search(r"\b(walk|step|run|stroll|march)", example)])
                 until(self, lambda: not self.server._live_lines)

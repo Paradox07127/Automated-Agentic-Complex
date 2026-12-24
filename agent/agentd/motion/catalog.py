@@ -6,6 +6,7 @@ import c1
 
 SECTIONS = ("talk", "react", "touch", "idle")
 MIN_LENGTH, MAX_LENGTH = c1.MOTION_LENGTH  # s
+DANCE_ACTION, DANCE_CLIP = "mmd_", "imported_vmd_"  # what import_vmd begins the ids of a dance with: no motion of hers
 _SUBJECT = re.compile(r"(?:an?|the) (?:person|man|woman|girl|character)\b", re.IGNORECASE)
 GROUPS = json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))
 ACTS = json.loads((Path(__file__).with_name("acts.json")).read_text(encoding="utf-8"))
@@ -34,7 +35,7 @@ def playable(package_root):
     found = []
     for action in actions:
         names = action.get("clips") or []
-        if action.get("section") not in SECTIONS or action.get("command") or action.get("unavailable_reason") \
+        if action.get("section") not in SECTIONS or action["id"].startswith(DANCE_ACTION) or action.get("command") or action.get("unavailable_reason") \
                 or not names or any(name not in lengths for name in names):
             continue
         length = action.get("duration") or sum(lengths[name] for name in names)

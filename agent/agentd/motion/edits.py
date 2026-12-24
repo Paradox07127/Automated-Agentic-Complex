@@ -8,6 +8,7 @@ from pathlib import Path
 from character_library import CHAIN_LINKS, MOTION_MAP, read_json
 from fsutil import atomic_write_json
 from infra.set_aside import load_json
+from motion.catalog import DANCE_CLIP
 
 LOG = logging.getLogger(__name__)
 KEYS = ("switches", "lists", "blend", "links")
@@ -53,11 +54,15 @@ def _looping(clips):
 
 
 def motion_graph(package, links):
-    """package's motion graph under links."""
-    if not links:
-        return read_json(package.root / "animation/motion-graph.json")
-    from motion_tool import content_module
-    return content_module("motion_import.chain_edit").graph(package, links)
+    """package's motion graph under links, without the dances the renderers need in the package's file."""
+    if links:
+        from motion_tool import content_module
+        graph = content_module("motion_import.chain_edit").graph(package, links)
+    else:
+        graph = read_json(package.root / "animation/motion-graph.json")
+    hers = lambda clips: {clip: value for clip, value in clips.items() if not clip.startswith(DANCE_CLIP)}  # noqa: E731
+    return {**graph, "clips": [clip for clip in graph["clips"] if not clip["name"].startswith(DANCE_CLIP)],
+            "chains": hers(graph["chains"]), "poses": hers(graph["poses"])}
 
 
 def changed_links(package, links, edits):
