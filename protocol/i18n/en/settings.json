@@ -983,49 +983,56 @@
     "entry": {
       "light_ai": {
         "page": "Full chat page and topic list",
-        "profile": "The Profile tab",
-        "keys": "The Chat and Profile keys",
-        "ring": "Open Chat",
-        "palette": "Open AI Chat",
-        "kernel": "Engine picker in Settings › AI Engine"
+        "profile": "The $t(common:nav.profile) tab",
+        "keys": "The $t(common:nav.chat) and $t(common:nav.profile) keys",
+        "ring": "$t(surfaces:ring.goChat)",
+        "palette": "$t(common:nav.chat)"
       },
       "voice": {
         "mic": "Mic button beside the input",
-        "pane": "Voice pane (preview & tune)",
+        "pane": "$t(common:nav.voice) pane (preview & tune)",
         "quick": "Mic button (voice input)",
-        "dock": "Voice Input button (hold or tap to talk)",
-        "stop": "The Stop Speech key",
-        "hotkey": "Hold to talk / tap to talk"
+        "dock": "$t(surfaces:shared.voiceInput) button (hold or tap to talk)",
+        "stop": "The $t(home:right.stopSpeech) key",
+        "hotkey": "Hold to talk / tap to talk",
+        "palette": "$t(common:nav.voice)"
       },
       "screen_awareness": {
-        "tabs": "The Recap and Projects tabs",
-        "key": "The Recap key",
-        "ring": "Do Not Disturb (no screen watching while it is on)",
-        "brief": "The Time tab and the exclusion list"
+        "tabs": "The $t(common:nav.recap) and $t(common:nav.projects) tabs",
+        "key": "The $t(common:nav.recap) key",
+        "ring": "$t(surfaces:ring.quiet) (no screen watching while it is on)",
+        "brief": "The $t(overview:stats.side.apps) tab and the exclusion list"
       },
       "screen_reading": {
-        "home": "The Read My Screen key",
-        "dock": "“Let the character see the screen” key (hover the Operator)",
-        "quick": "Attach Current Window toggle",
-        "palette": "Read My Screen",
+        "home": "The $t(plugins:screen_reading) key",
+        "dock": "“$t(surfaces:dock.lookScreen)” key (hover the Operator)",
+        "quick": "$t(surfaces:quickInput.attachWindow) toggle",
+        "palette": "$t(plugins:screen_reading)",
         "hotkey": "Read the screen, read the selection"
       },
       "daily_brief": {
-        "reports": "Daily and weekly reports on the Daily Report page",
-        "projects": "The Projects tab"
+        "page": "Full page (daily, weekly & timeline)",
+        "keys": "The $t(common:nav.dailyReport), $t(home:right.her) and $t(home:right.time) keys",
+        "projects": "The $t(common:nav.projects) tab",
+        "palette": "$t(common:nav.dailyReport)"
       },
       "coding_sessions": {
-        "group": "The Agent Sessions list",
-        "brief": "Sessions in progress"
+        "group": "The $t(plugins:coding_sessions) list",
+        "brief": "Sessions in progress",
+        "palette": "$t(common:nav.tasks)"
       },
       "personal_agent": {
-        "tasks": "The Scheduled tab",
+        "tasks": "The $t(tasks:page.tabs.sched) tab",
         "attach": "Input + to add files, or drop files on the Operator",
-        "home": "The Scheduled key",
-        "palette": "Assign Task {{key}}"
+        "home": "The $t(home:right.sched) key",
+        "palette": "$t(common:actions.assignTask) {{key}}"
+      },
+      "harness_bridge": {
+        "kernel": "Engine picker in $t(common:nav.settings) › $t(settings:groups.kernel.label)",
+        "palette": "$t(shell:palette.recheck.label)"
       },
       "computer_use": {
-        "banner": "The “Computer Control in Progress” banner shows while the Operator acts",
+        "banner": "The “$t(shell:computerUse.title)” banner shows while the Operator acts",
         "none": "No key of its own: ask the Operator in chat or in a task"
       },
       "external_access": {
@@ -1033,26 +1040,28 @@
         "none": "No UI button; called by local MCP or CLI clients"
       },
       "motion_generation": {
-        "tab": "Motions › Generate tab",
-        "ring": "Play › Motion Generation",
-        "palette": "Open Motion Generation"
+        "tab": "$t(common:nav.motions) › $t(common:nav.generate) tab",
+        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)",
+        "palette": "$t(plugins:motion_generation)",
+        "home": "The $t(plugins:motion_generation) key"
       },
       "motion_capture": {
-        "page": "Video Motion Capture tab (pick a video)",
-        "ring": "Play › Video Motion Capture",
-        "palette": "Video Motion Capture"
+        "page": "$t(mmd:page.tabMocap) tab (pick a video)",
+        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goMocap)",
+        "palette": "$t(surfaces:ring.goMocap)"
       },
       "dance": {
-        "rail": "Dance cell on the right rail (import & setlist)",
-        "ring": "Motions › Dances for quick setlist playback",
+        "rail": "$t(common:nav.dance) cell on the right rail (import & setlist)",
+        "ring": "$t(common:nav.motions) › $t(surfaces:ring.dances) for quick setlist playback",
         "drop": "Drop .vmd or MMD files onto the desktop Operator",
-        "palette": "Open Dance"
+        "palette": "$t(common:nav.dance)",
+        "home": "The $t(common:nav.dance) key"
       },
       "card_game": {
-        "ring": "Play › Cards (opens the card table)"
+        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goPlay) (opens the card table)"
       },
       "screen_live": {
-        "ring": "Play › Collaborate (start), or Stop collaborating"
+        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.collaborate) (start), or $t(surfaces:ring.stopShare)"
       }
     },
     "facts": "Permissions & cost",

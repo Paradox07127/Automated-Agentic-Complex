@@ -2,7 +2,7 @@ import { useQuery, type QueryClient, type UseQueryOptions } from '@tanstack/reac
 import { get } from '../bridge/agentd';
 import type { WireDiagState } from '../domain/wire';
 
-/** The one cache entry for `GET /diag/state`: the memory page's 回顾, settings, the overview's 时间 tab and the diag page read it. */
+/** The one cache entry for `GET /diag/state`: the memory page's 回顾, settings, the overview's 应用 tab and the diag page read it. */
 export const DIAG_STATE_KEY = ['diag', 'state'] as const;
 
 export const readDiagState = () => get<WireDiagState>('/diag/state');

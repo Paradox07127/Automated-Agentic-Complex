@@ -6791,49 +6791,56 @@ export interface Resources {
       "entry": {
         "light_ai": {
           "page": "整页对话与话题记录",
-          "profile": "「档案」页签",
-          "keys": "「对话」和「档案」键",
-          "ring": "「打开对话」",
-          "palette": "「打开 AI 对话」",
-          "kernel": "「设置 › AI 引擎」的 AI 引擎选择"
+          "profile": "「$t(common:nav.profile)」页签",
+          "keys": "「$t(common:nav.chat)」和「$t(common:nav.profile)」键",
+          "ring": "「$t(surfaces:ring.goChat)」",
+          "palette": "「$t(common:nav.chat)」"
         },
         "voice": {
           "mic": "输入框旁的麦克风键",
-          "pane": "「语音」面板（试听与调节）",
+          "pane": "「$t(common:nav.voice)」面板（试听与调节）",
           "quick": "麦克风键（语音输入）",
-          "dock": "「语音输入」键（按住或轻点说话）",
-          "stop": "「停止语音」键",
-          "hotkey": "按住说话 / 轻按说话"
+          "dock": "「$t(surfaces:shared.voiceInput)」键（按住或轻点说话）",
+          "stop": "「$t(home:right.stopSpeech)」键",
+          "hotkey": "按住说话 / 轻按说话",
+          "palette": "「$t(common:nav.voice)」"
         },
         "screen_awareness": {
-          "tabs": "「回顾」「项目」页签",
-          "key": "「回顾」键",
-          "ring": "「免打扰」（期间不看屏幕）",
-          "brief": "「时间」页签与排除名单"
+          "tabs": "「$t(common:nav.recap)」「$t(common:nav.projects)」页签",
+          "key": "「$t(common:nav.recap)」键",
+          "ring": "「$t(surfaces:ring.quiet)」（期间不看屏幕）",
+          "brief": "「$t(overview:stats.side.apps)」页签与排除名单"
         },
         "screen_reading": {
-          "home": "「屏幕识读」键",
-          "dock": "「让{{ta}}看屏幕」键（悬停{{ta}}触发）",
-          "quick": "「附上当前窗口」开关",
-          "palette": "「屏幕识读」",
+          "home": "「$t(plugins:screen_reading)」键",
+          "dock": "「$t(surfaces:dock.lookScreen)」键（悬停{{ta}}触发）",
+          "quick": "「$t(surfaces:quickInput.attachWindow)」开关",
+          "palette": "「$t(plugins:screen_reading)」",
           "hotkey": "触发屏幕识读、读取当前选中文本"
         },
         "daily_brief": {
-          "reports": "「每日简报」页里的日报和周报",
-          "projects": "「项目」页签"
+          "page": "整页（日报、周报与时间线）",
+          "keys": "「$t(common:nav.dailyReport)」「$t(home:right.her)」「$t(home:right.time)」键",
+          "projects": "「$t(common:nav.projects)」页签",
+          "palette": "「$t(common:nav.dailyReport)」"
         },
         "coding_sessions": {
-          "group": "「智能体会话」列表",
-          "brief": "进行中的会话进度"
+          "group": "「$t(plugins:coding_sessions)」列表",
+          "brief": "进行中的会话进度",
+          "palette": "「$t(common:nav.tasks)」"
         },
         "personal_agent": {
-          "tasks": "「定时」页签",
+          "tasks": "「$t(tasks:page.tabs.sched)」页签",
           "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
-          "home": "「定时」键",
-          "palette": "「派发任务」{{key}}"
+          "home": "「$t(home:right.sched)」键",
+          "palette": "「$t(common:actions.assignTask)」{{key}}"
+        },
+        "harness_bridge": {
+          "kernel": "「$t(common:nav.settings) › $t(settings:groups.kernel.label)」的 AI 引擎选择",
+          "palette": "「$t(shell:palette.recheck.label)」"
         },
         "computer_use": {
-          "banner": "{{ta}}操作时出现「电脑操作进行中」横幅",
+          "banner": "{{ta}}操作时出现「$t(shell:computerUse.title)」横幅",
           "none": "没有常驻按钮，在对话或任务里让{{ta}}做"
         },
         "external_access": {
@@ -6841,26 +6848,28 @@ export interface Resources {
           "none": "没有界面按键，由本机 MCP 或 CLI 客户端调用"
         },
         "motion_generation": {
-          "tab": "「动作 › 生成」页签",
-          "ring": "「玩法 › 动作生成」",
-          "palette": "「打开 动作生成」"
+          "tab": "「$t(common:nav.motions) › $t(common:nav.generate)」页签",
+          "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)」",
+          "palette": "「$t(plugins:motion_generation)」",
+          "home": "「$t(plugins:motion_generation)」键"
         },
         "motion_capture": {
-          "page": "「视频动捕」页签（选视频提取）",
-          "ring": "「玩法 › 视频动捕」",
-          "palette": "「视频动捕」"
+          "page": "「$t(mmd:page.tabMocap)」页签（选视频提取）",
+          "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goMocap)」",
+          "palette": "「$t(surfaces:ring.goMocap)」"
         },
         "dance": {
-          "rail": "右侧的「舞蹈」格（导入与排演出列表）",
-          "ring": "「动作 › 舞蹈」快速播放演出列表",
+          "rail": "右侧的「$t(common:nav.dance)」格（导入与排演出列表）",
+          "ring": "「$t(common:nav.motions) › $t(surfaces:ring.dances)」快速播放演出列表",
           "drop": "把 .vmd 等 MMD 文件直接拖到桌面角色身上",
-          "palette": "「打开 舞蹈」"
+          "palette": "「$t(common:nav.dance)」",
+          "home": "「$t(common:nav.dance)」键"
         },
         "card_game": {
-          "ring": "「玩法 › 打牌」（摆出桌面牌桌）"
+          "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goPlay)」（摆出桌面牌桌）"
         },
         "screen_live": {
-          "ring": "「玩法 › 协作」（开始共享），协作中可点「结束协作」"
+          "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.collaborate)」（开始共享），协作中可点「$t(surfaces:ring.stopShare)」"
         }
       },
       "facts": "权限与费用",

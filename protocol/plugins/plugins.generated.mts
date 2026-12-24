@@ -61,7 +61,8 @@ export const PLUGINS = [
       "quick.quick",
       "dock.dock",
       "home.stop",
-      "hotkey.hotkey"
+      "hotkey.hotkey",
+      "palette.palette"
     ],
     "permissions": [
       "microphone"
@@ -191,7 +192,8 @@ export const PLUGINS = [
     "entries": [
       "operator.tab",
       "ring.ring",
-      "palette.palette"
+      "palette.palette",
+      "home.home"
     ],
     "permissions": [],
     "asks_permissions": [],
@@ -268,7 +270,8 @@ export const PLUGINS = [
       "operator.rail",
       "ring.ring",
       "elsewhere.drop",
-      "palette.palette"
+      "palette.palette",
+      "home.home"
     ],
     "permissions": [],
     "asks_permissions": [],
@@ -323,7 +326,8 @@ export const PLUGINS = [
     "section": "external",
     "entries": [
       "tasks.group",
-      "dailyReport.brief"
+      "dailyReport.brief",
+      "palette.palette"
     ],
     "permissions": [],
     "asks_permissions": [
@@ -549,8 +553,10 @@ export const PLUGINS = [
     "icon": "history",
     "section": "screen",
     "entries": [
-      "dailyReport.reports",
-      "memory.projects"
+      "dailyReport.page",
+      "home.keys",
+      "memory.projects",
+      "palette.palette"
     ],
     "permissions": [],
     "asks_permissions": [],

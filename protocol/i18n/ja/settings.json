@@ -976,49 +976,56 @@
     "entry": {
       "light_ai": {
         "page": "会話ページ全体とトピック一覧",
-        "profile": "「プロファイル」タブ",
-        "keys": "「会話」と「プロファイル」キー",
-        "ring": "「会話を開く」",
-        "palette": "「AIチャットを開く」",
-        "kernel": "「設定 › AIエンジン」のエンジン選択"
+        "profile": "「$t(common:nav.profile)」タブ",
+        "keys": "「$t(common:nav.chat)」と「$t(common:nav.profile)」キー",
+        "ring": "「$t(surfaces:ring.goChat)」",
+        "palette": "「$t(common:nav.chat)」"
       },
       "voice": {
         "mic": "入力欄のマイクボタン",
-        "pane": "「ボイス」パネル（試聴・調整）",
+        "pane": "「$t(common:nav.voice)」パネル（試聴・調整）",
         "quick": "マイクボタン（音声入力）",
-        "dock": "「音声入力」ボタン（長押し・タップ）",
-        "stop": "「音声を停止」キー",
-        "hotkey": "長押しで話す・1回押しで話す"
+        "dock": "「$t(surfaces:shared.voiceInput)」ボタン（長押し・タップ）",
+        "stop": "「$t(home:right.stopSpeech)」キー",
+        "hotkey": "長押しで話す・1回押しで話す",
+        "palette": "「$t(common:nav.voice)」"
       },
       "screen_awareness": {
-        "tabs": "「振り返り」「プロジェクト」タブ",
-        "key": "「振り返り」キー",
-        "ring": "「サイレント」（その間は画面を見ません）",
-        "brief": "「時間」タブと除外リスト"
+        "tabs": "「$t(common:nav.recap)」「$t(common:nav.projects)」タブ",
+        "key": "「$t(common:nav.recap)」キー",
+        "ring": "「$t(surfaces:ring.quiet)」（その間は画面を見ません）",
+        "brief": "「$t(overview:stats.side.apps)」タブと除外リスト"
       },
       "screen_reading": {
-        "home": "「画面読み取り」キー",
-        "dock": "「キャラクターに画面を見せる」ボタン（ホバーで実行）",
-        "quick": "「現在のウィンドウを添付」",
-        "palette": "「画面読み取り」",
+        "home": "「$t(plugins:screen_reading)」キー",
+        "dock": "「$t(surfaces:dock.lookScreen)」ボタン（ホバーで実行）",
+        "quick": "「$t(surfaces:quickInput.attachWindow)」",
+        "palette": "「$t(plugins:screen_reading)」",
         "hotkey": "画面読み取り、選択テキストの読み取り"
       },
       "daily_brief": {
-        "reports": "「日報」ページの日報と週報",
-        "projects": "「プロジェクト」タブ"
+        "page": "ページ全体（日報・週報・タイムライン）",
+        "keys": "「$t(common:nav.dailyReport)」「$t(home:right.her)」「$t(home:right.time)」キー",
+        "projects": "「$t(common:nav.projects)」タブ",
+        "palette": "「$t(common:nav.dailyReport)」"
       },
       "coding_sessions": {
-        "group": "「エージェントセッション」一覧",
-        "brief": "進行中のセッション"
+        "group": "「$t(plugins:coding_sessions)」一覧",
+        "brief": "進行中のセッション",
+        "palette": "「$t(common:nav.tasks)」"
       },
       "personal_agent": {
-        "tasks": "「定時」タブ",
+        "tasks": "「$t(tasks:page.tabs.sched)」タブ",
         "attach": "入力欄の「＋」でファイル追加、またはドロップ",
-        "home": "「定時」キー",
-        "palette": "「タスクを任せる」{{key}}"
+        "home": "「$t(home:right.sched)」キー",
+        "palette": "「$t(common:actions.assignTask)」{{key}}"
+      },
+      "harness_bridge": {
+        "kernel": "「$t(common:nav.settings) › $t(settings:groups.kernel.label)」のエンジン選択",
+        "palette": "「$t(shell:palette.recheck.label)」"
       },
       "computer_use": {
-        "banner": "オペレーターが操作中は「PC操作中」バナーが出る",
+        "banner": "オペレーターが操作中は「$t(shell:computerUse.title)」バナーが出る",
         "none": "常設のボタンはなく、会話やタスクで頼む"
       },
       "external_access": {
@@ -1026,26 +1033,28 @@
         "none": "画面のキーはなく、ローカルの MCP / CLI から呼び出し"
       },
       "motion_generation": {
-        "tab": "「モーション › 生成」タブ",
-        "ring": "「遊ぶ › モーション生成」",
-        "palette": "「モーション生成を開く」"
+        "tab": "「$t(common:nav.motions) › $t(common:nav.generate)」タブ",
+        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)」",
+        "palette": "「$t(plugins:motion_generation)」",
+        "home": "「$t(plugins:motion_generation)」キー"
       },
       "motion_capture": {
-        "page": "「動画モーションキャプチャ」タブ（動画を選択）",
-        "ring": "「遊ぶ › 動画モーションキャプチャ」",
-        "palette": "「動画モーションキャプチャ」"
+        "page": "「$t(mmd:page.tabMocap)」タブ（動画を選択）",
+        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goMocap)」",
+        "palette": "「$t(surfaces:ring.goMocap)」"
       },
       "dance": {
-        "rail": "右側の「ダンス」セル（取り込み・演目リスト）",
-        "ring": "「モーション › ダンス」から演目リストを再生",
+        "rail": "右側の「$t(common:nav.dance)」セル（取り込み・演目リスト）",
+        "ring": "「$t(common:nav.motions) › $t(surfaces:ring.dances)」から演目リストを再生",
         "drop": "デスクトップのオペレーターに .vmd 等の MMD ファイルをドロップ",
-        "palette": "「ダンスを開く」"
+        "palette": "「$t(common:nav.dance)」",
+        "home": "「$t(common:nav.dance)」キー"
       },
       "card_game": {
-        "ring": "「遊ぶ › トランプ」（テーブルを開く）"
+        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goPlay)」（テーブルを開く）"
       },
       "screen_live": {
-        "ring": "「遊ぶ › 協力」で開始、共有中は「協力を終了」"
+        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.collaborate)」で開始、共有中は「$t(surfaces:ring.stopShare)」"
       }
     },
     "facts": "権限と費用",

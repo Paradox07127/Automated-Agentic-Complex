@@ -1,5 +1,19 @@
 import { expect, it } from 'vitest';
-import { pluginSaveChanges } from '../../src/shell/switches';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
+import i18next from '../../src/i18n';
+import { entriesOf } from '../../src/pages/features/entries';
+import { RIGHT } from '../../src/pages/home/rightKeys';
+import { PLUGIN_OPEN, pluginSaveChanges } from '../../src/shell/switches';
 
 it('编码会话 turns its reading on with it', () => {
-  expect(pluginSaveChanges('coding_sessions', true)).toEqual({ 'plugins.coding_sessions': true, agent_sessions: true });});
+  expect(pluginSaveChanges('coding_sessions', true)).toEqual({ 'plugins.coding_sessions': true, agent_sessions: true });
+});
+
+it('功能 names every place a plug-in is found at, in the words that place shows', () => {
+  const placed = (id: string, place: string) => PLUGINS.find((p) => p.id === id)!.entries.some((e) => e.startsWith(`${place}.`));
+  for (const k of RIGHT) if (k.plugin && !k.dev) expect(placed(k.plugin, 'home'), k.id).toBe(true);
+  for (const id of Object.keys(PLUGIN_OPEN)) expect(placed(id, 'palette'), id).toBe(true);
+  const texts = PLUGINS.flatMap((p) => entriesOf({ id: p.id, icon: null, section: '', entries: p.entries, requires: [], user: null })).map((e) => e.what);
+  expect(texts.filter((x) => /\$t\(|featureBoard|[\w]:[\w]/.test(x))).toEqual([]);
+  expect(texts).toContain(`「${i18next.t('overview:stats.side.apps')}」页签与排除名单`);
+});
