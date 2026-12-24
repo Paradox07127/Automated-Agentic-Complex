@@ -23,7 +23,7 @@ MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
 KEPT = ('S_prop_', 'desktop-weather-')
 DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bones.json', 'weapon-presentations.json', 'weapon-visibility-events.json',
            'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'hand-poses.json', 'composites.json', 'stage.json', 'source-animator-parameters.json',
-           'cloth-layers.json', 'face-shapes.json')
+           'cloth-layers.json', 'effects.json', 'face-shapes.json')
 BONES = 256
 # The most spheres that stand for the model's own hair, cloth and props in its shadows; a game character has about 30 in all.
 SPHERES = 24
