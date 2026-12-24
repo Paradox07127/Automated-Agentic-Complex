@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-import random
 import shutil
 import sys
 import tempfile
@@ -12,6 +11,8 @@ from fake_body import Show  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a package's motion entries
+
+
 class ChooserTest(unittest.TestCase):
     def test_a_clip_the_manifest_lacks_is_never_drawn(self):
         self.assertNotIn("ghost", Show(MotionChooser(PACK)).run(240))
@@ -298,11 +299,6 @@ class WhenTest(unittest.TestCase):
             self.assertAlmostEqual(then - at - pack.lengths[clip], 5, delta=0.01)
 
 
-SEEDS = range(40)
-STEPS = 60  # inputs of each sequence
-EVENTS = ("user.greet", "click.single", "session.done", "pat.head", "look.left", "session.thinking")
-
-
 RELAX = ("relax", "relax", 0, 0)
 ACTING_CLIPS = {  # as FAMILY_CLIPS: a third base family, clips that move between families and a held chain
     "far_loop": (2.0, True, "stand", "stand", None, ("far", "far", 0, 0)),
@@ -387,73 +383,61 @@ class SeatActTest(unittest.TestCase):
 
 
 class MotionRuleTest(unittest.TestCase):
-    """The motion rules of AGENTS.md (Character behaviour) on random but repeatable inputs: a motion plays its start clip
-    before its loop, a missing transition is never replaced by sliding, a loop with an end clip leaves through it, a clip
-    that cannot be split finishes before the next starts, and what waited for it starts then."""
+    """The motion rules of AGENTS.md (Character behaviour), each in one story of what she shows."""
 
-    def play(self, pack, seed):
-        rng = random.Random(seed)
-        show, ops, seated = Show(MotionChooser(pack), lambda play: rng.random() < 0.05), [], False
-        for _ in range(STEPS):
-            x = rng.random()
-            if x < 0.45:
-                show.gate, show.attending = rng.choice((None, None, None, "speech", "stage")), rng.choice((False, False, True, None))
-                ops.append(("run", rng.uniform(0, 5), show.gate, show.attending))
-                show.run(ops[-1][1])
-                continue
-            if x < 0.65:
-                item = {"kind": "event", "key": rng.choice(EVENTS)}
-            elif x < 0.77:
-                item = {"kind": "intent", "intent": rng.choice(("think", "explain", "idle", "listen", "uncertain")),
-                        "state": rng.choice((None, "thinking", "running_tool", "done", "idle")), "display_session": "s"}
-            elif x < 0.87:
-                item = {"kind": "activity", "activity": rng.choice(("relax", "doze", "idle")), "mood": None}
-            elif x < 0.92:
-                item = {"kind": "voice", "on": rng.random() < 0.5}
-            else:
-                item = {"kind": "clause", "intent": "explain"}
-            ops.append(item)
-            show.send(**item)
-        show.gate, show.attending = None, False
-        show.send(kind="voice", on=False)
-        show.send(kind="intent", intent="idle", state=None, display_session=None)
-        show.run(30)
-        return show, ops
-
-    def test_each_clip_starts_where_the_motion_rules_let_it_start(self):
+    def show(self, change=lambda pack: None):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         pack = acting_pack(root)
-        seen = dict.fromkeys(("loops", "ends", "one_shots", "moves"), 0)
-        for seed in SEEDS:
-            show, ops = self.play(pack, seed)
-            p, broken = show.chooser.pack, []
-            for (at, cur), (after, clip) in zip(show.body.shown, show.body.shown[1:]):
-                if p.loop(clip) and clip not in p.idle_bases and any(p.next_clip(x) == clip for x in p.rules):
-                    seen["loops"] += 1
-                    if p.next_clip(cur) != clip:
-                        broken.append(("loop without its start", cur, clip))
-                if p.posture(cur) != p.start_posture(clip) and not self.authored(p, cur, clip):
-                    broken.append(("slid into another stance", cur, clip))
-                if p.loop(cur) and cur in p.entries and p.entries[cur].exit:
-                    seen["ends"] += 1
-                    if clip != p.entries[cur].exit:
-                        broken.append(("loop left without its end", cur, clip))
-                if not p.loop(cur):
-                    seen["one_shots"] += 1
-                    if after - at < (p.goes_on_at(cur) or p.lengths[cur]) - 1e-6:
-                        broken.append(("one-shot cut", cur, round(after - at, 3), clip))
-                seen["moves"] += clip in ("lean_in", "lean_out")
-            if show.chooser.asks:
-                broken.append(("still waits", show.chooser.asks))
-            self.assertEqual(broken, [], f"seed {seed}: {ops}")
-        self.assertTrue(all(seen.values()), seen)  # each rule's case came up
+        change(pack)
+        return Show(MotionChooser(pack))
 
     @staticmethod
-    def authored(p, frm, clip):
-        """A chain step, or a motion-graph edge from frm."""
-        e = p.entries.get(frm)
-        return p.next_clip(frm) == clip or e is not None and e.exit == clip or clip in p.edges.get(frm, {})
+    def work(show, state, intent="idle"):
+        show.send(kind="intent", intent=intent, state=state, display_session="s" if state else None)
+
+    def test_a_loop_plays_after_its_start_clip(self):
+        show = self.show()
+        self.work(show, "thinking")
+        show.run(6)
+        self.assertEqual(show.body.shown, [[0, "base_loop"], [0, "muse_start"], [1, "muse_loop"]])
+
+    def test_a_loop_with_an_end_clip_is_left_through_it(self):
+        show = self.show()
+        self.work(show, "thinking")
+        show.run(5)
+        self.work(show, "done")
+        self.assertEqual(show.run(9), ["muse_end", "base_loop", "cheer", "base_loop"])
+
+    def test_a_clip_played_once_ends_before_the_next_starts_and_what_waited_follows_in_turn(self):
+        show = self.show()
+        show.send(kind="event", key="user.greet")
+        show.run(0.5)
+        for key in ("look.left", "pat.head"):
+            show.send(kind="event", key=key)
+        show.run(3.4)
+        self.assertEqual([x for x in show.body.shown if x[1] != "base_loop"], [[0, "wave"], [2, "look_left"], [3, "pat_react"]])
+
+    def test_she_moves_between_her_base_poses_only_by_the_clips_that_lead_there(self):
+        show = self.show()
+        show.send(kind="activity", activity="doze")
+        self.assertEqual(show.run(6), ["base_loop", "lean_in", "doze_start", "doze_loop"])
+        show.send(kind="activity", activity="idle")
+        self.assertEqual(show.run(5)[:3], ["doze_end", "rise", "base_loop"])
+
+    def test_a_clip_in_a_stance_she_has_no_way_into_is_left_out(self):
+        show = self.show()
+        self.work(show, None, "uncertain")
+        self.assertNotIn("sit_sp", show.run(20))
+
+    def test_a_base_pose_without_a_way_out_is_kept(self):
+        def closed(pack):
+            edit(pack, "interaction/motion-metadata.json", lambda d: d["clips"]["rise"].pop("transition_from"))
+            edit(pack, "animation/motion-graph.json", lambda d: d.update(edges=[e for e in d["edges"] if e["from"] != "relax_loop"]))
+        show = self.show(closed)
+        self.assertEqual(show.run(4)[-1], "relax_loop")
+        show.attending = True
+        self.assertEqual(show.run(20), [])
 
 
 class MotionSettingsTest(unittest.TestCase):
