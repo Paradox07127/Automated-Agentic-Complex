@@ -3,7 +3,14 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../src/i18n';
 import { entriesOf } from '../../src/pages/features/entries';
 import { RIGHT } from '../../src/pages/home/rightKeys';
+import { pluginState } from '../../src/shell/plugins';
+import { resolveWorkRoute } from '../../src/shell/resolveWorkRoute';
 import { PLUGIN_OPEN, pluginSaveChanges } from '../../src/shell/switches';
+
+it.each([true, false])('a pending item opens on the tasks page while that is open, with 每日简报 %s', (daily_brief) => {
+  const to = (coding_sessions: boolean) => resolveWorkRoute({ ...pluginState({}), personal_agent: false, coding_sessions, daily_brief }, { kind: 'item', id: 'a' });
+  expect([to(true).page, to(false).page]).toEqual(['tasks', 'overview']);
+});
 
 it('编码会话 turns its reading on with it', () => {
   expect(pluginSaveChanges('coding_sessions', true)).toEqual({ 'plugins.coding_sessions': true, agent_sessions: true });

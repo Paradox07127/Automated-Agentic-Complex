@@ -262,7 +262,7 @@ def _outcomes(server, rows, switches, since, start, stop):
 
 
 def _rollup(server, first, last):
-    return ({}, {}) if server.tally is None else server.tally.rollup(first.isoformat(), last.isoformat())
+    return server.tally.rollup(first.isoformat(), last.isoformat())
 
 
 def _rolled(rollup, names):

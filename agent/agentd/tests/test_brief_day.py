@@ -104,8 +104,6 @@ class BriefDayTest(unittest.TestCase):
         self.attention.db.execute("INSERT INTO rollup VALUES (?, 8, 'her:sit', 600)", (self.day.isoformat(),))
         body = self.brief()
         self.assertEqual(([m['text'] for m in body['memories']], body['her']['states']['sit']), (['喜欢乌龙茶'], 10))
-        self.server.tally = None  # a start that kept no attention store
-        self.assertEqual(self.brief()['her']['states'], dict.fromkeys(('sit', 'sit_window', 'stand', 'walk'), 0))
 
     def test_do_not_disturb_is_one_span_from_its_start_to_its_end(self):
         plugins.resolved.update(screen_awareness=True)
@@ -205,7 +203,7 @@ class BriefDayTest(unittest.TestCase):
                 self.attention.her(self.clock(8) + n, 'sit')
         self.attention.clip(self.clock(8), 'wave', 2.0)
         self.handler.path = f'/brief/range?from={self.day}&to={self.day}'
-        for attention in (self.attention, None):  # None: how a start with the plug-in off leaves it
+        for attention in (self.attention, None):  # None: a start with it off
             with self.subTest(attention=attention):
                 self.server.attention = attention
                 body = self.brief()

@@ -126,11 +126,9 @@ export function HomePage() {
   const tilt = useRef<HTMLDivElement>(null);
   const dev = useDevMode();
   // Each widget reads only from the plug-in(s) that own its data.
-  const todayOn = plugins.daily_brief;
   const pendingOn = plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
-  const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
-  const snapshotOn = pendingOn || todayOn;
+  const snapshotOn = pendingOn || plugins.light_ai;
   const { q, data: snap } = useOverview(snapshotOn);
   // The shell reads it again when quiet, 开会 or the pause changes.
   const nowQ = useDiagState({ refetchInterval: 60_000, select: doingOf });
@@ -189,8 +187,6 @@ export function HomePage() {
       if (!r?.icon) return [];
       const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey, dot: id === 'memory' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
-      // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
-      if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
       // The tasks page says why it is off and carries the switch.
       if (id === 'tasks') return [{ ...base, dormant: closed.reason, onClick: () => go({ page: 'tasks' }) }];
       return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
@@ -204,7 +200,7 @@ export function HomePage() {
       </div>
     );
     // `listed` reads `routes`.
-  }, [routes, plugins, todayOn, asks, t]);
+  }, [routes, plugins, asks, t]);
   const right = useMemo(() => {
     return RIGHT.flatMap((k): ListKey[] => {
       const { to } = k;
@@ -220,7 +216,7 @@ export function HomePage() {
     });
   }, [routes, plugins, dev, quietOn, liveOn, t]);
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
-  const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
+  const next = snapshotOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
   // A key taking focus out of the window would scroll the page itself; the list scrolls it in.

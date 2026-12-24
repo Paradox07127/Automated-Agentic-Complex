@@ -143,6 +143,14 @@ it('with the plug-ins off the home reads nothing of the user’s work', async ()
   expect(paths).not.toContain('/agent/snapshot');
 });
 
+it('with only 每日简报 and AI 对话 on, names the next reminder and keeps the 任务 key locked', async () => {
+  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id === 'daily_brief' || p.id === 'light_ai'])));
+  await mountRead();
+  const tasks = within(screen.getByRole('group', { name: '主要页面' })).getByRole('button', { name: /任务/ });
+  expect(tasks.outerHTML).toContain('已关闭');
+  expect(document.querySelector('[data-page="home"]')!.textContent).toContain('提醒');
+});
+
 it('names the app in front within a minute of a change, and says the backend is lost with no plug-in on', async () => {
   setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
   const { app, agentd } = getBridge();

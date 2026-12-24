@@ -3,7 +3,6 @@ import logging
 import threading
 
 from character_agent.harness.transport import HarnessError
-from daemon.start_storage import open_tally
 from infra import plugins
 
 LOG = logging.getLogger("daemon.main")
@@ -56,8 +55,6 @@ def start(server, args, store_db, secret_store, enter):
         agent = server.character_agent
         if on:
             from character_agent.services.worklog import WorkLogService
-            if server.tally is None:
-                open_tally(server)
             agent.worklog = WorkLogService(agent)
             agent.worklog.start()
         else:
@@ -65,9 +62,6 @@ def start(server, args, store_db, secret_store, enter):
             agent.worklog = None
         if server.signals is not None:
             server.signals.worklog = server.worklog if on else None
-        # off, both end; on, what she does now begins to count
-        server.desk.span("visible", server.avatar["visible"])
-        server.desk.span("edge", server.spatial.director.diag()["parked"])
     server.on_switch["daily_brief"] = write_briefs
     enter("character_agent.discovery")
     if plugins.on("light_ai") and server.character_agent.settings.snapshot()["backend"] != "pi":

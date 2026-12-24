@@ -66,12 +66,6 @@ def open_stores(server, store_db, memory, lists):
     server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
 
 
-def open_tally(server):
-    """Her days' counts while Screen Awareness, which keeps them with its own, is off."""
-    server.her_tally = AttentionStore(paths.attention_db(server.state_dir), Blacklist(paths.blacklist(server.state_dir), server.errors))
-    server.her_tally.retention = server.history_retention
-
-
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     store_lock, state_dir, errors, attention = store_db.lock, server.state_dir, server.errors, server.attention
     shutil.rmtree(state_dir / "trace-archive", ignore_errors=True)  # an earlier version's copies of expired run records
@@ -103,9 +97,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     server.load_receipts(store_db, lock=store_lock)
     server.load_quiet()
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
-    # with it off, only a file that already holds her days is opened: the brief still shows them
-    if attention is None and (plugins.on("daily_brief") or paths.attention_db(state_dir).exists()):
-        open_tally(server)
-    elif attention is not None:
-        attention.retention = server.history_retention
+    if attention is None:  # Screen Awareness, which keeps her days' counts with its own, is off
+        server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
+    server.tally.retention = server.history_retention
     server.spatial.director.parked = lambda on: server.desk.span("edge", on)

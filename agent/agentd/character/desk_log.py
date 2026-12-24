@@ -2,8 +2,6 @@
 import threading
 import time
 
-from infra import plugins
-
 COUNTED = ("pat", "pinch", "greet", "drag", "wheel")
 SPANS = ("visible", "edge")
 TICK = 60  # seconds between writes of a running span's until: what a crash can take off its end
@@ -19,8 +17,6 @@ class DeskLog:
         self._ticked = self._purged = None
 
     def count(self, kind):
-        if not plugins.on("daily_brief"):
-            return
         with self.lock:
             now = self.clock()
             self._purge(now)
@@ -28,7 +24,6 @@ class DeskLog:
             self.db.commit()
 
     def span(self, kind, on):
-        on = on and plugins.on("daily_brief")
         with self.lock:
             now, running = self.clock(), kind in self._running
             if on and not running:
@@ -44,7 +39,7 @@ class DeskLog:
         with self.lock:
             now = self.clock()
             self._purge(now)
-            if not plugins.on("daily_brief") or not self._running or self._ticked is not None and now - self._ticked < TICK:
+            if not self._running or self._ticked is not None and now - self._ticked < TICK:
                 return
             self._ticked = now
             for kind, row in list(self._running.items()):

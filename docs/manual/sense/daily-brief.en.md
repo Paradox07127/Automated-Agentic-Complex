@@ -54,7 +54,7 @@ To stop seeing a report, click “Don’t Show Again”. It will not be written 
 
 ## What else is on this page
 
-These statistics come straight from the records, without the model, and show while reports are off too. Her time on the desktop, stances, motions and touches are recorded only on days when reports are on.
+These statistics come straight from the records, without the model, and are kept and shown while reports are off too. The records stay on this computer; see [Local data](../privacy/local-data.md) for how long.
 
 At the top, choose “Day”, “7 Days” or “30 Days”. The arrows next to it change the date.
 
@@ -79,7 +79,7 @@ Daily and weekly reports are kept at most 30 days, or shorter when [History Rete
 
 ## Turn it off
 
-In [Features › Daily Report](app:features/plugins.daily_brief), click “Turn Off”. It takes effect at once. She writes no more reports, and no longer records her time on the desktop, stances, motions and touches; [Projects](review.en.md) stops working. The statistics still show.
+In [Features › Daily Report](app:features/plugins.daily_brief), click “Turn Off”. It takes effect at once. She writes no more reports, and [Projects](review.en.md) stops working. The statistics still show.
 
 ## Common questions
 

@@ -87,8 +87,13 @@ def probe():
         snapshot = {"caps": caps, "degraded": server.degraded, "mute": server.muted, "sent": server.egress.user_text("sk-ant-" + "a1B2" * 12),
                     "brief": [request(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
-            assert request(server, "POST", "/user/coarse", {"ts": time.time(), "idle_s": 0})[0] == 200
-            snapshot["attention_db"] = paths.attention_db(state).exists()
+            for age in (2, 1):
+                assert request(server, "POST", "/user/coarse", {
+                    "ts": time.time() - age, "idle_s": 0, "locked": False, "asleep": False,
+                    "window": {"front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7, "title": "notes"},
+                               "mouse": None, "secure_input": False}})[0] == 200
+                server.tally.her(time.time() - age, "sit")
+            snapshot["kept"] = [stored(), sorted({key for _, _, key in server.tally.rollup(today, today)[0]})]
             snapshot["privacy_rules"] = paths.blacklist(state).exists()
             snapshot["shared"] = server.consent.snapshot()[0]
         if os.environ.get("TEST_SWITCH"):
@@ -107,7 +112,7 @@ def probe():
                         "works": {"sessions": server.sessions is not None, "jobs": agent.jobs is not None,
                                   "brief": agent.worklog is not None and any(t.name == "worklog" for t in threading.enumerate()),
                                   "thoughts": [server.signals.worklog is server.worklog, server.signals.sessions is server.sessions]},
-                        "tally": server.tally is not None, "counts": sorted(server.desk._running),
+                        "counts": sorted(server.desk._running),
                         "desktop": server.computer_control is not None, "generates": server.motion.service_url}
 
             server.set_avatar(True, "user")
@@ -309,9 +314,7 @@ class PluginStartupTest(unittest.TestCase):
             *[arg for i in live for arg in (way, i)], "--computer-control-socket", str(Path(tempfile.gettempdir()) / "none.sock"),
             "--motion-url", "http://127.0.0.1:9", settings={"share_window_text": True}, TEST_SWITCH="1")["switched"]
         [off, begun, ended, again], [on, *_] = run("--plugin-off"), run("--plugin-on")
-        # What was counted of her days goes on showing in the statistics.
-        self.assertEqual([state.pop("tally") for state in (on, off, begun, ended, again)], [True, False, True, True, True])
-        self.assertEqual((off["runs"], on["runs"], off["counts"], on["counts"]), ([], live, [], ["visible"]))
+        self.assertEqual((off["runs"], on["runs"], off["counts"], on["counts"]), ([], live, ["visible"], ["visible"]))
         self.assertEqual((off["answers"], off["outside"], off["reads"], off["desktop"], off["generates"]),
                          (dict.fromkeys(on["answers"], 409), [False, 409], [], False, None))
         self.assertEqual((on["answers"], on["outside"], on["reads"], on["desktop"], on["generates"]),
@@ -330,7 +333,8 @@ class PluginStartupTest(unittest.TestCase):
                               "--plugin-off", "screen_reading", TEST_USER_COARSE="1")
         self.assertTrue(state["privacy_rules"])
         self.assertFalse(any(state["shared"].values()))
-        self.assertFalse(state["attention_db"])
+        self.assertEqual(state["kept"][1], ["her:sit"])
+        self.assertFalse(any(state["kept"][0].values()), state["kept"][0])
         self.assertEqual(state["brief"], [200, 200])
 
     def test_a_restart_keeps_what_the_screenshot_switches_still_allow_and_takes_what_they_no_longer_do(self):

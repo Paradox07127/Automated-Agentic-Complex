@@ -14,8 +14,6 @@ import {
 import { switchCharacter } from '../../features/character/switchCharacter';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
-import { getPlugins } from '../../shell/plugins';
-import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { settled, toast } from '../../shell/toast';
 import { dropDraft, type SendOptions } from './Composer';
 import { createDeliver, postActivate } from './deliver';
@@ -120,7 +118,7 @@ export function createChatActions(d: ChatDeps) {
         if (d.character != null && d.present != null && d.character !== d.present) throw { code: 'character_not_present' };
         const title = ellipsize(text, 16);
         await postJob({ title, text });
-        toast(i18next.t('chat:actions.queued', { title }), { action: { label: i18next.t('chat:taskCard.view'), onClick: () => navigate(resolveWorkRoute(getPlugins(), { kind: 'jobs' })) } });
+        toast(i18next.t('chat:actions.queued', { title }), { action: { label: i18next.t('chat:taskCard.view'), onClick: () => navigate({ page: 'tasks' }) } });
         d.reload.tasks();
       }, kernelReasonOf),
 

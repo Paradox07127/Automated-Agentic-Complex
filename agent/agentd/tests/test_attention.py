@@ -167,7 +167,7 @@ class AttentionTest(unittest.TestCase):
                 on_disk = b"".join(f.read_bytes() for f in (self.path, wal) if f.exists())
                 self.assertFalse(marker.encode() in on_disk, "left in the -wal or the main file")
 
-    def test_with_the_daily_brief_off_the_users_time_is_tallied_and_hers_is_not(self):
+    def test_with_the_daily_brief_off_the_users_time_and_hers_are_tallied_until_their_retention(self):
         with patch.dict(plugins.resolved, daily_brief=False):
             self.feed(T0, 10, CODE)
             self.store.her(T0, "sit")
@@ -175,7 +175,10 @@ class AttentionTest(unittest.TestCase):
             self.store.clip(T0, "wave", 1.0)
             day = datetime.fromtimestamp(T0).date().isoformat()
             hours, clips = self.store.rollup(day, day)
-            self.assertEqual(({key.split(":")[0] for _, _, key in hours}, clips), ({"active", "app"}, {}))
+            self.assertEqual(({key.split(":")[0] for _, _, key in hours}, clips), ({"active", "app", "her"}, {(day, "wave"): (1, 1.0)}))
+            self.now = T0 + 31 * 86400
+            self.store.her(self.now, "sit")
+            self.assertEqual(self.store.db.execute("SELECT (SELECT COUNT(*) FROM rollup), (SELECT COUNT(*) FROM clips)").fetchone(), (0, 0))
 
 
 MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what test_clear_properties.marker makes

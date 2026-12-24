@@ -23,6 +23,8 @@ Chats and memories are kept until you delete them. What she gets from watching t
 | Ten-minute summaries | 30 days (7 days when History Retention is 7 days) |
 | How long each app was used | 7 days |
 | Time per kind of app in each hour (kept while Screen Awareness is on) | 30 days (7 days when History Retention is 7 days) |
+| How long she sat, stood and walked in each hour, and which motions she played | 30 days (7 days when History Retention is 7 days) |
+| Her time on the desktop, how often you clicked or dragged her | As long as History Retention says |
 | Daily and weekly reports | 30 days (7 days when History Retention is set to 7 days) |
 | Run details of each chat turn and task | 30 days (7 days when History Retention is set to 7 days) |
 

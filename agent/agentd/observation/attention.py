@@ -8,7 +8,6 @@ import threading
 import time
 
 from character.behavior import category as category_of, overlay
-from infra import plugins
 from infra.store import open_derived
 from observation.blacklist import HIDDEN, judges
 
@@ -48,7 +47,7 @@ class AttentionStore:
                         " bundle_id TEXT, window TEXT, url_host TEXT, doc TEXT, role TEXT, subrole TEXT, label TEXT,"
                         " value TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER, input_near INTEGER)")
         self.db.execute("CREATE INDEX IF NOT EXISTS events_raw_ts ON events_raw (ts)")
-        # the daily brief's rollup by local day and hour: seconds of "active", "app:<category>" and "her:<stance>"
+        # the statistics' rollup by local day and hour: seconds of "active", "app:<category>" and "her:<stance>"
         self.db.execute("CREATE TABLE IF NOT EXISTS rollup (day TEXT NOT NULL, hour INTEGER NOT NULL, key TEXT NOT NULL,"
                         " seconds REAL NOT NULL, PRIMARY KEY (day, hour, key)) WITHOUT ROWID")
         self.db.execute("CREATE TABLE IF NOT EXISTS clips (day TEXT NOT NULL, clip TEXT NOT NULL, plays INTEGER NOT NULL,"
@@ -184,17 +183,14 @@ class AttentionStore:
         return True
 
     def her(self, ts, stance):
-        if not plugins.on("daily_brief"):
-            return
         with self.lock:
+            self._prune()
             last, self._her = self._her, (ts, stance)
             if last is not None and 0 < ts - last[0] <= HER_GAP:
                 self._spread(last[0], ts, (f"her:{last[1]}",))
             self._flush_tally()
 
     def clip(self, ts, clip, seconds):
-        if not plugins.on("daily_brief"):
-            return
         with self.lock:
             played = self._played.setdefault((datetime.fromtimestamp(ts).date().isoformat(), clip), [0, 0.0])
             played[0] += 1

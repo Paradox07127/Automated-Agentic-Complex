@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from support import enable_plugins
+import support  # noqa: F401 - the import path
 from character.desk_log import TICK, DeskLog
 from infra import plugins
 from infra.store import DataLifecycle, open_store
@@ -19,7 +19,6 @@ class DeskLogTest(unittest.TestCase):
         self.at = 1_000_000.0
         self.keep = None
         self.desk = self.open()
-        enable_plugins(self, 'daily_brief')
 
     def open(self):
         db = open_store(self.path)
@@ -45,27 +44,19 @@ class DeskLogTest(unittest.TestCase):
         self.desk.tick()
         self.assertEqual(self.rows(), [('edge', self.at, self.at)])
 
-    def test_no_row_while_the_daily_brief_is_off(self):
+    def test_with_the_daily_brief_off_the_rows_are_kept_until_their_retention(self):
+        began = self.at
         with patch.dict(plugins.resolved, daily_brief=False):
-            for kind in ('pat', 'greet'):
-                self.desk.count(kind)
+            self.desk.count('pat')
             self.desk.span('visible', True)
-            self.desk.span('edge', True)
             self.at += TICK
             self.desk.tick()
-            self.assertEqual((self.rows(), self.desk.running()), ([], set()))
-        with patch.dict(plugins.resolved, daily_brief=True):
-            self.desk.count('pat')
-            self.desk.span('edge', True)
-        self.assertEqual(self.rows(), [('pat', self.at, None), ('edge', self.at, self.at)])
-
-    def test_rows_past_their_retention_go_while_the_daily_brief_is_off(self):
-        self.desk.count('pat')
-        self.keep = 7 * 86400
-        self.at += 8 * 86400
-        with patch.dict(plugins.resolved, daily_brief=False):
+            self.assertEqual(self.rows(), [('pat', began, None), ('visible', began, self.at)])
+            self.desk.span('visible', False)
+            self.keep = 7 * 86400
+            self.at += 8 * 86400
             self.desk.tick()
-        self.assertEqual(self.rows(), [])
+            self.assertEqual(self.rows(), [])
 
 
 if __name__ == '__main__':

@@ -54,7 +54,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 ## 这一页还有什么
 
-这些统计直接取自记录，不用模型，写日报关着时也能看。她在桌面的时长、姿态、动作和触碰，只在写日报开着的那些天有记录。
+这些统计直接取自记录，不用模型，写日报关着时也一直在记、也能看。记录只存在这台电脑上，留多久见[本地数据](../privacy/local-data.md)。
 
 顶上选「日」「7 天」或「30 天」，旁边的箭头换日期。
 
@@ -79,7 +79,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 ## 关掉它
 
-在[功能 › 每日简报](app:features/plugins.daily_brief)点「关闭」，马上生效。她不再写日报和周报，也不再记录自己在桌面的时长、姿态、动作和触碰；[项目](review.md)会停用。统计照样能看。
+在[功能 › 每日简报](app:features/plugins.daily_brief)点「关闭」，马上生效。她不再写日报和周报，[项目](review.md)会停用。统计照样能看。
 
 ## 常见问题
 
