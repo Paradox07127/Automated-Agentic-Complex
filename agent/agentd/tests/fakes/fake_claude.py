@@ -31,7 +31,8 @@ def ask_permission():
                        "tool_name": "Write", "tool_input": {"file_path": "x.txt", "content": "hi"}}).encode()
     request = urllib.request.Request(hook["url"], data=body, headers={**hook["headers"],
                                                                       "Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=hook["timeout"]) as response:
+    longest = (2**31 - 1) // 1000  # Python on Windows refuses a socket timeout of more milliseconds than an int holds
+    with urllib.request.urlopen(request, timeout=min(hook["timeout"], longest)) as response:
         decision = json.loads(response.read() or b"{}")
     return decision.get("hookSpecificOutput", {}).get("decision", {}).get("behavior", "deny")
 
