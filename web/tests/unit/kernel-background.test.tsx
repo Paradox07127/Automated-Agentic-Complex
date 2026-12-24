@@ -9,7 +9,7 @@ import { runtimeBody } from '../../src/pages/settings/fields';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
-import { openSteps, SettingsHost } from './settingsHarness';
+import { SettingsHost } from './settingsHarness';
 
 const WIRE: WireRuntimePublic = {
   ...WIRE_RUNTIME,
@@ -46,7 +46,6 @@ it('saves 后台用的模型 with its engine, sends no engine a model picked for
       <KernelGroup />
     </SettingsHost>,
   );
-  openSteps();
   await act(async () => {});
   await pick('后台用的模型', 'Claude Code');
   const input = screen.getByRole('textbox', { name: '后台用的模型名称' }) as HTMLInputElement;
@@ -57,7 +56,7 @@ it('saves 后台用的模型 with its engine, sends no engine a model picked for
   expect(runtimeBody(WIRE, { background: '' })).toEqual({ background: null });
 });
 
-it('stops Pi at ② while its provider has no key, and leads to the key row', async () => {
+it('says that the provider of Pi has no key, and leads to the key row', async () => {
   const saved = (await window.agenticComplex!.agentd.request<WireModelSettings>('GET', '/model/settings')).body as WireModelSettings;
   const models = { ...saved, provider: 'anthropic' as const, backends: { ...saved.backends, anthropic: { ...saved.backends.anthropic, has_key: false } } };
   const runtime = runtimeView({ ...WIRE_RUNTIME, backend: 'pi', provider: '', auth_source: 'api_key', ready: true, error: null } as WireRuntimePublic);
@@ -67,9 +66,9 @@ it('stops Pi at ② while its provider has no key, and leads to the key row', as
       <KernelGroup />
     </SettingsHost>,
   );
-  const cells = within(screen.getByRole('list', { name: 'AI 引擎设置步骤' })).getAllByRole('listitem');
-  expect(cells.slice(0, 3).map((c) => within(c).getByText(/^(已完成|待完成|等待前置步骤)$/).textContent)).toEqual(['已完成', '待完成', '等待前置步骤']);
-  await act(async () => void fireEvent.click(within(cells[1]!).getByRole('button', { name: '前往填写' })));
+  const note = within(document.querySelector<HTMLElement>('[data-row="kcur"]')!);
+  expect(note.getByText('尚未填写 Anthropic API 的 API Key')).toBeTruthy();
+  await act(async () => void fireEvent.click(note.getByRole('button', { name: '前往填写' })));
   expect(goRow).toHaveBeenCalledWith('apikey');
   expect(document.querySelector('[data-row="apikey"]')).not.toBeNull();
 });

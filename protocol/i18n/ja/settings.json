@@ -47,9 +47,6 @@
     },
     "acct": {
       "deepseekLogin": "DeepSeek アカウント",
-      "apiKey": "API 認証情報を使用",
-      "modelAccount": "モデルサービスのアカウント",
-      "localNoAuth": "ローカル・キー不要",
       "chatgpt": "ChatGPT アカウント（自動）"
     },
     "defaultAccount": "デフォルトのアカウント",
@@ -420,7 +417,7 @@
     "masking": "伏せ字と除外",
     "appearance": "外観",
     "desktop": "デスクトップでの表示",
-    "engine": "誰が答えるか",
+    "engine": "AIエンジン",
     "account": "アカウント",
     "model": "モデル",
     "usageLimit": "利用上限",

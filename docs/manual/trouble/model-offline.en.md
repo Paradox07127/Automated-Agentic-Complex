@@ -7,13 +7,13 @@ target: {"page":"settings","group":"kernel","item":"kcur"}
 related: ai-chat, usage-cap, other-kernels, copy-diagnostics
 ---
 
-When she does not answer, or her bubble says something went wrong, first look at the step row, then match the message below.
+When she does not answer, or her bubble says something went wrong, first look at the note under the engine cards, then match the message below.
 
-## First see which step it stops at
+## First see what the engine cards say
 
 1. Open [Settings › AI Engine](app:settings/kernel/kcur).
-2. At the top are three steps: “Who Answers”, “Account” and “Model”. The step marked “Action needed” is where the problem is. It says why, and has a button that takes you to fix it.
-3. When all three say “Done”: with the built-in Pi, open “Model” and click “Test” next to “Test Connection”. Other engines such as Claude Code and Codex do not have this. Just say something to her and see whether it gets through.
+2. When the selected engine cannot be used, a note under the engine cards says why, and has a button that takes you to fix it.
+3. When there is no such note: with the built-in Pi, click “Test” next to “Test Connection” under “Model”. Other engines such as Claude Code and Codex do not have this. Just say something to her and see whether it gets through.
 
 A change of the account or the model takes effect at once.
 
@@ -21,7 +21,7 @@ A change of the account or the model takes effect at once.
 
 | Message | What to do |
 | --- | --- |
-| API Key not entered, or the model service doesn’t accept the current API Key | Paste it again under “Account” and click “Save” |
+| API Key not entered, or the model service doesn’t accept the current API Key | Paste it again under the selected model provider and click “Save” |
 | Sign-in expired | Sign in again |
 | No model selected, or the model service can’t find the selected model | Click “Refresh List”, then choose a model again |
 | The model account is out of balance or has used up its quota | Top up with the provider, or switch to another account |
@@ -37,7 +37,7 @@ A change of the account or the model takes effect at once.
 
 **You changed the system proxy or turned a VPN on or off**: the app takes the new proxy within half a minute, without a restart. Wait a moment and send again.
 
-**With Claude Code or Codex**: when it stops at “Account”, the step shows the sign-in command, and you can click “Run in Terminal”. After you sign in, come back and click “Check Again”.
+**With Claude Code or Codex**: when it is not signed in, the note under the engine cards shows the sign-in command, and you can click “Run in Terminal”. After you sign in, come back and click “Check Again”.
 
 **It says “Background service is coming back”**: wait a few seconds; it comes back by itself. If it changes to “Background service didn’t come back”, right-click the app icon and choose “Restart Background Service and Operator”. If that doesn’t help, open the app again.
 

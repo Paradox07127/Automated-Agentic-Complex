@@ -45,7 +45,7 @@
       "3": "Once connected, open the “Chat” page or press {key:hk_quick} to start talking with me."
     },
     "teach-kernel": {
-      "1": "Open “Who Answers” here to switch to the Claude Code, Codex, or other compatible agent installed and signed in on this computer.",
+      "1": "Click a card here to switch to the Claude Code, Codex, or other compatible agent installed and signed in on this computer.",
       "2": "Your choice applies right away: from the next message on, I run on the external AI Engine you picked, with no separate API Key needed."
     }
   },

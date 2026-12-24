@@ -46,7 +46,7 @@
     "noModel": "无可用模型",
     "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
     "noModelPiKey": "当前使用的内置引擎 Pi 尚未配置 {{provider}} 的 API Key，因此无法回复。请点击「前往配置」填入 API Key",
-    "noModelPiKeyOr": "当前使用的内置引擎 Pi 尚未配置 {{provider}} 的 API Key，因此无法回复。请点击「前往配置」填入 API Key，或在「设置 › AI 引擎 › 谁来回答」换回已登录的 {{name}}",
+    "noModelPiKeyOr": "当前使用的内置引擎 Pi 尚未配置 {{provider}} 的 API Key，因此无法回复。请点击「前往配置」填入 API Key，或在「设置 › AI 引擎」换回已登录的 {{name}}",
     "setUp": "前往配置"
   },
   "send": {

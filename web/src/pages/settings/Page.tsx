@@ -29,7 +29,7 @@ import { AboutGroup } from './groups/About';
 import { BehaviorGroup, RenderGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
-import { engineStop } from './groups/KernelSteps';
+import { engineStop } from './groups/EngineState';
 import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';

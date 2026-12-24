@@ -165,7 +165,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `features/kernel.ts`
 
 - Does: `kernelBreak` and `kernelFix`, which find the step the kernel stops at and the fix command.
-- Entry: library. The settings page uses it in `groups/Kernel.tsx`, `groups/KernelModels.tsx`, `groups/KernelSteps.tsx` and `useKernelActions.ts`, the chat page in `useChatData.ts`.
+- Entry: library. The settings page uses it in `groups/Kernel.tsx`, `groups/KernelModels.tsx`, `groups/EngineState.tsx` and `useKernelActions.ts`, the chat page in `useChatData.ts`.
 - Data: calls neither agentd nor the bridge.
 - Tests: unit `settings-model`.
 

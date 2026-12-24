@@ -8,6 +8,8 @@ export { useCompact } from './compact';
 export interface SRowProps {
   id: string;
   title: string;
+  /** A mark before the title. */
+  lead?: ReactNode;
   subtitle?: ReactNode;
   desc?: ReactNode;
   descTone?: 'attention' | 'bad' | 'ok' | undefined;
@@ -92,7 +94,7 @@ export function SRowFoot() {
   );
 }
 
-export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control, indent, tall, wrap, tone, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
+export function SRow({ id, title, lead, subtitle, desc, descTone, tip, marks, control, indent, tall, wrap, tone, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
   const scope = useContext(ReportCtx);
   const compact = useCompact();
   // A row marked data-keep-description keeps it in the row rather than in the foot line; a tone can come with a switch flip, so it does not.
@@ -145,6 +147,7 @@ export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control,
     >
       <div className={styles.lab}>
         <div className={styles.tt}>
+          {lead}
           <span id={`set-${id}-title`} title={disabled && disabledReason ? undefined : title}>
             {title}
           </span>

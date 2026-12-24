@@ -32,7 +32,7 @@ import {
 } from '../../domain';
 import { kernelBreak } from '../../features/kernel';
 import { MODELS_QUERY } from '../settings/api';
-import { providerName } from '../settings/groups/KernelSteps';
+import { providerName } from '../settings/groups/EngineState';
 
 interface ConvIndex {
   /** Not archived, pinned first then newest; the active row carries the top-level `busy`. */

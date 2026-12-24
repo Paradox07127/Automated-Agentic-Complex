@@ -9,7 +9,7 @@ import { labelOf } from '../registry';
 import { useSaveService } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 import { ApiKeyControl, keyNote } from './ApiKey';
-import steps from './KernelSteps.module.css';
+import engine from './Engine.module.css';
 
 /** 兼容 API: the address of a model the user runs, config.json's model service, which the shell saves and restarts the backend with,
  *  and its key. The settings and the first-run guide both show these rows; the callbacks run after a save. */
@@ -57,7 +57,7 @@ export function OwnModelRows({ onKey, onAddress }: { onKey?: () => void; onAddre
         desc={llm?.mode === 'local' ? t('onboarding:chat.localCommand') : undefined}
         control={
           <>
-            <span className={steps.url}>
+            <span className={engine.url}>
               <Field label={labelOf('svc_llm')} placeholder="http://127.0.0.1:11434/v1" value={shown} disabled={off} onChange={setTyped} />
             </span>
             <Btn loading={saving} disabled={off || (!shown.trim() && llm.mode === 'off')} onClick={() => void save()}>

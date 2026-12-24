@@ -47,9 +47,6 @@
     },
     "acct": {
       "deepseekLogin": "DeepSeek 账号",
-      "apiKey": "使用 API 凭据",
-      "modelAccount": "模型服务账号",
-      "localNoAuth": "本地无需密钥",
       "chatgpt": "ChatGPT 账号（自动选择）"
     },
     "defaultAccount": "默认账号",
@@ -420,7 +417,7 @@
     "masking": "遮蔽与排除",
     "appearance": "外观",
     "desktop": "桌面显示",
-    "engine": "谁来回答",
+    "engine": "AI 引擎",
     "account": "账号",
     "model": "模型",
     "usageLimit": "用量上限",

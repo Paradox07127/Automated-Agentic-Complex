@@ -35,11 +35,11 @@ export function ChatgptRow({ list = true }: { list?: boolean }) {
       desc={gpt?.pending ? t('shared.loginPendingBrowser') : active ? (list ? undefined : t('chatgpt.current', { name: name(active) })) : profiles.length ? t('chatgpt.pick') : t('chatgpt.notConnected')}
       control={
         gpt?.pending ? (
-          <Btn loading={acting === 'cancel'} disabled={ro || acting !== null} onClick={() => act('cancel', chatgptCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
+          <Btn size="sm" loading={acting === 'cancel'} disabled={ro || acting !== null} onClick={() => act('cancel', chatgptCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
             {t('shared.cancelLogin')}
           </Btn>
         ) : (
-          <Btn loading={acting === 'start'} disabled={ro || acting !== null} onClick={() => act('start', () => chatgptStart(), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
+          <Btn size="sm" loading={acting === 'start'} disabled={ro || acting !== null} onClick={() => act('start', () => chatgptStart(), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
             {profiles.length ? t('chatgpt.add') : t('chatgpt.connect')}
           </Btn>
         )
@@ -55,17 +55,17 @@ export function ChatgptRow({ list = true }: { list?: boolean }) {
                 {p.email && <span className={styles.t3}>{p.email}</span>}
                 {stateOf(p, on)}
                 {!on && p.connected && (
-                  <Btn loading={acting === `use:${p.id}`} disabled={busy} onClick={() => act(`use:${p.id}`, () => chatgptSelect(p.id), t('chatgpt.switched', { name: name(p) }), (error) => t('chatgpt.switchFailed', { error }))}>
+                  <Btn size="sm" loading={acting === `use:${p.id}`} disabled={busy} onClick={() => act(`use:${p.id}`, () => chatgptSelect(p.id), t('chatgpt.switched', { name: name(p) }), (error) => t('chatgpt.switchFailed', { error }))}>
                     {t('chatgpt.use')}
                   </Btn>
                 )}
                 {!p.connected && (
-                  <Btn loading={acting === `reconnect:${p.id}`} disabled={busy} onClick={() => act(`reconnect:${p.id}`, () => chatgptStart(p.id), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
+                  <Btn size="sm" loading={acting === `reconnect:${p.id}`} disabled={busy} onClick={() => act(`reconnect:${p.id}`, () => chatgptStart(p.id), t('chatgpt.opened'), (error) => t('shared.loginStartFailed', { error }))}>
                     {t('shared.reconnect')}
                   </Btn>
                 )}
                 {p.connected && (
-                  <Btn loading={acting === `logout:${p.id}`} disabled={ro || acting !== null} onClick={() => act(`logout:${p.id}`, () => chatgptLogout(p.id), t('chatgpt.signedOut', { name: name(p) }), (error) => t('shared.logoutFailed', { error }))}>
+                  <Btn size="sm" loading={acting === `logout:${p.id}`} disabled={ro || acting !== null} onClick={() => act(`logout:${p.id}`, () => chatgptLogout(p.id), t('chatgpt.signedOut', { name: name(p) }), (error) => t('shared.logoutFailed', { error }))}>
                     {t('chatgpt.signOut')}
                   </Btn>
                 )}

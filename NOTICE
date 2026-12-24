@@ -23,6 +23,9 @@ GPT-SoVITS-mlx (https://github.com/baicai-1145/GPT-SoVITS-mlx), adapted. MIT.
   voice/mlx/gsvmlx/ and voice/mlx/audio.py; licence in voice/mlx/gsvmlx/LICENSE.
 MLX, one kernel adapted. Copyright (c) 2023-2024 Apple Inc. MIT.
   voice/mlx/gsvmlx/gpt/mixed_gemv.py; licence in that file.
+lobe-icons (https://github.com/lobehub/lobe-icons), the marks of the AI engines and model providers.
+  Copyright (c) 2023 LobeHub. MIT. Paths in web/src/pages/settings/groups/EngineLogo.tsx; licence in
+  web/public/licenses/lobe-icons-LICENSE.txt. Each mark belongs to its owner.
 The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
   The font at web/src/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf is bundled unmodified.
   The HarmonyOS Sans Fonts License Agreement is in web/public/licenses/HarmonyOS-Sans-LICENSE.txt.

@@ -24,28 +24,28 @@ Once it is connected, press {key:hk_quick} and type to talk to her.
 | You have a ChatGPT account | ChatGPT Subscription | Uses your account’s own quota |
 | You have an API key | Anthropic, OpenAI, DeepSeek, Grok and others | Pay the provider for what you use |
 | You want to work offline, or not pay | Compatible API, with Ollama or LM Studio | No model cost; the computer needs at least 16 GB of memory or 8 GB of graphics memory |
-| Claude Code or Codex is signed in on this computer | Who Answers | Uses their existing account |
+| Claude Code or Codex is signed in on this computer | Its engine card | Uses their existing account |
 
 ## Connect a model
 
-Everything is done in [Settings › AI Engine](app:settings/kernel). A row of steps sits at the top of the page: **Who Answers → Account → Model**. A step marked “Action needed” says what is still missing. Click the button in that step to go where you need to change it.
+Everything is done in [Settings › AI Engine](app:settings/kernel). Choose three things from top to bottom: **which engine → whose account → which model**. Only one engine is used at a time. For the built-in Pi you pick the model provider; Codex, Claude Code and the like are programs on your computer and use their own accounts. When something is missing, a note under the engine cards says why. Click its button to go where you need to change it.
 
-![The steps at the top of Settings › AI Engine, all three marked “Done”](../../images/ai-engine-steps.webp)
+![Settings › AI Engine: the engine cards at the top, and the model providers of Pi, the selected one, below](../../images/ai-engine.webp)
 
 > [!NOTE]
 > Changes on this page take effect at once. If you picked the wrong engine or account, click “Undo” right away; change anything else back directly. After you enter an API key or a service address, click “Save” next to it.
 
 ### Use a ChatGPT account
 
-1. Under “Account”, choose “ChatGPT Subscription” and click “Connect ChatGPT”. A sign-in page opens in your browser. Sign in and come back to the app. The account in use is shown here.
+1. Select the engine Pi. Under “Model provider for Pi”, choose “ChatGPT Subscription” and click “Connect ChatGPT”. A sign-in page opens in your browser. Sign in and come back to the app. The account in use is shown here.
 2. Under “Model”, choose a model. ChatGPT has no default model, so you cannot skip this step.
 3. Click “Test” next to [Test Connection](app:settings/kernel/mtest).
 
 ### Use an API key
 
-1. Under “Account”, choose your provider.
+1. Select the engine Pi. Under “Model provider for Pi”, choose your provider.
 2. Paste the key into “API Key” and click “Save”. The key is stored in the system keychain or credential store and is not shown again.
-   If you do not see your provider, open “Other providers in Pi's catalog”, for example OpenRouter, Groq or Mistral.
+   If you do not see your provider, click “More”, for example OpenRouter, Groq or Mistral.
 3. Anthropic and DeepSeek have a default model, so you can test right away. For other providers, choose a model first.
 4. Click “Test”.
 
@@ -62,7 +62,7 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
    ```
 
    `qwen3` is about 5 GB. The download takes a few minutes to half an hour, depending on your network. With LM Studio, download a model from its search, then click Start Server on the Local Server page.
-3. Under “Account”, choose “Compatible API”, then enter the address, `http://127.0.0.1:11434/v1` for Ollama or `http://127.0.0.1:1234/v1` for LM Studio, and click “Save”. The background service restarts by itself. Wait a few seconds.
+3. Select the engine Pi. Under “Model provider for Pi”, choose “Compatible API”, then enter the address, `http://127.0.0.1:11434/v1` for Ollama or `http://127.0.0.1:1234/v1` for LM Studio, and click “Save”. The background service restarts by itself. Wait a few seconds.
 4. Under “Model”, click “Refresh List” and choose the model.
 5. Click “Test”, then say something to her. The first time a model loads, the first reply may take from ten-odd seconds to a minute. With Ollama, the app also shows under the test result how many tokens the model can read at once right now. Below 16384 it tells you to raise it; see “Ollama” under “Host your own model service” below.
 
@@ -72,13 +72,13 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
 ### Use Claude Code or Codex
 
 1. Sign in from a terminal first: `claude auth login` for Claude Code, `codex login` for Codex.
-2. Under “Who Answers”, choose it, then wait a few seconds.
+2. Click its engine card, then wait a few seconds.
 
 They have no “Test Connection”. Say something to her and you will know whether it works. For more, see [External AI Engines](../tasks/other-kernels.en.md).
 
 ### How to tell it is connected
 
-All three steps say “Done”, the test row says “Connected” with the time it took, and she replies to you.
+No note under the engine cards asks you to fix something, the test row says “Connected” with the time it took, and she replies to you.
 
 ## Talk to her
 
@@ -133,7 +133,7 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 - What you say, her persona and related memories are sent to the model you chose. Text that looks like a key is masked before it is sent.
 - Chats and memories are stored only on your computer. They stay when you change the model or the AI Engine.
-- The last step of the step row shows today’s cost. Models with no public price (local models, Codex and others) are counted at an estimate. **This is not a real bill.**
+- The “Daily Spending Limit” row shows today’s cost. Models with no public price (local models, Codex and others) are counted at an estimate. **This is not a real bill.**
 - When you turn off “AI Chat”, she no longer replies and no longer records new chats. After you change this switch, the background service restarts by itself. Wait a few seconds for it to take effect.
 
 ## Common questions

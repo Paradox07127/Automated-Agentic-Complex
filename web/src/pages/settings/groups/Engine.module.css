@@ -1,0 +1,185 @@
+/* The engines: one plate each, the picked one inverted. */
+.engines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4);
+}
+
+.engine {
+  display: grid;
+  flex: 1 1 calc(100% / var(--columns) - var(--ef-sp-4));
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ef-sp-6) var(--ef-sp-8);
+  min-width: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-16);
+  border: 0;
+  background: var(--ef-plate-top);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
+  text-align: left;
+}
+
+.engine > b {
+  grid-column: 1 / -1;
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1.4 var(--ef-font-sans);
+}
+
+.engine > small {
+  grid-column: 1 / -1;
+  margin-top: calc(-1 * var(--ef-sp-6));
+  opacity: 0.72;
+  font: inherit;
+}
+
+.engine > .word {
+  color: inherit;
+  opacity: 0.72;
+  text-align: right;
+}
+
+.engine[aria-checked='true'] {
+  background: var(--ef-seg-knob);
+  color: var(--ef-seg-knob-text);
+}
+
+.engine[aria-checked='true'] > :is(small, .word) {
+  opacity: 0.82;
+}
+
+.engine:hover:not([aria-checked='true'], [aria-disabled='true']) {
+  background: var(--ef-slab-hover);
+}
+
+.engine[aria-disabled='true'] {
+  opacity: 0.6;
+}
+
+.ring {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.engine[aria-checked='true'] > .ring {
+  background: radial-gradient(circle, currentColor 0 4px, transparent 4.5px);
+}
+
+.logo {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font: var(--ef-fw-semibold) 22px / 1 var(--ef-font-sans);
+}
+
+/* What stops her, or what she uses in place of the pick. */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-6) var(--ef-sp-12);
+  margin-top: var(--ef-sp-4);
+  padding: var(--ef-sp-8) var(--ef-sp-16);
+  background: var(--ef-plate-top);
+  box-shadow: inset 3px 0 0 var(--ef-line-strong), inset 0 0 0 1px var(--ef-slab-rim);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.5 var(--ef-font-sans);
+}
+
+.note[data-stop] {
+  box-shadow: inset 3px 0 0 var(--ef-attention), inset 0 0 0 1px var(--ef-slab-rim);
+}
+
+.note > :first-child {
+  flex: 1 1 260px;
+}
+
+/* A provider or a way to sign in, with the mark before its name. */
+.way {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+}
+
+.way > .logo,
+.way > .letter,
+.chip > .logo,
+.chip > .letter {
+  width: 20px;
+  height: 20px;
+}
+
+.word {
+  color: color-mix(in srgb, var(--ef-text-1) 74%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+/* The rows of the picked one, under it. */
+.own > * {
+  margin-left: var(--ef-sp-24);
+}
+
+.chips {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: var(--ef-sp-8);
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  min-height: 34px;
+  padding: var(--ef-sp-4) var(--ef-sp-12);
+  border: 0;
+  border-radius: 17px;
+  background: var(--ef-slab);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+  color: var(--ef-text-1);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.25 var(--ef-font-sans);
+  text-align: left;
+}
+
+.chip > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chip:hover:not([aria-disabled='true']) {
+  background: var(--ef-slab-hover);
+}
+
+.chip[aria-disabled='true'] {
+  opacity: 0.6;
+}
+
+.cmd {
+  font-family: var(--ef-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4) var(--ef-sp-6);
+}
+
+/* As wide as a server's address on this machine. */
+.url {
+  flex: none;
+  width: 212px;
+}

@@ -27,20 +27,19 @@ ACP is a common way for agents to connect. Cursor, GitHub Copilot, Kimi Code, Qw
 ## Switch to it
 
 1. Install and sign in to that program on your computer. For Claude Code, run `claude auth login`; for Codex, run `codex login`.
-2. Open [Settings › AI Engine](app:settings/kernel/kernel), and select it under “Who Answers”.
-3. If you chose ACP, also pick one in [ACP Agent](app:settings/kernel/acpAgent).
+2. Open [Settings › AI Engine](app:settings/kernel/kernel), and click its card. Each ACP agent installed has a [card](app:settings/kernel/acpAgent) of its own.
 
 It takes a few seconds. Then say something to her. If she answers, you are set.
 
 ### It is not found
 
-The steps bar at the top of the page shows where it is stuck and the command to run:
+Each engine card shows its state. When the selected engine cannot be used, a note under the cards says why and gives the command to run. For Codex or Claude Code that is not installed, click its card to get the install command:
 
 | It says | What to do |
 | --- | --- |
-| Executable not found | The program was not found. Install it, then click “Check Again” |
+| Not installed, or Executable not found | The program was not found. Install it, then click “Check Again” |
 | Connection entry unavailable | The version is too old, or the install is broken. Update it, then click “Check Again” |
-| Not signed in | Click “Run in Terminal” to sign in, then come back and click “Check Again”; or sign in right there, under “Sign In” |
+| Not signed in | Click “Run in Terminal” to sign in, then come back and click “Check Again”; or click “Sign In” on the account row below |
 
 ### Install an ACP agent
 
@@ -48,7 +47,7 @@ The app lists only the agents installed on this computer, and downloads none for
 
 1. Install the agent as its own website says.
 2. Run its command once in the terminal, and sign in as it asks.
-3. Back in the app, click “Check Again” under “ACP Agent”, then select it.
+3. Back in the app, click “Check Again”, then click its card.
 
 You can install these in the terminal with npm, which needs Node.js:
 
@@ -66,7 +65,7 @@ For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal
 
 | Setting | How to choose |
 | --- | --- |
-| [Account Source](app:settings/kernel/acct) | Codex and DeepSeek Harness only; the two choices here are Codex’s. “ChatGPT Account (Automatic)” uses whichever sign-in works, see below. “Use API Credentials” is pay as you go, and supports only official OpenAI keys |
+| [Account or API key](app:settings/kernel/acct) | A choice for Codex and DeepSeek Harness only; this describes Codex. “ChatGPT Account (Automatic)” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
 | [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again |
 | [Model for Chat](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
 | [Thinking Level for Chat](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
@@ -74,13 +73,13 @@ For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal
 One ChatGPT account can be signed in at three places: Codex in the terminal, Codex in the app, and the built-in Pi. One of them is enough for her to answer:
 
 - While the one you picked is signed in, it is always used.
-- While it is signed out, the app uses another one, and the steps bar at the top says which engine and account that is.
+- While it is signed out, the app uses another one, and a note under the engine cards says which engine and account that is.
 - The same goes for the model for background work: its own row says which one is used now, or why it cannot run and what to do.
 - It never moves to a pay-as-you-go API key by itself, and never signs in, signs out or copies a sign-in for you.
 
-The built-in Pi reads your own Pi config: a provider whose key is written directly in `~/.pi/agent/models.json` (or in the folder `PI_CODING_AGENT_DIR` names) appears under “Model Provider”, marked “key from your Pi config”. Once you pick it, a new address or key that a tool such as CC Switch writes there takes effect from your next message. If the app has a saved key for the same provider, that key is used. The app only reads this file and never changes it, and changes in it to the app's own providers, such as Anthropic and OpenAI, have no effect.
+The built-in Pi reads your own Pi config: a provider whose key is written directly in `~/.pi/agent/models.json` (or in the folder `PI_CODING_AGENT_DIR` names) appears under “Model provider for Pi”, marked “Uses the key in your Pi config”. Once you pick it, a new address or key that a tool such as CC Switch writes there takes effect from your next message. If the app has a saved key for the same provider, that key is used. The app only reads this file and never changes it, and changes in it to the app's own providers, such as Anthropic and OpenAI, have no effect.
 
-ACP agents use their own sign-in and have no “Account Source”. DeepSeek Harness is the exception: its “Account Source” can use a DeepSeek account, or the DeepSeek key saved in the app.
+ACP agents use their own sign-in and cannot use an API key instead. DeepSeek Harness is the exception: it can use a DeepSeek account, or the DeepSeek key saved in the app.
 
 ## The model for background work
 
@@ -130,7 +129,7 @@ First turn on “Developer Mode” in [Settings › About](app:settings/about/de
 - **How she goes online changes**. Claude Code and Codex have their own search. Pi needs a separate search service.
 - **The way she talks changes**. The persona is the same, but the model is not.
 
-To switch back: choose Pi under “Who Answers”.
+To switch back: click the Pi card.
 
 ## Common questions
 

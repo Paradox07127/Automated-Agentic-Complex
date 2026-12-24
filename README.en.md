@@ -166,6 +166,7 @@ This project builds on, integrates, or takes inspiration from the following open
 ### UI, Typography & Docs
 
 - **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**: Control panel typeface (license in [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)) and icon set (Apache 2.0).
+- **[lobe-icons](https://github.com/lobehub/lobe-icons)**: Icons of the AI engines and model providers (MIT, see [`web/public/licenses/lobe-icons-LICENSE.txt`](web/public/licenses/lobe-icons-LICENSE.txt)).
 - **[React](https://react.dev/)**, **[TanStack Router & Query](https://tanstack.com/)**, **[Zustand](https://github.com/pmndrs/zustand)** & **[i18next](https://github.com/i18next/i18next)**: Web control panel framework and its three languages.
 - **[Starlight](https://github.com/withastro/starlight)**: Documentation website.
 

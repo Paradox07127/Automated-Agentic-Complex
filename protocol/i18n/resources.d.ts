@@ -1623,7 +1623,7 @@ export interface Resources {
       "noModel": "无可用模型",
       "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
       "noModelPiKey": "当前使用的内置引擎 Pi 尚未配置 {{provider}} 的 API Key，因此无法回复。请点击「前往配置」填入 API Key",
-      "noModelPiKeyOr": "当前使用的内置引擎 Pi 尚未配置 {{provider}} 的 API Key，因此无法回复。请点击「前往配置」填入 API Key，或在「设置 › AI 引擎 › 谁来回答」换回已登录的 {{name}}",
+      "noModelPiKeyOr": "当前使用的内置引擎 Pi 尚未配置 {{provider}} 的 API Key，因此无法回复。请点击「前往配置」填入 API Key，或在「设置 › AI 引擎」换回已登录的 {{name}}",
       "setUp": "前往配置"
     },
     "send": {
@@ -3736,7 +3736,7 @@ export interface Resources {
         "3": "模型连接成功后，即可前往「对话」页或按 {key:hk_quick} 与我开始对话。"
       },
       "teach-kernel": {
-        "1": "在这里点开「谁来回答」，即可切换为你本机已安装并登录的 Claude Code、Codex 或其他兼容智能体。",
+        "1": "在这里点一下卡片，即可切换为你本机已安装并登录的 Claude Code、Codex 或其他兼容智能体。",
         "2": "选定后即时生效，从下一轮对话起，我将直接由你选中的外部 AI 引擎驱动，无需另配 API Key。"
       }
     },
@@ -5755,9 +5755,6 @@ export interface Resources {
       },
       "acct": {
         "deepseekLogin": "DeepSeek 账号",
-        "apiKey": "使用 API 凭据",
-        "modelAccount": "模型服务账号",
-        "localNoAuth": "本地无需密钥",
         "chatgpt": "ChatGPT 账号（自动选择）"
       },
       "defaultAccount": "默认账号",
@@ -6127,7 +6124,7 @@ export interface Resources {
       "masking": "遮蔽与排除",
       "appearance": "外观",
       "desktop": "桌面显示",
-      "engine": "谁来回答",
+      "engine": "AI 引擎",
       "account": "账号",
       "model": "模型",
       "usageLimit": "用量上限",
@@ -6846,7 +6843,6 @@ export interface Resources {
       "unknownReason": "未知原因",
       "unread": "未读取",
       "cantOperate": "当前不可操作",
-      "builtIn": "随应用内置",
       "available": "可用",
       "refreshList": "刷新列表",
       "modelId": "模型 ID",
@@ -6867,9 +6863,6 @@ export interface Resources {
       "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
       "model": "模型",
       "table": {
-        "kernel": "AI 引擎",
-        "version": "版本",
-        "source": "来源",
         "status": "状态"
       },
       "testFail": {
@@ -7263,10 +7256,8 @@ export interface Resources {
       "readingState": "正在读取 AI 引擎状态…",
       "status": {
         "unavailable": "暂不可用",
-        "ready": "已就绪",
         "notReady": "未就绪"
       },
-      "notDetected": "未检测到",
       "install": "未检测到 {{name}}，现在还选不了。在终端运行下面的命令安装（需要先装好 Node.js），装好后点「重新检测」。",
       "noLogin": "无需登录",
       "acct": {
@@ -7279,7 +7270,6 @@ export interface Resources {
       "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体后，可在此完成登录",
       "mainModelDesc": "留空时使用 AI 引擎的默认模型",
       "effortInfo": "等级越高，回答复杂问题越准确，但更慢，也更费用量。「应用默认」：平时对话按 AI 引擎自己的设置，{{ta}}主动开口时用低强度，更快、更省。",
-      "pickAcpFirst": "请先选择 ACP 智能体",
       "usedUsd": "今日已用费用",
       "usedTokens": "今日已用 Token",
       "capBad": "未保存：上限要大于 0。请填一个大于 0 的数，或清空表示不设上限",
@@ -7289,60 +7279,50 @@ export interface Resources {
         "noFile": "未选择文件，可执行文件路径保持不变"
       }
     },
-    "engineSteps": {
-      "label": "AI 引擎设置步骤",
-      "who": "谁来回答",
-      "account": "账号",
-      "model": "模型",
-      "cost": "今日已用费用",
-      "costTokens": "今日已用 Token",
+    "engine": {
       "costSection": "用量上限",
       "run": "运行",
-      "state": {
-        "done": "已完成",
-        "stop": "待完成",
-        "wait": "等待前置步骤"
-      },
       "aiOff": "AI 对话未开启",
       "noKey": "尚未填写 {{provider}} 的 API Key",
       "noCatalogProvider": "尚未选择 Pi 目录中的提供方",
       "chatgptOff": "尚未连接 ChatGPT 账号",
       "fillKey": "前往填写",
       "connect": "前往连接",
-      "waitPrev": "等待上一步完成",
-      "waitAccount": "连接账号后即可选择",
       "provider": {
-        "connected": "已连接",
         "notConnected": "未连接",
         "keySaved": "已保存 Key",
         "noKey": "未配置 Key",
-        "keyless": "本机无需 Key"
+        "userKey": "用 Pi 配置里的密钥"
       },
-      "moreProviders": "Pi 目录中的其他提供方",
-      "more": "更多",
-      "today": "今日 {{used}} / 上限 {{cap}}",
-      "todayNoCap": "今日 {{used}} │ 未设上限",
-      "noUsage": "未能读取今日用量",
       "using": "{{saved}}没有登录，现在自动改用{{now}}",
       "way": {
         "pi": "应用内的 ChatGPT 账号（{{name}}）",
         "cli": "{{name}} 自己的登录",
         "app": "在应用内登录的 {{name}} 账号"
+      },
+      "stop": "待完成",
+      "info": "同一时间只用一个引擎。换引擎不影响角色、记忆和对话记录；各引擎自带的工具、联网方式和能不能操作电脑可能不同。",
+      "line": {
+        "pi": "应用自带，提供方自己选",
+        "codex": "电脑上的程序，用 OpenAI",
+        "claude": "电脑上的程序，用 Anthropic",
+        "acp": "电脑上的程序，用它的账号"
+      },
+      "missing": "没有安装",
+      "providers": "{{name}} 的模型提供方",
+      "account": "{{name}} 的账号",
+      "model": "模型",
+      "addProvider": "换一个提供方",
+      "moreProviders": "更多（{{n}}）",
+      "pay": {
+        "plan": "用订阅额度",
+        "use": "按用量付费"
       }
     },
     "kernelAcp": {
-      "name": "名称",
-      "notProbed": "未检测",
-      "needLogin": "需登录：{{methods}}",
-      "probeFailed": "检测失败",
       "readFailed": "无法读取 ACP 智能体列表：{{error}}",
-      "recheckFailed": "未能重新检测：{{error}}。下面是上次的结果，可稍后重试",
-      "reading": "正在读取 ACP 智能体列表…",
-      "none": "这台电脑上没有找到支持 ACP 的智能体",
-      "noneHint": "照「安装说明」装好一个并登录，再点「重新检测」",
       "gone": "这台电脑上找不到",
-      "howTo": "安装说明",
-      "tableLabel": "ACP 智能体"
+      "howTo": "安装说明"
     },
     "kernelCard": {
       "break": {
@@ -7378,7 +7358,8 @@ export interface Resources {
       "loginWith": "登录：{{method}}",
       "loggedOut": "已退出登录",
       "logout": "退出登录",
-      "note": "在应用内登录，与终端里的登录互不影响"
+      "note": "在应用内登录，与终端里的登录互不影响",
+      "inApp": "在应用内登录"
     },
     "kernelPi": {
       "toolMissing": {

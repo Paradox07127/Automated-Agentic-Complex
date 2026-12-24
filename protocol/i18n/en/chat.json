@@ -49,7 +49,7 @@
     "noModel": "No Model Available",
     "noModelReason": "Sign in to Claude Code / Codex in Settings › AI Engine, or set an API Key for Pi",
     "noModelPiKey": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key",
-    "noModelPiKeyOr": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key, or switch back to {{name}}, which is signed in, in Settings › AI Engine › Who Answers",
+    "noModelPiKeyOr": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key, or switch back to {{name}}, which is signed in, in Settings › AI Engine",
     "setUp": "Set Up"
   },
   "send": {

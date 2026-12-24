@@ -22,7 +22,7 @@ ollama pull qwen2.5:14b
 ollama serve
 ```
 
-3. Open **Settings › AI Engine**, choose **Compatible API** under **Model Provider** in Step ② **Account**, enter `http://127.0.0.1:11434/v1` in **Self-Hosted Model API (OpenAI-Compatible)** and click **Save** (an address on this computer needs no key).
+3. Open **Settings › AI Engine**, select the engine Pi, choose **Compatible API** under **Model provider for Pi**, enter `http://127.0.0.1:11434/v1` in **Self-Hosted Model API (OpenAI-Compatible)** and click **Save** (an address on this computer needs no key).
 4. The background service restarts by itself; then click **Refresh List** to pick your model, and run **Test Connection**. The test does not check tool calling, so also say something to the character.
 
 > [!WARNING]
@@ -37,6 +37,6 @@ ollama serve
 
 If **Claude Code**, **Codex**, or another ACP-compatible agent is already installed and signed in on your machine, you do not need to enter an API Key:
 
-1. Open **Settings › AI Engine** and expand Step ① **Who Answers**.
-2. Select the external AI engine; it applies at once.
-3. Claude Code and Codex use the sign-in from the terminal, or another one under **Sign In**; an ACP agent signs in its own way.
+1. Open **Settings › AI Engine**.
+2. Click the card of the external AI engine; it applies at once.
+3. Claude Code and Codex use the sign-in from the terminal, or another one on the account row; an ACP agent signs in its own way.

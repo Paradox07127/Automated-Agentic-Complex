@@ -24,28 +24,28 @@ related: voice, reply-language, other-kernels, model-offline
 | 有 ChatGPT 账号 | ChatGPT 订阅 | 用账号自己的额度 |
 | 有 API Key | Anthropic、OpenAI、DeepSeek、Grok 等 | 按用量付给服务商 |
 | 想离线用，或不想花钱 | 兼容 API，接 Ollama 或 LM Studio | 不花模型的钱；电脑至少要 16 GB 内存或 8 GB 显存 |
-| 电脑上已登录 Claude Code 或 Codex | 谁来回答 | 用它们原来的账号 |
+| 电脑上已登录 Claude Code 或 Codex | 对应的引擎卡片 | 用它们原来的账号 |
 
 ## 接上模型
 
-都在[设置 › AI 引擎](app:settings/kernel)完成。页面顶部有一排步骤：**谁来回答 → 账号 → 模型**。标着「待完成」的那一格写着还差什么，点格子里的按钮就到要改的地方。
+都在[设置 › AI 引擎](app:settings/kernel)完成。从上往下选三样：**用哪个引擎 → 用谁的账号 → 用哪个模型**。引擎同一时间只用一个，自带的 Pi 可以自己选模型提供方；Codex、Claude Code 这些是你电脑上的程序，用它们自己的账号。还差什么时，引擎卡片下面会写明原因，点旁边的按钮就到要改的地方。
 
-![设置 › AI 引擎顶部的步骤条，三格都是「已完成」](../../images/ai-engine-steps.webp)
+![设置 › AI 引擎：上面是引擎卡片，选中 Pi 后，下面是它的模型提供方](../../images/ai-engine.webp)
 
 > [!NOTE]
 > 这一页一改就生效，引擎或账号改错了可以马上点「撤销」，别的项直接改回去。API Key 和服务地址填好后点旁边的「保存」。
 
 ### 用 ChatGPT 账号
 
-1. 在「账号」里选「ChatGPT 订阅」，点「连接 ChatGPT」。浏览器会打开登录页，登录完回到应用，这里会写出当前使用的账号。
+1. 选中引擎 Pi，在「Pi 的模型提供方」里选「ChatGPT 订阅」，点「连接 ChatGPT」。浏览器会打开登录页，登录完回到应用，这里会写出当前使用的账号。
 2. 在「模型」里选一个模型。ChatGPT 没有默认模型，这一步不能跳过。
 3. 点[测试连接](app:settings/kernel/mtest)后面的「测试」。
 
 ### 用 API Key
 
-1. 在「账号」里选你的服务商。
+1. 选中引擎 Pi，在「Pi 的模型提供方」里选你的服务商。
 2. 把 Key 粘贴到「API Key」，点「保存」。Key 存在系统的钥匙串或凭据库里，不会再显示出来。
-   没看到你的服务商，点开「Pi 目录中的其他提供方」找，比如 OpenRouter、Groq、Mistral。
+   没看到你的服务商，点「更多」找，比如 OpenRouter、Groq、Mistral。
 3. Anthropic 和 DeepSeek 有默认模型，可以直接测试；其他服务商要先选模型。
 4. 点「测试」。
 
@@ -62,7 +62,7 @@ related: voice, reply-language, other-kernels, model-offline
    ```
 
    `qwen3` 约 5 GB，下载要几分钟到半小时，看网速。用 LM Studio 时，在它的搜索里下载模型，再到 Local Server 页点 Start Server。
-3. 在「账号」里选「兼容 API」，填地址：Ollama 是 `http://127.0.0.1:11434/v1`，LM Studio 是 `http://127.0.0.1:1234/v1`，点「保存」。后台服务会自动重启，等几秒。
+3. 选中引擎 Pi，在「Pi 的模型提供方」里选「兼容 API」，填地址：Ollama 是 `http://127.0.0.1:11434/v1`，LM Studio 是 `http://127.0.0.1:1234/v1`，点「保存」。后台服务会自动重启，等几秒。
 4. 在「模型」里点「刷新列表」，选中模型。
 5. 点「测试」，然后去和她说一句话。模型第一次载入时，第一句回复可能要等十几秒到一分钟。用 Ollama 时，测试结果下面会写模型现在一次能读多少 token；不到 16384 时会提示你调大，做法见下面「部署自己的模型服务」里的「Ollama」。
 
@@ -72,13 +72,13 @@ related: voice, reply-language, other-kernels, model-offline
 ### 用 Claude Code 或 Codex
 
 1. 先在终端里登录好：Claude Code 用 `claude auth login`，Codex 用 `codex login`。
-2. 在「谁来回答」里选中它，等几秒。
+2. 点它的引擎卡片，等几秒。
 
 它们没有「测试连接」，直接和她说一句话就知道通不通。更多见[外部 AI 引擎接入](../tasks/other-kernels.md)。
 
 ### 怎样算接好了
 
-三格都写「已完成」，测试那一行写着「已连通」和用时，并且她能回复你。
+引擎卡片下面没有提示要处理的事，测试那一行写着「已连通」和用时，并且她能回复你。
 
 ## 和她说话
 
@@ -133,7 +133,7 @@ related: voice, reply-language, other-kernels, model-offline
 
 - 你说的话、她的人设、相关的记忆会发给你选的模型。发出之前，像密钥那样的文字会被遮住。
 - 对话和记忆只存在你的电脑上。换模型或换 AI 引擎，它们都还在。
-- 步骤条最后一格写着今天的花费。没有公开价格的模型（本机模型、Codex 等）按估价计入，**不是真实账单**。
+- 「每日费用上限」那一行写着今天的花费。没有公开价格的模型（本机模型、Codex 等）按估价计入，**不是真实账单**。
 - 关掉「AI 对话」后，她不再回复，也不记录新的对话。改这个开关后，后台服务会自己重启，等几秒生效。
 
 ## 常见问题

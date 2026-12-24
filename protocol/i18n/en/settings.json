@@ -47,9 +47,6 @@
     },
     "acct": {
       "deepseekLogin": "DeepSeek Account",
-      "apiKey": "Use API Credentials",
-      "modelAccount": "Model Service Account",
-      "localNoAuth": "Local, No Key Needed",
       "chatgpt": "ChatGPT Account (Automatic)"
     },
     "defaultAccount": "Default Account",
@@ -427,7 +424,7 @@
     "masking": "Masking & Exclusions",
     "appearance": "Appearance",
     "desktop": "Desktop Display",
-    "engine": "Who Answers",
+    "engine": "AI Engine",
     "account": "Account",
     "model": "Model",
     "usageLimit": "Usage Limit",

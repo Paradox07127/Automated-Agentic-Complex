@@ -61,24 +61,6 @@ export const RUNSRC: Opt[] = [
   { value: 'local', get label() { return i18next.t('settings:fields.runsrc.local'); } },
 ];
 
-/** Pi reads only the credentials Agentic Complex holds, which its existing_login also means. agentd runs Codex on whichever sign-in works. */
-export function acctOptions(backend: string, current?: unknown): Opt[] {
-  if (backend === 'deepseek-harness')
-    return [
-      { value: 'existing_login', label: i18next.t('settings:fields.acct.deepseekLogin') },
-      { value: 'api_key', label: i18next.t('settings:fields.acct.apiKey') },
-    ];
-  if (backend === 'pi')
-    return [
-      { value: current === 'existing_login' ? 'existing_login' : 'api_key', label: i18next.t('settings:fields.acct.modelAccount') },
-      { value: 'local_no_auth', label: i18next.t('settings:fields.acct.localNoAuth') },
-    ];
-  return [
-    { value: current === 'product_login' ? 'product_login' : 'existing_login', label: i18next.t('settings:fields.acct.chatgpt') },
-    { value: 'api_key', label: i18next.t('settings:fields.acct.apiKey') },
-  ];
-}
-
 /** providers.py catalog() row of `/character/runtime` `provider_profiles`. */
 export interface ProviderProfile {
   id: string;
@@ -109,7 +91,7 @@ export const REPLY_LANGUAGE: Opt[] = [
 
 const level = (l: keyof Resources['settings']['fields']['level']) => i18next.t(`settings:fields.level.${l}`);
 
-export const RUNTIME_EFFORT: Opt[] = [
+const RUNTIME_EFFORT: Opt[] = [
   { value: '', get label() { return i18next.t('settings:fields.appDefault'); } },
   ...(['low', 'medium', 'high', 'xhigh', 'max'] as const).map((value) => ({
     value,

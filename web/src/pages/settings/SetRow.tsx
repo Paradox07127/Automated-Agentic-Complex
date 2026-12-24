@@ -11,6 +11,8 @@ const VOICE_INPUT_ROWS: ReadonlySet<string> = new Set(['hk_ptt', 'hk_talk', 'mic
 interface SetRowProps {
   id: string;
   title: string;
+  /** A mark before the title. */
+  lead?: ReactNode;
   /** A short line kept under the title on the page, for a row whose title alone does not say what the choice does. */
   subtitle?: ReactNode;
   /** The one line under the title (on the page, in its foot line); the rest goes in `info`. */
@@ -57,7 +59,7 @@ export function SavedMark({ id }: { id: string }) {
   );
 }
 
-function Row({ id, title, subtitle, desc, descTone, keepDesc, info, state, control, indent, tall, disabled, disabledReason, children }: SetRowProps) {
+function Row({ id, title, lead, subtitle, desc, descTone, keepDesc, info, state, control, indent, tall, disabled, disabledReason, children }: SetRowProps) {
   const { ro, sel, native, attention } = useSettings();
   const { t } = useTranslation('settings');
   const off = disabled || ro;
@@ -65,6 +67,7 @@ function Row({ id, title, subtitle, desc, descTone, keepDesc, info, state, contr
     <SRow
       id={id}
       title={title}
+      lead={lead}
       subtitle={subtitle}
       desc={desc}
       descTone={descTone}

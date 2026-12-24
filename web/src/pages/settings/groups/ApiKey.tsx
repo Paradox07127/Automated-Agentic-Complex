@@ -96,20 +96,20 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
   return saved && !replacing && !beside ? (
     <>
       <Masked>{t('common:status.saved')}</Masked>
-      <Btn disabled={locked} disabledReason={offReason} onClick={() => { setReplacing(true); onEdit?.(true); }}>
+      <Btn size="sm" disabled={locked} disabledReason={offReason} onClick={() => { setReplacing(true); onEdit?.(true); }}>
         {t('apiKey.replace')}
       </Btn>
-      <Btn variant="danger" tail="del" disabled={locked} disabledReason={offReason} onClick={remove}>
+      <Btn size="sm" variant="danger" tail="del" disabled={locked} disabledReason={offReason} onClick={remove}>
         {t('common:actions.remove')}
       </Btn>
     </>
   ) : (
     <>
       <Field type="password" label={label} placeholder={t(saved ? `${kind}.placeholderReplace` : `${kind}.placeholderPaste`)} value={key} disabled={locked || disabled || saving} onChange={setKey} />
-      <Btn loading={saving} disabled={locked || (!key.trim() && !beside) || saving} disabledReason={locked ? offReason : undefined} onClick={save}>
+      <Btn size="sm" loading={saving} disabled={locked || (!key.trim() && !beside) || saving} disabledReason={locked ? offReason : undefined} onClick={save}>
         {t('common:actions.save')}
       </Btn>
-      {replacing && <Btn disabled={saving} onClick={() => { setReplacing(false); setKey(''); onEdit?.(false); }}>{t('common:actions.cancel')}</Btn>}
+      {replacing && <Btn size="sm" disabled={saving} onClick={() => { setReplacing(false); setKey(''); onEdit?.(false); }}>{t('common:actions.cancel')}</Btn>}
     </>
   );
 }

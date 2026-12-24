@@ -46,7 +46,7 @@
     "noModel": "利用できるモデルがありません",
     "noModelReason": "「設定 › AIエンジン」で Claude Code / Codex にログインするか、Pi の API Key を設定してください",
     "noModelPiKey": "使用中の内蔵エンジン Pi に {{provider}} の API Key がないため、返答できません。「設定へ」からキーを入力してください",
-    "noModelPiKeyOr": "使用中の内蔵エンジン Pi に {{provider}} の API Key がないため、返答できません。「設定へ」からキーを入力するか、「設定 › AIエンジン › 誰が答えるか」でログイン済みの {{name}} に戻してください",
+    "noModelPiKeyOr": "使用中の内蔵エンジン Pi に {{provider}} の API Key がないため、返答できません。「設定へ」からキーを入力するか、「設定 › AIエンジン」でログイン済みの {{name}} に戻してください",
     "setUp": "設定へ"
   },
   "send": {

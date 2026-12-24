@@ -1,33 +1,34 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
 import i18next from '../../../i18n';
 import { kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Fold, Missing, Pill, RadioDot, Select, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
+import { openHelp } from '../../../features/help/open';
+import { Btn, Fold, Pill, RadioDot, Select, Skel } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
-import type { AcpAgent } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
 import { unreadText } from '../diag';
-import { acctOptions, effortOptions, modelOptions, providerOptions, RUNSRC, RUNTIME_EFFORT, type ProviderProfile } from '../fields';
+import { effortOptions, modelOptions, providerOptions, type ProviderProfile } from '../fields';
 import { selectedKernel } from '../flip';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
-import { Slab } from '../Slab';
 import { runtimeError } from '../../../domain/runtimeError';
 import { FixActions } from '../../../features/fix';
 import { useKernelActions } from '../useKernelActions';
 import { ApiKeyControl, keyNote } from './ApiKey';
-import { AcpAgentSlab, useAcpAgents, type AcpState } from './KernelAcp';
+import { useAcpAgents, type AcpState } from './acpAgents';
+import { EngineLogo } from './EngineLogo';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, PathRow, WorkspaceRow } from './KernelPi';
 import { BackgroundRow, useKernelModels, type KernelModels } from './KernelModels';
-import { breakLabel, capOf, engineStop, INSTALL, KernelSteps, piAccount, providerName, signInWord, StepFold, stepOfRow, StepsCtx, stepStates, usable, usingText, useChainFix, type StepCell, type StepId } from './KernelSteps';
+import { breakLabel, capOf, engineStop, piAccount, usable, usingText, useChainFix } from './EngineState';
 import { PiSections } from './Model';
 import { AgentActSection } from './WebAccess';
 import band from '../band.module.css';
+import engine from './Engine.module.css';
 import styles from '../groups.module.css';
 
 export function KernelGroup() {
@@ -44,19 +45,15 @@ export function KernelGroup() {
   const models = useKernelModels(on && runtime ? [mainKey, String(model.value('background') ?? '')] : [], [w?.backend, w?.acp_agent, w?.auth_source, w?.executable].join('\n'));
   const background = <BackgroundRow agents={acp.list ?? []} models={models} />;
   const sections = runtime && (
-    <EngineSteps acp={acp} models={models}>
-      <StepFold step="who">
-        {!on && <div className={band.fold}>{t('kernel.offHint')}</div>}
-        <OffReadOnly off={!on}>
-          <KernelPick acp={acp} />
-        </OffReadOnly>
-      </StepFold>
+    <>
+      {!on && <div className={band.fold}>{t('kernel.offHint')}</div>}
       <OffReadOnly off={!on}>
+        <EnginePick acp={acp} />
         {pi ? <PiSections provider={<ProviderRow />} background={background} /> : <OtherSections acp={acp} background={background} mainKey={mainKey} models={models} />}
         <CapsSection />
         <RunSection />
       </OffReadOnly>
-    </EngineSteps>
+    </>
   );
   return (
     <>
@@ -67,203 +64,149 @@ export function KernelGroup() {
   );
 }
 
-function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; models: KernelModels; children: ReactNode }) {
-  const { t } = useTranslation(['settingsGroups', 'settings']);
-  const { model, runtime, models, item, hl, goRow } = useSettings();
-  const rt = runtime!;
-  const vals = model.vals;
-  const savedPi = rt.selected === 'pi';
-  const cur = rt.runtimes.find((r) => r.id === rt.selected);
-  const stop = engineStop(vals, rt, models);
-  const states = stepStates(stop);
-  const chain = useChainFix(savedPi ? undefined : cur);
-
-  const agent = rt.wire.acp_agent ? (acp.list?.find((a) => a.id === rt.wire.acp_agent)?.name ?? rt.wire.acp_agent) : null;
-  // Where agentd runs instead while the saved way to the account is signed out.
-  const { using } = rt.wire.routes.chat;
-  const nameOf = (id: string) => rt.runtimes.find((r) => r.id === id)?.name ?? id;
-  const who = using ? nameOf(using.backend) : cur ? (cur.id === 'acp' && agent ? `${cur.name} │ ${agent}` : cur.name) : rt.selected;
-  const signedInAs = rt.wire.auth_source === 'product_login' ? rt.wire.product_login.accounts[rt.selected]?.email : null;
-  const gpt = models?.chatgpt;
-  const gptActive = gpt?.profiles.find((p) => p.id === gpt.active && p.connected);
-  const account = using ? [t('shared.signedIn'), using.email].filter(Boolean).join(' │ ')
-    : savedPi
-    ? models
-      ? [providerName(models), models.provider === 'chatgpt' ? (gptActive?.email || t('engineSteps.provider.connected')) : models.provider === 'compatible' && (vals.acct === 'local_no_auth' || !models.backends.compatible?.has_key) ? t('engineSteps.provider.keyless') : t('engineSteps.provider.keySaved')].join(' │ ')
-      : t('shared.unread')
-    : cur ? [signInWord(cur), signedInAs].filter(Boolean).join(' │ ') : '';
-  const savedKey = rt.selected === 'acp' ? `acp:${String(rt.wire.acp_agent ?? '')}` : rt.selected;
-  const mainModel = String(vals.mainModel ?? '');
-  const modelValue = using && using.backend !== rt.selected ? (using.backend === 'pi' ? models?.backends.chatgpt?.model : rt.wire.models_by_backend[using.backend]) || t('shared.defaultModel')
-    : savedPi
-    ? String(vals.chatModel ?? '') || t('shared.defaultModel')
-    : [modelOptions(kernelModels.lists[savedKey] ?? [], mainModel).find((o) => o.value === mainModel)?.label ?? mainModel,
-        RUNTIME_EFFORT.find((o) => o.value === String(vals.mainEffort ?? ''))?.label].filter(Boolean).join(' │ ');
-  const done: Record<StepId, string> = { who: [who, rt.wire.auto_selected && t('kernelCard.autoSelected')].filter(Boolean).join(' │ '), account, model: modelValue };
-  const wait: Record<StepId, string> = { who: '', account: t('engineSteps.waitPrev'), model: t('engineSteps.waitAccount') };
-  const unknown = !rt.ready && (!rt.error || !runtimeError(rt.error));
-  const fixBtn = stop?.fix ? (
-    <Btn size="sm" go onClick={() => goRow(stop.fix!.row)}>
-      {stop.fix.label}
-    </Btn>
-  ) : stop && unknown && <FixActions code={rt.error ?? 'unknown'} ids={['copy_diagnostics']} />;
-  const cells: StepCell[] = (['who', 'account', 'model'] as const).map((id) => {
-    const state = states[id];
-    if (state === 'stop') return { id, state, value: stop!.reason, ...(id === 'account' && chain ? chain : { acts: fixBtn }) };
-    if (state === 'wait') return { id, state, value: wait[id] };
-    const test = id === 'model' && savedPi && (
-      <Btn size="sm" variant="link" onClick={() => goRow('mtest')}>
-        {t('shared.testConnection')}
-      </Btn>
-    );
-    const why = id === 'account' && using && usingText(rt, rt.wire, using);
-    return { id, state, value: done[id], ...(test && { acts: test }), ...(why && { why }) };
-  });
-
-  // A link into a step opens it, even one folded by hand.
-  const target = item ?? hl;
-  const [toggled, setToggled] = useState<Partial<Record<StepId, boolean>>>({});
-  const [seen, setSeen] = useState<string | null>(null);
-  if (seen !== target) {
-    setSeen(target);
-    const s = target ? stepOfRow(target) : null;
-    if (s) setToggled((o) => ({ ...o, [s]: true }));
-  }
-  const selected = String(model.value('kernel'));
-  const pi = selected === 'pi';
-  // An ACP agent and Claude Code have their own sign-in alone.
-  const ownLogin = selected === 'claude' || (selected === 'acp' && model.value('acpAgent') !== 'deepseek-harness');
-  const ANCHOR: Record<StepId, string> = { who: 'kernel', account: pi ? 'svc' : ownLogin ? 'kernelLogin' : 'acct', model: pi ? 'chatModel' : 'mainModel' };
-  const steps = {
-    open: (s: StepId) => toggled[s] ?? states[s] === 'stop',
-    toggle: (s: StepId, o: boolean) => setToggled((x) => ({ ...x, [s]: o })),
-  };
-  return (
-    <StepsCtx.Provider value={steps}>
-      <KernelSteps cells={cells} anchor={(s) => ANCHOR[s]} onOpen={(s) => steps.toggle(s, true)} />
-      {children}
-    </StepsCtx.Provider>
-  );
-}
-
 function OffReadOnly({ off, children }: { off: boolean; children: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const ctx = useSettings();
   return off ? <SettingsCtx.Provider value={{ ...ctx, ro: true, roReason: t('kernel.offHint') }}>{children}</SettingsCtx.Provider> : children;
 }
 
-function KernelPick({ acp }: { acp: AcpState }) {
+/** One engine at a time: Pi inside the app, Codex, Claude Code, and each ACP agent found on this computer. */
+interface Engine {
+  key: string;
+  id: string;
+  agent?: string;
+  name: string;
+  line: string;
+  /** Why it is not ready, null when it is. */
+  word: string | null;
+  /** agentd would not start it. */
+  off: boolean;
+}
+
+function EnginePick({ acp }: { acp: AcpState }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, runtime, agentdOff, runtimeChecking, models } = useSettings();
   const k = useKernelActions();
-  // Pi's account as step ② judges it, picked or not; agentd judges a runtime provider of Pi's own.
-  const piStop = models && !runtime!.wire.provider ? piAccount(models, model.vals) : null;
-  // The engine picked and not saved yet: on its way, or ACP until its agent is picked.
+  const rt = runtime!;
+  // Pi's account, picked or not; agentd judges a runtime provider of Pi's own.
+  const piStop = models && !rt.wire.provider ? piAccount(models, model.vals) : null;
   const [held, setHeld] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const selected = held ?? String(model.value('kernel'));
-  const list = runtime!.runtimes;
-  const switchTo = async (id: string, agent?: AcpAgent) => {
-    if (saving) return;
-    setHeld(id);
-    setSaving(true);
-    await k.onSwitch(id, agent?.name ?? list.find((x) => x.id === id)?.name ?? id, agent && { acpAgent: agent.id });
-    setSaving(false);
-    setHeld(null);
-  };
-  const scanning = i18next.t('settings:runtimeError.runtime_discovery_pending');
-  // Why a usable kernel other than the saved one, whose state the steps above tell, is not ready; null when it is.
-  const notReady = (r: RuntimeInfo): string | null => {
-    if (r.id === 'acp' && !model.value('acpAgent')) return t('kernel.pickAcpFirst');
-    if (r.id === 'pi' && piStop) return piStop.reason;
+  /** A program not installed, whose install command shows. */
+  const [wanted, setWanted] = useState<string | null>(null);
+  const keyOf = (id: string, agent: unknown) => (id === 'acp' ? `acp:${String(agent ?? '')}` : id);
+  const selected = held ?? keyOf(String(model.value('kernel')), model.value('acpAgent'));
+  const word = (r: RuntimeInfo) => {
+    if (r.pending) return i18next.t('settings:runtimeError.runtime_discovery_pending');
+    if (r.reason === 'runtime_missing') return t('engine.missing');
+    if (!usable(r)) return t('kernel.status.unavailable');
+    if (r.id === 'pi') return piStop && t('engine.provider.notConnected');
     const bi = kernelBreak(r);
     return bi < 0 ? null : (breakLabel(bi) ?? t('kernel.status.notReady'));
   };
-  const pick = (id: string) => {
-    const r = list.find((x) => x.id === id);
+  const agents = acp.list ?? [];
+  const savedAgent = rt.wire.backend === 'acp' && rt.wire.acp_agent;
+  const engines: Engine[] = [
+    ...rt.runtimes.filter((r) => r.id !== 'acp').sort((a, b) => Number(b.id === 'pi') - Number(a.id === 'pi')).map((r) => ({ key: r.id, id: r.id, name: r.name, line: t(`engine.line.${r.id as 'pi' | 'codex' | 'claude'}`), word: word(r), off: !usable(r) })),
+    ...agents.map((a) => ({ key: `acp:${a.id}`, id: 'acp', agent: a.id, name: a.name, line: t('engine.line.acp'), word: !a.found ? t('kernelAcp.gone') : a.probe && !a.probe.ok ? breakLabel(2)! : null, off: !a.found })),
+    // The saved agent shows before the list is read.
+    ...(savedAgent && !agents.some((a) => a.id === savedAgent) ? [{ key: `acp:${savedAgent}`, id: 'acp', agent: savedAgent, name: savedAgent, line: t('engine.line.acp'), word: null, off: false }] : []),
+  ];
+  const pick = async (e: Engine) => {
     // One agentd picked by itself is saved only by this click.
-    const auto = runtime!.wire.auto_selected;
-    if (ro || saving || !r || (id === selected && !auto)) return;
-    if (!usable(r) && id !== 'acp') return;
-    if (id === model.vals.kernel && !auto) setHeld(null);
-    // ACP goes with an agent of this computer, picked in its own table, which also says how to get one.
-    else if (id === 'acp' && !acp.list?.some((a) => a.found && a.id === model.vals.acpAgent)) {
-      setHeld(id);
-      void acp.reload();
-    }
-    else void switchTo(id);
+    const auto = rt.wire.auto_selected;
+    if (ro || held || (e.key === selected && !auto)) return;
+    if (e.off) return setWanted(e.key === wanted ? null : e.key);
+    setWanted(null);
+    setHeld(e.key);
+    await k.onSwitch(e.id, e.name, e.agent ? { acpAgent: e.agent } : undefined);
+    setHeld(null);
   };
+  const cur = engines.find((e) => e.key === selected);
+  const recheck = () => {
+    void k.recheck(cur?.name ?? '', rt.selected);
+    void acp.refresh();
+  };
+  // Rows of three or four, the last one filled.
+  const columns = engines.length <= 4 ? engines.length : engines.length % 4 === 0 || engines.length % 4 === 3 ? 4 : 3;
+  const firstAgent = engines.find((e) => e.agent)?.key;
+  /** Where a link to the ACP agents lands: the first of them, else how to install one. */
+  const agentRow = { id: 'set-acpAgent', 'data-row': 'acpAgent', 'data-nav-target': 'set-acpAgent' };
   return (
-    <>
-      <Slab
-        id="kernel"
-        label={labelOf('kernel')}
-        right={
-          <Btn loading={runtimeChecking} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => {
-            void k.recheck(list.find((r) => r.id === runtime!.selected)?.name ?? '', runtime!.selected);
-            void acp.reload();
-          }}>
+    <SetSection
+      title={labelOf('kernel')}
+      info={t('engine.info')}
+      right={
+        <>
+          <span {...(!firstAgent && agentRow)}>
+            <Btn variant="link" onClick={() => openHelp({ entryId: 'other-kernels' })}>
+              {t('kernelAcp.howTo')}
+            </Btn>
+          </span>
+          <Btn size="sm" loading={runtimeChecking || acp.probing} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={recheck}>
             {t('shared.recheck')}
           </Btn>
-        }
-      >
-        <Table
-          label={t('shared.table.kernel')}
-          selected={selected}
-          onSelect={pick}
-          head={
-            <TableHead>
-              <TableCell head />
-              <TableCell head>{t('shared.table.kernel')}</TableCell>
-              <TableCell head>{t('shared.table.version')}</TableCell>
-              <TableCell head>{t('shared.table.source')}</TableCell>
-              <TableCell head>{t('shared.table.status')}</TableCell>
-            </TableHead>
-          }
-        >
-          {list.map((r) => {
-            const on = selected === r.id;
-            const why = notReady(r);
-            const status = r.pending ? scanning : !usable(r) ? t('kernel.status.unavailable') : (why ?? t('kernel.status.ready'));
-            return (
-              <TableRow key={r.id} id={r.id}>
-                <TableCell>
-                  <RadioDot size="sm" checked={on} label={r.name} disabled={ro || (!usable(r) && r.id !== 'acp')} />
-                </TableCell>
-                <TableCell>{r.name}</TableCell>
-                <TableCell mono>{r.version ?? <Missing why={r.path ? 'unsupported' : 'na'} />}</TableCell>
-                <TableCell>
-                  {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : r.pending ? scanning : t('kernel.notDetected')}
-                </TableCell>
-                <TableCell>
-                  {r.id === runtime!.selected ? <StatusTag state="idle" label={t('chatgpt.inUse')} /> : <StatusTag wrap state={usable(r) && why == null ? 'ok' : r.pending ? 'idle' : 'broken'} label={status} />}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </Table>
-        {list.map((r) => {
-          const cmd = r.reason === 'runtime_missing' && r.id !== runtime!.selected ? INSTALL[r.id] : undefined;
-          return cmd && (
-            <div key={r.id} className={styles.note}>
-              {t('kernel.install', { name: r.name })}
-              <div>
-                <code>{cmd}</code>{' '}
-                <Btn size="sm" variant="ghost" icon="copy" onClick={() => k.onCopy(cmd)}>
-                  {i18next.t('common:actions.copy')}
-                </Btn>
-                <Btn size="sm" variant="ghost" icon="ext" onClick={() => k.onRunInTerminal(cmd)}>
-                  {i18next.t('features:kernel.runInTerminal')}
-                </Btn>
-              </div>
-            </div>
-          );
-        })}
-        <Supports />
-        {runtime!.busy && <p className={styles.note}>{t('kernelCard.busy')}</p>}
-      </Slab>
-      {selected === 'acp' && <AcpAgentSlab acp={acp} busy={saving} onSwitch={switchTo} />}
-    </>
+        </>
+      }
+    >
+      <div id="set-kcur" data-row="kcur" data-nav-target="set-kcur">
+        <div id="set-kernel" data-row="kernel" data-nav-target="set-kernel" className={engine.engines} style={{ '--columns': columns } as CSSProperties} role="radiogroup" aria-label={labelOf('kernel')}>
+          {engines.map((e) => (
+            <button
+              key={e.key}
+              type="button"
+              role="radio"
+              className={engine.engine}
+              aria-checked={e.key === selected}
+              aria-disabled={ro || undefined}
+              data-missing={e.off || undefined}
+              {...(e.key === firstAgent && agentRow)}
+              onClick={() => void pick(e)}
+            >
+              <EngineLogo id={e.agent ?? e.id} name={e.name} />
+              <span className={engine.word}>{e.key === selected ? rt.wire.auto_selected && t('kernelCard.autoSelected') : e.word}</span>
+              <i className={engine.ring} aria-hidden="true" />
+              <b>{e.name}</b>
+              <small>{e.line}</small>
+            </button>
+          ))}
+        </div>
+        {acp.error && <p className={engine.note}>{t('kernelAcp.readFailed', { error: acp.error })}</p>}
+        <EngineNote wanted={wanted} />
+      </div>
+      {rt.busy && <p className={engine.note}>{t('kernelCard.busy')}</p>}
+    </SetSection>
+  );
+}
+
+/** What keeps her from answering and what to do, or the sign-in that stands in; for `wanted`, how to install it. */
+function EngineNote({ wanted }: { wanted: string | null }) {
+  const { model, runtime, models, goRow } = useSettings();
+  const rt = runtime!;
+  const at = wanted ?? rt.selected;
+  const chain = useChainFix(at === 'pi' ? undefined : rt.runtimes.find((r) => r.id === at));
+  const stop = engineStop(model.vals, rt, models);
+  const { using } = rt.wire.routes.chat;
+  const unknown = !rt.ready && (!rt.error || !runtimeError(rt.error));
+  const said = wanted ? null : (stop?.reason ?? (using && usingText(rt, rt.wire, using)));
+  if (!said && !(wanted && chain)) return null;
+  return (
+    <div className={engine.note} data-stop={(!wanted && stop != null) || undefined} role="status">
+      <div>
+        {said}
+        {chain && (wanted || stop) && <div>{chain.why}</div>}
+      </div>
+      <span className={engine.acts}>
+        {chain && (wanted || stop) ? (
+          chain.acts
+        ) : stop?.fix ? (
+          <Btn size="sm" go onClick={() => goRow(stop.fix!.row)}>
+            {stop.fix.label}
+          </Btn>
+        ) : (
+          stop && unknown && <FixActions code={rt.error ?? 'unknown'} ids={['copy_diagnostics']} />
+        )}
+      </span>
+    </div>
   );
 }
 
@@ -321,37 +264,61 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
   );
   const loginShown = runtime!.selected === selected &&
     (dsh ? runtime!.wire.auth_source === 'existing_login' : isAcp ? !!savedAgent : runtime!.wire.auth_source !== 'api_key');
+  // Two ways to pay: the account's own plan, or an API key.
   const acctShown = selected === 'codex' || dsh;
   const keyed = acctShown && model.value('acct') === 'api_key';
   const keyProvider = dsh ? 'deepseek' : 'openai';
   const list = kernelModels.lists[mainKey] ?? null;
   const mainModel = String(model.value('mainModel') ?? '');
+  const cur = runtime!.runtimes.find((r) => r.id === selected);
+  const name = isAcp ? (acp.list?.find((a) => a.id === savedAgent)?.name ?? String(savedAgent ?? '')) : (cur?.name ?? selected);
+  const app = runtime!.wire.auth_source === 'product_login' ? runtime!.wire.product_login.accounts[selected] : undefined;
+  // Whichever sign-in works is the one used.
+  const { using } = runtime!.wire.routes.chat;
+  const signedIn = using ? true : app ? app.signed_in : isAcp ? null : cur?.authenticated;
+  const plan = using || app?.signed_in || ['chatgpt', 'claude.ai'].includes(runtime!.wire.selected_runtime?.auth_method ?? '');
+  const status = [signedIn != null && (signedIn ? t('shared.signedIn') : breakLabel(2)), using ? using.email : app?.email, signedIn && plan && t('engine.pay.plan')].filter(Boolean).join(' │ ');
+  const dot = (value: string, title: string) => <RadioDot checked={(value === 'api_key') === keyed} label={title} disabled={ro} onSelect={() => void model.set('acct', value)} />;
+  const account = i18next.t(dsh ? 'settings:fields.acct.deepseekLogin' : 'settings:fields.acct.chatgpt');
+  const api = dsh ? 'DeepSeek API' : 'OpenAI API';
+  const login = loginShown && (
+    <KernelLoginRow
+      backend={dsh ? 'deepseek' : selected}
+      methods={dsh ? [] : savedMethods}
+      note={isAcp ? undefined : t('kernelLogin.note')}
+      status={status}
+      elsewhere={signedIn === true}
+      {...(acctShown && { title: account, info: dsh ? undefined : t('kernel.acct.info'), end: dot('existing_login', account) })}
+    />
+  );
   return (
     <>
-      <StepFold step="account">
-        {acctShown && (
-          <SetRow
-            id="acct"
-            title={labelOf('acct')}
-            desc={
-              keyed ? t(dsh ? 'kernel.acct.dshKey' : 'kernel.acct.api_key') : t(dsh ? 'kernel.acct.dshLogin' : 'kernel.acct.own')
-            }
-            info={dsh ? undefined : t('kernel.acct.info')}
-            control={c.select('acct', acctOptions(dsh ? 'deepseek-harness' : selected, model.value('acct')))}
-          />
+      <SetSection title={t('engine.account', { name })}>
+        {acctShown ? (
+          <div id="set-acct" data-row="acct" data-nav-target="set-acct" role="radiogroup" aria-label={labelOf('acct')}>
+            {login || <SetRow id="acctOwn" title={account} desc={t(dsh ? 'kernel.acct.dshLogin' : 'kernel.acct.own')} info={dsh ? undefined : t('kernel.acct.info')} control={dot('existing_login', account)} />}
+            <SetRow
+              id="acctKey"
+              title={api}
+              desc={t(dsh ? 'kernel.acct.dshKey' : 'kernel.acct.api_key')}
+              control={
+                <>
+                  <span className={engine.word}>{[models?.backends[keyProvider]?.has_key && t('engine.provider.keySaved'), t('engine.pay.use')].filter(Boolean).join(' │ ')}</span>
+                  {dot('api_key', api)}
+                </>
+              }
+            />
+            {keyed && (
+              <div className={engine.own}>
+                <SetRow id="apikey" title={labelOf('apikey')} desc={keyNote(models, keyProvider)} control={<ApiKeyControl key={keyProvider} provider={keyProvider} />} />
+              </div>
+            )}
+          </div>
+        ) : (
+          login || <p className={styles.note}>{t('kernel.acpOwnLogin')}</p>
         )}
-        {keyed && (
-          <SetRow
-            id="apikey"
-            title={labelOf('apikey')}
-            desc={keyNote(models, keyProvider)}
-            control={<ApiKeyControl key={keyProvider} provider={keyProvider} />}
-          />
-        )}
-        {loginShown && <KernelLoginRow backend={dsh ? 'deepseek' : selected} methods={dsh ? [] : savedMethods} note={isAcp ? undefined : t('kernelLogin.note')} />}
-        {isAcp && !acctShown && !loginShown && <p className={styles.note}>{t('kernel.acpOwnLogin')}</p>}
-      </StepFold>
-      <StepFold step="model">
+      </SetSection>
+      <SetSection title={t('engine.model')}>
         <SetRow
           id="mainModel"
           title={labelOf('mainModel')}
@@ -359,7 +326,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
           control={
             <>
               {list ? c.select('mainModel', modelOptions(list, mainModel)) : c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))}
-              <Btn loading={kernelModels.refreshing === mainKey} disabled={ro || agentdOff || mainKey === 'acp:'} disabledReason={mainKey === 'acp:' ? t('kernel.pickAcpFirst') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => kernelModels.refresh(mainKey)}>
+              <Btn size="sm" loading={kernelModels.refreshing === mainKey} disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => kernelModels.refresh(mainKey)}>
                 {t('shared.refreshList')}
               </Btn>
             </>
@@ -367,7 +334,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
         />
         <SetRow id="mainEffort" title={labelOf('mainEffort')} desc={i18next.t('settings:rowDesc.mainEffort')} info={t('kernel.effortInfo')} control={c.select('mainEffort', effortOptions(list, mainModel, String(model.value('mainEffort') ?? '')))} />
         {background}
-      </StepFold>
+      </SetSection>
     </>
   );
 }
@@ -433,7 +400,7 @@ function CapsSection() {
     />
   ));
   return (
-    <SetSection title={t('engineSteps.costSection')}>
+    <SetSection title={t('engine.costSection')}>
       {usd}
       {tokens}
     </SetSection>
@@ -462,11 +429,12 @@ function RunSection() {
   const exeRow = local && (
     <PathRow id="exe" desc={t('kernel.exe.descAuto')} value={String(model.value('exe') || t('kernel.exe.auto'))} pick={(files) => files.pickFile({ purpose: 'runtime_executable' })} none={t('kernel.exe.noFile')} />
   );
-  if (selected === 'pi') return <KernelPi>{exeRow}</KernelPi>;
+  if (selected === 'pi') return <KernelPi more={<Supports />}>{exeRow}</KernelPi>;
   return (
-    <SetSection title={t('engineSteps.run')}>
+    <SetSection title={t('engine.run')}>
       {exeRow}
       <WorkspaceRow />
+      <Supports />
     </SetSection>
   );
 }

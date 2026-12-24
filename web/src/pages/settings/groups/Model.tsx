@@ -1,29 +1,30 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens } from '../../../domain';
 import i18next from '../../../i18n';
 import { runtimeErrorOr } from '../../../domain/runtimeError';
-import type { VisualStateKey } from '../../../domain/states';
-import { Btn, Field, Fold, NumberField, StatusTag } from '../../../ui';
+import { Btn, Field, NumberField, RadioDot } from '../../../ui';
 import { failure, readCatalog } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { COMPATIBLE_THINKING, listsOwnModels, modelCaps, SVC, thinkOptions, type Opt } from '../fields';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
+import { SetSection } from '../SetSection';
 import type { ModelProvider, WireCatalog } from '../wire';
 import { ApiKeyControl, keyNote } from './ApiKey';
-import { StepFold } from './KernelSteps';
-import steps from './KernelSteps.module.css';
+import engine from './Engine.module.css';
+import { EngineLogo, hasLogo } from './EngineLogo';
 import { ChatgptRow } from './ModelChatgpt';
 import { OwnModelRows } from './OwnModel';
 import { TestRow } from './SpeakService';
 import { useModelTest } from './useModelTest';
 
-const MORE = ['ctxWindow', 'images', 'reasoning'];
-
 const PI = 'pi:';
+const ORDER = ['chatgpt', 'anthropic', 'openai', 'deepseek', 'xai'];
+/** Providers offered before 更多. */
+const SHOWN = 9;
 
 /** The key of the saved provider and, where it has one of its own, its API address: the address goes with the key, by one 保存. */
 function ApiAccount({ svc, disabled }: { svc: ModelProvider; disabled: boolean }) {
@@ -65,13 +66,14 @@ function ApiAccount({ svc, disabled }: { svc: ModelProvider; disabled: boolean }
 
 export function PiSections({ provider, background }: { provider?: ReactNode; background?: ReactNode }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, agentdOff, models, item } = useSettings();
+  const { model, ro, agentdOff, models } = useSettings();
   const c = useControls();
   const [catalog, setCatalog] = useState<WireCatalog | null>(null);
   const [providers, setProviders] = useState<WireCatalog['providers']>([]);
   const [piFileError, setPiFileError] = useState<string | null>(null);
   const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
+  const [all, setAll] = useState(false);
   const { test, testing, runTest } = useModelTest();
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt') as ModelProvider;
   const cfg = models?.backends[svc];
@@ -116,10 +118,11 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
   }, [auto, svc, cfg?.pi_provider, gpt?.active]);
 
   const known = providers.some((p) => p.id === piProvider);
-  const svcOpts: Opt[] = [
-    ...SVC.filter((o) => o.value !== 'pi_catalog' || providers.length === 0),
-    ...providers.map((p) => ({ value: PI + p.id, label: t(p.user_key ? 'model.piUserKey' : 'model.piCatalog', { name: p.name }) })),
-    ...(svc === 'pi_catalog' && piProvider && !known ? [{ value: PI + piProvider, label: t('model.piCatalog', { name: piProvider }) }] : []),
+  const svcOpts: Array<Opt & { userKey?: boolean }> = [
+    ...ORDER.flatMap((v) => SVC.filter((o) => o.value === v)),
+    ...providers.map((p) => ({ value: PI + p.id, label: p.name, ...(p.user_key && { userKey: true }) })),
+    ...(svc === 'pi_catalog' && piProvider && !known ? [{ value: PI + piProvider, label: piProvider }] : []),
+    ...SVC.filter((o) => o.value === 'compatible'),
   ];
   const svcValue = svc === 'pi_catalog' && piProvider ? PI + piProvider : svc;
   const pickSvc = (v: string) => {
@@ -132,49 +135,69 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
     else model.set('svc', 'pi_catalog', { piProvider: v.slice(PI.length), ...acct });
   };
 
-  // A provider's card says whether its saved key or account is in place; a catalog provider other than the saved one is unknown.
-  const cardState = (v: string): [VisualStateKey, string] | null => {
-    if (!models) return null;
-    const key = (has: boolean | undefined): [VisualStateKey, string] => (has ? ['ok', t('engineSteps.provider.keySaved')] : ['idle', t('engineSteps.provider.noKey')]);
-    if (v === 'chatgpt') return gptSignedIn ? ['ok', t('engineSteps.provider.connected')] : ['idle', t('engineSteps.provider.notConnected')];
-    if (v === 'pi_catalog' || providers.some((p) => p.user_key && PI + p.id === v)) return null;
-    if (v.startsWith(PI)) return models.backends.pi_catalog?.pi_provider === v.slice(PI.length) ? key(models.backends.pi_catalog.has_key) : null;
-    return key(models.backends[v as ModelProvider]?.has_key);
-  };
   const off = ro || agentdOff;
-  const cards = (opts: Opt[], label: string) => (
-    <div className={steps.providers} role="radiogroup" aria-label={label}>
-      {opts.map((o) => {
-        // The picked one's state is the account step's above.
-        const st = o.value === svcValue ? null : cardState(o.value);
-        return (
-          <button key={o.value} type="button" role="radio" className={steps.provider} aria-checked={o.value === svcValue} aria-disabled={off || undefined} onClick={() => !off && pickSvc(o.value)}>
-            <span>{o.label}</span>
-            {st && <StatusTag state={st[0]} label={st[1]} />}
-          </button>
-        );
-      })}
-    </div>
-  );
-  const catalogOpts = svcOpts.filter((o) => o.value.startsWith(PI));
+  // Whether a catalog provider other than the saved one has a key is unknown.
+  const connected = (o: (typeof svcOpts)[number]) =>
+    o.value === 'chatgpt' ? !!gpt?.profiles.some((p) => p.connected) : o.userKey || (o.value.startsWith(PI) ? o.value === svcValue && models?.backends.pi_catalog?.has_key : models?.backends[o.value as ModelProvider]?.has_key) === true;
+  const wordOf = (o: (typeof svcOpts)[number]) =>
+    [
+      o.value === 'chatgpt' ? t(connected(o) ? 'shared.signedIn' : 'engine.provider.notConnected') : o.userKey ? t('engine.provider.userKey') : connected(o) ? t('engine.provider.keySaved') : o.value !== 'compatible' && t('engine.provider.noKey'),
+      o.value === 'chatgpt' ? t('engine.pay.plan') : ORDER.includes(o.value) && t('engine.pay.use'),
+    ].filter(Boolean).join(' │ ');
+  const rows = svcOpts.filter((o) => o.value === svcValue || connected(o));
+  const rest = svcOpts.filter((o) => !rows.includes(o));
+  // Providers with a mark first; 兼容 API stays in sight.
+  const offered = all ? rest : [...rest.filter((o) => o.value !== 'compatible' && hasLogo(o.value.replace(PI, ''))).slice(0, SHOWN - 1), ...rest.filter((o) => o.value === 'compatible')];
+  const more = rest.length - offered.length;
 
   return (
     <>
-      <StepFold step="account">
-        <SetRow id="svc" title={labelOf('svc')} desc={piFileError ? runtimeErrorOr(piFileError).label : i18next.t('settings:rowDesc.svc')} descTone={piFileError ? 'attention' : undefined} tall control={models ? null : c.unread(labelOf('svc'))}>
-          {models && cards(svcOpts.filter((o) => !o.value.startsWith(PI)), labelOf('svc'))}
-          {models && catalogOpts.length > 0 && (
-            <Fold label={t('engineSteps.moreProviders')} count={catalogOpts.length} autoOpen={svcValue.startsWith(PI)}>
-              {cards(catalogOpts, t('engineSteps.moreProviders'))}
-            </Fold>
+      <SetSection title={t('engine.providers', { name: 'Pi' })}>
+        {models && (
+          <div id="set-svc" data-row="svc" data-nav-target="set-svc" role="radiogroup" aria-label={labelOf('svc')}>
+            {rows.map((o) => (
+              <Fragment key={o.value}>
+                <SetRow
+                  id={`svc-${o.value.replace(PI, '')}`}
+                  title={o.label}
+                  lead={<EngineLogo id={o.value.replace(PI, '')} name={o.label} />}
+                  control={
+                    <>
+                      <span className={engine.word}>{wordOf(o)}</span>
+                      <RadioDot checked={o.value === svcValue} label={o.label} disabled={off} onSelect={() => pickSvc(o.value)} />
+                    </>
+                  }
+                />
+                {o.value === svcValue && (
+                  <div className={engine.own}>
+                    {svc === 'compatible' ? <OwnModelRows /> : svc === 'chatgpt' ? <ChatgptRow /> : <ApiAccount key={svcValue} svc={svc} disabled={svc === 'pi_catalog' && !piProvider} />}
+                  </div>
+                )}
+              </Fragment>
+            ))}
+          </div>
+        )}
+        <SetRow id="svcMore" title={t('engine.addProvider')} desc={piFileError ? runtimeErrorOr(piFileError).label : i18next.t('settings:rowDesc.svc')} descTone={piFileError ? 'attention' : undefined} tall control={models ? null : c.unread(labelOf('svc'))}>
+          {models && (
+            <div className={engine.chips}>
+              {offered.map((o) => (
+                <button key={o.value} type="button" className={engine.chip} aria-disabled={off || undefined} onClick={() => !off && pickSvc(o.value)}>
+                  <EngineLogo id={o.value.replace(PI, '')} name={o.label} />
+                  <span>{o.label}</span>
+                </button>
+              ))}
+              {more > 0 && (
+                <button type="button" className={engine.chip} onClick={() => setAll(true)}>
+                  <span>{t('engine.moreProviders', { n: more })}</span>
+                </button>
+              )}
+            </div>
           )}
         </SetRow>
-        {svc === 'compatible' ? <OwnModelRows /> : svc !== 'chatgpt' && <ApiAccount key={svcValue} svc={svc} disabled={svc === 'pi_catalog' && !piProvider} />}
-        {svc === 'chatgpt' && models && <ChatgptRow />}
         {provider}
-      </StepFold>
+      </SetSection>
 
-      <StepFold step="model">
+      <SetSection title={t('engine.model')}>
         <SetRow
           id="chatModel"
           title={labelOf('chatModel')}
@@ -182,7 +205,7 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
           control={
             <>
               {catalog?.models.length ? c.select('chatModel', catalog.models.map((m) => ({ value: m.id, label: m.name || m.id })), false, t('shared.defaultModel')) : c.text('chatModel', t('shared.defaultModel'), t('shared.modelId'))}
-              <Btn loading={fetching} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={fetchCatalog}>
+              <Btn size="sm" loading={fetching} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={fetchCatalog}>
                 {t('shared.refreshList')}
               </Btn>
             </>
@@ -192,12 +215,12 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
           <SetRow id="think" title={labelOf('think')} desc={i18next.t('settings:rowDesc.think')} info={t('model.thinkInfo')} control={c.select('think', thinkOptions(levels))} />
         )}
         <TestRow id="mtest" title={labelOf('mtest')} desc={i18next.t('settings:rowDesc.mtest')} testing={testing} test={test}>
-          <Btn loading={testing} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
+          <Btn size="sm" loading={testing} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
             {t('shared.test')}
           </Btn>
         </TestRow>
         {svc === 'compatible' && (
-          <Fold label={t('engineSteps.more')} autoOpen={item !== null && MORE.includes(item)}>
+          <>
             <SetRow
               id="ctxWindow"
               title={labelOf('ctxWindow')}
@@ -208,14 +231,14 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
             />
             <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} control={c.toggle('images', labelOf('images'))} />
             <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} control={c.toggle('reasoning', labelOf('reasoning'))} />
-          </Fold>
+          </>
         )}
         {/* A runtime provider of Pi's own runs the runtime's model, not the connection's above. */}
         {String(model.value('provider') ?? '') !== '' && (
           <SetRow id="mainModel" title={labelOf('mainModel')} desc={i18next.t('settings:rowDesc.mainModel')} control={c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))} />
         )}
         {background}
-      </StepFold>
+      </SetSection>
     </>
   );
 }

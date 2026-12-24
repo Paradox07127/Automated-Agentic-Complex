@@ -165,7 +165,7 @@ scripts/    i18n.mjs  route-contract.ts
 ### `features/kernel.ts`
 
 - 作用：`kernelBreak` 和 `kernelFix`，算出内核停在哪一步和修复命令。
-- 入口：库。设置页的 `groups/Kernel.tsx`、`groups/KernelModels.tsx`、`groups/KernelSteps.tsx`、`useKernelActions.ts` 和对话页的 `useChatData.ts` 使用它。
+- 入口：库。设置页的 `groups/Kernel.tsx`、`groups/KernelModels.tsx`、`groups/EngineState.tsx`、`useKernelActions.ts` 和对话页的 `useChatData.ts` 使用它。
 - 数据：不调 agentd，也不调桥。
 - 测试：单测 `settings-model`。
 

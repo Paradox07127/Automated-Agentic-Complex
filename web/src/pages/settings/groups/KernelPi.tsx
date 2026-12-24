@@ -58,7 +58,7 @@ export function WorkspaceRow({ off }: { off?: string }) {
   return <PathRow id="workspace" desc={off ?? t('kernelPi.workspaceDesc')} off={off} value={String(model.value('workspace') || defaultWorkspaceText())} pick={(files) => files.pickFolder({ purpose: 'session_cwd' })} none={t('kernelPi.noFolder')} />;
 }
 
-export function KernelPi({ children }: { children?: ReactNode }) {
+export function KernelPi({ children, more }: { children?: ReactNode; more?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();
   const c = useControls();
@@ -71,7 +71,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
   // Pi's own tools join the chat only while 派发任务与定时任务 runs.
   const toolsOff = usePlugins().personal_agent ? undefined : t('kernelPi.tasksOff');
   return (
-    <SetSection title={t('engineSteps.run')}>
+    <SetSection title={t('engine.run')}>
       <SetRow
         id="piApproval"
         title={labelOf('piApproval')}
@@ -123,6 +123,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
         ) : (
           <SetRow id="piTools" title={labelOf('piTools')} control={<Missing why="na" reason={t('kernelPi.notStarted')} />} />
         ))}
+      {more}
     </SetSection>
   );
 }

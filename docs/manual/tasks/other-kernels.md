@@ -27,20 +27,19 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 ## 换过去
 
 1. 在电脑上装好并登录那个程序。Claude Code 用 `claude auth login`，Codex 用 `codex login`。
-2. 打开[设置 › AI 引擎](app:settings/kernel/kernel)，在「谁来回答」里选中它。
-3. 选 ACP 时，再在[ACP 智能体](app:settings/kernel/acpAgent)里挑一个。
+2. 打开[设置 › AI 引擎](app:settings/kernel/kernel)，点它的卡片。每个装好的 ACP 智能体也各有一张[卡片](app:settings/kernel/acpAgent)。
 
 几秒后就换好了。然后跟她说一句话，她能回答就好了。
 
 ### 找不到它
 
-页面顶上的三步条写着卡在哪一步，也给出要运行的命令：
+引擎卡片上写着它的状态。选中的引擎用不了时，卡片下面写着原因和要运行的命令；没装的 Codex 或 Claude Code，点它的卡片就给出安装命令：
 
 | 写着 | 怎么办 |
 | --- | --- |
-| 未找到可执行文件 | 没有找到这个程序。装好后点「重新检测」 |
+| 没有安装，或未找到可执行文件 | 没有找到这个程序。装好后点「重新检测」 |
 | 通信入口不可用 | 版本太旧或装坏了。更新它，再点「重新检测」 |
-| 未登录 | 点「在终端运行」登录，回来点「重新检测」；也可以在下面的「登录」里直接登录 |
+| 未登录 | 点「在终端运行」登录，回来点「重新检测」；也可以在下面的账号那一行点「登录」直接登录 |
 
 ### 装一个 ACP 智能体
 
@@ -48,7 +47,7 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 
 1. 照那个智能体官网的说明装好。
 2. 在终端里运行一次它的命令，按提示登录。
-3. 回到应用，在「ACP 智能体」里点「重新检测」，再选中它。
+3. 回到应用，点「重新检测」，再点它的卡片。
 
 这几个可以在终端里用 npm 安装，要先装好 Node.js：
 
@@ -66,7 +65,7 @@ DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要�
 
 | 设置 | 怎么选 |
 | --- | --- |
-| [账号来源](app:settings/kernel/acct) | Codex 和 DeepSeek Harness 有；下面两个选项是 Codex 的。「ChatGPT 账号（自动选择）」用已登录的那一处，见下面；「使用 API 凭据」按用量付费，只支持 OpenAI 官方的 Key |
+| [用账号还是 API Key](app:settings/kernel/acct) | Codex 和 DeepSeek Harness 可以选；下面说的是 Codex。「ChatGPT 账号（自动选择）」用已登录的那一处，见下面；「OpenAI API」按用量付费，只支持 OpenAI 官方的 Key |
 | [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或退出登录，和终端里的登录互不影响。5 分钟内没登完要重来 |
 | [对话用的模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
 | [对话思考强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省 |
@@ -74,13 +73,13 @@ DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要�
 同一个 ChatGPT 账号有三处可以登录：终端里的 Codex、应用内的 Codex、自带的 Pi。只要有一处登录了，她就能回答：
 
 - 你选的那一处登录着，就一直用它。
-- 它没有登录时，应用自动改用另一处，顶上的三步条会写明现在用的是哪个引擎、哪个账号。
+- 它没有登录时，应用自动改用另一处，引擎卡片下面会写明现在用的是哪个引擎、哪个账号。
 - 后台用的模型也一样，它自己那一行会写明现在用的是哪一处；用不了时，也写明原因和办法。
 - 不会自动改用按用量付费的 API Key，也不会替你登录、退出登录或搬动登录信息。
 
-自带的 Pi 会读你自己的 Pi 配置：`~/.pi/agent/models.json`（设了 `PI_CODING_AGENT_DIR` 就读那个文件夹）里直接写了密钥的服务商，会出现在「模型提供方」里，标着「用 Pi 配置里的密钥」。选中它以后，用 CC Switch 这类工具改了它的地址或密钥，下一句话就生效。应用里给同一个服务商存过密钥时，用应用里的。应用只读这个文件，不改它；里面对 Anthropic、OpenAI 等应用自带提供方的改动不生效。
+自带的 Pi 会读你自己的 Pi 配置：`~/.pi/agent/models.json`（设了 `PI_CODING_AGENT_DIR` 就读那个文件夹）里直接写了密钥的服务商，会出现在「Pi 的模型提供方」里，标着「用 Pi 配置里的密钥」。选中它以后，用 CC Switch 这类工具改了它的地址或密钥，下一句话就生效。应用里给同一个服务商存过密钥时，用应用里的。应用只读这个文件，不改它；里面对 Anthropic、OpenAI 等应用自带提供方的改动不生效。
 
-ACP 智能体用它自己的登录，没有「账号来源」。DeepSeek Harness 例外：它的「账号来源」可以选用 DeepSeek 账号，或用应用里存的 DeepSeek Key。
+ACP 智能体用它自己的登录，不能改用 API Key。DeepSeek Harness 例外：可以选用 DeepSeek 账号，或用应用里存的 DeepSeek Key。
 
 ## 后台用的模型
 
@@ -130,7 +129,7 @@ ACP 智能体用它自己的登录，没有「账号来源」。DeepSeek Harness
 - **能联网的方式会变**。Claude Code 和 Codex 自带搜索，Pi 要另配一个搜索服务。
 - **说话的感觉会变**。人设一样，模型不一样。
 
-换回来：在「谁来回答」里选 Pi。
+换回来：点 Pi 的卡片。
 
 ## 常见问题
 

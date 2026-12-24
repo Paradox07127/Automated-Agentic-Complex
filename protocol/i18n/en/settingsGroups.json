@@ -58,7 +58,6 @@
     "unknownReason": "Unknown reason",
     "unread": "Not read",
     "cantOperate": "Not available right now",
-    "builtIn": "Built into the app",
     "available": "Available",
     "refreshList": "Refresh List",
     "modelId": "Model ID",
@@ -80,9 +79,6 @@
     "readBackendFailed": "Couldn’t read the background service’s settings: {{error}}. Leave this page and come back to try again",
     "model": "Model",
     "table": {
-      "kernel": "AI Engine",
-      "version": "Version",
-      "source": "Source",
       "status": "Status"
     },
     "testFail": {
@@ -485,10 +481,8 @@
     "readingState": "Reading AI engine status…",
     "status": {
       "unavailable": "Unavailable",
-      "ready": "Ready",
       "notReady": "Not ready"
     },
-    "notDetected": "Not found",
     "install": "{{name}} wasn’t found on this computer, so it can’t be picked yet. Install it by running the command below in a terminal (Node.js must be installed first), then click “Check Again”.",
     "noLogin": "No sign-in needed",
     "acct": {
@@ -501,7 +495,6 @@
     "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent, you can sign in here",
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
     "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota. App Default: your chats use the AI engine’s own setting, and lines the Operator starts use Low, which is faster and cheaper.",
-    "pickAcpFirst": "Pick an ACP agent first",
     "usedUsd": "Spent today",
     "usedTokens": "Tokens used today",
     "capBad": "Not saved: a limit must be more than 0. Enter a number above 0, or clear the box for no limit",
@@ -511,60 +504,50 @@
       "noFile": "No file chosen; the executable path stays the same"
     }
   },
-  "engineSteps": {
-    "label": "AI engine setup steps",
-    "who": "Who Answers",
-    "account": "Account",
-    "model": "Model",
-    "cost": "Spent today",
-    "costTokens": "Tokens used today",
+  "engine": {
     "costSection": "Usage Limit",
     "run": "Run",
-    "state": {
-      "done": "Done",
-      "stop": "Action needed",
-      "wait": "Waiting"
-    },
     "aiOff": "AI chat is off",
     "noKey": "No API Key saved for {{provider}}",
     "noCatalogProvider": "No provider picked from Pi's catalog",
     "chatgptOff": "ChatGPT account not connected",
     "fillKey": "Enter key",
     "connect": "Connect",
-    "waitPrev": "Waiting for the step before",
-    "waitAccount": "Available once the account is connected",
     "provider": {
-      "connected": "Connected",
       "notConnected": "Not connected",
       "keySaved": "Key saved",
       "noKey": "No key",
-      "keyless": "No key needed locally"
+      "userKey": "Uses the key in your Pi config"
     },
-    "moreProviders": "Other providers in Pi's catalog",
-    "more": "More",
-    "today": "Today {{used}} / cap {{cap}}",
-    "todayNoCap": "Today {{used}} │ no cap set",
-    "noUsage": "Couldn’t read today’s usage",
     "using": "{{saved}} is signed out, so {{now}} is used for now",
     "way": {
       "pi": "the app’s ChatGPT account ({{name}})",
       "cli": "{{name}}’s own sign-in",
       "app": "the {{name}} account signed in within the app"
+    },
+    "stop": "Action needed",
+    "info": "Only one engine is used at a time. Switching keeps the character, memories and chat history; each engine has its own tools and way of going online, and not every one can operate the computer.",
+    "line": {
+      "pi": "Built in; you pick the provider",
+      "codex": "On this computer, uses OpenAI",
+      "claude": "On this computer, uses Anthropic",
+      "acp": "On this computer, own account"
+    },
+    "missing": "Not installed",
+    "providers": "Model provider for {{name}}",
+    "account": "Account for {{name}}",
+    "model": "Model",
+    "addProvider": "Use another provider",
+    "moreProviders": "More ({{n}})",
+    "pay": {
+      "plan": "Uses your subscription",
+      "use": "Pay per use"
     }
   },
   "kernelAcp": {
-    "name": "Name",
-    "notProbed": "Not checked",
-    "needLogin": "Sign-in needed: {{methods}}",
-    "probeFailed": "Check failed",
     "readFailed": "Couldn’t read the ACP agent list: {{error}}",
-    "recheckFailed": "Couldn’t check again: {{error}}. Showing the last results; try again later",
-    "reading": "Reading the ACP agent list…",
-    "none": "No agent that supports ACP was found on this computer",
-    "noneHint": "Install one and sign in to it as “How to Install” says, then click “Check Again”",
     "gone": "Not on this computer",
-    "howTo": "How to Install",
-    "tableLabel": "ACP Agents"
+    "howTo": "How to Install"
   },
   "kernelCard": {
     "break": {
@@ -600,7 +583,8 @@
     "loginWith": "Sign In: {{method}}",
     "loggedOut": "Signed out",
     "logout": "Sign Out",
-    "note": "Signs in within the app, apart from the sign-in in the terminal"
+    "note": "Signs in within the app, apart from the sign-in in the terminal",
+    "inApp": "Sign In Here"
   },
   "kernelPi": {
     "toolMissing": {

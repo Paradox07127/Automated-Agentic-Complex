@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn } from '../../../ui';
 import { failure, loginCancel, loginLogout, loginStart } from '../api';
@@ -6,6 +6,7 @@ import { useSettings, type Reloadable } from '../ctx';
 import { runtimeError } from '../../../domain/runtimeError';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
+import engine from './Engine.module.css';
 
 type Method = { id?: string; name?: string };
 
@@ -28,8 +29,8 @@ export function useSignInAct(reloadKey: Reloadable) {
 }
 
 /** `backend` "deepseek" is DeepSeek Harness's account in the DeepSeek desktop client; `note` is what the row says while nothing is
- *  under way. agentd picks the app's own sign-in once it came through. */
-export function KernelLoginRow({ backend, methods = [], note }: { backend: string; methods?: Method[]; note?: string }) {
+ *  under way, `status` whether it is signed in, `elsewhere` that the program's own sign-in works, `end` after the buttons. agentd picks the app's own sign-in once it came through. */
+export function KernelLoginRow({ backend, methods = [], note, status, elsewhere, title, info, end }: { backend: string; methods?: Method[]; note?: string; status?: string; elsewhere?: boolean; title?: string; info?: string; end?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { ro, agentdOff, runtime } = useSettings();
   const login = runtime!.wire.product_login;
@@ -51,34 +52,39 @@ export function KernelLoginRow({ backend, methods = [], note }: { backend: strin
   return (
     <SetRow
       id="kernelLogin"
-      title={labelOf('kernelLogin')}
+      title={title ?? labelOf('kernelLogin')}
+      info={info}
       desc={desc}
       descTone={failed && !login.pending ? 'bad' : undefined}
       control={
-        login.pending ? (
-          <Btn loading={acting === 'cancel'} disabled={off} onClick={() => act('cancel', loginCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
-            {t('shared.cancelLogin')}
-          </Btn>
-        ) : (
-          <>
-            {methods.length > 1 ? (
-              methods.map((m) => (
-                <Btn key={m.id} loading={acting === `start:${m.id ?? ''}`} disabled={off} onClick={() => start(m)}>
-                  {signedIn ? t('kernelLogin.reloginWith', { method: String(m.name ?? m.id) }) : t('kernelLogin.loginWith', { method: String(m.name ?? m.id) })}
+        <>
+          {login.pending ? (
+            <Btn size="sm" loading={acting === 'cancel'} disabled={off} onClick={() => act('cancel', loginCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>
+              {t('shared.cancelLogin')}
+            </Btn>
+          ) : (
+            <>
+              {status && <span className={engine.word}>{status}</span>}
+              {methods.length > 1 ? (
+                methods.map((m) => (
+                  <Btn size="sm" key={m.id} loading={acting === `start:${m.id ?? ''}`} disabled={off} onClick={() => start(m)}>
+                    {signedIn ? t('kernelLogin.reloginWith', { method: String(m.name ?? m.id) }) : t('kernelLogin.loginWith', { method: String(m.name ?? m.id) })}
+                  </Btn>
+                ))
+              ) : (
+                <Btn size="sm" loading={acting === `start:${methods[0]?.id ?? ''}`} disabled={off} onClick={() => start(methods[0])}>
+                  {t(signedIn ? 'kernelLogin.relogin' : elsewhere ? 'kernelLogin.inApp' : 'kernelLogin.login')}
                 </Btn>
-              ))
-            ) : (
-              <Btn loading={acting === `start:${methods[0]?.id ?? ''}`} disabled={off} onClick={() => start(methods[0])}>
-                {signedIn ? t('kernelLogin.relogin') : t('kernelLogin.login')}
-              </Btn>
-            )}
-            {((signedIn && !deepseek) || backend === 'acp') && (
-              <Btn loading={acting === 'logout'} disabled={off} onClick={() => act('logout', loginLogout, t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
-                {t('kernelLogin.logout')}
-              </Btn>
-            )}
-          </>
-        )
+              )}
+              {((signedIn && !deepseek) || backend === 'acp') && (
+                <Btn size="sm" loading={acting === 'logout'} disabled={off} onClick={() => act('logout', loginLogout, t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
+                  {t('kernelLogin.logout')}
+                </Btn>
+              )}
+            </>
+          )}
+          {end}
+        </>
       }
     />
   );

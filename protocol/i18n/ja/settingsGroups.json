@@ -58,7 +58,6 @@
     "unknownReason": "原因不明",
     "unread": "未読み込み",
     "cantOperate": "現在は操作できません",
-    "builtIn": "アプリ内蔵",
     "available": "使用可能",
     "refreshList": "一覧を更新",
     "modelId": "モデル ID",
@@ -79,9 +78,6 @@
     "readBackendFailed": "バックグラウンドサービスの設定を読み込めませんでした：{{error}}。このページを離れてから戻ると再試行します",
     "model": "モデル",
     "table": {
-      "kernel": "AIエンジン",
-      "version": "バージョン",
-      "source": "入手元",
       "status": "状態"
     },
     "testFail": {
@@ -482,10 +478,8 @@
     "readingState": "AIエンジンの状態を読み込み中…",
     "status": {
       "unavailable": "使用不可",
-      "ready": "準備完了",
       "notReady": "準備未完了"
     },
-    "notDetected": "見つかりません",
     "install": "このPCで {{name}} が見つからないため、まだ選べません。ターミナルで下のコマンドを実行してインストールし（先に Node.js が必要です）、終わったら「再チェック」を押してください。",
     "noLogin": "ログイン不要",
     "acct": {
@@ -498,7 +492,6 @@
     "acpOwnLogin": "ACP エージェント自体のログイン方法を使います。エージェントを選ぶと、ここでログインできます",
     "mainModelDesc": "空欄のときは AIエンジンのデフォルトモデルを使います",
     "effortInfo": "レベルが高いほど複雑な質問に正確に答えますが、遅くなり、使用量も増えます。「アプリのデフォルト」：普段の会話は AIエンジン自身の設定に従い、オペレーターから話しかけるときは低を使うので、速くて節約になります。",
-    "pickAcpFirst": "先に ACP エージェントを選んでください",
     "usedUsd": "本日の利用額",
     "usedTokens": "本日の使用トークン",
     "capBad": "保存していません：上限は 0 より大きくしてください。0 より大きい数を入れるか、空欄にすると上限なしになります",
@@ -508,60 +501,50 @@
       "noFile": "ファイルが選ばれなかったため、実行ファイルのパスは変わりません"
     }
   },
-  "engineSteps": {
-    "label": "AIエンジンの設定ステップ",
-    "who": "誰が答えるか",
-    "account": "アカウント",
-    "model": "モデル",
-    "cost": "本日の利用額",
-    "costTokens": "本日の使用トークン",
+  "engine": {
     "costSection": "利用上限",
     "run": "実行",
-    "state": {
-      "done": "完了",
-      "stop": "要設定",
-      "wait": "前のステップ待ち"
-    },
     "aiOff": "AI 会話がオフです",
     "noKey": "{{provider}} の API Key が未入力です",
     "noCatalogProvider": "Pi カタログのプロバイダーが未選択です",
     "chatgptOff": "ChatGPT アカウントが未接続です",
     "fillKey": "入力する",
     "connect": "接続する",
-    "waitPrev": "前のステップの完了待ち",
-    "waitAccount": "アカウント接続後に選べます",
     "provider": {
-      "connected": "接続済み",
       "notConnected": "未接続",
       "keySaved": "キー保存済み",
       "noKey": "キー未入力",
-      "keyless": "ローカルはキー不要"
+      "userKey": "Pi の設定にあるキーを使用"
     },
-    "moreProviders": "Pi カタログのその他のプロバイダー",
-    "more": "その他",
-    "today": "今日 {{used}} / 上限 {{cap}}",
-    "todayNoCap": "今日 {{used}} │ 上限なし",
-    "noUsage": "今日の使用量を読み取れていません",
     "using": "{{saved}}にログインしていないため、今は{{now}}を自動で使っています",
     "way": {
       "pi": "アプリ内の ChatGPT アカウント（{{name}}）",
       "cli": "{{name}} 自体のログイン",
       "app": "アプリ内でログインした {{name}} アカウント"
+    },
+    "stop": "要設定",
+    "info": "同時に使うエンジンは 1 つだけです。切り替えてもキャラクター、記憶、会話の履歴はそのままです。内蔵ツールやネットの使い方、パソコンを操作できるかどうかはエンジンごとに異なります。",
+    "line": {
+      "pi": "アプリに内蔵、提供元を選べます",
+      "codex": "パソコンのアプリ、OpenAI を使用",
+      "claude": "パソコンのアプリ、Anthropic を使用",
+      "acp": "パソコンのアプリ、独自のアカウント"
+    },
+    "missing": "未インストール",
+    "providers": "{{name}} のモデル提供元",
+    "account": "{{name}} のアカウント",
+    "model": "モデル",
+    "addProvider": "別の提供元を使う",
+    "moreProviders": "さらに表示（{{n}}）",
+    "pay": {
+      "plan": "サブスクリプションの枠を使用",
+      "use": "従量課金"
     }
   },
   "kernelAcp": {
-    "name": "名前",
-    "notProbed": "未チェック",
-    "needLogin": "ログインが必要：{{methods}}",
-    "probeFailed": "チェック失敗",
     "readFailed": "ACP エージェント一覧を読み込めませんでした：{{error}}",
-    "recheckFailed": "再チェックできませんでした：{{error}}。前回の結果を表示しています。しばらくしてから再試行してください",
-    "reading": "ACP エージェント一覧を読み込み中…",
-    "none": "ACP に対応したエージェントがこのPCに見つかりません",
-    "noneHint": "「インストール方法」を見て一つインストールし、ログインしてから「再チェック」を押してください",
     "gone": "このPCにありません",
-    "howTo": "インストール方法",
-    "tableLabel": "ACP エージェント"
+    "howTo": "インストール方法"
   },
   "kernelCard": {
     "break": {
@@ -597,7 +580,8 @@
     "loginWith": "ログイン：{{method}}",
     "loggedOut": "ログアウトしました",
     "logout": "ログアウト",
-    "note": "アプリ内でログインします。ターミナルでのログインには影響しません"
+    "note": "アプリ内でログインします。ターミナルでのログインには影響しません",
+    "inApp": "アプリ内でログイン"
   },
   "kernelPi": {
     "toolMissing": {

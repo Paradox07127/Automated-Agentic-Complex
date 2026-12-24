@@ -12,7 +12,7 @@ related: computer-use, coding-sessions, other-kernels, drop-file, usage-cap
 
 ## 开始之前
 
-1. **接好模型**：[设置 › AI 引擎](app:settings/kernel)的步骤都写「已完成」。没接过的话看[AI 对话](../talk/ai-chat.md)。
+1. **接好模型**：[设置 › AI 引擎](app:settings/kernel)的引擎卡片下面没有要处理的提示。没接过的话看[AI 对话](../talk/ai-chat.md)。
 2. **打开功能**：在[功能 › 派发任务与定时任务](app:features/plugins.personal_agent)点「开启」。等几秒，就能在[对话](app:chat)里派任务了。
 3. **给她材料**（可选）：把文件或文件夹拖到她身上，或在对话页点「＋」。这份授权 24 小时后到期。
 

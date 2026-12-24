@@ -12,7 +12,7 @@ Hand the Operator work that takes time. She does it in the background and tells 
 
 ## Before you start
 
-1. **Connect a model**: every step in [Settings › AI Engine](app:settings/kernel) shows “Done”. If you have not connected one yet, see [AI Chat](../talk/ai-chat.en.md).
+1. **Connect a model**: no note under the engine cards in [Settings › AI Engine](app:settings/kernel) asks you to fix something. If you have not connected one yet, see [AI Chat](../talk/ai-chat.en.md).
 2. **Turn on the feature**: in [Features › Tasks & Schedules](app:features/plugins.personal_agent), click “Turn On”. Wait a few seconds. Then you can assign tasks in [Chat](app:chat).
 3. **Give her material** (optional): drag files or folders onto her, or click “＋” on the Chat page. This access expires after 24 hours.
 

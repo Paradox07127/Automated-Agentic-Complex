@@ -14,7 +14,7 @@ import { failure, MODELS_QUERY, readAcpAgents, readLocalKernels, readProviders, 
 import { runtimeView, type SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { KERNEL_LABEL, SVC, targetOf, type Target } from '../settings/fields';
-import { usingText } from '../settings/groups/KernelSteps';
+import { usingText } from '../settings/groups/EngineState';
 import { useSettingsModel } from '../settings/model';
 import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';

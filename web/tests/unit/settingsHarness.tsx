@@ -5,7 +5,6 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SAVED_QUERY } from '../../src/data/settings';
-import { fireEvent } from '@testing-library/react';
 import type { PermissionRow } from '../../src/domain';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { runtimeView, SettingsCtx, useSettings, type SettingsCtxValue } from '../../src/pages/settings/ctx';
@@ -31,11 +30,6 @@ export const PERMISSIONS: PermissionRow[] = [
 ];
 
 const DIAG = diagView(null);
-
-/** Opens AI 引擎's folded step sections (谁来回答, 账号, 模型), as clicking each head does. */
-export function openSteps() {
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-stub="Fold"][data-variant="head"] > [data-stub="SecHead"] button[aria-expanded="false"]')) fireEvent.click(b);
-}
 
 type Over = Partial<Omit<SettingsCtxValue, 'model'>>;
 

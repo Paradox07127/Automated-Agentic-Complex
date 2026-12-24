@@ -12,8 +12,8 @@ import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { runtimeProblem } from '../runtimeProblem';
 import { kernelBreak } from '../../../features/kernel';
-import { breakLabel, usable, useChainFix, usingText } from './KernelSteps';
-import steps from './KernelSteps.module.css';
+import { breakLabel, usable, useChainFix, usingText } from './EngineState';
+import engine from './Engine.module.css';
 import styles from '../groups.module.css';
 
 export interface KernelModels {
@@ -92,7 +92,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
       id="background"
       title={label}
       desc={why ? t('shared.modelsFetchFailed', { error: why }) : t('background.desc')}
-      state={stuck && !/_(pending|checking)$/.test(error ?? '') && <StatusTag state="broken" label={t('engineSteps.state.stop')} />}
+      state={stuck && !/_(pending|checking)$/.test(error ?? '') && <StatusTag state="broken" label={t('engine.stop')} />}
       control={
         <>
           {/* A model kept from another kernel would be sent to this one. */}
@@ -105,7 +105,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
         <div className={styles.note}>
           {stuck ?? moved}
           {chain && <div>{chain.why}</div>}
-          {chain && <div className={steps.acts}>{chain.acts}</div>}
+          {chain && <div className={engine.acts}>{chain.acts}</div>}
         </div>
       )}
       {withheld.length > 0 && <div className={styles.note}>{t('background.withheld', { names: withheld.join(i18next.t('settings:listSep')) })}</div>}
