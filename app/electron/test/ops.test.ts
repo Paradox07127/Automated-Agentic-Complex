@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, sym
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import setRender from '../../../protocol/C3-host-ipc/messages/c2a/set_render.json' with { type: 'json' };
@@ -439,20 +439,22 @@ test('a saved config is private to its owner', async (t) => {
   else assert.equal(statSync(path).mode & 0o777, 0o600);
 });
 
-test('open.artifact opens a document, never a program, an alias or, on Windows, another machine\'s file', async (t) => {
-  const dir = scratch(t), opened: string[] = [];
-  const call = caller(opsContext(dir, { shell: { openExternal: async () => {}, openPath: async (p) => { opened.push(p); return ''; }, showItemInFolder: () => {} } }));
+test('open.artifact opens a document, shows any other file in its folder, and takes no alias or, on Windows, another machine\'s file', async (t) => {
+  const dir = scratch(t), opened: string[] = [], shown: string[] = [];
+  const call = caller(opsContext(dir, { shell: { openExternal: async () => {}, openPath: async (p) => { opened.push(basename(p)); return basename(p) === 'no-app.odt' ? 'no application' : ''; }, showItemInFolder: (p) => { shown.push(basename(p)); } } }));
   const file = (name: string, mode = 0o600) => { writeFileSync(join(dir, name), 'x', { mode }); return join(dir, name); };
-  assert.equal(await call('open.artifact', file('doc.md')), null);
-  assert.equal(await call('open.artifact', file('run.command')), 'failed');
+  for (const name of ['doc.md', '预算.XLSX']) assert.equal(await call('open.artifact', file(name)), 'opened');
+  for (const name of ['no-app.odt', 'run.command', 'run.py']) assert.equal(await call('open.artifact', file(name)), 'shown');
+  assert.deepEqual([opened, shown], [['doc.md', '预算.XLSX', 'no-app.odt'], ['no-app.odt', 'run.command', 'run.py']]);
+  assert.equal(await call('open.artifact', join(dir, 'gone.md')), 'failed');
   if (process.platform !== 'win32') {
-    assert.equal(await call('open.artifact', file('run.txt', 0o700)), 'failed');
+    assert.equal(await call('open.artifact', file('run.txt', 0o700)), 'shown');
     symlinkSync(join(dir, 'doc.md'), join(dir, 'alias.md'));
     assert.equal(await call('open.artifact', join(dir, 'alias.md')), 'failed');
   }
   assert.equal(await call('open.url', 'file:///Applications/Calculator.app'), 'invalid_args');
   assert.equal(await call('open.revealInFinder', 'doc.md'), 'invalid_args');
-  assert.equal(opened.length, 1);
+  assert.equal(opened.length, 3);
   assert.ok(localPath('/Users/a/out.md', 'mac') && localPath('C:\\Users\\a\\out.md', 'windows'));
   for (const bad of ['\\\\server\\share\\a.md', '//server/share/a.md', '\\\\?\\UNC\\server\\share\\a.md', 'C:a.md', 'C:\\a\\..\\b.md']) assert.ok(!localPath(bad, 'windows'), bad);
 });

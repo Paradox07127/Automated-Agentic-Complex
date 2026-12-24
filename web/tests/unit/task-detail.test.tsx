@@ -85,7 +85,7 @@ it('恢复至 v1 asks first, then writes that file back once', async () => {
 
 it('opening a file marks it opened in its work', async () => {
   const { bridge, writes } = installBridge();
-  vi.spyOn(bridge.open, 'artifact').mockResolvedValue(undefined);
+  vi.spyOn(bridge.open, 'artifact').mockResolvedValue('opened');
   mountTaskDetail(pick(TASKS, T1));
   fireEvent.click(within(screen.getByRole('group', { name: '产物' })).getByRole('button', { name: /2026-W44 周报/ }));
   await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/work/${T1}/opened`, body: { path: pick(TASKS, T1).files[0]!.path } }]));

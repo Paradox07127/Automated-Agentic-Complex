@@ -549,7 +549,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       pickFolder: async () => null,
       saveAgentdExport: async () => false,
     },
-    open: { url: done, artifact: done, revealInFinder: done, jumpToSession: done, runInTerminal: done },
+    open: { url: done, artifact: async () => 'opened', revealInFinder: done, jumpToSession: done, runInTerminal: done },
     clipboard: { writeText: done },
     logs: fakeLogs(still),
     computerUse: {

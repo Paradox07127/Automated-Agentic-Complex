@@ -11,7 +11,7 @@ const list = (thread: HTMLElement) => within(thread).getByRole('list', { name: '
 const report = (thread: HTMLElement) => within(list(thread)).getByRole('button', { name: REPORT!.name });
 
 it('a file under her reply opens and is marked opened in its work; one that is gone says so and is not', async () => {
-  const artifact = vi.fn<(path: string) => Promise<void>>().mockRejectedValueOnce({ code: 'failed', detail: '文件可能已被移动、删除或替换' }).mockResolvedValue(undefined);
+  const artifact = vi.fn<(path: string) => Promise<'opened' | 'shown'>>().mockRejectedValueOnce({ code: 'failed', detail: '文件可能已被移动、删除或替换' }).mockResolvedValue('opened');
   const { calls } = chatBridge([], (base) => ({ open: { ...base.open, artifact } }));
   const writes = () => calls.filter((c) => c.method === 'POST' && c.path.endsWith('/opened'));
   const thread = await mountChat();

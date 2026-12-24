@@ -11,20 +11,22 @@ import { appleScriptError } from '../platform/jump.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { jump, JUMPED, systemCommands } from './jump.ts';
 
-const ARTIFACT_EXTENSIONS = new Set([
-  '.md', '.txt', '.csv', '.json', '.pdf', '.html', '.png', '.jpg', '.svg', '.log', '.yaml', '.yml',
+// What opens in a viewer or an editor on both systems; opening a script would run it on Windows.
+const DOCUMENTS = new Set([
+  '.md', '.txt', '.csv', '.tsv', '.json', '.pdf', '.html', '.log', '.yaml', '.yml', '.rtf', '.ics',
+  '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.heic', '.svg', '.mp3', '.wav', '.m4a', '.mp4', '.mov',
 ]);
 
-/** An absolute deliverable (see ARTIFACT_EXTENSIONS) that is a regular, non-executable file
- *  reached without a trailing symlink on the file itself. */
-async function existingArtifact(path: string): Promise<string | null> {
-  if (!localPath(path) || !ARTIFACT_EXTENSIONS.has(extname(path).toLowerCase())) return null;
+/** An absolute path to a regular file, reached without a symlink in the file's own place, and whether it is a document. */
+async function existingArtifact(path: string): Promise<{ file: string; document: boolean } | null> {
+  if (!localPath(path)) return null;
   try {
     const real = await realpath(path);
     if (!localPath(real)) return null;
     if (real !== join(await realpath(dirname(path)), basename(path))) return null;
     const st = await stat(real);
-    return st.isFile() && (st.mode & 0o111) === 0 ? real : null;
+    return st.isFile() ? { file: real, document: DOCUMENTS.has(extname(real).toLowerCase()) && (st.mode & 0o111) === 0 } : null;
   } catch {
     return null;
   }
@@ -40,11 +42,11 @@ export function openOps(ctx: OpsContext): PageOps {
     },
     'open.artifact': async ([path]) => {
       if (typeof path !== 'string') throw new BridgeFailure('invalid_args', 'path');
-      const file = await existingArtifact(path);
-      if (file === null || (await ctx.shell.openPath(file)) !== '') {
-        throw new BridgeFailure('failed', i18n.t('appMain:open.artifactGone'));
-      }
-      return null;
+      const found = await existingArtifact(path);
+      if (found === null) throw new BridgeFailure('failed', i18n.t('appMain:open.artifactGone'));
+      if (found.document && (await ctx.shell.openPath(found.file)) === '') return 'opened';
+      ctx.shell.showItemInFolder(found.file);
+      return 'shown';
     },
     'open.revealInFinder': async ([path]) => {
       if (typeof path !== 'string' || !localPath(path)) throw new BridgeFailure('invalid_args', 'an absolute path');

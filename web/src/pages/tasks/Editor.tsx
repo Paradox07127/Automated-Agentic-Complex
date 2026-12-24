@@ -94,7 +94,7 @@ export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPi
         <div className={styles.form} role="form" aria-label={title} data-unsaved={dirty || undefined}>
           {canWork && (
             <Row label={t('editor.does')}>
-              <GameSeg width="auto" label={t('editor.does')} value={d.does} options={[{ value: 'tell', label: t('editor.tell') }, { value: 'work', label: t('editor.work') }]} onChange={(v) => set({ does: v as EditDraft['does'] })} />
+              <GameSeg width="auto" label={t('editor.does')} value={d.does} options={[{ value: 'tell', label: t('editor.tell') }, { value: 'work', label: t('editor.work') }]} onChange={(v) => set({ does: v as EditDraft['does'], ...(v === 'tell' && !d.id && { trig: 'once', date: d.date || nextDate(d.at, now) }) })} />
             </Row>
           )}
           <Row label={t('form.title')}>

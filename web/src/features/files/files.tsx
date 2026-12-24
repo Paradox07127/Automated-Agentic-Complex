@@ -12,7 +12,7 @@ import { KitGlyph } from '../../ui/game';
 
 /** 28: the item cell's game sprite. 16: a line icon, as the sprite for a document reads as a gear at that size. */
 export function FileGlyph({ name, size }: { name: string; size: 16 | 28 }) {
-  const data = /\.(csv|json|xlsx?)$/i.test(name);
+  const data = /\.(csv|tsv|json|xlsx?|ods)$/i.test(name);
   if (size === 28) return <KitGlyph name={data ? 'hubdata' : 'narrate'} size={28} />;
   return <Icon name={data ? 'grid' : /\.(png|jpe?g|gif|webp|heic|svg)$/i.test(name) ? 'g-image' : 'file'} size={16} />;
 }
@@ -39,17 +39,22 @@ export function useFileKeys<F extends Omit<Artifact, 'opened'>>({ onOpened, relo
   const bridge = getBridge();
   const where = t('shell:fileManager');
   const fail = (e: unknown) => toast(explain(e).text, { severity: 'danger' });
-  const shell = async (f: F, op: Promise<void>, done: string) => {
-    const why = await op.then(() => null, shellReason);
-    setBroken((b) => ({ ...b, [f.absolute_path]: why }));
-    if (why === null) toast(done);
-    else toast(why, { severity: 'danger' });
-    return why === null;
+  const shell = async (f: F, op: Promise<'opened' | 'shown'>) => {
+    try {
+      toast(t(await op === 'opened' ? 'actions.opened' : 'actions.revealed', { where, name: f.name }));
+      setBroken((b) => ({ ...b, [f.absolute_path]: null }));
+      return true;
+    } catch (e) {
+      const why = shellReason(e);
+      setBroken((b) => ({ ...b, [f.absolute_path]: why }));
+      toast(why, { severity: 'danger' });
+      return false;
+    }
   };
   const open = async (f: F) => {
-    if (await shell(f, bridge.open.artifact(f.absolute_path), t('actions.opened', { name: f.name }))) await onOpened(f).catch(fail);
+    if (await shell(f, bridge.open.artifact(f.absolute_path))) await onOpened(f).catch(fail);
   };
-  const reveal = bridge.capabilities.revealInFinder ? (f: F) => void shell(f, bridge.open.revealInFinder(f.absolute_path), t('actions.revealed', { where, name: f.name })) : null;
+  const reveal = bridge.capabilities.revealInFinder ? (f: F) => void shell(f, bridge.open.revealInFinder(f.absolute_path).then(() => 'shown')) : null;
   const copy = (f: F) => bridge.clipboard.writeText(f.absolute_path).then(() => toast(t('actions.copied', { path: f.absolute_path })), (e: unknown) => toast(shellReason(e), { severity: 'danger' }));
   const putBack = async (f: F) => {
     setReverting((r) => [...r, f.absolute_path]);
