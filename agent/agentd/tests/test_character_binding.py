@@ -120,7 +120,9 @@ class BindingsTest(BindingCase):
         for known, name in ((None, "队长"), ("小林", "小林")):
             with self.subTest(known=known):
                 self.path.write_text(json.dumps({"revision": 3, "characters": saved}), encoding="utf-8")
-                memory = Memory(open_store(self.state_dir / f"{known}.sqlite"))
+                store = open_store(self.state_dir / f"{known}.sqlite")
+                self.addCleanup(store.close)
+                memory = Memory(store)
                 if known:
                     memory.add(known, "confirmed_by_user", kind="name", manual=True)
                 self.server.bindings, self.server.memory = self.load(), memory
