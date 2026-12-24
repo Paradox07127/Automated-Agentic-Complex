@@ -229,7 +229,7 @@ class WorkToolTests(unittest.TestCase):
                 self.assertEqual(sent['message'], SENT['joined' if dropped else 'later'])
                 if dropped:
                     [(_, runtime)] = self.controller._background_runtimes.values()
-                    runtime._steers_dropped(runtime._active, self.sessions[-1].steers)
+                    runtime._steers_dropped(runtime.active, self.sessions[-1].steers)
                 gate.release()
                 self.assertTrue(begun.acquire(timeout=HANG), 'the work did not go on')
                 gate.release()

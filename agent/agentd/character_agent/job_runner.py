@@ -194,7 +194,7 @@ class JobRunner:
                                                                  private_workspace=private),
             self.controller.workspace, tasks=s.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
-            run_store=self.store, tools=self.tools, effort=config['effort'], egress=s.egress)
+            run_store=self.store, tools=self.tools, egress=s.egress)
         offer = runtime.offer('background', knowledge,
             QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
                          job["job_id"]),

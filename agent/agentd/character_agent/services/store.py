@@ -149,11 +149,14 @@ class RunStore:
             self.db.commit()
         return tasks
 
-    def fact_readers(self, fact_ids):
-        """The runs that read one of these memories."""
+    def readers(self, sources, ids=None, since=0):
+        """The runs that read one of these sources, with ids one of these items of them. since: only those under way or ended later."""
         with self.lock:
-            rows = self.db.execute('SELECT run_id,dependencies FROM character_runs').fetchall()
-        return {run_id for run_id, raw in rows if any(d['source'] == 'memory' and d['id'] in fact_ids for d in json.loads(raw))}
+            rows = self.db.execute("SELECT run_id FROM character_runs WHERE (ended_at IS NULL OR ended_at>=?) AND EXISTS("
+                "SELECT 1 FROM json_each(dependencies) d WHERE json_extract(d.value,'$.source') IN (SELECT value FROM json_each(?))"
+                " AND (? IS NULL OR json_extract(d.value,'$.id') IN (SELECT value FROM json_each(?))))",
+                (since, json.dumps(list(sources)), *[None if ids is None else json.dumps(list(ids))] * 2)).fetchall()
+        return {run_id for run_id, in rows}
 
     def drop_facts(self, run_ids, fact_ids):
         """What goes on from these runs no longer needs these memories."""
@@ -224,18 +227,12 @@ class RunStore:
 
     def continuations(self, run_ids):
         """The runs that go on from one of run_ids, and those from them."""
-        sources = {}
         with self.lock:
-            for run_id, data in self.db.execute('SELECT run_id,data FROM character_checkpoints'):
-                if source := json.loads(data).get('source_run_id'):
-                    sources.setdefault(source, set()).add(run_id)
-        found, pending = set(), list(run_ids)
-        while pending:
-            for run_id in sources.get(pending.pop(), ()):
-                if run_id not in found and run_id not in run_ids:
-                    found.add(run_id)
-                    pending.append(run_id)
-        return found
+            rows = self.db.execute("WITH RECURSIVE link(run_id,source) AS MATERIALIZED (SELECT run_id,json_extract(data,'$.source_run_id') "
+                "FROM character_checkpoints), went(run_id) AS (SELECT value FROM json_each(?) UNION "
+                "SELECT link.run_id FROM went JOIN link ON link.source=went.run_id) SELECT run_id FROM went",
+                (json.dumps(list(run_ids)),)).fetchall()
+        return {run_id for run_id, in rows} - set(run_ids)
 
     def begin(self, run_id, conversation_id, character_id, generation, scope_id=None, *, delivery_eligible=False,
               purpose="conversation", backend=None, model=None):

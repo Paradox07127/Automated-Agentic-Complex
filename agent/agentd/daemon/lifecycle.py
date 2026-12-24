@@ -1,5 +1,4 @@
 from contextlib import closing, ExitStack
-import json
 import logging
 from pathlib import Path
 import shutil
@@ -191,17 +190,8 @@ class LifecycleMixin:
 
     def forget_observed_runs(self, since, reason):
         """While no character agent runs."""
-        from character_agent.services.knowledge import DERIVED
-        from character_agent.services.taken_back import blank_titles
-        with self.runs.lock:
-            rows = self.runs.db.execute("SELECT run_id,dependencies FROM character_runs WHERE ended_at IS NULL OR ended_at>=?",
-                                        (since,)).fetchall()
-        seen = self.runs_that_read(SEEN)
-        affected = {run_id for run_id, raw in rows
-                    if run_id in seen or any(d.get("source") in DERIVED for d in json.loads(raw))}
-        affected |= self.runs.continuations(affected)
-        affected |= blank_titles(self, affected, reason, interrupted=True)
-        self.runs.redact_items(affected)
+        from character_agent.services.taken_back import blank_runs, seen_runs
+        blank_runs(self, seen_runs(self, SEEN, since), reason, interrupted=True)
         self.memory.forget_prompts(reason)
 
     def clear_history(self):

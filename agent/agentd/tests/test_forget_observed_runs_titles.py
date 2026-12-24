@@ -1,11 +1,24 @@
-"""Verifier's test: with the character agent off, clearing what was seen leaves no copy of the words in her work
-memory, the delivery receipts, the job rows, or a run that went on from one by its checkpoint."""
+"""Clearing what was seen, with the character agent on or off, leaves no copy of the words in her work memory, the delivery
+receipts, the job rows, or a run that went on from one by its checkpoint, and leaves the others alone."""
 import json
 import test_character_agent_integration as base
 
 
 class LifecycleForgetTests(base.IntegrationFixture):
     def test_ai_off_clearing_observations_leaves_no_title_card_delivery_or_continuation(self):
+        def forget():
+            # The daemon's state directory, which holds the ledger the agent left.
+            controller, self.server.character_agent, self.server.state_dir = self.server.character_agent, None, self.controller.state_dir
+            try:
+                self.server.forget_observed_runs(0, 'context_changed')
+            finally:
+                self.server.character_agent, self.server.state_dir = controller, None
+        self.leaves_nothing_of_what_was_seen(forget)
+
+    def test_ai_on_clearing_observations_leaves_no_title_card_delivery_or_continuation(self):
+        self.leaves_nothing_of_what_was_seen(lambda: self.server._context_changed('activity', since=0))
+
+    def leaves_nothing_of_what_was_seen(self, forget):
         store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active
         seen = [{'source': 'observations'}]
         def task(task_id, title):
@@ -15,7 +28,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
             store.begin(ident, active, self.server.character, 0, delivery_eligible=True)
             store.item({'run_id': ident, 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
                         'summary': 'SAID ' + ident, 'text': 'SAID ' + ident})
-            if source: store.checkpoint(ident, task_id, {'source_run_id': source})
+            if source or not dependencies: store.checkpoint(ident, task_id, {'source_run_id': source})
             store.finish(ident, 'completed', task_id=task_id, dependencies=dependencies)
             return deliveries.produce(ident, summary='SUMMARY ' + ident if ident == 'r-kept' else 'PRIVATE SUMMARY ' + ident)
         task('t-seen', 'PRIVATE SEEN TITLE')
@@ -31,12 +44,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
         for date, task_id, title in (('2026-11-03', 't-seen', 'PRIVATE SEEN TITLE'), ('2026-11-04', 't-kept', 'Visible kept')):
             work.put_day('day', date, {'headline': title, 'body': {}, 'inject': title, 'partial': False,
                                        'sources': ['task-role-' + task_id], 'requires': []})
-        # The daemon's state directory, which holds the ledger the agent left.
-        controller, self.server.character_agent, self.server.state_dir = self.server.character_agent, None, self.controller.state_dir
-        try:
-            self.server.forget_observed_runs(0, 'context_changed')
-        finally:
-            self.server.character_agent, self.server.state_dir = controller, None
+        forget()
         db = self.server.memory.db
         texts = {'work memory': json.dumps(work.days(), ensure_ascii=False),
                  'deliveries': json.dumps(db.execute('SELECT title,payload FROM personal_deliveries').fetchall(), ensure_ascii=False),
@@ -50,3 +58,4 @@ class LifecycleForgetTests(base.IntegrationFixture):
         self.assertIn('Visible kept', texts['deliveries'])
         self.assertIn('SUMMARY r-kept', texts['deliveries'])
         self.assertEqual(''.join(i['text'] for i in store.items('r-kept')), 'SAID r-kept')
+        self.assertEqual([bool(store.load_checkpoint(run_id=ident)) for ident in ('r-went-on', 'r-kept')], [False, True])

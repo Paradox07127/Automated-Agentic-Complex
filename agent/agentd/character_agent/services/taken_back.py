@@ -1,11 +1,12 @@
 from character_agent.services.deliveries import DeliveryService
 from character_agent.services.jobs import JobStore
+from character_agent.services.knowledge import DERIVED
 
 
 def stop_readers(server, found, reason, jobs, *, interrupted=True):
     """End the jobs of found, from JobStore.take_back(), whose run has read a word it took back, and drop the lines she has
     written and not said; returns those runs.
-    Call it with no store lock held. jobs: as in blank_titles()."""
+    Call it with no store lock held. jobs: as in blank_runs()."""
     if server.thoughts is not None:
         server.thoughts.unword()
     stopped = set()
@@ -19,10 +20,19 @@ def stop_readers(server, found, reason, jobs, *, interrupted=True):
     return stopped
 
 
-def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
-    """What quotes these runs goes from the jobs, tasks and reports they made. jobs: the coordinator, None while no
-    background work runs. Returns the ids of the runs of jobs they sent."""
-    run_ids, quoted, dispatched = set(run_ids) - {None}, [], set()
+def seen_runs(server, kinds, since):
+    """The runs that were given one of kinds and, unless since is None, those that read anything seen. since: only those under way or ended later."""
+    given = server.runs_that_read(kinds) - {None}
+    if since is None:
+        return given
+    earlier = {run_id for run_id in given if (run := server.runs.get(run_id)) and run['ended_at'] is not None and run['ended_at'] < since}
+    return server.runs.readers(DERIVED, since=since) | given - earlier
+
+
+def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False):
+    """The words of these runs and of those that go on from them go, from the jobs, tasks and reports they made too. jobs: the
+    coordinator, None while no background work runs. Returns all those runs, with the runs of jobs they sent."""
+    run_ids, quoted, dispatched = run_ids | server.runs.continuations(run_ids), [], set()
     memory, tasks = server.memory, server.tasks
     store = jobs.store if jobs else JobStore(memory)
     with store.lock:
@@ -73,4 +83,5 @@ def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
     for task_id in task_ids:
         task = tasks.get(task_id)
         server.feed.publish('task', {'task_id': task_id, 'state': task['state'] if task else None})
-    return dispatched
+    server.runs.redact_items(run_ids | dispatched)
+    return run_ids | dispatched

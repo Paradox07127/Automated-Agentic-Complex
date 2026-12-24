@@ -130,15 +130,15 @@ class ForegroundLines(test_server.KernelLines):
         self.obey, self.release, self.calls = True, threading.Event(), []
 
     def busy(self):
-        return self.runtime is not None and self.runtime._active is not None
+        return self.runtime is not None and self.runtime.active is not None
 
     def prepare(self, line_id, text, cancel, generation, source, trace, wait=None, refused=None, **options):
         if text != FOREGROUND:
             return super().prepare(line_id, text, cancel, generation, source, trace, wait, refused, **options)
-        self.runtime = SimpleNamespace(_active={"run_id": line_id}, close=lambda: None)
+        self.runtime = SimpleNamespace(active=SimpleNamespace(run_id=line_id), close=lambda: None)
         while not self.release.wait(0.002) and not (self.obey and cancel.is_set()):
             pass
-        self.runtime._active = None
+        self.runtime.active = None
         return test_server.MouthReply(test_server.FakeMouth([]), None)  # its run's answer adds nothing here
 
     def cancel(self, reason="turn_cancelled", *args, **kwargs):

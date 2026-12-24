@@ -166,6 +166,49 @@ def _turn_prompt(text, before_input, context, directives=""):
     return prompt
 
 
+class SessionKeeper:
+    """The engine session the runs share, and what it was given."""
+
+    def __init__(self, factory):
+        self.factory = factory
+        self.session = None
+        self.warm = None  # the harness_tools of a session no run has used
+        self._begin(None, "")
+
+    def _begin(self, key, system_prompt):
+        self.key = key  # None: the next run begins a new session
+        self.system_prompt = self.last_prompt = system_prompt  # what it began with, and what the last run would have it be
+        self.scope_id = self.knowledge = None
+        self.history = None  # the digest of the only history it goes on from; None: any
+        self.runs, self.dependencies, self.blocks = set(), [], {}
+        self.window, self.truncation_told = _UNREAD, False
+
+    def take(self, run_id, definitions, harness_tools, *, character_id, system_prompt, history, scope_id, resumed):
+        """(whether the session of earlier runs goes on, the lines of system_prompt it was not given)"""
+        key, added = digest([character_id, definitions, harness_tools]), _added_lines(self.last_prompt, system_prompt)
+        # Every tool call checks this run's scope, but the session still holds what it read in an earlier one.
+        reused = self.session is not None and self.key == key and self.session.running and not resumed and added is not None \
+            and self.scope_id in (None, scope_id) and self.history in (None, digest(history)) \
+            and (self.knowledge is None or self.knowledge.valid(self.dependencies))
+        if not reused:
+            if self.session is not None and self.warm == harness_tools:
+                self.session.tool_definitions = list(definitions)
+            else:
+                if self.session is not None:
+                    self.session.close()
+                self.session = self.factory(definitions, harness_tools)
+            self.warm, added = None, ""
+            self._begin(key, system_prompt)
+        self.last_prompt, self.scope_id = system_prompt, scope_id
+        self.runs.add(run_id)
+        return reused, added
+
+    def drop(self):
+        """The session, for the caller to close once it holds no lock."""
+        session, self.session, self.key, self.warm = self.session, None, None, None
+        return session
+
+
 class _Items:
     """What the model says and does in a run, item by item: stored, and sent on as it grows."""
 
@@ -190,7 +233,7 @@ class _Items:
         offset, _ = self.published.get(item['item_id'], (0, None))
         text = item['text'].decode('utf-8', errors='ignore')
         frame = {key: item[key] for key in ('run_id', 'item_id', 'kind', 'phase', 'name', 'summary', 'parent_item_id')}
-        frame.update(conversation_id=run.active['conversation_id'], generation=run.active['generation'],
+        frame.update(conversation_id=run.conversation_id, generation=run.generation,
                      item_seq=item['seq'], status=status, at=time.time())
         if status == 'delta':
             if item['kind'] in ('assistant_text', 'reasoning_summary'):
@@ -247,7 +290,7 @@ class _Items:
         if event.get('type') == 'item' and item['kind'] == 'tool_call' and item['name'] not in self.own_tools:
             name = item['name'] or 'unknown'
             if status == 'started' and ident not in self.native_open:
-                run.active["answering"] = False
+                run.answering = False
                 self.native_open.add(ident)
                 run.emit('tool_started', tool=name, tool_call_id=ident)
             elif status == 'completed' and ident in self.native_open:
@@ -280,22 +323,29 @@ class _Items:
 
 
 class _Run:
-    """One run as its tool sources see it. Calling it says whether it may still act."""
+    """One run, as its tool sources see it too. Calling it says whether it may still act."""
 
-    def __init__(self, runtime, offer, knowledge, *, run_id, text, scope_id, cancel, is_current, remember, allow_actions,
-                 expected_outputs, resume_run_id, on_tool, active):
+    def __init__(self, runtime, offer, knowledge, *, run_id, text, scope_id, generation, conversation_id, cancel, is_current, remember,
+                 allow_actions, expected_outputs, resume_run_id, on_tool, on_first_token):
         self.runtime, self.store, self.lock = runtime, runtime.store, runtime._lock
         self.offer, self.knowledge = offer, knowledge
         self.run_id, self.text, self.scope_id = run_id, text, scope_id
+        self.generation, self.conversation_id = generation, conversation_id
         self.cancel, self.is_current, self.remember, self.allow_actions = cancel, is_current, remember, allow_actions
-        self.on_tool, self.active = on_tool, active
+        self.on_tool, self.on_first_token = on_tool, on_first_token
         self.expected_outputs, self.resume_run_id = expected_outputs, resume_run_id
         self.goal = text.split(WORD)[0]  # an added word is sent from the job alone, where it can be taken back
         self.task_id = self.previous = self.asked = None
         self.earlier = ()  # the runs this one goes on from, oldest first
         self.unconfirmed = []  # tools of earlier runs whose effect was never confirmed
-        self.begun = self.checkpointed = self.suspended = False
+        self.begun = self.checkpointed = self.suspended = self.said = self.answering = False
+        self.reason, self.interrupted = None, False  # why it was stopped, and whether it can go on
+        self.steers = []
         self.plan_revision, self.plan_seq = 0, None
+        self.enqueued_at = self.requested_at = time.monotonic()
+        self.model, self.effort = runtime.model, None
+        self.window = None  # tokens, from the harness's ready event; None: not reported
+        self.ended = {}  # the engine's result, or its error
         self.items = _Items(self)
 
     def __call__(self):
@@ -316,7 +366,7 @@ class _Run:
                     'kind': 'plan', 'status': status, 'summary': '\n'.join(step['text'] for step in steps), 'text': '',
                     'steps': steps})
             if self.runtime.event_sink:
-                self.runtime.event_sink({'type': 'plan', 'run_id': self.run_id, 'conversation_id': self.active['conversation_id'],
+                self.runtime.event_sink({'type': 'plan', 'run_id': self.run_id, 'conversation_id': self.conversation_id,
                     'revision': self.plan_revision, 'title': title, 'steps': steps, 'status': status, 'source': source, 'at': time.time()})
 
     def save_checkpoint(self):
@@ -344,12 +394,11 @@ class _Run:
                              self.runtime.egress.without_keys(self.goal)[:200], "workspace_write")
                 tasks.transition(self.task_id, "approved", result={"authority": "user_request_and_scope"})
                 tasks.transition(self.task_id, "running")
-                self.active["task_id"] = self.task_id
                 self.save_checkpoint()
                 self.emit("task_started", task_id=self.task_id)
 
     def tool(self, name, args, tool_call_id=None, **_context):
-        self.active["answering"] = False
+        self.answering = False
         if not self():
             return {"error": {"code": "run_cancelled"}}
         if not self.knowledge.readable():
@@ -395,6 +444,109 @@ class _Run:
         if self.task_id and self.runtime.tasks.get(self.task_id)['state'] == 'running':
             self.runtime.tasks.transition(self.task_id, 'waiting_user')
 
+    def load_previous(self, character_id):
+        """The checkpoint it goes on from."""
+        previous = self.previous = self.store.load_checkpoint(run_id=self.resume_run_id)
+        if previous is None:
+            raise ValueError("checkpoint_missing")
+        old_run = self.store.get(self.resume_run_id)
+        if old_run is None or old_run["character_id"] != character_id:
+            raise ValueError("checkpoint_character_changed")
+        if previous.get("scope_id") not in (None, self.scope_id):
+            raise ValueError("scope_changed")
+        if not self.knowledge.valid(previous.get("dependencies", [])):
+            raise ValueError("checkpoint_context_changed")
+        self.goal = previous["goal"].split(WORD)[0]
+        self.earlier = (*previous.get("earlier_runs", ()), self.resume_run_id)
+        self.expected_outputs = self.expected_outputs or previous.get("expected_outputs")
+        if old_run["state"] != "completed":
+            self.unconfirmed = previous.get("unconfirmed", [])
+
+    def open(self, memory):
+        """Its folder, its sources and the task it goes on with. Returns how long memory took to open, in ms."""
+        workspace, previous, opened_ms = self.runtime.workspace, self.previous, 0
+        if self.scope_id:
+            workspace.validate_scope(self.scope_id)
+            if previous:
+                # A run cut off between a write and its record left a file no row names.
+                workspace.record_files(self.scope_id, self.resume_run_id)
+                previous["artifacts"] = workspace.run_artifacts(self.resume_run_id)
+        with self.lock:
+            if not self():
+                raise ValueError("cancelled")
+            if memory is not None:
+                at = time.monotonic()
+                memory.open(self)
+                opened_ms = round((time.monotonic()-at)*1000)
+            for source in self.offer.sources:
+                if source is not memory:
+                    source.open(self)
+            if previous:
+                self.unconfirmed = [*self.unconfirmed, *self.runtime.tools.ledger.acknowledge(self.resume_run_id)]
+                if previous.get("task_id") and self.runtime.tasks:
+                    self.runtime.tasks.resume_character(previous["task_id"])
+                    self.task_id = previous["task_id"]
+                    self.save_checkpoint()
+        return opened_ms
+
+    def previous_work(self):
+        """What the model is told of the run it goes on from."""
+        if not self.previous:
+            return ""
+        return "\nTask checkpoint (it authorizes no replay of actions; read earlier outputs with artifact_read_previous and write revisions in this run): " + json.dumps({
+            "goal": self.goal, "task_id": self.task_id, "previous_run_id": self.resume_run_id,
+            "previous_artifacts": self.previous.get("artifacts", []),
+            "remaining_request": self.text}, ensure_ascii=False) + "".join(
+                f"\nThe last step '{tool}' may already have been done: look at the screen before you repeat it." for tool in self.unconfirmed)
+
+    def follow(self, event):
+        """One event of the engine."""
+        if event.get('item_id'):
+            self.items.take(event)
+        kind = event.get("type")
+        if kind == "waiting_user":
+            raise ValueError("interaction_pending")
+        if kind == "network":
+            self.emit("reconnected" if event["ok"] else "reconnecting")
+        elif kind == "plan":
+            self.publish_plan(event['title'], event['steps'], event['source'])
+        elif kind == "ready":
+            self.model = event.get('model') or self.model
+            self.effort = event.get('effort') if isinstance(event.get('effort'), str) else self.effort
+            window = event.get('context_window')
+            self.window = window if isinstance(window, int) and window > 0 else self.window
+            self.emit("capabilities_checked", tool_inventory_verified=event.get("tool_inventory_verified") is True,
+                      tool_count=len(event.get("tool_names", [])), revision=digest(event.get("tool_names", [])),
+                      adapter_ready_ms=round((time.monotonic()-self.requested_at)*1000),
+                      cli_version=event.get('cli_version'), sdk_version=event.get('sdk_version'),
+                      model=self.model, effort=self.effort,
+                      **{key: event[key] for key in ('model_applied', 'effort_applied') if isinstance(event.get(key), bool)})
+        elif kind == "text_delta":
+            first, self.said, at = not self.said, True, time.monotonic()
+            if first and self.on_first_token is not None:
+                self.on_first_token()
+            ident, answer = event.get('item_id'), getattr(self.cancel, 'answer', None)
+            owner = self.items.rows.get(ident, {})
+            if owner.get('phase') in ('final', 'commentary') and not owner['parent_item_id']:
+                final = owner['phase'] == 'final'
+                with self.lock:
+                    self.answering |= final
+                if answer is not None and ident not in self.items.restarted:
+                    answer.delta(event.get('text') or '', ident, final)
+            if first:
+                self.emit("first_token", model_wait_ms=round((at - self.requested_at) * 1000),
+                          elapsed_ms=round((at - self.enqueued_at) * 1000))
+        elif kind in ("tool_started", "tool_finished"):
+            # Neither arguments nor tool bodies enter the trace.
+            self.emit(kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
+                      **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
+        elif kind == "result":
+            self.ended = event
+            self.runtime._steers_dropped(self, event.get("steers_dropped") or [])
+        elif kind == "error":
+            self.ended = event
+            raise ValueError(event.get("code", "adapter_error"))
+
     def verify(self, text, language):
         """(the reply, naming what is missing; the result; the outcome) of a run whose model is done."""
         workspace, ledger = self.runtime.workspace, self.runtime.tools.ledger
@@ -428,79 +580,137 @@ class _Run:
             self.runtime.tasks.transition(self.task_id, outcome, result=result)
         return text, result, outcome
 
+    def complete(self, language):
+        """The reply of a run whose engine is done."""
+        runtime, kept, ended = self.runtime, self.runtime._kept, self.ended
+        dependencies = self.knowledge.dependencies()
+        if not self() or not self.knowledge.readable(dependencies):
+            raise ValueError(self.reason or "cancelled")
+        if not ended.get("success"):
+            raise ValueError(ended.get("error") or "sdk_incomplete")
+        text, result, outcome = self.verify(ended['text'], language)
+        guide_actions = [action for source in self.offer.sources for action in source.guide_actions]
+        if guide_actions:
+            result = {**(result or {}), "guide_actions": guide_actions}
+        tokens, truncated = ended.get("context_tokens"), None
+        if kept.window is _UNREAD:
+            # After the first answer: a server loads the model, with its window, on the first request.
+            kept.window = runtime.served_window()
+        if prompt_truncated(kept.window, tokens):
+            truncated = {"served_window": kept.window, "context_tokens": tokens, "new": not kept.truncation_told}
+            kept.truncation_told = True
+        usage = ended.get("usage") or {}
+        with self.lock:
+            if not self(): raise ValueError(self.reason or "cancelled")
+            kept.knowledge, kept.history = self.knowledge, None
+            kept.dependencies += [d for d in dependencies if d not in kept.dependencies]
+            if kept.window is not None and self.window is not None and kept.window < self.window:
+                kept.key = None  # Pi sums a conversation up in time only when it knows the real window
+            self.store.finish(self.run_id, "completed", task_id=self.task_id, sdk_session_id=ended.get("session_id"),
+                              model=self.model, usage=usage, dependencies=dependencies, result=result)
+        self.save_checkpoint()
+        reasoning = usage.get("reasoning_output_tokens")
+        self.emit("completed", task_id=self.task_id, outcome=outcome,
+                  duration_ms=round((time.monotonic()-self.enqueued_at)*1000),
+                  **({"effort": self.effort} if self.effort is not None else {}),
+                  **({"reasoning_tokens": reasoning} if isinstance(reasoning, int) else {}))
+        return AgentReply(text, ended.get("model") or self.model, usage, task_id=self.task_id, result=result,
+                          facts=self.knowledge.facts(), cost_usd=ended.get("cost_usd"), final_item_id=self.items.final_id(text),
+                          context_tokens=tokens, guide_actions=guide_actions, prompt_truncated=truncated)
+
+    def fail(self, error):
+        """The reply of a run that waits for the user, was stopped or broke."""
+        runtime, store, ended = self.runtime, self.store, self.ended
+        code = getattr(error, "code", None) or (str(error) if isinstance(error, ValueError) else type(error).__name__)
+        code = code[:160] if code and all(c.isalnum() or c in "_-" for c in code) else "agent_run_failed"
+        state = "failed"
+        if self.cancel.is_set() or not self.is_current():
+            code = self.reason or getattr(self.cancel, "reason", None) or code
+            state = "interrupted" if self.interrupted or getattr(self.cancel, "interrupted", False) else "cancelled"
+        runtime._kept.key = None
+        if code == "interaction_pending" and state == "failed":
+            self.wait_for_user()
+            self.emit("waiting_user", task_id=self.task_id)
+            runtime._kept.session.interrupt()
+            return AgentReply(self.asked, self.model, task_id=self.task_id, result={"state": "waiting_user"})
+        from character_agent.harness.transport import classify_failure
+        failure = ended.get("failure") or getattr(error, "failure", None) or classify_failure(code)
+        if self.begun:
+            # Under the store's lock: a job cancel can end this suspended run at once (CharacterAgentController._cancel_job).
+            with store.lock:
+                task = runtime.tasks.get(self.task_id) if self.task_id is not None else None
+                stored = store.get(self.run_id)
+                if task and task["state"] in ("running", "waiting_user") and stored and stored["state"] not in TERMINAL:
+                    runtime.tasks.transition(self.task_id, "interrupted" if state == "failed" and task["state"] == "waiting_user" else state,
+                                             result={"reason": code, "run_id": self.run_id})
+                store.finish(self.run_id, state, task_id=self.task_id, dependencies=self.knowledge.dependencies(),
+                             result={"error": code, "failure": failure}, model=self.model, usage=ended.get("usage"))
+            self.save_checkpoint()
+            seq = store.event(self.run_id, state, {"task_id": self.task_id, "error": code})
+            if seq is not None and runtime.event_sink:
+                runtime.event_sink({"run_id": self.run_id, "seq": seq, "phase": state, "task_id": self.task_id, "error": code, **failure})
+        from infra.errors_generated import ERRORS
+        if state == "failed" and failure["code"] != "unknown" and code not in ERRORS:
+            code = failure["code"]
+        return AgentReply(model=runtime.model, error=code, failure=failure, task_id=self.task_id,
+                          usage=ended.get("usage") or {}, cost_usd=ended.get("cost_usd"))
+
 
 class PersonalAgentRuntime:
     def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress, tasks=None,
-                 backend="", model="", event_sink=None, native_tools=(), native_handler=None, effort=None,
+                 backend="", model="", event_sink=None, native_tools=(), native_handler=None,
                  fresh_turns=False, served_window=lambda: None):
         self.state_dir = Path(state_dir)
         self.fresh_turns = fresh_turns
         self.served_window = served_window
-        self.session_factory = session_factory
+        self._kept = SessionKeeper(session_factory)
         self.workspace, self.tasks = workspace, tasks
         self.backend, self.model, self.event_sink = backend, model, event_sink
-        self.effort = effort
         self.egress = egress
         self.native_tools, self.native_handler = list(native_tools), native_handler
         self.store = run_store
         self.tools = tools
         self._lock, self._serial = threading.RLock(), threading.Lock()
-        self._session = None
-        self._active = None
-        self._session_key = None
-        self._system_prompts = "", ""
-        self._session_scope = None
-        self._last_projection = None
-        self._previous_knowledge = None
-        self._previous_dependencies = []
-        self._session_runs = set()
-        self._last_blocks = {}
-        self._served = _UNREAD
-        self._truncation_told = False
-        self._warm = None
+        self.active = None  # the run under way
         self._closed = False
         self.conversation_id = self.store.conversation_id
 
     def busy(self):
-        with self._lock:
-            return self._active is not None
+        return self.active is not None
+
+    def wait(self, run_id):
+        """Until run_id is not under way."""
+        if getattr(self.active, "run_id", None) == run_id:
+            with self._serial: pass
 
     def cancel(self, reason="cancelled", *, task_id=None, run_id=None, generation=None, conversation_id=None, interrupted=False):
         with self._lock:
-            active, session = self._active, self._session
-            if task_id is not None and (active is None or active.get("task_id") != task_id):
+            run, session = self.active, self._kept.session
+            if any(value is not None and getattr(run, key, None) != value for key, value in (
+                    ("task_id", task_id), ("run_id", run_id), ("generation", generation), ("conversation_id", conversation_id))):
                 return None
-            if any(value is not None and (active is None or active.get(key) != value)
-                   for key, value in (("run_id", run_id), ("generation", generation), ("conversation_id", conversation_id))):
+            if run_id is not None and (self.store.get(run_id) or {"state": "running"})["state"] not in ("running", "waiting_user"):
                 return None
-            if run_id is not None:
-                run = self.store.get(run_id)
-                if run is not None and run['state'] not in ('running', 'waiting_user'): return None
-            if active is not None:
-                active["reason"] = reason
-                active["interrupted"] = interrupted
-                active["cancel"].set()
+            if run is not None:
+                run.reason, run.interrupted = reason, interrupted
+                run.cancel.set()
             # Keep the active run from handing its session to the next run before the interrupt.
             if session is not None:
                 session.interrupt()
-        return active["run_id"] if active else None
+        return run.run_id if run else None
 
     def steer(self, text, settled):
         with self._lock:
-            active = self._active
-            session = self._session if active is not None else None
-            refused = None
-            if active is None or active["cancel"].is_set() or session is None:
-                refused = "no_active_run"
-            elif active["answering"]:
-                refused = "not_steerable_now"
-            else:
+            run, session = self.active, self._kept.session
+            refused = "no_active_run" if run is None or run.cancel.is_set() or session is None else \
+                "not_steerable_now" if run.answering else None
+            if refused is None:
                 steer = {"text": text, "settled": settled, "state": "pending", "lock": threading.Lock()}
-                active["steers"].append(steer)
+                run.steers.append(steer)
         if refused is not None:
             settled(False, refused)
             return
-        accepted, code = session.steer(text, run_id=active["run_id"])
+        accepted, code = session.steer(text, run_id=run.run_id)
         # Held while settled runs, so a drop the run reports meanwhile is told after this answer.
         with steer["lock"]:
             with self._lock:
@@ -509,12 +719,11 @@ class PersonalAgentRuntime:
                 steer["state"] = "accepted" if accepted else "refused"
             settled(accepted, code)
 
-    def _steers_dropped(self, active, texts):
+    def _steers_dropped(self, run, texts):
         told = []
         with self._lock:
             for text in texts:
-                steer = next((s for s in active["steers"] if s["text"] == text and s["state"] in ("pending", "accepted")),
-                             None)
+                steer = next((s for s in run.steers if s["text"] == text and s["state"] in ("pending", "accepted")), None)
                 if steer is None:
                     continue
                 if steer["state"] == "accepted":
@@ -528,21 +737,22 @@ class PersonalAgentRuntime:
         """Starts the engine the next run uses, unless a run holds the runtime. harness_tools: what that run passes to run()."""
         if not self._serial.acquire(blocking=False):
             return
+        kept = self._kept
         try:
             with self._lock:
                 if self._closed:
                     raise ValueError("runtime_changed")
-                session = self._session
-                if session is not None and self._warm is None and (self._session_key is None or not session.running):
-                    session.close()
-                    session = None
+                old = kept.drop() if kept.warm is None and (kept.key is None or not kept.session.running) else None
+                session = kept.session
+            if old is not None:
+                old.close()
             if session is None:
-                session = self.session_factory([], harness_tools)
+                session = kept.factory([], harness_tools)
                 with self._lock:
-                    self._session, self._session_key, self._warm = session, None, harness_tools
+                    kept.session, kept.warm = session, harness_tools
             session.prewarm()
             with self._lock:
-                dropped = self._closed or self._session is not session
+                dropped = self._closed or kept.session is not session
             if dropped:  # closed before its process started
                 session.close()
                 raise ValueError("runtime_changed")
@@ -550,33 +760,29 @@ class PersonalAgentRuntime:
             self._serial.release()
 
     def invalidate(self, reason="context_changed", *, run_id=None, interrupted=False):
+        kept = self._kept
         with self._lock:
-            cancelled = self.cancel(reason, run_id=run_id, interrupted=interrupted)
-            if run_id is not None and cancelled is None:
-                if run_id not in self._session_runs: return
-                active = self._active
-                if active is not None and active["run_id"] in self._session_runs:
-                    self.cancel(reason, run_id=active["run_id"], interrupted=interrupted)
-            self._session_key = None
-            self._last_projection = None
+            if self.cancel(reason, run_id=run_id, interrupted=interrupted) is None and run_id is not None:
+                if run_id not in kept.runs: return
+                if self.active is not None and self.active.run_id in kept.runs:
+                    self.cancel(reason, run_id=self.active.run_id, interrupted=interrupted)
+            kept.key = None
             # A warm session holds no run's words, but its credentials and settings may be the ones this ends.
-            warm = self._session if self._warm is not None else None
-            if warm is not None:
-                self._session, self._warm = None, None
+            warm = kept.drop() if kept.warm is not None else None
         if warm is not None:
             warm.close()
 
     def renew(self, run_ids):
         """The next run starts a new session when this one read any of run_ids; a run under way goes on."""
         with self._lock:
-            if self._session_runs & run_ids:
-                self._session_key = None
+            if self._kept.runs & run_ids:
+                self._kept.key = None
 
     def close(self):
         with self._lock:
             self._closed = True
         self.cancel("shutdown")
-        session = self._session
+        session = self._kept.session
         if session is not None:
             session.close()
 
@@ -596,279 +802,75 @@ class PersonalAgentRuntime:
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True):
         """offer: from offer(), with this knowledge; quoted: text of the user's window, a web page or a quote,
         sent whole each turn; memory: the offer's MemoryTurn, None when it has none."""
-        enqueued_at = time.monotonic()
-        cancel = cancelled or threading.Event()
-        answer = getattr(cancel, 'answer', None)
-        reply = None
+        cancel, reply, kept = cancelled or threading.Event(), None, self._kept
+        if conversation_id is None:
+            conversation_id = self.conversation_id
+        run = _Run(self, offer, knowledge, run_id=run_id, text=text, scope_id=scope_id, generation=generation,
+                   conversation_id=conversation_id, cancel=cancel, is_current=is_current, remember=remember, allow_actions=allow_actions,
+                   expected_outputs=expected_outputs, resume_run_id=resume_run_id, on_tool=on_tool, on_first_token=on_first_token)
         while not self._serial.acquire(timeout=0.05):
-            if cancel.is_set() or not is_current() or self._closed:
+            if not run():
                 return AgentReply(model=self.model, error="cancelled")
         acquired_at = time.monotonic()
-        active = {"run_id": run_id, "cancel": cancel, "reason": None, "generation": generation,
-                  "conversation_id": conversation_id if conversation_id is not None else self.conversation_id,
-                  "steers": [], "answering": False}
-        run = _Run(self, offer, knowledge, run_id=run_id, text=text, scope_id=scope_id, cancel=cancel,
-                   is_current=is_current, remember=remember, allow_actions=allow_actions, expected_outputs=expected_outputs,
-                   resume_run_id=resume_run_id, on_tool=on_tool, active=active)
-        sdk_result = None
-        said = False
-        actual_model = self.model
-        effort = None
-        context_window = None  # tokens, from the harness's ready event; None: not reported
-        segments = {"memory_open_ms": 0}
         try:
             if not allow_actions and (expected_outputs is not None or resume_run_id is not None):
                 raise ValueError("read_only_run")
             if self.store.get(run_id) is not None:
                 return AgentReply(model=self.model, error="duplicate_run")
             if resume_run_id:
-                previous = run.previous = self.store.load_checkpoint(run_id=resume_run_id)
-                if previous is None:
-                    raise ValueError("checkpoint_missing")
-                old_run = self.store.get(resume_run_id)
-                if old_run is None or old_run["character_id"] != character_id:
-                    raise ValueError("checkpoint_character_changed")
-                if previous.get("scope_id") not in (None, scope_id):
-                    raise ValueError("scope_changed")
-                if not knowledge.valid(previous.get("dependencies", [])):
-                    raise ValueError("checkpoint_context_changed")
-                run.goal = previous["goal"].split(WORD)[0]
-                run.earlier = (*previous.get("earlier_runs", ()), resume_run_id)
-                run.expected_outputs = expected_outputs or previous.get("expected_outputs")
-            previous = run.previous
+                run.load_previous(character_id)
             with self._lock:
-                if self._closed or cancel.is_set() or not is_current():
+                if not run():
                     return AgentReply(model=self.model, error="cancelled")
-                active['knowledge'] = knowledge
-                self._active = active
-                self.store.begin(run_id, active['conversation_id'], character_id, generation, scope_id,
+                self.active = run
+                self.store.begin(run_id, conversation_id, character_id, generation, scope_id,
                     delivery_eligible=remember and allow_actions, backend=self.backend, model=self.model,
                     purpose='background_job' if offer.mode == 'background' else 'conversation')
                 run.begun = True
-            if scope_id:
-                self.workspace.validate_scope(scope_id)
-                if previous:
-                    # A run cut off between a write and its record left a file no row names.
-                    self.workspace.record_files(scope_id, resume_run_id)
-                    previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
-            with self._lock:
-                if not run():
-                    raise ValueError("cancelled")
-                if memory is not None:
-                    at = time.monotonic()
-                    memory.open(run)
-                    segments["memory_open_ms"] = round((time.monotonic()-at)*1000)
-                for source in offer.sources:
-                    if source is not memory:
-                        source.open(run)
-                if previous:
-                    run.unconfirmed = self.tools.ledger.acknowledge(resume_run_id)
-                    if old_run["state"] != "completed":
-                        run.unconfirmed = [*previous.get("unconfirmed", ()), *run.unconfirmed]
-                if previous and previous.get("task_id") and self.tasks:
-                    self.tasks.resume_character(previous["task_id"])
-                    run.task_id = previous["task_id"]
-                    active["task_id"] = run.task_id
-                    run.save_checkpoint()
-            definitions = offer.definitions
-            projection = digest(history)
-            session_key = digest([character_id, definitions, harness_tools])
-            started_prompt, last_prompt = self._system_prompts
-            added = _added_lines(last_prompt, system_prompt)
-            previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies)
-            # Every tool call checks this run's scope, but the session still holds what it read in an earlier one.
-            session_reused = self._session is not None and self._session_key == session_key and previous_valid and \
-                self._session.running and \
-                resume_run_id is None and added is not None and self._session_scope in (None, scope_id) and \
-                (self._last_projection is None or self._last_projection == projection)
-            segments["session_reused"] = session_reused
-            if not session_reused:
-                if self._session is not None and self._warm == harness_tools:
-                    self._session.tool_definitions = list(definitions)
-                else:
-                    if self._session:
-                        self._session.close()
-                    self._session = self.session_factory(definitions, harness_tools)
-                self._session_key, self._warm = session_key, None
-                self._previous_dependencies, self._session_runs, self._last_blocks = [], set(), {}
-                self._served, self._truncation_told = _UNREAD, False
-                started_prompt, added = system_prompt, ""
-            self._system_prompts, self._session_scope = (started_prompt, system_prompt), scope_id
-            self._session_runs.add(run_id)
-
-            if previous:
-                context += "\nTask checkpoint (it authorizes no replay of actions; read earlier outputs with artifact_read_previous and write revisions in this run): " + json.dumps({
-                    "goal": run.goal, "task_id": run.task_id, "previous_run_id": resume_run_id,
-                    "previous_artifacts": previous.get("artifacts", []),
-                    "remaining_request": text}, ensure_ascii=False)
-                for tool in run.unconfirmed:
-                    context += f"\nThe last step '{tool}' may already have been done: look at the screen before you repeat it."
+            memory_open_ms = run.open(memory)
+            reused, added = kept.take(run_id, offer.definitions, harness_tools, character_id=character_id, system_prompt=system_prompt,
+                                      history=history, scope_id=scope_id, resumed=resume_run_id is not None)
+            context += run.previous_work()
             run.emit("running", backend=self.backend, model=self.model,
-                       queue_ms=round((acquired_at-enqueued_at)*1000),
-                       context_setup_ms=round((time.monotonic()-acquired_at)*1000),
-                       work_kind='background' if offer.mode == 'background' else 'foreground', **segments, **(setup_ms or {}))
-            blocks = _blocks(context)
-            if session_reused and self.backend != "pi":
-                context = _unsent(context, self._last_blocks)
-            self._last_blocks = blocks
+                     queue_ms=round((acquired_at-run.enqueued_at)*1000),
+                     context_setup_ms=round((time.monotonic()-acquired_at)*1000),
+                     work_kind='background' if offer.mode == 'background' else 'foreground',
+                     memory_open_ms=memory_open_ms, session_reused=reused, **(setup_ms or {}))
+            last, kept.blocks = kept.blocks, _blocks(context)
+            if reused and self.backend != "pi":
+                context = _unsent(context, last)
             context += quoted
-            if unheard and session_reused:
+            if unheard and reused:
                 context += unheard
             if added:
                 directives = "\n".join(filter(None, (ADDED_NOTE + added, directives)))
             prompt = _turn_prompt(text, before_input, context, directives)
-            requested_at = time.monotonic()
-            events = _without_directives(self._session.stream(prompt, system_prompt=started_prompt, history=history,
+            run.requested_at = time.monotonic()
+            events = _without_directives(kept.session.stream(prompt, system_prompt=kept.system_prompt, history=history,
                                          cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool))
             knowledge.record_prompt_uses(run_id)
             for event in events:
                 if run.suspended: raise ValueError("interaction_pending")
                 if not run():
                     break
-                if event.get('item_id'):
-                    run.items.take(event)
-                kind = event.get("type")
-                if kind == "waiting_user":
-                    raise ValueError("interaction_pending")
-                if kind == "network":
-                    run.emit("reconnected" if event["ok"] else "reconnecting")
-                elif kind == "plan":
-                    run.publish_plan(event['title'], event['steps'], event['source'])
-                elif kind == "ready":
-                    actual_model = event.get('model') or actual_model
-                    effort = event.get('effort') if isinstance(event.get('effort'), str) else effort
-                    window = event.get('context_window')
-                    context_window = window if isinstance(window, int) and window > 0 else context_window
-                    run.emit("capabilities_checked", tool_inventory_verified=event.get("tool_inventory_verified") is True,
-                               tool_count=len(event.get("tool_names", [])), revision=digest(event.get("tool_names", [])),
-                               adapter_ready_ms=round((time.monotonic()-requested_at)*1000),
-                               cli_version=event.get('cli_version'), sdk_version=event.get('sdk_version'),
-                               model=actual_model, effort=effort,
-                               **{key: event[key] for key in ('model_applied', 'effort_applied') if isinstance(event.get(key), bool)})
-                elif kind == "text_delta":
-                    first, said = not said, True
-                    if first:
-                        first_at = time.monotonic()
-                    if first and on_first_token is not None:
-                        on_first_token()
-                    owner = run.items.rows.get(event.get('item_id'), {})
-                    if owner.get('phase') == 'final' and not owner.get('parent_item_id'):
-                        with self._lock:
-                            active["answering"] = True
-                    if answer is not None and owner.get('phase') in ('final', 'commentary') and not owner.get('parent_item_id') \
-                            and event.get('item_id') not in run.items.restarted:
-                        answer.delta(event.get('text') or '', event.get('item_id'), owner['phase'] == 'final')
-                    if first:
-                        run.emit("first_token", model_wait_ms=round((first_at - requested_at) * 1000),
-                                   elapsed_ms=round((first_at - enqueued_at) * 1000))
-                elif kind in ("tool_started", "tool_finished"):
-                    # Neither arguments nor tool bodies enter the trace.
-                    run.emit(kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
-                               **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
-                elif kind == "result":
-                    sdk_result = event
-                    self._steers_dropped(active, event.get("steers_dropped") or [])
-                elif kind == "error":
-                    sdk_result = event
-                    raise ValueError(event.get("code", "adapter_error"))
-            dependencies = knowledge.dependencies()
-            if not run() or not knowledge.readable(dependencies):
-                raise ValueError(active["reason"] or "cancelled")
-            if sdk_result is None or not sdk_result.get("success"):
-                raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")
-            final_text, result, outcome = run.verify(sdk_result['text'], language)
-            guide_actions = [action for source in offer.sources for action in source.guide_actions]
-            stored_result = {**(result or {}), "guide_actions": guide_actions} if guide_actions else result
-            context_tokens = sdk_result.get("context_tokens")
-            if self._served is _UNREAD:
-                # After the first answer: a server loads the model, with its window, on the first request.
-                self._served = self.served_window()
-            truncated = None
-            if prompt_truncated(self._served, context_tokens):
-                truncated = {"served_window": self._served, "context_tokens": context_tokens, "new": not self._truncation_told}
-                self._truncation_told = True
-            with self._lock:
-                if not run(): raise ValueError(active["reason"] or "cancelled")
-                self._previous_knowledge = knowledge
-                self._previous_dependencies += [d for d in dependencies if d not in self._previous_dependencies]
-                self._last_projection = None
-                if self._served is not None and context_window is not None and self._served < context_window:
-                    self._session_key = None  # Pi sums a conversation up in time only when it knows the real window
-                self.store.finish(run_id, "completed", task_id=run.task_id, sdk_session_id=sdk_result.get("session_id"),
-                                  model=actual_model, usage=sdk_result.get("usage"),
-                                  dependencies=dependencies, result=stored_result)
-            run.save_checkpoint()
-            reasoning = (sdk_result.get("usage") or {}).get("reasoning_output_tokens")
-            run.emit("completed", task_id=run.task_id, outcome=outcome,
-                     duration_ms=round((time.monotonic()-enqueued_at)*1000),
-                     **({"effort": effort} if effort is not None else {}),
-                     **({"reasoning_tokens": reasoning} if isinstance(reasoning, int) else {}))
-            reply = AgentReply(final_text, sdk_result.get("model") or actual_model,
-                               sdk_result.get("usage") or {}, task_id=run.task_id, result=stored_result, facts=knowledge.facts(),
-                               cost_usd=sdk_result.get("cost_usd"),
-                               final_item_id=run.items.final_id(final_text), context_tokens=context_tokens,
-                               guide_actions=guide_actions, prompt_truncated=truncated)
-            return reply
+                run.follow(event)
+            reply = run.complete(language)
         except Exception as error:
-            code = getattr(error, "code", None) or (str(error) if isinstance(error, ValueError) else type(error).__name__)
-            code = code[:160] if code and all(c.isalnum() or c in "_-" for c in code) else "agent_run_failed"
-            cancelled_now = cancel.is_set() or not is_current()
-            if cancelled_now:
-                code=active['reason'] or getattr(cancel,'reason',None) or code
-                active['interrupted']=active.get('interrupted') or getattr(cancel,'interrupted',False)
-            if code == 'interaction_pending' and not cancelled_now:
-                run.wait_for_user()
-                run.emit('waiting_user', task_id=run.task_id)
-                self._session_key = None
-                if self._session: self._session.interrupt()
-                reply = AgentReply(run.asked, actual_model, task_id=run.task_id, result={'state': 'waiting_user'})
-                return reply
-            task_id, begun = run.task_id, run.begun
-            state = "interrupted" if cancelled_now and active.get('interrupted') else "cancelled" if cancelled_now else "failed"
-            dependencies = knowledge.dependencies()
-            from character_agent.harness.transport import classify_failure
-            failure = (sdk_result or {}).get('failure') or getattr(error, 'failure', None) or classify_failure(code)
-            # Under the store's lock: a job cancel can end this suspended run at once (CharacterAgentController._cancel_job).
-            with self.store.lock:
-                stored = self.store.get(run_id) if begun else None
-                if task_id is not None and self.tasks is not None and (not begun or stored and stored["state"] not in TERMINAL):
-                    task = self.tasks.get(task_id)
-                    if task and task["state"] in ("running", "waiting_user"):
-                        target = "interrupted" if cancelled_now and active.get('interrupted') else \
-                            "cancelled" if cancelled_now else "interrupted" if task["state"] == "waiting_user" else "failed"
-                        self.tasks.transition(task_id, target, result={"reason": code, "run_id": run_id})
-                if begun:
-                    self.store.finish(run_id, state, task_id=task_id, dependencies=dependencies, result={"error": code, "failure": failure},
-                                      model=actual_model, usage=(sdk_result or {}).get("usage"))
-            if begun:
-                run.save_checkpoint()
-                seq = self.store.event(run_id, state, {'task_id': task_id, 'error': code})
-                if seq is not None and self.event_sink:
-                    self.event_sink({'run_id': run_id, 'seq': seq, 'phase': state,
-                                     'task_id': task_id, 'error': code, **failure})
-            self._session_key = None
-            from infra.errors_generated import ERRORS
-            if state == "failed" and failure["code"] != "unknown" and code not in ERRORS:
-                code = failure["code"]
-            reply = AgentReply(model=self.model, error=code, failure=failure, task_id=task_id,
-                               usage=(sdk_result or {}).get("usage") or {}, cost_usd=(sdk_result or {}).get("cost_usd"))
-            return reply
+            reply = run.fail(error)
         finally:
             try:
                 run.items.close()
             finally:
-                spent = None
                 with self._lock:
-                    if self._active is active:
-                        self._active = None
-                    if self.fresh_turns:
-                        spent, self._session = self._session, None
-                        self._session_key, self._warm, self._last_projection = None, None, None
+                    if self.active is run:
+                        self.active = None
+                    spent = kept.drop() if self.fresh_turns else None
                 if spent is not None:
                     spent.close()
                 self._serial.release()
-                if answer is not None:
+                if (answer := getattr(cancel, 'answer', None)) is not None:
                     answer.ended(reply, bool(memory is not None and memory.changed))
+        return reply
 
     def delivered(self, history):
-        self._last_projection = digest(history)
+        self._kept.history = digest(history)

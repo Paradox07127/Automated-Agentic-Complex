@@ -442,10 +442,10 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual([len(session.calls) for session in self.sessions], [1, 2])
 
     def test_factory_failure_releases_serialization_lock(self):
-        original = self.runtime.session_factory
-        self.runtime.session_factory = lambda *_: (_ for _ in ()).throw(ValueError('runtime_unavailable'))
+        original = self.runtime._kept.factory
+        self.runtime._kept.factory = lambda *_: (_ for _ in ()).throw(ValueError('runtime_unavailable'))
         self.assertEqual(self.run_agent().error, 'runtime_unavailable')
-        self.runtime.session_factory = original
+        self.runtime._kept.factory = original
         result = []; worker = threading.Thread(target=lambda: result.append(self.run_agent('run-2')), daemon=True)
         worker.start(); worker.join(1)
         self.assertFalse(worker.is_alive(), 'session factory failure leaked _serial')
@@ -567,7 +567,7 @@ class RuntimeTests(unittest.TestCase):
                 yield {'type': 'result', 'success': True, 'text': 'complete'}
 
             self.script = script
-            self.runtime._session_key = None
+            self.runtime.invalidate('new session')
             reply = self.run_agent(run=f'run-{run}', scope_id=None)
             with self.subTest(acts=acts):
                 self.assertEqual(self.tasks.get(reply.task_id)['state'], state)

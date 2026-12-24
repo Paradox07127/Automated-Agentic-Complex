@@ -232,7 +232,7 @@ class SpeechControlMixin:
             return False
         with agent._lock:
             runtimes = [agent.runtime, *(runtime for _, runtime in agent._side_runtimes.values())]
-        return any(runtime is not None and (runtime._active or {}).get("run_id") in line_ids for runtime in runtimes)
+        return any(runtime is not None and getattr(runtime.active, "run_id", None) in line_ids for runtime in runtimes)
 
     def _ending_sides(self, kind):
         which = CUTS[kind]["sides"]

@@ -2276,6 +2276,21 @@ class ScopedCancelTests(unittest.TestCase):
         kept = self.c.store.detail('kept')
         self.assertEqual((kept['detail'], kept['redacted_reason']), (None, 'scope_revoked'))
 
+    def test_a_run_under_way_stops_once_what_it_read_is_deleted_and_no_other(self):
+        fact = self.server.memory.add('张三的工资', 'asserted_by_user')
+        read, other = self.job(self.a), self.job(self.a)
+        self.c._background_runtimes[read['run_id']][1].active.knowledge.call('knowledge_read', {'source': 'memory', 'id': fact})
+        self.server.delete_facts({fact}, lambda: self.server.memory.delete(fact))
+        states = lambda: [self.c.jobs.store.get(job['job_id'])['state'] for job in (read, other)]  # noqa: E731
+        self.assertEqual(states(), ['interrupted', 'running'])
+        runtime = self.foreground()
+        with patch.object(self.server, '_last_delivered', SimpleNamespace(line_id='foreground', kinds={'view'})):
+            self.server._context_changed('window_text')
+            self.assertEqual((runtime.busy(), self.sessions['foreground'].interrupted), (True, 0))
+            self.server._context_changed('view')
+        self.wait(lambda: not runtime.busy())
+        self.assertEqual((self.c.store.get('foreground')['state'], states()), ('interrupted', ['interrupted', 'running']))
+
     def test_scope_revocation_cancels_that_scopes_foreground_run(self):
         a = self.scope('a')
         runtime = self.foreground('scoped', scope_id=a)
