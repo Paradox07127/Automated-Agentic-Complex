@@ -226,6 +226,24 @@ test('a saved name another program holds keeps the old key recording and hands i
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
 });
 
+test('a register without an answer or a grant is asked again at the next sync, any other refusal only in the next run of the helper, with one notice', async () => {
+  for (const [code, again, notices, refusals] of [['helper_timeout', 1, 0, 4], ['permission_denied', 1, 0, 2], ['hotkey_taken', 0, 1, 2]] as const) {
+    const s = setup({ helper: { 'ptt.register': err(code) } });
+    /** How often the key is asked for once `change` is taken up. */
+    const asks = async (change: () => void) => {
+      s.requests.length = 0;
+      change();
+      await s.settle(20);
+      return s.ops().filter((op) => op === 'ptt.register').length;
+    };
+    await s.up();
+    assert.deepEqual([await asks(() => s.ptt.agentd(true)), s.ptt.failedHotkey, s.ptt.failedCode], [again, 'control+option+space', code], code);
+    await asks(() => s.ptt.helper(false));
+    assert.equal(await asks(() => s.ptt.helper(true)), 1, code);
+    assert.deepEqual([s.notices.length, s.refusals.length], [notices, refusals], code);
+  }
+});
+
 test('a hold whose release never comes ends unsent: at the next press, or when a key saved meanwhile leaves the helper\'s key unknown', async () => {
   for (const end of ['press', 'save'] as const) {
     const s = setup({ helper: { 'ptt.register': (p) => (p.combo === 'control+option+k' ? err('helper_timeout') : ok({ registered: true })) } });

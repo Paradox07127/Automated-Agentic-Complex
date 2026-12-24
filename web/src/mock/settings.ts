@@ -18,9 +18,6 @@ import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
 
 // ---- native settings (rows of the registry and the character page) ----
-/** A stored hot key as the page's key caps. */
-const caps = (name: string) => name.replace('right_option', '右⌥').replace('control+', '⌃').replace('option+', '⌥').replace(/[a-z]+$/, (k) => k[0]!.toUpperCase() + k.slice(1));
-
 /** A row's name and an option's in the display language, as app/electron/src/common/settings.ts reads them. */
 const itemLabel = (key: string) => tKey(itemKey(key));
 const optionLabel = (key: string, value: string) => tKey(optionKey(key, value));
@@ -45,7 +42,7 @@ const DEMO_SCHEMA: SchemaRow[] = [
       }
     : s.kind === 'slider' ? { min: s.min, max: s.max, step: s.step, format: s.format } : {}),
   ...(s.revoke ? { destructive: true } : {}),
-  default: s.kind === 'hotkey' ? caps(s.default) : s.default,
+  default: s.default,
   restart: s.restart,
 }));
 

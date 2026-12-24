@@ -28,8 +28,8 @@ const HOTKEYS: Array<{ id: string; desc: () => string }> = [
 ];
 
 /** ⌃Space also switches the input method on macOS and in Windows' Chinese input methods; the shell cannot tell, so the row says so. */
-const INPUT_SWITCH = '⌃Space';
-const INPUT_SWITCH_FIX = '⌃⌥Space';
+const INPUT_SWITCH = 'control+space';
+const INPUT_SWITCH_FIX = 'control+option+space';
 
 /** The main window's fixed keys by row id; the guide's and the manual's `{key:…}` read them from here. */
 export const FIXED_KEYS: Readonly<Record<string, string>> = {
@@ -66,7 +66,7 @@ export function useHotkeyRecorder() {
       const code = (error as BridgeError | null)?.code;
       // The shell refuses ⌘, the Win key on Windows, with the same code as a combo missing a modifier.
       const message = code !== 'invalid_hotkey' ? t('keys.cantCheck')
-        : shellPlatform() === 'windows' && combo.includes('⌘') ? t('keys.invalidWinKey', { combo: hotkeyText(combo) })
+        : shellPlatform() === 'windows' && combo.includes('command') ? t('keys.invalidWinKey', { combo: hotkeyText(combo) })
         : t('keys.invalid', { combo: hotkeyText(combo) });
       model.notify({ message, severity: 'warning' });
       return null;
@@ -117,8 +117,8 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
     <SetRow
       id={h.id}
       title={label}
-      subtitle={why ? <Btn variant="link" onClick={() => goRow('inputMonitoring')}>{why}</Btn> : status ? <span className={styles.st} data-tone="bad" title={hotkeyText(status)}>{hotkeyText(status)}</span> : undefined}
-      desc={clash ? t('keys.clash') : hotkeyText(desc)}
+      subtitle={why ? <Btn variant="link" onClick={() => goRow('inputMonitoring')}>{why}</Btn> : status ? <span className={styles.st} data-tone="bad" title={status}>{status}</span> : undefined}
+      desc={clash ? t('keys.clash') : desc}
       descTone={clash ? 'bad' : undefined}
       control={
         <>

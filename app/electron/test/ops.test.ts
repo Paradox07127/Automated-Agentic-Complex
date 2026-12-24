@@ -171,11 +171,11 @@ test('settings.save writes only what changed, says what was not applied, and a f
     saved: saved({ hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } }),
     loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } }, installs: { chosen: (keys: string[]) => { chosen.push(keys); } } as unknown as Installs })));
   assert.equal(await save({ 'beh.touch': false }), 'op_failed');
-  assert.deepEqual(await save({ mute: true, login: true, 'plugins.screen_awareness': true, hk_quick: '⌃⌥K' }),
-    { restart: 'backend', values: { login: true, mute: true, 'plugins.screen_awareness': true, hk_quick: '⌃⌥K' }, notApplied: [] });
+  assert.deepEqual(await save({ mute: true, login: true, 'plugins.screen_awareness': true, hk_quick: 'control+option+k' }),
+    { restart: 'backend', values: { login: true, mute: true, 'plugins.screen_awareness': true, hk_quick: 'control+option+k' }, notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);
   assert.deepEqual(await save({ login: false }), { restart: 'none', values: { login: false }, notApplied: ['login'] });
-  for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { hk_quick: '⌃⌥H' }]) {
+  for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { hk_quick: 'control+option+h' }]) {
     const reply = await save(bad) as { error: string; message: string };
     assert.deepEqual([reply.error, typeof reply.message], ['refused', 'string']);
   }
@@ -184,7 +184,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
   // A value picked again counts as a choice too; a refused one does not.
   chosen.length = 0;
   await save({ mute: true });
-  await save({ hk_quick: '⌃⌥H' });
+  await save({ hk_quick: 'control+option+h' });
   assert.deepEqual(chosen, [['mute']]);
   // The mark keeps agentd from deleting shared data for a switch she never set.
   await save({ web: true });
@@ -197,6 +197,17 @@ test('settings.save writes only what changed, says what was not applied, and a f
   writeFileSync(join(dir, 'config.json'), 'not json');
   assert.equal(errorOf(await save({ mute: false })), 'config_unreadable');
   assert.equal(readFileSync(join(dir, 'config.json'), 'utf8'), 'not json');
+});
+
+test('a recorded hot key is saved and read back under the name the recorder gave', async (t) => {
+  for (const [platform, name] of [['mac', 'right_option'], ['mac', 'option+command+k'], ['windows', 'right_control']] as const) {
+    const dir = scratch(t, { voice_hotkey: 'control+option+f8' }), call = caller(opsContext(dir, { platform, recordHotkey: async () => name }));
+    const recorded = await call('settings.recordHotkey', 'hk_ptt');
+    assert.deepEqual([recorded, await call('settings.validateHotkey', 'hk_ptt', recorded)], [name, { ok: true }]);
+    await call('settings.save', { hk_ptt: recorded });
+    const { saved: shown } = await call('settings.read') as { saved: Record<string, unknown> };
+    assert.deepEqual([configOf(dir).voice_hotkey, shown.hk_ptt], [name, name]);
+  }
 });
 
 /** What agentd takes from config.json only at a change notice or a start. */

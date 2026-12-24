@@ -190,11 +190,17 @@ type Box = ((heard: Heard) => void) | null;
 /** `typing` is a hold that turned out to be Option typing. */
 type Phase = 'idle' | 'collaboration' | 'confirming' | 'typing' | 'starting' | 'recording' | 'stopping';
 
+/** The hold key as the helper has it. */
+interface HelperKey {
+  /** The name it has registered, null for none; undefined after a ptt.register reply that did not say (UNSURE), and the next sync
+   *  registers again. */
+  held: string | null | undefined;
+  /** The last name it did not register, with its error code; `inRun`: this run of the helper refused it outright, and is not
+   *  asked for it again. */
+  refusal: { name: string; code: string; inRun: boolean } | null;
+}
+
 export class PushToTalk {
-  /** The name the helper refused (another program holds it, or no grant for right Option); null otherwise. */
-  failedHotkey: string | null = null;
-  /** The helper's error code for `failedHotkey`; null with it. */
-  failedCode: string | null = null;
   private readonly ports: PushToTalkPorts;
   /** The Windows recogniser hears Chinese, English and Japanese alike: no locale is read, and no words are dropped for theirs. */
   private get anyLanguage(): boolean { return this.ports.platform === 'windows'; }
@@ -203,20 +209,11 @@ export class PushToTalk {
   private agentdRunning = false;
   /** A helper runs and its `hello.ops` holds every op of NEEDED_OPS. */
   private helperCapable = false;
-  /** Bumped when the helper goes, which drops its registration. */
-  private helperEpoch = 0;
-  /** The name the helper has registered now. */
-  private registered: string | null = null;
-  /** A ptt.register reply said nothing of the helper's key (UNSURE): `registered` is not known, and the next sync registers
-   *  again. */
-  private unsure = false;
+  /** A new object once the helper goes, which drops its registration. */
+  private key: HelperKey = { held: null, refusal: null };
   private registering: Promise<void> = Promise.resolve();
-  /** A hot key is being recorded: the helper holds no key. */
-  private paused = false;
-  /** The helper held the saved key when the recording began. */
-  private sharedAtPause = false;
-  /** The helper epoch whose ptt.register refused `failedHotkey` outright: that name is not asked again in it. */
-  private refusedIn: number | null = null;
+  /** A hot key is being recorded: the helper holds no key. `shared`: `canShare` when the recording began. */
+  private paused: { shared: boolean } | null = null;
   private phase: Phase = 'idle';
   private pressedAt = 0;
   /** The window in front at the press. */
@@ -277,11 +274,16 @@ export class PushToTalk {
   /** `name`: config.json `voice_hotkey` at launch. */
   constructor(name: string, ports: PushToTalkPorts) {
     this.ports = ports;
-    this.name = canonicalHotkey(name, ports.platform) === null ? null : name;
+    this.name = canonicalHotkey(name, ports.platform, true) === null ? null : name;
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
     this.recorder = new Recorder({ helper: ports.helper, locale: this.anyLanguage ? 'zh-CN' : null, device: () => ports.micDevice(), downloading: () => this.fetching !== null,
       offer: (locale, model) => this.offerModel(locale, model), changed: () => ports.onRecording(), log: (line) => ports.log(line) });
   }
+
+  /** The name the helper refused (another program holds it, or no grant for right Option); null otherwise. */
+  get failedHotkey(): string | null { return this.key.refusal?.name ?? null; }
+  /** The helper's error code for `failedHotkey`; null with it. */
+  get failedCode(): string | null { return this.key.refusal?.code ?? null; }
 
   /** The user speaks to her: the key is down, or a take runs. */
   get speaking(): boolean { return this.held || this.recorder.recording; }
@@ -295,7 +297,7 @@ export class PushToTalk {
 
   /** The key the helper holds is the saved one; while a shortcut is recorded, as it was before. */
   get canShare(): boolean {
-    return this.agentdRunning && this.name !== null && (this.paused ? this.sharedAtPause : this.registered === this.name) && this.voice === 'on';
+    return this.agentdRunning && this.name !== null && (this.paused?.shared ?? this.key.held === this.name) && this.voice === 'on';
   }
 
   /** The helper said hello (true) or went (false); its registration goes with it. */
@@ -303,11 +305,9 @@ export class PushToTalk {
     const ops = this.ports.helper.hello?.ops;
     this.helperCapable = running && Array.isArray(ops) && NEEDED_OPS.every((op) => ops.includes(op));
     if (!running) {
-      this.helperEpoch += 1;
+      this.key = { held: null, refusal: this.key.refusal && { ...this.key.refusal, inRun: false } };
       this.recorder.helperGone();
       this.dropAsk();
-      this.registered = null;
-      this.unsure = false;
       if (this.share) this.dropAs = '';
       // Neither the release nor the recording outlives the helper, with a registered key or from 说话.
       this.released();
@@ -346,12 +346,11 @@ export class PushToTalk {
     if (name === '') {
       this.name = null;
       this.ports.log('VOICE hotkey cleared');
-    } else if (canonicalHotkey(name, this.ports.platform) === null) {
+    } else if (canonicalHotkey(name, this.ports.platform, true) === null) {
       return this.ports.log(`VOICE bad_hotkey ${name}`);
     } else {
       this.name = name;
-      this.failedHotkey = null;
-      this.failedCode = null;
+      this.key.refusal = null;
       this.ports.log(`VOICE hotkey_updated ${name}`);
     }
     this.sync();
@@ -360,9 +359,8 @@ export class PushToTalk {
   /** While a hot key is recorded (`on`) the helper lets the key go, so that pressing it reaches the recording; `on` false
    *  registers the name saved by then. */
   pause(on: boolean): void {
-    if (on === this.paused) return;
-    if (on) this.sharedAtPause = this.canShare;
-    this.paused = on;
+    if (on === (this.paused !== null)) return;
+    this.paused = on ? { shared: this.canShare } : null;
     this.sync();
   }
 
@@ -547,55 +545,46 @@ export class PushToTalk {
    *  reply to the name still wanted changes it, its status or config.json. */
   private async register(): Promise<void> {
     const wanted = this.name !== null && !this.paused && this.agentdRunning && this.helperCapable ? this.name : null;
-    if (this.registered === wanted && !this.unsure) return;
+    const { key } = this;
+    if (key.held === wanted) return;
     // A missing grant is lifted in the system's settings, outside the app: a later sync asks again.
-    if (wanted !== null && wanted === this.failedHotkey && this.refusedIn === this.helperEpoch && this.failedCode !== 'permission_denied') return;
+    if (key.refusal?.inRun && key.refusal.name === wanted && key.refusal.code !== 'permission_denied') return;
     if (wanted === null) {
       this.dropRelease();
-      this.registered = null;
-      this.unsure = false;
+      key.held = null;
       await this.ports.helper.request('ptt.unregister');
       return;
     }
-    const epoch = this.helperEpoch;
     const reply = await this.ports.helper.request('ptt.register', { combo: wanted });
-    if (epoch !== this.helperEpoch) return;
+    if (key !== this.key) return;
     if (!reply.ok) {
       const code = reply.error.code, current = this.name === wanted;
       if (oneOf(UNSURE, code)) {
         // The helper may have swapped the key, and a swap sends no release of the old one.
-        if (this.registered !== null || this.unsure) this.dropRelease();
-        this.registered = null;
-        this.unsure = true;
+        if (key.held !== null) this.dropRelease();
+        key.held = undefined;
         if (current) {
-          this.failedHotkey = wanted;
-          this.failedCode = code;
-          this.refusedIn = null;
+          key.refusal = { name: wanted, code, inRun: false };
           this.ports.refused(null, code);
         }
         return this.ports.log(`VOICE hotkey_unsure ${wanted} code=${code}`);
       }
       if (!current) return this.ports.log(`VOICE hotkey_failed ${wanted} code=${code} superseded`);
-      const kept = this.registered;
-      if (this.failedHotkey !== wanted && reply.error.code === 'hotkey_taken') {
+      const kept = key.held ?? null, last = key.refusal?.name === wanted ? key.refusal : null;
+      if (last === null && code === 'hotkey_taken') {
         const caps = (name: string) => hotkeyCaps(name, this.ports.platform);
         this.ports.notify(i18n.t('appCommon:hotkey.voiceTitle'), kept === null ? i18n.t('appCommon:hotkey.taken', { name: caps(wanted) })
           : i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(wanted), kept: caps(kept) }));
       }
-      const told = this.failedHotkey === wanted && this.failedCode === code && this.refusedIn === epoch;
-      this.failedHotkey = wanted;
-      this.failedCode = code;
-      this.refusedIn = epoch;
+      key.refusal = { name: wanted, code, inRun: true };
       if (kept !== null) this.name = kept;
-      if (told) return;
+      if (last?.inRun && last.code === code) return;
       this.ports.refused(this.ports.savedHotkey() === wanted ? kept : null, code);
-      return this.ports.log(`VOICE hotkey_failed ${wanted} code=${reply.error.code}`);
+      return this.ports.log(`VOICE hotkey_failed ${wanted} code=${code}`);
     }
-    if (this.registered !== null || this.unsure) this.dropRelease();
-    this.registered = wanted;
-    this.unsure = false;
-    this.failedHotkey = null;
-    this.failedCode = null;
+    if (key.held !== null) this.dropRelease();
+    key.held = wanted;
+    key.refusal = null;
     const grants = await this.ports.helper.request('permissions.status', { kinds: ['microphone'] });
     if (grants.ok) this.recorder.mic = grants.result.microphone;
   }
@@ -655,9 +644,7 @@ export class PushToTalk {
 
   /** The key the helper holds, which the saved name replaces only once it registers, is right Option or right Ctrl on its own. */
   private lone(): boolean {
-    const held = this.registered ?? this.name;
-    const canonical = held === null ? null : canonicalHotkey(held, this.ports.platform);
-    return canonical === 'right_option' || canonical === 'right_control';
+    return /^right_/i.test(this.key.held ?? this.name ?? '');
   }
 
   /** A key of its own starts at once, right Option or right Ctrl alone once held for the window. */

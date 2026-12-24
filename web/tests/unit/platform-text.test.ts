@@ -13,11 +13,16 @@ describe('platform wording', () => {
     expect(keyText('⇧⌘K', 'windows')).toBe('Shift+Ctrl+K');
   });
 
-  it('names the key on the right in the display language, as one cap', async () => {
-    for (const [lng, mac, windows] of [['zh-Hans', '右⌥', '右Ctrl'], ['ja', '右⌥', '右Ctrl'], ['en', 'Right ⌥', 'Right Ctrl']] as const) {
+  it('writes a hot key name in the display language, a key on the right as one cap', async () => {
+    for (const [lng, mac, windows, windowsAlt] of [['zh-Hans', '右⌥', '右Ctrl', '右Alt'], ['ja', '右⌥', '右Ctrl', '右Alt'], ['en', 'Right ⌥', 'Right Ctrl', 'Right Alt']] as const) {
       await i18n.changeLanguage(lng);
-      expect(capsOf(hotkeyText('右⌥', 'mac'))).toEqual([mac]);
-      expect(capsOf(hotkeyText('右⌃', 'windows'))).toEqual([windows]);
+      expect(capsOf(hotkeyText('right_option', 'mac'))).toEqual([mac]);
+      expect(capsOf(hotkeyText('right_control', 'windows'))).toEqual([windows]);
+      expect(capsOf(hotkeyText('right_option', 'windows'))).toEqual([windowsAlt]);
+      for (const [name, onMac, onWindows] of [['control+option+space', '⌃⌥Space', 'Ctrl+Alt+Space'], ['control+option+shift+command+h', '⌃⌥⇧⌘H', 'Ctrl+Alt+Shift+Win+H'],
+        ['f12', 'F12', 'F12'], ['control+2', '⌃2', 'Ctrl+2']] as const) {
+        expect([hotkeyText(name, 'mac'), hotkeyText(name, 'windows')]).toEqual([onMac, onWindows]);
+      }
     }
     await i18n.changeLanguage('zh-Hans');
   });

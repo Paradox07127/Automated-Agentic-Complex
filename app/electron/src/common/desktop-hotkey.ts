@@ -7,9 +7,7 @@ const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift
 
 /** Null for right option and right control, which a global shortcut cannot hold, and for a bad name. */
 export function accelerator(name: string, platform: ShellPlatform): string | null {
-  const canonical = canonicalHotkey(name, platform);
-  if (canonical === null || canonical === 'right_option' || canonical === 'right_control') return null;
-  return canonical.split('+').map((p) => PARTS[p] ?? p.toUpperCase()).join('+');
+  return canonicalHotkey(name, platform, false)?.split('+').map((p) => PARTS[p] ?? p.toUpperCase()).join('+') ?? null;
 }
 
 export interface HotkeyPorts {

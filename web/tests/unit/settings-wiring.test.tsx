@@ -318,12 +318,12 @@ describe('hot keys', () => {
   };
 
   it('records, checks, then saves', async () => {
-    const { check, save } = await record('⌃⌥J');
-    expect(check).toHaveBeenCalledWith('hk_hide', '⌃⌥J');
-    expect(save).toHaveBeenCalledWith({ hk_hide: '⌃⌥J' });
+    const { check, save } = await record('control+option+j');
+    expect(check).toHaveBeenCalledWith('hk_hide', 'control+option+j');
+    expect(save).toHaveBeenCalledWith({ hk_hide: 'control+option+j' });
   });
 
-  it.each([['mac', '⌘F', '⌘F 已被「搜索设置」占用'], ['windows', '⌃2', 'Ctrl+2 已被「搜索设置」占用']] as const)('saves nothing when the shell says the combo is taken on %s', async (platform, combo, said) => {
+  it.each([['mac', 'command+f', '⌘F 已被「搜索设置」占用'], ['windows', 'control+2', 'Ctrl+2 已被「搜索设置」占用']] as const)('saves nothing when the shell says the combo is taken on %s', async (platform, combo, said) => {
     window.agenticComplex = { ...window.agenticComplex!, platform };
     vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '搜索设置' });
     const { save } = await record(combo);

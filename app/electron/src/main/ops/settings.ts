@@ -9,7 +9,7 @@ import type { OpAnswer } from '../../common/op-types.ts';
 import { WEAPON } from '../../common/placement.ts';
 import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
-  type SettingValue, settingValues, snapshot, validateHotkey, valuesById, webHotkey, withSettings,
+  type SettingValue, settingValues, snapshot, validateHotkey, valuesById, withSettings,
 } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
 import { crashDumps } from '../crash.ts';
@@ -130,7 +130,7 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     const chosen = () => ctx.installs.chosen(Object.keys(plan.values));
     if (Object.keys(plan.write).length === 0) {
       chosen();
-      return { restart: 'none', values: valuesById(plan.values, platform), notApplied: [] };
+      return { restart: 'none', values: valuesById(plan.values), notApplied: [] };
     }
     const danced = danceOn(ctx);
     // Her own choice of a sharing switch makes the switches hers: agentd's next start takes them as the user's.
@@ -153,7 +153,7 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     if (danced && plan.write['plugins.dance'] === false) stopDances(ctx);
     const failed = (await Promise.all(plan.effects.map(run))).flat();
     ctx.settingsChanged(Object.keys(plan.write));
-    return { restart: plan.restart, values: valuesById(plan.values, platform), notApplied: idsOfKeys(failed) };
+    return { restart: plan.restart, values: valuesById(plan.values), notApplied: idsOfKeys(failed) };
   };
   return {
     'settings.desktopShortcut': ([on]) => {
@@ -211,12 +211,11 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     },
     'settings.microphones': () => audioDevices(ctx, 'mic.devices'),
     'settings.speakers': () => audioDevices(ctx, 'audio.outputs'),
-    /** The page's key caps of the next hot key pressed, or null; not saved. */
+    /** The config.json name of the next hot key pressed, or null; not saved. */
     'settings.recordHotkey': async ([id], page) => {
       if (typeof id !== 'string' || !isHotkeyRow(id)) throw new BridgeFailure('unknown_setting', String(id));
       if (!ctx.recordHotkey) throw new BridgeFailure('not_implemented', 'settings.recordHotkey');
-      const name = await ctx.recordHotkey(allowsRightOption(rowById(id)!), page);
-      return name === null ? null : webHotkey(name, platform);
+      return ctx.recordHotkey(allowsRightOption(rowById(id)!), page);
     },
     /** Stops agentd, has its `--reset-local-data` delete, clears the local files and starts agentd again; the settings page's
      *  confirm card is the only ask. */

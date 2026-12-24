@@ -115,7 +115,7 @@ test('the guide saves only its own rows, at once, restarts agentd for a row the 
     assert.deepEqual(g.config(), { plugins: { light_ai: true } });
     t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 1);
-    assert.deepEqual(await call(g.ops, 'settings.save', [{ hk_ptt: '⌃⌥V' }]), { ok: true, value: { restart: 'none', values: { hk_ptt: '⌃⌥V' }, notApplied: [] } });
+    assert.deepEqual(await call(g.ops, 'settings.save', [{ hk_ptt: 'control+option+v' }]), { ok: true, value: { restart: 'none', values: { hk_ptt: 'control+option+v' }, notApplied: [] } });
     t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 1, 'a hot key needs no restart');
     const tier = await call(g.ops, 'settings.save', [{ 'rnd.quality': 'low' }]) as { value: { restart: string; values: Record<string, unknown> } };

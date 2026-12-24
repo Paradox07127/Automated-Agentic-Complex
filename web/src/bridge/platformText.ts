@@ -16,8 +16,8 @@ export function keyText(text: string, platform: ShellPlatform = shellPlatform())
 }
 
 /** `hotkeyLabel` on this system, in the display language. */
-export function hotkeyText(caps: string, platform: ShellPlatform = shellPlatform()): string {
-  return hotkeyLabel(caps, platform, i18next.t('appCommon:hotkey.right'));
+export function hotkeyText(name: string, platform: ShellPlatform = shellPlatform()): string {
+  return hotkeyLabel(name, platform, i18next.t('appCommon:hotkey.right'));
 }
 
 /** Windows asks for the microphone only, so the guide's voice section says so there; macOS has no such note. */

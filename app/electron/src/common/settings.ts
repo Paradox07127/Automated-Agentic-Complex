@@ -10,7 +10,7 @@ import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { OpAnswer } from './op-types.ts';
-import { hotkeyLabel } from '../../../../protocol/ui-bridge/hotkey.mts';
+import { hotkeyLabel, windowsKeys } from '../../../../protocol/ui-bridge/hotkey.mts';
 import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../protocol/ui-bridge/pages.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -84,13 +84,13 @@ export const allowsRightOption = (row: Setting) => row.id === 'hk_ptt';
 // MARK: hot keys
 
 export const HOTKEY_KEYS: ReadonlySet<string> = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
-const CAP_NAMES: Readonly<Record<string, string>> = { '⌃': 'control', '⌥': 'option', '⇧': 'shift', '⌘': 'command' };
 
-/** Lower case, full modifier names in a fixed order, each once; null for a name it refuses. `right_control` is Windows's
- *  only: the macOS helper does not know it. */
-export function canonicalHotkey(hotkey: string, platform: ShellPlatform): string | null {
+/** The one check of a hot key's name. Lower case, full modifier names in a fixed order, each once; null for a name it refuses:
+ *  one without ⌃, ⌥ or ⌘ unless the key is a function key, and a right key alone without `rightOption`. `right_control` is
+ *  Windows's only: the macOS helper does not know it. */
+export function canonicalHotkey(hotkey: string, platform: ShellPlatform, rightOption: boolean): string | null {
   const lower = hotkey.toLowerCase();
-  if (lower === 'right_option' || (lower === 'right_control' && platform === 'windows')) return lower;
+  if (lower === 'right_option' || (lower === 'right_control' && platform === 'windows')) return rightOption ? lower : null;
   const parts = lower.split('+');
   const key = parts.at(-1)!;
   if (!HOTKEY_KEYS.has(key)) return null;
@@ -100,32 +100,27 @@ export function canonicalHotkey(hotkey: string, platform: ShellPlatform): string
     if (!name) return null;
     held.add(name);
   }
-  return [...['control', 'option', 'shift', 'command'].filter((m) => held.has(m)), key].join('+');
+  // The Windows helper refuses the Win key: the system keeps it.
+  if (platform === 'windows' && held.has('command')) return null;
+  const names = ['control', 'option', 'shift', 'command'].filter((m) => held.has(m));
+  return /^f\d/.test(key) || names.some((m) => m !== 'shift') ? [...names, key].join('+') : null;
 }
 
-/** The page's key caps (`⌃⌥H`, `右⌥`, `右⌃`) for a config.json name; null when `canonicalHotkey` refuses it. */
-export function webHotkey(name: string, platform: ShellPlatform): string | null {
-  const canonical = canonicalHotkey(name, platform);
-  if (canonical === null) return null;
-  if (canonical === 'right_option') return '右⌥';
-  if (canonical === 'right_control') return '右⌃';
-  const caps = canonical.split('+').map((p) => ({ control: '⌃', option: '⌥', command: '⌘', shift: '⇧', space: 'Space' } as Record<string, string>)[p] ?? p.toUpperCase());
-  return caps.join('');
+/** A config.json name as the user reads it; the name itself when it is no hot key. */
+export function hotkeyCaps(name: string, platform: ShellPlatform): string {
+  const canonical = canonicalHotkey(name, platform, true);
+  return canonical === null ? name : hotkeyLabel(canonical, platform, i18n.t('appCommon:hotkey.right'));
 }
 
-/** A config.json name as the page shows it; the name itself when it is no hot key. */
-export const hotkeyCaps = (name: string, platform: ShellPlatform): string =>
-  hotkeyLabel(webHotkey(name, platform) ?? name, platform, i18n.t('appCommon:hotkey.right'));
-
-/** `desktop.onState`'s `hotkeys`: these rows' key caps by web id, in words on Windows; a name that is no hot key is left out. */
+/** `desktop.onState`'s `hotkeys`: these rows' names by web id; a name that is no hot key is left out. */
 export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPlatform): Record<string, string> {
-  const caps: Record<string, string> = {};
+  const names: Record<string, string> = {};
   for (const id of ['hk_ptt', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel']) {
     const row = rowById(id)!, stored = saved[row.key];
-    const name = typeof stored === 'string' ? stored : String(defaultOf(row, platform));
-    if (canonicalHotkey(name, platform) !== null) caps[id] = hotkeyCaps(name, platform);
+    const name = canonicalHotkey(typeof stored === 'string' ? stored : String(defaultOf(row, platform)), platform, allowsRightOption(row));
+    if (name !== null) names[id] = name;
   }
-  return caps;
+  return names;
 }
 
 /** `desktop.onState`'s 对话气泡 and 气泡透明度 (0.6–1) from config.json. */
@@ -133,21 +128,6 @@ export function desktopBubble(saved: Record<string, unknown>, platform: ShellPla
   return { showBubble: saved.desktop_bubble !== false,
     bubbleOpacity: current(settingValues(saved), null, platform).values.desktop_bubble_opacity as number };
 }
-
-/** `name` in canonical form when it can be a hot key: with ⌃, ⌥ or ⌘ unless the key is a function key; `right_option` and
- *  `right_control` only with `rightOption`. */
-function storedHotkey(name: string, rightOption: boolean, platform: ShellPlatform): string | null {
-  const canonical = canonicalHotkey(name, platform);
-  if (canonical === null || canonical.startsWith('right_')) return rightOption ? canonical : null;
-  const held = canonical.split('+'), key = held.pop()!;
-  // The Windows helper refuses the Win key: the system keeps it.
-  if (platform === 'windows' && held.includes('command')) return null;
-  return /^f\d/.test(key) || held.some((m) => m !== 'shift') ? canonical : null;
-}
-
-/** The config.json name for the page's `combo` (`⌃⌥H`, `右⌥`). */
-const hotkeyName = (combo: string, rightOption: boolean, platform: ShellPlatform) =>
-  storedHotkey(combo.replace(/^右⌥$/, 'right_option').replace(/^右⌃$/, 'right_control').replace(/[⌃⌥⇧⌘]/g, (cap) => `${CAP_NAMES[cap]}+`), rightOption, platform);
 
 // MARK: rows
 
@@ -160,14 +140,11 @@ function accepts(row: Setting, value: SettingValue): boolean {
   }
 }
 
-const webValue = (row: Setting, value: SettingValue, platform: ShellPlatform): SettingValue =>
-  (isHotkey(row) && typeof value === 'string' ? webHotkey(value, platform) ?? value : value);
-
 /** Without `glass` (the system draws no window glass) 窗口背景 defaults to 不透明. */
 export function schema(platform: ShellPlatform, glass = true): OpAnswer<'settings.schema'> {
   return ROWS.map((row) => {
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row, platform);
-    const entry = { id: row.id, label: itemLabel(row.key), default: webValue(row, def, platform), restart: row.restart, ...(row.revoke && { destructive: true }) };
+    const entry = { id: row.id, label: itemLabel(row.key), default: def, restart: row.restart, ...(row.revoke && { destructive: true }) };
     if (row.kind === 'choice' || row.kind === 'dropdown') {
       return { ...entry, kind: 'select', options: row.options.map((value) => ({ value, label: optionLabel(row.key, value) })) };
     }
@@ -198,7 +175,7 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
     const key = row.key, fallback = defaultOf(row, platform);
     const stored: SettingValue | undefined = saved[key];
     if (isHotkey(row)) {
-      const name = typeof stored === 'string' ? (stored === '' ? '' : storedHotkey(stored, allowsRightOption(row), platform)) : null;
+      const name = typeof stored === 'string' ? (stored === '' ? '' : canonicalHotkey(stored, platform, allowsRightOption(row))) : null;
       values[key] = name ?? fallback;
       if (name === null && stored !== undefined) {
         broken[row.id] = String(stored);
@@ -249,7 +226,7 @@ export function snapshot(saved: Record<string, SettingValue>, login: boolean | n
   }
   if (!state.loginFromSystem) statuses.login = i18n.t('settingsItems:messages.loginDev');
   if (!cameraBust) statuses['beh.framing'] = i18n.t('settingsItems:messages.noBust');
-  const values = Object.fromEntries(ROWS.map((row) => [row.id, webValue(row, state.values[row.key]!, platform)]));
+  const values = valuesById(state.values);
   if (!glass) {
     values.winBg = 'opaque';
     statuses.winBg = i18n.t('settingsItems:messages.noGlass');
@@ -284,7 +261,7 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
     const value: SettingValue = raw;
     if (isHotkey(row)) {
       if (typeof value === 'string') {
-        const name = value === '' ? '' : hotkeyName(value, allowsRightOption(row), platform);
+        const name = value === '' ? '' : canonicalHotkey(value, platform, allowsRightOption(row));
         if (name !== null) return name;
       }
     } else if (accepts(row, value)) {
@@ -297,12 +274,13 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
   } else if (row.kind === 'hotkey') {
     allowed = allowsRightOption(row) ? (platform === 'windows' ? i18n.t('settingsItems:messages.hotkeyRuleRightBoth')
       : i18n.t('settingsItems:messages.hotkeyRuleRightOption')) : i18n.t('settingsItems:messages.hotkeyRule');
+    if (platform === 'windows') allowed = windowsKeys(allowed, 'Win');
   }
   else if (row.kind === 'slider') allowed = i18n.t('settingsItems:messages.range', { min: row.min.toFixed(1), max: row.max.toFixed(1) });
   else if (row.kind === 'text') allowed = i18n.t('appCommon:config.textRule');
   else allowed = i18n.t('settingsItems:messages.boolRule');
-  const shown = (s: string) => (row.kind === 'hotkey' ? hotkeyLabel(s, platform, i18n.t('appCommon:hotkey.right')) : s);
-  throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(row.key), value: shown(describe(raw)), allowed: shown(allowed) }));
+  const value = isHotkey(row) && typeof raw === 'string' ? hotkeyLabel(raw, platform, i18n.t('appCommon:hotkey.right')) : describe(raw);
+  throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(row.key), value, allowed }));
 }
 
 /** The main window's fixed keys with the key of each one's name. */
@@ -322,7 +300,7 @@ export function validateHotkey(id: string, combo: unknown, load: () => Record<st
   platform: ShellPlatform, refused: Record<string, string> = {}):
   { ok: true } | { ok: false; conflictWith: string } | { error: 'invalid_hotkey' } {
   const row = rowById(id)!;
-  const name = typeof combo === 'string' ? hotkeyName(combo, allowsRightOption(row), platform) : null;
+  const name = typeof combo === 'string' ? canonicalHotkey(combo, platform, allowsRightOption(row)) : null;
   if (name === null) return { error: 'invalid_hotkey' };
   const fixed = mainWindowKey(name, platform);
   if (fixed !== undefined) return { ok: false, conflictWith: fixed };
@@ -423,10 +401,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (['render_fps', 'battery_low_fps'].some((k) => changed.includes(k))) effects.push({ kind: 'fps' });
   const hotkeysChanged = hotkeys.map((r) => r.key).filter((k) => changed.includes(k)).sort();
   if (hotkeysChanged.length > 0) {
-    const retries = hotkeysChanged.filter((k) => {
-      const key = canonicalHotkey(next[k] as string, platform);
-      return key !== null && hotkeysChanged.some((o) => o !== k && typeof old[o] === 'string' && canonicalHotkey(old[o] as string, platform) === key);
-    });
+    const retries = hotkeysChanged.filter((k) => next[k] !== '' && hotkeysChanged.some((o) => o !== k && old[o] === next[k]));
     effects.push({ kind: 'hotkeys', saved: [...hotkeysChanged, ...retries].map((k) => [k, next[k] as string]) });
   }
   const restartAvatar = changed.some((k) => rowByKey(k)?.restart === 'avatar');
@@ -468,9 +443,9 @@ export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPl
   return body;
 }
 
-/** notApplied: the web ids of the config keys whose effect failed, in schema order. */
-/** Config values as the pages hold them: by web id, hot keys as caps. */
-export const valuesById = (values: Record<string, SettingValue>, platform: ShellPlatform): Record<string, SettingValue> =>
-  Object.fromEntries(ROWS.filter((r) => Object.hasOwn(values, r.key)).map((r) => [r.id, webValue(r, values[r.key]!, platform)]));
+/** Config values as the pages hold them, by web id. */
+export const valuesById = (values: Record<string, SettingValue>): Record<string, SettingValue> =>
+  Object.fromEntries(ROWS.filter((r) => Object.hasOwn(values, r.key)).map((r) => [r.id, values[r.key]!]));
 
+/** notApplied: the web ids of the config keys whose effect failed, in schema order. */
 export const idsOfKeys = (keys: string[]) => ROWS.filter((r) => keys.includes(r.key)).map((r) => r.id);
