@@ -244,7 +244,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the character roster, looks and outfits, package import, motions, voice, persona, settings and the MMD pane.
 - Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
 - Data: agentd `/character/state/history`, `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterState`, `data/characterSwitch`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
-- Tests: unit `character-*` (except `character-labels` and `character-switch-reread`, which do not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character`, `character-chain`, `nav`; `e2e:smoke`.
+- Tests: unit `character-*` (except `character-labels` and `character-switch-reread`, which do not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
 
 ### `pages/chat/` (Chat)
 
@@ -314,7 +314,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, a foot bar and a game-style arrow-key cursor; each row is saved as it changes.
 - Entry: `main.html#/settings`; `order` 80, hotkey `⌘,`.
 - Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.*`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
-- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-routes`, `kernel-steps`, `pi-settings`, `model-hooks`; e2e `settings`; `e2e:smoke`.
+- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-routes`, `live-screen`, `model-hooks`; e2e `settings`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
 

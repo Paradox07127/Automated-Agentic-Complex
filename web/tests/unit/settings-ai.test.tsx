@@ -66,7 +66,7 @@ it('sends a new API address and the key typed for it in one request, and says so
   type('apiBase', 'API 地址', 'https://other.example');
   await click(inRow('apikey').getByRole('button', { name: '保存' }));
   expect(writes.at(-1)).toEqual(['POST', '/model/settings', { provider: 'anthropic', base_url: 'https://other.example' }]);
-  expect(screen.getByTestId('toast').textContent).toBe('模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写');
+  expect(screen.getByText('模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写')).toBeTruthy();
 });
 
 it("marks a provider that runs with the key in the user's Pi config, and offers no removal of that key", async () => {
@@ -87,7 +87,7 @@ it('turns 无需密钥 back to API Key with a provider that needs one, and 撤�
   draw(<PiSections />, { ...PI, provider: '', auth_source: 'local_no_auth' });
   await click(screen.getByRole('radio', { name: /^OpenAI API/ }));
   expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'api_key' }], ['POST', '/model/settings', { provider: 'openai' }]]);
-  await click(screen.getByTestId('toast-action'));
+  await click(screen.getByRole('button', { name: '撤销' }));
   expect(writes.slice(2)).toEqual([['PUT', '/character/runtime', { auth_source: 'local_no_auth' }], ['POST', '/model/settings', { provider: 'compatible' }]]);
 });
 
@@ -110,7 +110,7 @@ describe('another engine', () => {
     draw(<KernelGroup />, { ...PI, ...OWN } as WireRuntimePublic);
     await pick('Codex');
     expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'codex' }]]);
-    await click(screen.getByTestId('toast-action'));
+    await click(screen.getByRole('button', { name: '撤销' }));
     expect(writes).toHaveLength(2);
     expect(writes[1]![2]).toMatchObject({ backend: 'pi', ...OWN });
   });

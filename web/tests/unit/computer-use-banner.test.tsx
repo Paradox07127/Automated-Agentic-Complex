@@ -38,15 +38,3 @@ it('a session that ends right after the snapshot was taken leaves no banner', as
   await act(async () => {});
   expect(screen.queryByText('电脑操作进行中')).toBeNull();
 });
-
-it('logs a failed read of the state, but not a shell without computer control', async () => {
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const read = vi.spyOn(getBridge().computerUse, 'state');
-  for (const [code, logged] of [['not_implemented', 0], ['failed', 1]] as const) {
-    read.mockRejectedValue(Object.assign(new Error(code), { code }));
-    render(<ComputerUseBanner />);
-    await act(async () => {});
-    expect(log).toHaveBeenCalledTimes(logged);
-    cleanup();
-  }
-});

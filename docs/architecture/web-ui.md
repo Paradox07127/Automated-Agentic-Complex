@@ -244,7 +244,7 @@ scripts/    i18n.mjs  route-contract.ts
 - 作用：角色名册、外观和服装、角色包导入、动作、语音、人设、设置和 MMD 面板。
 - 入口：`main.html#/character`；`order` 15，快捷键 `⌘4`。MMD 面板挂 `pages/mmd` 的 `MmdPage`。
 - 数据：agentd `/character/state/history`、`/agent/tasks`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；桥 `avatar.*`、`character.*`、`files.pickFile`、`settings.save`、`services.read`、`supervisor.restart`、`app.action`；`data/characterState`、`data/characterSwitch`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
-- 测试：单测 `character-*`（`character-labels`、`character-switch-reread` 除外，它们不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character`、`character-chain`、`nav`；`e2e:smoke`。
+- 测试：单测 `character-*`（`character-labels`、`character-switch-reread` 除外，它们不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character-chain`、`nav`；`e2e:smoke`。
 
 ### `pages/chat/`（对话）
 
@@ -314,7 +314,7 @@ scripts/    i18n.mjs  route-contract.ts
 - 作用：分组的设置行，每组是 `groups/` 下的一个文件（如 `General`、`Model`、`Kernel`、`Speak`、`Services`、`Keys`、`Components`、`Data`、`About`）。页面有搜索、底栏和游戏式的方向键光标；每行一改就保存。
 - 入口：`main.html#/settings`；`order` 80，快捷键 `⌘,`。
 - 数据：多数 agentd 请求经 `pages/settings/api.ts`，如 `/character/runtime`、`/live/*`、`/model/settings`、`/model/catalog`、`/motion/settings`、`/mocap/settings`；其余由 `groups/Components.tsx`、`groups/BreezeModels.tsx`、`groups/WebAccess.tsx`、`groups/SpeakService.tsx` 和 `useSettingsData.ts` 自己发；负载读数经 `features/usage`（桥 `supervisor.usage`）；桥 `services.read`、`services.save`、`components.*`、`files.pickFile`、`files.pickFolder`、`desktop.action`、`capabilities.*`；localStorage `ef.settings.pendingRestart`（`pendingRestart.ts`）和 `ef.settings.voiceRunMode`（`groups/Services.tsx`）；`data/accessReset`、`data/blacklist`、`data/diag`、`data/runtime`、`data/runtimeSnapshot`、`data/settings`。
-- 测试：单测 `settings-*`（`settings-controls` 除外，它测 `ui/`）、`char-settings-*`、`speak-when`、`kernel-routes`、`kernel-steps`、`pi-settings`、`model-hooks`；e2e `settings`；`e2e:smoke`。
+- 测试：单测 `settings-*`（`settings-controls` 除外，它测 `ui/`）、`char-settings-*`、`speak-when`、`kernel-routes`、`live-screen`、`model-hooks`；e2e `settings`；`e2e:smoke`。
 
 ### `pages/tasks/`（任务）
 

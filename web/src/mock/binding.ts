@@ -4,8 +4,8 @@ import { v31Id } from './fixtures/ids';
 import { bad, ok } from './respond';
 import type { MockRoute } from './types';
 
-const VOICES: Record<string, { voice_id: string; language: string; source: 'package' | 'user' }> = {
-  si: { voice_id: 'si', language: 'zh', source: 'package' },
+const VOICES: Record<string, { provider: string; voice_id: string; language: string; source: 'package' | 'user' }> = {
+  si: { provider: 'gsv_cpp', voice_id: 'si', language: 'zh', source: 'package' },
 };
 
 /** Her package's five editable persona fields (binding.py `defaults`), the same synthetic text for every character. */

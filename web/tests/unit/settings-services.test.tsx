@@ -190,7 +190,7 @@ describe('service cards', () => {
     voice('openai_speech');
     const services = vi.spyOn(bridge().services, 'save');
     drawCards({ tts_openai: url('http://127.0.0.1:48931'), motion: url('http://127.0.0.1:7860') });
-    const confirm = async (key: string) => click(within(screen.getByRole('dialog')).getByRole('button', { name: key }));
+    const confirm = async (key: string) => click(within(screen.getByRole('alertdialog')).getByRole('button', { name: key }));
     await click(inRow(VOICE, '地址').getByRole('button', { name: '移除' }));
     await confirm('取消');
     expect(services).not.toHaveBeenCalled();
@@ -209,7 +209,7 @@ describe('service cards', () => {
     drawCards({ tts_api: url('http://127.0.0.1:9880') });
     type(screen.getByRole('textbox', { name: 'GPT-SoVITS 接口 地址' }), 'http://10.0.0.5:9880');
     await saveIn(VOICE);
-    expect(screen.getByTestId('toast').textContent).toBe('GPT-SoVITS 接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌');
+    expect(screen.getByText('GPT-SoVITS 接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌')).toBeTruthy();
   });
 
   it('starts and restarts the service its key names', async () => {
@@ -242,6 +242,6 @@ describe('service cards', () => {
     draw(<Cards />);
     await click(await waitFor(() => screen.getByRole('button', { name: '停止 GPT-SoVITS 接口' })));
     expect(stop).toHaveBeenCalledWith('tts_api');
-    expect(screen.getByTestId('toast').textContent).toContain('未能停止 GPT-SoVITS 接口');
+    expect(screen.getByText('未能停止 GPT-SoVITS 接口', { exact: false })).toBeTruthy();
   });
 });

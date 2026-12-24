@@ -1,12 +1,13 @@
-import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { QueryObserver } from '@tanstack/react-query';
+import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
+import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import { A1 } from '../../src/mock/fixtures/ids';
 import type { SettingsChange } from '../../src/bridge/protocol';
 import { OverviewPage } from '../../src/pages/overview/Page';
 import { followSettings } from '../../src/data/accessReset';
+import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset } from './plugins';
 
 afterEach(() => {
@@ -18,12 +19,7 @@ afterEach(() => {
 
 it('lists an unresolved approval among the day’s events with 外部智能体接入 the only work plug-in on', async () => {
   pluginsOn('daily_brief', 'screen_awareness', 'external_access');
-  const router = createRouter({ routeTree: createRootRoute({ component: OverviewPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(OverviewPage);
   await waitFor(() => expect(document.querySelector(`[data-nav-target="item-${A1}"]`)).not.toBeNull(), { timeout: 3000 });
 });
 
@@ -38,7 +34,7 @@ it('a consent change drops what the pages cached under the old consent and reads
   const observer = new QueryObserver(client, { queryKey: ['today', 'l1', '2026-10-31'], queryFn: async () => rows });
   const off = observer.subscribe(() => {});
   await waitFor(() => expect(observer.getCurrentResult().data).toEqual(['写了 HostLink 重连']));
-  const cached = [['memory', 'run', 'r1'], ['brief', 'day', '2026-10-31'], ['observe', 'evidence', 'e1']];
+  const cached = [['memory', 'run', 'r1'], ['brief', 'day', '2026-10-31'], ['observe', 'evidence', 'e1'], DIAG_STATE_KEY];
   for (const key of cached) client.setQueryData(key, '引用');
   push({ ids: ['beh.sit'] });
   for (const key of cached) expect(client.getQueryData(key)).toBe('引用');

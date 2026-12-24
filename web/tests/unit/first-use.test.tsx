@@ -95,10 +95,7 @@ describe('GPT-SoVITS with 应用内置', () => {
     await pass(0);
     return host;
   }
-  beforeEach(() => {
-    render(<ToastHost />);
-    followInstalls();
-  });
+  beforeEach(followInstalls);
   const pick = async () => {
     await click(screen.getByRole('button', { name: '语音合成接口' }));
     await click(screen.getByRole('option', { name: 'GPT-SoVITS 接口' }));
@@ -142,6 +139,7 @@ describe('GPT-SoVITS with 应用内置', () => {
     const back = await draw();
     expect(line().textContent).toContain('42%');
     back.unmount();
+    render(<ToastHost />);
     await tell({ 'voice.gsv': at('voice.gsv', 'failed', 'sha256') });
     expect(screen.getByText(/GPT-SoVITS 引擎.*校验不符/)).toBeTruthy();
   });

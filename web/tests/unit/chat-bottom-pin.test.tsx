@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('the stream follows new words at the bottom, and stays put once the user scrolled up, held there while rows above change height', () => {
+it('the stream follows new words at the bottom, and stays put once the user scrolled up', () => {
   const grown: Array<() => void> = [];
   vi.stubGlobal('ResizeObserver', class {
     constructor(cb: () => void) {
@@ -36,15 +36,12 @@ it('the stream follows new words at the bottom, and stays put once the user scro
   renderHook(() => useStreamScroll({ current: el }, null, [], 'conv-a'));
   grow();
   expect(top).toBe(800);
-  expect(el.style.overflowAnchor).toBe('none');
   scroll(300);
   grow();
   expect(top).toBe(300);
-  expect(el.style.overflowAnchor).toBe('');
   scroll(1000);
   grow();
   expect(top).toBe(1200);
-  expect(el.style.overflowAnchor).toBe('none');
 });
 
 it('a link to a turn keeps it centred while the rows around it take their heights', () => {

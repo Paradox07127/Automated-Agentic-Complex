@@ -46,6 +46,14 @@ function shuffle(deck: WireCard[], seed: number): WireCard[] {
   return out;
 }
 
+/** Which card of the two decks it is. */
+const uidOf = (c: WireCard) => SUITS.indexOf(c.suit) * 13 + c.rank;
+/** A side with its cards as agentd sends them: every field there. */
+const dealt = (side: WireSide): WireSide => {
+  const shown = (c: WireCard) => ({ enh: null, temp: false, ...c, uid: uidOf(c) });
+  return { ...side, hand: side.hand.map(shown), deck: side.deck.map(shown), remaining: side.remaining.map(shown) };
+};
+
 class Game {
   sides: Record<Who, Side> = { user: { hp: MAX_HP, deck: [], hand: [], stood: false, lost: 0 }, character: { hp: MAX_HP, deck: [], hand: [], stood: false, lost: 0 } };
   dealer: Who = 'character';
@@ -184,23 +192,25 @@ class Game {
       : choosing.length ? ['advance'] : [];
     const side = (s: Side): WireSide => {
       const points = pointsOf(s.hand);
-      return {
-        hand: s.hand.map((c) => ({ ...c })), points, score_cap: CAP, base_cap: CAP, extra_points: 0, base_extra: 0, busted: points > CAP, stood: s.stood,
+      const own: WireSide & Record<'deck_backs' | 'deck_uids' | 'discards', unknown[]> = {
+        hand: s.hand, points, score_cap: CAP, base_cap: CAP, extra_points: 0, base_extra: 0, busted: points > CAP, stood: s.stood,
         hp: s.hp, hp_lost: s.lost, deck: [...s.hand, ...s.deck], gold: 0, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: ['R95', 'R96', 'R98', 'R99'], ready: false,
         // blackjack.py `bust_pct`: the share of the cards left that would take the points over the cap, an ace as 1.
         bust_pct: s.deck.length ? Math.floor((s.deck.filter((c) => points + Math.min(c.rank, 10) > CAP).length * 100) / s.deck.length + 0.5) : 0,
         pick_tip: !s.deck.length ? 'no_cards' : s.hand.length >= HAND_CAP ? 'full' : 'bust',
         remaining: [...s.deck].sort((a, b) => a.rank - b.rank || SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)),
+        deck_backs: s.deck.map((c) => c.enh ?? null), deck_uids: s.deck.map(uidOf), discards: [],
       };
+      return own;
     };
     return {
       round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer,
       legal_actions: legal, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
-      settle_left_s: this.settleLeft(), settle_count_s: SETTLE_COUNT_S,
+      shop: null, pending: null, settle_left_s: this.settleLeft(), settle_count_s: SETTLE_COUNT_S,
       round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),
       ...this.patch,
-      sides: { user: { ...side(this.sides.user), ...this.sidePatch.user }, character: { ...side(this.sides.character), ...this.sidePatch.character } },
+      sides: { user: dealt({ ...side(this.sides.user), ...this.sidePatch.user }), character: dealt({ ...side(this.sides.character), ...this.sidePatch.character }) },
     };
   }
 }

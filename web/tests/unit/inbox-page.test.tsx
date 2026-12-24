@@ -1,5 +1,4 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getBridge, type StreamEvent } from '../../src/bridge';
@@ -7,8 +6,8 @@ import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generat
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { createQueryClient } from '../../src/data/queryClient';
 import { InboxPage } from '../../src/pages/inbox/Page';
-import { ToastHost } from '../../src/shell/toast';
 import { ConsoleSlot } from '../../src/surfaces/desktop/cmd/console/ConsoleSlot';
+import { mountPage } from './mountPage';
 
 afterEach(() => {
   cleanup();
@@ -33,14 +32,8 @@ async function mount(releases: ReleaseMailResponse['releases'], reachable = true
     const sync = path === '/release-mail/sync' ? { ok: reachable, offline: !reachable } : {};
     return { status: 200, body: { ...sync, releases, read, checked_at: releases.length > 0 ? '2026-12-20T12:00:00+00:00' : null } as never };
   });
-  const router = createRouter({ routeTree: createRootRoute({ component: InboxPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-      <ToastHost />
-    </QueryClientProvider>,
-  );
+  mountPage(InboxPage, `/?still=1${search}`, { client, toasts: true });
   return { request, client };
 }
 

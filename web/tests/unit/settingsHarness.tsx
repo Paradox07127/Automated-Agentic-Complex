@@ -13,11 +13,13 @@ import { diagView } from '../../src/pages/settings/diag';
 import { FeatureServices } from '../../src/pages/settings/featureState';
 import { useComponents } from '../../src/pages/settings/groups/Components';
 import { FeatureSettings } from '../../src/pages/settings/groups/FeatureRows';
+import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
 import { useServices } from '../../src/pages/settings/groups/ServicesData';
 import { useSettingsModel } from '../../src/pages/settings/model';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { useRowShown } from '../../src/pages/settings/registry';
 import { pluginKey, usePlugins } from '../../src/shell/plugins';
+import { ToastHost } from '../../src/shell/toast';
 import { SRowCompactScope } from '../../src/ui';
 
 export const PERMISSIONS: PermissionRow[] = [
@@ -68,7 +70,7 @@ export function FeatureRows() {
   );
 }
 
-/** The model starts from the context's native, runtime and models; its confirm card and toast are drawn after `children`. */
+/** The model starts from the context's native, runtime and models; its confirm card and the shell's toasts are drawn after `children`. */
 export function SettingsHost(props: SettingsHostProps) {
   const [client] = useState(() => {
     const made = createQueryClient();
@@ -116,31 +118,8 @@ function Host({ children, ...over }: SettingsHostProps) {
   return (
       <SettingsCtx.Provider value={ctx}>
         {children}
-        {model.confirm && (
-          <div role="dialog" aria-label={model.confirm.title}>
-            {model.confirm.alarm && <p>{model.confirm.alarm}</p>}
-            {model.confirm.list?.map((x) => <p key={x}>{x}</p>)}
-            {model.confirm.note && <p>{model.confirm.note}</p>}
-            <button type="button" onClick={() => void model.confirm?.onConfirm()}>
-              {model.confirm.confirmLabel}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                model.confirm?.onCancel?.();
-                model.ask(null);
-              }}
-            >
-              {model.confirm.cancelLabel ?? '取消'}
-            </button>
-          </div>
-        )}
-        {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-        {model.toast?.action && (
-          <button type="button" data-testid="toast-action" onClick={model.toast.action.onClick}>
-            {model.toast.action.label}
-          </button>
-        )}
+        <SettingsOverlays model={model} />
+        <ToastHost />
       </SettingsCtx.Provider>
   );
 }

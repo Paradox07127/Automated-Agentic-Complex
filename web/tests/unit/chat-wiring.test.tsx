@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WireTurn } from '../../src/domain';
 import type { MockResponse } from '../../src/mock';
 import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
+import { C1_TURNS } from '../../src/mock/fixtures/chatDemo';
 import { C1, C2 } from '../../src/mock/fixtures/ids';
 import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from './chatPage';
-import { WIRE_TURNS } from './chatTurns';
 import { forgetFailures } from '../../src/pages/chat/useSendState';
 
+const WIRE_TURNS = [C1_TURNS[0]!, C1_TURNS[2]!];
 const TITLE = 'HostLink 断线排查';
 const choose = (title: string, name: RegExp | string) => {
   fireEvent.contextMenu(within(topics()).getByText(title), { clientX: 40, clientY: 60 });
@@ -17,7 +18,7 @@ const choose = (title: string, name: RegExp | string) => {
 it('older turns load on demand, and a line that ends meanwhile stays shown', async () => {
   const older: WireTurn = { ...WIRE_TURNS[0]!, id: 120, turn_id: 'tr1', user_text: '上周的周报也在吗？', reply: '在。' };
   const oldest: WireTurn = { ...WIRE_TURNS[0]!, id: 50, turn_id: 'tr0', user_text: '上个月的也要', reply: '找到了。' };
-  const later: WireTurn = { ...WIRE_TURNS[1]!, id: 310, turn_id: 'line-new', user_text: '再加一份月报', reply: '好的。' };
+  const later: WireTurn = { ...WIRE_TURNS[1]!, id: 410, turn_id: 'line-new', user_text: '再加一份月报', reply: '好的。' };
   let landed = false;
   let release = (_: MockResponse) => {};
   const page = (turns: WireTurn[], before: number | null): MockResponse => ({ status: 200, body: { turns, before } });

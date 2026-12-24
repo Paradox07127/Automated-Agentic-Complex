@@ -1,14 +1,13 @@
 // A failed read on 诊断 says it could not read, not that there is nothing.
-import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { QueryClient } from '@tanstack/react-query';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
-import { PageReads } from '../../src/features/fix';
 import { DiagPage } from '../../src/pages/diag/Page';
+import { mountPage } from './mountPage';
 
 /** The fake bridge, with every GET whose path starts with one of `failing` answered 500. */
 function install(...failing: string[]): AgenticComplexBridge {
@@ -22,13 +21,7 @@ function install(...failing: string[]): AgenticComplexBridge {
 }
 
 function mount(search: string, client: QueryClient = createQueryClient()) {
-  const root = createRootRoute({ component: () => <PageReads page="diag"><DiagPage /></PageReads> });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(DiagPage, `/?still=1${search}`, { client, page: 'diag' });
 }
 
 beforeEach(() => {

@@ -1,12 +1,10 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { createQueryClient } from '../../src/data/queryClient';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { useMmdImport } from '../../src/pages/mmd/useMmdImport';
+import { mountPage } from './mountPage';
 
 let bridge: AgenticComplexBridge;
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
@@ -24,12 +22,7 @@ afterEach(() => {
 
 /** The dance page with 导入 MMD's sheet open. */
 async function open() {
-  const router = createRouter({ routeTree: createRootRoute({ component: () => <MmdPage shell={SHELL} /> }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(() => <MmdPage shell={SHELL} />);
   await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
   await click(screen.getByRole('button', { name: '导入 MMD…' }));
   return within(await screen.findByRole('dialog', { name: '导入 MMD' }));

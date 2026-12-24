@@ -1,10 +1,8 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
+import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 beforeEach(() => {
@@ -20,12 +18,7 @@ afterEach(() => {
 
 async function mount() {
   await pluginsSaved();
-  const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&item=voice_volume'] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(FeaturesPage, '/?still=1&item=voice_volume');
 }
 
 const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTMLElement;

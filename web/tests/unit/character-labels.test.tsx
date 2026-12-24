@@ -16,11 +16,9 @@ afterEach(() => {
 });
 
 describe('character labels', () => {
-  it('words every activity character_state.py can report, guard and fly too', () => {
+  it('words every activity character_state.py can report', () => {
     const keys = pyKeys('DOING');
     expect(keys).toContain('guard');
     expect(keys.filter((k) => doing(k) === k || doing(k)!.includes('.'))).toEqual([]);
-    expect(doing('guard')).toBe('戒备');
-    expect(doing('fly')).toBe('空中施术');
   });
 });

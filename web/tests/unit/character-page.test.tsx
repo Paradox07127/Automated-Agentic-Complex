@@ -1,20 +1,17 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
-import { createQueryClient } from '../../src/data/queryClient';
 import { MotionEditDialog } from '../../src/features/character/MotionEditDialog';
 import type { MotionLibrary } from '../../src/features/character/useMotionLibrary';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { SwitchStatus } from '../../src/pages/character/NameBlock';
 import { useSwitch } from '../../src/pages/character/useSwitch';
 import { setNavRouter } from '../../src/shell/nav';
-import { ToastHost } from '../../src/shell/toast';
 import type { ImportState } from '../../../protocol/ui-bridge/motion.mts';
 import { isDisabled } from './dom';
+import { mountPage } from './mountPage';
 
 let bridge: AgenticComplexBridge;
 
@@ -31,15 +28,8 @@ afterEach(() => {
 
 async function mount(search = '') {
   window.location.hash = `#/character?still=1${search}`;
-  const root = createRootRoute({ component: CharacterPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const { router } = mountPage(CharacterPage, `/?still=1${search}`, { toasts: true });
   setNavRouter(router);
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ToastHost />
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
   await waitFor(() => expect(document.querySelector('[data-view="operator"] nav, [data-character-empty]')).not.toBeNull());
   return router;
 }

@@ -1,4 +1,3 @@
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -7,6 +6,7 @@ import { MocapTry } from '../../src/pages/mmd/MocapTry';
 import { MmdPage } from '../../src/pages/mmd/Page';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 import { setDevMode } from '../../src/shell/devMode';
+import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset } from './plugins';
 import { WithQuery } from './withQuery';
 
@@ -135,8 +135,7 @@ it.each<[string, (m: AgenticComplexBridge['mocap']) => unknown]>([
 it('switching to 舞蹈库 ends the follow of the screen', async () => {
   const stop = vi.spyOn(bridge.mocap, 'stopLive');
   const shell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' as const }, onRetry: vi.fn(), onDismiss: vi.fn() };
-  const router = createRouter({ routeTree: createRootRoute({ component: () => <MmdPage shell={shell} /> }), history: createMemoryHistory({ initialEntries: ['/?still=1&view=mocap'] }) });
-  render(<RouterProvider router={router} />, { wrapper: WithQuery });
+  mountPage(() => <MmdPage shell={shell} />, '/?still=1&view=mocap');
   await begin();
   await screen.findByRole('button', { name: /停止跟跳/ });
   await click(screen.getByRole('tab', { name: /舞蹈库/ }));

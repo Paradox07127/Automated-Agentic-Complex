@@ -3,7 +3,7 @@ import { fromLedgerTask, fromRuntimePublic, fromSession, fromTaskRow, mergeTasks
 import { WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { S_5E10, T1, T2, T7 } from '../../src/mock/fixtures/ids';
 import { turnState } from '../../src/pages/chat/stream';
-import { WIRE_TURNS } from './chatTurns';
+import { C1_TURNS } from '../../src/mock/fixtures/chatDemo';
 
 it.each([
   ['whose words went with a deleted memory', { state: 'cancelled', user_text: '', reply: '' }, '用到的记忆已删除，这轮对话的文字也一并移除'],
@@ -12,7 +12,7 @@ it.each([
   ['cut off', { state: 'interrupted', user_text: '你好', reply: '早上好。' }, '已中断'],
   ['that failed', { state: 'failed', user_text: '你好', reply: '' }, '失败'],
 ])('a reply %s says what became of it', (_, turn, word) => {
-  const reply = turnsToMessages([{ ...WIRE_TURNS[0]!, source: 'text', ...turn }]).find((m) => m.kind === 'ai')!;
+  const reply = turnsToMessages([{ ...C1_TURNS[0]!, source: 'text', ...turn }]).find((m) => m.kind === 'ai')!;
   expect(turnState(reply.state ?? 'completed')).toBe(word);
 });
 

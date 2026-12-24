@@ -1,14 +1,10 @@
 // The whole tasks page over the fake bridge, for tests that act on it as the user does.
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { render } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { PageReads } from '../../src/features/fix';
 import { TasksPage } from '../../src/pages/tasks/Page';
-import { ToastHost } from '../../src/shell/toast';
+import { mountPage } from './mountPage';
 
 type Call = { method: string; path: string; body: unknown; headers: Record<string, string> | undefined };
 type Answer = AgentdResponse<unknown> | Promise<AgentdResponse<unknown>> | null;
@@ -36,21 +32,8 @@ export function installBridge(override: (method: string, path: string, body: unk
 
 /** The page at `/tasks?still=1<search>`; its foot bar renders in place. */
 export function mountTasksPage(search = '') {
-  const root = createRootRoute({
-    component: () => (
-      <>
-        <PageReads><TasksPage /></PageReads>
-        <ToastHost />
-      </>
-    ),
-  });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/tasks?still=1${search}`] }) });
   const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  const { router } = mountPage(TasksPage, `/tasks?still=1${search}`, { client, toasts: true });
   return { router, client };
 }
 

@@ -2,12 +2,13 @@
 import { itemKey, optionKey } from '../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { type Setting, SETTINGS } from '../../../protocol/settings/settings.generated.mts';
+import type { AgentScopesResponse } from '../bridge/agentd-routes.generated';
 import type { SettingValue } from '../bridge/protocol';
 import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin } from '../domain/wire';
 import type { Native, SchemaRow } from '../pages/settings/native';
 import { tKey } from '../i18n';
 import { pluginKey } from '../shell/plugins';
-import type { ModelProvider, WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '../pages/settings/wire';
+import type { ModelProvider, WireChatgpt, WireModelSettings, WireModelTest } from '../pages/settings/wire';
 import { atS, KERNEL_MODELS, NOW } from './fixtures';
 import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
@@ -119,11 +120,13 @@ const BLACKLIST: WireBlacklist = {
 type BlacklistEntry = { list?: 'deny'; field: BlacklistField; value: string } | { list: 'allow'; field: AllowField; value: string };
 const listOf = (b: BlacklistEntry): string[] => (b.list === 'allow' ? BLACKLIST.allow[b.field] : BLACKLIST[b.field]!);
 
-const SCOPES: WireScope[] = [
+const SCOPES: AgentScopesResponse['scopes'] = [
   {
     scope_id: '5c0be1f2a3d4e5f60718293a4b5c6d7e',
     revision: 1,
+    kind: 'directory',
     roots: [{ path: '/Users/lin/Documents/周报' }],
+    files: [],
     output: { path: '/Users/lin/Documents/demo-app 产物' },
     created_at: atS(9, 10),
     expires_at: null,
@@ -235,6 +238,6 @@ export const routes: MockRoute[] = [
   { method: 'POST', path: '/integrations/hooks/disconnect', handler: () => ok({ target: 'claude', installed: false }) },
   { method: 'GET', path: '/agent/scopes', handler: () => ok({ scopes: SCOPES }) },
   { method: 'GET', path: '/agent/web-search', handler: () => ok({ provider: null, url: null, key_set: false }) },
-  { method: 'POST', path: '/agent/scopes', handler: () => ok({ files: [], ...SCOPES[0], unsupported: [], scope_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', created_at: NOW / 1000, expires_at: NOW / 1000 + 86_400 }, 201) },
+  { method: 'POST', path: '/agent/scopes', handler: () => ok({ ...SCOPES[0], unsupported: [], scope_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', created_at: NOW / 1000, expires_at: NOW / 1000 + 86_400 }, 201) },
   { method: 'POST', path: '/agent/scopes/:id/revoke', handler: () => ok({ revoked: true }) },
 ];

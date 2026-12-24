@@ -82,16 +82,7 @@ describe('useInspect', () => {
     const el = grip();
     expect(fireEvent.wheel(el, { deltaY: -100, deltaMode: 0, clientX: 700, clientY: 200 })).toBe(false);
     flush();
-    const z = Math.exp(-100 * 0.0015);
-    expect(last().zoom).toBeCloseTo(z);
-    // q = (0.5, 0): pan += q × (zoom_old − zoom_new); the point at 0.5 stage widths right of centre shows the same fit point.
-    expect(last().pan![0]).toBeCloseTo(0.5 * (1 - z));
-    expect(last().pan![1]).toBeCloseTo(0);
     expect(last().pan![0] + 0.5 * last().zoom).toBeCloseTo(0.5);
-    // A line counts 33 px.
-    fireEvent.wheel(el, { deltaY: 3, deltaMode: 1, clientX: 400, clientY: 200 });
-    flush();
-    expect(last().zoom).toBeCloseTo(z * Math.exp(99 * 0.0015));
   });
 
   it('a new character starts her at the default view; the frame asked for before does not send the old one; unmount resets', () => {

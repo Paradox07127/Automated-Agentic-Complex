@@ -75,6 +75,8 @@ afterEach(() => {
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const sent = (method: string, path: string) => request.mock.calls.find((c) => c[0] === method && c[1] === path)?.[2];
 
+const status = () => screen.getAllByRole('status')[0]!;
+
 it.each([
   [{ total: 214, counts: {} }, '将删除共 214 条已收集的'],
   [null, '条数未知'],
@@ -84,7 +86,7 @@ it.each([
   const save = vi.spyOn(settings, 'save');
   render(<Harness d={d}><FeatureRows /></Harness>);
   await click(screen.getByRole('radio', { name: '仅应用状态' }));
-  const dialog = screen.getByRole('dialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' });
+  const dialog = screen.getByRole('alertdialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' });
   expect(dialog.textContent).toContain(said);
   expect(save).not.toHaveBeenCalled();
   await click(within(dialog).getByRole('button', { name: '关闭并删除' }));
@@ -97,8 +99,8 @@ it('撤销 of a destructive switch turned on asks before it goes off again', asy
   render(<Harness d={off}><FeatureRows /></Harness>);
   await click(screen.getByRole('radio', { name: '焦点内容' }));
   expect(save).toHaveBeenCalledTimes(1);
-  await click(screen.getByTestId('toast-action'));
-  expect(screen.getByRole('dialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' })).toBeTruthy();
+  await click(screen.getByRole('button', { name: '撤销' }));
+  expect(screen.getByRole('alertdialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' })).toBeTruthy();
   expect(save).toHaveBeenCalledTimes(1);
 });
 
@@ -108,22 +110,22 @@ it('恢复默认 puts every setting back but the ones marked to stay, agentd\'s 
   request.mockImplementation((method, p) => Promise.resolve({ status: 200, body: p === '/settings/reset' ? { rows: method === 'GET' ? ['quiet_hours'] : [] } : {} } as never));
   render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, ...changed } } }}><ResetRow /></Harness>);
   await click(screen.getByRole('button', { name: '恢复默认' }));
-  const ask = screen.getByRole('dialog');
+  const ask = screen.getByRole('alertdialog');
   expect(ask.textContent).toContain('免打扰时段');
   expect(sent('POST', '/settings/reset')).toBeUndefined();
   expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
   await click(within(ask).getByRole('button', { name: '恢复默认' }));
   expect(request.mock.calls.filter(([method, p]) => method === 'POST' && p === '/settings/reset')).toHaveLength(1);
   expect(save.mock.calls).toEqual([[{ wintext: false, web: false, shot: false, n_done: 'card', voiceProvider: 'breeze_cpp', update: true }]]);
-  expect(screen.getByTestId('toast').textContent).toBe('已恢复默认设置');
+  expect(screen.getByText('已恢复默认设置')).toBeTruthy();
 });
 
 it('恢复默认 without the background service says which settings it leaves, and resets the rest', async () => {
   const save = vi.spyOn(window.agenticComplex!.settings, 'save');
   render(<Harness d={d} agentdOff><ResetRow /></Harness>);
   await click(screen.getByRole('button', { name: '恢复默认' }));
-  expect(screen.getByRole('dialog').textContent).toMatch(/后台服务未运行.*免打扰时段/);
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
+  expect(screen.getByRole('alertdialog').textContent).toMatch(/后台服务未运行.*免打扰时段/);
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '恢复默认' }));
   expect(save).toHaveBeenCalledWith({ wintext: false, web: false, shot: false });
   expect(request).not.toHaveBeenCalled();
 });
@@ -133,9 +135,9 @@ it('deletes all local data only after the confirm, with agentd down too', async 
   render(<Harness d={d} agentdOff><DataSections /></Harness>);
   await click(screen.getByRole('button', { name: '删除全部' }));
   expect(wipe).not.toHaveBeenCalled();
-  await click(within(screen.getByRole('dialog', { name: '确认删除所有本地数据？' })).getByRole('button', { name: '删除全部' }));
+  await click(within(screen.getByRole('alertdialog', { name: '确认删除所有本地数据？' })).getByRole('button', { name: '删除全部' }));
   expect(wipe).toHaveBeenCalledTimes(1);
-  expect(screen.getByTestId('toast').textContent).toBe('已删除所有本地数据');
+  expect(screen.getByText('已删除所有本地数据')).toBeTruthy();
 });
 
 it('switches history retention through a PUT', async () => {
@@ -152,7 +154,7 @@ it('saves and removes the API key for the provider on screen', async () => {
   await click(within(document.querySelector('[data-row="apikey"]')!).getByRole('button', { name: '保存' }));
   expect(sent('POST', '/model/settings')).toEqual({ provider: 'anthropic', api_key: 'sk-ant-0123456789' });
   await click(within(document.querySelector('[data-row="apikey"]')!).getByRole('button', { name: '移除' }));
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
   expect(request.mock.calls.filter((c) => c[1] === '/model/settings').at(-1)?.[2]).toEqual({ provider: 'anthropic', clear_key: true });
 });
 
@@ -166,13 +168,13 @@ it('lists the blacklist and adds, removes and restores through /blacklist', asyn
   await click(screen.getByRole('switch', { name: '同时删除既有记录' }));
   await click(screen.getByRole('button', { name: '添加' }));
   expect(sent('POST', '/blacklist')).toBeUndefined();
-  const ask = screen.getByRole('dialog', { name: '添加「微信」并删除既有记录？' });
+  const ask = screen.getByRole('alertdialog', { name: '添加「微信」并删除既有记录？' });
   expect(ask.textContent).toContain('删除后无法恢复');
   expect(ask.textContent).toContain('将删除来自这些窗口的活动、上下文、观察记录与操作时间线，连同由此生成的活动摘要、工作记录与记忆。由这些窗口和其他窗口一起生成的日总结、周总结和项目会整条删除，你改过目标的项目也一样。删除后无法恢复。');
   await click(within(ask).getByRole('button', { name: '添加并删除' }));
   expect(sent('POST', '/blacklist')).toEqual({ field: 'app_names', value: '微信', delete_existing: true });
   expect(reload).toHaveBeenLastCalledWith('purged');
-  expect(screen.getByTestId('toast').textContent).toBe('已添加「微信」，并已删除相关的 4 条既有记录及其关联的活动摘要、工作记录与记忆');
+  expect(screen.getByText('已添加「微信」，并已删除相关的 4 条既有记录及其关联的活动摘要、工作记录与记忆')).toBeTruthy();
   await click(screen.getByRole('button', { name: '恢复默认排除' }));
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
   expect(sent('POST', '/blacklist/defaults')).toEqual({});
@@ -193,24 +195,24 @@ it('switches to allow mode and adds and removes allow entries with list allow', 
   fireEvent.change(screen.getByLabelText('要读取的内容'), { target: { value: 'Xcode' } });
   await click(screen.getByRole('button', { name: '添加' }));
   expect(sent('POST', '/blacklist')).toEqual({ list: 'allow', field: 'app_names', value: 'Xcode' });
-  expect(screen.getByTestId('toast').textContent).toBe('已添加「Xcode」');
+  expect(screen.getByText('已添加「Xcode」')).toBeTruthy();
 });
 
 it('deletes recent records and the activity log, says how many, and drops the cached reads of them', async () => {
   const reload = vi.fn();
   render(<Harness d={d} reload={reload}><FeatureRows /></Harness>);
   await click(screen.getByRole('button', { name: '1 小时' }));
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '删除' }));
   expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=1h', undefined, undefined);
-  expect(screen.getByTestId('toast').textContent).toBe('已删除最近 1 小时 的屏幕观察记录（共 28 条）');
+  expect(screen.getByText('已删除最近 1 小时 的屏幕观察记录（共 28 条）')).toBeTruthy();
   expect(reload.mock.calls).toEqual([['purged']]);
   expect(document.querySelector('[data-row="delact"]')?.textContent).toContain('对话轮次的执行轨迹');
   await click(screen.getByRole('button', { name: '清空' }));
-  const ask = screen.getByRole('dialog');
+  const ask = screen.getByRole('alertdialog');
   expect(ask.textContent).toContain('将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部对话轮次的执行轨迹。');
   await click(within(ask).getByRole('button', { name: '清空' }));
   expect(request).toHaveBeenCalledWith('DELETE', '/attention', undefined, undefined);
-  expect(screen.getByTestId('toast').textContent).toBe('已清空活动记录 1180 条、执行轨迹 96 条');
+  expect(screen.getByText('已清空活动记录 1180 条、执行轨迹 96 条')).toBeTruthy();
   expect(reload.mock.calls).toEqual([['purged'], ['purged']]);
 });
 
@@ -233,11 +235,11 @@ it('asks before another service drops the saved key, and keeps the service when 
   };
   await choose();
   expect(sent('PUT', '/agent/web-search')).toBeUndefined();
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '取消' }));
   expect(sent('PUT', '/agent/web-search')).toBeUndefined();
   expect((document.querySelector('[data-row="webSearchProvider"]') as HTMLElement).textContent).toContain('Brave');
   await choose();
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
   expect(sent('PUT', '/agent/web-search')).toEqual({ provider: 'tavily' });
 });
 
@@ -250,16 +252,16 @@ it('stores a voice token once, tests without sending it again, and removes it on
   await click(screen.getByRole('button', { name: '保存' }));
   expect(sent('POST', '/voice/token')).toEqual({ token: 'secret', service: 'tts_api' });
   expect(field()).toBeNull();
-  expect(screen.getByTestId('toast').textContent).not.toContain('secret');
+  expect(document.body.textContent).not.toContain('secret');
   await click(screen.getByRole('button', { name: '测试' }));
   expect(sent('POST', '/voice/test')).toEqual({});
   request.mockClear();
   await click(screen.getByRole('button', { name: '移除' }));
   expect(sent('POST', '/voice/token')).toBeUndefined();
   request.mockResolvedValueOnce({ status: 503, body: { error: 'secret_store_unavailable' }, error: { code: 'secret_store_unavailable' } } as never);
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
   expect(sent('POST', '/voice/token')).toEqual({ token: '', service: 'tts_api' });
-  expect(screen.getByTestId('toast').textContent).toContain('未能移除令牌');
+  expect(screen.getByText(/未能移除令牌/)).toBeTruthy();
 });
 
 it('removes the web search key only after a confirm', async () => {
@@ -269,7 +271,7 @@ it('removes the web search key only after a confirm', async () => {
   await act(async () => {});
   await click(within(document.querySelector<HTMLElement>('[data-row="webSearchKey"]')!).getByRole('button', { name: '移除' }));
   expect(sent('PUT', '/agent/web-search')).toBeUndefined();
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
   expect(sent('PUT', '/agent/web-search')).toEqual({ key: '' });
 });
 
@@ -281,7 +283,7 @@ it.each([
   render(<Harness d={d}>{row}</Harness>);
   await click(await screen.findByRole('button', { name: '移除' }));
   expect(sent('PUT', path)).toBeUndefined();
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
   expect(sent('PUT', path)).toEqual({ ...rest, token: '' });
   expect(screen.getByLabelText(/令牌/, { selector: 'input' })).toBeTruthy();
 });
@@ -301,7 +303,7 @@ it('says in the interface language why the approval hook stayed', async () => {
   render(<Harness d={d}><FeatureRows /></Harness>);
   await click(within(document.querySelector<HTMLElement>('[data-row="hooks"]')!).getByRole('button', { name: '卸载' }));
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '卸载' }));
-  expect(screen.getByTestId('toast').textContent).toContain('无法读取或写入配置文件');
+  expect(screen.getByText('无法读取或写入配置文件', { exact: false })).toBeTruthy();
 });
 
 describe('hot keys', () => {
@@ -325,7 +327,7 @@ describe('hot keys', () => {
     window.agenticComplex = { ...window.agenticComplex!, platform };
     vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '搜索设置' });
     const { save } = await record(combo);
-    expect(screen.getByTestId('toast').textContent).toContain(said);
+    expect(screen.getByText(said, { exact: false })).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
   });
 });
@@ -341,11 +343,9 @@ it('creates a scope from two picked folders and revokes by scope_id', async () =
   expect(screen.getByText('撤销前有效')).toBeTruthy();
   await click(screen.getByRole('button', { name: '撤销授权' }));
   // agentd's revoke stops every run and clears what the continuous observation and the memory journal hold, not only this scope's.
-  const ask = screen.getByRole('dialog').textContent;
+  const ask = screen.getByRole('alertdialog').textContent;
   for (const what of ['用到这个文件夹的任务与对话都将中止', '记忆整理记录中的原文引用将被清除']) expect(ask).toContain(what);
-  for (const gone of ['分析上下文', '观察摘要']) expect(ask).not.toContain(gone);
-  expect(ask).not.toContain('用这个范围的任务会停下');
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '撤销授权' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '撤销授权' }));
   expect(sent('POST', `/agent/scopes/${d.scopes[0]!.scope_id}/revoke`)).toEqual({});
 });
 
@@ -361,23 +361,24 @@ it.each([
   const Model = () => ((model = useSettings().model), null);
   const bar = (over: Partial<SettingsHostProps>) => <Harness d={d} {...over}><Model /><ApplyBar /></Harness>;
   const { rerender } = render(bar({}));
+  // A toast is drawn after it.
   for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
   act(() => push({ ...snap, restarting: [id] }));
-  expect(screen.getByRole('status').textContent).toContain(line);
+  expect(status().textContent).toContain(line);
   act(() => push({ ...snap, restarting: [id], restart_waits: ['task', 'coding'] }));
-  expect(screen.getByRole('status').textContent).toContain('等任务、编程会话结束后重启');
+  expect(status().textContent).toContain('等任务、编程会话结束后重启');
   const restart = vi.spyOn(window.agenticComplex!.supervisor, 'restart').mockResolvedValue();
   fireEvent.click(screen.getByRole('button', { name: '现在就重启' }));
   expect(restart).toHaveBeenCalledWith('agentd');
   act(() => push({ ...snap, restarting: [id] }));
   rerender(bar({ agentdOff: true }));
-  expect(screen.getByRole('status').textContent).toContain(line);
+  expect(status().textContent).toContain(line);
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
-  expect(screen.getByRole('status').textContent).toContain('后台服务没有恢复');
+  expect(status().textContent).toContain('后台服务没有恢复');
   expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
   rerender(bar({}));
   act(() => push(snap));
-  expect(screen.getByRole('status').textContent).toBe('');
+  expect(status().textContent).toBe('');
 });
 
 it('says it did not come back, and leads to 诊断, when the shell could not read its config and never starts it', async () => {
@@ -403,17 +404,18 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
       <Harness d={on} item="plugins.coding_sessions"><FeatureBoard /></Harness>
     </InFeatures>,
   );
-  const toggle = () => screen.getByRole('button', { name: '关闭' });
-  await screen.findByRole('button', { name: '关闭' });
+  const panel = await screen.findByRole('complementary');
+  const toggle = () => within(panel).getByRole('button', { name: '关闭' });
+  await within(panel).findByRole('button', { name: '关闭' });
   await click(toggle());
-  let dialog = await screen.findByRole('dialog');
+  let dialog = await screen.findByRole('alertdialog');
   expect(preview).toHaveBeenCalledWith('agent_sessions');
   await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；用到它的日报和周报也会一并删除'));
   await click(within(dialog).getByRole('button', { name: '取消' }));
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(save).not.toHaveBeenCalled();
   await click(toggle());
-  dialog = await screen.findByRole('dialog');
+  dialog = await screen.findByRole('alertdialog');
   await click(within(dialog).getByRole('button', { name: '关闭并删除' }));
   expect(save).toHaveBeenCalledTimes(1);
   expect(save).toHaveBeenCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });

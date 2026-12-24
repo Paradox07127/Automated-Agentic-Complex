@@ -8,6 +8,7 @@ import { BREEZE_DEFAULTS } from '../../src/mock/breezeVoice';
 import type { MockResponse, MockRoute } from '../../src/mock/types';
 import { BreezeVoice } from '../../src/pages/character/BreezeVoice';
 import { VoicePane } from '../../src/pages/character/VoicePane';
+import { FakeAudio } from './fakeAudio';
 
 configure({ asyncUtilTimeout: 3000 });
 
@@ -29,21 +30,11 @@ let held: Array<{ id: string; go: () => void; fail: () => void }>;
 /** AudioContexts made. */
 let made: number;
 
-const noop = () => {};
-/** A Web Audio stand-in: a source plays until the test ends it. */
-class FakeAudio {
+class CountedAudio extends FakeAudio {
   constructor() {
+    super();
     made++;
   }
-  state = 'running';
-  currentTime = 0;
-  destination = {};
-  createBuffer = (_c: number, n: number, rate: number) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) });
-  createBufferSource = () => ({ buffer: null, onended: null, connect: noop, start: noop, stop: noop });
-  createGain = () => ({ gain: { value: 1 }, connect: noop });
-  resume = async () => {};
-  suspend = async () => {};
-  close = async () => {};
 }
 
 function routes(): MockRoute[] {
@@ -126,7 +117,7 @@ beforeEach(() => {
   addReply = { status: 201, body: {} };
   held = [];
   made = 0;
-  vi.stubGlobal('AudioContext', FakeAudio);
+  vi.stubGlobal('AudioContext', CountedAudio);
 });
 afterEach(() => {
   cleanup();

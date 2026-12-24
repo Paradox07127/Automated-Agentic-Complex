@@ -1,22 +1,12 @@
-// Settings search over the 行为 and 画面 rows: a result lands on its own group and row; developer-only rows stay out of a normal search.
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+// Settings search over the 行为 and 画面 rows: a result lands on its own group and row.
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { setDevMode } from '../../src/shell/devMode';
-
-const client = () => createQueryClient();
+import { mountPage } from './mountPage';
 
 function mount() {
-  const root = createRootRoute({ component: SettingsPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&group=about'] }) });
-  render(
-    <QueryClientProvider client={client()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(SettingsPage, '/?still=1&group=about');
 }
 
 async function search(q: string) {

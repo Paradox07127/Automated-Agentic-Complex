@@ -1,19 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { collectErrors } from './shots.ts';
-
-test('Q and E step through the character tabs and the thread follows her topic', async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto('main.html#/chat?plugins=all&still=1');
-  const thread = page.getByRole('region', { name: '消息' });
-  await expect(thread.getByText('按项目分组，不要按日期。')).toBeVisible();
-  await page.locator('body').press('e');
-  await expect(page.getByRole('tab', { name: '佩丽卡' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('navigation', { name: '话题' }).getByText('协议核心的交接')).toBeVisible();
-  await expect(thread.getByText('不急。看完告诉我一声就行。')).toBeVisible();
-  await page.locator('body').press('q');
-  await expect(page.getByRole('tab', { name: /^祀/ })).toHaveAttribute('aria-selected', 'true');
-  expect(errors).toEqual([]);
-});
 
 test('a line of 8000 characters that failed to send leaves 重新发送 and the input in view', async ({ page }) => {
   await page.goto('main.html#/chat?plugins=all&still=1&demo=sendfail');

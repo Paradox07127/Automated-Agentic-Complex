@@ -221,17 +221,18 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // Only remember presence in the browser demo. Never retain a typed credential.
   let liveKey = false;
   let liveOn = false;
+  const liveState = () => ({ on: liveOn, wanted: liveOn, reason: liveOn ? null : 'no_session', ended: null, frame_side: 1280, receiving: false, phase: liveOn ? 'waiting' : 'idle', pending: 0 });
   const liveRoutes: MockRoute[] = [
     { method: 'GET', path: '/live/key', handler: () => ({ status: 200, body: { has_key: liveKey } }) },
     { method: 'POST', path: '/live/key', handler: ({ body }) => {
       liveKey = typeof (body as { api_key?: string })?.api_key === 'string';
       return { status: 200, body: { has_key: liveKey } };
     } },
-    { method: 'GET', path: '/live/state', handler: () => ({ status: 200, body: { on: liveOn, receiving: false, ended: null } }) },
+    { method: 'GET', path: '/live/state', handler: () => ({ status: 200, body: liveState() }) },
     { method: 'POST', path: '/live/test', handler: () => ({ status: 200, body: { ok: liveKey } }) },
     { method: 'POST', path: '/live/start', handler: () => {
       liveOn = true;
-      return { status: 200, body: { on: liveOn, receiving: false, ended: null } };
+      return { status: 200, body: liveState() };
     } },
     { method: 'POST', path: '/live/stop', handler: () => {
       const stopped = liveOn;

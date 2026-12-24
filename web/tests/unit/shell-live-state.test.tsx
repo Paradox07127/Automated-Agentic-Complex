@@ -1,5 +1,4 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -10,6 +9,7 @@ import { Layout } from '../../src/shell/Layout';
 import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
+import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset } from './plugins';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -54,13 +54,7 @@ describe('⌘K 停止说话', () => {
 describe('main window shell', () => {
   async function mountLayout() {
     stubMatchMedia();
-    const root = createRootRoute({ component: Layout });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    mountPage(Layout, '/');
     await screen.findByRole('navigation', { name: '主导航' });
   }
 

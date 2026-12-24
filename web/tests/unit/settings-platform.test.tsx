@@ -1,10 +1,8 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 beforeEach(() => pluginsOn());
@@ -29,13 +27,7 @@ function installWindows() {
 
 async function mount(search: string) {
   await pluginsSaved();
-  const root = createRootRoute({ component: SettingsPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(SettingsPage, `/?still=1${search}`);
 }
 
 const row = (id: string) => document.querySelector(`[data-row="${id}"]`);

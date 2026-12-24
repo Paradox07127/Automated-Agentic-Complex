@@ -1,16 +1,15 @@
-// Diag: a streamed `state` carries the feed's `seq` beside the blocks (feed.py Feed.publish).
-import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+// 诊断 follows the diag stream and the shell's word on agentd.
+import { QueryObserver } from '@tanstack/react-query';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { DIAG_STATE_KEY, pushDiagState } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
-import { PageReads } from '../../src/features/fix';
 import { DiagPage } from '../../src/pages/diag/Page';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
+import { mountPage } from './mountPage';
 
 afterEach(() => {
   cleanup();
@@ -41,16 +40,10 @@ it('agentd leaving running in the shell\'s runtime push turns the header off 实
   };
   window.agenticComplex = bridge;
   const snap = await fake.app.runtime();
-  const root = createRootRoute({ component: () => <PageReads page="diag"><DiagPage /></PageReads> });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
   // As main.tsx wires every page.
   const client = createQueryClient();
   refetchFailedWhenAgentdUp(client, (cb) => bridge.app.onRuntime(cb));
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(DiagPage, '/', { client, page: 'diag' });
   const lamp = () => screen.getAllByRole('status').map((s) => s.textContent ?? '').join(' ');
   await waitFor(() => expect(lamp()).toContain('实时'));
   expect(screen.queryByText('后台服务正在恢复')).toBeNull();

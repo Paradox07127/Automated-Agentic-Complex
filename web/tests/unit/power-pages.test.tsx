@@ -1,6 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { StreamEvent } from '../../src/bridge/protocol';
@@ -9,8 +7,8 @@ import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { MODELS } from '../../src/mock/fixtures/modelSettings';
-import { PageReads } from '../../src/features/fix';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 beforeEach(() => pluginsOn());
@@ -25,14 +23,8 @@ afterEach(() => {
 async function settings(search: string) {
   await pluginsSaved();
   window.location.hash = `#/settings?still=1${search}`;
-  const root = createRootRoute({ component: () => <PageReads><SettingsPage /></PageReads> });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(SettingsPage, `/?still=1${search}`, { client });
   return client;
 }
 

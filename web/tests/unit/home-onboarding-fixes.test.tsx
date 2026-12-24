@@ -1,14 +1,12 @@
 // A first read that fails says so: the home disc does not read as "nothing waits", nor the guide's roster as "no character".
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { createQueryClient } from '../../src/data/queryClient';
 import { HomePage } from '../../src/pages/home/Page';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
+import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset } from './plugins';
 
 beforeEach(() => pluginsOn());
@@ -32,13 +30,7 @@ describe('主页 · 圆盘', () => {
     vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) =>
       (path.split('?')[0] === '/agent/snapshot' ? answer : await real(method, path, body)) as never,
     );
-    const root = createRootRoute({ component: HomePage });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    mountPage(HomePage);
     const disc = await screen.findByRole('region', { name: '待处理' });
     await vi.waitFor(() => expect(disc.textContent).toContain(words));
     expect(disc.textContent).not.toContain('当前无待处理事项');
@@ -55,9 +47,7 @@ describe('首次设置 · 01 角色', () => {
       return fake.character.list();
     });
     window.agenticComplex = { ...fake, character: { ...fake.character, list } } as AgenticComplexBridge;
-    const root = createRootRoute({ component: OnboardingPage });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-    render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+    mountPage(OnboardingPage);
     const bar = await screen.findByText(/读取名册失败/);
     const alert = bar.closest('[role="alert"]') as HTMLElement;
     expect(screen.queryByText(/尚未导入角色/)).toBeNull();

@@ -40,7 +40,7 @@ it('keeps its own key: never shown, sent only to /live/key, and removed only aft
   await click(button('移除'));
   const posts = () => request.mock.calls.filter(([method]) => method === 'POST').map((c) => [c[1], c[2]]);
   expect(posts()).toEqual([['/live/key', { api_key: 'mock-credential' }]]);
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
   expect(posts().slice(1)).toEqual([['/live/key', { clear_key: true }]]);
   await waitFor(() => expect(isDisabled(button('开始协作'))).toBe(true));
 });

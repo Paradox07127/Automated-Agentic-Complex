@@ -1,19 +1,16 @@
-import { defaultScheduler, notifyManager, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { defaultScheduler, notifyManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { dropDraft } from '../../src/pages/chat/Composer';
-import { PageReads } from '../../src/features/fix';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { forgetFailures } from '../../src/pages/chat/useSendState';
-import { ToastHost } from '../../src/shell/toast';
 import { setDevMode } from '../../src/shell/devMode';
+import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset } from './plugins';
 
 /** Importing this file sets up and cleans up the chat page around each test. */
@@ -56,13 +53,7 @@ export function chatBridge(routes: MockRoute[] = [], over: (base: AgenticComplex
 }
 
 export async function mountChat(search = '', ready: string | RegExp = '按项目分组，不要按日期。') {
-  const router = createRouter({ routeTree: createRootRoute({ component: () => <PageReads><ChatPage /></PageReads> }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ToastHost />
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  mountPage(ChatPage, `/?still=1${search}`, { toasts: true });
   const thread = await screen.findByRole('region', { name: '消息' });
   await screen.findAllByText(ready);
   return thread;

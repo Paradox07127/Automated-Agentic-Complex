@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import { GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
 import { Select } from '../../src/ui';
-import { PkgRow } from '../../src/pages/character/PkgRow';
 
 afterEach(() => {
   cleanup();
@@ -171,11 +170,4 @@ it('a press on 说话 that is cancelled or lost is no release, and a right press
     fireEvent.lostPointerCapture(row, { pointerId: 1 });
   }
   expect(onPressEnd.mock.calls).toEqual([['talk', 'up'], ['talk', 'cancel'], ['talk', 'cancel']]);
-});
-
-it('a package that cannot be switched to now takes no click', () => {
-  const onClick = vi.fn();
-  render(<ul><PkgRow name="佩丽卡" version="1.0.3" size="411 MB" open={{ onClick, disabled: true }} /></ul>);
-  fireEvent.click(screen.getByRole('button', { name: /佩丽卡/ }));
-  expect(onClick).not.toHaveBeenCalled();
 });

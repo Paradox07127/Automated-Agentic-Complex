@@ -1,16 +1,15 @@
-import { focusManager, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { createQueryClient } from '../../src/data/queryClient';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { isDisabled } from './dom';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 import { setNavRouter } from '../../src/shell/nav';
-import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, still, toView, trigger } from './graphPage';
+import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, save, still, toView, trigger, unsaved } from './graphPage';
+import { mountPage } from './mountPage';
 
 const KEY = 'si@1.2.42#0';
 const POSES = {
@@ -377,14 +376,8 @@ describe('动作编排 › 入口', () => {
   });
 
   it('gives the shell the timeline stage cell as the one preview layer, and goes back to 动作库 on Esc', async () => {
-    const root = createRootRoute({ component: CharacterPage });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&pane=chain'] }) });
+    const { router } = mountPage(CharacterPage, '/?still=1&pane=chain');
     setNavRouter(router);
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
     await screen.findByRole('group', { name: '动作图' });
     const layers = document.querySelectorAll('[data-preview-layer]');
     expect(layers).toHaveLength(1);
