@@ -6,6 +6,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -32,7 +33,7 @@ from personal.history import is_conversation_id
 from personal.memory import TRUSTED
 from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
-from character_agent.harness.registry import native_web
+from character_agent.harness.registry import HARNESSES, native_web
 from character_agent.harness.transport import HarnessError
 from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file)
 from character.looks import OUTFITS_LIST_TOOL, Looks
@@ -137,12 +138,12 @@ class CharacterAgentController:
                  enter=lambda stage: None):
         """secrets None keeps the web search key in memory. enter(stage) is called as each start-up stage begins."""
         self.server, self.state_dir = server, Path(state_dir)
-        from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
         runner_root = paths.runner(self.state_dir)
         enter("character_agent.runner_files")
+        # Before any engine uses them: what a killed agentd left, and Codex's index of the user's sessions.
+        for left in ('codex/isolated-state-v1', *(f'{backend}/jobs' for backend in HARNESSES)):
+            shutil.rmtree(runner_root / left, ignore_errors=True)
         if plugins.on("light_ai"):
-            # Before any runtime can use them.
-            purge_runner_indexes(runner_root)
             from character_agent.harness.codex_runner import discard_log_db
             discard_log_db(runner_root / 'codex')
         self.settings = RuntimeSettings(state_dir, lambda provider: server.models.on_this_computer(provider))
@@ -192,11 +193,6 @@ class CharacterAgentController:
             self._open_jobs()
         enter("character_agent.job_recover")
         self.job_runner.recover()
-        self._runner_cleanup_stop = threading.Event()
-        self._runner_cleanup = threading.Thread(target=purge_idle_runner_actors, args=(runner_root,),
-            kwargs={'stopped': self._runner_cleanup_stop.is_set}, name='idle-runner-cleanup', daemon=True)
-        if plugins.on("light_ai"):
-            self._runner_cleanup.start()
 
     def _open_jobs(self):
         server, memory = self.server, self.server.memory
@@ -1076,8 +1072,6 @@ class CharacterAgentController:
             if self._closing:
                 return
             self._closing = True
-        self._runner_cleanup_stop.set()
-        if self._runner_cleanup.is_alive(): self._runner_cleanup.join(timeout=1)
         self.interactions.close()
         self.approvals.cancel()
         if self.memory_pipeline: self.memory_pipeline.close()

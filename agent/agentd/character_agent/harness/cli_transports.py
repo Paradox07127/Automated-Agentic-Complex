@@ -38,8 +38,8 @@ class ClaudeConfig(LocalConfig):
 class EngineSession(ManagedRunnerSession):
     RUNNER = None
 
-    def _open(self, env, pass_fds):
-        return self.RUNNER(self.config.wire(), env, pass_fds)
+    def _open(self, env):
+        return self.RUNNER(self.config.wire(), env)
 
 
 class ManagedClaudeCodeSession(EngineSession):

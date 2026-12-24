@@ -27,7 +27,7 @@
       "tools/release/build_components.py", "app/electron/src/common/config.ts",
       "app/electron/src/common/attention.ts", "app/electron/native/mac/preview.m"],
     "preview_rendezvous_suffix": ["app/electron/native/mac/preview.m"],
-    "dirs.companion_support": ["app/electron/src/common/config.ts"],
+    "dirs.companion_support": ["agent/agentd/infra/paths.py", "app/electron/src/common/config.ts"],
     "dirs.agentd_state": ["agent/agentd/infra/paths.py",
       "tools/qa/live_routes.py", "app/electron/src/common/config.ts"],
     "dirs.web_logs": ["app/electron/src/common/config.ts"],

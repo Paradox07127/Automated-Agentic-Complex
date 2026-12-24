@@ -450,25 +450,6 @@ def connect_ipc_until(address, deadline):
     return _DeadlinePipe(_open_pipe(address, deadline), deadline)
 
 
-def dir_lock_path(directory):
-    # A delete-on-close sibling can stay locked throughout removal of the directory.
-    return Path(directory).with_name(f".{Path(directory).name}.lock")
-
-
-def lock_dir(root, directory):
-    # Windows refuses to open a delete-on-close file another process holds.
-    try:
-        lock = open_private_file(dir_lock_path(directory), os.O_CREAT | os.O_RDWR | os.O_TEMPORARY)
-    except PermissionError as error:
-        raise BlockingIOError(error.errno, "the directory is locked") from error
-    try:
-        lock_file(lock, blocking=False)
-        return lock, os.stat(directory), ()
-    except OSError:
-        os.close(lock)
-        raise
-
-
 def lower_priority():
     _check(_kernel32.SetPriorityClass(wintypes.HANDLE(-1), 0x4000))  # this process, BELOW_NORMAL_PRIORITY_CLASS
 

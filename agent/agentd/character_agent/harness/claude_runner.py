@@ -156,7 +156,7 @@ class ClaudeRunner(McpRunner):
     async def start_client(self):
         env = {**self.env, **CLI_ENV, **({} if self.native else ISOLATED_ENV)}
         self.client = ClaudeCli(cli_argv(str(Path(self.config["cli_path"]).resolve()), self.config), env, self.work_dir(),
-                                self.cli_message, self.exited, on_request=self.cli_request, pass_fds=self.pass_fds)
+                                self.cli_message, self.exited, on_request=self.cli_request)
         await self.client.start()
 
     async def initialize(self, message):

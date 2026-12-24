@@ -35,11 +35,11 @@ class RpcError(RunnerFailure):
 class StdioChild:
     UNAVAILABLE = EXITED = INVALID = TOO_LARGE = TIMEOUT = None
 
-    def __init__(self, argv, env, cwd, on_exit=lambda failure: None, *, pass_fds=(), stderr_tail=0,
+    def __init__(self, argv, env, cwd, on_exit=lambda failure: None, *, stderr_tail=0,
                  line_limit=MAX_FRAME):
         """stderr_tail: bytes kept of the end of its stderr. line_limit: bytes of one line of its output."""
         self.argv, self.env, self.cwd, self.on_exit = argv, env, cwd, on_exit
-        self.pass_fds, self.stderr_tail, self.line_limit = pass_fds, stderr_tail, line_limit
+        self.stderr_tail, self.line_limit = stderr_tail, line_limit
         self.proc = None
         self.pending = {}
         self.next_id = 0
@@ -56,8 +56,7 @@ class StdioChild:
         try:
             # create_subprocess_exec would quote again the finished line cli_command gives for a .cmd program on Windows.
             transport = await loop._make_subprocess_transport(protocol, cli_command(self.argv), False, pipe, pipe,
-                pipe if self.stderr_tail else asyncio.subprocess.DEVNULL, 0, cwd=self.cwd, env=self.env,
-                **({"pass_fds": self.pass_fds} if self.pass_fds else {}), **new_group_options())
+                pipe if self.stderr_tail else asyncio.subprocess.DEVNULL, 0, cwd=self.cwd, env=self.env, **new_group_options())
         except OSError as error:
             raise RunnerFailure(self.UNAVAILABLE) from error
         self.proc = asyncio.subprocess.Process(transport, protocol, loop)

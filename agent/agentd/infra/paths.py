@@ -9,7 +9,7 @@ APP_STATE_DIR = "~/Library/Application Support/AgenticComplex/agentd"
 COMPANION_BUNDLE = "local.agenticcomplex.companion"
 COMPANION_WINDOWS_APP_ID = "agentic complex.exe"
 AGENTD_PORT = 48800
-COMPANION_SUPPORT_DIR = Path.home() / "Library/Application Support" / COMPANION_BUNDLE
+COMPANION_SUPPORT_DIR = Path.home() / "Library/Application Support/local.agenticcomplex.companion"
 
 # Files earlier versions wrote window titles into; nothing reads them.
 OLD_LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")

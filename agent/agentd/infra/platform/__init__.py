@@ -12,7 +12,6 @@ watch_parent         calls stop, once, when process pid ends, on Windows also wh
 serve_ipc            for the current user only; needs the ProactorEventLoop on Windows.
 connect_ipc          one thread may wait in readline while others write.
 connect_ipc_until    recv returns b"" once the other end closes; socket.timeout at time.monotonic() == deadline.
-lock_dir             BlockingIOError when held; closing the fds releases it.
 lower_priority       of this process, for work that must not slow what the user sees.
 own_memory           in bytes, with what the system compressed or moved to disk.
 """
@@ -90,7 +89,7 @@ def windows_batch_line(argv):
 
 if sys.platform == "win32":
     from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                        dir_lock_path, end_group, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
+                                        end_group, interrupt_socket, launch_desktop_app, lock_file,
                                         lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                         open_private_file, own_memory, owned_by_current_user,
                                         port_program, private_mode, release_group, secret_store,
@@ -123,7 +122,7 @@ if sys.platform == "win32":
                 [(appdata / "npm", ".cmd"), (local / "pnpm", ".cmd"), (local / "Volta/bin", ".cmd")])
 else:
     from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                      dir_lock_path, end_group, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
+                                      end_group, interrupt_socket, launch_desktop_app, lock_file,
                                       lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       open_private_file, own_memory, owned_by_current_user,
                                       port_program, private_ipc_endpoint, private_mode, release_group,

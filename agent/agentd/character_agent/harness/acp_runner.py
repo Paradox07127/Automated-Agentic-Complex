@@ -79,7 +79,7 @@ class AcpRunner(McpRunner):
 
     async def start_client(self):
         self.client = AcpAgent(self.config["agent_command"], {**self.env, **self.config["agent_env"]}, self.work_dir(),
-                               self.agent_request, self.agent_notification, self.exited, pass_fds=self.pass_fds)
+                               self.agent_request, self.agent_notification, self.exited)
         await self.client.start()
         self.init_reply = await self.client.request("initialize", INITIALIZE)
         if self.init_reply.get("protocolVersion") != 1:

@@ -68,9 +68,9 @@ class PiProcess:
     """The Node runner, as the link of a session."""
     CLOSE_WAIT = 1
 
-    def __init__(self, argv, env, cwd, pass_fds):
+    def __init__(self, argv, env, cwd):
         self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=cwd,
-                                     env=env, bufsize=0, close_fds=True, pass_fds=pass_fds, **new_group_options())
+                                     env=env, bufsize=0, **new_group_options())
         track_group(self.proc)
         self.write_lock = threading.Lock()
 
@@ -225,9 +225,9 @@ class ManagedPiSession(ManagedRunnerSession):
                 message["config"] = {**message["config"], "unpriced_usd_per_mtok": {"input": 0, "output": 0}}
         super()._send(message, link)
 
-    def _open(self, env, pass_fds):
+    def _open(self, env):
         return PiProcess([self.config.node, str(self.RUNNER), self.config.runtime_dir], env,
-                         Path(self.config.state_dir).absolute() / "workspace", pass_fds)
+                         Path(self.config.state_dir).absolute() / "workspace")
 
     def _environment(self):
         return pi_runner_environment(self.config.state_dir)

@@ -217,28 +217,6 @@ def private_ipc_endpoint(path):
     return stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid()
 
 
-def dir_lock_path(directory):
-    return Path(directory) / ".session.lock"
-
-
-def lock_dir(root, directory):
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    descriptors = []
-    try:
-        descriptors.append(os.open(root, flags))
-        for name in Path(directory).relative_to(root).parts:
-            descriptors.append(os.open(name, flags, dir_fd=descriptors[-1]))
-        lock = os.open(".session.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=descriptors[-1])
-        descriptors.append(lock)
-        lock_file(lock, blocking=False)
-        while len(descriptors) > 3:
-            os.close(descriptors.pop(0))
-        return lock, os.fstat(descriptors[1]), tuple(descriptors[:2])
-    except OSError:
-        for descriptor in descriptors: os.close(descriptor)
-        raise
-
-
 def lower_priority():
     os.nice(10)
 

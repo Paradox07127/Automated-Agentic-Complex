@@ -9,16 +9,16 @@ from pathlib import Path
 import queue
 import re
 import secrets
+import shutil
 import threading
 import time
 from urllib.parse import urlsplit
 
 from brain.egress import redact
+from infra import paths
 from infra.localtime import wall
 from infra.platform import child_environment, make_private_dir, open_private_file
 from infra.urls import is_loopback
-
-from .profile_cleanup import lock_runner_actor, release_runner_actor, remove_runner_actor
 
 # Bytes of one message: a native image reply must fit the 32 MiB authorized capture payload plus its framing.
 MAX_FRAME = 40 * 1024 * 1024
@@ -263,7 +263,7 @@ def cancelled_now(value):
 
 
 class ManagedRunnerSession:
-    """A session's engine. _open(env, pass_fds) gives the link to it: start(receive), which receive hears each message of and
+    """A session's engine. _open(env) gives the link to it: start(receive), which receive hears each message of and
     None at the end, send(message), stop_run(run_id), running, and close(), which returns once its processes are gone."""
     STEER_WAIT = 5
     IDLE_SECONDS = 900  # without a run, then its process ends; the next run starts one and sends the history
@@ -277,8 +277,11 @@ class ManagedRunnerSession:
         self.config = config
         self.tool_definitions = list(tool_definitions)
         self.permission_handler = permission_handler
+        folder = Path(config.state_dir).absolute()
+        # Goes with the engine: only a job's own folder in the app's runner directory.
+        self._job_folder = folder if (folder.parts[-5:-3] == (paths.CHARACTER_AGENT, paths.RUNNER)
+                                      and folder.parent.name == "jobs") else None
         self._link = None
-        self._runner_actor = None
         self._stream_lock = threading.Lock()
         self._state_lock = threading.RLock()
         self._events = queue.Queue()
@@ -291,7 +294,7 @@ class ManagedRunnerSession:
         self._steers = {}
         self.session_id = None
 
-    def _open(self, env, pass_fds):
+    def _open(self, env):
         raise NotImplementedError
 
     def _send(self, message, link):
@@ -428,9 +431,8 @@ class ManagedRunnerSession:
         return env
 
     def _spawn(self, system_prompt):
-        state_dir = Path(self.config.state_dir).absolute()
         with _reaping_lock:
-            pending = [reaper for reaper, actor in _reapers.items() if actor == state_dir]
+            pending = [reaper for reaper, folder in _reapers.items() if folder and folder == self._job_folder]
         for reaper in pending:
             reaper.join()
         with self._state_lock:
@@ -438,12 +440,8 @@ class ManagedRunnerSession:
             events = self._events = queue.Queue()
             self._seen = set()
             try:
-                env = self._environment()
-                lease = self._runner_actor = lock_runner_actor(state_dir)
-                link = self._open(env, (lease.lock,) if lease and lease.dir_fds else ())
+                link = self._open(self._environment())
             except OSError as error:
-                release_runner_actor(self._runner_actor)
-                self._runner_actor = None
                 raise HarnessError(self.UNAVAILABLE) from error
             self._link = link
             self._system_prompt = system_prompt
@@ -632,12 +630,12 @@ class ManagedRunnerSession:
             active["cancelled"] = True
         link.stop_run(active["id"])
 
-    def _reap(self, link, lease):
+    def _reap(self, link):
         try:
             link.close()
-            remove_runner_actor(self.config.state_dir, lease)
+            if self._job_folder:
+                shutil.rmtree(self._job_folder, ignore_errors=True)
         finally:
-            release_runner_actor(lease)
             with _reaping_lock:
                 del _reapers[threading.current_thread()]
 
@@ -645,14 +643,13 @@ class ManagedRunnerSession:
         with self._state_lock:
             self._cancel_idle()
             link, self._link = self._link, None
-            lease, self._runner_actor = self._runner_actor, None
             if self._active:
                 self._active["cancelled"] = True
             self._ready = None
             self.session_id = None
             if link is not None:
-                reaper = threading.Thread(target=self._reap, args=(link, lease), name="character-runner-reaper")
+                reaper = threading.Thread(target=self._reap, args=(link,), name="character-runner-reaper")
                 # Started before the lock lets anyone find it: Thread.join refuses a thread not yet started.
                 with _reaping_lock:
-                    _reapers[reaper] = Path(self.config.state_dir).absolute() if lease else None
+                    _reapers[reaper] = self._job_folder
                     reaper.start()

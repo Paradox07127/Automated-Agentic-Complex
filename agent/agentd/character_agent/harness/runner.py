@@ -29,9 +29,9 @@ def unchecked_words(calls):
 class Runner:
     NAME = None
 
-    def __init__(self, config, env, pass_fds=()):
+    def __init__(self, config, env):
         """config: HarnessConfig.wire(); env: the program's own."""
-        self.config, self.env, self.pass_fds = config, env, pass_fds
+        self.config, self.env = config, env
         self.queue = asyncio.Queue()
         self.client = None
         self.started = False  # start_client is done, and the end has not begun

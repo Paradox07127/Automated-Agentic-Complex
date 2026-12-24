@@ -225,7 +225,7 @@ class CodexRunner(Runner):
                     await preseed_backfill(cli, env, self.settings, root / "codex-preseed-home")
 
         self.client = AppServer(app_server_argv(cli, self.settings), env, str(root / "workspace"), self.server_request,
-                                self.exited, pass_fds=self.pass_fds)
+                                self.exited)
         await self.client.start()
         await handshake(self.client)
         self.effective = (await self.client.request("config/read", {"includeLayers": False})).get("config", {})

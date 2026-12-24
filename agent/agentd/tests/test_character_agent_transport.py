@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from support import HANG, assert_private, until
+from support import HANG, assert_private, link_dir, until
 from character_agent.harness.cli_transports import CodexConfig
 from character_agent.harness.pi_transport import PiProcess
 from character_agent.harness.transport import HarnessError, join_reapers, ManagedRunnerSession, record_frame, runner_environment
@@ -85,9 +85,9 @@ class FakeSession(ManagedRunnerSession):
         super().__init__(*args)
         self.runner = runner
 
-    def _open(self, env, pass_fds):
+    def _open(self, env):
         return PiProcess([sys.executable, "-I", "-B", "-X", "utf8", str(self.runner)], env,
-                         Path(self.config.state_dir).absolute() / "workspace", pass_fds)
+                         Path(self.config.state_dir).absolute() / "workspace")
 
 
 class ManagedTransportTests(unittest.TestCase):
@@ -105,8 +105,8 @@ class ManagedTransportTests(unittest.TestCase):
         join_reapers()  # a runner still open holds the directory it works in
         self.tmp.cleanup()
 
-    def session(self, permission_handler=None, **config):
-        cfg = CodexConfig(str(self.root / "state"), "fixture-model", "fixture-key", cli_path=str(self.root / "codex"), **config, **WORK)
+    def session(self, permission_handler=None, folder="state", **config):
+        cfg = CodexConfig(str(self.root / folder), "fixture-model", "fixture-key", cli_path=str(self.root / "codex"), **config, **WORK)
         session = FakeSession(self.runner, cfg, [{"name": "fixture", "description": "Test only",
                                                   "input_schema": {"type": "object"}}], permission_handler)
         self.sessions.append(session)
@@ -150,6 +150,23 @@ class ManagedTransportTests(unittest.TestCase):
             self.assertIsNone(told(), "it is still the same process")
             left_alone()
             self.assertEqual(told(), history)
+
+    def test_a_finished_jobs_folder_goes_and_nothing_else_does(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("the user's", encoding="utf-8")
+        runner = self.root / "character-agent/runner"
+        folders = [runner / "codex/jobs/one", runner / "codex/jobs/two", runner / "codex", self.root / "work/jobs/three"]
+        sessions = [self.session(folder=folder) for folder in folders]
+        for folder, session in zip(folders, sessions):
+            list(session.stream("history", system_prompt="persona"))
+            link_dir(folder / "link", outside)
+        for i in (0, 2, 3):
+            sessions[i].close()
+        join_reapers()
+        self.assertEqual([folder.exists() for folder in folders], [False, True, True, True])
+        self.assertTrue(sessions[1].running)
+        self.assertTrue((outside / "keep.txt").exists())
 
     def test_a_slow_reader_gets_every_event_and_its_engine_lives(self):
         session = self.session()

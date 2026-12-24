@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from observation.timeline import Timeline  # noqa: E402
 import support  # noqa: E402
 from support import lock_fact, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
@@ -41,7 +42,6 @@ import test_user_store_migrations as migrations  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"}
-ATTENTION = {"events"}
 SERVER = Path(__file__).resolve().parents[1] / "server.py"
 
 
@@ -129,28 +129,37 @@ class ResetTest(unittest.TestCase):
     def test_every_store_is_emptied_and_the_settings_are_kept(self):
         self.seed()
         self.server.trace.flush()
-        tables, activity = support.fill_tables(self.state / "agentd.sqlite"), support.fill_tables(self.state / "activity.sqlite")
-        for table in ATTENTION:
-            self.assertGreater(self.count("attention.sqlite", table), 0, table)
         workspace = WorkspaceService(paths.character_files(self.state))
         scope = workspace.create_scope([self.tmp.name])["scope_id"]
+        timeline = Timeline(paths.timeline_db(self.state), Blacklist(self.state / "blacklist.json"))
+        with timeline.db:
+            timeline.db.execute("INSERT INTO timeline (ts, text) VALUES (1, 'typed-words')")
+            timeline.db.execute("INSERT INTO now VALUES (1, ?)", (json.dumps({"window": "typed-words"}),))
+        stores = {path: support.fill_tables(path) for path in self.state.rglob("*.sqlite")}
         workspace.close()
+        timeline.close()
         settings = RuntimeSettings(self.state, lambda provider: None)
         settings.save({**settings.snapshot(), "scope_id": scope})
-        for directory in (gone := (self.state / TRIED_DIR, self.state / RUN_DIR, paths.rig_cache(self.state))):
-            directory.mkdir(parents=True)
-            (directory / "keys.bin").write_bytes(b"keys")
+        outside = Path(self.enterContext(tempfile.TemporaryDirectory()), "the user's.txt")
+        outside.write_text("text", encoding="utf-8")
+        for directory in (gone := (self.state / TRIED_DIR, self.state / RUN_DIR, paths.rig_cache(self.state),
+                                   paths.runner(self.state))):
+            (directory / "codex/logs").mkdir(parents=True)
+            (directory / "codex/logs/keys.bin").write_bytes(b"keys")
+            support.link_dir(directory / "link", outside.parent)
         self.stop()
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)
-        self.assertEqual(line["rows"], dict.fromkeys((tables | activity | ATTENTION) - KEPT, 0))
+        self.assertEqual({path.name for path in stores}, {"agentd.sqlite", "activity.sqlite", "attention.sqlite", "timeline.sqlite",
+                                                          "runs.sqlite", "character-workspace.sqlite"})
+        self.assertFalse(any(line["rows"].values()), line["rows"])
         self.assertTrue(all(n > 0 for n in line["deleted"].values()), line["deleted"])
-        self.assertEqual({table for table in tables if self.count("agentd.sqlite", table)}, KEPT)
-        self.assertEqual({table for table in activity if self.count("activity.sqlite", table)}, set())
-        for table in ATTENTION:
-            self.assertEqual(self.count("attention.sqlite", table), 0, table)
+        self.assertEqual({table for path, tables in stores.items() for table in tables
+                          if self.count(path.relative_to(self.state), table)}, KEPT | {"now", "character_metadata"})
+        self.assertNotIn(b"typed-words", paths.timeline_db(self.state).read_bytes())
         self.assertIsNone(RuntimeSettings(self.state, lambda provider: None).snapshot()["scope_id"])
         self.assertEqual([d for d in gone if d.exists()], [])
+        self.assertTrue(outside.exists())
 
     def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
         from character_agent.integration import CharacterAgentController
@@ -276,15 +285,16 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual(self.count("agentd.sqlite", "timed"), 1)
 
     def test_a_reader_that_keeps_the_deleted_words_in_the_wal_makes_it_incomplete(self):
-        marker = "reset-marker-" + "7a1d4b" * 8
+        marker, connect = "reset-marker-" + "7a1d4b" * 8, sqlite3.connect
         db = open_store(self.state / "agentd.sqlite")
         self.addCleanup(db.close)
         for _ in range(20):
             Timed(db).add(marker, at=time.time() + 600)
         db.execute("BEGIN")
         db.execute("SELECT COUNT(*) FROM timed").fetchone()  # its snapshot still has the marker rows
-        code, line = reset_local_data(self.state)
-        self.assertEqual((code, line.get("error")), (1, "reset_incomplete"), line)
+        with patch("daemon.lifecycle.sqlite3.connect", lambda path: connect(path, timeout=0.2)):
+            _, line = lifecycle.reset_local_data(self.state)
+        self.assertEqual(line.get("error"), "reset_incomplete", line)
         db.rollback()
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)

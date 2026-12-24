@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from support import give_stores, until, HANG, dev_character, model_services, user
+from support import give_stores, link_dir, until, HANG, dev_character, model_services, user
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
@@ -254,12 +254,19 @@ class IntegrationTests(IntegrationFixture):
             self.line('解释这段文字', quote={'text': '会议改到周四', 'app': None, 'dropped': True})
         self.assertIn('会议改到周四', self.sessions[-1].calls[-1]['prompt'])
 
-    def test_startup_discards_the_codex_log_database_an_unclean_exit_left(self):
-        logs = self.root / 'character-agent' / 'runner' / 'codex' / 'logs'; logs.mkdir(parents=True)
-        (logs / 'logs_2.sqlite').write_text('tool result', encoding='utf-8')
+    def test_startup_discards_what_an_unclean_exit_left_and_nothing_else(self):
+        runner = self.root / 'character-agent' / 'runner'
+        logs = runner / 'codex' / 'logs'
+        left = [logs / 'logs_2.sqlite', runner / 'codex/isolated-state-v1/sqlite/state_5.sqlite',
+                *(runner / backend / 'jobs/line-1/prompt.txt' for backend in ('codex', 'pi', 'claude', 'acp'))]
+        kept = [runner.parent / 'files/report.md', runner / 'codex/codex/auth.json', self.root / 'outside/jobs/user.txt']
+        for file in (*left, *kept):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text('text', encoding='utf-8')
+        link_dir(left[-1].parent / 'link', kept[-1].parent)
         other = CharacterAgentController(self.server, self.root, session_factory=self.factory)
         other.close()
-        self.assertEqual(list(logs.iterdir()), [])
+        self.assertEqual([file for file in (*left, *kept) if file.exists()], kept)
 
     def test_control_panel_switch_preserves_the_role_but_isolates_native_context(self):
         first = self.server.history.conversations.list()[0]
