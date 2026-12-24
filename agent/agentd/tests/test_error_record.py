@@ -1,5 +1,6 @@
 """agentd-error.jsonl: the envelope and its folding, route errors, failed turns, speech failures and missing grants."""
 import json
+import time
 import unittest
 from unittest.mock import patch
 
@@ -39,7 +40,6 @@ class FailureCodeTest(unittest.TestCase):
 class RouteErrorTest(unittest.TestCase):
     def setUp(self):
         support.enable_plugins(self)
-        self.enterContext(patch("daemon.announce.WINDOW_S", 0.0))  # before the tick loop plans its first flush
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         support.give_stores(self, self.server)
         self.lines = []
@@ -60,7 +60,7 @@ class RouteErrorTest(unittest.TestCase):
             log.record("fixture", "again")
         self.server.errors = log
         now[0] += WINDOW_S
-        support.until(self, lambda: len(self.lines) == 2)
+        self.server._beat(time.monotonic(), {})
         self.assertEqual([r["count"] for r in records(self.lines)], [1, 2])
 
     def test_a_4xx_is_recorded_with_route_status_and_code_but_no_body_or_query_value(self):
