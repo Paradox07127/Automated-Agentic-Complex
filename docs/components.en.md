@@ -16,7 +16,6 @@ Agentic Complex's installer holds six component types and no characters. Both ma
 | `harness.pi` | Node and the Pi runtime | `agentd` | As above |
 
 - Each component directory contains a `component.json` with its ID, version, file count and size, entrypoints, and dependencies. Host and renderer files stay at their designated paths within the app. Other components use `payload/`.
-- The browser extension in `agent/browser` is installed separately from the release.
 
 ## 2. Install and run
 
@@ -50,7 +49,6 @@ The commands below can run without other release components installed. `<python>
 | `web-ui` | Run `npm --prefix web run dev` and open `/main.html#/overview`. The fake bridge supplies host and agentd responses. | — | `web-unit`, `web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | Release `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <dir> --character-catalog <library>/current.json`. Port 0 asks the operating system to choose a port, written to `<dir>/ui-runtime.json`. Without `--character-catalog` (and without `AGENTD_DEV_CATALOG`) agentd has no library and starts without a character. Use `-- --describe` to print contract versions. | Runs without the host. | `agentd-unit` (including `test_c9_process.py`) |
-| Browser extension (separate from the release) | `node --test agent/browser/extension/test_*.mjs` | The native host runs and reports that agentd is unavailable. | `browser-unit` |
 
 Components exchange data through their interfaces. Check each entry point in the table, then verify that the app starts and loads the components it needs.
 

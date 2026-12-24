@@ -18,19 +18,12 @@ from observation.attention import AFK_AFTER, AttentionStore  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
 from observation.timeline import SEGMENT_S  # noqa: E402
-from support import HANG, add_episode, add_session, deny_blacklist, wait_for  # noqa: E402
-from test_clear_properties import HOOK, UI, World, marker, tables  # noqa: E402
+from support import HANG, add_episode, add_session, wait_for  # noqa: E402
+from test_clear_properties import UI, World, marker, tables  # noqa: E402
 
 T0 = 1792300000.0
 SAFARI = {"app": "Safari", "bundle_id": "com.apple.Safari", "pid": 10, "window_id": 1, "title": "新闻"}
 CODE = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11, "window_id": 2, "title": "server.py"}
-
-
-def attention_context(attention):
-    """The context rows of an AttentionStore, oldest first."""
-    with attention.lock:
-        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
-    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
 
 
 def beat(ts, front, idle=0.0, mouse=None, **extra):
@@ -49,7 +42,7 @@ class AttentionTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)
         self.now = T0
-        self.blacklist = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        self.blacklist = Blacklist(Path(self.tmp.name) / "blacklist.json")
         self.store = self.open("attention.sqlite")
 
     def open(self, name):
@@ -106,7 +99,7 @@ class AttentionTest(unittest.TestCase):
         self.now += 6
         self.assertIsNone(self.store.front_window_id())
         hides = Path(self.tmp.name) / "hides.json"
-        hides.write_text(json.dumps({**DEFAULTS, "mode": "deny", "bundle_ids": [CODE["bundle_id"]]}), encoding="utf-8")
+        hides.write_text(json.dumps({**DEFAULTS, "bundle_ids": [CODE["bundle_id"]]}), encoding="utf-8")
         self.store.blacklist = Blacklist(hides)
         self.store.ingest(beat(self.now, CODE))
         self.assertIsNone(self.store.front_window_id())
@@ -125,78 +118,14 @@ class AttentionTest(unittest.TestCase):
         self.feed(T0, 3, {**SAFARI, "url_host": "github.com/me/secret"})
         self.assertIsNone(self.store.events("window")[0]["data"]["url_host"])
 
-    def browse(self, ts, kind="heartbeat", **fields):
-        self.now = ts
-        self.store.ingest_browser({"type": kind, "ts": ts, "url_host": "github.com", "title": "PR",
-                                   "audible": False, "visible": True, "tab_id": 1, "window_focused": True, **fields})
-
-    def test_windows_chrome_window_borrows_extension_hosts(self):
-        self.browse(T0)
-        self.feed(T0, 10, {"app": "Google Chrome", "bundle_id": "chrome.exe", "title": "PR", "url_host": None})
-        self.browse(T0 + 10)
-        self.assertEqual(self.items("domain"), {"github.com": 10.0})
-
-    def test_page_text_is_dropped_while_secure_input_is_on(self):
-        self.feed(T0, 1, SAFARI, secure_input=True)
-        self.browse(T0 + 2, "page", text="密码框旁边的正文")
-        self.browse(T0 + 3, "selection", text="选中")
-        self.assertEqual(attention_context(self.store), [])
-        # Control: the next heartbeat clears secure_input and text is kept again.
-        self.feed(T0 + 4, 1, SAFARI)
-        self.browse(T0 + 6, "selection", text="选中")
-        self.assertEqual([c["text"] for c in attention_context(self.store)], ["选中"])
-
-    def test_selection_belongs_to_its_tab(self):
-        self.browse(T0, "selection", text="A 的选中", browser_session="S1", tab_id=1, document_id="D1")
-        self.browse(T0 + 1, browser_session="S1", tab_id=1, document_id="D1")
-        self.assertEqual(self.store.latest_selection()["text"], "A 的选中")  # control: still on tab A
-        # Same host and title; tab B's document is not known yet.
-        self.browse(T0 + 2, browser_session="S1", tab_id=2, document_id=None)
-        self.assertIsNone(self.store.latest_selection())
-
-    def test_unfocused_browser_stops_domain_time_and_withholds_context(self):
-        chrome = {"app": "Google Chrome", "bundle_id": "com.google.Chrome", "title": "PR"}
-        self.browse(T0)
-        self.browse(T0 + 1, "page", text="old page")
-        self.browse(T0 + 1, "selection", text="old selection")
-        self.feed(T0, 30, chrome)
-        self.browse(T0 + 10, window_focused=False, visible=False, audible=True)
-        self.browse(T0 + 30, window_focused=False, visible=False, audible=True)
-        self.assertIsNone(self.store.current_page())
-        self.assertIsNone(self.store.latest_selection())
-        self.assertEqual(self.items("domain"), {"github.com": 10.0})
-
-    def test_sleep_blocks_inflight_text_and_requires_a_fresh_browser_heartbeat_after_wake(self):
-        self.browse(T0)
-        self.browse(T0 + 1, "page", text="before sleep")
-        self.browse(T0 + 1, "selection", text="before sleep selection")
-        self.feed(T0 + 2, 0, SAFARI, asleep=True)
-        self.assertIsNone(self.store.current_page())
-        self.assertIsNone(self.store.latest_selection())
-        before = len(attention_context(self.store))
-        self.browse(T0 + 3, "page", text="inflight while asleep")
-        self.browse(T0 + 3, "selection", text="inflight while asleep selection")
-        self.assertEqual(len(attention_context(self.store)), before)
-        self.feed(T0 + 20, 0, SAFARI)
-        self.browse(T0 + 4)  # pre-wake queued heartbeat must not reopen capture
-        self.browse(T0 + 4, "page", text="queued before wake")
-        self.assertIsNone(self.store.current_page())
-        self.assertEqual(len(attention_context(self.store)), before)
-        self.browse(T0 + 21)
-        self.browse(T0 + 21, "page", text="fresh after wake")
-        self.assertEqual(self.store.current_page()["text"], "fresh after wake")
-
-    def test_beats_and_browser_messages_from_before_a_clear_are_not_stored(self):
+    def test_beats_from_before_a_clear_are_not_stored(self):
         for delete in (lambda: self.store.delete_since(T0), self.store.clear_tables):
             with self.subTest(delete=delete):
                 self.now = T0 + 10
                 delete()
                 self.store.ingest(beat(T0 + 9, SAFARI))
-                self.store.ingest_browser({"type": "heartbeat", "ts": T0 + 9, "url_host": "github.com", "title": "PR"})
-                self.store.ingest_browser({"type": "page", "ts": T0 + 9, "url_host": "github.com", "title": "PR", "text": "正文"})
                 self.assertEqual([e["ts"] for e in self.store.ingest_events([raw(T0 + 9), raw(T0 + 11)])], [T0 + 11])
-                self.assertEqual((self.store.events("window"), self.store.events("browser"), attention_context(self.store)),
-                                 ([], [], []))
+                self.assertEqual(self.store.events("window"), [])
 
     def test_input_never_reaches_sqlite(self):
         sensed = {"input": {"keys_10s": 31, "key_idle_s": 0.4, "moves_10s": 7}, "front_audio_out": True}
@@ -205,7 +134,7 @@ class AttentionTest(unittest.TestCase):
         self.store.close()
         db = sqlite3.connect(str(self.path))
         self.addCleanup(db.close)
-        stored = json.dumps([db.execute(f"SELECT * FROM {t}").fetchall() for t in ("events", "context")])
+        stored = json.dumps(db.execute("SELECT * FROM events").fetchall())
         # the declared category stays in memory; only the app category it resolves to is kept
         for word in ("keys_10s", "key_idle_s", "moves_10s", "input", "front_audio_out", "app-category", "developer-tools"):
             self.assertNotIn(word, stored)
@@ -217,14 +146,9 @@ class AttentionTest(unittest.TestCase):
         def fill(kind="value"):
             self.store.ingest_events([raw(T0 + i, kind=kind, value=marker) for i in range(20)])
 
-        def context():
-            self.store.db.execute("INSERT INTO context (ts, kind, url_host, title, text) VALUES (?, 'page', 'a.example', '页',"
-                                  " ?)", (T0, marker))
-            self.store.db.commit()
         deletes = {"delete_since": (fill, lambda s: s.delete_since(T0)),
                    "delete_hidden": (fill, lambda s: s.delete_hidden(lambda data: True)),
                    "clear_tables": (fill, lambda s: s.clear_tables()),
-                   "clear_browser_text": (context, lambda s: s.clear_browser_text()),
                    "clear_typed_text": (fill, lambda s: s.clear_typed_text()),
                    "clear_agent_sessions": (lambda: fill("agent"), lambda s: s.clear_agent_sessions())}
         for name, (write, delete) in deletes.items():
@@ -280,11 +204,11 @@ class Watched(World):
 
 
 class Lists:
-    """The entries the test added, and the mode: which of its windows they hide. A window of no app or site is a
+    """The entries the test added: which of its windows they hide. A window of no app or site is a
     record from no window, of which only its text, the title, is judged; {"windows": [...]}, a record made of several."""
 
     def __init__(self):
-        self.entries, self.mode = set(), "deny"
+        self.entries = set()
 
     def hides(self, window):
         if "windows" in window:
@@ -292,33 +216,31 @@ class Lists:
         app, host = window.get("app"), window.get("url_host")
         return app is not None and ("app_names", app) in self.entries \
             or host is not None and ("domains", host) in self.entries \
-            or any(field == "title_patterns" and value in (window.get("title") or "") for field, value in self.entries) \
-            or self.mode == "allow" and bool(app or host)  # the allow lists stay empty
+            or any(field == "titles" and value in (window.get("title") or "") for field, value in self.entries)
 
 
 def lists_plan(rng):
     """Steps (name, args) over three apps, three titles and two sites, each named by a marker; at least one entry
-    is added, and the last steps remove one added in deny mode and observe a window again."""
+    is added, and the last steps remove one added and observe a window again."""
     apps = [marker(rng) for _ in range(3)]
     titles = [f"标题{marker(rng)}" for _ in range(3)]
     sites = [f"{marker(rng)}.test" for _ in range(2)]
     window = lambda: {"app": rng.choice(apps), "title": rng.choice(titles),  # noqa: E731
                       "url_host": rng.choice(sites + [None])}
-    entry = lambda: rng.choice([("app_names", rng.choice(apps)), ("title_patterns", rng.choice(titles)),  # noqa: E731
+    entry = lambda: rng.choice([("app_names", rng.choice(apps)), ("titles", rng.choice(titles)),  # noqa: E731
                                 ("domains", rng.choice(sites))])
     makers = {"observe": (8, lambda: {"window": window()}), "chat": (2, lambda: {}), "summarize": (2, lambda: {}),
               "episode": (2, lambda: {"window": window()}),
               "work": (2, lambda: {"windows": [window() for _ in range(rng.choice((1, 2)))]}),
               "unwindowed": (2, lambda: {"title": rng.choice(titles)}),
               "add": (4, lambda: {"entry": entry(), "delete_existing": rng.random() < 0.3}),
-              "remove": (3, lambda: {"entry": entry()}), "restore": (1, lambda: {}),
-              "mode": (1, lambda: {"mode": rng.choice(("allow", "deny"))})}
+              "remove": (3, lambda: {"entry": entry()}), "restore": (1, lambda: {})}
     names = [name for name, (weight, _) in makers.items() for _ in range(weight)]
     steps = [(name, makers[name][1]()) for name in (rng.choice(names) for _ in range(LISTS_STEPS))]
     if not any(name == "add" for name, _ in steps):
         steps.insert(rng.randrange(len(steps)), ("add", makers["add"][1]()))
     added = [args["entry"] for name, args in steps if name == "add"]
-    return steps + [("mode", {"mode": "deny"}), ("remove", {"entry": rng.choice(added)}),
+    return steps + [("remove", {"entry": rng.choice(added)}),
                     ("observe", {"window": window()})]
 
 
@@ -371,12 +293,12 @@ class ListsRun:
         return {**self.front(window), "text": text, "source": "ax", "secure_input": False, "request_id": None}
 
     def observe(self, window):
-        """Seven seconds of beats on window, then its typed text, its timeline records, its text and its page."""
+        """Seven seconds of beats on window, then its typed text, its timeline records, its text."""
         world, ts = self.world, time.time()
         for _ in range(7):
             world.now += 1
             self.post("/user/coarse", {"ts": world.now, "idle_s": 0, "window": {"front": self.front(window)}})
-        typed, said, shown, page = (marker(world.rng) for _ in range(4))
+        typed, said, shown = (marker(world.rng) for _ in range(3))
         self.post("/context/events", {"events": [{"ts": ts, "kind": "value", "app": window["app"],
                                                   "window": window["title"], "url_host": window["url_host"],
                                                   "value": f"输入{typed}"}]})
@@ -388,11 +310,6 @@ class ListsRun:
         self.post("/context/text", self.text(window, f"正文{shown}"))
         for mark in (typed, said, shown):
             self.item(mark, window)
-        if window["url_host"]:
-            tab = {"url_host": window["url_host"], "title": window["title"], "browser_session": "s", "tab_id": 1}
-            self.post("/context/browser", {"type": "heartbeat", "ts": world.now, **tab}, HOOK)
-            self.post("/context/browser", {"type": "page", "ts": world.now, **tab, "text": f"网页{page}"}, HOOK)
-            self.item(page, {"url_host": window["url_host"], "title": window["title"]})
         if not self.lists.hides(window):
             return self.shown(window)
         return []
@@ -508,12 +425,6 @@ class ListsRun:
         assert status == 200, (status, answer)
         return []
 
-    def mode(self, mode):
-        self.post("/blacklist/mode", {"mode": mode})
-        self.removed = self.removed or self.lists.mode == "allow" and mode == "deny"
-        self.lists.mode = mode
-        return []
-
     def hidden(self):
         """The markers every item of which the lists hide now."""
         marks = {}
@@ -544,12 +455,11 @@ class ListsRun:
             [knowledge.call("knowledge_read", {"source": "episodes", "id": str(i)}) for i in self.episode_ids],
             server.episodes.between(now - 86400, now + 1), server.day_arc(today.isoformat()),
             log.inject(now), log.sessions(), log.sessions_on(today.isoformat()), log.day(today.isoformat())])
-        places["turn context"] = server.context(reads=True)
+        places["turn context"] = server.context()
         places["model prompts"] = "\n".join(prompts)
         places["current window"] = dump([attention.focus(), attention.focus_snapshot(), attention.dwell(),
                                          [attention.front_window(window["app"]) for _, window in self.items
                                           if window.get("app")]])
-        places["pages"] = dump([attention.current_page(), attention.latest_selection(), page := attention.recent_page(0), page and attention.page(page["id"])])
         places["typed"] = dump(attention.recent_events(0))
         places["timeline"] = dump([timeline.now(), [timeline.records(s["segment"]) for s in timeline.segments()],
                                    server.summaries.latest()])

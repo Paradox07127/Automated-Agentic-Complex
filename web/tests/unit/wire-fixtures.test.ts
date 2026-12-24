@@ -30,7 +30,7 @@ const PATHS: Record<string, string> = {
 };
 /** Not in the fake: no page reads them over agentd. Outside programs read /integration, the shell reads /running, saves /memory/export and pushes
  *  /desktop/presence, and the others have no reader in the app's pages. */
-const UNSERVED = ['/running', '/context/browser/policy', '/character/state/history', '/recognizer/model', '/memory/export', '/desktop/presence', '/summary/runs', '/trace/decisions', '/trace/events',
+const UNSERVED = ['/running', '/character/state/history', '/recognizer/model', '/memory/export', '/desktop/presence', '/summary/runs', '/trace/decisions', '/trace/events',
   '/diag/observations/:request_id', '/agent/goals', '/integration/motions', '/integration/reminders/:request_id', '/integration/memory', '/integration/timeline', '/characters', '/characters/:character_id/preview'];
 
 afterEach(() => vi.unstubAllGlobals());

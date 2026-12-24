@@ -155,8 +155,8 @@
     "ask": "Please check this window",
     "fail": "Read My Screen didn’t finish: {{reason}}",
     "offline": "Background service not running",
-    "browserUnknown": "Couldn’t tell whether this browser window is private. Allow Automation (Browser) for this app in System Settings, then try again in Chrome; Safari windows can’t be checked, so read another window instead",
-    "browserUnknownWindows": "Couldn’t tell whether this browser window is private. Only Chrome and Edge windows can be checked: try again in a moment, or read another window instead",
+    "browserUnknown": "Couldn’t tell whether this browser window is private. Only Chrome windows can be checked: allow Automation (Browser) for this app in System Settings, then try again. From other browsers, copy the content and paste it into the chat",
+    "browserUnknownWindows": "Couldn’t tell whether this window is private. Among browsers, only Chrome and Edge windows can be checked: try again in a moment. From other browsers, copy the content and paste it into the chat",
     "why": {
       "secure_input": "Secure input is on",
       "no_focus": "No usable front window found",
@@ -213,7 +213,11 @@
     "dropItems_one": "{{count}} item",
     "dropItems_other": "{{count}} items",
     "offline": "Background service not running",
-    "speechFailed": "Couldn’t read the reply aloud. Click for the voice settings"
+    "speechFailed": "Couldn’t read the reply aloud. Click for the voice settings",
+    "onlyListed": "“Allow List Only” is gone, and Screen Awareness is off",
+    "onlyListedText": "There is only the exclude list now: everything not on it is read, by Read My Screen, Live Desktop Collaboration and Computer Control too. In Features › Screen Awareness, add what should stay unread to the exclude list, then turn Screen Awareness on again",
+    "oldTitles": "The exclude list has window titles in an old form; write them again",
+    "oldTitlesText": "A window title is now plain words. Until you write them again, no window is read. In Features › Screen Awareness, remove the ones marked “old form” from the exclude list, then add the words to exclude"
   },
   "mask": {
     "privateKey": "[hidden: private key]",

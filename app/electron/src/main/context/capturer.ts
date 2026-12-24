@@ -356,7 +356,7 @@ export class ContextCapturer {
     if (!r.ok || await this.focusSecure(r)) return { secureInput: true, front: null };
     const front = r.result.front, pid = front?.pid ?? null, windowId = front?.window?.window_id ?? null;
     const shows = (s: AttentionSample | null) => s !== null && (s.front?.pid ?? null) === pid && (s.front?.windowId ?? null) === windowId;
-    const held = shows(this.sample) && !(this.ports.aware() && mayBePrivate(front?.app_id));
+    const held = shows(this.sample) && !(this.ports.aware() && front !== null && mayBePrivate(front.app_id, front.exe));
     const s = held ? this.sample : await this.nextSample();
     if (!held && s?.secureInput) return { secureInput: true, front: null };
     return { secureInput: false, front: s !== null && shows(s) ? frontWindow({ ...s, secureInput: false }) : null };
@@ -398,7 +398,7 @@ export class ContextCapturer {
     if (!w) return null;
     let r = await this.guardedSample(), browser: ReturnType<typeof browserState> | null = null;
     const app = this.askable(r, w);
-    if (app !== null && mayBePrivate(app.id)) {
+    if (app !== null && mayBePrivate(app.id, app.exe)) {
       let tab: HelperAnswer<'browser.front_tab'> | null = null;
       if (browserAsks(app.id)) {
         tab = await this.ports.helper.request('browser.front_tab', { app_id: app.id });
@@ -406,7 +406,7 @@ export class ContextCapturer {
         const now = this.askable(r, w);
         if (now?.id !== app.id || now.frontPid !== app.frontPid) tab = null;
       }
-      browser = browserState(app.id, tab, windowId);
+      browser = browserState({ appId: app.id, exe: app.exe }, tab, windowId);
     }
     // A helper that does not answer, a locked screen, and a last beat locked, asleep or in secure input count as secure input.
     const secure = !r.ok || r.result.locked || this.screenOff() || this.sample?.secureInput === true || await this.focusSecure(r);
@@ -415,12 +415,12 @@ export class ContextCapturer {
 
   /** The app id of `w` and the front process, while `w` is the front app's focused window or a window of ours is in front;
    *  null otherwise. A window listed without its app id is judged by the app id of the front app that has it focused. */
-  private askable(r: HelperAnswer<'attention.sample'>, w: RawWindow): { id: string; frontPid: number } | null {
+  private askable(r: HelperAnswer<'attention.sample'>, w: RawWindow): { id: string; exe: string | null | undefined; frontPid: number } | null {
     const front = r.ok ? r.result.front : null;
     if (front === null) return null;
     const focused = front.pid === w.pid && (w.appId === null || front.app_id === w.appId) && front.window?.window_id === w.windowId;
     const id = focused ? front.app_id : this.ports.ownPids().includes(front.pid) ? w.appId : null;
-    return id === null ? null : { id, frontPid: front.pid };
+    return id === null ? null : { id, exe: w.exe ?? (focused ? front.exe : null), frontPid: front.pid };
   }
 
   /** The next attention beat; null when none comes in time (locked, asleep or the sampler stopped). */

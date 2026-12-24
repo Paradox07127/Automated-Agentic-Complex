@@ -13,7 +13,7 @@ from daemon.start_observation import build_capture  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.facing_decisions import GLANCE_LEASE  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import HANG, budget_store, deny_blacklist, until  # noqa: E402
+from support import HANG, budget_store, until  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
 import test_character_agent_integration  # noqa: E402
 import test_server  # noqa: E402
@@ -43,7 +43,7 @@ class TraceServerCase(test_server.FeedServerCase):
 
     def use_attention(self):
         self.server.attention = AttentionStore(Path(self.data.name) / "attention.sqlite",
-                                               Blacklist(deny_blacklist(Path(self.data.name) / "blacklist.json")))
+                                               Blacklist(Path(self.data.name) / "blacklist.json"))
 
     def line(self, text, **extra):
         conn, response = self.open_feed()
@@ -190,7 +190,7 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
     def look_at(self, window_id):
         """The user is just back in front of window_id: one beat has come."""
         attention = self.server.attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite", Blacklist(
-            deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
+            Path(self.tmp.name) / "blacklist.json"))
         self.addCleanup(attention.close)
         self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, False, budget_store(self))
         attention.ingest({"ts": time.time(), "front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11,

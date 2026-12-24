@@ -101,6 +101,18 @@ describe('Screen Awareness\'s records while it is off', () => {
     expect(getPlugins().screen_awareness).toBe(false);
   });
 
+  it('reads and writes the exclusion list, which holds for the other features that read the screen', async () => {
+    const sent = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    setPlugins({ [pluginKey('screen_awareness')]: false });
+    await pluginsSaved();
+    await mount('&item=exclude');
+    const list = within(await screen.findByRole('region', { name: '排除的应用与网站' }));
+    await list.findByText(/网站 │ icbc\.com\.cn/);
+    fireEvent.change(list.getByLabelText('要排除的内容'), { target: { value: '钉钉' } });
+    await act(async () => void fireEvent.click(list.getByRole('button', { name: '添加' })));
+    expect(sent).toHaveBeenCalledWith('POST', '/blacklist', { field: 'app_names', value: '钉钉', delete_existing: false }, undefined);
+  });
+
   it('says a clear that did not finish failed, why, and what to do', async () => {
     await clearOff(true);
     expect(await screen.findByText(i18n.t('settingsGroups:data.deleteFailed', { error: i18n.t('settingsGroups:data.incomplete') }))).toBeTruthy();

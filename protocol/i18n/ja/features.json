@@ -497,10 +497,6 @@
     "motionImport": {
       "title": "外部モーション・ダンスプロジェクトと MMD の取り込み",
       "subtitle": "VMD / BVH / glTF / VRMA / FBX のリターゲットと MMD ダンスステージの丸ごと再生"
-    },
-    "browserExtension": {
-      "title": "ブラウザ拡張のインストールとプライバシーフィルター",
-      "subtitle": "閲覧中のページ（本文は任意）をキャラクターに伝え、ドメインのブロックリストを内蔵"
     }
   },
   "help": {

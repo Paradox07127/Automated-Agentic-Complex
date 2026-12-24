@@ -94,7 +94,7 @@ The model you chose must be able to see pictures. With a compatible API, also tu
 | Case | Can she use it? |
 | --- | --- |
 | Buttons and page structure in a browser | No, and she cannot draw boxes there |
-| Selected text and page screenshots in a browser | Only in Chrome (and Edge on Windows), and only with Screen Awareness on. Not in Safari: copy the text and paste it to her |
+| Selected text and page screenshots in a browser | Only in Chrome (and Edge on Windows), and only with Screen Awareness on. From other browsers, copy the text and paste it to her |
 | Chat apps such as WeChat, QQ and Telegram, password managers, some banking and payment sites | On the Exclude List by default |
 | Private windows, password fields | Never read |
 

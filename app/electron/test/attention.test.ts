@@ -3,9 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import type { ErrorInput } from '../src/common/error-record.ts';
-import { BlacklistFile } from '../src/main/attention/blacklist.ts';
-import { appKitY, type AttentionSample, type BlacklistRules, browserState, coarseBeat, composeSample, EMPTY_BLACKLIST, hides,
+import { BlacklistFile, forgetOnlyListed, leftFromBefore, stopAwarenessOfOnlyListed } from '../src/main/attention/blacklist.ts';
+import { appKitY, type AttentionSample, type BlacklistRules, browserAsks, browserState, coarseBeat, composeSample, HIDE_ALL, hides,
   parseBlacklist, type RawAttention, redactText, Reflex, windowPart } from '../src/common/attention.ts';
 
 const OWN = [4000];
@@ -50,8 +49,8 @@ const ctx = (o: Partial<Parameters<typeof composeSample>[1]> = {}): Parameters<t
 const sample = (r: Record<string, unknown>, o: Partial<Parameters<typeof composeSample>[1]> = {}) =>
   composeSample(r as RawAttention, ctx(o));
 
-// Deny mode unless `json` says otherwise; `rules({})` reads every window but our own.
-const rules = (json: Record<string, unknown>): BlacklistRules => parseBlacklist({ mode: 'deny', ...json });
+// `rules({})` reads every window but our own.
+const rules = (json: Record<string, unknown>): BlacklistRules => parseBlacklist(json);
 
 const payload = (s: AttentionSample, bl: BlacklistRules = rules({}), redact = true) => windowPart(s, bl, OWN, redact);
 
@@ -63,11 +62,11 @@ const withAxTitle = (axTitle: string | null, windowTitle = 'notes.txt', id = 'co
     window: { window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 }, title: windowTitle } },
 });
 
-test('privacy: the AX title goes through the same rules: incognito, title patterns, redaction, 256 code points', () => {
+test('privacy: the AX title goes through the same rules: incognito, title rules, redaction, 256 code points', () => {
   for (const incognito of [null, true]) {
     assert.equal(sample(withAxTitle('Secret tab', 'x', 'com.apple.Safari'), { browser: { host: null, incognito } }).front?.title, null);
   }
-  assert.deepEqual(payload(sample(withAxTitle('Payroll 2026', 'notes.txt')), rules({ title_patterns: ['Payroll'] })).front, { app: '<hidden>' });
+  assert.deepEqual(payload(sample(withAxTitle('Payroll 2026', 'notes.txt')), rules({ titles: ['Payroll'] })).front, { app: '<hidden>' });
   const mail = sample(withAxTitle('From a.b@example.com', 'Inbox'));
   assert.equal((payload(mail).front as Record<string, unknown>).title, 'From [已遮蔽:邮箱]');
   assert.equal([...((payload(sample(withAxTitle('𝄞'.repeat(300)))).front as Record<string, unknown>).title as string)].length, 256);
@@ -76,73 +75,41 @@ test('privacy: the AX title goes through the same rules: incognito, title patter
 
 // ---- Privacy: blacklist
 
-test('blacklist: a title pattern that does not compile hides every window, with a title or without', () => {
-  const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
-  const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '预算', urlHost: null };
-  assert.equal(hides(bl, w, OWN), true);
-  assert.equal(hides(rules({ title_patterns: ['工资\\d+'] }), w, OWN), false);
-  assert.equal(hides(bl, { ...w, title: '' }, OWN), true);
-  assert.equal(hides(bl, { ...w, title: null }, OWN), true);
+const NOTES = { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: null, urlHost: null };
+
+test('blacklist: no file, or one whose lists cannot be read, hides every window; our own windows are hidden whatever it says', () => {
+  for (const bl of [HIDE_ALL, parseBlacklist(null), parseBlacklist([]), rules({ bundle_ids: ['com.secret', 5] }), rules({ titles: 'x' })]) {
+    assert.equal(hides(bl, NOTES, OWN), true);
+    assert.equal(hides(bl, { ...NOTES, app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'github.com' }, OWN), true);
+  }
+  assert.deepEqual([{ pid: 4000 }, { bundleId: 'local.agenticcomplex.companion' }, {}].map((o) => hides(rules({}), { ...NOTES, ...o }, OWN)), [true, true, false]);
 });
 
-test('blacklist file: a title rule the shell cannot read is recorded once, as agentd records blacklist_pattern_invalid; one it translates is not', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'blacklist-')), path = join(dir, 'blacklist.json'), records: ErrorInput[] = [];
+test('what an earlier version left: a list of the only windows to read hides every window until it is forgotten, turns Screen Awareness off and stays in the file; a title pattern is told', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'blacklist-')), path = join(dir, 'blacklist.json'), config = join(dir, 'config.json');
+  const plugins = () => (JSON.parse(readFileSync(config, 'utf8')) as Record<string, unknown>).plugins;
   try {
-    const file = new BlacklistFile(path, (e) => records.push(e));
-    writeFileSync(path, JSON.stringify({ mode: 'deny', title_patterns: ['(?i)bank', '\\w+银行', '(unclosed'] }));
-    file.rules();
-    writeFileSync(path, JSON.stringify({ mode: 'deny', title_patterns: ['(?i)bank', '\\w+银行', '(unclosed', '(?P<a>x)(?P=a)'] }));
-    const bl = file.rules();
-    assert.deepEqual(records.map((e) => [e.component, e.code, JSON.parse(e.detail!.slice('title rule '.length, e.detail!.indexOf(' in ')))]),
-      [['shell', 'blacklist_pattern_invalid', '(?i)bank'], ['shell', 'blacklist_pattern_invalid', '(unclosed'],
-        ['shell', 'blacklist_pattern_invalid', '(?P<a>x)(?P=a)']]);
-    assert.ok(records.every((e) => e.message.startsWith('blacklist.json title pattern not read: ')));
-    assert.equal(hides(bl, { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: 'notes', urlHost: null }, OWN), true);
-    assert.equal(hides(bl, { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: null, urlHost: null }, OWN), true);
-    assert.equal(hides(parseBlacklist({ mode: 'deny', title_patterns: ['\\w+银行'] }),
-      { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: null, urlHost: null }, OWN), false);
+    writeFileSync(config, JSON.stringify({ plugins: { screen_awareness: true, tasks: true } }));
+    assert.deepEqual(leftFromBefore(path), { onlyListed: false, patterns: false });
+    assert.equal(stopAwarenessOfOnlyListed(config, path), false);
+    const allow = { bundle_ids: ['com.apple.Notes'], app_names: [], domains: [] };
+    writeFileSync(path, JSON.stringify({ mode: 'allow', allow, app_names: ['WeChat'], title_patterns: ['工资'] }));
+    const file = new BlacklistFile(path);
+    assert.deepEqual(leftFromBefore(path), { onlyListed: true, patterns: false }, 'agentd keeps a rule without pattern characters as plain text');
+    assert.equal(hides(file.rules(), NOTES, OWN), true);
+    assert.equal(stopAwarenessOfOnlyListed(config, path), true);
+    assert.deepEqual(plugins(), { screen_awareness: false, tasks: true });
+    forgetOnlyListed(path);
+    assert.equal(stopAwarenessOfOnlyListed(config, path), false, 'once: switched on again it stays on');
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { allow, app_names: ['WeChat'], title_patterns: ['工资'] });
+    assert.equal(hides(file.rules(), NOTES, OWN), true, 'until agentd has kept that rule as plain text');
+    writeFileSync(path, JSON.stringify({ allow, app_names: ['WeChat'], titles: ['工资'] }));
+    assert.deepEqual([NOTES, { ...NOTES, app: 'WeChat' }].map((w) => hides(file.rules(), w, OWN)), [false, true]);
+    writeFileSync(path, JSON.stringify({ mode: 'deny', title_patterns: ['工资\\d+'] }));
+    assert.deepEqual(leftFromBefore(path), { onlyListed: false, patterns: true });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('blacklist: a rule list that is not a list of strings hides every window, as agentd does', () => {
-  const w = { app: 'Vault', bundleId: 'com.secret', pid: 1, windowId: 1, title: 'Payroll', urlHost: null };
-  assert.equal(hides(rules({ bundle_ids: ['com.secret', 5] }), w, OWN), true);
-  assert.equal(hides(rules({ bundle_ids: ['com.secret', 5] }), { ...w, bundleId: 'com.other', title: null }, OWN), true);
-  assert.equal(hides(rules({ bundle_ids: ['com.secret'] }), { ...w, bundleId: 'com.other', title: null }, OWN), false);
-  assert.equal(hides(rules({ title_patterns: [null, 'Payroll'] }), { ...w, bundleId: 'com.other' }, OWN), true);
-  assert.equal(hides(rules({ mode: 'allow', allow: { bundle_ids: [{}, 'com.other'] } }), { ...w, bundleId: 'com.other', title: null }, OWN), true);
-  assert.equal(hides(rules({ mode: 'allow', allow: { bundle_ids: ['com.other'] } }), { ...w, bundleId: 'com.other', title: null }, OWN), false);
-  for (const field of ['bundle_ids', 'app_names', 'domains', 'title_patterns']) {
-    for (const value of ['com.secret', null, { a: 1 }]) {
-      assert.deepEqual(rules({ [field]: value }), EMPTY_BLACKLIST, `${field} ${JSON.stringify(value)}`);
-    }
-  }
-  for (const field of ['bundle_ids', 'app_names', 'domains']) {
-    assert.deepEqual(rules({ allow: { [field]: 'com.other' } }), EMPTY_BLACKLIST, `allow.${field}`);
-  }
-  // An allow entry that is not an object cannot be read either, in deny mode too.
-  for (const allow of [null, [], 'x', 5, ['com.other']]) {
-    assert.deepEqual(rules({ allow }), EMPTY_BLACKLIST, `allow ${JSON.stringify(allow)}`);
-    assert.equal(hides(rules({ allow }), { ...w, bundleId: 'com.other', title: null }, OWN), true, `allow ${JSON.stringify(allow)}`);
-  }
-  assert.equal(hides(rules({ allow: {} }), { ...w, bundleId: 'com.other', title: null }, OWN), false);
-});
-
-// ---- Privacy: allow list
-
-test('allow list: no file and a file without mode are the empty allow list, which hides every window', () => {
-  for (const bl of [EMPTY_BLACKLIST, parseBlacklist({}), parseBlacklist({ mode: 'other', bundle_ids: ['com.secret'] })]) {
-    assert.equal(bl.mode, 'allow');
-    assert.equal(hides(bl, { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 1, windowId: 1, title: null, urlHost: null }, OWN), true);
-    assert.equal(hides(bl, { app: 'Safari', bundleId: 'com.apple.Safari', pid: 1, windowId: 1, title: null, urlHost: 'github.com' }, OWN), true);
-  }
-  assert.deepEqual(parseBlacklist({}), EMPTY_BLACKLIST);
-  // Our own process and the Companion are hidden even when listed.
-  const own = rules({ mode: 'allow', allow: { bundle_ids: ['a.b', 'local.agenticcomplex.companion'] } });
-  const w = { app: 'x', bundleId: 'a.b', pid: 1, windowId: 1, title: null, urlHost: null };
-  assert.deepEqual([{ pid: 4000 }, { bundleId: 'local.agenticcomplex.companion' }, {}].map((o) => hides(own, { ...w, ...o }, OWN)), [true, true, false]);
 });
 
 test('payload: the mouse window is hidden when blacklisted or when it is the hidden front window', () => {
@@ -151,19 +118,19 @@ test('payload: the mouse window is hidden when blacklisted or when it is the hid
   }), { browser: { host: null, incognito: false } });
   assert.deepEqual(payload(s, rules({ bundle_ids: ['com.apple.TextEdit'] })).mouse, { app: '<hidden>' });
   const same = sample(textEdit());
-  assert.deepEqual(payload(same, rules({ title_patterns: ['notes'] })).mouse, { app: '<hidden>' });
+  assert.deepEqual(payload(same, rules({ titles: ['notes'] })).mouse, { app: '<hidden>' });
   assert.deepEqual(payload(same).mouse, { app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640 });
 });
 
 // ---- Privacy: incognito and browsers
 
 test('browserState: the url_host is put in agentd\'s normal form, the lower-case A-label without the root dot', () => {
-  const host = (url_host: string) => browserState('chrome.exe', { ok: true, result: { url_host, incognito: false, window_id: 1 } }, 1).host;
+  const host = (url_host: string) => browserState({ appId: 'chrome.exe' }, { ok: true, result: { url_host, incognito: false, window_id: 1 } }, 1).host;
   // The Windows helper reads the address bar, which shows an IDN in Unicode.
   assert.equal(host('München.de'), 'xn--mnchen-3ya.de');
   assert.equal(host('Example.COM.'), 'example.com');
   assert.equal(host('a b'), null);
-  const rules = parseBlacklist({ mode: 'deny', domains: ['xn--mnchen-3ya.de', 'example.com'] });
+  const rules = parseBlacklist({ domains: ['xn--mnchen-3ya.de', 'example.com'] });
   for (const h of ['münchen.de', 'www.example.com.']) {
     const w = { app: 'Chrome', bundleId: 'chrome.exe', pid: 1, windowId: 1, title: null, urlHost: host(h) };
     assert.equal(hides(rules, w, OWN), true, h);
@@ -171,7 +138,7 @@ test('browserState: the url_host is put in agentd\'s normal form, the lower-case
 });
 
 test('browserState: a tab answer tells about the window only when it names that window', () => {
-  const state = (window_id: number | null | undefined, windowId: number | null) => browserState('com.google.Chrome',
+  const state = (window_id: number | null | undefined, windowId: number | null) => browserState({ appId: 'com.google.Chrome' },
     { ok: true, result: { url_host: 'docs.example', incognito: false, ...window_id === undefined ? {} : { window_id } } }, windowId);
   const unknown = { host: null, incognito: null };
   assert.deepEqual(state(7, 7), { host: 'docs.example', incognito: false });
@@ -181,13 +148,26 @@ test('browserState: a tab answer tells about the window only when it names that 
   assert.deepEqual(state(undefined, 7), unknown, 'an answer that names no window');
 });
 
-test('Windows: a packaged app is known only by its AUMID and may be a browser, so its private state is unknown and it sends no title', () => {
-  const aumid = 'Contoso.Browser_8abcdefgh1234!App';
-  assert.deepEqual(browserState(aumid, null, 3), { host: null, incognito: null });
-  const s = sample(reply({ front: { pid: 9, name: 'Contoso Browser', app_id: aumid,
-    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Private tab' } } }), { browser: browserState(aumid, null, 3) });
-  assert.equal(s.front?.title, null);
-  assert.deepEqual(payload(s).front, { app: 'Contoso Browser', bundle_id: aumid });
+test('a background read asks only the browsers that tell a private window; every other browser stays unknown', () => {
+  assert.deepEqual(['com.google.Chrome', 'chrome.exe', 'msedge.exe', 'com.apple.Safari', 'org.mozilla.firefox', 'com.microsoft.edgemac', 'firefox.exe', null].map(browserAsks),
+    [true, true, true, false, false, false, false, false]);
+  for (const appId of ['com.apple.Safari', 'org.mozilla.firefox', 'firefox.exe']) assert.deepEqual(browserState({ appId }, null, 3), { host: null, incognito: null });
+  assert.equal(browserState({ appId: 'com.apple.TextEdit' }, null, 3).incognito, false);
+});
+
+test('Windows: a packaged app reads like any other app, unless its program is a browser or not known', () => {
+  const notepad = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
+  for (const [appId, exe, unknown] of [
+    [notepad, 'Notepad.exe', false], ['Microsoft.WindowsTerminal_8wekyb3d8bbwe!App', 'WindowsTerminal.exe', false], [notepad, null, true], [notepad, undefined, true],
+    ['Mozilla.Firefox_n80bbvh6b1yt2!App', 'firefox.exe', true], ['TheBrowserCompany.Arc_ttt1ap7aakyb4!Arc', 'Arc.exe', true],
+    ['DuckDuckGo.DesktopBrowser_ya2fgkz3nks94!App', 'DuckDuckGo.exe', true], ['Contoso.Store_8abcdefgh1234!App', 'Brave.exe', true],
+  ] as const) {
+    const browser = browserState({ appId, exe }, null, 3), at = `${appId} ${exe}`;
+    assert.deepEqual(browser, { host: null, incognito: unknown ? null : false }, at);
+    const s = sample(reply({ front: { pid: 9, name: 'App', app_id: appId, exe,
+      window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'notes' } } }), { browser });
+    assert.deepEqual([s.front?.title, (payload(s).front as Record<string, unknown>).title], unknown ? [null, undefined] : ['notes', 'notes'], at);
+  }
 });
 
 // ---- Privacy: secure input, redaction, title length

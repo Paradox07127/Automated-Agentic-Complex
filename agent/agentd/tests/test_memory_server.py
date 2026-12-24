@@ -21,7 +21,7 @@ from character.character_state import CharacterState  # noqa: E402
 import character_library  # noqa: E402
 from character_library import Library  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import HANG, add_episode, deny_blacklist, give_stores, pack, wait_for  # noqa: E402
+from support import HANG, add_episode, give_stores, pack, wait_for  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import PAGE_MAX, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
@@ -96,7 +96,7 @@ class BlacklistTest(MemoryServerCase):
     def setUp(self):
         super().setUp()
         root = Path(self.data.name)
-        self.server.attention = AttentionStore(root / "attention.sqlite", Blacklist(deny_blacklist(root / "blacklist.json")))
+        self.server.attention = AttentionStore(root / "attention.sqlite", Blacklist(root / "blacklist.json"))
         self.addCleanup(self.server.attention.close)
 
     def test_a_name_from_the_start_menu_hides_its_program_too(self):
@@ -349,7 +349,7 @@ class DerivedFactsTest(MemoryServerCase):
         self.server.speech = None
         self.server.memory = self.memory = Memory(open_store(self.db), clock=clock)
         self.server.attention = AttentionStore(Path(self.data.name) / "attention.sqlite",
-                                               Blacklist(deny_blacklist(Path(self.data.name) / "blacklist.json")), clock=clock)
+                                               Blacklist(Path(self.data.name) / "blacklist.json"), clock=clock)
         self.addCleanup(self.server.attention.close)
         self.server.episodes = self.episodes = Episodes(open_store(self.db), clock=clock)
         self.server.share_page_text = True  # a turn carries an observed fact only with page_text

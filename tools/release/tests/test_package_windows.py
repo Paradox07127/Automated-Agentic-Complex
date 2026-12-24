@@ -163,7 +163,6 @@ class PackageWindowsTests(unittest.TestCase):
         for name in ('Agentic Complex.exe', 'bin/ac-helper.exe', 'bin/efw.exe', 'resources/components/runtime.python/payload/python.exe',
                      'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'bin/silero_vad.onnx', 'resources/app/dist/native/preview.node',
                      'resources/app/node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
-                     'resources/components/agentd/payload/browser/native_host.py',
                      *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-tool.exe'))):
             self.assertTrue((package / name).is_file(), name)
         self.assertEqual([p.relative_to(self.output).as_posix() for p in self.output.rglob('*.pdb')], ['symbols/efw.pdb'])

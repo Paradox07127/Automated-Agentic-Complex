@@ -15,6 +15,7 @@ import { Btn, InfoTip, KV, Pill, SRow, SRowCompactScope, StatusTag } from '../..
 import { FeatureIcon } from '../../ui/game';
 import { bandTip, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
+import { ExcludeList } from '../settings/ExcludeList';
 import { useFeature } from '../settings/featureState';
 import { usePluginFlip, switchingOf } from '../settings/flip';
 import { FirstUseLine } from '../settings/firstUse';
@@ -277,6 +278,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             {id === 'screen_awareness' && (
               <div className={styles.rows}>
                 <SRowCompactScope>
+                  <ExcludeList />
                   <ForgetRows />
                 </SRowCompactScope>
               </div>

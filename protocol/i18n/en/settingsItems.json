@@ -80,7 +80,7 @@
     "voice_unload_after": "Free the Voice Model When Idle",
     "voice_inline_sounds": "Sounds in Speech",
     "screen_context_level": "Screen Reading Detail",
-    "share_page_text": "Allow Reading Web Page Text",
+    "share_page_text": "Use Window Titles and Sites",
     "share_window_text": "Allow Reading Window Text",
     "share_typed_text": "Allow Reading Text Being Typed",
     "share_actions": "Record Action Timeline",

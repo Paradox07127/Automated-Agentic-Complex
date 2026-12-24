@@ -12,8 +12,8 @@
 {"v":1,"event":"presence.edge","seq":4,"data":{"edge":"display_wake"}}
 {"v":1,"id":5,"op":"browser.front_tab","params":{"app_id":"com.google.Chrome"}}
 {"v":1,"id":5,"ok":true,"result":{"url_host":"github.com","incognito":false,"window_id":907}}
-{"v":1,"id":6,"op":"browser.front_tab","params":{"app_id":"com.apple.Safari"}}
-{"v":1,"id":6,"ok":false,"error":{"code":"automation_denied","message":"Automation for Safari is not allowed","retryable":false}}
+{"v":1,"id":6,"op":"browser.front_tab","params":{"app_id":"com.google.Chrome"}}
+{"v":1,"id":6,"ok":false,"error":{"code":"automation_denied","message":"Automation for Google Chrome is not allowed","retryable":false}}
 {"v":1,"id":7,"op":"input.modifiers","params":{}}
 {"v":1,"id":7,"ok":true,"result":{"alt":true,"shift":false,"control":false,"meta":false}}
 {"v":1,"id":8,"op":"input.watch","params":{"enabled":true}}

@@ -499,10 +499,6 @@
     "motionImport": {
       "title": "External Motions & MMD Dance Import",
       "subtitle": "VMD, BVH, glTF, VRMA, FBX retargeting and full MMD stage playback"
-    },
-    "browserExtension": {
-      "title": "Browser Extension & Privacy Rules",
-      "subtitle": "Share active tab context (optional page text) with built-in domain filtering"
     }
   },
   "help": {

@@ -98,10 +98,7 @@ def _numbers(pattern, text):
 def parse_exit(suite, output, code, modules):
     line = suite.get('line') or {}
     text = line.get('pass' if code == 0 else 'fail')
-    parsed = dict(lines=[text] if text else [])
-    if suite.get('id') == 'browser-unit' and (counts := _numbers(r'(?m)^(?:#|ℹ) tests (\d+)', output)):
-        parsed.update(tests=sum(counts), skipped=sum(_numbers(r'(?m)^(?:#|ℹ) skipped (\d+)', output)))
-    return parsed
+    return dict(lines=[text] if text else [])
 
 
 def parse_build(suite, output, code, modules):

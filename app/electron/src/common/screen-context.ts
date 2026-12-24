@@ -1,6 +1,6 @@
 import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { C12ClipItem, C12Window } from './ops.generated.ts';
-import { type AttentionSample, type BlacklistRules, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
+import { type AttentionSample, type BlacklistRules, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { cut, int, parseJson, str } from './json.ts';
@@ -133,7 +133,7 @@ export function windowNow(windows: readonly RawWindow[], windowId: number, brows
   return {
     window: {
       window: { app: w.appName, bundleId: w.appId, exe: w.exe, pid: w.pid, windowId, title: w.title, urlHost: browser?.host ?? null },
-      incognito: browser ? browser.incognito : mayBePrivate(w.appId) ? null : false,
+      incognito: browser ? browser.incognito : mayBePrivate(w.appId, w.exe) ? null : false,
       secureInput,
     },
     bounds: w.bounds,
@@ -256,7 +256,7 @@ export function lookRefusal(w: CaptureWindow, s: { rules: BlacklistRules; ownPid
   allowImages: boolean; readPlugin: boolean; screenOff: boolean }): LookWhy | null {
   if (w.secureInput) return 'secure_input';
   if (!s.readPlugin || s.screenOff) return 'paused';
-  const browser = isBrowser(w.window.bundleId);
+  const browser = mayBePrivate(w.window.bundleId, w.window.exe);
   if (!browser && captureBlockReason({ ...w, incognito: false }, s.rules, s.ownPids) !== null) return 'blacklisted';
   if (!browser && s.axTrusted) return null;
   const picture = captureBlockReason(w, s.rules, s.ownPids);
@@ -294,13 +294,9 @@ interface SelectionRead { source: 'selection' | 'clipboard'; text: string; trunc
 /** `refused` says why nothing was read; `empty`: no selected text and no usable clipboard text. */
 export type SelectionDecision = { kind: 'read'; read: SelectionRead } | { kind: 'refused'; message: string } | { kind: 'empty' };
 
-/** captureBlockReason for the front window. The selection is read from the controls, as lookRefusal reads them: only a browser's window can be of unknown private state,
- *  and a packaged app's while its program file is unknown. */
+/** captureBlockReason for the front window, or that there is none. */
 export function selectionBlockReason(front: CaptureWindow | null, rules: BlacklistRules, ownPids: readonly number[]): string | null {
-  if (!front) return 'no_window';
-  const id = front.window.bundleId;
-  const w = isBrowser(id) || (front.window.exe == null && mayBePrivate(id)) ? front : { ...front, incognito: front.incognito ?? false };
-  return captureBlockReason(w, rules, ownPids);
+  return front ? captureBlockReason(front, rules, ownPids) : 'no_window';
 }
 
 function selectionMessage(reason: string): string {

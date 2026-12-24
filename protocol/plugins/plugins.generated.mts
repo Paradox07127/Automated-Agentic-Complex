@@ -517,14 +517,12 @@ export const PLUGINS = [
         "/context/events",
         "/context/timeline",
         "/context/activity",
-        "/context/browser",
         "/context/text",
         "/context/image",
         "/context/items",
         "/attention",
         "/observation/sources",
         "/diag/observations",
-        "/blacklist",
         "/task-understanding"
       ]
     },

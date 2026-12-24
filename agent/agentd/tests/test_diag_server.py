@@ -7,12 +7,10 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from test_server import HOOK  # noqa: E402
 from test_trace_server import TraceServerCase  # noqa: E402
 from support import validate_stream  # noqa: E402
 
-SELECTION = "一段很长的私密选中文字"
-TITLE = "某个私密的页面标题"
+TITLE = "某个私密的窗口标题"
 
 
 class DiagStateTest(TraceServerCase):
@@ -30,17 +28,13 @@ class DiagStateTest(TraceServerCase):
         self.server.share_page_text = True  # Text diagnostics require permitted capture.
         self.use_attention()
         now = time.time()
-        for message in ({"type": "selection", "ts": now, "url_host": "github.com", "title": TITLE, "text": SELECTION},
-                        {"type": "heartbeat", "ts": now, "url_host": "github.com", "title": TITLE}):
-            self.assertEqual(self.request("POST", "/context/browser", message, HOOK)[0], 200)
+        front = {"app": "Code", "window_id": 1, "title": TITLE}
+        for ago in (6, 3, 0):
+            self.assertEqual(self.request("POST", "/user/coarse", {"ts": now - ago, "idle_s": 0, "window": {"front": front}})[0], 200)
         plain = json.dumps(self.state(), ensure_ascii=False)
-        self.assertNotIn(SELECTION, plain)
         self.assertNotIn(TITLE, plain)
-        context = self.state()["context"]
-        self.assertEqual(context["selection"]["text"], {"len": len(SELECTION), "head": SELECTION[:8]})
-        full = self.state("?with_text=1")["context"]
-        self.assertEqual(full["selection"]["text"]["text"], SELECTION)
-        self.assertIn(TITLE, json.dumps(full, ensure_ascii=False))
+        self.assertEqual(self.state()["context"]["window"]["title"], {"len": len(TITLE), "head": TITLE[:8]})
+        self.assertIn(TITLE, json.dumps(self.state("?with_text=1")["context"], ensure_ascii=False))
 
     def test_one_block_alone_and_a_push_of_the_changed_block(self):
         whole = self.state()

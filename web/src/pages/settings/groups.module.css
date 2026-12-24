@@ -71,13 +71,14 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
+  max-width: 100%;
+  min-height: 26px;
   padding: 0 4px 0 10px;
   background: var(--ef-slab);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
   color: var(--ef-text-1);
   font-size: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Rows folded under the row above: the fold's own indent plus a little, as a child row sits. */

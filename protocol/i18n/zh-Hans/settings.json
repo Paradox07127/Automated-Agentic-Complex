@@ -34,7 +34,7 @@
   },
   "deleteWhat": {
     "wintext": "窗口文字",
-    "web": "网页正文摘要，以及由它推出的记忆",
+    "web": "以前按网页正文整理的活动摘要，以及由它推出的记忆",
     "typing": "输入记录",
     "agent_sessions": "智能体会话内容",
     "shot": "截图中得出的活动摘要与记忆",
@@ -119,7 +119,7 @@
     "browserAutomation": {
       "label": "自动化（浏览器）",
       "feature": "读取浏览器网址",
-      "tip": "允许应用读取 Safari 与 Chrome 前台标签页的网址，以及它是否为无痕窗口，不读取网页内容。开启屏幕感知时向正在运行的浏览器请求一次，未运行的浏览器在首次切到前台时请求。仅在浏览器运行中时可检测。"
+      "tip": "允许应用读取 Chrome 前台标签页的网址，以及它是否为无痕窗口，不读取网页内容。开启屏幕感知时向正在运行的 Chrome 请求一次，未运行时在首次切到前台时请求。仅在 Chrome 运行中时可检测。"
     },
     "notifications": {
       "label": "通知",
@@ -301,20 +301,18 @@
         "label": "网站",
         "hint": "例如 mail.qq.com"
       },
-      "title_patterns": {
+      "titles": {
         "label": "窗口标题",
-        "hint": "正则，例如 工资"
+        "hint": "例如 工资"
       }
     },
     "prefix": {
       "app_names": "应用名",
       "bundle_ids": "应用 ID",
       "domains": "网站",
-      "title_patterns": "标题"
-    },
-    "mode": {
-      "allow": "仅允许名单",
-      "deny": "排除名单"
+      "titles": "标题",
+      "title_patterns": "旧写法，请重写",
+      "mode": "已取消，移除后名单外的都会看"
     },
     "failed": "{{what}}：{{reason}}",
     "added": "已添加「{{value}}」",
@@ -322,14 +320,6 @@
     "removeLabel": "移除 {{value}}",
     "rest": "其余",
     "add": "添加"
-  },
-  "allow": {
-    "removed": "已移除「{{value}}」，后续不再读取",
-    "removeFailed": "未能移除「{{value}}」",
-    "title": "允许读取的应用与网站",
-    "empty": "当前列表为空，不会读取任何应用或网站",
-    "type": "读取类型",
-    "value": "要读取的内容"
   },
   "exclude": {
     "addedPurged_other": "已添加「{{value}}」，并已删除相关的 {{count}} 条既有记录及其关联的活动摘要、工作记录与记忆",
@@ -344,9 +334,7 @@
     "restored_other": "已恢复 {{count}} 项默认排除项",
     "restoredNone": "默认排除项已全部存在",
     "restoreFailed": "恢复默认排除名单失败",
-    "modeSet": "已切换为「{{mode}}」模式",
-    "modeFailed": "切换名单过滤模式失败",
-    "mode": "名单过滤模式",
+    "onlyListed": "仅允许名单",
     "title": "排除的应用与网站",
     "descIncognito": "列表内应用与网站及无痕窗口不读取、不外发，视频动捕中你选的画面除外；已记下的记录只是不显示，移除名单项后会重新出现",
     "type": "排除类型",
@@ -358,7 +346,7 @@
     "shot": "截图",
     "bgshot": "后台截图",
     "wintext": "窗口标题和文字",
-    "web": "网页正文",
+    "web": "窗口标题、网址和选中的文字",
     "typing": "输入中的文字",
     "modelService": "模型服务",
     "label": "外发总览",
@@ -377,8 +365,6 @@
     "colDest": "送到哪里",
     "notOn": "未开启",
     "deny": "排除名单：{{n}} 项",
-    "allowList": "仅允许名单：{{n}} 项",
-    "listsOff": "排除名单：{{feature}}开启后可用",
     "ttsService": "语音合成服务",
     "motionService": "动作生成服务",
     "mocapService": "动捕服务",
@@ -481,7 +467,7 @@
     "hooks": "Claude Code 桌面审批",
     "brief_weekly": "启用每周简报",
     "briefHour": "简报生成时间",
-    "exclude": "排除名单与允许名单",
+    "exclude": "排除名单",
     "kcur": "当前 AI 引擎",
     "kernel": "AI 引擎",
     "acpAgent": "ACP 智能体",
@@ -578,11 +564,11 @@
     "microphone": "TCC",
     "inputMonitoring": "TCC 按住语音输入 快捷键",
     "automation": "TCC 自动化 终端 在终端运行",
-    "browserAutomation": "TCC 自动化 浏览器 Safari Chrome 网址",
+    "browserAutomation": "TCC 自动化 浏览器 Chrome 网址",
     "notifications": "TCC 系统通知",
     "out": "外发 外发总览 云端 截图 流向",
     "wintext": "屏幕 文字 粒度 仅应用状态 焦点内容 窗口摘要",
-    "web": "浏览器 网页",
+    "web": "浏览器 网页 网址 窗口标题",
     "typing": "键盘 打字 输入",
     "actions": "时间线 操作 点击 窗口",
     "keys": "键盘 鼠标 键鼠计数",
@@ -592,7 +578,7 @@
     "brief_weekly": "简报 周报",
     "briefHour": "简报 日报 周报 时间",
     "mask": "脱敏 遮蔽 密钥 邮箱",
-    "exclude": "排除名单 仅允许名单",
+    "exclude": "排除名单 窗口标题",
     "appTheme": "深色 浅色 跟随系统 外观 dark light",
     "winBg": "磨砂 毛玻璃 透明 不透明 背景 外观 vibrancy",
     "glassAlpha": "磨砂 透明度 浓度 背景 外观",
@@ -1073,7 +1059,7 @@
       "keys": "{{name}}的快捷键",
       "go": "在「功能」里设置",
       "desc": "{{name}}的这些设置在「功能」里它的详情中",
-      "excludeDesc": "设定{{ta}}不看或只看哪些应用和网站"
+      "excludeDesc": "设定{{ta}}不看哪些应用和网站"
     },
     "tagState": {
       "lit": "开着",

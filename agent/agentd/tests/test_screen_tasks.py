@@ -4,7 +4,7 @@ from pathlib import Path
 import time
 import unittest
 
-from support import budget_store, deny_blacklist, give_stores, open_timeline
+from support import budget_store, give_stores, open_timeline
 import test_server
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
@@ -36,7 +36,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.db = give_stores(self, s, self.root)
         s.egress = EgressPolicy()
         s.share_page_text = s.share_typed_text = True
-        self.blacklist = Blacklist(deny_blacklist(self.root / "blacklist.json"))
+        self.blacklist = Blacklist(self.root / "blacklist.json")
         s.attention = AttentionStore(self.root / "attention.sqlite", self.blacklist)
         self.addCleanup(s.attention.close)
         open_timeline(self, self.root / "timeline.sqlite", self.blacklist, s)
@@ -64,8 +64,8 @@ class ScreenTasksTest(test_server.FeedServerCase):
         segment = T0 + n * SEGMENT_S
         self.answer = list(tasks)
         self.server.timeline.ingest([{**dict.fromkeys(("bundle_id", "pid", "window_id", "url_host", "target", "keys", "text")),
-                                      "ts": segment + 1, "kind": "page", "app": app, "window_title": f"{app} window",
-                                      "tree": {"mode": "page", "text": f"text {n}"}}])
+                                      "ts": segment + 1, "kind": "screen_text", "app": app, "window_title": f"{app} window",
+                                      "tree": {"mode": "screen_text", "text": f"text {n}"}}])
         self.observations.clock = lambda: segment + SEGMENT_S + late
         Summarizer(self.server)._run(int(segment))
 
@@ -168,7 +168,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.assertEqual(capture.look()[0], 202)  # the user's own looks keep their room
         self.summarize(0, task("board", "working", "画架构图"))
         self.assertEqual([p["app"] for p in self.asked[-1]["pictures"]], ["Canvas", "Canvas"])
-        self.assertEqual(self.server.summaries.between(T0, T0 + 1)[0]["requires"], ["page_text", "background_screenshots"])
+        self.assertEqual(self.server.summaries.between(T0, T0 + 1)[0]["requires"], ["window_text", "background_screenshots"])
         s.share_background_screenshots = False
         self.assertEqual((self.page(), s.summaries.summarized()), ([], set()))
 

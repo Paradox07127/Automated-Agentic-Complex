@@ -80,7 +80,7 @@
     "voice_unload_after": "空闲后释放语音模型",
     "voice_inline_sounds": "句中声音",
     "screen_context_level": "屏幕读取粒度",
-    "share_page_text": "允许读取网页正文",
+    "share_page_text": "使用窗口标题与网址",
     "share_window_text": "允许读取窗口文本",
     "share_typed_text": "允许读取当前输入文本",
     "share_actions": "记录操作时间线",

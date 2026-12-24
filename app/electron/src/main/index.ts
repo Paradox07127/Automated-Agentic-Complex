@@ -7,7 +7,7 @@ import {
 } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { release } from 'node:os';
+import { homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
@@ -47,7 +47,7 @@ import { AgentStore } from './agentd/store.ts';
 import { AgentdSupervisor } from './agentd/supervisor.ts';
 import { annotationFeed } from './annotation-overlay.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
-import { BlacklistFile } from './attention/blacklist.ts';
+import { BlacklistFile, stopAwarenessOfOnlyListed } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
 import { shellRecorders, shellWatchers } from './attention/watchers.ts';
 import { desktopPoses } from './camera/pose.ts';
@@ -69,7 +69,6 @@ import { LiveStream } from './stream/live.ts';
 import { MocapLive } from './stream/mocap.ts';
 import { measurePage } from './stream/page-surface.ts';
 import { shellControl } from './control/shell.ts';
-import { HOST_KEYS, regExe, removeHostKeysSync, syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
 import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick } from './desktop/tray.ts';
@@ -115,7 +114,6 @@ import {
   overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, takesVoice,
   traits, watchForeground,
 } from './platform/index.ts';
-import { browserHostPlaces } from './platform/browser.ts';
 import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
 import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
@@ -137,6 +135,8 @@ import { uiServer, type UiServe } from './ui-scheme.ts';
 import { githubManager, packedRelease, type UpdateChannel, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
+import { removeBrowserHost } from './platform/old-browser-host.ts';
+import { regExe } from './platform/registry.ts';
 import { portableWindowsCopy, registerNotifications } from './platform/windows-notifications.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
@@ -150,10 +150,7 @@ import { type RestartWait, SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '.
 // only after singleInstance() acquires the lock.
 const windowsLauncher = installedWindowsLauncher();
 let velopackFailure = await velopackStartup(undefined, windowsLauncher
-  ? () => {
-    forgetLoginItem(app, windowsLauncher);
-    removeHostKeysSync(HOST_KEYS);
-  }
+  ? () => forgetLoginItem(app, windowsLauncher)
   : undefined, false);
 
 /** Put in by build.mjs: the checkout's commit, the release profile's UI art and game UI art directories relative to the
@@ -302,13 +299,15 @@ const config = ((): Config => {
     } catch (e) {
       companionLog(`WARN config: her two settings stay with her motions: ${errorText(e)}`);
     }
-    return readConfig();
+    const loaded = readConfig();
+    return stopAwarenessOfOnlyListed(configPath, join(loaded.agentdStateDir, 'blacklist.json')) ? readConfig() : loaded;
   } catch (e) {
     companionLog(`ERROR config ${errorText(e)}`);
     runtime.set({ configError: errorText(e) });
     return unloadedConfig(supportDir);
   }
 })();
+const blacklistPath = join(config.agentdStateDir, 'blacklist.json');
 /** Why config.json did not load: every part below is there, none starts, and the pages have unloadedRegistry's ops. */
 const configError = runtime.snapshot().config_error;
 /** The packages that did not load in this run. */
@@ -507,10 +506,6 @@ const supervisor = new AgentdSupervisor({
     void roster.agentdIs(state.kind);
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
-      // A `--config` run may point the browsers at itself (its pages need them) and never removes the installed app's registration.
-      if (!explicitConfig || supervisor.plugins.screen_awareness) void syncBrowserHost(supervisor.plugins.screen_awareness, { supportDir, agentdStateDir: config.agentdStateDir,
-        python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
-        ...browserHostPlaces(), platform: shellPlatform(), log: companionLog });
       store.start();
       void seedTts(state);
       renderer.startIfStopped();
@@ -741,7 +736,7 @@ function settingsKeysChanged(keys: string[]): void {
   }
 }
 const sharedBlacklist = readsUser || process.argv.includes('--control')
-  ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json'), (e) => recordError(supportDir, e))
+  ? new BlacklistFile(blacklistPath)
   : null;
 let axWatch: AxWatchMux | null = null;
 let workspaceWatch: WorkspaceWatch | null = null;
@@ -1484,7 +1479,7 @@ function startDesktop(): void {
     },
   };
   desktop = new DesktopAssembly({
-    configPath, argv: process.argv,
+    configPath, blacklistPath, argv: process.argv,
     makeWindow: (kind) => panelWindows.make(kind, panelWindows.options()),
     group: new PanelGroup(panelWindows),
     url: (route) => `${ORIGIN}/stack.html#${route}`,
@@ -1689,6 +1684,7 @@ void app.whenReady().then(async () => {
   if (!explicitConfig && portableWindowsCopy(process.execPath, shellPlatform())) {
     await registerNotifications({ id: IDS.appId, name: app.getName(), icon: join(RESOURCES, 'AppIcon.png'), registry: regExe(), log });
   }
+  if (!explicitConfig) void removeBrowserHost({ supportDir, home: homedir(), platform: shellPlatform(), registry: regExe, log: companionLog });
   if (shellPlatform() === 'mac') app.setActivationPolicy('accessory');
   // SIGTERM and SIGINT quit as the tray's 退出 does (`will-quit` stops the renderer, agentd and the helper), on every signal.
   // Electron installs its handlers once the app is ready; they quit once and then restore the default action, so a second

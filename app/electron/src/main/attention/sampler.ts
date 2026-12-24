@@ -519,7 +519,7 @@ export class AttentionSampler {
     const input = sensing.input && raw.input_counters !== null && raw.input_idles !== null
       ? this.inputActivity.record(raw.ts, raw.input_counters, bundleId, raw.input_idles) : null;
     const sample = composeSample(raw, {
-      browser: browserState(bundleId, tab, windowId), displays: frames.map((s) => s.frame), asleep: this.sleepState.asleep,
+      browser: browserState({ appId: bundleId, exe: front?.exe }, tab, windowId), displays: frames.map((s) => s.frame), asleep: this.sleepState.asleep,
       userSpeaking: this.ports.userSpeaking(), input,
       screenCaptured: this.capture.update(previous && !media ? previous.ts : raw.ts, raw.capture_indicator, raw.mic_active, raw.camera_active,
         this.ports.ownCaptureRecent()),

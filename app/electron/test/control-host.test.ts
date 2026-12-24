@@ -16,7 +16,7 @@ import { ControlHost } from '../src/main/control/host.ts';
 import { settle, until } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
-const NO_RULES = parseBlacklist({ mode: 'deny' });
+const NO_RULES = parseBlacklist({});
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>, signal?: AbortSignal) => FakeAnswer | Promise<FakeAnswer>);
 type Reply = { id: unknown; result?: Record<string, unknown>; error?: { code: string; message: string; dispatched?: boolean } };
@@ -146,7 +146,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
 }
 
 test('desktop_status lists no blacklisted app and no window whose title is refused', async () => {
-  const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.Notes'], title_patterns: ['^notes\\.txt$'] }) });
+  const h = await setup({ blacklist: parseBlacklist({ bundle_ids: ['com.apple.Notes'], titles: ['notes.txt'] }) });
   try {
     assert.equal((await h.ask('desktop_status', { target: { bundle_id: 'com.apple.Notes' } })).error?.code, 'blacklisted');
     assert.deepEqual((await h.ask('desktop_status', { target: TARGET })).result?.windows, []);
@@ -293,7 +293,7 @@ test('a shared window whose picture changed during the control walk goes out onl
 
 test('a shared window that is blacklisted, or blacklisted during the read, gives no picture and is not cut out', async () => {
   const shared = sharing();
-  const notes = parseBlacklist({ mode: 'deny', title_patterns: ['^notes\\.txt$'] });
+  const notes = parseBlacklist({ titles: ['notes.txt'] });
   const h = await setup({ plugins: { read: true, act: true, images: false }, blacklist: notes, sharedCrop: shared.crop });
   try {
     const r = await h.ask('desktop_observe', { ...TARGET, include_image: true });
@@ -497,14 +497,14 @@ test('an act whose checks outlast agentd\'s wait for it is not sent', async () =
 });
 
 test('blacklisted apps and window titles and this shell are never observed', async () => {
-  const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.Notes'], title_patterns: ['^notes\\.txt$'] }) });
+  const h = await setup({ blacklist: parseBlacklist({ bundle_ids: ['com.apple.Notes'], titles: ['notes.txt'] }) });
   try {
     assert.equal((await h.ask('desktop_observe', { pid: 800, window_id: 77 })).error?.code, 'blacklisted');
     assert.equal((await h.ask('desktop_observe', { pid: OWN, window_id: 10 })).error?.code, 'target_ambiguous');
     assert.equal((await h.ask('desktop_observe', { bundle_id: 'local.agenticcomplex.companion' })).error?.code, 'target_ambiguous');
     h.state.blacklist = NO_RULES;
     await h.observe();
-    h.state.blacklist = parseBlacklist({ mode: 'deny', title_patterns: ['^notes\\.txt$'] });
+    h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] });
     const r = await h.ask('desktop_observe', TARGET);
     assert.equal(r.error?.code, 'blacklisted');
     assert.equal(r.error?.message, '此窗口标题被排除');
@@ -515,7 +515,7 @@ test('blacklisted apps and window titles and this shell are never observed', asy
 test('a page in Safari is read, clicked and filled whatever its private state, unless it is known private, excluded or unread', async () => {
   const page = (url_host: string | null, incognito: boolean | null) => ok({ url_host, incognito, window_id: 55 });
   const SAFARI = { pid: 900, window_id: 55 };
-  const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.com'] }), helper: { 'browser.front_tab': page('docs.com', null) } });
+  const h = await setup({ blacklist: parseBlacklist({ domains: ['bank.com'] }), helper: { 'browser.front_tab': page('docs.com', null) } });
   try {
     for (const [tab, code] of [[page('docs.com', null), null], [page('docs.com', false), null], [page('', null), null], [page('docs.com', true), 'private_window'],
       [page('www.bank.com', null), 'blacklisted'], [page(null, null), 'page_unreadable'], [ok({ url_host: 'docs.com', incognito: false, window_id: 56 }), 'page_unreadable'],
@@ -570,11 +570,11 @@ test('a window whose title is not readable is not observed while the blacklist h
   const h = await setup({ helper: { 'windows.list': untitled } });
   try {
     await h.observe();
-    h.state.blacklist = parseBlacklist({ mode: 'deny', title_patterns: ['^notes\\.txt$'] });
+    h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] });
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true });
     assert.equal(r.error?.code, 'blacklisted');
     assert.equal(h.sent('control.observe').length, 1);
-    h.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.Notes'] });
+    h.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.Notes'] });
     assert.ok((await h.ask('desktop_observe', TARGET)).result);
   } finally { h.cleanup(); }
 });
@@ -583,7 +583,7 @@ test('a window title blacklisted after the observation is not acted on', async (
   const h = await setup();
   try {
     const id = await h.observe();
-    h.state.blacklist = parseBlacklist({ mode: 'deny', title_patterns: ['^notes\\.txt$'] });
+    h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] });
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'blacklisted');
     assert.deepEqual(h.sent('control.act'), []);
   } finally { h.cleanup(); }
@@ -620,7 +620,7 @@ test('a press asks the helper at most 15 times; a window that moves after it is 
       h.hooks.onSleep = () => {
         if (turn === 'moved') h.helper['windows.list'] = ok({ windows: [{ ...WINDOWS[0], bounds: { ...WINDOWS[0].bounds, x: 5 } }] });
         if (turn === 'closed') h.helper['windows.list'] = ok({ windows: [] });
-        if (turn === 'excluded') h.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
+        if (turn === 'excluded') h.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] });
       };
       h.requests.length = 0;
       const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
@@ -695,7 +695,7 @@ async function sameWindows(o: Parameters<typeof setup>[0] = {}, names: Record<nu
 }
 
 test('of two same windows she acts in the one she names at once; without a name neither is read, and the list marks both', async () => {
-  const { h, form } = await sameWindows({ blacklist: parseBlacklist({ mode: 'deny', app_names: ['Secret Form'] }) }, { 2: 'Secret Form' });
+  const { h, form } = await sameWindows({ blacklist: parseBlacklist({ app_names: ['Secret Form'] }) }, { 2: 'Secret Form' });
   const own = (w: ReturnType<typeof form>) => ({ window_id: w.window_id, pid: w.pid, bundle_id: w.app_id, bounds: w.bounds, same_title: true });
   try {
     assert.equal((await h.ask('desktop_observe', { pid: 1 })).error?.code, 'target_ambiguous', 'a pid does not say which');

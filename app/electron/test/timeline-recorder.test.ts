@@ -9,7 +9,7 @@ import type { TimelinePolicy, TimelineRecord } from '../src/common/timeline.ts';
 import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recorder.ts';
 import { settle } from './wait.ts';
 
-const NO_RULES = parseBlacklist({ mode: 'deny' });
+const NO_RULES = parseBlacklist({});
 const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, redact: false };
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
@@ -185,7 +185,7 @@ test('a tree read that returns after a switch to a blocked tab in the same windo
   const pending = later<FakeAnswer>();
   const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree(FULL), pending.promise];
   const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! },
-    blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.example'] }) });
+    blacklist: parseBlacklist({ domains: ['bank.example'] }) });
   await t.start(attentionSample({ front: SAFARI }));
   await t.run(1000);
   t.act('click', { target: { ...button, window_title: 'Docs' } });
@@ -201,7 +201,7 @@ test('a tree read that returns after a switch to a blocked tab in the same windo
 
 test('an action whose own window is not the sampled one is not recorded and reads no tree', async () => {
   const SAFARI = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: 'Docs', urlHost: 'docs.example' };
-  const t = setup({ blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.example'] }) });
+  const t = setup({ blacklist: parseBlacklist({ domains: ['bank.example'] }) });
   await t.start(attentionSample({ front: SAFARI }));
   await t.run(5000);
   t.act('click', { target: { ...button, label: 'Transfer', window_title: 'Account' } });

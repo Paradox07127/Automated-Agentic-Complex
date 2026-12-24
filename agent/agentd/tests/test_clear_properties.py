@@ -36,7 +36,7 @@ from infra import paths  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.summary import Summarizer
 from observation.timeline import Timeline  # noqa: E402
-from support import HANG, add_episode, add_session, deny_blacklist, enable_plugins, serve_in_thread, wait_for  # noqa: E402
+from support import HANG, add_episode, add_session, enable_plugins, serve_in_thread, wait_for  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
@@ -74,7 +74,6 @@ class World:
         self.root = root = Path(self.tmp.name)
         server = self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         server.character = "aster"
-        deny_blacklist(paths.blacklist(root))
         self.db = db = support.give_stores(case, server, root)
         lock, lists = db.lock, server.stored_blacklist()
         server.inbox.keep(root / "inbox.json", "launch-1")
@@ -230,19 +229,16 @@ class Run:
         assert status in (200, 201), (status, body)
         self.add("fact", mark, fact_id=body["fact_id"])
 
-    def observe(self, title, page, typed, record, app, age):
-        """A window, its page, what was typed in it and its timeline record, as the shell and the browser send them."""
+    def observe(self, title, typed, record, app, age):
+        """A window, what was typed in it and its timeline record, as the shell sends them."""
         world, ts = self.world, time.time() - age
         beat = {"ts": ts, "idle_s": 0, "window": {"front": {"app": app, "window_id": 7, "title": f"窗口{title}"}}}
-        page_body = {"type": "page", "ts": ts, "url_host": "example.com", "title": "Docs", "text": f"正文{page}",
-                     "browser_session": "s", "tab_id": 1}
         typed_body = {"events": [{"ts": ts, "kind": "value", "app": app, "value": f"输入{typed}"}]}
         record_body = {"records": [{"ts": ts, "kind": "window", "app": app, "window_title": f"标题{record}"}]}
-        for path, body, token in (("/user/coarse", beat, UI), ("/context/browser", page_body, HOOK),
-                                  ("/context/events", typed_body, UI), ("/context/timeline", record_body, UI)):
+        for path, body, token in (("/user/coarse", beat, UI), ("/context/events", typed_body, UI), ("/context/timeline", record_body, UI)):
             status, answer = world.request("POST", path, body, token)
             assert status == 200, (path, status, answer)
-        for sub, mark in (("title", title), ("page", page), ("typed", typed), ("record", record)):
+        for sub, mark in (("title", title), ("typed", typed), ("record", record)):
             self.add("observed", mark, sub=sub, app=app, ts=ts)
 
     def episode(self, mark, app, age, requires):
@@ -384,13 +380,13 @@ def covered(clear, item, status, target):
     if kind == "range":
         cutoff = time.time() - RANGES[pick]
         return item.kind == "observed" and item.ts >= cutoff or item.kind == "episode" and item.end > cutoff
-    if kind == "blacklist":  # the page came from a browser, which the entry does not name
-        return item.kind in ("observed", "episode") and item.app == pick and getattr(item, "sub", None) != "page"
+    if kind == "blacklist":
+        return item.kind in ("observed", "episode") and item.app == pick
     if item.kind in ("work", "episode"):  # revoke
         return pick in item.requires
     if item.kind == "observed":
         # a window's title and its timeline record are no window text; its frames, which are, are not marked here
-        return {"page_text": "page", "typed_text": "typed"}.get(pick) == item.sub or None
+        return {"typed_text": "typed"}.get(pick) == item.sub or None
     return False
 
 
@@ -416,7 +412,7 @@ def plan(rng):
         "chat": lambda: {"said": mark(), "reply": mark()},
         "new_conversation": lambda: {},
         "fact": lambda: {"mark": mark()},
-        "observe": lambda: {"title": mark(), "page": mark(), "typed": mark(), "record": mark(), "app": rng.choice(APPS),
+        "observe": lambda: {"title": mark(), "typed": mark(), "record": mark(), "app": rng.choice(APPS),
                             "age": rng.choice(AGES)},
         "episode": lambda: {"mark": mark(), "app": rng.choice(APPS), "age": rng.choice(AGES),
                             "requires": rng.sample(PERMISSIONS, rng.randint(0, 2))},

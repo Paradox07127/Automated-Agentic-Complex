@@ -54,8 +54,6 @@ class WriteBodiesTest(unittest.TestCase):
         self.call("POST", "/user/coarse", {"ts": now, "idle_s": 0.0, "window": {"front": front, "mouse": None}})
         self.call("POST", "/context/events", {"events": [{"ts": now, "kind": "focus", "app": "Code"}, {"kind": "key"}]})
         self.call("POST", "/context/timeline", {"records": [{"ts": now, "kind": "window", "app": "Code"}]})
-        self.call("POST", "/context/browser", {"type": "heartbeat", "ts": now, "url_host": "github.com",
-                                               "title": "CI results"}, token=c6.HOOK)
         self.call("POST", "/context/text", {"window_id": 101, "app": "Code", "text": "export function diagnostics() {}",
                                             "source": "ax"}, status=202)
         request_id = self.server.capture._request(101, "image", "look")
@@ -64,10 +62,9 @@ class WriteBodiesTest(unittest.TestCase):
 
     def test_blacklist_settings(self):
         self.call("POST", "/blacklist", {"field": "app_names", "value": "Slack", "delete_existing": True})
-        self.call("POST", "/blacklist", {"list": "allow", "field": "domains", "value": "github.com"})
+        self.call("POST", "/blacklist", {"field": "titles", "value": "工资", "delete_existing": False})
         self.call("DELETE", "/blacklist", {"field": "app_names", "value": "Slack"})
         self.call("POST", "/blacklist/defaults")
-        self.call("POST", "/blacklist/mode", {"mode": "deny"})
 
     def test_schedules_and_integrations(self):
         created = self.call("POST", "/schedules", {"title": "周报", "instruction": "整理本周提交",

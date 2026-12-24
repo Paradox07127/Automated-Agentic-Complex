@@ -11,7 +11,6 @@
 - [产品指南](product.md)：控制面板页面、14 项模块化插件、桌面互动、对话与 AI 引擎、记忆、语音、感知隐私与排障。
 - [组件与安装](components.md)：组件构成、安装与升级、缺失组件降级行为和可下载组件。
 - [导入外部动作](guides/motion-import.md)：VMD、BVH、glTF、GLB、VRMA、FBX 导入与重定向限制、MMD 整包工程导入与桌面窗沿互动。
-- [浏览器扩展](guides/browser-extension.md)：Chrome MV3 扩展的标签页状态、可选网页正文、隐私规则与安装步骤。
 - [排障](troubleshooting.md)：日志与错误记录的位置和格式、查一轮对话的追踪、复制诊断信息、按组件的排障步骤与全部错误码。
 
 ## 架构与接口

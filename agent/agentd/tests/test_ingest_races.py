@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist  # noqa: E402
 import test_server  # noqa: E402  (its classes by name here would run their tests in this file too)
 
 
@@ -23,7 +22,7 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.now = time.time()
         clock = lambda: self.now  # noqa: E731
         self.server.clock = clock
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(deny_blacklist(state / "blacklist.json")),
+        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"),
                                                clock=clock)
         self.addCleanup(self.server.attention.close)
 

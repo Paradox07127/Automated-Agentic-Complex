@@ -1,4 +1,4 @@
-"""<state-dir>/blacklist.json (C10). In "allow" mode a deny entry still hides."""
+"""<state-dir>/blacklist.json (C10): the apps, sites and window titles she never reads."""
 import json
 import os
 import re
@@ -8,12 +8,12 @@ from fsutil import atomic_write_json
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
 HIDDEN = {"app": "<hidden>"}
-FIELDS = ("bundle_ids", "app_names", "domains", "title_patterns")
-ALLOW_FIELDS = FIELDS[:3]
-MODES = ("allow", "deny")
+DEFAULT_FIELDS = ("bundle_ids", "app_names", "domains")
+# title_patterns: rules in the pattern language of an earlier version; while one is left no window is read
+FIELDS = (*DEFAULT_FIELDS, "titles", "title_patterns")
 WINDOW_KEYS = ("app", "bundle_id", "pid", "window_id", "title", "url_host", "category")
 TITLE_MAX = 256
-ANY_TITLE = re.compile(r"[\s\S]")
+PATTERN = re.compile(r"[\\^$.|?*+()\[\]{}]|^$")
 HOST = re.compile(r"[\w-]+(?:\.[\w-]+)*\.?|\[[0-9A-Fa-f:.]+\]")
 # the control panel is never observed; other local.agenticcomplex.* bundles are not implicitly hidden
 CONTROL_PANEL_BUNDLES = frozenset((COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID))
@@ -40,129 +40,116 @@ DEFAULTS = {
                 "icbc.com.cn", "ccb.com", "boc.cn", "abchina.com",
                 "bankcomm.com", "cmbchina.com", "paypal.com", "alipay.com", "web.whatsapp.com",
                 "web.telegram.org", "wx.qq.com"],
-    "title_patterns": [],
-    "mode": "deny",
-    "allow": {"bundle_ids": [], "app_names": [], "domains": []},
+    "titles": [],
 }
-HIDE_ALL = {"mode": "allow", "all": True, "bundles": set(), "names": set(), "domains": [], "titles": [],
-            "allow_bundles": set(), "allow_names": set(), "allow_domains": []}
+HIDE_ALL = {"all": True, "bundles": set(), "names": set(), "domains": [], "titles": []}
+# mode "allow", a list of an earlier version that named the only windows to read: none is until the user was told
+ONLY_LISTED = {**HIDE_ALL}
 
 
 class Blacklist:
-    def __init__(self, path, errors=None, read_only=False):
+    def __init__(self, path, errors=None):
         self.path = path
         self.errors = errors
-        self.read_only = read_only
-        if not read_only and not path.exists():
+        if not path.exists():
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
                 stream.write(json.dumps(DEFAULTS, ensure_ascii=False, indent=2) + "\n")
         self._stamp = None
         # One add() reads and rewrites the file at a time; a reload publishes its lists under it.
         self._lock = threading.RLock()
         self.rules()
-        if not read_only:
-            self._offer_new_defaults()
+        self._bring_up_to_date()
 
-    def _offer_new_defaults(self):
+    def _bring_up_to_date(self):
+        """Offers the defaults not offered before, and keeps an old title rule without pattern characters as the plain text it is."""
         with self._lock:
             if self._rules is HIDE_ALL:
                 return
             offered = self.data.get("defaults_offered")
             offered = offered if isinstance(offered, dict) else {}
-            if all(offered.get(field) == DEFAULTS[field] for field in ALLOW_FIELDS):
+            old, titles = self.data.get("title_patterns", []), self.data.get("titles", [])
+            plain = [rule for rule in old if not PATTERN.search(rule)]
+            if not plain and all(offered.get(field) == DEFAULTS[field] for field in DEFAULT_FIELDS):
                 return
             new = {field: [v for v in DEFAULTS[field] if v not in (offered.get(field) or [])
-                           and v not in self.data.get(field, [])] for field in ALLOW_FIELDS}
-            self._write({**self.data, **{field: self.data.get(field, []) + new[field] for field in ALLOW_FIELDS},
-                         "defaults_offered": {field: DEFAULTS[field] for field in ALLOW_FIELDS}})
+                           and v not in self.data.get(field, [])] for field in DEFAULT_FIELDS}
+            moved = {"titles": list(dict.fromkeys(titles + plain)), "title_patterns": [r for r in old if r not in plain]} if plain else {}
+            self._write({**self.data, **{field: self.data.get(field, []) + new[field] for field in DEFAULT_FIELDS}, **moved,
+                         "defaults_offered": {field: DEFAULTS[field] for field in DEFAULT_FIELDS}})
 
     def rules(self):
         with self._lock:
-            try:
-                stat = self.path.stat()
-            except FileNotFoundError:
-                if not self.read_only:
-                    raise
-                stat = None
+            stat = self.path.stat()
             # size and inode too: a write within one Windows clock tick keeps the mtime; the mode: chmod may let it read
-            stamp = "missing" if stat is None else (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode)
+            stamp = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode)
             if stamp == self._stamp:
                 return self._rules
-            if not self.read_only and stat.st_mode & 0o077:  # it lists what the user hides: private like the other state files
+            if stat.st_mode & 0o077:  # it lists what the user hides: private like the other state files
                 self.path.chmod(0o600)
             try:
-                data = DEFAULTS if stat is None else json.loads(self.path.read_text(encoding="utf-8"))
+                data = json.loads(self.path.read_text(encoding="utf-8"))
                 if not isinstance(data, dict):
                     raise TypeError(f"top level is {type(data).__name__}, not an object")
-                allow = data.get("allow", {})
-                for prefix, lists, fields in (("", data, FIELDS), ("allow.", allow, ALLOW_FIELDS)):
-                    for field in fields:
-                        value = lists.get(field, [])
-                        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-                            raise TypeError(f"{prefix}{field} is not a list of strings")
-                titles = []
-                for p in data.get("title_patterns", []):
-                    try:
-                        titles.append(re.compile(p))
-                    # re raises OverflowError for a repeat count it cannot hold, RecursionError for groups nested too deep.
-                    except (re.error, OverflowError, RecursionError) as error:
-                        # Fail closed as the shell does: a rule that cannot be read hides every window with a title.
-                        titles.append(ANY_TITLE)
-                        if self.errors is not None:
-                            self.errors.record("blacklist_pattern_invalid",
-                                               f"blacklist.json title pattern invalid: {error}",
-                                               detail=f"title rule {p!r} in {self.path}: {error}")
-                rules = {"mode": data.get("mode") if data.get("mode") in MODES else "allow",
-                         "bundles": set(data.get("bundle_ids", [])),
-                         "names": {n.casefold() for n in data.get("app_names", [])},
-                         "domains": [d.casefold() for d in data.get("domains", [])],
-                         "titles": titles,
-                         "allow_bundles": set(allow.get("bundle_ids", [])),
-                         "allow_names": {n.casefold() for n in allow.get("app_names", [])},
-                         "allow_domains": [d.casefold() for d in allow.get("domains", [])]}
-            except (OSError, ValueError, TypeError, AttributeError) as error:
+                for field in FIELDS:
+                    value = data.get(field, [])
+                    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                        raise TypeError(f"{field} is not a list of strings")
+                rules = ONLY_LISTED if data.get("mode", "deny") != "deny" else {
+                    "bundles": set(data.get("bundle_ids", [])),
+                    "names": {n.casefold() for n in data.get("app_names", [])},
+                    "domains": [d.casefold() for d in data.get("domains", [])],
+                    "titles": [_folded(t) for t in data.get("titles", [])]
+                    + ([""] if data.get("title_patterns") else [])}  # "" is in every title
+            except (OSError, ValueError, TypeError) as error:
                 # Fail closed: a file that cannot be read, damaged or not let, hides every window until it is whole again.
                 if self.errors is not None:
                     self.errors.record("blacklist_unreadable", f"blacklist.json unreadable: {type(error).__name__}",
                                        detail=f"{self.path}: {error}")
                 data, rules = {}, HIDE_ALL
-            self.data, self.mode, self._rules = data, rules["mode"], rules
+            self.data, self._rules = data, rules
             self._stamp = stamp
             return rules
 
-    def add(self, field, value, allow=False):
-        return self._edit(field, allow, lambda values: values if value in values else values + [value])
+    def add(self, field, value):
+        return self._edit(field, lambda values: values if value in values else values + [value])
 
-    def remove(self, field, value, allow=False):
-        return self._edit(field, allow, lambda values: [v for v in values if v != value])
+    def remove(self, field, value):
+        return self._edit(field, lambda values: [v for v in values if v != value])
 
-    def _edit(self, field, allow, change):
+    def lists(self):
+        """What the user can read and remove: each field's entries, and ["allow"] in mode while ONLY_LISTED holds."""
+        with self._lock:
+            only_listed = self.rules() is ONLY_LISTED
+            return {**{field: self.data.get(field, []) for field in FIELDS}, "mode": ["allow"] if only_listed else []}
+
+    def forget_only_listed(self):
+        """From now on the exclusions decide alone; the old list stays in the file."""
+        with self._lock:
+            if self.rules() is not ONLY_LISTED:
+                return False
+            self._write({key: value for key, value in self.data.items() if key != "mode"})
+            return True
+
+    def _edit(self, field, change):
         with self._lock:
             self.rules()
-            lists = self.data.get("allow", {}) if allow else self.data
-            values = lists.get(field, [])
+            values = self.data.get(field, [])
             changed = change(values)
             if changed == values:
                 return False
-            edited = {**lists, field: changed}
-            self._write({**self.data, "allow": edited} if allow else edited)
+            self._write({**self.data, field: changed})
             return True
 
     def restore_defaults(self):
         with self._lock:
             self.rules()
             missing = {field: [v for v in DEFAULTS[field] if v not in self.data.get(field, [])]
-                       for field in ALLOW_FIELDS}
+                       for field in DEFAULT_FIELDS}
             added = [(field, value) for field, values in missing.items() for value in values]
             if added:
                 self._write({**self.data, **{field: self.data.get(field, []) + values
                                              for field, values in missing.items()}})
             return added
-
-    def set_mode(self, mode):
-        with self._lock:
-            self.rules()
-            self._write({**self.data, "mode": mode})
 
     def _write(self, data):
         if self._rules is HIDE_ALL:  # writing would replace the user's unreadable lists with this edit alone
@@ -180,15 +167,11 @@ class Blacklist:
         host = window.get("url_host")
         if host and _hides_host(rules, host):
             return True
-        title = window.get("title") or ""
-        if _hides_text(rules, title):
-            return True
-        return rules["mode"] == "allow" and not host and window.get("bundle_id") not in rules["allow_bundles"] \
-            and not (isinstance(app, str) and app and app.casefold() in rules["allow_names"])
+        return _hides_text(rules, window.get("title"))
 
     def hides_text(self, text, rules=None):
         rules = self.rules() if rules is None else rules
-        return bool(rules.get("all")) or _hides_text(rules, text or "")
+        return bool(rules.get("all")) or _hides_text(rules, text)
 
     def hides_domain(self, host):
         return _hides_host(self.rules(), host)
@@ -221,16 +204,17 @@ def entry_hides(field, value, window):
     if field == "domains":
         name, domain = normal_host(window.get("url_host") or ""), value.casefold()
         return bool(name) and host_matches(name, (domain,))
-    return _matches(re.compile(value), window.get("title") or "")
+    return _folded(value) in _folded(window.get("title") or "")
 
 
-def _matches(pattern, text):
-    """A rule may name a Windows path with either slash, and one backslash in a pattern means something else."""
-    return pattern.pattern in text or any(map(pattern.search, {text, text.replace("\\", "/")}))
+def _folded(text):
+    """A rule may name a Windows path with either slash."""
+    return text.casefold().replace("\\", "/")
 
 
 def _hides_text(rules, text):
-    return any(_matches(p, text) for p in rules["titles"])
+    text = _folded(text or "")
+    return any(title in text for title in rules["titles"])
 
 
 def host_matches(name, domains):
@@ -239,9 +223,7 @@ def host_matches(name, domains):
 
 def _hides_host(rules, name):
     name = normal_host(name)
-    if rules.get("all") or host_matches(name, rules["domains"]):
-        return True
-    return rules["mode"] == "allow" and not host_matches(name, rules["allow_domains"])
+    return bool(rules.get("all")) or host_matches(name, rules["domains"])
 
 
 def bare_host(value):

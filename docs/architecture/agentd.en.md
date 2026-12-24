@@ -63,7 +63,7 @@ The root has 12 `.py` files; something outside the package finds each one by pat
 
 `--state-dir` holds the token and discovery files (`hook.token`, `ui-runtime.json`, `events-runtime.json`). The three tokens are separate:
 
-- The hook token is for hooks and the browser native host; it cannot submit approval decisions.
+- The hook token is for hooks; it cannot submit approval decisions.
 - The ui token is for the shell and reaches the UI routes.
 - The events token is for the character process and reads only `GET /events`, `GET /state`, `GET /speech`, and `GET /character/state`.
 
@@ -229,20 +229,9 @@ Stored in `<state-dir>/attention.sqlite` and kept for 7 days, except the raw eve
 - A heartbeat with the same data in the same bucket that arrives within 5 s of the end of the previous span extends that span; a gap longer than 5 s counts as unknown and is not filled from the previous state. When the window changes, the previous span extends to the switch time.
 - AFK: `idle_s` ≥ 180, a locked screen, or sleep.
 - Gaze: with keyboard input in the last 5 s the front window counts, otherwise the window under the mouse; 5 s or more on one window counts as a gaze.
-- Browser extension heartbeats go into the `browser` bucket (pulsetime 80 s) and keep the focused and visible state. Only focused, visible pages playing sound can add active time.
-- With `share_page_text` on, page text and selections are stored in the local context table; the mouth gets at most 500 characters of selection and 1500 of page text. After focus leaves, the current page's text is not used.
+- Window titles, sites and selected text go to the mouth and into the activity summaries only with `share_page_text` on.
 
-The blacklist file `blacklist.json` is read and written by `Blacklist` in `observation/blacklist.py`; its default contents are `DEFAULTS` there.
-
-## Browser extension messages
-
-Installation and use for users are in the [browser extension](../guides/browser-extension.en.md) guide.
-
-- Transport: Chrome Native Messaging. Each message is a 4-byte native-endian length followed by UTF-8 JSON; messages from the extension are at most 1 MiB. The native host is `agent/browser/native_host.py`; from `--state-dir` it reads `hook.token` and the `base_url` in `ui-runtime.json`, never the ui token.
-- On connect, and on every `{"type": "policy"}`, the host calls `GET /context/browser/policy` for `{enabled, text_enabled}` and sends the extension `{"type": "config", enabled, text_enabled, domains, title_patterns, mode, allow_domains}` (blacklist values from `blacklist.json`). If the policy cannot be fetched, `enabled` is false.
-- Messages from the extension: `heartbeat`, `page`, `selection`, `selection_cleared`. Common fields are `ts` (Unix seconds), `url_host`, `title`, and the document identity `browser_session`, `tab_id`, `document_id`, `revision`. `heartbeat` adds `audible`, `visible`, `window_focused`; `page` and `selection` carry `text` (at most 2000 characters).
-- The host forwards nothing while `enabled` is false and drops `page` and `selection` while `text_enabled` is false. A blacklisted heartbeat becomes `url_host: "<hidden>"`, `title: null`; any other blacklisted message is dropped. Everything else goes as is to `POST /context/browser` (hook token).
-- agentd checks again: a wrong type or field gets 400 `invalid_browser`; with the page-text switch off, `page` and `selection` get 200 and are not stored.
+The blacklist file `blacklist.json` is read and written by `Blacklist` in `observation/blacklist.py`; its default contents are `DEFAULTS` there. A title rule is plain text: a title that contains it, both case-folded, is hidden. `title_patterns` only holds the regular expressions of an earlier version; while one is left, every window is hidden. While `mode` is `allow` (an earlier version read only listed windows) every window is hidden, until the shell has told the user or the user removes it from the list. `/blacklist` belongs to no plug-in: it is read and written with Screen Awareness off too.
 
 ## Window content and upload budget
 
@@ -405,7 +394,6 @@ From the repository root:
 ```sh
 export AGENTD_DEV_CATALOG="$PWD/agent/agentd/tests/fixtures/characters/current.json"
 agent/.venv/bin/python -I -m unittest discover -s agent/agentd/tests -p 'test_*.py'
-node --test agent/browser/extension/test_*.mjs
 ```
 
 `AGENTD_DEV_CATALOG` points at the synthetic test character library (placeholder personas, no game content). Each character's source tree is in `agent/agentd/tests/fixtures/characters/sources/<id>/`; `packages/<id>/<version>.acchar` is generated from it and committed, so do not edit it by hand. The test support module `agent/agentd/tests/support.py` repacks the packages from `current.json` on import (it writes only on a change); after changing a source file, run the tests once and commit the regenerated `.acchar`.

@@ -18,10 +18,9 @@ export type WireEpisode = EpisodesResponse['episodes'][number];
 /** GET /episodes?date= reply, without the top-level `threads` no page reads. */
 export type WireEpisodeDay = Omit<EpisodesResponse, 'threads'>;
 
-export type AllowField = keyof BlacklistResponse['allow'];
-export type BlacklistField = AllowField | 'title_patterns';
+/** What the user can exclude by; `title_patterns` and `mode` only hold what an earlier version kept. */
+export type BlacklistField = Exclude<keyof BlacklistResponse, 'title_patterns' | 'mode'>;
 
-/** In mode allow only `allow` entries are read. */
 export type WireBlacklist = BlacklistResponse;
 
 export type WireAttention = AttentionSummaryResponse;

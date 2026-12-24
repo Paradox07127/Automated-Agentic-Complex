@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import open_timeline, give_stores, deny_blacklist
+from support import open_timeline, give_stores
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from personal.episodes import Episodes
@@ -27,7 +27,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.root=Path(self.tmp.name)/'context';self.root.mkdir()
         self.db=give_stores(self,self.server,self.root)
         self.server.egress=EgressPolicy();self.server.share_page_text=True;self.server.share_typed_text=True
-        self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(self.root/'blacklist.json'))
         self.controller=self.server.character_agent=CharacterAgentController(
             self.server,self.root,session_factory=lambda definitions:FakeSession(lambda *args:iter(())))
         self.controller.settings.save({'backend':'codex','runtime_source':'local'})
@@ -38,21 +38,6 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
 
     def count(self,table):
         return self.server.activity_db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]
-
-    def page(self,text='pw'):
-        body={'type':'page','ts':time.time(),'url_host':'example.com','title':'Login','text':text,
-              'browser_session':'s','tab_id':1}
-        return self.request('POST','/context/browser',body,token=test_server.HOOK)
-
-    def test_browser_text_is_kept_only_while_the_attention_store_admits_it(self):
-        for flag in ('_secure','_locked_asleep'):
-            with self.subTest(flag=flag):
-                setattr(self.server.attention,flag,True)
-                self.assertEqual(self.page()[0],200)
-                self.assertEqual(self.count('observation_frames'),0)
-                setattr(self.server.attention,flag,False)
-        self.assertEqual(self.page()[0],200)
-        self.assertEqual(self.count('observation_frames'),1)
 
     def test_observation_delete_takes_the_screenshots_and_links_of_its_frames_alone_with_awareness_on_or_off(self):
         tables={'observation_frames':'id','observation_content':'hash'}

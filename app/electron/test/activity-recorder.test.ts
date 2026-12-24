@@ -11,7 +11,7 @@ import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
-const NO_RULES = parseBlacklist({ mode: 'deny' });
+const NO_RULES = parseBlacklist({});
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
@@ -158,7 +158,7 @@ test('nothing gathered before or during a pause is posted after it, though it is
 });
 
 test('our own process, a blacklisted app or no front app is not watched', async () => {
-  for (const [front, rules] of [[{ ...TEXTEDIT, pid: 4000 }, NO_RULES], [TEXTEDIT, parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] })],
+  for (const [front, rules] of [[{ ...TEXTEDIT, pid: 4000 }, NO_RULES], [TEXTEDIT, parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] })],
     [null, NO_RULES]] as const) {
     const t = setup({ helper: { 'attention.sample': frontOf(front) }, blacklist: rules });
     await t.start();
@@ -202,7 +202,7 @@ test('one post at a time; a failed batch goes back to the front and is sent agai
 
 test('a packaged app excluded by its program file name is not watched, and none of its events goes out', async () => {
   const appId = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
-  const t = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['notepad.exe'] }),
+  const t = setup({ blacklist: parseBlacklist({ bundle_ids: ['notepad.exe'] }),
     helper: { 'attention.sample': ok({ front: { pid: 702, name: 'Notepad', app_id: appId, exe: 'Notepad.exe' } }) } });
   await t.start();
   t.notify('focus');

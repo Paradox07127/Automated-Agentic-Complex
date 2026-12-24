@@ -180,22 +180,18 @@ it('lists the blacklist and adds, removes and restores through /blacklist', asyn
   expect(sent('POST', '/blacklist/defaults')).toEqual({});
 });
 
-it('switches to allow mode and adds and removes allow entries with list allow', async () => {
-  render(<Harness d={d}><SeeGroup /><FeatureRows /></Harness>);
-  await click(within(screen.getByRole('radiogroup', { name: '名单过滤模式' })).getByRole('radio', { name: '仅允许名单' }));
-  expect(sent('POST', '/blacklist/mode')).toEqual({ mode: 'allow' });
-  // The mock keeps the mode across tests; put it back before the next one reads it.
-  await window.agenticComplex!.agentd.request('POST', '/blacklist/mode', { mode: 'deny' });
-  cleanup();
-  render(<Harness d={{ ...d, blacklist: { ...d.blacklist, mode: 'allow' } }}><SeeGroup /><FeatureRows /></Harness>);
-  expect(screen.getByText('允许读取的应用与网站')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '恢复默认排除' })).toBeNull();
-  await click(screen.getByRole('button', { name: '移除 github.com' }));
-  expect(sent('DELETE', '/blacklist')).toEqual({ list: 'allow', field: 'domains', value: 'github.com' });
-  fireEvent.change(screen.getByLabelText('要读取的内容'), { target: { value: 'Xcode' } });
-  await click(screen.getByRole('button', { name: '添加' }));
-  expect(sent('POST', '/blacklist')).toEqual({ list: 'allow', field: 'app_names', value: 'Xcode' });
-  expect(screen.getByText('已添加「Xcode」')).toBeTruthy();
+it('shows a window title kept as a pattern with a word to write it again, and removes it', async () => {
+  render(<Harness d={{ ...d, blacklist: { ...d.blacklist, title_patterns: ['^工资'] } }}><SeeGroup /><FeatureRows /></Harness>);
+  expect(screen.getByText('旧写法，请重写 │ ^工资')).toBeTruthy();
+  await click(screen.getByRole('button', { name: '移除 ^工资' }));
+  expect(sent('DELETE', '/blacklist')).toEqual({ field: 'title_patterns', value: '^工资' });
+});
+
+it('shows a list of the only windows to read of an earlier version by its name, and removes it', async () => {
+  render(<Harness d={{ ...d, blacklist: { ...d.blacklist, mode: ['allow'] } }}><SeeGroup /><FeatureRows /></Harness>);
+  expect(screen.getByText('已取消，移除后名单外的都会看 │ 仅允许名单')).toBeTruthy();
+  await click(screen.getByRole('button', { name: '移除 仅允许名单' }));
+  expect(sent('DELETE', '/blacklist')).toEqual({ field: 'mode', value: 'allow' });
 });
 
 it('deletes recent records and the activity log, says how many, and drops the cached reads of them', async () => {

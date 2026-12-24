@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import json
 import time
 
-from support import open_timeline, deny_blacklist
+from support import open_timeline
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -32,7 +32,7 @@ class NowTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.root = Path(self.tmp.name)
         self.clock = T0
-        self.blacklist = Blacklist(deny_blacklist(self.root / "blacklist.json"))
+        self.blacklist = Blacklist(self.root / "blacklist.json")
         self.timeline = self.open()
 
     def tearDown(self):
@@ -60,7 +60,7 @@ class NowContextTest(unittest.TestCase):
         root = Path(tmp.name)
         self.config = root / "config.json"
         self.save(share_page_text=True)
-        black = Blacklist(deny_blacklist(root / "blacklist.json"))
+        black = Blacklist(root / "blacklist.json")
         attention = AttentionStore(root / "attention.sqlite", black)
         self.addCleanup(attention.close)
         self.server = AgentdServer(("127.0.0.1", 0), "hook", "ui", attention=attention, share_page_text=True,
@@ -87,20 +87,20 @@ class NowContextTest(unittest.TestCase):
         for title in ("server.py", "Run", "Message"):
             self.assertNotIn(title, json.dumps(self.server.activity()["now"], ensure_ascii=False))
 
-    def test_the_front_window_its_page_and_the_selection_are_named_once(self):
-        title, page = "Budget — Chrome", {"url_host": "docs.example.com", "title": "Budget", "text": "Rent 900.  Food 300."}
+    def test_the_front_windows_text_its_site_and_the_selection_are_told_and_its_title_not_as_a_fact(self):
+        title = "Budget — Chrome"
         t = time.time()
         self.server.timeline.ingest([rec(t, "window", app="Chrome", window_id=5, title=title, target=None),
                                      rec(t, "selection", app="Chrome", window_id=5, title=title, target=None,
                                          text="Food 300.")])
-        attention = self.server.attention
-        attention.current_page = lambda: page
-        attention.latest_selection = lambda: {"url_host": "docs.example.com", "text": "Food 300."}
+        self.server.attention.ingest({"ts": t, "idle_s": 0, "front": {
+            "app": "Chrome", "bundle_id": "com.google.Chrome", "window_id": 5, "title": title, "url_host": "docs.example.com"}})
         self.server.capture = MagicMock(
             window_text=lambda: {"app": "Chrome", "title": title, "text": "Back Reload\nRent 900. Food 300.\n"},
             view=lambda: None, observations_snapshot=lambda: [])
         text = self.server._attention_context()
-        self.assertEqual((text.count("Budget"), text.count("Rent 900."), text.count("Food 300.")), (1, 1, 2), text)
+        self.assertEqual((text.count("Budget"), text.count("Rent 900."), text.count("Food 300.")), (2, 1, 2), text)
+        self.assertNotIn("The foreground window is", text)
         self.assertIn("docs.example.com", text)
 
     def test_paused_observation_leaves_it_out(self):

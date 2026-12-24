@@ -1,12 +1,11 @@
 from contextlib import ExitStack
 import math
-import re
 from urllib.parse import parse_qs, urlparse
 
 import idna
 
 from observation.blacklist import bare_host, entry_hides, normal_host
-from observation.privacy import QUIET_MAX, delete_stored_since
+from observation.privacy import QUIET_MAX, delete_stored_hidden, delete_stored_since
 from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
 from daemon.lifecycle import derived_stores
@@ -64,7 +63,7 @@ class ObservationMixin:
         cutoff = now - RANGES[span] if span in RANGES else midnight(now)
         with ExitStack() as dormant:
             attention, timeline = self._observed_stores(dormant)
-            events, context = attention.delete_since(cutoff) if attention is not None else (0, 0)
+            events = attention.delete_since(cutoff) if attention is not None else 0
             if timeline is not None:
                 timeline.clear(since=cutoff)
             server.summaries.clear(since=cutoff)
@@ -87,7 +86,7 @@ class ObservationMixin:
                 server._context_changed(kind, reason="observations_deleted", since=cutoff)
             if controller is None:
                 server.forget_observed_runs(cutoff, "observations_deleted")
-            body = {"events": events, "context": context, "observations": observations,
+            body = {"events": events, "observations": observations,
                     "facts": len(set(facts) | set(derived))}
             self._deleted({**body, "episodes": len(ids)},
                           attention, timeline, server.trace, server.episodes)
@@ -108,9 +107,7 @@ class ObservationMixin:
         if kind not in CLEARABLE:
             return self.json(400, {"error": "invalid_type"})
         server = self.server
-        if kind in ("page", "selection"):
-            cleared = server.attention is not None and server.attention.clear_on_page(kind) > 0
-        elif server.capture is None:
+        if server.capture is None:
             cleared = False
         else:
             cleared = server.capture.forget_view() if kind == "view" else server.capture.forget_window_text()
@@ -119,17 +116,12 @@ class ObservationMixin:
 
     def _blacklist_remove(self):
         body = self.body()
-        field, value, allow = body["field"], _entry(body["field"], body["value"]), body.get("list") == "allow"
+        field, value = body["field"], _entry(body["field"], body["value"])
         if value is None:
             return self.json(400, {"error": "invalid_payload"})
-        if self.server.attention is None:
-            return self.json(503, {"error": "no_attention"})
-        blacklist = self.server.attention.blacklist
-        blacklist.rules()
-        values = blacklist.data.get("allow", {}).get(field, []) if allow else blacklist.data.get(field, [])
-        removed = any([blacklist.remove(field, stored, allow=allow) for stored in _stored(values, field, value)])
-        if allow and removed:
-            self._forget_hidden(blacklist.hides)
+        blacklist = self.server.stored_blacklist()
+        removed = blacklist.forget_only_listed() if field == "mode" else \
+            any([blacklist.remove(field, stored) for stored in _stored(blacklist.lists()[field], field, value)])
         self.json(200, {"removed": removed})
 
     def _forget_hidden(self, hides, delete_existing=False, summaries=()):
@@ -138,38 +130,30 @@ class ObservationMixin:
             dropped = self.server.capture.forget_hidden(hides, delete_existing)
         observations=getattr(getattr(self.server,'character_agent',None),'observations',None)
         if observations: observations.forget_hidden(hides, delete_existing, summaries)
+        elif delete_existing: delete_stored_hidden(self.server.activity_db, hides, summaries)
         return dropped
 
     def _blacklist_add(self, body):
-        attention = self.server.attention
-        if attention is None:
-            return self.json(503, {"error": "no_attention"})
         field, value = body["field"], _entry(body["field"], body["value"])
         if value is None:
             return self.json(400, {"error": "invalid_payload"})
-        if body.get("list") == "allow":
-            return self.json(200, {"added": attention.blacklist.add(field, value, allow=True),
-                                    "deleted": {"events": 0, "context": 0, "observations": 0}})
-        if field == "title_patterns":
-            try:
-                re.compile(value)
-            except re.error:
-                return self.json(400, {"error": "invalid_pattern"})
         entries = [(field, value)]
         if field == "app_names":
             # A window comes with the name its program gives itself, which on Windows need not be the one the user sees.
             entries += [("bundle_ids", program) for program in start_menu_programs(value)]
-        added = any([attention.blacklist.add(*entry) for entry in entries])
-        deleted = {"events": 0, "context": 0, "observations": 0}
+        added = any([self.server.stored_blacklist().add(*entry) for entry in entries])
+        deleted = {"events": 0, "observations": 0}
         hides = lambda window: any(entry_hides(*entry, window) for entry in entries)  # noqa: E731
         summaries = ()
         if body["delete_existing"]:
-            # Before the observation purge: it also takes what cites a summary dropped here, by its "tl-" id.
-            segments = self.server.timeline.delete_hidden(hides) if self.server.timeline is not None else ()
+            with ExitStack() as dormant:
+                attention, timeline = self._observed_stores(dormant)
+                # Before the observation purge: it also takes what cites a summary dropped here, by its "tl-" id.
+                segments = timeline.delete_hidden(hides) if timeline is not None else ()
+                deleted["events"] = attention.delete_hidden(hides) if attention is not None else 0
             summaries = [f"tl-{segment}" for segment in self.server.summaries.delete_hidden(hides, segments)]
         deleted["observations"] = self._forget_hidden(hides, body["delete_existing"], summaries)
         if body["delete_existing"]:
-            deleted["events"], deleted["context"] = attention.delete_hidden(hides)
             self.server.forget_user_state()
             self.server.memory.forget_prompts("observations_deleted")
             self.server.worklog.delete_matching(hides)
@@ -178,18 +162,7 @@ class ObservationMixin:
         self.json(200, {"added": added, "deleted": deleted})
 
     def _blacklist_defaults(self, body):
-        if self.server.attention is None:
-            return self.json(503, {"error": "no_attention"})
-        added = self.server.attention.blacklist.restore_defaults()
+        added = self.server.stored_blacklist().restore_defaults()
         if added:
             self._forget_hidden(lambda window: any(entry_hides(field, value, window) for field, value in added))
         self.json(200, {"added": len(added)})
-
-    def _blacklist_mode(self, body):
-        mode = body["mode"]
-        if self.server.attention is None:
-            return self.json(503, {"error": "no_attention"})
-        blacklist = self.server.attention.blacklist
-        blacklist.set_mode(mode)
-        self._forget_hidden(blacklist.hides)
-        self.json(200, {"mode": mode})

@@ -310,26 +310,13 @@ enum Modifiers {
 enum Browser {
     static let safari = "com.apple.Safari"
     static let chrome = "com.google.Chrome"
-    // A hung browser must not hold the request past 1 s. Each prints the tab's URL, Chrome's window mode, the front window's
+    /// The browsers whose script tells a private window; the shell's `ASKED` names the same ones.
+    static let scripted = [chrome]
+    // A hung browser must not hold the request past 1 s. It prints the tab's URL, the window's mode, the front window's
     // bounds and its title, a line each; a script's window id is not known to be a CGWindowID, so bounds and title name it.
-    private static let safariSource = """
+    private static func source(_ appId: String) -> String { """
         with timeout of 1 second
-            tell application id "\(safari)"
-                set w to front window
-                set u to URL of current tab of w
-                if u is missing value then set u to ""
-                set n to name of w
-                if n is missing value then set n to ""
-                set b to bounds of w
-            end tell
-        end timeout
-        set {x1, y1, x2, y2} to b
-        set AppleScript's text item delimiters to linefeed
-        return {u, "", x1, y1, x2, y2, n} as text
-        """
-    private static let chromeSource = """
-        with timeout of 1 second
-            tell application id "\(chrome)"
+            tell application id "\(appId)"
                 set w to front window
                 set m to mode of w
                 set u to ""
@@ -343,7 +330,7 @@ enum Browser {
         set {x1, y1, x2, y2} to b
         set AppleScript's text item delimiters to linefeed
         return {u, m, x1, y1, x2, y2, n} as text
-        """
+        """ }
 
     /// Off the main thread: AEDeterminePermissionToAutomateTarget can wait on the browser.
     static func frontTab(_ params: [String: Any], _ cancelled: () -> Bool) throws(Outcome) -> Outcome {
@@ -352,19 +339,19 @@ enum Browser {
         guard !apps.isEmpty else { throw .failure(code: "process_gone", message: "no running app has that app id") }
         let pids = Set(apps.map(\.processIdentifier))
         if let id = JSON.int(params["window_id"]) { return .success(page(of: id, appId: appId, pids: pids, cancelled)) }
-        guard appId == safari || appId == chrome else { return .success(["url_host": NSNull(), "incognito": NSNull(), "window_id": NSNull()]) }
+        guard scripted.contains(appId) else { return .success(["url_host": NSNull(), "incognito": NSNull(), "window_id": NSNull()]) }
         if let code = failure(permission(appId)) { throw .failure(code: code, message: "the tab of that app cannot be read") }
-        let read = front(appId: appId, output: AppleScript.run(appId == safari ? safariSource : chromeSource))
+        let read = front(AppleScript.run(source(appId)))
         let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let id = read.window.flatMap { window($0.bounds, title: $0.title, in: info.compactMap { Windows.window($0, titles: true) }, pids: pids) }
         return .success(["url_host": JSON.optional(read.tab.host), "incognito": JSON.optional(read.tab.incognito),
                          "window_id": JSON.optional(id)])
     }
 
-    static func front(appId: String, output: String?) -> (tab: (host: String?, incognito: Bool?), window: (bounds: CGRect, title: String)?) {
+    static func front(_ output: String?) -> (tab: (host: String?, incognito: Bool?), window: (bounds: CGRect, title: String)?) {
         let lines = output?.components(separatedBy: "\n") ?? []
-        guard lines.count >= 7 else { return (tab(appId: appId, url: nil, mode: nil), nil) }
-        let tab = tab(appId: appId, url: lines[0], mode: appId == chrome ? lines[1] : nil)
+        guard lines.count >= 7 else { return ((nil, nil), nil) }
+        let tab = tab(url: lines[0], mode: lines[1])
         let edges = lines[2...5].compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard edges.count == 4, edges[2] > edges[0], edges[3] > edges[1] else { return (tab, nil) }
         let bounds = CGRect(x: edges[0], y: edges[1], width: edges[2] - edges[0], height: edges[3] - edges[1])
@@ -399,9 +386,9 @@ enum Browser {
             (host, titled) = page(window, appId: appId, known: privateLock.withLock { secret == false || plain.contains(id) }, cancelled)
             if titled == true { secret = true } else if titled == false { privateLock.withLock { _ = plain.insert(id) } }
         }
-        if secret != true, host == nil || secret == nil && appId == chrome, all.contains(appId), windows.first?.id == id, !cancelled(),
+        if secret != true, host == nil || secret == nil, scripted.contains(appId), windows.first?.id == id, !cancelled(),
            failure(permission(appId)) == nil {
-            let read = front(appId: appId, output: AppleScript.run(appId == safari ? safariSource : chromeSource))
+            let read = front(AppleScript.run(source(appId)))
             if let seen = read.window, self.window(seen.bounds, title: seen.title, in: windows, pids: pids) == id {
                 host = host ?? read.tab.host
                 secret = secret ?? read.tab.incognito
@@ -540,8 +527,6 @@ enum Browser {
         }
     }
 
-    static let all = [safari, chrome]
-
     /// The Automation decision for the browser. One that does not answer in 2 s reads as one that is not running: a hung app
     /// never answers, and the op this runs in would never return.
     static func permission(_ appId: String) -> OSStatus {
@@ -592,18 +577,16 @@ enum Browser {
     /// permissions.status' browserAutomation: one browser refused is denied, then one undecided is notDetermined; one that is
     /// not running tells nothing.
     static func automation() -> String {
-        let codes = all.map { failure(permission($0)) }
+        let codes = scripted.map { failure(permission($0)) }
         return codes.contains("automation_denied") ? "denied"
             : codes.contains("automation_undetermined") || !codes.contains(nil) ? "notDetermined" : "granted"
     }
 
-    /// Safari's dictionary has no private-window property; Chrome's mode is "normal" or "incognito".
-    static func tab(appId: String, url: String?, mode: String?) -> (host: String?, incognito: Bool?) {
-        let host = url.flatMap { URLComponents(string: $0)?.host }.flatMap { $0.isEmpty ? nil : $0 }
-        if appId == safari { return (host, nil) }
+    /// The site is told only for a window known not to be private.
+    static func tab(url: String, mode: String) -> (host: String?, incognito: Bool?) {
         switch mode {
         case "incognito": return (nil, true)
-        case "normal": return (host, false)
+        case "normal": return (URLComponents(string: url)?.host.flatMap { $0.isEmpty ? nil : $0 }, false)
         default: return (nil, nil)
         }
     }

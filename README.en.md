@@ -45,7 +45,7 @@
 - **Characters, Appearances, Motion & MMD**: Self-contained character packages with import, export, and batch management; EFMI appearance mods with live part/color switches; **VMD, BVH, glTF, GLB, VRMA, FBX**, and complete **MMD project** import (body/facial/camera/audio with `[fN]` sync) into a shared dance library; optional text-to-motion generation and video motion capture.
 - **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from package voice models (downloads the shared base model on first use after consent, or imports from a local folder); plus standard GPT-SoVITS and OpenAI TTS services. Never falls back silently to OS speech.
 - **Personal Agent with Switchable AI Engines**: 3D watch-face Home and full control panel; bundled **Pi** AI Engine (Anthropic, OpenAI, DeepSeek, Grok/xAI, ChatGPT subscription, compatible/local loopback APIs) plus optional local **Claude Code / Codex / ACP** bridge and per-purpose routing; web search/fetch, user-confirmed memory, reminders, scoped background tasks & schedules, and per-run/daily usage caps.
-- **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly briefs, on-demand screen/selection reading, Chrome MV3 extension, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer use, and MCP/CLI external access. An exclusion list is the default (password managers, chat and banking apps and sites built in); an allow-list mode is available; incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
+- **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly briefs, on-demand screen/selection reading, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer use, and MCP/CLI external access. Nothing on the exclusion list is ever read (password managers, chat and banking apps and sites built in); incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
 
 ---
 
@@ -81,7 +81,7 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 | 3D character renderer (macOS Metal / Windows Vulkan) | Source not included | Prebuilt binaries | Closed source; public builds run text-only |
 | Game assets, character packages, personas & voice weights | Not included | Not included | Zero bundled characters; import packages in-app |
 | Breeze speech model (~2.5–6.3 GB), voice base model (`gsv.cpp` ~2.6 GB) & Windows ASR model | Not included | On-demand download | Downloaded on first use (the base model and ASR model after consent); local import supported for the Breeze model and base model |
-| Optional external services (TTS / Motion / Mocap / Chrome ext) | Full source | Not bundled | Self-host or install separately under **Features** |
+| Optional external services (TTS / Motion / Mocap) | Full source | Not bundled | Self-host or install separately under **Features** |
 
 ---
 
@@ -116,7 +116,7 @@ flowchart LR
 
 Full user guides, architecture references, service deployment, and developer workflows live in [`docs/`](docs/README.en.md):
 
-- **Using the App**: [Product guide](docs/product.en.md) · [Release components & installation](docs/components.en.md) · [Importing external motion](docs/guides/motion-import.en.md) · [Browser extension](docs/guides/browser-extension.en.md)
+- **Using the App**: [Product guide](docs/product.en.md) · [Release components & installation](docs/components.en.md) · [Importing external motion](docs/guides/motion-import.en.md)
 - **Architecture**: [Repository & runtime architecture](docs/architecture/overview.en.md) · [Electron shell & helper](docs/architecture/shell.en.md) · [agentd daemon](docs/architecture/agentd.en.md) · [Web UI](docs/architecture/web-ui.en.md) · [Tool gateway](docs/architecture/tool-gateway.en.md) · [Characters, motion & mocap](docs/architecture/characters.en.md) · [Speech synthesis service](docs/architecture/voice.en.md)
 - **Development**: Prerequisites, component builds, public verification (`python3 -I tools/qa/gate.py --profile public`), and standalone Fake Bridge UI development are in [Development](docs/development.en.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 

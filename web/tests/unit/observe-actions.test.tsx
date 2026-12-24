@@ -83,8 +83,8 @@ describe('observe actions', () => {
       if (path === '/context/items/window_text') throw new Error('boom');
       return {};
     });
-    act(() => actions().clearItems(['view', 'window_text', 'page']));
+    act(() => actions().clearItems(['view', 'window_text']));
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(toast).mock.calls[0]![0]).toMatch(/^已清除截图和页面文字 │ 未能清除窗口文字：.+ │ 可再点「清除」重试$/);
+    expect(vi.mocked(toast).mock.calls[0]![0]).toMatch(/^已清除截图 │ 未能清除窗口文字：.+ │ 可再点「清除」重试$/);
   });
 });

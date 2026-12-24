@@ -18,7 +18,7 @@ from observation.timeline import SEGMENT_S
 from observation.privacy import ConsentPolicy
 from daemon.start_observation import startup_privacy
 from infra import plugins
-from support import budget_store, deny_blacklist, open_timeline  # noqa: E402
+from support import budget_store, open_timeline  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import digest, dump
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
@@ -31,12 +31,12 @@ class ObservationTests(unittest.TestCase):
     tearDown=fixture.SemanticTests.tearDown
 
     def attend(self):
-        self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(self.root/'blacklist.json'))
         self.addCleanup(self.server.attention.close)
         return self.server.attention
 
     def ready(self):
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:None,budget_store(self),share_text=True,vision=object())
+        self.server.capture=CaptureManager(self.server.feed,Blacklist(self.root/'blacklist.json'),lambda:None,budget_store(self),share_text=True,vision=object())
         self.server.share_typed_text=True;self.server.share_agent_sessions=True;self.server.share_page_text=False
         self.server.sync_privacy()
         self.o=self.c.observations
@@ -48,7 +48,7 @@ class ObservationTests(unittest.TestCase):
 
     def tasked(self):
         """A task a ten-minute summary found."""
-        open_timeline(self,self.root/'timeline.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')),self.server)
+        open_timeline(self,self.root/'timeline.sqlite',Blacklist(self.root/'blacklist.json'),self.server)
         self.o.update_tasks(int(time.time()//SEGMENT_S-1)*SEGMENT_S,{'character':'aster','generation':self.o.epoch,'segments':[],'current':[],'rejected':[]},
                             [{'key':'render','title':'修复渲染编译','state':'blocked','progress':'缺少声明','next_step':''}])
         self.assertEqual(len(self.o.tasks()),1)
@@ -73,7 +73,7 @@ class ObservationTests(unittest.TestCase):
 
     def test_a_domain_or_title_entry_added_after_the_metadata_strip_still_forgets_the_frame(self):
         self.ready();start=time.time()
-        for now,field,value in ((start,'domains','secret.example'),(start+60,'title_patterns','Quarterly')):
+        for now,field,value in ((start,'domains','secret.example'),(start+60,'titles','Quarterly')):
             with self.subTest(field=field):
                 self.o.clock=lambda:now
                 ident=self.source(url_host='docs.secret.example',title='Quarterly plan')

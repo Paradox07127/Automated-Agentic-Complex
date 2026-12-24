@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 import support  # noqa: E402
-from support import deny_blacklist, lock_fact, NO_LOG  # noqa: E402
+from support import lock_fact, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
@@ -42,7 +42,7 @@ import test_user_store_migrations as migrations  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"}
-ATTENTION = {"events", "context", "events_raw"}
+ATTENTION = {"events", "events_raw"}
 LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
 
 
@@ -71,7 +71,7 @@ class ResetTest(unittest.TestCase):
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK, hook_timeout=10,
             argv=fake_argv, store=open_store(self.db))
-        server.attention = AttentionStore(state / "attention.sqlite", Blacklist(deny_blacklist(state / "blacklist.json")))
+        server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"))
         server.capture = CaptureManager(server.feed, server.attention.blacklist, server.attention.focus,
                                         open_store(self.db))
         server.proactive = Proactive(server.attention, server.gate, server.feed.publish, server.busy,
@@ -127,8 +127,6 @@ class ResetTest(unittest.TestCase):
         server.rituals.settled("seed-ritual","completed")
         server.memory.set_paused(False)
         server.attention.ingest({"ts": now, "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
-        server.attention.ingest_browser({"type": "page", "ts": now, "url_host": "a.com", "title": "A",
-                                         "text": "正文"})
         server.attention.ingest_events([{"ts": now, "kind": "value", "app": "Xcode", "value": "写一半"}])
         server.capture.budget.reserve("budget-1")
         server.state.on_event("dispatch_done")
@@ -217,7 +215,7 @@ class ResetLocalDataTest(unittest.TestCase):
                          {"aster": {"motion": {"driver": "game"}}, "birch": {"persona": {"overrides": {"identity": "测试员"}}}})
 
     def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
-        attention = AttentionStore(self.state / "attention.sqlite", Blacklist(deny_blacklist(self.state / "blacklist.json")))
+        attention = AttentionStore(self.state / "attention.sqlite", Blacklist(self.state / "blacklist.json"))
         attention.ingest_events([{"ts": time.time(), "kind": "value", "app": "Xcode", "value": "写一半"}])
         attention.close()
         self.assertGreater(self.count("attention.sqlite", "events_raw"), 0)
@@ -234,7 +232,7 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)
         self.assertEqual((line["removed_corrupt"], line["rows"]),
-                         (["agentd.sqlite"], {"events": 0, "context": 0, "events_raw": 0}))
+                         (["agentd.sqlite"], {"events": 0, "events_raw": 0}))
         self.assertGreater(line["deleted"]["events_raw"], 0)
         self.assertFalse((self.state / "agentd.sqlite").exists())
         self.assertFalse((self.state / "agentd.sqlite-wal").exists())

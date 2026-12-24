@@ -32,7 +32,7 @@ class DailyPassTests(unittest.TestCase):
                                       episodes=Episodes(self.db, self.memory.lock),
                                       history=History(self.db, self.memory.lock, character_id='c1'),
                                       characters=SimpleNamespace(ids=lambda: ['c1', 'c2'], available=lambda cid: True))
-        self.lists = Blacklist(support.deny_blacklist(Path(self.tmp.name) / 'blacklist.json'))
+        self.lists = Blacklist(Path(self.tmp.name) / 'blacklist.json')
         support.open_timeline(self, Path(self.tmp.name) / 'timeline.sqlite', self.lists, self.server, clock=lambda: self.now)
         self.calls, self.reply, self.during_run, self.run_error = [], {'no_new_knowledge': True, 'memories': []}, None, None
         def run(purpose, instructions, evidence, *, schema, valid, validate_output, character_id):

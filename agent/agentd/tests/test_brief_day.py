@@ -48,7 +48,7 @@ class BriefDayTest(unittest.TestCase):
         self.addCleanup(activity.close)
         self.trace = TraceStore(activity, 1, clock=lambda: self.at, retention=lambda: None)
         self.server.trace, self.server.desk = self.trace, DeskLog(self.db, clock=lambda: self.at)
-        self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(support.deny_blacklist(root / 'blacklist.json')),
+        self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(root / 'blacklist.json'),
                                         clock=lambda: self.at)
         self.addCleanup(self.attention.close)
         self.server.attention = self.server.tally = self.attention
@@ -64,7 +64,7 @@ class BriefDayTest(unittest.TestCase):
         return self.start + day * 86400 + hours * 3600
 
     def test_the_days_memories_leave_out_one_drawn_from_an_episode_the_lists_hide_until_they_let_it(self):
-        lists = Blacklist(support.deny_blacklist(self.tmp_root / 'blacklist.json'))
+        lists = Blacklist(self.tmp_root / 'blacklist.json')
         memory = self.server.memory
         memory.clock, memory.blacklist = (lambda: self.at), lists
         secret = support.add_episode(Episodes(self.db), self.clock(9), self.clock(10), '在写东西', apps=['Secret'])
@@ -90,7 +90,7 @@ class BriefDayTest(unittest.TestCase):
                                       (bucket, t + offset, duration, json.dumps(data)))
         self.assertEqual([app['name'] for app in self.brief()['focus']['apps']], ['Notes', 'Diary', 'Mail'])  # control
         self.attention.blacklist.add('bundle_ids', 'x.diary')
-        self.attention.blacklist.add('title_patterns', 'Bank')
+        self.attention.blacklist.add('titles', 'Bank')
         self.assertEqual(self.brief()['focus']['apps'], [{'name': 'Notes', 'minutes': 1}])
 
     def test_a_right_click_that_opened_the_wheel_is_no_touch(self):

@@ -16,7 +16,7 @@ from observation.blacklist import Blacklist  # noqa: E402
 from sessions import tail  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
-from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
+from support import enable_plugins, serve_in_thread  # noqa: E402
 
 
 TURNS = itertools.count()
@@ -75,7 +75,7 @@ class SessionLogTitleTest(unittest.TestCase):
         environ.start()
         self.addCleanup(environ.stop)
         self.attention = AttentionStore(self.base / "attention.sqlite",
-                                        Blacklist(deny_blacklist(self.base / "blacklist.json")))
+                                        Blacklist(self.base / "blacklist.json"))
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", "ui-token",
                                    broker=ApprovalBroker(hook_timeout=5.0, margin=0.5), attention=self.attention,
                                    tick_interval=1000)
@@ -111,7 +111,7 @@ class SessionLogTitleTest(unittest.TestCase):
         return self.attention.db.execute("SELECT kind, value FROM events_raw WHERE label = ?", (session,)).fetchall()
 
     def test_a_session_whose_first_prompt_the_blacklist_hides_is_neither_titled_nor_recorded(self):
-        self.attention.blacklist.add("title_patterns", "Payroll")
+        self.attention.blacklist.add("titles", "Payroll")
         path = self.claude_dir / "p.jsonl"
         self.write(path, claude("p", "Payroll export for March"))
         self.write(path, claude("p", "now the totals"), stop("p"))
@@ -122,7 +122,7 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual(self.server.registry.sessions[("claude", "p")].state, "done")
 
     def test_a_blacklisted_name_keeps_the_session_out(self):
-        self.attention.blacklist.add("title_patterns", "Payroll")
+        self.attention.blacklist.add("titles", "Payroll")
         self.write(self.claude_dir / "x.jsonl", renamed("x", "Payroll export"), claude("x", "Run it"), stop("x"))
         self.write(self.codex_home / "session_index.jsonl", {"id": "y", "thread_name": "Payroll", "updated_at": stamp()})
         self.write(self.codex_dir / "rollout-y.jsonl", codex_meta("y"), *codex_prompt("u1", "Run it"))

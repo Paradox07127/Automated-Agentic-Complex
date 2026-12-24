@@ -64,7 +64,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 | 每小时 | 每个小时用了多久电脑，分成工作、沟通、娱乐、其他。虚线是前 7 天同一时段的平均。屏幕感知关着时，换成她每个小时坐着、站着、走动多久 |
 | 她 | 她坐着、站着、走动各多久，说了几句，被点了几次 |
 | 动作 | 她做过哪些动作 |
-| 应用 | 你用了哪些应用。要先打开[屏幕感知](app:features/plugins.screen_awareness)；要看网站，还要打开[屏幕识读](app:features/plugins.screen_reading)和[允许读取网页正文](app:features/web) |
+| 应用 | 你用了哪些应用。要先打开[屏幕感知](app:features/plugins.screen_awareness)；要看网站，还要打开[屏幕识读](app:features/plugins.screen_reading)和[使用窗口标题与网址](app:features/web) |
 | 这一天发生的事 | 任务、提醒、对话、异常等，按时间排。点一条打开它 |
 
 选「7 天」或「30 天」时，中间换成「对话日历」：颜色越深，那天说的话越多，点一格打开那一天。斜纹是没有记录。

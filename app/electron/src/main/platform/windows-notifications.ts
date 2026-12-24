@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
-import type { RegistryPort } from '../browser-host.ts';
+import type { RegistryPort } from './registry.ts';
 
 const NOTIFICATION_KEYS = 'HKCU\\Software\\Classes\\AppUserModelId';
 

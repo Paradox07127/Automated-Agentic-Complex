@@ -6,7 +6,7 @@ import math
 
 import c1
 from infra import plugins
-from observation.attention import CHROMIUM, RETENTION, ROLLUP_RETENTION, _union
+from observation.attention import RETENTION, ROLLUP_RETENTION, _union
 from observation.blacklist import HIDDEN, judges
 from personal.history import HEARD, RUNNING
 from voice.speech import SAMPLE_RATE
@@ -66,10 +66,9 @@ def _focus(server, enabled, sites_allowed, start, end):
     with attention.lock:
         windows = attention.db.execute(
             "SELECT start,duration,json_extract(data,'$.app'),json_extract(data,'$.bundle_id'),"
-            "json_extract(data,'$.url_host'),json_extract(data,'$.incognito'),json_extract(data,'$.title')"
+            "json_extract(data,'$.url_host'),json_extract(data,'$.title')"
             " FROM events WHERE bucket='window'"
             " AND start<? AND start+duration>? ORDER BY start", (end, start)).fetchall()
-        sites = attention._range('browser', start, end) if sites_allowed else []
 
     def overlaps(a, b, spans, ends):
         i = bisect_right(ends, a)
@@ -81,30 +80,14 @@ def _focus(server, enabled, sites_allowed, start, end):
     hides, _ = judges(attention.blacklist)
     apps, hosts = Counter(), Counter()
     ends = [b for _, b in active]
-    browser_spans = []
-    for a, duration, app, bundle, host, private, title in windows:
+    for a, duration, app, bundle, host, title in windows:
         if not app or app == HIDDEN['app'] or duration <= 0 \
                 or hides({'app': app, 'bundle_id': bundle, 'url_host': host, 'title': title}):
             continue
         for x, y in overlaps(a, a + duration, active, ends):
             apps[app] += y - x
-            if private or not sites_allowed:
-                continue
-            # Safari cannot rule out private browsing, so only a Chrome or Edge host counts here (C12).
-            if host and bundle in ('com.google.Chrome', 'chrome.exe', 'msedge.exe'):
-                if host != HIDDEN['app']:
-                    hosts[host] += y - x
-            elif bundle in CHROMIUM:
-                browser_spans.append((x, y))
-    browser_spans = _union(browser_spans)
-    browser_ends = [b for _, b in browser_spans]
-    for a, b, data in sites:
-        host = data.get('url_host')
-        if host and host != HIDDEN['app'] and not data.get('incognito') and data.get('window_focused', True) \
-                and data.get('visible', True) and not hides(data):
-            for x, y in overlaps(a, b, browser_spans, browser_ends):
-                if y > x:
-                    hosts[host] += y - x
+            if host and sites_allowed:
+                hosts[host] += y - x
     focus['apps'] = [{'name': name, 'minutes': s / 60} for name, s in apps.most_common(6)]
     focus['sites'] = [{'host': host, 'minutes': s / 60} for host, s in hosts.most_common(6)]
     return focus, hours

@@ -19,7 +19,7 @@ import component_manifest
 from engine_build import visual_studios
 from harness_runtime import LAYOUT, lock_hashes, pi_bundle
 from infra.platform import lock_file
-from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES, digest
+from source_fingerprint import CONTENT_PACKAGES, CONTENT_SOURCES, digest
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
 LZFSE_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/lzfse/LICENSE'
@@ -481,8 +481,6 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage_mocap(service / 'services/mocap')
     runtime_python = stage / 'runtime.python/payload' / component['entrypoints']['python']
     compile_tree(runtime_python, service / 'agentd')
-    (service / 'browser').mkdir()
-    for relative in BROWSER_HOST_FILES: shutil.copy2(ROOT / relative, service / 'browser' / Path(relative).name)
     stage_content(service / 'content')
     (service / 'tools').mkdir(); shutil.copy2(fbx_tool, service / 'tools' / fbx_name)
     (service / 'licenses').mkdir(); shutil.copy2(UFBX_LICENSE, service / 'licenses/ufbx')

@@ -29,7 +29,6 @@ CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters
     'characters/agentic_complex_build/package_copy.py')
 CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic_complex_build/motion_import/',
     'characters/agentic_complex_build/model_import/')
-BROWSER_HOST_FILES = ('agent/browser/native_host.py', 'agent/browser/extension-origin')
 # What build_components' stage_mocap copies: the mocap directory's own .py files but setup_*.
 MOCAP = 'mocap'
 # What build_components' stage_docs copies: these directories' .md and .json files, and DOCS_FILES.
@@ -64,7 +63,7 @@ PROFILE_KEY = '@release-profile'
 # The single files the release is built from; each must exist but the renderer's.
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',
                f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/Makefile', f'{RENDERER}/windows/src/host_table.cpp',
-               *CONTENT_SOURCES, *BROWSER_HOST_FILES, *DOCS_FILES, *BUNDLED_FILES, *RELEASE_TOOLS]
+               *CONTENT_SOURCES, *DOCS_FILES, *BUNDLED_FILES, *RELEASE_TOOLS]
 # The profile's directories whose every file the app ships; props names a single file.
 PROFILE_DIRECTORIES = {'ui_art': '@ui-art/', 'game_ui': '@game-ui/', 'props': '@props/'}
 

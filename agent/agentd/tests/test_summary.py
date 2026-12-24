@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from support import open_timeline, deny_blacklist
+from support import open_timeline
 from observation import summary  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import KEEP_S, SEGMENT_S  # noqa: E402
@@ -31,7 +31,7 @@ class SummaryTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "timeline.sqlite"
-        self.blacklist = Blacklist(deny_blacklist(Path(tmp.name) / "blacklist.json"))
+        self.blacklist = Blacklist(Path(tmp.name) / "blacklist.json")
         self.timeline = open_timeline(self, self.path, self.blacklist, clock=lambda: T0 + 3 * SEGMENT_S)
         self.summaries = self.timeline.summaries
         self.asked = []
@@ -118,7 +118,7 @@ class SummarizerTest(unittest.TestCase):
         self.config = Path(tmp.name) / "config.json"
         self.share_actions(True)
         now = T0 + 15 * SEGMENT_S + summary.SETTLE_S  # segment 14 ended SETTLE_S ago; segment 15 is open
-        self.blacklist = Blacklist(deny_blacklist(Path(tmp.name) / "b.json"))
+        self.blacklist = Blacklist(Path(tmp.name) / "b.json")
         self.timeline = open_timeline(self, Path(tmp.name) / "timeline.sqlite", self.blacklist, clock=lambda: now)
         store = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(store.close)

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from support import deny_blacklist, enable_plugins, link_dir, linked_file, request, serve_in_thread
+from support import enable_plugins, link_dir, linked_file, request, serve_in_thread
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from observation.attention import AGENT_KINDS, AttentionStore
@@ -65,7 +65,7 @@ class SessionLogIsolationTest(unittest.TestCase):
         environ.start()
         self.addCleanup(environ.stop)
         self.attention = AttentionStore(self.base / "attention.sqlite",
-                                        Blacklist(deny_blacklist(self.base / "blacklist.json")))
+                                        Blacklist(self.base / "blacklist.json"))
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, broker=ApprovalBroker(hook_timeout=5.0, margin=0.5),
                                    attention=self.attention, tick_interval=1000)
         self.worker = serve_in_thread(self.server)

@@ -40,13 +40,6 @@ HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 WINDOW = 0.3
 
 
-def attention_context(attention):
-    """The context rows of an AttentionStore, oldest first."""
-    with attention.lock:
-        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
-    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
-
-
 def stored(state, character_id, db=None):
     """The snapshot a fresh CharacterState on state's store (or db) loads for character_id."""
     fresh = CharacterState(db or state.db, state.profiles, state.clock)
@@ -61,7 +54,6 @@ class ServerTest(unittest.TestCase):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, broker=broker, events_token=EVENTS)
         # Lists that read and hide no coding session: without lists to read, every session is hidden.
         self.server.state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        support.deny_blacklist(self.server.state_dir / "blacklist.json")
         self.store = support.give_stores(self, self.server)
         self.port = self.server.server_port
         self.thread = support.serve_in_thread(self.server)
@@ -459,7 +451,7 @@ class KernelLines:
         """The line's material, else its context as the controller's own context(...) gives it; the kinds that
         context used are recorded as the controller records them."""
         used = []
-        context = self.server.context(text, wait, refused, used)
+        context = self.server.context(wait, refused, used)
         self.server.mouth.window = [turn for _, turn in self.server.window()]
         material = self.server._line_material.pop(cancel, None)
         self.server._line_context[cancel] = (line_id, {kind for kind, _ in used})
@@ -1038,7 +1030,7 @@ class AttentionServerTest(FeedServerCase):
     def setUp(self):
         super().setUp()
         state = Path(self.tmp.name)
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(support.deny_blacklist(state / "blacklist.json")))
+        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"))
         self.addCleanup(self.server.attention.close)
 
     def beat(self, ts, app, title, **extra):
@@ -1053,21 +1045,21 @@ class AttentionServerTest(FeedServerCase):
         """Sessions and typed text shared, the blacklist hiding titles with "bank" and "payroll": vault-ledger (finished)
         hidden by its first prompt, payroll-sync (waiting) by the title it kept, garden-notes (finished) shown."""
         self.request("PUT", "/observation/quiet", {"on": False})
-        self.server.attention.blacklist.path.write_text(json.dumps({**DEFAULTS, "mode": "deny"}), encoding="utf-8")
+        self.server.attention.blacklist.path.write_text(json.dumps(DEFAULTS), encoding="utf-8")
         self.server.share_agent_sessions = self.server.share_typed_text = True
         hidden = set()
         self.server.session_logs = SimpleNamespace(
             running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
             hide=lambda *key: hidden.add(key), start=lambda: None, stop=hidden.clear,
             join=lambda timeout: None)
-        self.server.attention.blacklist.add("title_patterns", "bank")
+        self.server.attention.blacklist.add("titles", "bank")
         asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}
         for session, cwd, prompt, end in (("A", "/w/vault-ledger", "bank transfer", {"hook_event_name": "Stop"}),
                                           ("B", "/w/payroll-sync", "payroll plan", asks),
                                           ("C", "/w/garden-notes", "garden notes", {"hook_event_name": "Stop"})):
             self.assertTrue(ServerTest.log(self, "UserPromptSubmit", session=session, cwd=cwd, prompt=prompt))
             self.assertTrue(ServerTest.log(self, end.pop("hook_event_name"), session=session, cwd=cwd, **end))
-        self.server.attention.blacklist.add("title_patterns", "payroll")
+        self.server.attention.blacklist.add("titles", "payroll")
 
     def assert_names_no_hidden_session(self, context):
         for name in ("vault-ledger", "bank transfer", "payroll-sync", "payroll plan"):
@@ -1138,12 +1130,9 @@ class AttentionServerTest(FeedServerCase):
 
     lines_until_final = SayTest.lines_until_final
 
-    def browser(self, body, token=HOOK):
-        return self.request("POST", "/context/browser", body, token)
-
 
 class ObservedCase(FeedServerCase):
-    """An attention store in deny mode; it and the server read the clock self.now."""
+    """An attention store; it and the server read the clock self.now."""
     request = SayTest.request
 
     def setUp(self):
@@ -1152,7 +1141,7 @@ class ObservedCase(FeedServerCase):
         self.now = time.time()
         self.server.clock = lambda: self.now
         self.server.attention = AttentionStore(
-            self.state / "attention.sqlite", Blacklist(support.deny_blacklist(self.state / "blacklist.json")), clock=self.server.clock)
+            self.state / "attention.sqlite", Blacklist(self.state / "blacklist.json"), clock=self.server.clock)
         self.addCleanup(self.server.attention.close)
 
 
@@ -1182,8 +1171,7 @@ class RawEventsServerTest(ObservedCase):
         self.assertEqual(self.post(self.event(25), self.event(6), self.event()), (200, {"stored": 1, "dropped": 2}))
         self.assertEqual(len(self.rows()), 1)
 
-    def test_a_hidden_span_drops_events_and_browser_text_sent_after_she_is_shown(self):
-        self.server.share_page_text = True
+    def test_a_hidden_span_drops_events_sent_after_she_is_shown(self):
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         self.now -= 30
         self.assertEqual(shown(False), 200)
@@ -1194,10 +1182,6 @@ class RawEventsServerTest(ObservedCase):
         self.now += 10
         self.assertEqual(self.post(self.event(25), self.event(5), self.event()), (200, {"stored": 2, "dropped": 1}))
         self.assertEqual(len(self.rows()), 2)
-        for ago, kept in ((25, 0), (0, 1)):
-            selection = {"type": "selection", "url_host": "github.com", "title": "PR", "text": "选中的文字", "ts": self.now - ago}
-            self.assertEqual(self.request("POST", "/context/browser", selection, HOOK), (200, {}))
-            self.assertEqual(len(attention_context(self.server.attention)), kept)
 
     def test_value_is_kept_only_with_typed_text(self):
         self.assertEqual(self.post(self.event(1)), (200, {"stored": 1, "dropped": 0}))
@@ -1269,7 +1253,6 @@ class HeldSceneTest(ObservedCase):
                 "a beat": lambda: self.beat("other.py"),
                 "a deletion": lambda: s.attention.delete_since(self.now - 60),
                 "typed text off": s.attention.clear_typed_text,
-                "page text off": s.attention.clear_browser_text,
                 "sessions off": lambda: setattr(s, "share_agent_sessions", False),
                 "an exclusion": lambda: s.attention.blacklist.add("app_names", "Mail"),
                 "a timeline deletion": s.timeline.clear,
@@ -1324,7 +1307,7 @@ class AwarenessOffDeleteTest(FeedServerCase):
     def test_a_delete_whose_file_a_reader_kept_is_not_reported_done(self):
         self.server.state_dir = state = Path(self.tmp.name)
         with contextlib.closing(AttentionStore(state / "attention.sqlite",
-                                               Blacklist(support.deny_blacklist(state / "blacklist.json")))) as attention:
+                                               Blacklist(state / "blacklist.json"))) as attention:
             attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (time.time(),))
             attention.db.commit()
         for path in ("/observation?range=15m", "/attention"):
@@ -1340,7 +1323,7 @@ class EpisodeServerTest(ObservedCase):
         for title, windows in (("写代码", ["server.py"]), ("看招商银行账单", []), ("看账单", ["招商银行 - 账单"])):
             support.add_episode(episodes, self.now - 900, self.now - 300, title, apps=["x.Chrome"], titles=windows)
         for delete, kept in ((False, ["写代码", "看招商银行账单", "看账单"]), (True, ["写代码"])):
-            body = {"field": "title_patterns", "value": "银行", "delete_existing": delete}
+            body = {"field": "titles", "value": "银行", "delete_existing": delete}
             self.assertEqual(self.request("POST", "/blacklist", body)[0], 200)
             self.assertEqual([row["title"] for row in episodes.between(0, self.now)], kept)
 
@@ -1348,7 +1331,6 @@ class EpisodeServerTest(ObservedCase):
 class ObservationControlTest(ObservedCase):
     """Observation pause and blacklist over HTTP."""
     beat = AttentionServerTest.beat
-    browser = AttentionServerTest.browser
 
     def setUp(self):
         super().setUp()
@@ -1367,21 +1349,16 @@ class ObservationControlTest(ObservedCase):
                          [body["quiet_until"]])
         stored = len(self.server.attention.events("window"))
         self.now += 1
-        page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
         self.assertTrue(self.beat(self.now, "Safari", "新闻"))
-        self.assertEqual(self.browser(page), (200, {"paused": True}))
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
                                                                 "source": "ax"}), (200, {"paused": True}))
         self.assertEqual(len(self.server.attention.events("window")), stored)
-        self.assertEqual(attention_context(self.server.attention), [])
         self.assertEqual(self.server.look(),
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual(self.server.capture.observations, {})
         self.now += 3600
         self.assertFalse(self.beat(self.now, "Safari", "新闻"))
-        self.assertEqual(self.browser({**page, "ts": self.now}), (200, {}))
         self.assertEqual(len(self.server.attention.events("window")), stored + 1)
-        self.assertEqual(len(attention_context(self.server.attention)), 1)
         self.assertEqual(self.server.look()[0], 202)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
                          {"quiet": False, "quiet_until": None, "off": False})
@@ -1394,12 +1371,9 @@ class ObservationControlTest(ObservedCase):
 
     def test_hidden_stores_nothing_and_leaves_do_not_disturb_as_it_is(self):
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
-        page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
         observation = {"quiet": False, "quiet_until": None, "off": False}
         self.assertEqual(shown(False), 200)
         self.assertTrue(self.beat(self.now, "Code", "x"))
-        self.assertEqual(self.browser(page), (200, {"paused": True}))
-        self.assertFalse(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
                                                                 "source": "ax"}), (200, {"paused": True}))
         self.assertEqual(self.server.look(),
@@ -1417,22 +1391,18 @@ class ObservationControlTest(ObservedCase):
         self.assertEqual(shown(True), 200)
         self.assertFalse(self.beat(self.now, "Code", "x"))
         self.assertEqual(len(self.server.attention.events("window")), 1)
-        self.assertTrue(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
 
     def test_blacklist_delete_takes_every_stored_spelling_of_the_host(self):
         file = Path(self.tmp.name) / "blacklist.json"
         data = json.loads(file.read_text(encoding="utf-8"))
         data["domains"] += ["Mail.Example.com", "München.DE."]
-        data["allow"] = {**data.get("allow", {}), "domains": ["Docs.Example.com."]}
         file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        for body in ({"field": "domains", "value": "mail.example.com"}, {"field": "domains", "value": "xn--mnchen-3ya.de"},
-                     {"list": "allow", "field": "domains", "value": "docs.example.com"}):
+        for body in ({"field": "domains", "value": "mail.example.com"}, {"field": "domains", "value": "xn--mnchen-3ya.de"}):
             with self.subTest(body=body):
                 self.assertEqual(self.request("DELETE", "/blacklist", body), (200, {"removed": True}))
         data = self.request("GET", "/blacklist")[1]
         self.assertFalse({"Mail.Example.com", "München.DE."} & set(data["domains"]))
-        self.assertEqual(data["allow"]["domains"], [])
         for value in ("[::1]", "Build_Box.local"):
             with self.subTest(value=value):
                 self.assertEqual(self.request("POST", "/blacklist", {"field": "domains", "value": value,
@@ -1450,34 +1420,22 @@ class ObservationControlTest(ObservedCase):
         self.request("POST", "/blacklist", {"field": "bundle_ids", "value": "com.example.Editor", "delete_existing": False})
         self.assertTrue(blacklist.hides({"app": "Editor", "bundle_id": "com.example.Editor"}))
 
-    def test_in_allow_mode_only_an_allowed_app_is_named(self):
-        last = lambda: self.server.attention.events("window")[-1]["data"]["app"]  # noqa: E731
-        entry = {"list": "allow", "field": "bundle_ids", "value": "x.Code"}
-        self.assertEqual(self.request("POST", "/blacklist/mode", {"mode": "allow"}), (200, {"mode": "allow"}))
-        self.beat(self.now, "Code", "标题")
-        self.assertEqual(last(), "<hidden>")
-        self.assertEqual(self.request("POST", "/blacklist", entry)[0], 200)
-        self.beat(self.now + 10, "Code", "标题")
-        self.assertEqual(last(), "Code")
-        self.assertEqual(self.request("DELETE", "/blacklist", entry), (200, {"removed": True}))
-        self.beat(self.now + 20, "Code", "标题")
-        self.assertEqual(last(), "<hidden>")
-
 
 class ContextEditTest(ObservedCase):
     """Deleting what a line used ends the line."""
     say = SayTest.say
     lines_until_final = SayTest.lines_until_final
-    browser = AttentionServerTest.browser
 
     def test_deleting_what_she_saw_cancels_the_live_line_that_used_it(self):
-        self.server.share_page_text = True
         self.server.speech = FakeRelay()
-        for path in ("/attention", "/observation?range=15m", "/context/items/page"):
+        self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist,
+                                             lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, support.budget_store(self),
+                                             clock=self.server.clock, share_text=True)
+        for path in ("/attention", "/observation?range=15m", "/context/items/window_text"):
             with self.subTest(path=path):
                 self.now += 1
-                self.browser({"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "页面正文"})
-                self.browser({"type": "heartbeat", "ts": self.now, "url_host": "github.com", "title": "PR"})
+                self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "bundle_id": "x.Code",
+                                                                        "text": f"正文 {path}", "source": "ax"})[0], 202)
                 self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
                 conn, response = self.open_feed()
                 self.start_line("说个长的")

@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
-from support import give_stores, budget_store, deny_blacklist, enable_plugins, request, serve_in_thread, until  # noqa: E402
+from support import give_stores, budget_store, enable_plugins, request, serve_in_thread, until  # noqa: E402
 from observation.capture import Budget, CaptureManager
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -107,7 +107,7 @@ class CaptureTest(unittest.TestCase):
         self.focus = dict(CODE)
 
     def manager(self, vision=None, share_text=None):
-        return CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), lambda: self.focus,
+        return CaptureManager(self.feed, Blacklist(Path(self.tmp.name) / "blacklist.json"), lambda: self.focus,
                               budget_store(self), clock=lambda: self.now, vision=vision, share_text=share_text)
 
     def requests(self):
@@ -296,8 +296,8 @@ class CaptureTest(unittest.TestCase):
                 elif op in ("hide", "switch"):
                     if op == "hide":
                         hides = lambda meta, title=self.focus["title"]: meta.get("title") == title  # noqa: E731
-                        Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")).add(
-                            "title_patterns", f"^{self.focus['title']}$")
+                        Blacklist(Path(self.tmp.name) / "blacklist.json").add(
+                            "titles", f"^{self.focus['title']}$")
                         m.forget_hidden(hides)
                     self.focus, asked = {**safari, "title": f"doc{next(docs)}"}, None
                 elif op == "upload":
@@ -398,7 +398,7 @@ class CaptureServerTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         enable_plugins(self, "screen_awareness", "screen_reading")
         attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
-                                   Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
+                                   Blacklist(Path(self.tmp.name) / "blacklist.json"))
         self.addCleanup(attention.close)
         self.script = Script(["[intent:explain]好。"])
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, mouth=ScriptedMouth(self.script), attention=attention)

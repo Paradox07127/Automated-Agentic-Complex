@@ -118,9 +118,9 @@ interface Snapshot {
   /** Each refused window whole, left out or not: a crop next to one is refused. */
   whole: Rect[];
   allowed: Rect[] | undefined;
-  /** The refused windows, and with an allow list the shown ones; empty when the front window shows alone, where a menu that
-   *  opens is no other view. A browser behind is in neither: its page may be read at any time, and that is no other view. */
-  others: Rect[][];
+  /** The refused windows; empty when the front window shows alone, where a menu that opens is no other view. A browser
+   *  behind is not among them: its page may be read at any time, and that is no other view. */
+  blocked: Rect[];
   target: DesktopFrame['target'];
   windows: Listed;
   /** The browser windows that show, by id. */
@@ -265,7 +265,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
     pages.behind(w, app);
     return unread;
   }));
-  const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], others: Rect[] = [], refused: number[] = [], shows = new Set<number>();
+  const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [], shows = new Set<number>();
   // `page` never leaves the shell. A changed tab must retire the old view even in the same browser window.
   let target: DesktopFrame['target'] = null, page: string | null = null, refusal = '';
   for (const [i, w] of windows.entries()) {
@@ -282,14 +282,13 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
       if (focused) refusal = gate.refusal ?? 'no_app';
     } else {
       visible.push(w.bounds);
-      if (settled) others.push(w.bounds);
       if (browsers[i]) shows.add(w.windowId);
       const kept = retained?.pid === w.pid && retained.windowId === w.windowId;
       // On the chosen display: the front window, else the one worked on, else the topmost.
       if (on ? most(w) && (!target || focused || kept && target.windowId !== front?.windowId)
         : focused && (!only || only({ bundleId: w.appId, urlHost: tab.host })) || kept && p.panelFocused()) {
         target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
-        page = mayBePrivate(w.appId) ? JSON.stringify([tab.host, w.title]) : null;
+        page = mayBePrivate(w.appId, w.exe) ? JSON.stringify([tab.host, w.title]) : null;
       }
     }
   }
@@ -301,7 +300,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
       overlaps(w.bounds, target.bounds) ? [i] : []);
     visible.splice(0, visible.length, ...shown.map(i => windows[i].bounds));
     refused.splice(0, refused.length, ...windows.flatMap((w, i) => !shown.includes(i) && visible.some(v => overlaps(w.bounds, v)) ? [i] : []));
-    blocked.length = others.length = 0;
+    blocked.length = 0;
   }
   const leftOut = p.uncaptured([...avatar ? [avatar.windowId] : [], ...refused.map(i => windows[i].windowId)]);
   const masks = ownMasks(p, avatar && !leftOut.includes(avatar.windowId) ? avatar : null), whole = [...masks, ...closed];
@@ -309,8 +308,8 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
     if (!leftOut.includes(windows[i].windowId)) masks.push(...showing(windows, i, refused));
   }
   const bar = p.panelWindow(), behindPanel = !target && bar !== null && front?.windowId === bar;
-  return { panel: barFocused, behindPanel, masks, whole, allowed: only || rules.mode === 'allow' ? visible : undefined,
-    others: rules.mode === 'allow' ? [blocked, others] : [blocked], refusal, target, windows, page, pages: shows };
+  return { panel: barFocused, behindPanel, masks, whole, allowed: only ? visible : undefined,
+    blocked, refusal, target, windows, page, pages: shows };
 }
 
 /** What whole-screen motion paints over: her figure, our panel and what shows of our windows, or she would follow herself. */
@@ -336,7 +335,7 @@ export function sourceWindowId(id: string): number | null {
 
 function viewKey(id: string, s: Snapshot) {
   // The companion's bubbles are masked on each read. Moving one must never cancel her own reply.
-  return JSON.stringify([id, s.target, s.others, s.page]);
+  return JSON.stringify([id, s.target, s.blocked, s.page]);
 }
 
 export class FrameHub {

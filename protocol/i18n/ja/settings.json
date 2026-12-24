@@ -34,7 +34,7 @@
   },
   "deleteWhat": {
     "wintext": "ウィンドウのテキスト",
-    "web": "Webページ本文の要約と、そこから得た記憶",
+    "web": "以前 Webページ本文から作った活動の要約と、そこから得た記憶",
     "typing": "入力記録",
     "agent_sessions": "エージェントセッションの内容",
     "shot": "スクリーンショットから得た活動要約と記憶",
@@ -119,7 +119,7 @@
     "browserAutomation": {
       "label": "オートメーション（ブラウザ）",
       "feature": "ブラウザの URL の読み取り",
-      "tip": "Safari と Chrome の前面のタブの URL と、それがプライベートウィンドウかどうかを読み取ります。ページの内容は読み取りません。画面認識をONにしたとき起動中のブラウザに一度だけ許可を求め、起動していないブラウザには初めて前面に来たときに求めます。ブラウザの起動中のみ確認できます。"
+      "tip": "Chrome の前面のタブの URL と、それがプライベートウィンドウかどうかを読み取ります。ページの内容は読み取りません。画面認識をONにしたとき起動中の Chrome に一度だけ許可を求め、起動していなければ初めて前面に来たときに求めます。Chrome の起動中のみ確認できます。"
     },
     "notifications": {
       "label": "通知",
@@ -301,20 +301,18 @@
         "label": "Webサイト",
         "hint": "例：mail.qq.com"
       },
-      "title_patterns": {
+      "titles": {
         "label": "ウィンドウタイトル",
-        "hint": "正規表現。例：給与"
+        "hint": "例：給与"
       }
     },
     "prefix": {
       "app_names": "アプリ名",
       "bundle_ids": "アプリ ID",
       "domains": "サイト",
-      "title_patterns": "タイトル"
-    },
-    "mode": {
-      "allow": "許可リストのみ",
-      "deny": "除外リスト"
+      "titles": "タイトル",
+      "title_patterns": "古い書き方、書き直してください",
+      "mode": "廃止されました。削除すると、リストにないものはすべて読み取ります"
     },
     "failed": "{{what}}：{{reason}}",
     "added": "「{{value}}」を追加しました",
@@ -322,14 +320,6 @@
     "removeLabel": "{{value}} を削除",
     "rest": "その他",
     "add": "追加"
-  },
-  "allow": {
-    "removed": "「{{value}}」を削除しました。今後は読み取りません",
-    "removeFailed": "「{{value}}」を削除できませんでした",
-    "title": "読み取りを許可するアプリとサイト",
-    "empty": "リストが空のため、どのアプリやサイトも読み取りません",
-    "type": "読み取りの種類",
-    "value": "読み取る対象"
   },
   "exclude": {
     "addedPurged_other": "「{{value}}」を追加し、記録済みの {{count}} 件を関連する活動要約、作業記録、記憶とあわせて削除しました",
@@ -344,9 +334,7 @@
     "restored_other": "デフォルトの除外項目を {{count}} 件戻しました",
     "restoredNone": "デフォルトの除外項目はすべて登録済みです",
     "restoreFailed": "除外リストをデフォルトに戻せませんでした",
-    "modeSet": "「{{mode}}」モードに切り替えました",
-    "modeFailed": "リストのモードを切り替えられませんでした",
-    "mode": "リストのモード",
+    "onlyListed": "許可リストのみ",
     "title": "除外するアプリとサイト",
     "descIncognito": "リスト内のアプリとサイト、プライベートウィンドウは読み取らず、外部にも送りません（動画モーションキャプチャで選んだ画面を除く）。これまでの記録は表示されないだけで、リストから外すとまた表示されます",
     "type": "除外の種類",
@@ -358,7 +346,7 @@
     "shot": "スクリーンショット",
     "bgshot": "バックグラウンドのスクリーンショット",
     "wintext": "ウィンドウのタイトルと文字",
-    "web": "Web本文",
+    "web": "ウィンドウタイトル、サイト、選択した文字",
     "typing": "入力中のテキスト",
     "modelService": "モデルサービス",
     "label": "外部送信の概要",
@@ -377,8 +365,6 @@
     "colDest": "送信先",
     "notOn": "OFF",
     "deny": "除外リスト：{{n}} 件",
-    "allowList": "許可リストのみ：{{n}} 件",
-    "listsOff": "除外リスト：{{feature}}をONにすると使えます",
     "ttsService": "音声合成サービス",
     "motionService": "モーション生成サービス",
     "mocapService": "モーションキャプチャサービス",
@@ -481,7 +467,7 @@
     "hooks": "Claude Code のデスクトップ承認",
     "brief_weekly": "週報を有効にする",
     "briefHour": "レポートの作成時刻",
-    "exclude": "除外リストと許可リスト",
+    "exclude": "除外リスト",
     "kcur": "現在のAIエンジン",
     "kernel": "AIエンジン",
     "acpAgent": "ACP エージェント",
@@ -578,11 +564,11 @@
     "microphone": "TCC",
     "inputMonitoring": "TCC 長押しで音声入力 ショートカット",
     "automation": "TCC オートメーション ターミナル ターミナルで実行",
-    "browserAutomation": "TCC オートメーション ブラウザ Safari Chrome URL",
+    "browserAutomation": "TCC オートメーション ブラウザ Chrome URL",
     "notifications": "TCC システム通知",
     "out": "外部送信 外部送信の概要 クラウド スクリーンショット 送信先",
     "wintext": "画面 テキスト 詳しさ アプリのみ フォーカス 要約 アプリの状態のみ フォーカス中の内容 ウィンドウの要約",
-    "web": "ブラウザ Webページ",
+    "web": "ブラウザ Webページ サイト ウィンドウタイトル",
     "typing": "キーボード タイピング 入力",
     "actions": "タイムライン 操作 クリック ウィンドウ",
     "keys": "キーボード マウス 操作回数",
@@ -592,7 +578,7 @@
     "brief_weekly": "レポート 週報",
     "briefHour": "レポート 日報 週報 時刻",
     "mask": "伏せ字 マスク キー メールアドレス",
-    "exclude": "除外リスト 許可リストのみ",
+    "exclude": "除外リスト ウィンドウタイトル",
     "appTheme": "ダーク ライト システム 外観 テーマ dark light",
     "winBg": "すりガラス 透明 不透明 背景 外観 vibrancy",
     "glassAlpha": "すりガラス 透明度 濃さ 背景 外観",
@@ -1073,7 +1059,7 @@
       "keys": "{{name}}のショートカット",
       "go": "「機能」で設定",
       "desc": "{{name}}のこれらの設定は「機能」の詳細にあります",
-      "excludeDesc": "オペレーターが見ない、または見るだけのアプリとサイトを選びます"
+      "excludeDesc": "オペレーターが見ないアプリとサイトを選びます"
     },
     "tagState": {
       "lit": "ON",

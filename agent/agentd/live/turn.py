@@ -933,8 +933,7 @@ class Turn:
                 raise Refused("blocked")
             if self.owner.blacklist and not website and aliases:
                 # An app excluded by any of its names (Calculator) stays excluded under another (计算器).
-                deny = {**self.owner.blacklist.rules(), "mode": "deny"}
-                if any(self.owner.blacklist.hides({**window, "app": other}, deny) for other in aliases):
+                if any(self.owner.blacklist.hides({**window, "app": other}) for other in aliases):
                     raise Refused("blocked")
             if self.destination and self.destination.kind == "site" and kind == "website":
                 note = localized(self.owner._language(), "搜索结果，未核实是官网",

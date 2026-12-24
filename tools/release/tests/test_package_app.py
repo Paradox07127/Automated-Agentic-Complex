@@ -116,8 +116,7 @@ class SingleAppStageTests(unittest.TestCase):
                 self.assertTrue((payload / 'signed').is_file())
                 for path in doc['entrypoints'].values():
                     self.assertTrue((payload / path).is_file(), (component, path))
-        for path in ('agentd/payload/browser/native_host.py', 'agentd/payload/browser/extension-origin',
-                     'web-ui/payload/ui/stack.html', 'web-ui/payload/ui-bridge/routes.json'):
+        for path in ('web-ui/payload/ui/stack.html', 'web-ui/payload/ui-bridge/routes.json'):
             self.assertTrue((self.components / path).is_file(), path)
 
         lock = json.loads((self.resources / 'composition.lock.json').read_text(encoding='utf-8'))

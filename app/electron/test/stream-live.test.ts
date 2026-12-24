@@ -45,7 +45,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
     /** Each share opened: what it was asked for, its receivers, whether it was stopped, and how often a picture was asked for at once. */
     shares: [] as { options: ShareOptions; send(f: DesktopFrame): Promise<void>; failed(reason: string): void; stopped: boolean; refreshed: number }[],
     push: (f: DesktopFrame) => h.shares.at(-1)!.send(f),
-    rules: o.rules ?? parseBlacklist({ mode: 'deny', bundle_ids: ['com.secret'] }),
+    rules: o.rules ?? parseBlacklist({ bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
     ops: () => calls.map(([op]) => op),
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),
@@ -213,7 +213,7 @@ test('dictation binds only the foreground caret and never needs the document tre
 
 test('dictation binds a browser window by its page, and none that is private, excluded or unread', async () => {
   const { h, stream } = await streaming({ state: { ...ON, capture_id: undefined, watch_input: true },
-    rules: parseBlacklist({ mode: 'deny', domains: ['bank.com'], title_patterns: ['^Secret'] }) });
+    rules: parseBlacklist({ domains: ['bank.com'], titles: ['Secret'] }) });
   const front = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: null, urlHost: null };
   stream.sampled(sample(640, { front, frontIncognito: null, frontBounds: BOUNDS }));
   h.answers['ax.focused'] = () => ({ ok: true, result: { focus: { pid: 702, frame: BOUNDS, element_key: 'k', editable: true, caret_offset: 1, selection_empty: true } } });
@@ -523,7 +523,7 @@ test('late frame acceptance cannot restore a timed-out or revoked view and a pol
   assert.equal(stream.pageSurface(), null);
   await h.push(frame(640, 2));
   assert.equal(stream.pageSurface()?.picture.data, 'JPEG2');
-  h.rules = parseBlacklist({ mode: 'deny', bundle_ids: ['com.example.other'] });
+  h.rules = parseBlacklist({ bundle_ids: ['com.example.other'] });
   assert.equal(stream.pageSurface(), null);
   stream.sampled(sample(640));
   h.live(ON);

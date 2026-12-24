@@ -96,11 +96,9 @@ export const DIAG_STATE: WireDiagState = {
     {
       items: [{ type: 'window_text', observation_id: null, at: isoAt(14, 31, 40), expires_at: isoAt(14, 36, 40), expired: false }],
       window: { app: 'Terminal', title: { len: 18, head: 'demo-ap' } },
-      page: null,
-      selection: null,
       activity: { activity: 'coding', why: 'app', corrected: false, until: null },
       rejected: null,
-      sources: { screenshots: 'connected', window_text: 'connected', page_text: 'not_connected' },
+      sources: { screenshots: 'connected', window_text: 'connected' },
     },
     isoAt(14, 31, 58),
   ),

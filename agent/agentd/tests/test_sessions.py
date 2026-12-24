@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 import unittest.mock
 
-from support import deny_blacklist, enable_plugins, exists, kill, serve_in_thread, until
+from support import enable_plugins, exists, kill, serve_in_thread, until
 
 from character_agent.harness.transport import without_own_env
 from sessions.approvals import ApprovalBroker
@@ -144,7 +144,6 @@ class SessionsTest(unittest.TestCase):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         # Lists that read and hide no coding session: without lists to read, every session is hidden.
         self.server.state_dir = Path(self.tmp.name)
-        deny_blacklist(self.server.state_dir / "blacklist.json")
         self.server.broker.window = 5.0
         self.server.sessions = SessionManager(
             self.server.broker, self.server.announce, Path(self.tmp.name),

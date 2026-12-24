@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist, history_double  # noqa: E402
+from support import history_double  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.providers.base import AudioChunk, EngineError  # noqa: E402
@@ -428,7 +428,7 @@ class TurnTest(test_server.FeedServerCase):
 
     def test_shutdown_settles_pending_look_without_starting_model(self):
         capture = self.server.capture = CaptureManager(
-            self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), lambda: test_capture.CODE,
+            self.server.feed, Blacklist(Path(self.tmp.name) / "blacklist.json"), lambda: test_capture.CODE,
             support.budget_store(self), vision=test_capture.FakeVision())
         status, said = self.request("POST", "/say", {"text": "看一下", "look": True})
         self.assertEqual((status, said["command"]), (202, "look"))

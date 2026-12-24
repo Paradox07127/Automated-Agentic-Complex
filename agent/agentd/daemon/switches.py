@@ -95,8 +95,6 @@ class SwitchesMixin:
 
     def _forget_kinds(self, kinds, wait=False):
         if self.attention is not None:
-            if "page_text" in kinds:
-                self.attention.clear_browser_text()
             if "typed_text" in kinds:
                 self.attention.clear_typed_text()
             if "agent_sessions" in kinds:
@@ -106,8 +104,6 @@ class SwitchesMixin:
                 self.timeline.clear_typed_text()
             if "window_text" in kinds:
                 self.timeline.clear_trees()
-            if "page_text" in kinds:
-                self.timeline.clear_pages()
         if kinds and self.memory is not None:
             self.summaries.delete_permissions(kinds)
             self.worklog.delete_permissions(kinds)
@@ -204,11 +200,9 @@ class SwitchesMixin:
     def privacy_preview(self, revoked=()):
         self.consent.snapshot()
         revoked = set(revoked) | self.consent.pending()[0]
-        counts = dict.fromkeys(("task_understanding", "browser_text", "typed_values", "episodes", "facts"), 0)
+        counts = dict.fromkeys(("task_understanding", "typed_values", "episodes", "facts"), 0)
         if not revoked:
             return counts
-        if "page_text" in revoked and self.attention is not None:
-            counts["browser_text"] = self.attention.clear_browser_text(dry=True)
         if "typed_text" in revoked and self.attention is not None:
             counts["typed_values"] = self.attention.clear_typed_text(dry=True)
         if "typed_text" in revoked and self.timeline is not None:

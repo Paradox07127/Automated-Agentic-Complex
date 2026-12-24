@@ -62,7 +62,7 @@ export const BUILTIN_ENTRIES: readonly CodexEntry[] = Object.keys(manualFiles)
 const guideFiles = import.meta.glob<string>('../../../../docs/guides/*.md', { query: '?raw', import: 'default', eager: true });
 
 /** The guides, which open on the website: their titles in the display language, and their Chinese and English text for the search. */
-const GUIDES = (['localModels', 'motionImport', 'browserExtension'] as const).map((key) => {
+const GUIDES = (['localModels', 'motionImport'] as const).map((key) => {
   const id = key.replace(/[A-Z]/, (c) => `-${c.toLowerCase()}`);
   const file = `../../../../docs/guides/${id}`;
   return {

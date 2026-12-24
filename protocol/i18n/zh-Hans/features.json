@@ -497,10 +497,6 @@
     "motionImport": {
       "title": "外部动作、舞蹈工程与 MMD 导入",
       "subtitle": "VMD / BVH / glTF / VRMA / FBX 重定向与整包舞蹈舞台播放"
-    },
-    "browserExtension": {
-      "title": "浏览器扩展安装与隐私过滤",
-      "subtitle": "让{{ta}}知道你在浏览什么网页（可选正文），自带域名黑名单"
     }
   },
   "help": {

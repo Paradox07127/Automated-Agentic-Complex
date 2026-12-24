@@ -19,7 +19,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, still: false, onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
-    rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
+    rules: parseBlacklist({ bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false,
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, bar: null as number | null,
@@ -420,7 +420,7 @@ test('the browser in front shows on the desktop only by a tab answer that names 
   for (const [named, shown] of [[55, true], [56, false], [null, false], [undefined, false]] as const) {
     const { h, share, requests } = fixture();
     h.windows = [chrome, privateWindow];
-    h.rules = parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] });
+    h.rules = parseBlacklist({ bundle_ids: ['secret'] });
     h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' } } as AttentionSample;
     h.browserTab = { ok: true, result: { url_host: 'example.com', incognito: false, ...named === undefined ? {} : { window_id: named } } };
     const first = Promise.withResolvers<DesktopFrame>();
@@ -439,7 +439,7 @@ test('every browser window on the desktop shows by its own page: only a private,
   const pages = [['docs.com', null], ['docs.com', false], ['', null], ['docs.com', true], ['bank.com', null], [null, null]] as const;
   h.windows = pages.map((_, i) => ({ pid: 12 + i, window_id: 60 + i, app_id: i % 2 ? 'com.google.Chrome' : 'com.apple.Safari', app_name: 'Browser', title: `Page ${i}`,
     bounds: at(i), alpha: 1 }));
-  h.rules = parseBlacklist({ mode: 'deny', domains: ['bank.com'] });
+  h.rules = parseBlacklist({ domains: ['bank.com'] });
   h.browserTab = id => ({ ok: true, result: { url_host: pages[Number(id) - 60]![0], incognito: pages[Number(id) - 60]![1], window_id: id } });
   const second = Promise.withResolvers<DesktopFrame>(), lost: string[] = [];
   let sent = 0;
@@ -476,7 +476,7 @@ test('an unchanged browser page is asked for its tab only for a picture that lea
   for (const next of [null, page('example.com', true), page('blocked.example', false)]) {
     const { h, share, requests } = fixture();
     h.windows = [chrome];
-    h.rules = parseBlacklist({ mode: 'deny', domains: ['blocked.example'] });
+    h.rules = parseBlacklist({ domains: ['blocked.example'] });
     h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome', title: 'Page' } } as AttentionSample;
     h.browserTab = page('example.com', false);
     const done = Promise.withResolvers<number[]>(), asked = () => h.ops.filter(op => op === 'browser.front_tab').length;
@@ -500,7 +500,7 @@ test('an unchanged browser page is asked for its tab only for a picture that lea
 test('a refused window behind an allowed one is masked only where it shows, left out once the capture leaves it out', async () => {
   const { h, hub, share, requests } = fixture();
   const behind = { pid: 12, window_id: 44, app_id: 'other', app_name: 'Other', bounds: { x: -2, y: 38, width: 1924, height: 1042 } };
-  h.rules = parseBlacklist({ mode: 'allow', allow: { bundle_ids: ['editor'] } });
+  h.rules = parseBlacklist({ bundle_ids: ['other'] });
   h.windows = [foreground, behind];
   const masked = (masks: typeof target[], x: number, y: number) =>
     masks.some(m => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
@@ -515,7 +515,6 @@ test('a refused window behind an allowed one is masked only where it shows, left
   try {
     await done.promise;
     const under = requests[0].masks;
-    assert.deepEqual(requests[0].allowed, [target]);
     assert.equal(masked(under, 490, 290), false, 'the allowed window stays visible');
     assert.equal(masked(under, 490, 555), false, 'its edges too');
     assert.equal(masked(under, 12, 558), true, 'its rounded corners show what is behind');
@@ -533,7 +532,7 @@ test('a window in front that the helper does not give as opaque leaves the refus
   for (const alpha of [.85, undefined]) {
     const { h, share, requests } = fixture();
     const behind = { pid: 12, window_id: 44, app_id: 'other', app_name: 'Other', bounds: { x: -2, y: 38, width: 1924, height: 1042 } };
-    h.rules = parseBlacklist({ mode: 'allow', allow: { bundle_ids: ['editor'] } });
+    h.rules = parseBlacklist({ bundle_ids: ['other'] });
     h.windows = [Object.assign({}, foreground, { alpha }), behind];
     const first = Promise.withResolvers<void>();
     const stop = share(async () => first.resolve(), first.reject);

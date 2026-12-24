@@ -16,7 +16,6 @@ Agentic Complex 的安装包由 6 种组件组成，不带角色。macOS 和 Win
 | `harness.pi` | Node 和 Pi 运行时 | `agentd` | 同上 |
 
 - 每个组件目录里有 `component.json`（ID、版本、文件数和大小、入口、依赖）。host 和 renderer 的文件在 app 内原位，其余组件的文件在 `payload/` 下。
-- 浏览器扩展（`agent/browser`）不进发行产物。
 
 ## 2. 安装和运行
 
@@ -50,7 +49,6 @@ Agentic Complex 的安装包由 6 种组件组成，不带角色。macOS 和 Win
 | `web-ui` | `npm --prefix web run dev`，打开 `/main.html#/overview`。假桥代替宿主和 agentd | — | `web-unit`、`web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | 发行时的 `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <目录> --character-catalog <角色库>/current.json`。端口为 0 时由系统挑，实际端口写在 `<目录>/ui-runtime.json`。不带 `--character-catalog`（也没设 `AGENTD_DEV_CATALOG`）时 agentd 没有角色库，启动后没有角色。参数换成 `-- --describe` 时只打印契约版本 | 不需要宿主 | `agentd-unit`（`test_c9_process.py` 等） |
-| 浏览器扩展（不是发行组件） | `node --test agent/browser/extension/test_*.mjs` | native host 在 agentd 不在时照常运行，报 agentd 不在 | `browser-unit` |
 
 组件通过各自的接口交换数据。对照上表单独验证每个入口，再检查应用能否启动并加载所需组件。
 

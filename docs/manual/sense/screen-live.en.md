@@ -164,7 +164,7 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 
 ### Work in a web page
 
-In a normal window of Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. You do not need the browser extension. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
+In a normal window of Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
 
 - Just say what you want. She does not ask before she types or clicks. She asks only before a step that cannot be taken back and that you did not ask for, such as send, pay or delete.
 - She does not touch private windows, sites on the Exclude List or password fields.

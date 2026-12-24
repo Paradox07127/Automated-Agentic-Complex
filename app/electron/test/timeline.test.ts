@@ -5,7 +5,7 @@ import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts
 import type { CaptureWindow } from '../src/common/capture-rules.ts';
 import { filterRecord, type TimelinePolicy, type TimelineRecord } from '../src/common/timeline.ts';
 
-const NO_RULES = parseBlacklist({ mode: 'deny' });
+const NO_RULES = parseBlacklist({});
 const ALL: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, redact: false };
 
 const front = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
@@ -19,13 +19,10 @@ const record = (over: Partial<TimelineRecord> = {}): TimelineRecord => ({
   keys: null, text: 'hello', tree: { mode: 'diff', text: '+ button "Saved"' }, ...over,
 });
 
-test('filter: a blacklisted window in deny mode, or one off the allow list, is dropped', () => {
-  const deny = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
+test('filter: a window on the exclusion list is dropped, another one stays', () => {
+  const deny = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] });
   assert.equal(filterRecord(record(), open(), deny, [], ALL), null);
-  const allow = parseBlacklist({ mode: 'allow', allow: { bundle_ids: ['com.apple.Notes'] } });
-  assert.equal(filterRecord(record(), open(), allow, [], ALL), null);
-  const allowed = parseBlacklist({ mode: 'allow', allow: { bundle_ids: ['com.apple.TextEdit'] } });
-  assert.deepEqual(filterRecord(record(), open(), allowed, [], ALL), record());
+  assert.deepEqual(filterRecord(record(), open(), parseBlacklist({ bundle_ids: ['com.apple.Notes'] }), [], ALL), record());
 });
 
 test('filter: our own pid, an incognito window, a browser of unknown state and text not shared are dropped', () => {

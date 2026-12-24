@@ -46,7 +46,7 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
 | **Graphics** | Quality presets, FPS and battery limits, anti-aliasing (SSAA / temporal TAA / SMAA / off), key light & outline, ground shadow, camera, and weather (shared across characters) |
 | **Features** | Voice (plug-in toggle, Operator Voice Output, global speech volume, TTS status), proactive interaction (Only When Asked or one proactive level) and quiet hours, screen awareness / screen reading / agent sessions / daily brief, and computer use / tasks / external access / motion generation / video mocap plug-ins |
 | **AI Engine** | AI engine choice, accounts & API keys, OpenAI-compatible LLM service, model & the model for background work, question card toggle, web access mode & search backend, Pi per-run cap, and global daily usage caps |
-| **Privacy & Data** | Outbound data overview, system permissions, sensitive redaction, allow/exclude lists, retention periods and the data folder, and local data cleanup and reset to defaults |
+| **Privacy & Data** | Outbound data overview, system permissions, sensitive redaction, exclude list, retention periods and the data folder, and local data cleanup and reset to defaults |
 | **Shortcuts** | Global shortcut bindings and conflict indicators |
 | **About** | Version info and updates, downloadable components, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
 
@@ -99,12 +99,11 @@ Background observation, daily/weekly briefings, proactive speech, background tas
 ## Companionship & Awareness
 
 - **Screen awareness** (off by default): once enabled in **Features › Screen Awareness**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations. While it is on, each chat turn sends the model your kind of activity, today's computer time and the names of your 5 most used apps; window text, web pages and typed text are sent only when turned on separately.
-- **Filter modes**: **Settings › Privacy & Data › 遮蔽与排除** supports **exclude mode** (default: by app name, app ID, domain, or window-title regex) and **allow-list mode** (reads only the listed apps and websites; the exclusions still apply). The contents of private browser windows and password inputs are not read, except by live video motion capture.
+- **Exclude list**: **Features › Screen Awareness** (with a shortcut under **Settings › Privacy & Data**) leaves out windows by app name, app ID, domain, or words in the window title. The contents of private browser windows and password inputs are not read, except by live video motion capture. The browsers that can be read are Chrome and, on Windows, Edge.
 - **Daily & weekly briefs** (off by default): when **Daily Brief** is on, summarizes the chats, background tasks and, when screen awareness is on, screen records of the previous day or completed week at your configured time (to the minute) on the **Briefing** page.
 - **Proactive interaction & Do Not Disturb**: under **Features › AI Chat › 主动交互**, pick **Only When Asked** or one proactive level (Balanced, Frequent) for her to speak up on her own. To stop the built-in break or water reminders, tell her so in chat. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM, a custom length, or until you end it. It pauses observation, stops her from speaking up, and shows reminders silently; it persists across backend restarts. Do Not Disturb hours (up to 8 ranges, to the minute) turn it on when a range starts and end it when the range ends. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › General › Notifications**.
 - **Agent sessions** (off by default): turning on **Agent Sessions** in **Features** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex); that one switch covers both reading sessions and desktop approval. Turning it off first asks you to confirm deleting the stored session content. Sessions dispatched by the app surface approval cards and completion notices.
 - **On-demand screen reading** (off by default): `⌃⌥S` / `Ctrl+Alt+S` pulls selected text (or clipboard) into quick input; `⌃⌥L` / `Ctrl+Alt+L` reads the current screen (screenshot attachments obey a daily quota).
-- **Browser extension**: optional Chrome MV3 extension reporting regular tab status; page text and selection require a separate opt-in toggle. See [Browser extension guide](guides/browser-extension.en.md).
 
 ---
 
@@ -161,7 +160,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 
 ### Privacy & Local Storage
 
-- Window text, page text, typed text, agent sessions, screenshots, input counts, and microphone-using apps each have independent switches, plus outbound sensitive-data redaction.
+- Window text, window titles and sites, typed text, agent sessions, screenshots, input counts, and microphone-using apps each have independent switches, plus outbound sensitive-data redaction.
 - Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\local.agenticcomplex.companion\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving AI Engine and credentials) under **Settings › Privacy & Data**.
 - API keys, OAuth tokens, and service tokens are stored in the OS credential store (macOS Keychain / Windows DPAPI) and never returned in plaintext to the UI.
 

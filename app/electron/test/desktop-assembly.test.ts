@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import type { BrowserWindow, Rectangle } from 'electron';
 import type { Handler } from '../src/common/bridge.ts';
@@ -40,9 +40,10 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; appHidden?: () => boolean } = {}) {
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; appHidden?: () => boolean; blacklist?: object } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
+  if (o.blacklist) writeFileSync(join(dir, 'blacklist.json'), JSON.stringify(o.blacklist));
   const calls: string[] = [];
   /** Each panel's last bounds, in the fake DIP space. */
   const bounds = new Map<string, Rectangle>();
@@ -59,7 +60,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     return win as unknown as BrowserWindow;
   };
   const desktop = new DesktopAssembly({
-    configPath: join(dir, 'config.json'), argv: ['--no-attention'],
+    configPath: join(dir, 'config.json'), blacklistPath: join(dir, 'blacklist.json'), argv: ['--no-attention'],
     makeWindow,
     // Each window made at once, as by a group with no window yet.
     group: { request: (kind, _url, take) => {
@@ -429,6 +430,19 @@ test('a saved voice interface that is gone is told on a card and becomes the bui
   away = false;
   h.call('/bubble', 'stack.collapse', ['voice-changed']);
   assert.deepEqual(saved(), { voice_provider: 'breeze_cpp', services: { tts: { url: 'http://gpu-box:9888' } } }, 'nothing else she saved is touched');
+});
+
+test('a list of the only windows to read and title patterns of an earlier version are told on cards; the list stops counting once the user had its card before them', () => {
+  const allow = { app_names: ['Code'] };
+  const h = setup({ blacklist: { mode: 'allow', allow, title_patterns: ['^工资'] } });
+  const saved = () => JSON.parse(readFileSync(join(dirname(h.configPath), 'blacklist.json'), 'utf8')) as Record<string, unknown>;
+  h.desktop.start();
+  const cards = (h.watch('/bubble', 'stack.onCards') as { cards: { id: string }[] }[]).at(-1)!.cards.map((c) => c.id);
+  assert.deepEqual(cards.sort(), ['old-titles', 'only-listed']);
+  h.call('/bubble', 'stack.collapse', ['old-titles']);
+  assert.equal(saved().mode, 'allow');
+  h.call('/bubble', 'stack.collapse', ['only-listed']);
+  assert.deepEqual(saved(), { allow, title_patterns: ['^工资'] });
 });
 
 test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {

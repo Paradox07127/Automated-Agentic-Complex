@@ -2,7 +2,7 @@
 // the platform helper.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import type { HelperResults } from './ops.generated.ts';
-import { hideAlso, hides, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText, type Tab } from './attention.ts';
+import { hideAlso, hides, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText, type Tab } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
 import { cut } from './json.ts';
@@ -303,9 +303,7 @@ export type ControlReadState = Extract<ReadState, { purpose: 'control' }>;
  *  observation would still read it. `seen` null: no window is chosen yet, and only what refuses every window of the app holds. */
 export function controlRefusal(app: RunningApp, seen: { title: string | null; tab: Tab } | null, secureInput: boolean, s: ControlReadState): ControlError | null {
   const window = { app: app.name, bundleId: app.appId, exe: app.exe, pid: app.pid, windowId: null, title: seen ? seen.title : '', urlHost: seen?.tab.host ?? null };
-  // The allow list may name a browser's sites instead of the browser.
-  const rules = seen === null && [app.appId, app.exe?.toLowerCase()].some(isBrowser) ? { ...s.rules, mode: 'deny' as const } : s.rules;
-  switch (readGate({ window, incognito: seen ? seen.tab.incognito : false, secureInput }, { ...s, rules }).refusal) {
+  switch (readGate({ window, incognito: seen ? seen.tab.incognito : false, secureInput }, s).refusal) {
     case null: return null;
     case 'disabled': return new ControlError('disabled', 'readOff');
     case 'incognito': return new ControlError('private_window', 'privateWindow');
@@ -313,6 +311,6 @@ export function controlRefusal(app: RunningApp, seen: { title: string | null; ta
     case 'secure_input': return new ControlError('secure_input', 'secureInput');
     case 'screen_off': return new ControlError('screen_locked', 'screenLocked');
     default: return new ControlError('blacklisted', seen === null ? 'appExcluded' : seen.title === null ? 'titleUnreadable'
-      : hides(rules, { ...window, title: '' }, s.ownPids) ? 'siteExcluded' : 'titleExcluded');
+      : hides(s.rules, { ...window, title: '' }, s.ownPids) ? 'siteExcluded' : 'titleExcluded');
   }
 }

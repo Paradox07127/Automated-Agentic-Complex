@@ -20,7 +20,7 @@ const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
 test('redact_sensitive and the blacklist file are read as saved at each beat', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'att-'));
-  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
+  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({}));
   const posts: Record<string, unknown>[] = [];
   const saved: Record<string, unknown> = { redact_sensitive: false };
   const helper = { request: async (op: string): Promise<FakeAnswer> => {
@@ -59,7 +59,7 @@ test('redact_sensitive and the blacklist file are read as saved at each beat', a
     saved.redact_sensitive = true;
     await beat();
     assert.equal(title(), 'From [已遮蔽:邮箱]');
-    writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny', bundle_ids: ['com.apple.mail'] }));
+    writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ bundle_ids: ['com.apple.mail'] }));
     await beat();
     assert.deepEqual(posts.at(-1)!.front, { app: '<hidden>' });
   } finally {

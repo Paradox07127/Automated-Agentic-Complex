@@ -156,7 +156,7 @@ export interface Resources {
       "ask": "请查看当前窗口",
       "fail": "屏幕识读未完成：{{reason}}",
       "offline": "后台服务未运行",
-      "browserUnknown": "无法确认该浏览器窗口是否为无痕模式。请在系统设置里允许本应用的「自动化（浏览器）」，再在 Chrome 里重试；Safari 窗口无法确认，请改读其他窗口",
+      "browserUnknown": "无法确认该浏览器窗口是否为无痕模式。只能确认 Chrome 的窗口：请在系统设置里允许本应用的「自动化（浏览器）」后重试；其他浏览器的内容可以复制后粘贴到对话里",
       "why": {
         "secure_input": "当前处于安全输入状态",
         "no_focus": "未检测到有效前台窗口",
@@ -211,7 +211,11 @@ export interface Resources {
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
       "offline": "后台服务未运行",
-      "speechFailed": "语音播报失败，点击查看语音设置"
+      "speechFailed": "语音播报失败，点击查看语音设置",
+      "onlyListed": "「仅允许名单」已取消，屏幕感知已关闭",
+      "onlyListedText": "现在只有排除名单：名单里的不看，其他都会看，屏幕识读、桌面协作和电脑操作也一样。请先在「功能 › 屏幕感知」里把不想让{{ta}}看的加进排除名单，再打开屏幕感知",
+      "oldTitles": "排除名单里有旧写法的窗口标题，请重写",
+      "oldTitlesText": "窗口标题现在直接填词。重写之前，{{ta}}看不到任何窗口。到「功能 › 屏幕感知」的排除名单里删掉标着「旧写法」的几条，再填上要排除的词"
     },
     "mask": {
       "privateKey": "[已遮蔽:私钥]",
@@ -2306,7 +2310,6 @@ export interface Resources {
         "invalid_runtime_settings": "设置参数无效",
         "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
         "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
-        "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
         "invalid_payload": "内容不完整，请检查后重试",
         "model_access_denied": "无权访问所选模型",
         "provider_unreachable": "无法连接模型服务",
@@ -2393,7 +2396,7 @@ export interface Resources {
         "no_episodes": "活动记录未开启，请在「功能」中开启每日简报后重试",
         "unknown_episode": "该活动片段已不存在",
         "invalid_title": "标题为空或过长",
-        "page_text_off": "未开启读取窗口文字，请在「设置 › 隐私」中开启「窗口文字与网页正文」后重试",
+        "page_text_off": "「使用窗口标题与网址」已关闭，请在「功能 › 屏幕感知」里开启后重试",
         "source_permission_revoked": "来源授权已撤销",
         "evidence_expired": "出处原文仅保留 48 小时，该片段已过期清理",
         "task_understanding_unavailable": "任务理解功能未开启，请在「功能」中开启屏幕感知后重试",
@@ -2965,10 +2968,6 @@ export interface Resources {
     "speech_failed": {
       "reason": "这句回复没有合成出声音",
       "next": "重新测试语音服务；仍不行时到「功能」里检查「语音合成」"
-    },
-    "blacklist_pattern_invalid": {
-      "reason": "排除名单里有一条窗口标题规则写法不对，或用了应用读不了的写法；修好之前角色看不到任何带标题的窗口",
-      "next": "在「功能 › 屏幕感知」里改正这条规则（去掉开头的 (?i) 这类标志），出错的是哪一条写在错误详情里"
     },
     "blacklist_unreadable": {
       "reason": "排除名单读不出来，修好之前角色看不到任何窗口",
@@ -3614,10 +3613,6 @@ export interface Resources {
       "motionImport": {
         "title": "外部动作、舞蹈工程与 MMD 导入",
         "subtitle": "VMD / BVH / glTF / VRMA / FBX 重定向与整包舞蹈舞台播放"
-      },
-      "browserExtension": {
-        "title": "浏览器扩展安装与隐私过滤",
-        "subtitle": "让{{ta}}知道你在浏览什么网页（可选正文），自带域名黑名单"
       }
     },
     "help": {
@@ -4123,7 +4118,6 @@ export interface Resources {
         "timeline_summary": "整理片段",
         "native_ax": "窗口文字",
         "native_ax_tree": "窗口控件",
-        "browser": "网页",
         "input_event": "交互",
         "selection": "选中文字",
         "screen_keyframe": "屏幕截图"
@@ -4890,8 +4884,6 @@ export interface Resources {
       "item": {
         "view": "截图",
         "window_text": "窗口文字",
-        "page": "页面文字",
-        "selection": "选中文字",
         "lore": "设定资料",
         "other": "其他上下文"
       },
@@ -5390,8 +5382,8 @@ export interface Resources {
         "none": "无前台应用使用记录。",
         "shots": "今日截图 {{used}} / {{limit}} 次",
         "sites": "网站",
-        "noRead": "请在「功能」中开启「屏幕识读」和「允许读取网页正文」，开启后将记录访问网站。",
-        "noSites": "请在「功能」中开启「允许读取网页正文」，开启后将记录访问网站。",
+        "noRead": "请在「功能」中开启「屏幕识读」和「使用窗口标题与网址」，开启后将记录访问网站。",
+        "noSites": "请在「功能」中开启「使用窗口标题与网址」，开启后将记录访问网站。",
         "off": "屏幕感知已关闭，未记录应用与网站使用情况。",
         "since_other": "应用使用记录仅保留 7 天，当前仅展示 {{date}} 起的 {{count}} 天数据。",
         "expired": "应用使用记录仅保留 7 天，所选时段的数据已过期清理。"
@@ -5799,7 +5791,7 @@ export interface Resources {
     },
     "deleteWhat": {
       "wintext": "窗口文字",
-      "web": "网页正文摘要，以及由它推出的记忆",
+      "web": "以前按网页正文整理的活动摘要，以及由它推出的记忆",
       "typing": "输入记录",
       "agent_sessions": "智能体会话内容",
       "shot": "截图中得出的活动摘要与记忆",
@@ -5884,7 +5876,7 @@ export interface Resources {
       "browserAutomation": {
         "label": "自动化（浏览器）",
         "feature": "读取浏览器网址",
-        "tip": "允许应用读取 Safari 与 Chrome 前台标签页的网址，以及它是否为无痕窗口，不读取网页内容。开启屏幕感知时向正在运行的浏览器请求一次，未运行的浏览器在首次切到前台时请求。仅在浏览器运行中时可检测。"
+        "tip": "允许应用读取 Chrome 前台标签页的网址，以及它是否为无痕窗口，不读取网页内容。开启屏幕感知时向正在运行的 Chrome 请求一次，未运行时在首次切到前台时请求。仅在 Chrome 运行中时可检测。"
       },
       "notifications": {
         "label": "通知",
@@ -6065,20 +6057,18 @@ export interface Resources {
           "label": "网站",
           "hint": "例如 mail.qq.com"
         },
-        "title_patterns": {
+        "titles": {
           "label": "窗口标题",
-          "hint": "正则，例如 工资"
+          "hint": "例如 工资"
         }
       },
       "prefix": {
         "app_names": "应用名",
         "bundle_ids": "应用 ID",
         "domains": "网站",
-        "title_patterns": "标题"
-      },
-      "mode": {
-        "allow": "仅允许名单",
-        "deny": "排除名单"
+        "titles": "标题",
+        "title_patterns": "旧写法，请重写",
+        "mode": "已取消，移除后名单外的都会看"
       },
       "failed": "{{what}}：{{reason}}",
       "added": "已添加「{{value}}」",
@@ -6086,14 +6076,6 @@ export interface Resources {
       "removeLabel": "移除 {{value}}",
       "rest": "其余",
       "add": "添加"
-    },
-    "allow": {
-      "removed": "已移除「{{value}}」，后续不再读取",
-      "removeFailed": "未能移除「{{value}}」",
-      "title": "允许读取的应用与网站",
-      "empty": "当前列表为空，不会读取任何应用或网站",
-      "type": "读取类型",
-      "value": "要读取的内容"
     },
     "exclude": {
       "addedPurged_other": "已添加「{{value}}」，并已删除相关的 {{count}} 条既有记录及其关联的活动摘要、工作记录与记忆",
@@ -6108,9 +6090,7 @@ export interface Resources {
       "restored_other": "已恢复 {{count}} 项默认排除项",
       "restoredNone": "默认排除项已全部存在",
       "restoreFailed": "恢复默认排除名单失败",
-      "modeSet": "已切换为「{{mode}}」模式",
-      "modeFailed": "切换名单过滤模式失败",
-      "mode": "名单过滤模式",
+      "onlyListed": "仅允许名单",
       "title": "排除的应用与网站",
       "descIncognito": "列表内应用与网站及无痕窗口不读取、不外发，视频动捕中你选的画面除外；已记下的记录只是不显示，移除名单项后会重新出现",
       "type": "排除类型",
@@ -6122,7 +6102,7 @@ export interface Resources {
       "shot": "截图",
       "bgshot": "后台截图",
       "wintext": "窗口标题和文字",
-      "web": "网页正文",
+      "web": "窗口标题、网址和选中的文字",
       "typing": "输入中的文字",
       "modelService": "模型服务",
       "label": "外发总览",
@@ -6141,8 +6121,6 @@ export interface Resources {
       "colDest": "送到哪里",
       "notOn": "未开启",
       "deny": "排除名单：{{n}} 项",
-      "allowList": "仅允许名单：{{n}} 项",
-      "listsOff": "排除名单：{{feature}}开启后可用",
       "ttsService": "语音合成服务",
       "motionService": "动作生成服务",
       "mocapService": "动捕服务",
@@ -6245,7 +6223,7 @@ export interface Resources {
       "hooks": "Claude Code 桌面审批",
       "brief_weekly": "启用每周简报",
       "briefHour": "简报生成时间",
-      "exclude": "排除名单与允许名单",
+      "exclude": "排除名单",
       "kcur": "当前 AI 引擎",
       "kernel": "AI 引擎",
       "acpAgent": "ACP 智能体",
@@ -6342,11 +6320,11 @@ export interface Resources {
       "microphone": "TCC",
       "inputMonitoring": "TCC 按住语音输入 快捷键",
       "automation": "TCC 自动化 终端 在终端运行",
-      "browserAutomation": "TCC 自动化 浏览器 Safari Chrome 网址",
+      "browserAutomation": "TCC 自动化 浏览器 Chrome 网址",
       "notifications": "TCC 系统通知",
       "out": "外发 外发总览 云端 截图 流向",
       "wintext": "屏幕 文字 粒度 仅应用状态 焦点内容 窗口摘要",
-      "web": "浏览器 网页",
+      "web": "浏览器 网页 网址 窗口标题",
       "typing": "键盘 打字 输入",
       "actions": "时间线 操作 点击 窗口",
       "keys": "键盘 鼠标 键鼠计数",
@@ -6356,7 +6334,7 @@ export interface Resources {
       "brief_weekly": "简报 周报",
       "briefHour": "简报 日报 周报 时间",
       "mask": "脱敏 遮蔽 密钥 邮箱",
-      "exclude": "排除名单 仅允许名单",
+      "exclude": "排除名单 窗口标题",
       "appTheme": "深色 浅色 跟随系统 外观 dark light",
       "winBg": "磨砂 毛玻璃 透明 不透明 背景 外观 vibrancy",
       "glassAlpha": "磨砂 透明度 浓度 背景 外观",
@@ -6831,7 +6809,7 @@ export interface Resources {
         "keys": "{{name}}的快捷键",
         "go": "在「功能」里设置",
         "desc": "{{name}}的这些设置在「功能」里它的详情中",
-        "excludeDesc": "设定{{ta}}不看或只看哪些应用和网站"
+        "excludeDesc": "设定{{ta}}不看哪些应用和网站"
       },
       "tagState": {
         "lit": "开着",
@@ -7027,7 +7005,7 @@ export interface Resources {
         "stateUnread": "{{name}}：未能读取权限状态",
         "cantAsk": "{{name}}：当前环境无法直接拉起系统授权弹窗，请前往{{settings}}手动开启",
         "terminalMissing": "未检测到「终端」自动化授权。请先启动「终端」，然后重新点击「请求授权」。",
-        "browserMissing": "未检测到运行中的 Safari 或 Chrome。请先打开浏览器，然后重新点击「请求授权」。",
+        "browserMissing": "未检测到运行中的 Chrome。请先打开 Chrome，然后重新点击「请求授权」。",
         "summary": "{{granted}} 项已授予 │ {{missing}} 项未授权",
         "allGranted": "全部已授予",
         "missingDesc": "未授予以下权限将导致对应功能不可用：{{features}}",
@@ -7557,8 +7535,8 @@ export interface Resources {
       "grain": {
         "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 在本机识读。"
       },
-      "webDesc": "读取前台浏览器网页的正文并生成摘要",
-      "webInfo": "关闭时将同步删除已收集的网页摘要及衍生记忆",
+      "webDesc": "把窗口标题、网站和选中的文字告诉{{ta}}，并用来整理活动摘要",
+      "webInfo": "关闭后{{ta}}只知道你在用哪个应用，「回顾」里也没有活动摘要；以前按网页正文整理的摘要和由此得出的记忆会一并删除。能读的浏览器是 Chrome，其他浏览器的内容可以复制后粘贴到对话里。",
       "typingDesc": "开启后会读取你正在输入和选中的文字，密码框除外；关闭时仅统计发送时间与字数",
       "actionsDesc": "记录用过哪些应用和窗口、在什么时候用的",
       "shotDesc": "屏幕识读、对话和电脑操作读取窗口时附上截图",
@@ -7965,7 +7943,7 @@ export interface Resources {
       "voice_unload_after": "空闲后释放语音模型",
       "voice_inline_sounds": "句中声音",
       "screen_context_level": "屏幕读取粒度",
-      "share_page_text": "允许读取网页正文",
+      "share_page_text": "使用窗口标题与网址",
       "share_window_text": "允许读取窗口文本",
       "share_typed_text": "允许读取当前输入文本",
       "share_actions": "记录操作时间线",

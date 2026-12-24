@@ -11,7 +11,7 @@ Decide which apps and sites she may not look at, and what is covered before anyt
 
 ## Keep her away from an app or site
 
-Turn on [Screen Awareness](app:features/plugins.screen_awareness) first, or the list cannot be changed. When you turn it off later, the list still applies.
+The list covers [Screen Awareness](../sense/screen-awareness.en.md), Read My Screen, Live Desktop Collaboration and Computer Control. You can change it while Screen Awareness is off.
 
 1. Open [Features › Screen Awareness](app:features/exclude) and find **Excluded Apps and Sites**.
 2. Choose a type, fill it in, and click **Add**.
@@ -21,18 +21,15 @@ Turn on [Screen Awareness](app:features/plugins.screen_awareness) first, or the 
 | App Name | Exactly the name the system shows, e.g. "DingTalk" |
 | App ID | On a Mac, e.g. `com.tencent.xinWeChat`; on Windows, the program's file name, e.g. `wechat.exe` |
 | Website | Only the domain, e.g. `mail.qq.com`. `qq.com` also blocks all of its subdomains |
-| Window Title | Blocks any window whose title contains this word, e.g. "salary". Regular expressions work |
+| Window Title | Blocks any window whose title contains this word, e.g. "salary". Type plain words, in any case |
 
 Records she already kept are not deleted by themselves. To delete them too, turn on **Also delete what’s kept** before you add.
 
 Common password managers, WeChat, QQ, Telegram, WhatsApp, LINE, Messages, and the sites of several large banks, Alipay and PayPal are excluded for you already. DingTalk, Feishu, Slack and mail are not on the list; add them yourself if you need to. If you removed a preset entry by mistake, click **Restore Default Exclusions** to add it back. Your own entries stay as they are.
 
-## Let her see only a few things
+A window title marked "old form, write it again" was kept from an earlier version. Until you write it again, she sees no window at all: remove it, then add the words to block.
 
-Switch the top right to **Allow List Only**, then add the entries one by one. While the list is empty, she reads nothing.
-
-- Add browsers by site. Adding only "Chrome" does nothing.
-- What was on the exclude list before is still blocked.
+"Allow List Only", marked "no longer used", was kept from an earlier version too. Until you remove it she sees no window at all, so you can add what to block first. Once it is removed, she may look at everything not on the list.
 
 ## Private windows and passwords
 

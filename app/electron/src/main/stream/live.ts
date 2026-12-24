@@ -237,7 +237,7 @@ export class LiveStream {
     if (!this.policy() || !this.helperUp || !this.needsMonitor || this.ports.panelFocused()) return null;
     const front = this.sample?.front, bounds = this.sample?.frontBounds;
     // The sample tells neither the title nor the page of a window that may be private.
-    const page = front && front.windowId !== null && mayBePrivate(front.bundleId) ? await this.page(front, front.windowId) : undefined;
+    const page = front && front.windowId !== null && mayBePrivate(front.bundleId, front.exe) ? await this.page(front, front.windowId) : undefined;
     if (page === null) return null;
     const target = this.front(page);
     if (!target || !bounds || target.windowId !== front?.windowId) return null;

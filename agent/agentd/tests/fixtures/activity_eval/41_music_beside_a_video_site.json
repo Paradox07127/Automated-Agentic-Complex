@@ -1,0 +1,12 @@
+{
+  "name": "41_music_beside_a_video_site",
+  "platform": "macos",
+  "why": "视频网站开在前面，浏览器只在放音乐，人在动鼠标：不算看视频，她不因此安静",
+  "events": [
+    {"t": 0, "every": 2, "until": 18, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": true, "input": {"key_idle_s": 3.0, "pointer_idle_s": 0.3, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 18, "kind": "attention", "body": {"front": {"app": "Google Chrome", "bundle_id": "com.google.Chrome", "pid": 518, "window_id": 118, "title": "Home", "url_host": "www.youtube.com"}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "front_audio_out": true, "front_video": false, "input": {"key_idle_s": 3.0, "pointer_idle_s": 0.3, "scroll_idle_s": 1.0, "click_idle_s": 1.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 10, "switches_60s": 0}}}
+  ],
+  "checks": [
+    {"t": 18, "activity": "other"}
+  ]
+}

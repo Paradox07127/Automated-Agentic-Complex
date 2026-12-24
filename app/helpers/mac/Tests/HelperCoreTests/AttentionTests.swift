@@ -20,14 +20,16 @@ final class AttentionTests: XCTestCase {
 
     /// A private window's address is never told.
     func testBrowserAnswers() {
-        for (app, url, mode, host, incognito) in [(Browser.safari, "https://github.com/a/b", nil, "github.com", nil),
-                                                  (Browser.chrome, "https://example.com/", "normal", "example.com", false),
-                                                  (Browser.chrome, "https://example.com/", "incognito", nil, true),
-                                                  (Browser.chrome, "https://example.com/", "kiosk", nil, nil)] as [(String, String, String?, String?, Bool?)] {
-            let tab = Browser.tab(appId: app, url: url, mode: mode)
-            XCTAssertEqual(tab.host, host, mode ?? app)
-            XCTAssertEqual(tab.incognito, incognito, mode ?? app)
+        for (mode, host, incognito) in [("normal", "example.com", false), ("incognito", nil, true), ("kiosk", nil, nil)] as [(String, String?, Bool?)] {
+            let tab = Browser.tab(url: "https://example.com/a", mode: mode)
+            XCTAssertEqual(tab.host, host, mode)
+            XCTAssertEqual(tab.incognito, incognito, mode)
         }
+    }
+
+    /// macOS asks the user for each browser that is scripted, so Safari, which never tells a private window, is not.
+    func testSafariIsNotScripted() {
+        XCTAssertFalse(Browser.scripted.contains(Browser.safari))
     }
 
     /// Only a page's site is told; an address inside another scheme keeps its site, so that an excluded one stays excluded.
@@ -70,7 +72,7 @@ final class AttentionTests: XCTestCase {
 
     /// The tab names the CG window whose bounds and title the script read, only when exactly one of the browser's does.
     func testBrowserTabNamesOnlyTheOneMatchingWindow() {
-        let read = Browser.front(appId: Browser.chrome, output: "https://bank.example/a, b\nnormal\n0\n25\n1440\n900\nBank, home")
+        let read = Browser.front("https://bank.example/a, b\nnormal\n0\n25\n1440\n900\nBank, home")
         XCTAssertEqual(read.tab.host, "bank.example")
         XCTAssertEqual(read.tab.incognito, false)
         XCTAssertEqual(read.window?.bounds, CGRect(x: 0, y: 25, width: 1440, height: 875))

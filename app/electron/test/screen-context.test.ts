@@ -6,14 +6,14 @@ import { captureTargetChange, contextImageBody, type ContextPolicy, contextPolic
   decideSelection, lookRefusal, revokedKinds } from '../src/common/screen-context.ts';
 
 // Deny mode with no rules: every window but our own is read.
-const NO_RULES = parseBlacklist({ mode: 'deny' });
+const NO_RULES = parseBlacklist({});
 
 const win = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
   app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null, ...over,
 });
 const cw = (over: Partial<AttentionWindow> = {}, incognito: boolean | null = false, secureInput = false): CaptureWindow =>
   ({ window: win(over), incognito, secureInput });
-const rules = parseBlacklist({ mode: 'deny', bundle_ids: ['com.secret'], app_names: ['Vault'], domains: ['bank.com'], title_patterns: ['^Private'] });
+const rules = parseBlacklist({ bundle_ids: ['com.secret'], app_names: ['Vault'], domains: ['bank.com'], titles: ['Private'] });
 const policy = (over: Partial<ContextPolicy> = {}) => ({ ...contextPolicy({}), ...over });
 
 // ---- Consent
@@ -42,12 +42,12 @@ test('captureTargetChange: gone, now blocked, incognito changed, another page', 
   assert.equal(captureTargetChange(pinned, cw({ urlHost: 'other.com' }), NO_RULES, []), 'capture_failed');
 });
 
-test('lookRefusal: a packaged Windows browser is refused as for its picture; another packaged app is read by its controls', () => {
-  const look = (bundleId: string) => lookRefusal(cw({ bundleId }, null), { rules, ownPids: [], axTrusted: true, allowImages: true,
+test('lookRefusal: a packaged Windows browser, and a packaged app of an unknown program, is refused as for its picture; another packaged app is read by its controls', () => {
+  const look = (bundleId: string, exe: string | null = null) => lookRefusal(cw({ bundleId, exe }, exe === null ? null : false), { rules, ownPids: [], axTrusted: true, allowImages: true,
     readPlugin: true, screenOff: false });
   for (const id of ['Mozilla.Firefox_n80bbvh6b1yt2!App', 'Mozilla.MozillaFirefox_gmpnhwe7bv608!App', 'TheBrowserCompany.Arc_ttt1ap7aakyb4!Arc',
-    'DuckDuckGo.DesktopBrowser_ya2fgkz3nks94!App']) assert.equal(look(id), 'browser_unknown', id);
-  for (const id of ['Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', 'Mozilla.Thunderbird_abc!App']) assert.equal(look(id), null, id);
+    'DuckDuckGo.DesktopBrowser_ya2fgkz3nks94!App', 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App']) assert.equal(look(id), 'browser_unknown', id);
+  for (const [id, exe] of [['Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', 'Notepad.exe'], ['Mozilla.Thunderbird_abc!App', 'thunderbird.exe']] as const) assert.equal(look(id, exe), null, id);
 });
 
 // ---- Bodies

@@ -18,7 +18,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
-from support import give_stores, add_episode, deny_blacklist, enable_plugins  # noqa: E402
+from support import give_stores, add_episode, enable_plugins  # noqa: E402
 
 
 class HookTitleTest(unittest.TestCase):
@@ -33,7 +33,7 @@ class HookTitleTest(unittest.TestCase):
         self.server.server_port = 48810
         self.addCleanup(self.server.server_close)
         self.server.share_typed_text = self.server.share_agent_sessions = True
-        self.attention = self.server.attention = AttentionStore(root / 'attention.sqlite', Blacklist(deny_blacklist(root / 'blacklist.json')))
+        self.attention = self.server.attention = AttentionStore(root / 'attention.sqlite', Blacklist(root / 'blacklist.json'))
         self.addCleanup(self.attention.close)
 
     def hook(self, prompt, session_id='A'):

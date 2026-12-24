@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
 from sessions.tasks import TaskLedger
-from support import open_timeline, add_episode, deny_blacklist, wait_for
+from support import open_timeline, add_episode, wait_for
 import worklog_case
 from worklog_case import Client, summary
 
@@ -41,7 +41,7 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         return self.service.deep
 
     def test_a_summary_the_lists_hide_is_neither_redone_nor_refreshed_and_comes_back_as_it_was(self):
-        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        lists = Blacklist(Path(self.tmp.name) / "blacklist.json")
         self.log.blacklist = lists
         yesterday, monday = "2026-11-03", "2026-10-26"
         days = {}
@@ -134,7 +134,7 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
     def seen(self, at, text, app="Safari"):
         """A ten-minute summary of what app showed at at."""
         if self.server.timeline is None:
-            self.lists = self.log.blacklist = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+            self.lists = self.log.blacklist = Blacklist(Path(self.tmp.name) / "blacklist.json")
             open_timeline(self, Path(self.tmp.name) / "timeline.sqlite", self.lists, self.server, clock=lambda: self.now)
         self.server.timeline.ingest([{**dict.fromkeys(("pid", "window_id", "url_host", "target", "keys", "text")),
                                       "ts": at, "kind": "screen_text", "app": app, "bundle_id": "x." + app,

@@ -129,10 +129,7 @@ def _image_consent(reason):
 
 
 def _widened(old, new):
-    within = lambda a, b, keys: all(set(a[k]) <= set(b[k]) for k in keys)  # noqa: E731
-    return within(new, old, ("bundles", "names", "domains", "titles")) and (
-        new["mode"] == "deny"
-        or old["mode"] == "allow" and within(old, new, ("allow_bundles", "allow_names", "allow_domains")))
+    return "all" not in new and all(set(new[k]) <= set(old[k]) for k in ("bundles", "names", "domains", "titles"))
 
 
 class CaptureManager:

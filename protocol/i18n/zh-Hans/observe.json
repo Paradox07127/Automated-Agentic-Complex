@@ -3,8 +3,6 @@
     "item": {
       "view": "截图",
       "window_text": "窗口文字",
-      "page": "页面文字",
-      "selection": "选中文字",
       "lore": "设定资料",
       "other": "其他上下文"
     },

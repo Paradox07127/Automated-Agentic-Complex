@@ -25,7 +25,7 @@ class DaemonBoundariesTest(unittest.TestCase):
         return handler
 
     def attention(self):
-        blacklist = Blacklist(support.deny_blacklist(self.root / 'blacklist.json'))
+        blacklist = Blacklist(self.root / 'blacklist.json')
         self.server.attention = AttentionStore(':memory:', blacklist)
         self.addCleanup(self.server.attention.close)
         return blacklist

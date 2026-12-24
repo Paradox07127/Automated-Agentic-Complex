@@ -80,7 +80,7 @@
     "voice_unload_after": "待機後に音声モデルを解放",
     "voice_inline_sounds": "笑い声などの音",
     "screen_context_level": "画面読み取りの詳しさ",
-    "share_page_text": "Webページ本文の読み取りを許可",
+    "share_page_text": "ウィンドウタイトルとサイトの利用",
     "share_window_text": "ウィンドウテキストの読み取りを許可",
     "share_typed_text": "入力中テキストの読み取りを許可",
     "share_actions": "操作タイムラインを記録",

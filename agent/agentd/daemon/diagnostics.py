@@ -5,7 +5,6 @@ import os
 import time
 
 from character.behavior import category
-from observation.attention import PAGE_FRESH, SELECTION_FRESH
 from observation.capture import WINDOW_TEXT_FRESH
 from daemon.constants import VIEW_FRESH
 from character.proactive import DWELL
@@ -21,7 +20,7 @@ PHASES = {"input.received": "received", "observation.requested": "waiting_observ
           "playback.started": "playing", "playback.ended": "ended", "playback.interrupted": "ended",
           "cancel.acked": "ended"}
 # seconds a context item stays current
-FRESH = {"view": VIEW_FRESH, "page": PAGE_FRESH, "selection": SELECTION_FRESH, "window_text": WINDOW_TEXT_FRESH}
+FRESH = {"view": VIEW_FRESH, "window_text": WINDOW_TEXT_FRESH}
 REJECTED = ("declined", "unavailable", "expired", "failed")
 DIAG_VOLATILE = {"phases_ms", "dwell_s", "waited_ms"}
 NO_PERMISSION = {"secure_input", "blacklisted", "incognito", "permission_denied"}
@@ -222,7 +221,6 @@ class DiagnosticsMixin:
                         "breeze_model": models.state()["current"]
                         if models is not None and self.voice_kind == "breeze_cpp" else None,
                         "unloaded": processes is not None and processes.paused()},
-                "browser": {"last_message_at": wall(self._browser_at) if self._browser_at else None},
                 "avatar": {"speech_readers": self.speech_readers}}
 
     def _diag_behavior(self):
@@ -245,25 +243,16 @@ class DiagnosticsMixin:
             shown.append({**item, "expires_at": expires and wall(expires), "expired": bool(expires) and now > expires})
         text = lambda value: _shown(value, with_text)  # noqa: E731
         window = attention.focus() if attention is not None else None
-        page = attention.current_page() if attention is not None else None
-        selection = attention.latest_selection() if attention is not None else None
         doing, why = self.user_now.shown()
         corrected, correction = why == "user", self.user_now.correction
         connected = lambda ok: "connected" if ok else "not_connected"  # noqa: E731
         return {"items": shown,
                 "window": window and {"app": window.get("app"), "title": text(window.get("title"))},
-                "page": page and {"url_host": page["url_host"], "title": text(page["title"]),
-                                  "text": text(page["text"]), "at": wall(page["ts"]),
-                                  "expires_at": wall(page["ts"] + PAGE_FRESH)},
-                "selection": selection and {"url_host": selection["url_host"], "title": text(selection["title"]),
-                                            "text": text(selection["text"]), "at": wall(selection["ts"]),
-                                            "expires_at": wall(selection["ts"] + SELECTION_FRESH)},
                 "activity": scene and {"activity": doing, "why": why, "corrected": corrected,
                                        "until": wall(correction["until"]) if corrected and correction else None},
                 "rejected": self._rejected(records),
                 "sources": {"screenshots": connected(capture is not None and capture.vision is not None),
-                            "window_text": connected(capture is not None and capture.share_text),
-                            "page_text": connected(self.page_text_allowed() and self._browser_at is not None)}}
+                            "window_text": connected(capture is not None and capture.share_text)}}
 
     def _rejected(self, records):
         found = [self._refused] if self._refused else []

@@ -16,7 +16,6 @@ Start with the development guide for coding agents: it lists the build and test 
 - [Product guide](docs/product.en.md): control panel pages, plug-ins, desktop interaction, AI Engines, memory, voice, privacy
 - [Components and installation](docs/components.en.md): bundle components, installation and upgrades, downloadable components, macOS and Windows layouts
 - [Importing external motion](docs/guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA and FBX import, MMD projects
-- [Browser extension](docs/guides/browser-extension.en.md): tab status, opt-in page text, privacy rules, setup
 
 ## Architecture and contracts
 

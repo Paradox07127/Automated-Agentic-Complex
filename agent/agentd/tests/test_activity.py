@@ -20,7 +20,6 @@ from observation.user_now import UserNow  # noqa: E402
 from observation.user_state import BeforeAway  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
-from support import deny_blacklist  # noqa: E402
 
 T0 = 1792300000.0
 START = 1797757200.0  # the scenarios' t = 0
@@ -127,7 +126,7 @@ def replay(scenario):
         root = Path(tmp)
         policy = root / "config.json"
         policy.write_text('{"sense_input_counts": true}', encoding="utf-8")
-        attention = AttentionStore(root / "attention.sqlite", Blacklist(deny_blacklist(root / "blacklist.json")),
+        attention = AttentionStore(root / "attention.sqlite", Blacklist(root / "blacklist.json"),
                                    clock=clock)
         try:
             user_now, own, registry, text = UserNow(clock=clock), _Own(), Registry(epoch=1, clock=clock), {}
@@ -140,7 +139,7 @@ def replay(scenario):
                 clock=clock, consent=consent, timeline=None, paused_at=lambda ts: False))
             daemon = _Daemon(attention, registry, own, user_now, gate, consent, text)
             routes = {"coarse": handler._user_coarse, "attention": handler._window_beat,
-                      "events": handler._attention_events, "browser": handler._browser, "sessions": own.put,
+                      "events": handler._attention_events, "sessions": own.put,
                       "hook": lambda body: registry.ingest(normalize_claude(body, now=clock.now)),
                       "window_text": text.update}
             events, checks = scenario["events"], scenario["checks"]
@@ -164,7 +163,7 @@ class ScenarioTest(unittest.TestCase):
     """Timed inputs through agentd's own handlers, to what she thinks the user is doing.
 
     A scenario is {"name", "platform", "why", "events", "checks"}. An event is {"t": seconds from the start, "kind",
-    "body"}, its body repeated by "every" and "until" (see _repeat): coarse, attention, events and browser bodies are POST
+    "body"}, its body repeated by "every" and "until" (see _repeat): coarse, attention and events bodies are POST
     bodies whose "ts" the replay sets, a hook body is Claude Code's hook payload, a sessions body is one own coding session,
     a window_text body is the text read from the front window. A check is {"t"} with the scene's keys it expects."""
 

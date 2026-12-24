@@ -13,13 +13,11 @@ interface EpisodeDetailProps {
   now: number;
   onMemory: (factId: string) => void;
   onExclude: (app: string) => void;
-  /** Why 排除 is off, else null. */
-  excludeOff: string | null;
   onDelete: () => void;
   onEvidence: () => void;
 }
 
-export function EpisodeDetail({ episode: e, memories, rank, now, onMemory, onExclude, excludeOff, onDelete, onEvidence }: EpisodeDetailProps) {
+export function EpisodeDetail({ episode: e, memories, rank, now, onMemory, onExclude, onDelete, onEvidence }: EpisodeDetailProps) {
   const { t } = useTranslation('observe');
   const main = e.apps[0];
   return (
@@ -66,7 +64,7 @@ export function EpisodeDetail({ episode: e, memories, rank, now, onMemory, onExc
         </div>
         <div className={s.detAct}>
           {main && main !== '<hidden>' && (
-            <Btn size="sm" variant="secondary" disabled={excludeOff != null} disabledReason={excludeOff ?? undefined} onClick={() => onExclude(main)}>
+            <Btn size="sm" variant="secondary" onClick={() => onExclude(main)}>
               {t('episode.exclude', { app: main })}
             </Btn>
           )}

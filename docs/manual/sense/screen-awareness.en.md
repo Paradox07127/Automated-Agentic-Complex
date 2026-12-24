@@ -28,7 +28,7 @@ To let her know more, turn on these options. They are all off by default, and a 
 | Setting | What it adds |
 | --- | --- |
 | [Read Window Text](app:features/wintext) | Text in the front window. “Focused” reads only the part you are looking at. “Summary” reads more |
-| [Allow Reading Web Page Text](app:features/web) | Web page text, window title, address and the text you select |
+| [Use Window Titles and Sites](app:features/web) | Window titles, addresses and the text you select, also used for activity summaries |
 | [Allow Reading Text Being Typed](app:features/typing) | The text you are typing. Password fields are skipped |
 | [Record Action Timeline](app:features/actions) | The order of actions such as clicks and window switches, and the app you use now |
 
@@ -37,7 +37,9 @@ To let her know more, turn on these options. They are all off by default, and a 
 >
 > Turning off “Record Action Timeline” does not ask and deletes nothing. It only stops recording. What it already recorded expires after 24 hours. To delete it at once, use “Clear Activity Records” below.
 
-On Windows, apps installed from the Microsoft Store (such as Notepad) are recorded by app name and time only. Their window titles and text are not read: the app cannot tell whether such a window is private, so it reads none of them.
+Among browsers, she looks only at Chrome (and Edge on Windows) on her own, because only they let the app tell a private window. Other browsers are recorded by app name and time only; copy what is in them and paste it to her.
+
+On Windows, apps installed from the Microsoft Store (such as Notepad) are read like any other app. Only a window whose program is unknown is not read, and is recorded by app name and time.
 
 ### Let her look at screenshots in the background
 

@@ -149,7 +149,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     quoted = []
     tasks = controller.observations.tasks() if controller.observations and trace.get('remember', True) else None
     local_time_line, context = _extract_local_time(
-        server.context('knowledge_read' in offered, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
+        server.context(wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
     if trace.get('controls'):
         context += controls_material(card, trace['controls'])
     if trace.get('window_in_front'):

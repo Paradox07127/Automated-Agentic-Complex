@@ -40,7 +40,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.server.memory = Memory(db)
         self.server.commitments = Commitments(db)
         support.open_timeline(self, self.dir / "timeline.sqlite",
-                              Blacklist(support.deny_blacklist(self.dir / "blacklist.json")), self.server)
+                              Blacklist(self.dir / "blacklist.json"), self.server)
         thread = support.serve_in_thread(self.server)
 
         def stop():

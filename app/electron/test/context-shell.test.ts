@@ -21,7 +21,7 @@ const TEXTEDIT = { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, 
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'ctx-'));
-  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
+  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({}));
   let clock = 1_763_539_200_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const state = { awareness: true, settings: { share_window_text: true, share_screenshots: true, share_background_screenshots: true } as Record<string, unknown>,
@@ -101,10 +101,10 @@ test('ports: a feed request is answered through agentd\'s POST, under config.jso
     await s.beat();
     await s.request('image', 'r1');
     assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, jpeg_base64: 'SlBFRw==' }]);
-    writeFileSync(join(s.dir, 'blacklist.json'), JSON.stringify({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }));
+    writeFileSync(join(s.dir, 'blacklist.json'), JSON.stringify({ bundle_ids: ['com.apple.TextEdit'] }));
     await s.request('image', 'r2');
     assert.deepEqual(imagePosts(s.posts).at(-1), { request_id: 'r2', window_id: 640, url_host: null, error: 'permission_denied' });
-    writeFileSync(join(s.dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
+    writeFileSync(join(s.dir, 'blacklist.json'), JSON.stringify({}));
     s.state.settings = { share_window_text: true };
     await s.request('image', 'r3');
     assert.deepEqual(imagePosts(s.posts).at(-1), { request_id: 'r3', window_id: 640, url_host: null, error: 'permission_denied' });

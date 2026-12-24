@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.presentation import PreparedReply  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from test_history_server import REPLY, HistoryServerCase  # noqa: E402
 from test_server import KernelLines, ScriptedMouth  # noqa: E402
@@ -118,7 +117,7 @@ class CutAfterStreamingTest(PlaybackCase):
         """A two-clause line said and fully synthesized with an attention store, so its context used the activity; the
         clauses' speech_ids."""
         self.server.attention = AttentionStore(Path(self.data.name) / "attention.sqlite",
-                                               Blacklist(deny_blacklist(Path(self.data.name) / "blacklist.json")))
+                                               Blacklist(Path(self.data.name) / "blacklist.json"))
         self.addCleanup(self.server.attention.close)
         self.fake.chunks = ["第一句话说完了，", "第二句话也说完了。"]
         self.line("你好")

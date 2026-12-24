@@ -7,11 +7,12 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import open_timeline, give_stores, deny_blacklist, enable_plugins, dev_character, model_services
+from support import open_timeline, give_stores, enable_plugins, dev_character, model_services
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from observation.blacklist import Blacklist
+from observation.timeline import FROM_PAGE
 from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
 from daemon.start_observation import startup_privacy
@@ -58,14 +59,16 @@ class SemanticTests(unittest.TestCase):
             'no_new_knowledge':False}
 
     def seen(self, text, back=0):
-        """The id of a ten-minute summary of the day of the lines source() writes, back segments before them."""
+        """The id of a ten-minute summary of the day of the lines source() writes, back segments before them, made from web
+        page text as an earlier version did."""
         s=self.server
         if s.timeline is None:
-            open_timeline(self,self.root/'timeline.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')),s)
+            open_timeline(self,self.root/'timeline.sqlite',Blacklist(self.root/'blacklist.json'),s)
         segment=int((time.time()-660)//600-back)*600
         s.timeline.ingest([{**dict.fromkeys(('app','bundle_id','pid','window_id','url_host','target','keys','text')),
-            'ts':segment+1,'kind':'page','window_title':'窗口','tree':{'mode':'page','text':text}}])
+            'ts':segment+1,'kind':'screen_text','window_title':'窗口','tree':{'mode':'screen_text','text':text}}])
         self.assertTrue(s.timeline.add_summary(segment,text,s.timeline.revision))
+        with self.db: self.db.execute('UPDATE screen_summaries SET screen=? WHERE segment=?',(FROM_PAGE,segment))
         return f'tl-{segment}'
 
     def daily(self, *memories, episodes=()):

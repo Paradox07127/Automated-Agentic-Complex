@@ -18,7 +18,7 @@ from observation.capture import CaptureManager
 from observation.blacklist import Blacklist
 from observation.summary import Summarizer, summarize
 from models.usage import UsageMeter
-from support import open_timeline, give_stores, HANG, add_episode, budget_store, deny_blacklist, wait_for  # noqa: E402
+from support import open_timeline, give_stores, HANG, add_episode, budget_store, wait_for  # noqa: E402
 from test_character_agent_runtime import FakeSession
 
 
@@ -46,7 +46,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
 
     def ready(self):
         window={'app':'Fixture','bundle_id':'fixture.editor','window_id':7,'title':'Long log'}
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:window,budget_store(self),share_text=True,vision=object())
+        self.server.capture=CaptureManager(self.server.feed,Blacklist(self.root/'blacklist.json'),lambda:window,budget_store(self),share_text=True,vision=object())
         self.server.capture.on_image=self.c.observations.ingest_image
         self.server.sync_privacy();return window
 
@@ -80,13 +80,11 @@ class ObservationHTTPTests(test_server.FeedServerCase):
                 return {'title':'t','summary':' '.join(read),'threads':[],'tasks':[]}
             for segment in timeline.segments(): summarize(timeline,segment['segment'],run,Summarizer(self.server).recording)
             return read
-        tab={'url_host':'news.test','title':'News','browser_session':'s','tab_id':1}
-        marks={'window_text':'屏幕上的字','page_text':'网页里的字','typed_text':'打出来的字'}
+        marks={'window_text':'屏幕上的字','typed_text':'打出来的字'}
         def observe():
             self.request('POST','/context/text',{**window,'source':'ax','text':'x'})
             asked=[r['request_id'] for r in self.server.capture.observations_snapshot() if r['mode']=='ocr' and r['status']=='pending']
             for ident in asked: self.request('POST','/context/text',{**window,'source':'ocr','request_id':ident,'text':marks['window_text']+'\n第二行'})
-            self.request('POST','/context/browser',{'type':'page','ts':time.time(),**tab,'text':marks['page_text']},test_server.HOOK)
             self.request('POST','/context/events',{'events':[{'ts':time.time()+n/100,'kind':'value','app':'Fixture','window':'Long log','label':str(n),
                                                               'value':marks['typed_text']+str(n)} for n in range(3)]})
         for switch,mark in marks.items():
@@ -130,15 +128,11 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.server.attention=AttentionStore(self.root/'attention.sqlite',blacklist)
         self.addCleanup(self.server.attention.close)
         png=b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'+(16).to_bytes(4,'big')*2+b'pixels'
-        blacklist.add('bundle_ids','x.Xapp',allow=True)
-        for mode in ('allow','deny'):  # deny last: the exclusion below reads its frame
-            with self.subTest(mode=mode):
-                blacklist.set_mode(mode)
-                window={'window_id':77,'pid':9,'app':'Xapp','bundle_id':'x.Xapp','title':'Payroll'}
-                status,looked=self.server.look(window=window);self.assertEqual(status,202,looked)
-                ident=looked['request_id']
-                self.assertEqual(self.request('POST','/context/image',{'request_id':ident,'window_id':77,
-                    'png_base64':base64.b64encode(png).decode()})[0],202)
+        window={'window_id':77,'pid':9,'app':'Xapp','bundle_id':'x.Xapp','title':'Payroll'}
+        status,looked=self.server.look(window=window);self.assertEqual(status,202,looked)
+        ident=looked['request_id']
+        self.assertEqual(self.request('POST','/context/image',{'request_id':ident,'window_id':77,
+            'png_base64':base64.b64encode(png).decode()})[0],202)
         stored=lambda:[json.loads(m) for m, in self.server.activity_db.execute('SELECT metadata FROM observation_frames')]  # noqa: E731
         self.assertEqual({(m['app'],m['bundle_id'],m['title']) for m in stored()},{('Xapp','x.Xapp','Payroll')})
         self.assertEqual(self.request('POST','/blacklist',{'field':'app_names','value':'Xapp','delete_existing':True})[0],200)

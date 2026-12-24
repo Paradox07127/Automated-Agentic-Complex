@@ -11,12 +11,12 @@ import { hashQuery } from '../ui/pageQuery';
 
 const FAILED = 'obs-5c1d9e2a7b3f4c6d8e0a1b2c3d4e5f60';
 const PASSED = 'obs-6d2e0f3b8c4a5d7e9f1b2c3d4e5f6a71';
-const PAGE = { type: 'page', ts: atS(14, 31, 40), url_host: 'github.com', title: 'CI 运行', tab_id: 3 };
+const PAGE = { app: 'Chrome', url_host: 'github.com', title: 'CI 运行' };
 
 const SOURCES: ObservationSourcesResponse = {
   items: [
-    { id: PASSED, revision: '5906d43b36160f8bf10b6c3624595752e31c79f42c4718c37278539942b507b4', origin: 'browser', at: atS(14, 31, 40), metadata: PAGE, total_chars: 6, excerpt: '本地重跑通过' },
-    { id: FAILED, revision: 'd042161abb1a64b9dd55f2ea59f33581cb5e51cd13aceefbd0aa9fe1e83dc1e2', origin: 'browser', at: atS(14, 29, 50), metadata: PAGE, total_chars: 19, excerpt: '构建失败：render_test 超时' },
+    { id: PASSED, revision: '5906d43b36160f8bf10b6c3624595752e31c79f42c4718c37278539942b507b4', origin: 'native_ax', at: atS(14, 31, 40), metadata: PAGE, total_chars: 6, excerpt: '本地重跑通过' },
+    { id: FAILED, revision: 'd042161abb1a64b9dd55f2ea59f33581cb5e51cd13aceefbd0aa9fe1e83dc1e2', origin: 'native_ax', at: atS(14, 29, 50), metadata: PAGE, total_chars: 19, excerpt: '构建失败：render_test 超时' },
   ],
   next_cursor: null,
   coverage: 'retained_authorized_observations_and_summaries',

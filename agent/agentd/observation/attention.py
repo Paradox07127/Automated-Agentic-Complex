@@ -10,9 +10,9 @@ import time
 from character.behavior import category as category_of, overlay
 from infra import plugins
 from infra.store import open_derived
-from observation.blacklist import HIDDEN, TITLE_MAX, bare_host, judges, normal_host
+from observation.blacklist import HIDDEN, judges
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 PULSE = 5.0  # C6: beats further apart leave an unknown gap
 AFK_AFTER = 180.0  # idle seconds, without an away judgment from the caller
 GAZE_MIN = 5.0  # seconds
@@ -25,16 +25,8 @@ HER_GAP = 120.0  # seconds between two samples of her stance past which the time
 PRUNE_EVERY = 3600
 FLUSH_EVERY = 15.0  # seconds between batch flushes of open-span duration extensions to SQLite
 TOP = 20
-WEB_PULSE = 80.0  # ActivityWatch's web watcher pulsetime; the extension beats every 60 s
-TEXT_MAX = 2000
-SELECTION_FRESH = 600.0  # seconds a selection may reach the mouth
-PAGE_KEPT = 7200.0  # seconds she is told of a page left behind
-PAGE_FRESH = 600.0  # seconds the current page's text may reach the mouth
 BUCKETS = {"app": "window", "title": "window", "domain": "window"}
 KEYS = {"app": "app", "title": "title", "domain": "url_host"}
-IDENTITY = ("browser_session", "tab_id", "document_id", "revision")
-CHROMIUM = {"com.google.Chrome", "com.google.Chrome.canary", "com.microsoft.edgemac", "com.brave.Browser",
-            "company.thebrowser.Browser", "chrome.exe", "msedge.exe", "brave.exe"}
 # Spans of a bucket never overlap: of those that start before :since only the last can reach it.
 REACHES = "AND start >= COALESCE((SELECT MAX(start) FROM events WHERE bucket = :bucket AND start < :since), :since)"
 RAW_COLUMNS = ("ts", "kind", "app", "bundle_id", "window", "url_host", "doc", "role", "subrole", "label", "value",
@@ -52,9 +44,6 @@ class AttentionStore:
         self.db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, bucket TEXT NOT NULL,"
                         " start REAL NOT NULL, duration REAL NOT NULL, data TEXT NOT NULL)")
         self.db.execute("CREATE INDEX IF NOT EXISTS events_bucket_start ON events (bucket, start)")
-        self.db.execute("CREATE TABLE IF NOT EXISTS context (id INTEGER PRIMARY KEY, ts REAL NOT NULL,"
-                        " kind TEXT NOT NULL, url_host TEXT, title TEXT, text TEXT NOT NULL, browser_session TEXT,"
-                        " tab_id INTEGER, document_id TEXT, revision INTEGER)")
         self.db.execute("CREATE TABLE IF NOT EXISTS events_raw (id INTEGER PRIMARY KEY, ts REAL, kind TEXT, app TEXT,"
                         " bundle_id TEXT, window TEXT, url_host TEXT, doc TEXT, role TEXT, subrole TEXT, label TEXT,"
                         " value TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER, input_near INTEGER)")
@@ -70,8 +59,6 @@ class AttentionStore:
         self._her = None
         self._pruned = None
         self._secure = False
-        self._locked_asleep = False
-        self._browser_after = float("-inf")  # reject queued pre-lock/pre-wake extension messages
         self._idle = None
         self._input_at = None
         self._declared = None  # (bundle id, category) the latest beat gave its front app
@@ -79,8 +66,6 @@ class AttentionStore:
         self.revision = 0  # +1 at each change of what the reads below give
         self.typed_generation = 0  # +1 at each clear: a batch checked before it keeps no typed text
         self.agent_generation = 0  # the same for agent and prompt rows
-        # the same for page and selection text
-        self.context_generation = 0
         self.raw_floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
         self._beat_ts = float("-inf")
         self._beat_kind, self._beat_afk = None, True
@@ -126,9 +111,6 @@ class AttentionStore:
         with self.lock:
             return window_id is not None and self._hidden_front_wid == window_id
 
-    def browser_capture_allowed(self):
-        return not self._secure and not self._locked_asleep
-
     def idle_s(self):
         """None before any heartbeat read one."""
         return self._idle
@@ -148,14 +130,13 @@ class AttentionStore:
         category = front.pop("category", None)  # kept only in memory
         kind = None if front.get("app") == HIDDEN["app"] else category_of({**front, "category": category})
         secure = bool(beat.get("secure_input"))
-        locked_asleep = bool(beat.get("locked") or beat.get("asleep"))
         if secure:
             front.pop("title", None)
         mouse = self.blacklist.scrub(beat.get("mouse"))
         if mouse is not None:
             mouse.pop("category", None)
         afk = absent if absent is not None else \
-            idle is not None and idle >= AFK_AFTER or locked_asleep
+            idle is not None and idle >= AFK_AFTER or bool(beat.get("locked") or beat.get("asleep"))
         counts = beat.get("input") or {}
         pointed = min(counts.get("scroll_idle_s", math.inf), counts.get("click_idle_s", math.inf))
         gaze_moved = mouse is not None and pointed < GAZE_INPUT and pointed < counts.get("key_idle_s", math.inf) \
@@ -176,15 +157,7 @@ class AttentionStore:
             self._beat_kind, self._beat_afk = kind, afk
             if idle is not None:
                 self._input_at = ts - idle
-            was_allowed = self.browser_capture_allowed()
-            self._secure, self._locked_asleep = secure, locked_asleep
-            allowed = self.browser_capture_allowed()
-            if was_allowed != allowed:
-                self._browser_after = ts
-            if not allowed:
-                if was_allowed and (last := self._last("browser")) is not None:
-                    self._heartbeat("browser", ts, {**last[3], "window_focused": False,
-                                                     "visible": False, "audible": False}, WEB_PULSE)
+            self._secure = secure
             self._declared = front.get("bundle_id"), category
             self._hidden_front_wid = beat["front"].get("window_id") if front.get("app") == HIDDEN["app"] else None
             self._prune()
@@ -301,116 +274,6 @@ class AttentionStore:
     def _raw_hidden(self, event, hides=None):
         return event.get("app") == HIDDEN["app"] or (hides or self.blacklist.hides)(_raw_window(event))
 
-    def ingest_browser(self, message, generation=None):
-        """Returns the page or selection it kept, with its whole text, else None."""
-        ts, kind = float(message["ts"]), message["type"]
-        ids = {f: message.get(f) for f in IDENTITY}
-        host = message.get("url_host")
-        sent_hidden = host == HIDDEN["app"]
-        host = normal_host(host) if bare_host(host) else None
-        title = message.get("title")
-        admitted = None
-        with self.lock:
-            if not self.browser_capture_allowed() or ts < self._browser_after or ts <= self.raw_floor:
-                return None
-            hidden = sent_hidden or self.blacklist.hides({"url_host": host, "title": title})
-            title = title[:TITLE_MAX] if title is not None and not hidden else None
-            self.revision += 1
-            self._prune()
-            if kind == "heartbeat":
-                audible = bool(message.get("audible"))
-                data = {"url_host": HIDDEN["app"], "audible": audible, "window_focused": False, "visible": False} if hidden else \
-                    {"url_host": host, "title": title, "audible": audible, **ids,
-                     "window_focused": message.get("window_focused", True), "visible": message.get("visible", True)}
-                self._heartbeat("browser", ts, data, WEB_PULSE)
-            elif not hidden and generation in (None, self.context_generation) \
-                    and (kind == "selection_cleared" or not self._secure):
-                text = "" if kind == "selection_cleared" else message["text"][:TEXT_MAX]
-                last = None if kind != "page" else self.db.execute(
-                    "SELECT id, ts, url_host, title, text, " + ", ".join(IDENTITY) + " FROM context WHERE kind = 'page'"
-                    " ORDER BY id DESC LIMIT 1").fetchone()
-                if last is not None and last[1] <= ts and last[2:] == (host, title, text, *(ids[f] for f in IDENTITY)):
-                    self.db.execute("UPDATE context SET ts = ? WHERE id = ?", (ts, last[0]))
-                else:
-                    self.db.execute("INSERT INTO context (ts, kind, url_host, title, text, browser_session, tab_id,"
-                                    " document_id, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                                    (ts, kind, host, title, text, *(ids[f] for f in IDENTITY)))
-                if kind != "selection_cleared":
-                    admitted = {"ts": ts, "type": kind, "url_host": host, "title": title, **ids, "text": message["text"]}
-            self.db.commit()
-        return admitted
-
-    def latest_selection(self):
-        return self._on_page("selection", SELECTION_FRESH)
-
-    def current_page(self):
-        return self._on_page("page", PAGE_FRESH)
-
-    def page(self, rowid):
-        """The page recent_page() gave as rowid, while it is stored and may be read, else None."""
-        with self.lock:
-            row = self.db.execute("SELECT ts, url_host, title, text FROM context WHERE id = ? AND kind = 'page'", (rowid,)).fetchone()
-        return None if row is None or self._withheld(row) else dict(zip(("ts", "url_host", "title", "text"), row))
-
-    def recent_page(self, since):
-        """The latest page read since then that is not the page the browser shows, without its text, else None."""
-        now = self.clock()
-        with self.lock:
-            rows = self.db.execute("SELECT ts, url_host, title, id FROM context WHERE kind = 'page' AND ts >= ?"
-                                   " ORDER BY ts DESC", (max(since, now - PAGE_KEPT),)).fetchall()
-            page = self._last("browser")
-        current = None
-        if page is not None and now - (page[1] + page[2]) <= WEB_PULSE:
-            current = (page[3].get("url_host"), page[3].get("title"))
-        row = next((r for r in rows if (r[1], r[2]) != current), None)
-        if row is None or self._withheld(row):
-            return None
-        return dict(zip(("ts", "url_host", "title", "id"), row))
-
-    def _on_page(self, kind, fresh):
-        now = self.clock()
-        columns = "ts, url_host, title, text, " + ", ".join(IDENTITY)
-        fields = IDENTITY if kind == "page" else IDENTITY[:3]
-        with self.lock:
-            page = self._last("browser")
-            if page is None or now - (page[1] + page[2]) > WEB_PULSE:
-                return None
-            data = page[3]
-            if not data["window_focused"] or not data["visible"]:
-                return None
-            rows = self.db.execute(f"SELECT {columns} FROM context WHERE kind = ? AND url_host IS ? AND title IS ?"
-                                   " AND ? - ts <= ? ORDER BY ts DESC",
-                                   (kind, data.get("url_host"), data.get("title"), now, fresh)).fetchall()
-            row = next((r for r in rows if _same(dict(zip(IDENTITY, r[4:])), data, fields)), None)
-            if row is None or row[0] < self._browser_after or not row[3]:
-                return None
-            cleared = [] if kind != "selection" else self.db.execute(
-                f"SELECT {', '.join(IDENTITY)} FROM context WHERE kind = 'selection_cleared' AND ts > ?",
-                (row[0],)).fetchall()
-        ids = dict(zip(IDENTITY, row[4:]))
-        if any(_same(dict(zip(IDENTITY, c)), ids, IDENTITY[:3]) for c in cleared) or self._withheld(row):
-            return None
-        return dict(zip(("ts", "url_host", "title", "text"), row))
-
-    def clear_on_page(self, kind):
-        fields = IDENTITY if kind == "page" else IDENTITY[:3]
-        with self.lock:
-            page = self._last("browser")
-            if page is None or self.clock() - (page[1] + page[2]) > WEB_PULSE:
-                return 0
-            data = page[3]
-            rows = self.db.execute("SELECT id, " + ", ".join(IDENTITY) + " FROM context WHERE kind = ?"
-                                   " AND url_host IS ? AND title IS ?",
-                                   (kind, data.get("url_host"), data.get("title"))).fetchall()
-            gone = [(row[0],) for row in rows if _same(dict(zip(IDENTITY, row[1:])), data, fields)]
-            self.revision += 1
-            self.db.executemany("DELETE FROM context WHERE id = ?", gone)
-            self.db.commit()
-        return len(gone)
-
-    def _withheld(self, row):
-        return not self.browser_capture_allowed() or self.blacklist.hides({"url_host": row[1], "title": row[2]})
-
     def _now_hidden(self, data):
         return data.get("app") != HIDDEN["app"] and self.blacklist.hides(data)
 
@@ -469,7 +332,6 @@ class AttentionStore:
             self._flush_open()
             cutoff = now - RETENTION
             self.db.execute("DELETE FROM events WHERE start + duration < ?", (cutoff,))
-            self.db.execute("DELETE FROM context WHERE ts < ?", (cutoff,))
             self.db.execute("DELETE FROM events_raw WHERE ts < ?", (now - RAW_RETENTION,))
             first = datetime.fromtimestamp(now - min(ROLLUP_RETENTION, self.retention() or ROLLUP_RETENTION)).date().isoformat()
             self.db.execute("DELETE FROM rollup WHERE day < ?", (first,))
@@ -498,35 +360,25 @@ class AttentionStore:
         with self.lock:
             afk = self._range("afk", since, until)
             spans = self._range(BUCKETS[by], since, until)
-            browser = self._range("browser", since, until)
         hides, _ = judges(self.blacklist)
-        not_afk = [(a, b) for a, b, data in afk if data["status"] == "not-afk"]
-        # As in ActivityWatch: an audible tab keeps the time active even while AFK.
-        active = _union(not_afk + [(a, b) for a, b, data in browser if data.get("audible") and data["window_focused"]
-                               and data["visible"] and not hides(data)])
+        active = _union([(a, b) for a, b, data in afk if data["status"] == "not-afk"])
         active_ends = [end for _, end in active]
         totals = {}
         for a, b, data in spans:
             if data.get("app") != HIDDEN["app"] and hides(data):
                 continue
-            if by == "domain" and data.get("url_host") is None and data.get("bundle_id") in CHROMIUM:
-                parts = [(max(a, x), min(b, y), d.get("url_host")) for x, y, d in browser if min(b, y) > max(a, x)
-                         and d["window_focused"] and d["visible"] and not hides(d)]
-            else:
-                key = data.get(KEYS[by]) or (None if by == "domain" else data.get("app"))
-                parts = [(a, b, key)]
-            for a2, b2, key in parts:
-                if key is None or key == HIDDEN["app"] and by == "domain":
-                    continue
-                for index in range(bisect_right(active_ends, a2), len(active)):
-                    x, y = active[index]
-                    if x >= b2:
-                        break
-                    overlap = min(b2, y) - max(a2, x)
-                    if overlap > 0:
-                        totals[key] = totals.get(key, 0.0) + overlap
+            key = data.get(KEYS[by]) or (None if by == "domain" else data.get("app"))
+            if key is None:
+                continue
+            for index in range(bisect_right(active_ends, a), len(active)):
+                x, y = active[index]
+                if x >= b:
+                    break
+                overlap = min(b, y) - max(a, x)
+                if overlap > 0:
+                    totals[key] = totals.get(key, 0.0) + overlap
         items = sorted(totals.items(), key=lambda kv: -kv[1])[:TOP]
-        active_s = sum(b - a for a, b in not_afk)
+        active_s = sum(b - a for a, b in active)
         afk_s = sum(b - a for a, b, data in afk if data["status"] == "afk")
         return {"since": since, "until": until, "active_s": round(active_s, 1), "afk_s": round(afk_s, 1),
                 "unknown_s": round(max(0.0, until - since - active_s - afk_s), 1),
@@ -597,46 +449,38 @@ class AttentionStore:
             self._her = None
             self._flush_open()
             self.raw_floor = self.clock()
-            self.context_generation += 1
             events = self.db.execute("DELETE FROM events WHERE start >= ?", (cutoff,)).rowcount
             self.db.execute("UPDATE events SET duration = ? - start WHERE start + duration > ?", (cutoff, cutoff))
-            context = self.db.execute("DELETE FROM context WHERE ts >= ?", (cutoff,)).rowcount
             self.db.execute("DELETE FROM events_raw WHERE ts >= ?", (cutoff,))
             self.db.commit()
             self.db.truncate_wal()
             self._open.clear()
             self._open_flush_ts = float("-inf")
-        return events, context
+        return events
 
     def delete_hidden(self, hides):
         with self.lock:
             self.revision += 1
             self._flush_open()
-            self.context_generation += 1
-            rows = self.db.execute("SELECT id, data FROM events WHERE bucket IN ('window', 'focus', 'browser')")
+            rows = self.db.execute("SELECT id, data FROM events WHERE bucket IN ('window', 'focus')")
             events = [(rowid,) for rowid, data in rows.fetchall() if hides(json.loads(data))]
-            rows = self.db.execute("SELECT id, url_host, title FROM context")
-            context = [(rowid,) for rowid, host, title in rows.fetchall() if hides({"url_host": host, "title": title})]
             rows = self.db.execute("SELECT id, app, bundle_id, url_host, window FROM events_raw")
             raw = [(row[0],) for row in rows.fetchall()
                    if hides(_raw_window(dict(zip(("app", "bundle_id", "url_host", "window"), row[1:]))))]
             self.db.executemany("DELETE FROM events WHERE id = ?", events)
-            self.db.executemany("DELETE FROM context WHERE id = ?", context)
             self.db.executemany("DELETE FROM events_raw WHERE id = ?", raw)
             self.db.commit()
             self.db.truncate_wal()
             self._open.clear()
             self._open_flush_ts = float("-inf")
-        return len(events), len(context)
+        return len(events)
 
     def clear_tables(self):
         with self.lock:
             self.revision += 1
             self._flush_open()
             self.raw_floor = self.clock()
-            self.context_generation += 1
             deleted = {"events": self.db.execute("DELETE FROM events").rowcount,
-                       "context": self.db.execute("DELETE FROM context").rowcount,
                        "events_raw": self.db.execute("DELETE FROM events_raw").rowcount}
             self.db.execute("DELETE FROM rollup")
             self.db.execute("DELETE FROM clips")
@@ -649,16 +493,6 @@ class AttentionStore:
             self._open_flush_ts = float("-inf")
             self._declared = None
         return deleted
-
-    def clear_browser_text(self, dry=False):
-        with self.lock:
-            if dry:
-                return self.db.execute("SELECT COUNT(*) FROM context").fetchone()[0]
-            self.context_generation += 1
-            self.revision += 1
-            self.db.execute("DELETE FROM context")
-            self.db.commit()
-            self.db.truncate_wal()
 
     def clear_typed_text(self, dry=False):
         with self.lock:
@@ -692,10 +526,6 @@ def _union(spans):
 
 def _window(data):
     return tuple(data.get(k) for k in WINDOW_KEYS)
-
-
-def _same(a, b, fields):
-    return all(a.get(f) is None or b.get(f) is None or a.get(f) == b.get(f) for f in fields)
 
 
 def _raw_window(event):

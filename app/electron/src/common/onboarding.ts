@@ -63,9 +63,3 @@ export function cliScript(python: string, flags: string[], agentdDir: string, st
   const sep = platform === 'windows' ? '\\' : '/';
   return binScript('agentic-complex', python, flags, `${agentdDir}${sep}tools${sep}agentic_complex.py`, ['--state-dir', stateDir], platform);
 }
-
-/** `native-host` (`.cmd` on Windows), the browser extension's native messaging host: `script` (agent/browser/native_host.py)
- *  on agentd's state dir, with the arguments the browser adds. */
-export function nativeHostScript(python: string, flags: string[], script: string, stateDir: string, platform: ShellPlatform): { name: string; text: string } {
-  return binScript('native-host', python, flags, script, ['--state-dir', stateDir], platform);
-}

@@ -175,7 +175,7 @@ export function captureWindow(e: ActivityEvent, front: AttentionWindow | null, f
   const same = (front?.pid ?? null) === e.pid && (e.window === null || e.window === (front?.title ?? null));
   const window: AttentionWindow = { app: e.app, bundleId: e.bundle_id, exe: front?.pid === e.pid ? front.exe : null, pid: e.pid, windowId: null,
     title: e.window ?? (same ? front?.title ?? null : null), urlHost: same ? front?.urlHost ?? null : null };
-  return { window, incognito: same ? frontIncognito : (mayBePrivate(e.bundle_id) ? null : false), secureInput };
+  return { window, incognito: same ? frontIncognito : (mayBePrivate(window.bundleId, window.exe) ? null : false), secureInput };
 }
 
 /** `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */

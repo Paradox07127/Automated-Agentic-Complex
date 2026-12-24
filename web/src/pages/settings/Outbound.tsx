@@ -107,7 +107,6 @@ function useSources(): Source[] {
 export function OutboundPlate() {
   const { diag, model, native, blacklist, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
-  const plugins = usePlugins();
   const sources = useSources();
   const lanes = [...new Set(sources.map(laneOf))];
 
@@ -130,19 +129,9 @@ export function OutboundPlate() {
   };
 
   const mask = model.value('mask');
-  const listShown = rowShown('exclude', plugins, true);
-  const lists: Stop = !listShown
-    ? { label: labelOf('exclude'), value: t('outbound.listsOff', { feature: labelOf('plugins.screen_awareness') }), row: 'plugins.screen_awareness', dim: true }
-    : {
-        label: labelOf('exclude'),
-        value: !blacklist ? null : blacklist.mode === 'allow'
-          ? t('outbound.allowList', { n: Object.values(blacklist.allow).flat().length })
-          : t('outbound.deny', { n: (['app_names', 'bundle_ids', 'domains', 'title_patterns'] as const).reduce((n, f) => n + (blacklist[f]?.length ?? 0), 0) }),
-        row: 'exclude',
-      };
   const filters: Stop[] = [
     { label: labelOf('mask'), value: mask === true ? t('common:status.on') : mask === false ? t('outbound.off') : null, row: 'mask', dim: mask !== true },
-    lists,
+    { label: labelOf('exclude'), value: blacklist && t('outbound.deny', { n: Object.values(blacklist).flat().length }), row: 'exclude' },
   ];
 
   return (

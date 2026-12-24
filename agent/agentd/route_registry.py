@@ -102,8 +102,6 @@ class Route:
 
 REGISTRY = (
     Route("GET", "/health", NONE, ("main",), action="_health", response="health.json"),
-    Route("GET", "/context/browser/policy", HOOK, (), action="_browser_policy",
-          response="context-browser-policy.json"),
     Route("GET", "/state", UI_EVENTS, ("main",), action="_state", response="state.json"),
     Route("GET", "/events", UI_EVENTS, (), action="_events"),
     Route("GET", "/speech", UI_EVENTS, (), action="_speech"),
@@ -291,8 +289,6 @@ REGISTRY = (
     Route("GET", "/agent/interactions", UI, ("main",), owner=AGENT_HTTP, response="agent-interactions.json"),
     Route("POST", "/hook/claude", HOOK, (), action="_hook_post", response="hook-claude.json",
           neutral=True),
-    Route("POST", "/context/browser", HOOK, (), action="_browser", request="context-browser-request.json",
-          response="context-browser.json", observes=True),
     Route("POST", "/integration/notify", INTEGRATION, (), owner=INTEGRATION_HTTP,
           request="integration-line-request.json", response="integration-notify.json"),
     Route("POST", "/integration/say", INTEGRATION, (), owner=INTEGRATION_HTTP,
@@ -415,8 +411,6 @@ REGISTRY = (
           response="blacklist-add.json"),
     Route("POST", "/blacklist/defaults", UI, ("main",), action="_blacklist_defaults",
           response="blacklist-defaults.json"),
-    Route("POST", "/blacklist/mode", UI, ("main",), action="_blacklist_mode", request="blacklist-mode.json",
-          response="blacklist-mode.json"),
     Route("POST", "/behavior/receipts", UI, (), action="_behavior_receipt",
           request="behavior-receipts-request.json", response="behavior-applied.json", neutral=True),
     Route("POST", "/behavior/unit_states", UI, (), action="_unit_state",

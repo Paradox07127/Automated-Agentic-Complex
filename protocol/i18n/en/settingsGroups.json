@@ -168,7 +168,7 @@
       "stateUnread": "{{name}}: couldn’t read the permission state",
       "cantAsk": "{{name}}: the system permission prompt can’t be opened here. Turn it on in {{settings}}",
       "terminalMissing": "No Terminal automation permission found. Open Terminal first, then click Request Access again.",
-      "browserMissing": "No running Safari or Chrome found. Open a browser first, then click Request Access again.",
+      "browserMissing": "No running Chrome found. Open Chrome first, then click Request Access again.",
       "summary": "{{granted}} granted │ {{missing}} missing",
       "allGranted": "All granted",
       "missingDesc": "Without these permissions, these features won’t work: {{features}}",
@@ -707,11 +707,11 @@
     "agentdOffRo": "The background service isn’t running, so this is read-only for now",
     "wintextDesc": "Reads the text visible in the front window",
     "grain": {
-      "info": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly, on this computer.",
-      "infoWindows": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly, on this computer. Microsoft Store apps (such as Notepad) can’t be checked for private windows, so only the app name is recorded, without the window title or text."
+      "info": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly, on this computer."
     },
-    "webDesc": "Reads the text of the web page in front and summarizes it",
-    "webInfo": "Turning this off also deletes the collected web page summaries and memories made from them",
+    "webDesc": "Uses window titles, sites and selected text in chat and in activity summaries",
+    "webInfo": "When off, only the app you are using is known, and Recap shows no activity summaries; summaries made earlier from web page text and the memories drawn from them are deleted. The browser that can be read is Chrome; from other browsers, copy the content and paste it into the chat.",
+    "webInfoWindows": "When off, only the app you are using is known, and Recap shows no activity summaries; summaries made earlier from web page text and the memories drawn from them are deleted. The browsers that can be read are Chrome and Edge; from other browsers, copy the content and paste it into the chat.",
     "typingDesc": "When on, reads the text you type and select, except in password fields; when off, counts only send times and characters",
     "actionsDesc": "Records which apps and windows you used, and when",
     "shotDesc": "Adds a screenshot when Read My Screen, chat or Computer Control reads a window",

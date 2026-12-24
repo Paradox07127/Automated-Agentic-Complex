@@ -3,8 +3,6 @@
     "item": {
       "view": "Screenshot",
       "window_text": "Window Text",
-      "page": "Page Text",
-      "selection": "Selected Text",
       "lore": "Lore",
       "other": "Other Context"
     },

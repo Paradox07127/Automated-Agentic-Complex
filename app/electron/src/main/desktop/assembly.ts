@@ -21,6 +21,7 @@ import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/plac
 import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
+import { forgetOnlyListed, leftFromBefore } from '../attention/blacklist.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
@@ -33,6 +34,7 @@ import { DesktopPanel, type Region } from './panel.ts';
 
 export interface DesktopOptions {
   configPath: string;
+  blacklistPath: string;
   argv: readonly string[];
   makeWindow(kind: PanelKind): BrowserWindow;
   group: Pick<PanelGroup, 'request' | 'opens'>;
@@ -91,7 +93,9 @@ const OFFSETS_FILE = 'desktop-offsets.json';
 const VOICE_CHANGED_ID = 'voice-changed';
 const REMOVED_VOICE = 'gsv_remote';
 const VOICE_UNSPOKEN_ID = 'voice-unspoken';
-const TOLD_IDS: unknown[] = [VOICE_HINT_ID, VOICE_CHANGED_ID, VOICE_UNSPOKEN_ID];
+const ONLY_LISTED_ID = 'only-listed';
+const OLD_TITLES_ID = 'old-titles';
+const TOLD_IDS: unknown[] = [VOICE_HINT_ID, VOICE_CHANGED_ID, VOICE_UNSPOKEN_ID, ONLY_LISTED_ID, OLD_TITLES_ID];
 /** Points. */
 const COMPACT_HEIGHT = 200;
 const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock']);
@@ -232,6 +236,13 @@ export class DesktopAssembly {
     }
   }
 
+  /** What the exclusion list no longer does as an earlier version left it, told at each start until the user heard it or wrote the rules again. */
+  private tellOldRules(): void {
+    const { onlyListed, patterns } = leftFromBefore(this.o.blacklistPath);
+    if (onlyListed) this.source.addNotice(ONLY_LISTED_ID, 'brief', i18n.t('appCommon:stack.onlyListed'), { body: i18n.t('appCommon:stack.onlyListedText') });
+    if (patterns) this.source.addNotice(OLD_TITLES_ID, 'brief', i18n.t('appCommon:stack.oldTitles'), { body: i18n.t('appCommon:stack.oldTitlesText') });
+  }
+
   /** Why she is silent when her voice does not speak the reply language: told on a card until the user had it before them. */
   private tellUnspoken(): void {
     if (configStore.peek(this.o.configPath)?.voice_unspoken_told === true) return;
@@ -240,8 +251,9 @@ export class DesktopAssembly {
 
   /** Her bubble puts a card away once its time is over or the user closed it. */
   private told(id: string): void {
-    if (id !== VOICE_CHANGED_ID && id !== VOICE_UNSPOKEN_ID || this.userAway()) return;
+    if (id !== VOICE_CHANGED_ID && id !== VOICE_UNSPOKEN_ID && id !== ONLY_LISTED_ID || this.userAway()) return;
     try {
+      if (id === ONLY_LISTED_ID) return forgetOnlyListed(this.o.blacklistPath);
       configStore.update(this.o.configPath, (saved) => {
         if (id === VOICE_UNSPOKEN_ID) return { ...saved, voice_unspoken_told: true };
         return saved.voice_provider === REMOVED_VOICE ? { ...saved, voice_provider: 'breeze_cpp' } : null;
@@ -263,6 +275,7 @@ export class DesktopAssembly {
     }
     this.started = true;
     this.tellRemovedVoice();
+    this.tellOldRules();
     this.pushState();
     this.unlisten = this.o.feed?.subscribe((e) => {
       if (e.event === 'line' || e.event === 'turn_accepted') {

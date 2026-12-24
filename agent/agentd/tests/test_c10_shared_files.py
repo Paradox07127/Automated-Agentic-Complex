@@ -15,21 +15,16 @@ from observation.privacy import read_consent, saved_switch  # noqa: E402
 
 class BlacklistMatchTest(unittest.TestCase):
     def test_the_shared_cases(self):
-        """The cases the shell's attention hides() runs too; unreadable rules hide."""
+        """The cases the shell's attention hides() runs too."""
         shared = json.loads((C10 / "fixtures/blacklist-matches.json").read_text(encoding="utf-8"))
-        cases = [(c["name"], c["rules"], [[c["window"], c["hidden"]]]) for c in shared["cases"] + shared["dialect"]["cases"]]
-        cases += [(f"generated {n}", rules, windows) for n, (rules, windows) in enumerate(shared["generated"]["cases"])]
         # Every default already offered, so the case's own rules are all the file holds.
         offered = {field: DEFAULTS[field] for field in ("bundle_ids", "app_names", "domains")}
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "blacklist.json"
-            for name, rules, windows in cases:
-                path.write_text(json.dumps({**rules, "defaults_offered": offered} if isinstance(rules, dict) else rules),
-                                encoding="utf-8")
-                blacklist = Blacklist(path)
-                for window, hidden in windows:
-                    with self.subTest(name, window=window):
-                        self.assertEqual(blacklist.hides(window), hidden)
+            for case in shared["cases"]:
+                with self.subTest(case["name"], rules=case["rules"]):
+                    path.write_text(json.dumps({**case["rules"], "defaults_offered": offered}), encoding="utf-8")
+                    self.assertEqual(Blacklist(path).hides(case["window"]), case["hidden"])
 
 
 class PrivacyReaderTest(unittest.TestCase):

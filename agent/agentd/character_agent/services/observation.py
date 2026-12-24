@@ -13,7 +13,7 @@ from observation.capture import image_size
 from observation.summary import FIELD, MAX_TASKS
 from observation.timeline import SEGMENT_S
 from character_agent.services.worklog_digest import _content as hook_content, _line as hook_line
-from observation.privacy import PRUNE_BATCH, delete_stored, delete_stored_since, same_scope, scope_signature, stored_grants
+from observation.privacy import PRUNE_BATCH, delete_stored, delete_stored_hidden, delete_stored_since, judged, same_scope, scope_signature, stored_grants
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
 from tool_gateway.registry import tool
@@ -39,14 +39,11 @@ PICTURES = 4  # of its ten minutes a summary may read
 IDENTITY = ('bundle_id','app','window_id','title','url_host','document_id','secure_input','incognito','source')
 TRANSPORT = ('request_id','snapshot_id','observed_at','captured_at','ts')
 ORIGINS = {'native_ax':('window_text',),'local_ocr':('window_text',),
-           'browser':('page_text',),'selection':('typed_text',),'input_event':('typed_text',),
+           'selection':('typed_text',),'input_event':('typed_text',),
            'screen_keyframe':('screenshots',)}
 IMAGE_EXPIRY = "UPDATE observation_content SET image=NULL WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_image WHERE c.image IS NOT NULL AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
 TEXT_EXPIRY = "UPDATE observation_content SET text='' WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_text WHERE c.text!='' AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
 STORE_CONTENT = "INSERT INTO observation_content VALUES(?,?,?,?) ON CONFLICT(hash) DO UPDATE SET text=excluded.text,image=excluded.image WHERE text!=excluded.text OR image IS NOT excluded.image"
-
-
-def judged(meta): return {**meta,'title':meta.get('title') or meta.get('window')}
 
 
 def clip(value):
@@ -220,13 +217,6 @@ class ObservationService:
                     'source_key': ident, 'revision': digest(text),
                     'requires': [], 'metadata': {'authority': 'observed_analysis', 'segment': seg, 'app': ', '.join(dict.fromkeys(w[0] for w in row['windows'] if w[0]))},
                     'content_hash': digest(text), 'previous_id': None, 'text': text}
-        if isinstance(ident, str) and ident.startswith('page:'):
-            attention=self.server.attention
-            if attention is None or not ident[5:].isdecimal() or not self.allowed(('page_text',)) or self.character!=self.server.character: return None
-            page=attention.page(int(ident[5:]))
-            if page is None or page['ts']<self.server.character_since: return None
-            return {'id':ident,'character_id':self.character,'at':page['ts'],'origin':'browser_page','source_key':ident,'revision':digest(page['text']),
-                    'requires':['page_text'],'metadata':{'app':page['url_host'],'title':page['title']},'content_hash':digest(page['text']),'previous_id':None,'text':page['text']}
         if ident in self.unverified: return None
         with self.lock:
             row = self.db.execute('SELECT f.id,f.character_id,f.at,f.origin,f.source_key,f.revision,f.requires,f.metadata,f.content_hash,f.previous_id,c.text'+(',c.image' if include_image else '')+' FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
@@ -404,18 +394,7 @@ class ObservationService:
 
     def forget_hidden(self, hides, delete_existing, summaries=()):
         self.epoch += 1
-        if not delete_existing: return
-        with self.lock, self.db:
-            frames = {ident: sha for ident, meta, sha in self.db.execute('SELECT id,metadata,content_hash FROM observation_frames') if hides(judged(json.loads(meta)))}
-            sources = set(summaries)
-            analyses = [ident for ident, raw in self.db.execute('SELECT id,dependencies FROM observation_analyses')
-                        if any(d['id'] in sources for d in json.loads(raw))]
-            ids, hashes = dump(list(frames)), dump(list(set(frames.values())))
-            among = ' IN (SELECT value FROM json_each(?))'
-            for table, gone in (('observation_frames', ids), ('observation_analyses', dump(analyses))):
-                self.db.execute('DELETE FROM ' + table + ' WHERE id' + among, (gone,))
-            self.db.execute('DELETE FROM observation_content WHERE hash' + among + ' AND hash NOT IN (SELECT content_hash FROM observation_frames)', (hashes,))
-        self.db.truncate_wal()
+        if delete_existing: delete_stored_hidden(self.db, hides, summaries)
 
     def clear(self):
         self.epoch+=1

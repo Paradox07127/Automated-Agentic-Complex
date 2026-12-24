@@ -12,7 +12,7 @@ import { ContextCapturer, type ContextPorts } from '../src/main/context/capturer
 import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
-const NO_RULES = parseBlacklist({ mode: 'deny' });
+const NO_RULES = parseBlacklist({});
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
@@ -134,12 +134,12 @@ const imagePosts = (posts: [string, Record<string, unknown>][]) => posts.filter(
 // ---- text requests
 
 test('text request: a blacklisted window is not read; the front window changed, excluded, locked or asleep at the next beat drops the text', async () => {
-  const listed = await running({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) });
+  const listed = await running({ blacklist: parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] }) });
   await listed.request('text');
   assert.ok(!listed.ops().includes('ax.window_text'));
   for (const [over, sent] of [[{}, 1], [{ front: win({ windowId: 641, title: 'other.txt' }) }, 0], [{ front: win({ title: 'Private notes' }) }, 0],
     [{ locked: true }, 0], [{ asleep: true }, 0]] as const) {
-    const s = await running({ blacklist: parseBlacklist({ mode: 'deny', title_patterns: ['^Private'] }) });
+    const s = await running({ blacklist: parseBlacklist({ titles: ['Private'] }) });
     await s.request('text');
     assert.equal(textPosts(s.posts).length, 0, 'waits for the beat after the read');
     await s.beat(attentionSample(over));
@@ -252,7 +252,7 @@ test('image and ocr requests: consent narrowed, the window excluded, gone or in 
       s.helper['windows.list'] = () => {
         if (s.ops().includes(read) && ++after === 1) {
           if (change === 'consent') s.state.policy = { ...ALL_ON, allowText: false, allowImages: false, allowBackgroundImages: false };
-          if (change === 'excluded') s.state.blacklist = parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] });
+          if (change === 'excluded') s.state.blacklist = parseBlacklist({ app_names: ['TextEdit'] });
           if (change === 'paused') s.state.user = { ...NO_ANSWER, paused: true };
           if (change === 'secure') s.helper['attention.sample'] = ok({ ts: 0, locked: false, secure_input: true, front: TEXTEDIT_FRONT });
           if (change === 'gone') return list(NOTES);
@@ -272,7 +272,7 @@ const chromeOn = (urlHost: string) => attentionSample({ front: win({ app: 'Googl
   title: 'Docs', urlHost }) });
 const CHROME_FRONT = { 'windows.list': list(CHROME),
   'attention.sample': ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: 900, name: 'Google Chrome', app_id: 'com.google.Chrome', window: CHROME } }) };
-const NO_BANK = parseBlacklist({ mode: 'deny', domains: ['bank.com'] });
+const NO_BANK = parseBlacklist({ domains: ['bank.com'] });
 /** `browser.front_tab`'s answer, read from Chrome's front window; null: the tab could not be read. */
 const tab = (urlHost: string | null, incognito = false): FakeAnswer => (urlHost === null && !incognito ? err('automation_denied')
   : ok({ url_host: urlHost, incognito, window_id: CHROME.window_id }));
@@ -412,8 +412,8 @@ test('paused: the window the user asks about is read by its text or its picture,
   const chrome = (incognito: boolean) => ({ 'windows.list': list(CHROME, TEXTEDIT), 'attention.sample': chromeFocused(CHROME),
     'browser.front_tab': ok({ url_host: 'allowed.com', incognito, window_id: CHROME.window_id }) });
   for (const [mode, windowId, helper, blacklist, sent] of [['text', 640, {}, NO_RULES, 'text'], ['image', 90, chrome(false), NO_RULES, 'jpeg_base64'],
-    ['image', 90, chrome(true), NO_RULES, null], ['text', 640, {}, parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] }), null],
-    ['image', 640, {}, parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] }), null]] as const) {
+    ['image', 90, chrome(true), NO_RULES, null], ['text', 640, {}, parseBlacklist({ app_names: ['TextEdit'] }), null],
+    ['image', 640, {}, parseBlacklist({ app_names: ['TextEdit'] }), null]] as const) {
     const s = await running({ policy: ALL_ON, helper, blacklist });
     s.state.user = { ...NO_ANSWER, paused: true };
     await s.request(mode, windowId, 'look_window');
@@ -530,7 +530,7 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
     [{}, attentionSample({ secureInput: true })],
     [{}, attentionSample({ frontIncognito: null })],
     [{}, attentionSample({ frontIncognito: true })],
-    [{ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) }, attentionSample()],
+    [{ blacklist: parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] }) }, attentionSample()],
   ] as [Parameters<typeof setup>[0], AttentionSample][]) {
     const s = setup(o);
     s.c.start('automatic');
@@ -718,7 +718,7 @@ test('selection: secure input, incognito and the blacklist refuse before reading
   const cases: [Parameters<typeof setup>[0], AttentionSample, string][] = [
     [{ helper: { 'attention.sample': ok({ secure_input: true }) } }, attentionSample(), '当前处于安全输入状态，未读取内容'],
     [{}, attentionSample({ frontIncognito: true }), '当前为无痕浏览器窗口，未读取内容'],
-    [{ blacklist: parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] }) }, attentionSample(), '当前窗口位于排除名单内，未读取内容'],
+    [{ blacklist: parseBlacklist({ app_names: ['TextEdit'] }) }, attentionSample(), '当前窗口位于排除名单内，未读取内容'],
     [{ helper: { 'attention.sample': ok({ secure_input: false, focus_clear: true, front: null }) } }, attentionSample({ front: null }), '未检测到有效前台窗口，未读取内容'],
   ];
   for (const [o, s0, message] of cases) {
@@ -736,21 +736,19 @@ test('selection: a packaged app excluded by its program file name is refused as 
   const read = { kind: 'read', read: { source: 'selection', text: 'hello', truncated: false } };
   const excluded = { kind: 'refused', message: '当前窗口位于排除名单内，未读取内容' };
   const unknown = { kind: 'refused', message: '无法确认该浏览器窗口是否为无痕模式，未读取内容' };
-  for (const [mode, bundles, exe, decision] of [
-    ['deny', ['notepad.exe'], 'Notepad.exe', excluded],
-    ['allow', ['notepad.exe'], 'Notepad.exe', excluded],
-    ['deny', ['wordpad.exe'], 'Notepad.exe', read],
-    ['deny', ['notepad.exe'], null, unknown],
+  for (const [bundles, exe, decision] of [
+    [['notepad.exe'], 'Notepad.exe', excluded],
+    [['wordpad.exe'], 'Notepad.exe', read],
+    [['notepad.exe'], null, unknown],
   ] as const) {
     const notepad = { ...NOTEPAD, exe };
-    // Allow mode reads the window by its app name, which the allow list holds.
-    const blacklist = parseBlacklist({ mode, bundle_ids: bundles, allow: { app_names: [NOTEPAD.app_name] } });
+    const blacklist = parseBlacklist({ bundle_ids: bundles });
     const s = setup({ blacklist, helper: { 'windows.list': list(notepad), 'ax.selected_text': ok({ text: 'hello' }),
       'attention.sample': ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: NOTEPAD.pid, name: NOTEPAD.app_name, app_id: NOTEPAD.app_id, exe, window: notepad } }) } });
-    const beat = attentionSample({ front: win({ app: NOTEPAD.app_name, bundleId: NOTEPAD.app_id, exe, pid: NOTEPAD.pid, windowId: NOTEPAD.window_id, title: NOTEPAD.title }), frontIncognito: null });
+    const beat = attentionSample({ front: win({ app: NOTEPAD.app_name, bundleId: NOTEPAD.app_id, exe, pid: NOTEPAD.pid, windowId: NOTEPAD.window_id, title: NOTEPAD.title }), frontIncognito: exe === null ? null : false });
     const answer = s.c.readSelection();
     for (let i = 0; i < 3; i++) await s.beat(beat);
-    const at = `${mode} ${JSON.stringify(bundles)} ${exe}`;
+    const at = `${JSON.stringify(bundles)} ${exe}`;
     assert.deepEqual((await answer).decision, decision, at);
     assert.equal(s.ops().includes('ax.selected_text'), decision === read, at);
   }
@@ -771,7 +769,7 @@ test('image request: the window found excluded at the last check before the send
   const s = await running({ policy: ALL_ON });
   let after = 0;
   s.helper['windows.list'] = () => {
-    if (s.ops().includes('capture.window') && ++after === 1) s.state.blacklist = parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] });
+    if (s.ops().includes('capture.window') && ++after === 1) s.state.blacklist = parseBlacklist({ app_names: ['TextEdit'] });
     return list(TEXTEDIT, NOTES);
   };
   await s.request('image');
@@ -812,7 +810,7 @@ test('look: the list that finds the window behind ours asks for no titles; the w
 test('look: the blacklist is read once the Accessibility check returned, and a window id that moved to another process names none', async () => {
   const s = setup({ policy: ALL_ON });
   s.helper['permissions.status'] = () => {
-    s.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
+    s.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] });
     return ok({ accessibility: 'granted' });
   };
   assert.deepEqual(await s.c.lookTarget(), { why: 'blacklisted' });

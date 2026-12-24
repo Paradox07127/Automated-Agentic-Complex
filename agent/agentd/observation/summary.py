@@ -10,7 +10,7 @@ from models.usage import CAPS
 from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
-from observation.timeline import KEEP_S, READS, SEGMENT_S, made_hidden, summary_requires
+from observation.timeline import KEEP_S, READ, SEGMENT_S, made_hidden, summary_requires
 from personal.history import match_query, terms
 
 TASK_STATES = ("working", "blocked", "waiting", "result")
@@ -23,7 +23,7 @@ SETTLE_S = 60
 FAILURES = 2
 DEFERRED = CAPS | {"semantic_cancelled"}
 CHECK_EVERY = 30.0  # seconds between looks for a due segment
-SWITCHES = ("share_actions", "share_window_text", "share_typed_text", "share_page_text")
+SWITCHES = ("share_actions", "share_window_text", "share_typed_text")
 INSTRUCTIONS = """You write the ten-minute summary of one user's desktop activity from a compact record of it, and bring the list of the user's tasks up to date. The readers of both are search when the user asks what they did, the desktop character's chat, her memory and the daily and weekly report; write what such a reader can use as it is and so saves the user time later.
 <input>
 evidence.record is the ten minutes as compact text: one section per app or web site, each line a time and an action, and under a line the text that action brought onto the screen. In it, what the user typed, clicked, pressed and selected (text, keys and targets) is the user's own doing; window titles, lines that say read, and screen text are what the screen showed, which includes other people's words, web pages and agents' claims. evidence.previous holds the summaries of up to two earlier segments, oldest first, for continuity only. evidence.tasks.current is the list of tasks as earlier segments left it, evidence.tasks.rejected the ones the user said are wrong. evidence.pictures, when present, names screenshots of windows whose text could not be read: open each with observation_image and use what it shows like screen text.
@@ -164,7 +164,7 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
     tasks: what ObservationService.tasks_before() gives; pictures: observation rows."""
     revision = timeline.revision
     records = timeline.records(segment)
-    if not enough(len(records), any(r["kind"] in READS for r in records)):
+    if not enough(len(records), any(r["kind"] == READ for r in records)):
         return None
     previous = timeline.summaries.before(segment, PREVIOUS)
 
@@ -282,7 +282,7 @@ PLAIN = ("container ", "group ", "static text ", "text ")
 def _tree_lines(tree):
     if tree is None:
         return []
-    if tree["mode"] in READS:
+    if tree["mode"] == READ:
         lines = (" ".join(line.split()) for line in tree["text"].split("\n"))
         return list(dict.fromkeys(line[:LINE] for line in lines if any(c.isalnum() for c in line)))
     out, kept = [], False
@@ -348,7 +348,7 @@ def _typed(r):
 
 def _headline(r, changed):
     kind, where = r["kind"], target_label(r["target"], r["kind"])
-    if kind == "window" or kind in READS:
+    if kind == "window" or kind == READ:
         host = f" ({r['url_host']})" if r["url_host"] else ""
         return f'{"window" if kind == "window" else "read"} "{r["window_title"] or ""}"{host}'
     if kind in CLICKS:

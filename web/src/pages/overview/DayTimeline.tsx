@@ -10,7 +10,6 @@ import { dayKey, fromAttention, fromEpisode, secToMs, type AppTime, type WireAtt
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { offReason } from '../../shell/switches';
 import { Region, Sheet, type RegionSource } from '../../ui';
 import { EpisodeDetail } from './EpisodeDetail';
 import { EpisodeEvidence } from './EpisodeEvidence';
@@ -107,7 +106,6 @@ export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void 
                 now={now}
                 onMemory={(sel) => go({ page: 'memory', sel })}
                 onExclude={act.exclude}
-                excludeOff={plugins.screen_awareness ? null : offReason('screen_awareness')}
                 onDelete={() => act.deleteEpisode(e, mems.length, onClose)}
                 onEvidence={() => setEvidence(e.id)}
               />

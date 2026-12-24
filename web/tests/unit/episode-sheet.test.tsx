@@ -69,7 +69,7 @@ it('evidence agentd refuses for a setting names that setting', async () => {
       <EpisodeEvidence id="7" onClose={() => {}} />
     </QueryClientProvider>,
   );
-  await screen.findByText(/未开启读取窗口文字/);
+  await screen.findByText(/「使用窗口标题与网址」已关闭/);
 });
 
 it.each([[false], [true]])('the source of an episode names its engine, model and time only in developer mode (%s)', async (dev) => {

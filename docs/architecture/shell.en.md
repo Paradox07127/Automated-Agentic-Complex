@@ -111,8 +111,8 @@ The preview draws at the desktop's render scale. It releases the connection 20 s
 
 Attention sampling (one tick per second; reads the front window, titles and input counts):
 
-- The blacklist `<agentd_state_dir>/blacklist.json` filters by bundle, app name, domain and subdomain, and title regex. The shell's own processes and its own bundle are always hidden.
-- A browser window that may be private carries no title; a private front window is recorded as `<hidden>` as a whole; a browser whose private state is unknown sends only the app and bundle id.
+- The blacklist `<agentd_state_dir>/blacklist.json` filters by bundle, app name, domain and subdomain, and words in the title. The shell's own processes and its own bundle are always hidden.
+- In the background only Chrome (and Edge on Windows) is asked for its site and private state. A window that may be private carries no title: any other browser, and a Windows Store app whose program is unknown; a private front window is recorded as `<hidden>` as a whole; a browser whose private state is unknown sends only the app and bundle id.
 - Secure input sends no title. With `redact_sensitive` on, titles are redacted first, then cut to 256 code points.
 - When a hidden front window is under the mouse, the window under the mouse is hidden too.
 - Until agentd answers that its screen intake is on, and after it answers paused, the shell posts only the coarse beat: it reads no title, installs no AX watch and runs no activity or timeline recorder.
@@ -218,7 +218,6 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 | `switch_failed` | shell: a character switch failed | `<from> -> <to> <code>`, the `code` from `protocol/errors/errors.json`, `detail` its detail |
 | `preview_failed` | shell: the character page's live preview failed | `<character> <code>`, the `code` as above |
 | `import_failed` | shell: a character package was not imported | `<code>`, the `code` as above |
-| `blacklist_pattern_invalid` | shell: a title rule of the exclusion list the shell cannot read as agentd does (Python `re` syntax it does not translate, or a rule that does not compile), so it hides every window, with a title or without; once per rule | `blacklist.json title pattern not read: <why>`, `detail` the rule and the file |
 
 - Noise: on one connection, `rejected type=… why=…` and `heartbeat stale` go out at most once a minute each, the skipped count riding on the next one as `(+N more)`; a `heartbeat resumed` only follows a logged stale. `desk: <panel> frame` at most once a minute per panel (the latest frame); the character page preview's frame-rate line after each load's first at most once a minute.
 - 复制诊断信息 gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl` and `agentd-error.jsonl`, and the names of the crash dumps; no log text and no error detail.

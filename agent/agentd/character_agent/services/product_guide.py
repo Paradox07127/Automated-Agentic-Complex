@@ -66,7 +66,7 @@ def tool_definitions():
             "doc_id": {"type": "string", "minLength": 1, "maxLength": 128,
                        "description": "A doc_id of app_docs_search."},
             "guide_id": {"type": "string", "minLength": 1, "maxLength": 128,
-                         "description": "A guide on the website, e.g. motion-import, browser-extension."},
+                         "description": "A guide on the website, e.g. motion-import, local-models."},
             "tab": {"type": "string", "enum": list(VALID_CODEX_TABS),
                     "description": "notice: news; trouble: recent errors and common problems."},
             "prompt": {"type": "string", "minLength": 1, "maxLength": 300,

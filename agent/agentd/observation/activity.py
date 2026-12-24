@@ -2,7 +2,6 @@
 import re
 
 from character.behavior import _windows_id, category
-from observation.attention import WEB_PULSE
 from observation.blacklist import HIDDEN, host_matches
 
 FAILURE_FOCUS = {"coding", "terminal"}
@@ -12,7 +11,6 @@ EVENT_FRESH = 600.0  # seconds a failed command still explains what the user loo
 OBSERVATION_FRESH = 300.0  # seconds; matches daemon.constants.VIEW_FRESH
 FAILURE_KEYWORDS = ("error:", "error[", "BUILD FAILED", "FAILED", "Traceback (most recent call last)", "npm ERR!",
                     "fatal:", "编译失败", "构建失败", "ビルドに失敗", "コンパイルエラー")
-VIDEO_HOSTS = ("youtube.com", "bilibili.com", "vimeo.com", "twitch.tv", "netflix.com", "iqiyi.com", "youku.com")
 TERM_PROGRAMS = {"Apple_Terminal": "com.apple.Terminal", "iTerm.app": "com.googlecode.iterm2",
                  "WezTerm": "com.github.wez.wezterm", "ghostty": "com.mitchellh.ghostty",
                  "WarpTerminal": "dev.warp.Warp-Stable", "vscode": "com.microsoft.VSCode"}
@@ -35,16 +33,6 @@ def _focus(attention):
     return focus if declared is None else {**focus, "category": declared}
 
 
-def _page(attention):
-    """The page the front browser window shows, or None."""
-    now = attention.clock()
-    spans = attention.events("browser", now - WEB_PULSE)
-    data = spans[-1]["data"] if spans else None
-    if data is None or not data["window_focused"] or not data["visible"] or attention.blacklist.hides(data):
-        return None
-    return {"url_host": data.get("url_host"), "title": data.get("title"), "audible": bool(data.get("audible"))}
-
-
 def window_of(focus):
     """What stays the same while titles change."""
     return [focus.get("bundle_id") or focus.get("app"), focus.get("window_id")]
@@ -56,18 +44,12 @@ def front(attention):
     if focus is None:
         return None
     kind = None if focus.get("app") == HIDDEN["app"] or focus["secure_input"] else category(focus)
-    page = _page(attention) if kind == "browsing" else None
-    return {"window": window_of(focus), "kind": kind, "since": focus["since"],
-            "video_page": page is not None and page["audible"] and _host_in(page["url_host"], VIDEO_HOSTS)}
+    return {"window": window_of(focus), "kind": kind, "since": focus["since"]}
 
 
 def read(attention):
     """What a scene reads from the attention store."""
-    page = _page(attention)
-    if page is not None:
-        current = attention.current_page()
-        page["text"] = current["text"] if current else None
-    return {"focus": _focus(attention), "page": page, "selection": attention.latest_selection()}
+    return {"focus": _focus(attention)}
 
 
 def snapshot(stored, now, registry, capture, own):
@@ -112,7 +94,7 @@ class _Scene:
         self.hidden = self.withheld and not self.own
         self.secure = self.focus is not None and bool(self.focus.get("secure_input"))
         self.kind = None if self.focus is None or self.withheld else category(self.focus)
-        self.page = inputs["page"]
+        self.host = self.focus.get("url_host") if self.kind == "browsing" else None
         self.events = inputs["events"]
         self.sessions = [{"id": s["display_session"], "source": s["source"], "cwd": s.get("cwd"),
                           "state": s.get("effective_state") or s.get("state"), "tool": s.get("tool_name"),
@@ -127,8 +109,6 @@ class _Scene:
         if self.focus is not None and not self.secure and not self.withheld:
             readable = [inputs["window_text"], self.observation if self.observation
                         and self.observation["status"] == "ready" else None]
-            if self.kind == "browsing":
-                readable += [self.page, inputs["selection"]]
             self.readable = [r["text"] for r in readable if r and r.get("text")]
         self.facts, self.related = [], {s["id"] for s in self.sessions if s["state"] == "awaiting_approval"}
 
@@ -148,9 +128,8 @@ def _base_facts(scene):
     elif focus is not None:
         title = f" \"{focus['title']}\"" if focus.get("title") else ""
         scene.fact(f"The foreground window is {focus.get('app')}{title}, in front for {round(scene.now - focus['since'])} s")
-        page = scene.page if scene.kind == "browsing" else None
-        if page and page["url_host"]:
-            scene.fact(f"The browser's current page is {_label(page['url_host'], page['title'])}")
+        if scene.host:
+            scene.fact(f"The browser's current page is {scene.host}")
     if seen and seen["status"] in ("declined", "unavailable", "failed"):
         scene.fact(f"The request to see this window ended {seen['status']} ({seen.get('reason') or 'no reason'})")
 
@@ -165,11 +144,7 @@ def _relate(scene):
     if len(terminals) > 1:
         terminals = [s for s in terminals if (_project(s["cwd"]) or "").casefold() in tokens]
     scene.related.update(s["id"] for s in terminals)
-    page = scene.page
-    if scene.kind == "browsing" and page is not None:
-        for s in scene.sessions:
-            if _host_in(page.get("url_host"), SERVICE_HOSTS.get(s["source"], ())):
-                scene.related.add(s["id"])
+    scene.related.update(s["id"] for s in scene.sessions if _host_in(scene.host, SERVICE_HOSTS.get(s["source"], ())))
     for s in scene.sessions:
         project = _project(s["cwd"])
         if project and project.casefold() in tokens or s["cwd"] and any(s["cwd"] in text for text in (title, *scene.readable)):
@@ -208,11 +183,11 @@ def _failed(scene):
 
 
 def _subject(scene):
-    focus, page = scene.focus, scene.page
+    focus = scene.focus
     if focus is None or scene.withheld or scene.secure:
         return None
-    if scene.kind == "browsing" and page and page["url_host"]:
-        return _label(page["url_host"], page["title"])
+    if scene.host:
+        return _label(scene.host, focus.get("title"))
     project = _project_of(scene, sorted(scene.related)) if scene.kind in FAILURE_FOCUS else None
     return project or focus.get("title") or focus.get("app")
 

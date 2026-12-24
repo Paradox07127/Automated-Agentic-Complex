@@ -1,70 +1,33 @@
 {
-  "anyOf": [
-    {
-      "type": "object",
-      "properties": {
-        "list": {
-          "const": "allow"
-        },
-        "field": {
-          "enum": [
-            "bundle_ids",
-            "app_names",
-            "domains"
-          ]
-        },
-        "value": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200
-        }
-      },
-      "required": [
-        "list",
-        "field",
-        "value"
+  "type": "object",
+  "properties": {
+    "field": {
+      "enum": [
+        "bundle_ids",
+        "app_names",
+        "domains",
+        "titles"
       ]
     },
-    {
-      "type": "object",
-      "properties": {
-        "list": {
-          "const": "deny"
-        },
-        "field": {
-          "enum": [
-            "bundle_ids",
-            "app_names",
-            "domains",
-            "title_patterns"
-          ]
-        },
-        "value": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200
-        },
-        "delete_existing": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "field",
-        "value",
-        "delete_existing"
-      ]
+    "value": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "delete_existing": {
+      "type": "boolean"
     }
+  },
+  "required": [
+    "field",
+    "value",
+    "delete_existing"
   ],
   "examples": [
     {
       "field": "app_names",
       "value": "Slack",
       "delete_existing": true
-    },
-    {
-      "list": "allow",
-      "field": "domains",
-      "value": "x.com"
     }
   ]
 }

@@ -4,9 +4,7 @@
     "type": {
       "enum": [
         "view",
-        "window_text",
-        "page",
-        "selection"
+        "window_text"
       ]
     },
     "cleared": {

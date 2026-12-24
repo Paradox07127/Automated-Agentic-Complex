@@ -74,7 +74,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
 
     def test_a_list_that_hides_another_app_leaves_the_sessions_and_one_that_hides_theirs_takes_them_all(self):
         self.server.attention, self.server.state_dir = None, self.state
-        lists = Blacklist(self.state / "blacklist.json"); lists.add("app_names", "Slack"); lists.add("title_patterns", "^payroll")
+        lists = Blacklist(self.state / "blacklist.json"); lists.add("app_names", "Slack"); lists.add("titles", "^payroll")
         self.assertGreaterEqual(self.shown(), {"/sessions", "diagnostics", "context", "desktop presence",
                                                "work by folder name", "her running work", "her work read back"})
         lists.add("app_names", "claude")
@@ -87,21 +87,21 @@ class HiddenSessionReaders(test_server.FeedServerCase):
         garden = ("claude", "gardensession")
         for case, rule, hide, undo in (
                 ("its folder", "/x/garden", lambda: None, lambda: None),
-                ("its project", "^gardenproj$", lambda: None, lambda: None),
+                ("its project", "GardenProj", lambda: None, lambda: None),
                 ("the name /rename gave it", "bank", lambda: logs._titles.update({garden: "bank stuff"}), logs._titles.clear),
                 ("its kept title", "bank", lambda: titles.set_title(garden, "my bank"), lambda: None),
                 ("hidden by the session logs", None, lambda: logs.hide(*garden), logs._hidden.clear)):
             with self.subTest(case):
                 hide()
-                if rule: lists.add("title_patterns", rule)
+                if rule: lists.add("titles", rule)
                 for name, text in self.readers().items():
                     self.assertNotIn("garden", text, name)
                     self.assertIn("orchard", text, name)
-                if rule: lists.remove("title_patterns", rule)
+                if rule: lists.remove("titles", rule)
                 undo()
 
     def test_a_hidden_session_that_has_the_focus_or_has_ended_is_named_by_no_reader(self):
-        self.watched().add("title_patterns", "gardenproj")
+        self.watched().add("titles", "gardenproj")
         self.server.registry.ingest(claude("Stop", self.now + 1, session="orchardsession", cwd=str(self.state / "x" / "orchardproj")))
         self.server.registry.ingest(claude("PreToolUse", self.now + 2, session="gardensession", cwd=str(self.state / "x" / "gardenproj"), tool_name="Bash"))
         self.assertEqual(self.shown(), set())

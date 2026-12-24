@@ -364,7 +364,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       },
       previewDestructive: async () => ({
         total: 188,
-        counts: { task_understanding: 12, browser_text: 96, typed_values: 0, episodes: 71, facts: 9 },
+        counts: { task_understanding: 12, typed_values: 0, episodes: 71, facts: 9 },
       }),
       validateHotkey: async () => ({ ok: true }),
       microphones: async () => [

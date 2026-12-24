@@ -10,7 +10,6 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
-from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
@@ -43,7 +42,7 @@ class TurnContextTests(unittest.TestCase):
     def timeline(self, *records):
         """The server's timeline holding records, each (seconds back, kind, app, title, fields)."""
         now, root = time.time(), Path(self.fixture.tmp.name)
-        lists = Blacklist(support.deny_blacklist(root / 'blacklist.json'))
+        lists = Blacklist(root / 'blacklist.json')
         timeline = support.open_timeline(self, root / 'timeline.sqlite', lists, self.server, clock=lambda: now)
         timeline.ingest([{'ts': now - ago, 'kind': kind, 'app': app, 'bundle_id': 'x.' + app, 'pid': 1, 'window_id': 2,
                           'window_title': title, 'url_host': None, 'target': None, 'keys': None, 'text': None, 'tree': None,
@@ -86,39 +85,6 @@ class TurnContextTests(unittest.TestCase):
         with patch.object(self.c.observations, 'tasks', lambda: observed):
             self.prepare('帮我看看')
         self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] 起草', self.sessions[-1].calls[-1]['prompt'])
-
-    def test_the_page_read_before_is_named_in_any_language_and_read_only_when_asked_for(self):
-        self.server.share_page_text = True
-        now, root = time.time(), Path(self.fixture.tmp.name)
-        lists = Blacklist(support.deny_blacklist(root / 'pages.json'))
-        self.server.attention = attention = AttentionStore(root / 'attention.sqlite', lists)
-        self.addCleanup(attention.close)
-        for at, host, title, text in ((now - 60, 'a.test', 'First', 'the first text'), (now - 1, 'b.test', 'Second', 'the second text')):
-            for kind in ('heartbeat', 'page'):
-                attention.ingest_browser({'type': kind, 'ts': at, 'url_host': host, 'title': title, 'text': text, 'browser_session': 's', 'tab_id': 1})
-        def prompt(said):
-            self.prepare(said)
-            return self.sessions[-1].calls[-1]['prompt']
-        read = lambda: self.c.knowledge().call('knowledge_read', {'source': 'observations', 'id': ident})  # noqa: E731
-        for said in ('what did that page say', '前のページは何だっけ', '那个网页呢'):
-            text = prompt(said)
-            self.assertIn('"First" (a.test)', text)
-            self.assertNotIn('the first text', text)
-        ident = text.split('id page:')[1].split()[0]
-        ident = 'page:' + ident
-        self.assertIn('the first text', json.dumps(read()))
-        with patch.object(attention, 'clock', lambda: now + 3 * 3600):  # a task that read it may go on after a late answer
-            self.assertNotIn('"First"', prompt('and later'))
-            self.assertIn('the first text', json.dumps(read()))
-        with patch.object(self.server, 'observation_paused', lambda: True):
-            self.assertNotIn('"First"', prompt('again'))
-            self.assertNotIn('the first text', json.dumps(read()))
-        self.server.share_page_text = False
-        self.assertNotIn('the first text', json.dumps(read()))
-        self.server.share_page_text = True
-        lists.add('domains', 'a.test')
-        self.assertNotIn('"First"', prompt('and now'))
-        self.assertNotIn('the first text', json.dumps(read()))
 
     def test_the_front_windows_text_is_whole_and_once(self):
         body = '预算第一段。' + '数' * 3500

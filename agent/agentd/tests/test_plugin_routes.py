@@ -1,4 +1,5 @@
 """Plug-in checks at the HTTP boundary, including requests that stay available."""
+from contextlib import closing
 import io
 import json
 from pathlib import Path
@@ -17,6 +18,7 @@ from infra.secrets import MemorySecrets
 from infra.store import open_store
 from motion.performer import Performer
 from motion.settings import MotionSettings
+from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
 from personal.history import History
@@ -116,6 +118,35 @@ class PluginRoutesTest(unittest.TestCase):
                     status, body = request(server, route.method, path, token=getattr(server, route.tokens[0]))
                     self.assertEqual((status, body["error"]), (409, "plugin_off"))
 
+    def test_the_exclusion_list_is_written_with_screen_awareness_off_and_deletes_what_it_kept_before(self):
+        server, bank = self.server, {"app": "Bank", "bundle_id": "x.bank", "window_id": 7, "title": "statement"}
+        lists = Blacklist(server.state_dir / "blacklist.json")
+        with closing(AttentionStore(server.state_dir / "attention.sqlite", lists)) as attention:
+            for ts in (1000.0, 1001.0):
+                attention.ingest({"ts": ts, "front": bank, "mouse": None, "idle_s": 0})
+        with server.activity_db as db:
+            for ident, app in (("a", "Bank"), ("b", "Notes")):
+                db.execute("INSERT INTO observation_frames VALUES(?,'aster',1000,'native_ax','k','r',1,'[]',?,?,NULL)",
+                           (ident, json.dumps({"app": app}), ident))
+        self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))
+        entry = {"field": "app_names", "value": "Bank"}
+        status, body = request(server, "POST", "/blacklist", {**entry, "delete_existing": True})
+        self.assertEqual((status, body["added"], body["deleted"]["events"] > 0), (200, True, True))
+        self.assertEqual([app for (app,) in server.activity_db.execute("SELECT json_extract(metadata,'$.app') FROM observation_frames")], ["Notes"])
+        with closing(AttentionStore(server.state_dir / "attention.sqlite", lists)) as attention:
+            self.assertEqual(attention.db.execute("SELECT COUNT(*) FROM events WHERE data LIKE '%Bank%'").fetchone(), (0,))
+        self.assertIn("Bank", request(server, "GET", "/blacklist")[1]["app_names"])
+        self.assertEqual(request(server, "DELETE", "/blacklist", entry), (200, {"removed": True}))
+        self.assertEqual(request(server, "POST", "/blacklist/defaults", {}), (200, {"added": 0}))
+
+    def test_a_list_of_the_only_windows_to_read_is_shown_and_removed_as_an_entry(self):
+        path = self.server.state_dir / "blacklist.json"
+        path.write_text(json.dumps({"mode": "allow", "allow": {"app_names": ["Notes"]}}), encoding="utf-8")
+        self.assertEqual(request(self.server, "GET", "/blacklist")[1]["mode"], ["allow"])
+        self.assertEqual(request(self.server, "POST", "/blacklist", {"field": "app_names", "value": "Bank", "delete_existing": False})[0], 200)
+        self.assertEqual(request(self.server, "DELETE", "/blacklist", {"field": "mode", "value": "allow"}), (200, {"removed": True}))
+        self.assertEqual(request(self.server, "GET", "/blacklist")[1]["mode"], [])
+
     def test_screen_selection_cannot_enter_chat_while_reading_is_off(self):
         self.assertEqual(request(self.server, "POST", "/say", {"text": "explain", "quote": {"text": "selection"}}),
                          (409, {"error": "plugin_off", "plugin": "screen_reading"}))
@@ -123,7 +154,7 @@ class PluginRoutesTest(unittest.TestCase):
     def test_one_shot_reply_reaches_chat_without_background_capture(self):
         server = self.server
         with tempfile.TemporaryDirectory() as tmp, patch.dict(plugins.resolved, screen_reading=True):
-            server.capture = CaptureManager(server.feed, Blacklist(support.deny_blacklist(Path(tmp) / "blacklist")),
+            server.capture = CaptureManager(server.feed, Blacklist(Path(tmp) / "blacklist"),
                                             lambda: None, support.budget_store(self), share_text=True)
             status, opened = server.look({"window_id": 7})
             self.assertEqual(status, 202)

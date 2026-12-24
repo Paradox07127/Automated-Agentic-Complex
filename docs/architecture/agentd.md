@@ -63,7 +63,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 `--state-dir` 下有令牌和发现文件（`hook.token`、`ui-runtime.json`、`events-runtime.json`）。三种令牌分开：
 
-- hook token 给 hook 和浏览器 native host，拿不到提交审批决定的权限。
+- hook token 给 hook，拿不到提交审批决定的权限。
 - ui token 给外壳，可以调 UI 路由。
 - events token 给角色进程，只能读 `GET /events`、`GET /state`、`GET /speech` 和 `GET /character/state`。
 
@@ -229,20 +229,9 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 同一 bucket 里数据相同、时间落在上一段末尾 5 s 内的心跳并进上一段；超过 5 s 的空档算 unknown，不用上一个状态补。窗口变了时，上一段延到切换时刻。
 - AFK：`idle_s` ≥ 180、锁屏或睡眠。
 - 注视：键盘 5 s 内有输入时看前台窗口，否则看鼠标所在窗口；同一窗口 ≥ 5 s 算注视。
-- 浏览器扩展的心跳进 `browser` bucket（pulsetime 80 s），保存聚焦和可见状态。只有聚焦、可见的发声页面能补充活跃区间。
-- `share_page_text` 开启后，网页正文和选区存本机 context 表，给「嘴」时选区最多 500 字符、正文最多 1500 字符。失焦后不用当前页文字。
+- 窗口标题、网址和选中的文字只在 `share_page_text` 开着时给「嘴」、进活动摘要。
 
-黑名单文件 `blacklist.json` 由 `observation/blacklist.py` 的 `Blacklist` 读写，默认内容是其中的 `DEFAULTS`。
-
-## 浏览器扩展消息
-
-用户的安装和使用见[浏览器扩展](../guides/browser-extension.md)。
-
-- 传输：Chrome Native Messaging。每条消息是 4 字节本机字节序长度加 UTF-8 JSON，扩展发来的最多 1 MiB。native host 是 `agent/browser/native_host.py`，按 `--state-dir` 读 `hook.token` 和 `ui-runtime.json` 里的 `base_url`，不读 ui token。
-- 连上和每次收到 `{"type": "policy"}` 时，host 先调 `GET /context/browser/policy` 取 `{enabled, text_enabled}`，再回扩展一条 `{"type": "config", enabled, text_enabled, domains, title_patterns, mode, allow_domains}`（黑名单取自 `blacklist.json`）。取不到策略时 `enabled` 为 false。
-- 扩展发的消息：`heartbeat`、`page`、`selection`、`selection_cleared`。共同字段 `ts`（Unix 秒）、`url_host`、`title`，以及文档身份 `browser_session`、`tab_id`、`document_id`、`revision`。`heartbeat` 另带 `audible`、`visible`、`window_focused`；`page`、`selection` 带 `text`（最多 2000 字符）。
-- host 在 `enabled` 为 false 时什么都不转；`text_enabled` 为 false 时丢掉 `page`、`selection`。黑名单命中的心跳改成 `url_host: "<hidden>"`、`title: null`，其他类型整条丢掉。其余原样 `POST /context/browser`（hook token）。
-- agentd 再查一次：类型或字段不对 400 `invalid_browser`；网页文字开关关着时 `page`、`selection` 回 200 但不存。
+黑名单文件 `blacklist.json` 由 `observation/blacklist.py` 的 `Blacklist` 读写，默认内容是其中的 `DEFAULTS`。标题规则是纯文字，折叠大小写后标题包含它就挡住。`title_patterns` 只放以前版本留下的正则写法；还有一条时，窗口全挡。`mode` 是 `allow`（以前版本只读列出的窗口）时全部挡住，直到外壳告诉过用户，或用户在名单里移除它。`/blacklist` 不属于哪个插件，屏幕感知关着时也能读写。
 
 ## 窗口内容与上传预算
 
@@ -405,7 +394,6 @@ python3 agent/agentd/character_agent/harness/pi_install_runtime.py \
 ```sh
 export AGENTD_DEV_CATALOG="$PWD/agent/agentd/tests/fixtures/characters/current.json"
 agent/.venv/bin/python -I -m unittest discover -s agent/agentd/tests -p 'test_*.py'
-node --test agent/browser/extension/test_*.mjs
 ```
 
 `AGENTD_DEV_CATALOG` 指向合成的测试角色库（占位人设，不是游戏内容）。各角色的源文件树在 `agent/agentd/tests/fixtures/characters/sources/<id>/`，`packages/<id>/<version>.acchar` 由它们生成并提交，不要手改。测试支持模块 `agent/agentd/tests/support.py` 导入时按 `current.json` 重新打包（有变化才写）；改了源文件后跑一次测试，再提交重新生成的 `.acchar`。

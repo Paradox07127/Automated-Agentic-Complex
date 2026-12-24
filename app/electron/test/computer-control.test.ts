@@ -1,7 +1,7 @@
 // src/common/computer-control.ts: which app and window a request may reach, and what of a window's text goes out.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
+import { type BlacklistRules, HIDE_ALL, parseBlacklist } from '../src/common/attention.ts';
 import { actParams, chooseApp, ControlError, type ControlReadState, controlRefusal, type ControlTarget,
   decodeApps, helperFailure, observedTree, type RunningApp } from '../src/common/computer-control.ts';
 
@@ -63,18 +63,17 @@ test('controlRefusal: a packaged app whose exe is a browser\'s is judged by its 
     { pid: 2, name: 'Chrome', app_id: 'chrome.exe', path: 'C:\\Chrome\\chrome.exe', regular: true },
     { pid: 3, name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', path: 'C:\\Program Files\\WindowsApps\\Notepad\\Notepad.exe' },
   ] });
-  const open = parseBlacklist({ mode: 'deny' });
-  const sites = parseBlacklist({ mode: 'deny', domains: ['bank.com'] }), only = parseBlacklist({ mode: 'allow', allow: { domains: ['docs.com'] } });
+  const open = parseBlacklist({});
+  const sites = parseBlacklist({ domains: ['bank.com'] });
   for (const app of [packaged!, plain!]) {
-    const page = (host: string | null, incognito: boolean | null, rules = sites) =>
-      controlRefusal(app, { title: 'news', tab: { host, incognito } }, false, readState(rules, []))?.code ?? null;
-    assert.equal(appRefusal(app, only, []), null, 'a browser is not refused before its page is known');
-    assert.deepEqual([page('docs.com', false), page('docs.com', null), page('', null), page('docs.com', true), page(null, null), page('my.bank.com', false),
-      page('docs.com', false, only), page('news.com', false, only)],
-    [null, null, null, 'private_window', 'page_unreadable', 'blacklisted', null, 'blacklisted'], app.appId);
+    const page = (host: string | null, incognito: boolean | null) =>
+      controlRefusal(app, { title: 'news', tab: { host, incognito } }, false, readState(sites, []))?.code ?? null;
+    assert.equal(appRefusal(app, sites, []), null, 'a browser is not refused before its page is known');
+    assert.deepEqual([page('docs.com', false), page('docs.com', null), page('', null), page('docs.com', true), page(null, null), page('my.bank.com', false)],
+    [null, null, null, 'private_window', 'page_unreadable', 'blacklisted'], app.appId);
   }
   assert.equal(titleRefusal(other!, 'notes.txt', open, []), null);
-  assert.equal(appRefusal(other!, parseBlacklist({ mode: 'deny', bundle_ids: ['notepad.exe'] }), [])?.code, 'blacklisted');
+  assert.equal(appRefusal(other!, parseBlacklist({ bundle_ids: ['notepad.exe'] }), [])?.code, 'blacklisted');
 });
 
 const readState = (rules: BlacklistRules, ownPids: number[]): ControlReadState =>
@@ -84,14 +83,14 @@ const appRefusal = (app: RunningApp, rules: BlacklistRules, ownPids: number[]) =
 const titleRefusal = (app: RunningApp, title: string | null, rules: BlacklistRules, ownPids: number[]) =>
   controlRefusal(app, { title, tab: { host: null, incognito: false } }, false, readState(rules, ownPids));
 
-test('in allow mode an app allowed by its name is controlled unless a title rule excludes its window', () => {
+test('an app is controlled unless a title rule excludes its window', () => {
   const app = (pid: number) => APPS.find((a) => a.pid === pid)!;
-  const allowed = parseBlacklist({ mode: 'allow', title_patterns: ['bank'], allow: { app_names: [app(702).name] } });
+  const allowed = parseBlacklist({ titles: ['bank'] });
   assert.equal(appRefusal(app(702), allowed, []), null);
   assert.equal(titleRefusal(app(702), 'notes.txt', allowed, []), null);
   assert.equal(titleRefusal(app(702), 'my bank.txt', allowed, [])?.code, 'blacklisted');
   assert.equal(titleRefusal(app(702), null, allowed, [])?.code, 'blacklisted', 'an untitled window under a title rule');
-  assert.equal(appRefusal(app(702), EMPTY_BLACKLIST, [])?.code, 'blacklisted');
+  assert.equal(appRefusal(app(702), HIDE_ALL, [])?.code, 'blacklisted');
 });
 
 const seen = (tree: string) => observedTree({ snapshot_id: 'o', target: { pid: 1, app_id: 'a', window_id: 1, bounds: T.frame, launched_at: 1 },

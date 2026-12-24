@@ -178,13 +178,13 @@ class LifecycleMixin:
             time.sleep(0.01)
 
     def stored_blacklist(self):
-        """Without observation, the state directory's file, never written; None without a state directory."""
+        """None without a state directory."""
         if self.attention is not None:
             return self.attention.blacklist
         if self.state_dir is None:
             return None
         if getattr(self, "_read_blacklist", None) is None:
-            self._read_blacklist = Blacklist(paths.blacklist(self.state_dir), self.errors, read_only=True)
+            self._read_blacklist = Blacklist(paths.blacklist(self.state_dir), self.errors)
         return self._read_blacklist
 
     def forget_observed_runs(self, since, reason):

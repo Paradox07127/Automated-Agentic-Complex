@@ -39,7 +39,7 @@ from models.model_backends import ModelSettings  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist, give_stores, open_timeline  # noqa: E402
+from support import add_episode, give_stores, open_timeline  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from route_registry import (CHARACTER_BINDING_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_PREVIEW_PATH, CHARACTER_VOICE_BREEZE_PATH,  # noqa: E402
                             CHARACTER_VOICE_PATH, CHARACTER_VOICE_REFERENCES_PATH, REGISTRY)
@@ -92,7 +92,6 @@ def at(value, path):
 BAD_BODIES = {
     "plugin-action.json": ({"typed": "hi", "tools": True}, "tools"),
     "privacy-sync.json": ({"revoke": ["camera"]}, "revoke[0]"),
-    "blacklist-mode.json": ({"mode": "block"}, "mode"),
     "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
     "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
@@ -265,7 +264,6 @@ class C6SchemaTest(unittest.TestCase):
         self.server.server_port = 48810
         # Lists that read and hide no coding session: without lists to read, every session is hidden.
         self.server.state_dir = state
-        deny_blacklist(state / "blacklist.json")
         credentials = MemorySecrets()
         credentials.put("chatgpt-" + PROFILE, b'{"access_token":"fake"}')
         self.server.models = ModelSettings(state, credentials)
@@ -374,13 +372,12 @@ class C6SchemaTest(unittest.TestCase):
         server.sessions.sessions[own.session_id] = own
 
     def seed_observation(self):
-        """Two pages, a task a summary found with another one rejected, and yesterday's report, so the observation routes'
+        """Two texts read, a task a summary found with another one rejected, and yesterday's report, so the observation routes'
         lists and corrections are filled; the report's model call goes to a fake session."""
         server, now = self.server, time.time()
         controller, observations = server.character_agent, server.character_agent.observations
-        page = {"type": "page", "ts": now, "url_host": "github.com", "title": "CI 运行", "tab_id": 3}
-        observations.ingest("browser", "构建失败：render_test 超时", metadata=page, at=now - 60,
-                                    source_key="browser:s:3:page")
+        window = {"app": "Terminal", "title": "CI 运行"}
+        observations.ingest("native_ax", "构建失败：render_test 超时", metadata=window, at=now - 60, source_key="window:3", requires=["page_text"])
 
         def script(session, prompt, options):
             value = {"headline": "预算报告改到第二版", "projects": [{"project": "预算", "summary": "核对了来源"}],
@@ -388,14 +385,14 @@ class C6SchemaTest(unittest.TestCase):
             yield {"type": "result", "success": True, "text": json.dumps(value, ensure_ascii=False), "model": "fixture"}
         controller.engine.session_factory_override = lambda definitions: FakeSession(script)
         segment = int(now // SEGMENT_S - 1) * SEGMENT_S
-        server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", Blacklist(deny_blacklist(Path(self.tmp.name) / "timeline-blacklist.json")))
+        server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", Blacklist(Path(self.tmp.name) / "timeline-blacklist.json"))
         self.addCleanup(server.timeline.close)
         observations.update_tasks(segment, {"character": server.character, "generation": observations.epoch, "segments": [], "current": [], "rejected": []},
                                   [{"key": key, "title": title, "state": "working", "progress": "查看失败日志", "next_step": "本地重跑"}
                                    for key, title in (("fix-render-test", "修复渲染测试"), ("other-task", "整理素材"))])
         rejected = next(t for t in observations.tasks() if t["title"] == "整理素材")
         observations.correct_task(rejected["id"], 1, action="reject")
-        self.assertTrue(observations.ingest("browser", "本地重跑通过", metadata=page, source_key="browser:s:3:page"))
+        self.assertTrue(observations.ingest("native_ax", "本地重跑通过", metadata=window, source_key="window:3", requires=["page_text"]))
         day = datetime.date.today() - datetime.timedelta(days=1)
         noon = datetime.datetime.combine(day, datetime.time(12)).timestamp()
         add_episode(server.episodes, noon, noon + 120, "预算报告.md", "预算报告 检查", run_id="c6-episode-run")
@@ -534,14 +531,13 @@ class C6SchemaTest(unittest.TestCase):
         server.character_agent.workspace.create_scope([self.tmp.name])
         server.dispatcher.propose("codex", self.tmp.name, "整理周报", "整理周报")
         server.trace.emit("gate.decided", self.params["trace_id"], turn_id="tr1", turn_generation=1, attrs={"decision": "speak"})
-        blacklist = Blacklist(deny_blacklist(self.dir / "blacklist.json"))
+        blacklist = Blacklist(self.dir / "blacklist.json")
         attention = server.attention = AttentionStore(self.dir / "attention.sqlite", blacklist)
         self.addCleanup(attention.close)
         front = {"window_id": 101, "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "diagnostics.ts"}
         for offset in range(-240, 1, 5):
             attention.ingest({"ts": now + offset, "front": front, "mouse": None, "idle_s": 0.0, "locked": False,
                               "asleep": False, "secure_input": False})
-        attention.ingest_browser({"type": "heartbeat", "ts": now, "url_host": "github.com", "title": "CI results"})
         # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
         server.capture = CaptureManager(server.feed, blacklist, lambda: front, self.db, share_text=False)
         request_id = server.capture._request(101, "text", "look")

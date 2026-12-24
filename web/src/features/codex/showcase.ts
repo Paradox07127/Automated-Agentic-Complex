@@ -30,7 +30,6 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   },
   screen_awareness: {
     docId: 'screen-awareness',
-    guideId: 'browser-extension',
   },
   daily_brief: {
     docId: 'daily-brief',

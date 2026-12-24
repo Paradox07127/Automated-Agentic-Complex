@@ -4,7 +4,7 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { type Setting, SETTINGS } from '../../../protocol/settings/settings.generated.mts';
 import type { AgentScopesResponse } from '../bridge/agentd-routes.generated';
 import type { SettingValue } from '../bridge/protocol';
-import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin } from '../domain/wire';
+import type { WireBlacklist, WireProductLogin } from '../domain/wire';
 import type { Native, SchemaRow } from '../pages/settings/native';
 import { tKey } from '../i18n';
 import { pluginKey } from '../shell/plugins';
@@ -106,16 +106,13 @@ function account(body: unknown, act: (p: WireChatgpt['profiles'][number]) => voi
 }
 
 const BLACKLIST: WireBlacklist = {
-  version: 1,
   bundle_ids: ['com.1password.1password', 'com.apple.keychainaccess', 'com.tencent.xinWeChat'],
   app_names: ['明日方舟：终末地'],
   domains: ['icbc.com.cn', 'alipay.com', 'mail.qq.com'],
+  titles: ['工资'],
   title_patterns: [],
-  mode: 'deny',
-  allow: { bundle_ids: ['com.microsoft.VSCode'], app_names: ['Terminal'], domains: ['github.com'] },
-} as unknown as WireBlacklist;
-type BlacklistEntry = { list?: 'deny'; field: BlacklistField; value: string } | { list: 'allow'; field: AllowField; value: string };
-const listOf = (b: BlacklistEntry): string[] => (b.list === 'allow' ? BLACKLIST.allow[b.field] : BLACKLIST[b.field]!);
+  mode: [],
+};
 
 const SCOPES: AgentScopesResponse['scopes'] = [
   {
@@ -202,26 +199,25 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/blacklist',
     handler: ({ body }) => {
-      const b = body as BlacklistEntry & { delete_existing?: boolean };
-      const list = listOf(b);
+      const b = body as { field: keyof WireBlacklist; value: string; delete_existing?: boolean };
+      const list = BLACKLIST[b.field];
       const added = !list.includes(b.value);
       if (added) list.push(b.value);
-      return ok({ added, deleted: b.delete_existing ? { events: 3, context: 0, observations: 1 } : { events: 0, context: 0, observations: 0 } });
+      return ok({ added, deleted: b.delete_existing ? { events: 3, observations: 1 } : { events: 0, observations: 0 } });
     },
   },
   {
     method: 'DELETE',
     path: '/blacklist',
     handler: ({ body }) => {
-      const b = body as BlacklistEntry;
-      const list = listOf(b);
+      const b = body as { field: keyof WireBlacklist; value: string };
+      const list = BLACKLIST[b.field];
       const i = list.indexOf(b.value);
       if (i >= 0) list.splice(i, 1);
       return ok({ removed: i >= 0 });
     },
   },
   { method: 'POST', path: '/blacklist/defaults', handler: () => ok({ added: 2 }) },
-  { method: 'POST', path: '/blacklist/mode', handler: ({ body }) => ok({ mode: (BLACKLIST.mode = obj(body).mode as WireBlacklist['mode']) }) },
   {
     method: 'DELETE',
     path: '/observation',

@@ -12,7 +12,7 @@ from personal.episodes import Episodes  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist  # noqa: E402
+from support import add_episode  # noqa: E402
 
 
 class MemoryTest(unittest.TestCase):
@@ -32,7 +32,7 @@ class MemoryTest(unittest.TestCase):
         return self.now
 
     def test_reads_leave_out_a_fact_drawn_from_an_episode_the_lists_hide_and_show_it_again_once_the_entry_goes(self):
-        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        lists = Blacklist(Path(self.tmp.name) / "blacklist.json")
         memory = self.memory
         memory.blacklist = lists
         episodes = Episodes(self.db)
@@ -72,7 +72,7 @@ class MemoryTest(unittest.TestCase):
 
     def test_no_fact_drawn_from_an_episode_the_lists_hide_or_cannot_read_goes_out(self):
         path = Path(self.tmp.name) / "blacklist.json"
-        lists = Blacklist(deny_blacklist(path))
+        lists = Blacklist(path)
         memory = self.memory
         memory.blacklist = lists
         secret = add_episode(Episodes(self.db), self.now - 600, self.now - 60, "在写东西", apps=["Secret"])

@@ -110,6 +110,24 @@ def delete_stored_since(db, cutoff):
     db.truncate_wal()
 
 
+def judged(meta): return {**meta, "title": meta.get("title") or meta.get("window")}
+
+
+def delete_stored_hidden(db, hides, summaries):
+    """The frames of windows hides() names, and the analyses that cite one of summaries."""
+    with db.lock, db:
+        frames = {ident: sha for ident, meta, sha in db.execute("SELECT id,metadata,content_hash FROM observation_frames") if hides(judged(json.loads(meta)))}
+        sources = set(summaries)
+        analyses = [ident for ident, raw in db.execute("SELECT id,dependencies FROM observation_analyses")
+                    if any(d["id"] in sources for d in json.loads(raw))]
+        among = " IN (SELECT value FROM json_each(?))"
+        for table, gone in (("observation_frames", list(frames)), ("observation_analyses", analyses)):
+            db.execute(f"DELETE FROM {table} WHERE id{among}", (dump(gone),))
+        db.execute(f"DELETE FROM observation_content WHERE hash{among} AND hash NOT IN (SELECT content_hash FROM observation_frames)",
+                   (dump(list(set(frames.values()))),))
+    db.truncate_wal()
+
+
 def scope_signature(permissions, level):
     return dump({"level": level, "granted": sorted(kind for kind, on in permissions.items() if on)})
 

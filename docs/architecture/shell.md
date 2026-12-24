@@ -111,8 +111,8 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 
 attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
-- 黑名单 `<agentd_state_dir>/blacklist.json` 按 bundle、app 名、域名及子域、标题正则过滤。外壳自己的进程和自己的 bundle 总是隐藏。
-- 可能无痕的浏览器窗口不带标题；前台是无痕窗口时整个前台记为 `<hidden>`；无痕状态未知的浏览器只发 app 和 bundle id。
+- 黑名单 `<agentd_state_dir>/blacklist.json` 按 bundle、app 名、域名及子域、标题里的词过滤。外壳自己的进程和自己的 bundle 总是隐藏。
+- 平时只问 Chrome（Windows 上还有 Edge）的网址和无痕状态。可能无痕的窗口不带标题：别的浏览器，和认不出程序的 Windows 商店应用；前台是无痕窗口时整个前台记为 `<hidden>`；无痕状态未知的浏览器只发 app 和 bundle id。
 - 安全输入时不发标题。`redact_sensitive` 开着时标题先脱敏，再截到 256 个码点。
 - 被隐藏的前台窗口在鼠标下时，鼠标下的窗口也隐藏。
 - agentd 回答屏幕采集开着之前、以及回答暂停之后，外壳只发粗粒度一拍，不读标题、不装 AX 监听、不录动作和时间线。
@@ -218,7 +218,6 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 | `switch_failed` | shell：角色切换失败 | `<原角色> -> <目标角色> <code>`，`code` 取自 `protocol/errors/errors.json`，`detail` 是它的细节 |
 | `preview_failed` | shell：角色页实时预览失败 | `<角色> <code>`，`code` 同上 |
 | `import_failed` | shell：角色包没导入 | `<code>`，`code` 同上 |
-| `blacklist_pattern_invalid` | shell：排除名单里一条窗口标题规则外壳读不成 agentd 那样（Python `re` 的写法它不翻译，或写法不对），于是挡住所有窗口，有没有标题都挡；每条规则只记一次 | `blacklist.json title pattern not read: <原因>`，`detail` 是这条规则和文件 |
 
 - 降噪：同一连接上的 `rejected type=… why=…` 和 `heartbeat stale` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`；只有记下的 stale 才记它的 `heartbeat resumed`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
 - 复制诊断信息只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 和 `agentd-error.jsonl` 里每个错误码的次数和最近一次时间、崩溃转储的文件名；不含日志原文和错误 detail。

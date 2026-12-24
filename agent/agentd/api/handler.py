@@ -26,7 +26,6 @@ from api.speech import SpeechMixin
 from api.voice_models import VoiceModelsMixin
 from api.voice_refs import VoiceRefsMixin
 from models import capabilities
-from observation.blacklist import ALLOW_FIELDS
 from observation.privacy import forget_rescoped
 from personal.commitments import TRANSITIONS
 from personal.memory import VersionConflict
@@ -291,12 +290,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _health(self):
         return self.json(200, {"status": "ok", "degraded": self.server.degraded, "c6_contract": C6_CONTRACT})
 
-    def _browser_policy(self):
-        attention = self.server.attention
-        enabled = (attention is not None and not self.server.screen_paused()
-                   and attention.browser_capture_allowed())
-        return self.json(200, {"enabled": enabled, "text_enabled": enabled and self.server.page_text_allowed()})
-
     def _agent_snapshot(self):
         snapshot = {}
         from character_agent.routes import http as agent_http
@@ -403,13 +396,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                 "avatar": dict(self.server.avatar)})
 
     def _blacklist_get(self):
-        if self.server.attention is None:
-            return self.json(503, {"error": "no_attention"})
-        blacklist = self.server.attention.blacklist
-        blacklist.rules()
-        allow = blacklist.data.get("allow", {})
-        return self.json(200, {**blacklist.data, "mode": blacklist.mode,
-                                "allow": {f: allow.get(f, []) for f in ALLOW_FIELDS}})
+        return self.json(200, self.server.stored_blacklist().lists())
 
     def _approvals(self):
         return self.json(200, {"approvals": self.server.broker.pending()})

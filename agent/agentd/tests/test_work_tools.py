@@ -17,7 +17,7 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
-from support import deny_blacklist, enable_plugins, give_stores, HANG, dev_character, link_dir, model_services, until
+from support import enable_plugins, give_stores, HANG, dev_character, link_dir, model_services, until
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
 from test_dispatch import FakeSessions
@@ -33,7 +33,7 @@ class WorkToolTests(unittest.TestCase):
             self.server = AgentdServer(('127.0.0.1', 48810), 'hook', 'ui')
         self.addCleanup(self.server.server_close)
         self.server._stopped.set(); self.server._ticker.join(2)  # it would tell ended work in a run that takes a test's release
-        deny_blacklist(self.root / 'blacklist.json')  # lists that can be read and hide no session
+        self.root / 'blacklist.json'  # lists that can be read and hide no session
         self.db = give_stores(self, self.server, self.root)
         self.server.egress = EgressPolicy()
         model_services(self.server, self.root, self.db)

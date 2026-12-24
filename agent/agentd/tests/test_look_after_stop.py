@@ -11,7 +11,7 @@ import test_guide
 
 class LookAfterStopTest(test_guide.GuideTurnTest):
     def capture(self):
-        blacklist = test_guide.Blacklist(test_guide.deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        blacklist = test_guide.Blacklist(Path(self.tmp.name) / "blacklist.json")
         self.server.capture = test_guide.CaptureManager(self.server.feed, blacklist, lambda: {**test_capture.CODE, "pid": 7},
                                                         budget_store(self), vision=test_capture.FakeVision())
         return self.server.capture

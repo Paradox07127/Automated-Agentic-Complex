@@ -472,15 +472,6 @@ def assert_private(case, path):
         case.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o700 if os.path.isdir(path) else 0o600, path)
 
 
-def deny_blacklist(path):
-    """path, holding the default blacklist.json in deny mode unless a file is there, for fixtures that observe
-    ordinary windows."""
-    from observation.blacklist import DEFAULTS
-    if not path.exists():
-        path.write_text(json.dumps({**DEFAULTS, "mode": "deny"}), encoding="utf-8")
-    return path
-
-
 def add_session(log, title, requires=(), *, start=None, generation=None, agent=None, outcome=""):
     """A finished record of a coding session as the work log keeps one; its id, None when a delete has passed generation."""
     start = time.time() - 600 if start is None else start

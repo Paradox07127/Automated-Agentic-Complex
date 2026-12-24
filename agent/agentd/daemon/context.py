@@ -10,7 +10,7 @@ from daemon.named_sessions import session_judge
 from observation import user_state
 from observation.privacy import saved_value
 from observation.summary import digest
-from observation.timeline import READS, SEGMENT_S
+from observation.timeline import READ, SEGMENT_S
 from api.views import _window_id
 
 USER_KINDS = RAW_KINDS + ("prompt",)
@@ -25,8 +25,8 @@ FRONT_WINDOW_CHARS = 3000
 HELD_S = 1.0
 RECENT_SCREEN = 3600.0  # seconds back her chat looks for the last summary
 SINCE_CHARS = 1500
-# Scene facts the lines on the front window say too.
-WINDOW_FACTS = re.compile(r"The foreground window is .* in front for \d+ s$|The browser's current page is ", re.S)
+# A scene fact the lines on the front window say too.
+WINDOW_FACT = re.compile(r"The foreground window is .* in front for \d+ s$", re.S)
 INTERRUPTED = "The user cut off your last line: answer what they say now, without repeating the cut-off line."
 
 
@@ -37,7 +37,7 @@ def _clock(ts):
 def _consented(record, page, typed):
     """A timeline record without what the page_text and typed_text switches keep from her chat, as _now() does."""
     target, text = record["target"], record["text"]
-    if not page and record["kind"] not in READS:
+    if not page and record["kind"] != READ:
         record = {**record, "window_title": None, "url_host": None}
         target = target and {"value": target["value"]} if record["kind"] == "text_input" else None
         text = None if record["kind"] == "selection" else text
@@ -90,8 +90,8 @@ class ContextMixin:
             and saved_value(self.privacy_config, 'render_facing_mode') == 'auto'
         return situation
 
-    def context(self, reads=False, look=None, refused=None, used=None, now=None, directives=None, quoted=None):
-        """reads: she can call knowledge_read this turn. quoted: a list that takes the text read from the user's window, selection and pages instead of the answer."""
+    def context(self, look=None, refused=None, used=None, now=None, directives=None, quoted=None):
+        """quoted: a list that takes the text read from the user's window instead of the answer."""
         if used is not None:
             used.append(("sessions", None))
         now = now or datetime.datetime.now().astimezone()
@@ -113,7 +113,7 @@ class ContextMixin:
                  snapshot["focus"]["state"] != "idle" and f"Focus: {focus}{snapshot['focus']['state']}",
                  self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
                  interrupted,
-                 self._attention_context(reads, look, refused, used, directives=directives, quoted=quoted))
+                 self._attention_context(look, refused, used, directives=directives, quoted=quoted))
         return "\n".join(line for line in lines if line)
 
     def _approvals_context(self, snapshot, titles, shown):
@@ -210,12 +210,12 @@ class ContextMixin:
                 "on_mind": on_mind if typed or on_mind and on_mind["source"] == "prompt" else None,
                 "blocker": current["blocker"] if typed else None}
 
-    def _attention_context(self, reads=False, look=None, refused=None, used=None, directives=None, quoted=None):
+    def _attention_context(self, look=None, refused=None, used=None, directives=None, quoted=None):
         self.sync_privacy()
         read = [] if quoted is None else quoted
         note = used.append if used is not None else lambda _: None
         front = self.capture.window_text() if self.capture is not None else None
-        text = self._screen_context(reads, note, front, read, directives=directives) if self.attention is not None else ""
+        text = self._screen_context(note, front, directives=directives) if self.attention is not None else ""
         if refused is not None:
             text += f"\nCould not see the user's window this time (reason: {refused})"
         elif look is not None:
@@ -238,8 +238,8 @@ class ContextMixin:
             note(("window_text", None))
         return text if quoted is not None else text + "".join(read)
 
-    def _screen_context(self, reads, note, front, read, directives=None):
-        """front: the front window, whose title and text the caller adds, or None; read takes the text read from the screen."""
+    def _screen_context(self, note, front, directives=None):
+        """front: the front window, whose title and text the caller adds, or None."""
         scene = self.activity()
         current = scene["now"] if scene["now"] is not None and scene["now"]["basis"] else None
         text = f"Scene: {scene['activity']}"
@@ -248,7 +248,7 @@ class ContextMixin:
         if self.page_text_allowed():  # facts carry window titles
             named = front or current and current["app"]
             text += "".join(f"; {fact}" for fact in scene["facts"]
-                            if not (named and WINDOW_FACTS.match(fact)))
+                            if not (named and WINDOW_FACT.match(fact)))
         note(("activity", None))
         if scene["on_mind"]:
             mind = scene["on_mind"]
@@ -261,7 +261,6 @@ class ContextMixin:
                 directives.append(relax_note)
             else:
                 text += "\n" + relax_note
-        selection = self.attention.latest_selection() if self.page_text_allowed() else None
         if current is not None:
             window = "the front window below" if front and front["app"] == current["app"] else \
                 current["app"] + (f' "{current["artifact"]}"' if current["artifact"] else "") if current["app"] else None
@@ -269,8 +268,7 @@ class ContextMixin:
             actions = "; ".join(
                 _clock(a["ts"]) + f" {a['kind']}" + (f" {a['keys']}" if a["keys"] else "")
                 + (f" on {a['target']}" if a["target"] else "") + (f" in {a['app']}" if a["app"] != current["app"] else "")
-                + (f': "{a["text"]}"' if a["text"] else "") for a in current["actions"]
-                if not (selection and a["kind"] == "selection" and a["text"] and selection["text"].startswith(a["text"])))
+                + (f': "{a["text"]}"' if a["text"] else "") for a in current["actions"])
             if where or actions:
                 text += "\nNow: " + "; ".join(p for p in (where, actions and f"latest actions: {actions}") if p)
         today, clock_now = midnight(), datetime.datetime.now().timestamp()
@@ -285,20 +283,4 @@ class ContextMixin:
             text += f"\nAt the computer for {round((clock_now - end) / 60)} min since a break of {round((end - start) / 60)} min."
         elif runs:
             text += f"\nAt the computer for {round((clock_now - runs[0][0]) / 60)} min today."
-        if selection:
-            read.append(f"\nText the user selected in {selection['url_host'] or 'the browser'}: {selection['text'][:500]}")
-            note(("selection", None))
-        if self.page_text_allowed():
-            page = self.attention.current_page()
-            if page:
-                shown = page["text"][:1500]
-                if front and " ".join(shown.split()) in " ".join(front["text"][:FRONT_WINDOW_CHARS].split()):
-                    text += f"\nThe front window shows a web page of {page['url_host'] or 'the browser'}."
-                else:
-                    read.append(f"\nWeb page the user is reading ({page['url_host'] or 'browser'} \"{page['title'] or ''}\"): {shown}")
-                note(("page", None))
-            page = self.attention.recent_page(self.character_since) if reads and not self.observation_paused() else None
-            if page:
-                text += f"\nWeb page read before this one, at {_clock(page['ts'])}: \"{page['title'] or ''}\" " \
-                        f"({page['url_host'] or 'browser'}); its text: knowledge_read, source observations, id page:{page['id']}"
         return text

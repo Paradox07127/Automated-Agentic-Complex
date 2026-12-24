@@ -11,7 +11,6 @@ import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 export const DEFAULT_SUPPORT_DIR = defaultDirs().supportDir;
-/** Shared with the browser extension's native host. */
 export const DEFAULT_AGENTD_STATE_DIR = defaultDirs().agentdStateDir;
 export const DEFAULT_WEB_LOGS_DIR = defaultDirs().webLogsDir;
 

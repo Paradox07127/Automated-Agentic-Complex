@@ -60,8 +60,6 @@ def _in_window(typing, beat, gpu_busy, front, ts):
         return "gaming", "graphics"
     if on("front_video") or kind == "video":
         return "watching", "app" if kind == "video" else "video"
-    if front and front["video_page"]:
-        return "watching", "page"
     if "front_video" not in beat and on("front_audio_out") and key_idle is not None and key_idle >= SOUND_KEYS_IDLE \
             and (kind == "media" or kind == "browsing" and on("fullscreen")):
         return "watching", "sound"

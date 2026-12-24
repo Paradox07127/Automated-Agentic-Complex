@@ -88,32 +88,34 @@ export function isBrowser(bundleId: string | null | undefined): boolean {
   return bundleId != null && (BROWSERS.has(bundleId) || PACKAGED_BROWSER.test(bundleId));
 }
 
-/** A browser, or a Windows packaged app: its app_id is an AUMID (`PackageFamilyName!AppId`), which no executable name or
- *  bundle id here has, and it may be a browser missing here. Its windows are not known to be non-private unless the browser says so. */
-export function mayBePrivate(bundleId: string | null | undefined): boolean {
-  return isBrowser(bundleId) || (bundleId != null && bundleId.includes('!'));
+/** An app as the helper names it: `exe` is its program's file name on Windows, where a packaged app's id names none. */
+export interface WindowApp { appId: string | null; exe?: string | null }
+
+/** The browser `app` is, a packaged one by its program's name; undefined when it is none. */
+export function browserOf(app: WindowApp): string | null | undefined {
+  return [app.appId, app.exe?.toLowerCase()].find(isBrowser);
 }
 
-/** `<agentd_state_dir>/blacklist.json` v1, matched as agentd's blacklist.py does. */
+/** A browser, or a Windows packaged app (its id is an AUMID, `PackageFamilyName!AppId`) whose program is not known, which may
+ *  be one. Its windows are not known to be non-private unless the browser says so. */
+export function mayBePrivate(appId: string | null, exe: string | null | undefined): boolean {
+  return browserOf({ appId, exe }) !== undefined || (exe == null && appId !== null && appId.includes('!'));
+}
+
+/** `<agentd_state_dir>/blacklist.json`, matched as agentd's blacklist.py does. */
 export interface BlacklistRules {
-  /** `allow` reads only the allow lists' windows, `deny` all; the blacklist's entries hide a window in both. */
-  mode: 'allow' | 'deny';
+  /** The file cannot be read, or holds a list of an earlier version that named the only windows to read: every window is hidden. */
+  all: boolean;
   bundles: ReadonlySet<string>;
   /** Folded app names. */
   names: ReadonlySet<string>;
   /** Folded domains. */
   domains: readonly string[];
-  titles: readonly ((title: string) => boolean)[];
-  allowBundles: ReadonlySet<string>;
-  /** Folded app names. */
-  allowNames: ReadonlySet<string>;
-  /** Folded domains. */
-  allowDomains: readonly string[];
+  /** Folded texts; '' is in every title. */
+  titles: readonly string[];
 }
 
-/** No file: the empty allow list, which reads nothing. */
-export const EMPTY_BLACKLIST: BlacklistRules = { mode: 'allow', bundles: new Set(), names: new Set(), domains: [],
-  titles: [], allowBundles: new Set(), allowNames: new Set(), allowDomains: [] };
+export const HIDE_ALL: BlacklistRules = { all: true, bundles: new Set(), names: new Set(), domains: [], titles: [] };
 
 /** The Companion's own bundle, hidden whatever the blacklist file says. */
 const OWN_BUNDLES: readonly string[] = ['local.agenticcomplex.companion'];
@@ -122,192 +124,20 @@ const OWN_BUNDLES: readonly string[] = ['local.agenticcomplex.companion'];
  *  stays apart from i). */
 const fold = (s: string) => Array.from(s, (c) => (c === 'ı' ? c : c.toLowerCase().toUpperCase().toLowerCase())).join('');
 
-// agentd's blacklist.py compiles title rules with Python's re on str patterns; its classes, by Unicode category:
-// \w a letter, a number of any kind or `_`, \d a decimal digit, \s what str.isspace() holds (JavaScript's \s lacks
-// \x1c-\x1f and \x85 and holds \ufeff).
-const PY_WORD = String.raw`\p{L}\p{N}_`;
-const PY_SPACE = String.raw`\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000`;
-const PY_CODES: Record<string, number> = { a: 7, f: 12, n: 10, r: 13, t: 9, v: 11 };
-/** Each class escape inside a class and outside one. */
-const PY_SETS: Record<string, [string, string]> = {
-  d: [String.raw`\p{Nd}`, String.raw`\p{Nd}`], D: [String.raw`\P{Nd}`, String.raw`\P{Nd}`],
-  w: [PY_WORD, `[${PY_WORD}]`], W: [`[^${PY_WORD}]`, `[^${PY_WORD}]`],
-  s: [PY_SPACE, `[${PY_SPACE}]`], S: [`[^${PY_SPACE}]`, `[^${PY_SPACE}]`],
-};
-// Python's anchors, each of which JavaScript cannot repeat either; `^` and `$` without the `m` flag hold only at the
-// text's ends. Python's \B fails on empty text.
-const PY_ANCHORS: Record<string, string> = {
-  A: '^', Z: '$',
-  b: `(?=(?<=[${PY_WORD}])(?![${PY_WORD}])|(?<![${PY_WORD}])(?=[${PY_WORD}]))`,
-  B: `(?!(?<![^])(?![^]))(?=(?<=[${PY_WORD}])(?=[${PY_WORD}])|(?<![${PY_WORD}])(?![${PY_WORD}]))`,
-};
+/** A title or a title rule folded; a rule may name a Windows path with either slash. */
+const foldTitle = (s: string) => fold(s).replaceAll('\\', '/');
 
-/** A title rule the shell does not read as Python does. */
-class Unread extends Error {}
-/** Python's re cannot hold a repeat count from this on. Its parser recurses twice a group, so under its recursion limit of
- *  1000, less the frames below it, a group nested a few hundred deep fails to compile; past this the shell reads none. */
-const PY_MAXREPEAT = 4294967295, PY_NESTING = 100;
+const FIELDS = ['bundle_ids', 'app_names', 'domains', 'titles', 'title_patterns'] as const;
 
-/** One character of a `v` pattern, in a class or out of one. */
-const char = (code: number) => {
-  const c = String.fromCodePoint(code);
-  return /^[\p{L}\p{N}]$/u.test(c) ? c : `\\u{${code.toString(16)}}`;
-};
-
-/** Python's re pattern `p` as a JavaScript pattern for the `v` flag that matches the same text. Throws Unread for what
- *  it does not translate: flags (`(?i)`, `(?i:…)`), lookbehinds, conditionals, atomic groups, `\N{…}`, octal escapes,
- *  backreferences, numbered or named (JavaScript empties a group on each repeat and matches one that took no part as
- *  empty text; Python does neither), a group name beyond ASCII letters, digits and `_`, and what Python cannot compile. */
-function fromPython(p: string): string {
-  const cs = Array.from(p);
-  let i = 0;
-  const escape = (inClass: boolean): { code: number } | { set: string } | { anchor: string } => {
-    const c = cs[i++];
-    if (c === undefined) throw new Unread('a trailing backslash');
-    if (c in PY_CODES) return { code: PY_CODES[c] };
-    if (inClass && c === 'b') return { code: 8 };
-    if (c in PY_SETS) return { set: PY_SETS[c][inClass ? 0 : 1] };
-    if (!inClass && c in PY_ANCHORS) return { anchor: PY_ANCHORS[c] };
-    const digits = ({ x: 2, u: 4, U: 8 } as Record<string, number>)[c];
-    if (digits !== undefined) {
-      const hex = cs.slice(i, i + digits).join('');
-      if (!new RegExp(`^[0-9A-Fa-f]{${digits}}$`).test(hex) || parseInt(hex, 16) > 0x10ffff) throw new Unread(`a bad \\${c} escape`);
-      i += digits;
-      return { code: parseInt(hex, 16) };
-    }
-    if (/^[A-Za-z0-9]$/.test(c)) throw new Unread(`the escape \\${c}`);
-    return { code: c.codePointAt(0)! };
-  };
-  const klass = (): string => {
-    let out = '[';
-    if (cs[i] === '^') { out += '^'; i++; }
-    for (let first = true; ; first = false) {
-      const c = cs[i++];
-      if (c === undefined) throw new Unread('an unclosed [');
-      if (c === ']' && !first) return `${out}]`;
-      const a = c === '\\' ? escape(true) : { code: c.codePointAt(0)! };
-      if (cs[i] !== '-') {
-        out += 'code' in a ? char(a.code) : (a as { set: string }).set;
-        continue;
-      }
-      i++;
-      const d = cs[i++];
-      if (d === undefined) throw new Unread('an unclosed [');
-      if (d === ']') return `${out}${'code' in a ? char(a.code) : (a as { set: string }).set}\\u{2d}]`;
-      const b = d === '\\' ? escape(true) : { code: d.codePointAt(0)! };
-      if (!('code' in a) || !('code' in b) || b.code < a.code) throw new Unread('a bad character range');
-      out += `${char(a.code)}-${char(b.code)}`;
-    }
-  };
-  /** Python's repeat `{m}`, `{m,}`, `{,n}`, `{m,n}` or `{,}` at the `{` at `at`, its counts however long; else null. */
-  const repeat = (at: number): RegExpExecArray | null => {
-    let end = at + 1;
-    while (end < cs.length && /^[0-9,]$/.test(cs[end]!)) end++;
-    return /^(\d*)(,(\d*))?\}$/.exec(cs.slice(at + 1, end + 1).join(''));
-  };
-  const open: (string | null)[] = [], named = new Set<string>();
-  let out = '';
-  while (i < cs.length) {
-    if (open.length > PY_NESTING) throw new Unread('groups nested deeper than Python may read');
-    const c = cs[i++];
-    if (c === '\\') {
-      const e = escape(false);
-      out += 'code' in e ? char(e.code) : 'set' in e ? e.set : e.anchor;
-    } else if (c === '[') {
-      out += klass();
-    } else if (c === '(' && cs[i] !== '?') {
-      open.push(null);
-      out += '(';
-    } else if (c === '(') {
-      const kind = cs[i + 1] ?? '';
-      if (':=!'.includes(kind) && kind !== '') {
-        open.push(null);
-        out += `(?${kind}`;
-        i += 2;
-      } else if (kind === '#') {
-        // Python reads an escaped `)` as part of the comment.
-        let end = i + 2;
-        while (end < cs.length && cs[end] !== ')') end += cs[end] === '\\' ? 2 : 1;
-        if (end >= cs.length) throw new Unread('an unclosed comment');
-        i = end + 1;
-        // Python applies it to what stands before the comment, where JavaScript would read `x{2}(?#…)?` as lazy.
-        if ('*+?'.includes(cs[i] ?? '-') || (cs[i] === '{' && repeat(i) !== null && cs[i + 1] !== '}')) {
-          throw new Unread('a repeat right after a comment');
-        }
-      } else if (kind === 'P' && (cs[i + 2] === '<' || cs[i + 2] === '=')) {
-        const end = cs.indexOf(cs[i + 2] === '<' ? '>' : ')', i + 3), name = cs.slice(i + 3, end).join('');
-        if (end < 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Unread('a group name');
-        if (cs[i + 2] === '=') throw new Unread('a backreference');
-        if (named.has(name)) throw new Unread('a group name given twice');
-        named.add(name);
-        open.push(name);
-        out += `(?<${name}>`;
-        i = end + 1;
-      } else {
-        throw new Unread(`the group (?${kind}`);
-      }
-    } else if (c === ')') {
-      if (open.pop() === undefined) throw new Unread('an unbalanced )');
-      out += ')';
-    } else if (c === '{') {
-      // Python's repeat: `{m}`, `{m,}`, `{,n}`, `{m,n}`, `{,}`; any other `{` is the character.
-      const m = repeat(i - 1);
-      if (m === null || m[0] === '}') out += char(0x7b);
-      else if (Number(m[1] || 0) >= PY_MAXREPEAT || Number(m[3] || 0) >= PY_MAXREPEAT) throw new Unread('a repeat count Python cannot hold');
-      else {
-        out += `{${m[1] || '0'}${m[2] !== undefined ? `,${m[3]}` : ''}}`;
-        i += m[0].length;
-      }
-    } else if ('|*+?^'.includes(c)) {
-      out += c;
-    } else if (c === '.') {
-      out += String.raw`[^\n]`;
-    } else if (c === '$') {
-      out += String.raw`(?=\n?$)`;
-    } else {
-      out += char(c.codePointAt(0)!);
-    }
-  }
-  if (open.length > 0) throw new Unread('an unclosed (');
-  // Python starts a search only between characters, V8 also inside a surrogate pair, where a lookbehind sees nothing.
-  return String.raw`(?:^|(?<=[^]))(?:${out})`;
-}
-
-/** A blacklist title rule as a RegExp that reads titles as agentd's Python re does, and why the shell cannot when it
- *  cannot: then it matches every title, the empty one too, so it hides every window, with a title or without, since
- *  Python may match the empty text a window without a title is judged by. */
-export function titlePattern(p: string): { regex: RegExp; unread: string | null } {
-  try {
-    return { regex: new RegExp(fromPython(p), 'v'), unread: null };
-  } catch (error) {
-    return { regex: /(?:)/, unread: error instanceof Unread ? error.message : `JavaScript cannot compile it: ${(error as Error).message}` };
-  }
-}
-
-/** `unread`: each title rule the shell cannot read, and why; it hides every window. */
-export function parseBlacklist(json: unknown, unread?: (rule: string, why: string) => void): BlacklistRules {
-  const o = asObject(json) ?? {}, allow = o.allow === undefined ? {} : asObject(o.allow);
-  // A rule list that is not a list of strings, or an allow entry that is not an object, hides every window, as
-  // blacklist.py's unreadable file does.
-  if (allow === null) return EMPTY_BLACKLIST;
-  const lists = [o.bundle_ids, o.app_names, o.domains, o.title_patterns, allow.bundle_ids, allow.app_names, allow.domains].map((v) => v === undefined ? [] : v);
-  if (!lists.every((v): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string'))) return EMPTY_BLACKLIST;
-  const [bundles, names, domains, titles, allowBundles, allowNames, allowDomains] = lists;
-  return {
-    mode: o.mode === 'deny' ? 'deny' : 'allow',
-    bundles: new Set(bundles),
-    names: new Set(names.map(fold)),
-    domains: domains.map(fold),
-    titles: titles.map((rule) => {
-      const { regex, unread: why } = titlePattern(rule);
-      if (why !== null) unread?.(rule, why);
-      // As blacklist.py's _matches: a Windows path in a title, whichever slash the rule uses.
-      return (title: string) => title.includes(rule) || regex.test(title) || regex.test(title.replaceAll('\\', '/'));
-    }),
-    allowBundles: new Set(allowBundles),
-    allowNames: new Set(allowNames.map(fold)),
-    allowDomains: allowDomains.map(fold),
-  };
+export function parseBlacklist(json: unknown): BlacklistRules {
+  const o = asObject(json);
+  if (o === null || (o.mode !== undefined && o.mode !== 'deny')) return HIDE_ALL;
+  const lists = FIELDS.map((field) => o[field] === undefined ? [] : o[field]);
+  if (!lists.every((v): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string'))) return HIDE_ALL;
+  const [bundles, names, domains, titles, patterns] = lists;
+  return { all: false, bundles: new Set(bundles), names: new Set(names.map(fold)), domains: domains.map(fold),
+    // A pattern of an earlier version hides every window until the user has written it again.
+    titles: [...titles.map(foldTitle), ...(patterns.length > 0 ? [''] : [])] };
 }
 
 /** `host` folded: it is one of `domains` or a subdomain of one. */
@@ -318,22 +148,16 @@ function own(w: AttentionWindow, ownPids: readonly number[]): boolean {
   return (w.pid !== null && ownPids.includes(w.pid)) || OWN_BUNDLES.includes(w.bundleId ?? '');
 }
 
-/** `ownPids`: this shell's processes, which are hidden before any rule. A deny entry hides a window in both modes; then
- *  allow mode reads a window with a URL host by its host alone, any other by its bundle id or app name. */
+/** `ownPids`: this shell's processes, which are hidden before any rule. */
 export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readonly number[]): boolean {
-  if (own(w, ownPids)) return true;
+  if (rules.all || own(w, ownPids)) return true;
   if (w.bundleId !== null && rules.bundles.has(w.bundleId)) return true;
   if (w.exe != null && rules.bundles.has(w.exe.toLowerCase())) return true;
   if (w.app !== null && rules.names.has(fold(w.app))) return true;
   // Folded and without its root dot, as blacklist.py's normal_host.
-  const host = w.urlHost !== null && w.urlHost !== '' ? fold(w.urlHost).replace(/\.$/, '') : null;
-  if (host !== null && under(host, rules.domains)) return true;
-  const title = w.title ?? '';
-  if (rules.titles.some((matches) => matches(title))) return true;
-  if (rules.mode === 'deny') return false;
-  if (host !== null) return !under(host, rules.allowDomains);
-  return !((w.bundleId !== null && rules.allowBundles.has(w.bundleId))
-    || (w.app !== null && w.app !== '' && rules.allowNames.has(fold(w.app))));
+  if (w.urlHost !== null && w.urlHost !== '' && under(fold(w.urlHost).replace(/\.$/, ''), rules.domains)) return true;
+  const title = foldTitle(w.title ?? '');
+  return rules.titles.some((t) => title.includes(t));
 }
 
 // agentd's key pattern (brain/egress.py _KEY) written for JavaScript: no conditionals, and a possessive run as a lookahead
@@ -640,6 +464,8 @@ const AFTER_NAMED = String.raw`(?:${NAMED}${SECRET_NAME}${SEP}|${GLUED})\[已遮
   + String.raw`(?<run>(?:\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]|(?!\[已遮蔽:)[^\s,;"'}\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af])+)`;
 // A pattern as agentd's Python re reads it: its \s lacks \ufeff and holds \x1c-\x1f and \x85, and under (?i:) it takes
 // İ and ı for i, which JavaScript does not. The first pass's words with an i are spelled out.
+// What Python's str.isspace() holds: JavaScript's \s lacks \x1c-\x1f and \x85 and holds \ufeff.
+const PY_SPACE = String.raw`\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000`;
 const asPython = (source: string) => source.replaceAll(String.raw`\s`, PY_SPACE)
   .replace(/(?<![<\w])(?:client|private|api|authorization|basic)(?![>\w])/g, (word) => word.replaceAll('i', '[iİı]'));
 /** The characters JavaScript and agentd's Python read apart in the rules above; ſ, which JavaScript's (?i:) takes for s,
@@ -1084,19 +910,19 @@ export async function sampleKnown(ask: () => Promise<HelperAnswer<'attention.sam
   return first.ok && first.result.secure_input === null ? ask() : first;
 }
 
-const ASKED = new Set(['com.apple.Safari', 'com.google.Chrome', 'chrome.exe', 'msedge.exe']);
+/** The browsers that tell a private window apart. */
+const ASKED = new Set(['com.google.Chrome', 'chrome.exe', 'msedge.exe']);
 
-/** Only these browsers are asked (`browser.front_tab`): Safari and Chrome on macOS, Chrome and
- *  Edge on Windows. */
+/** Whether the background asks this browser for its front tab. Any other one is not read. */
 export function browserAsks(bundleId: string | null): boolean {
   return bundleId !== null && ASKED.has(bundleId);
 }
 
-/** An app that is not mayBePrivate is known not incognito; another browser, a packaged app,
- *  or a tab that could not be read (no Automation grant, an error), is unknown. `reply` is the `browser.front_tab` answer,
+/** An app that is not mayBePrivate is known not incognito; another browser, a packaged app of an unknown
+ *  program, or a tab that could not be read (no Automation grant, an error), is unknown. `reply` is the `browser.front_tab` answer,
  *  null when not asked; it tells about window `windowId` only when it names that window. */
-export function browserState(bundleId: string | null, reply: HelperAnswer<'browser.front_tab'> | null, windowId: number | null): { host: string | null; incognito: boolean | null } {
-  if (!mayBePrivate(bundleId)) return { host: null, incognito: false };
+export function browserState(app: WindowApp, reply: HelperAnswer<'browser.front_tab'> | null, windowId: number | null): { host: string | null; incognito: boolean | null } {
+  if (!mayBePrivate(app.appId, app.exe)) return { host: null, incognito: false };
   if (reply === null || !reply.ok) return { host: null, incognito: null };
   if (windowId === null || reply.result.window_id !== windowId) return { host: null, incognito: null };
   return { host: normalHost(reply.result.url_host), incognito: reply.result.incognito };
@@ -1105,18 +931,11 @@ export function browserState(bundleId: string | null, reply: HelperAnswer<'brows
 /** The page a window shows: its site ('' for a page without one, null when it could not be read) and whether the window is private. */
 export interface Tab { host: string | null; incognito: boolean | null }
 
-export interface WindowApp { appId: string | null; exe?: string | null }
-
-/** The browser `app` is, a packaged one by its program's name; undefined when it is none. */
-export function browserOf(app: WindowApp): string | null | undefined {
-  return [app.appId, app.exe?.toLowerCase()].find(isBrowser);
-}
-
 /** The page of one window, for what the user asked for (a collaboration or an act). Any browser is asked; an app that is none
  *  has no page. */
 export async function windowTab(helper: HelperPort, app: WindowApp, windowId: number, signal?: AbortSignal): Promise<Tab> {
   const browser = browserOf(app);
-  if (browser == null) return { host: null, incognito: app.exe == null && mayBePrivate(app.appId) ? null : false };
+  if (browser == null) return { host: null, incognito: mayBePrivate(app.appId, app.exe) ? null : false };
   const r = await helper.request('browser.front_tab', { app_id: browser, window_id: windowId }, signal);
   if (!r.ok || r.result.window_id !== windowId) return { host: null, incognito: null };
   return { host: r.result.url_host === '' ? '' : normalHost(r.result.url_host), incognito: r.result.incognito };
@@ -1153,7 +972,7 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
     front: f && {
       app: f.name, bundleId: f.app_id, exe: f.exe, pid: f.pid, windowId: f.window?.window_id ?? null,
       // A window that may be incognito gets no title; the AX title of the focused window comes before the CG window name.
-      title: mayBePrivate(f.app_id) && c.browser.incognito !== false ? null : f.focused_window_title || (f.window?.title ?? null),
+      title: mayBePrivate(f.app_id, f.exe) && c.browser.incognito !== false ? null : f.focused_window_title || (f.window?.title ?? null),
       urlHost: c.browser.host, category: f.category,
     },
     frontIncognito: f ? c.browser.incognito : false,
@@ -1184,8 +1003,8 @@ export function windowPart(s: AttentionSample, rules: BlacklistRules, ownPids: r
     front = own(s.front, ownPids) ? { ...hidden, own: true } : hidden;
     hiddenFrontId = s.front.windowId;
     focusWindow = null;
-  } else if (s.front && s.frontIncognito === null && mayBePrivate(s.front.bundleId)) {
-    // Incognito state unknown (always for Safari): only the app, as content capture blocks it as browser_unknown.
+  } else if (s.front && s.frontIncognito === null && mayBePrivate(s.front.bundleId, s.front.exe)) {
+    // Incognito state unknown: only the app, as content capture blocks it as browser_unknown.
     front = { app: s.front.app, bundle_id: s.front.bundleId };
   } else {
     const w = s.front ?? { app: null, bundleId: null, pid: null, windowId: null, title: null, urlHost: null };

@@ -1,65 +1,34 @@
 {
-  "anyOf": [
-    {
-      "type": "object",
-      "properties": {
-        "list": {
-          "const": "allow"
-        },
-        "field": {
-          "enum": [
-            "bundle_ids",
-            "app_names",
-            "domains"
-          ]
-        },
-        "value": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200
-        }
-      },
-      "required": [
-        "list",
-        "field",
-        "value"
+  "type": "object",
+  "properties": {
+    "field": {
+      "enum": [
+        "bundle_ids",
+        "app_names",
+        "domains",
+        "titles",
+        "title_patterns",
+        "mode"
       ]
     },
-    {
-      "type": "object",
-      "properties": {
-        "list": {
-          "const": "deny"
-        },
-        "field": {
-          "enum": [
-            "bundle_ids",
-            "app_names",
-            "domains",
-            "title_patterns"
-          ]
-        },
-        "value": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200
-        }
-      },
-      "required": [
-        "field",
-        "value"
-      ]
+    "value": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
     }
+  },
+  "required": [
+    "field",
+    "value"
   ],
   "examples": [
     {
-      "list": "allow",
-      "field": "domains",
-      "value": "github.com"
-    },
-    {
       "field": "app_names",
       "value": "Slack"
+    },
+    {
+      "field": "domains",
+      "value": "github.com"
     }
   ]
 }

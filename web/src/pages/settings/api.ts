@@ -7,7 +7,7 @@ import type {
   MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveStatsResponse,
   SettingsResetResponse,
 } from '../../bridge/agentd-routes.generated';
-import type { AllowField, BlacklistField, WireBlacklist, WireKernelModels, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
+import type { BlacklistField, WireBlacklist, WireKernelModels, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type {
   WireCatalog,
   WireChatgpt,
@@ -137,11 +137,8 @@ export const saveBriefSettings = (body: Partial<BriefSettings>) => post<BriefSet
 
 export const addBlacklist = (field: BlacklistField, value: string, delete_existing: boolean) =>
   post<BlacklistAddResponse>('/blacklist', { field, value, delete_existing });
-export const removeBlacklist = (field: BlacklistField, value: string) => del<BlacklistRemoveResponse>('/blacklist', { field, value });
+export const removeBlacklist = (field: keyof WireBlacklist, value: string) => del<BlacklistRemoveResponse>('/blacklist', { field, value });
 export const restoreBlacklist = () => post<BlacklistDefaultsResponse>('/blacklist/defaults', {});
-export const setBlacklistMode = (mode: WireBlacklist['mode']) => post<{ mode: WireBlacklist['mode'] }>('/blacklist/mode', { mode });
-export const addAllow = (field: AllowField, value: string) => post<BlacklistAddResponse>('/blacklist', { list: 'allow', field, value });
-export const removeAllow = (field: AllowField, value: string) => del<BlacklistRemoveResponse>('/blacklist', { list: 'allow', field, value });
 
 export type Range = '15m' | '1h' | 'today';
 export const forgetRecent = (range: Range) => del<Record<string, number>>(`/observation?range=${range}`);

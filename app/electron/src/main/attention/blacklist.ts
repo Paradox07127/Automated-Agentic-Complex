@@ -1,23 +1,22 @@
-// `<agentd_state_dir>/blacklist.json` for the attention heartbeat.
+// `<agentd_state_dir>/blacklist.json`, which agentd writes.
 import { readFileSync, statSync } from 'node:fs';
-import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../../common/attention.ts';
-import type { ErrorInput } from '../../common/error-record.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import { type BlacklistRules, HIDE_ALL, parseBlacklist } from '../../common/attention.ts';
+import { configStore } from '../config-store.ts';
+import { writeAtomic } from '../files.ts';
+
+const read = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
 export class BlacklistFile {
   private readonly path: string;
-  private readonly record: ((e: ErrorInput) => void) | undefined;
-  private readonly recorded = new Set<string>();
   private stamp: string | null = null;
-  private current: BlacklistRules = EMPTY_BLACKLIST;
+  private current: BlacklistRules = HIDE_ALL;
 
-  /** `record`: gets a `blacklist_pattern_invalid` record once for each title rule the shell cannot read. */
-  constructor(path: string, record?: (e: ErrorInput) => void) {
+  constructor(path: string) {
     this.path = path;
-    this.record = record;
   }
 
-  /** Read again when `(ino, size, mtimeNs)` changes; no file, an unreadable file, or invalid/non-object JSON fails closed to
-   *  the empty allow list, which reads nothing. */
+  /** Read again when `(ino, size, mtimeNs)` changes; no file, an unreadable file, or invalid/non-object JSON hides every window. */
   rules(): BlacklistRules {
     let stamp: string;
     try {
@@ -25,20 +24,40 @@ export class BlacklistFile {
       stamp = `${st.ino}:${st.size}:${st.mtimeNs}`;
     } catch {
       this.stamp = null;
-      return this.current = EMPTY_BLACKLIST;
+      return this.current = HIDE_ALL;
     }
     if (stamp === this.stamp) return this.current;
     try {
-      this.current = parseBlacklist(JSON.parse(readFileSync(this.path, 'utf8')), (rule, why) => {
-        if (this.recorded.has(rule)) return;
-        this.recorded.add(rule);
-        this.record?.({ component: 'shell', code: 'blacklist_pattern_invalid', message: `blacklist.json title pattern not read: ${why}`,
-          detail: `title rule ${JSON.stringify(rule)} in ${this.path}: ${why}` });
-      });
+      this.current = parseBlacklist(read(this.path));
     } catch {
-      this.current = EMPTY_BLACKLIST;
+      this.current = HIDE_ALL;
     }
     this.stamp = stamp;
     return this.current;
   }
+}
+
+/** What an earlier version left in the file `path` for the user to hear about: `onlyListed`, a list of the only windows to
+ *  read, which hides every window until `forgetOnlyListed`; `patterns`, title rules to write again as plain text. */
+export function leftFromBefore(path: string): { onlyListed: boolean; patterns: boolean } {
+  let file: Record<string, unknown> | null = null;
+  try {
+    file = asObject(read(path));
+  } catch { /* a file that cannot be read has its own error */ }
+  const old: unknown = file?.title_patterns;
+  return { onlyListed: file?.mode === 'allow',
+    patterns: Array.isArray(old) && old.some((rule) => typeof rule === 'string' && (rule === '' || /[\\^$.|?*+()[\]{}]/.test(rule))) };
+}
+
+/** Switches Screen Awareness off while the file still has a list of the only windows to read; whether it did. */
+export function stopAwarenessOfOnlyListed(configPath: string, path: string): boolean {
+  if (!leftFromBefore(path).onlyListed) return false;
+  configStore.update(configPath, (saved) => ({ ...saved, plugins: { ...asObject(saved.plugins), screen_awareness: false } }));
+  return true;
+}
+
+/** From now on the exclusion list decides alone. The old list stays in the file. */
+export function forgetOnlyListed(path: string): void {
+  const { mode: _mode, ...file } = read(path) as Record<string, unknown>;
+  writeAtomic(path, `${JSON.stringify(file, null, 2)}\n`, 0o600);
 }

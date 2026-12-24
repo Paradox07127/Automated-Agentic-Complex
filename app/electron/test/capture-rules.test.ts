@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts';
 import { type CaptureWindow, readGate, type ReadRefusal, type ReadState } from '../src/common/capture-rules.ts';
 
-const RULES = parseBlacklist({ mode: 'deny', bundle_ids: ['com.secret'], domains: ['bank.com'], title_patterns: ['^Private'] });
+const RULES = parseBlacklist({ bundle_ids: ['com.secret'], domains: ['bank.com'], titles: ['Private'] });
 const OWN = 4000;
 const SAFARI = { app: 'Safari', bundleId: 'com.apple.Safari' };
 

@@ -8,7 +8,7 @@ import time
 import types
 import unittest
 
-from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS, user, user_beat
+from support import HANG, NO_LOG, NO_SESSIONS, user, user_beat
 
 from observation.attention import AttentionStore
 from observation.blacklist import DEFAULTS, Blacklist
@@ -50,7 +50,7 @@ class ProactiveTest(unittest.TestCase):
         self.now = T0
         self.clock = lambda: self.now
         self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
-                                    Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
+                                    Blacklist(Path(self.tmp.name) / "blacklist.json"), clock=lambda: self.now)
         self.addCleanup(self.store.close)
         self.gate = Gate(enabled=True, spawn=lambda f: f())
         self.backend, self.published, self.lines, self.busy = WantBackend(), [], [], False
@@ -135,7 +135,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
     def setUp(self):
         super().setUp()
         state = Path(self.tmp.name)
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(deny_blacklist(state / "blacklist.json")))
+        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"))
         self.addCleanup(self.server.attention.close)
         self.server.mouth = test_server.FakeMouth(["好久", "没动了。"])
         self.server.character_agent = test_server.KernelLines(self.server)
@@ -239,7 +239,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
         title it kept, garden-notes (finished) shown. Proactive
         reads the sessions as main() passes them; self.claims keeps (cue, material) of each line it claims."""
         self.request("PUT", "/observation/quiet", {"on": False})
-        self.server.attention.blacklist.path.write_text(json.dumps({**DEFAULTS, "mode": "deny"}), encoding="utf-8")
+        self.server.attention.blacklist.path.write_text(json.dumps(DEFAULTS), encoding="utf-8")
         self.server.share_agent_sessions = self.server.share_typed_text = True
         self.server.mouth = EchoMouth([])
         self.server.gate = Gate(enabled=True)
@@ -247,7 +247,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.server.session_logs = types.SimpleNamespace(
             running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
             hide=lambda *key: hidden.add(key), start=lambda: None, stop=hidden.clear)
-        self.server.attention.blacklist.add("title_patterns", "bank")
+        self.server.attention.blacklist.add("titles", "bank")
         log = lambda *args, **extra: test_server.ServerTest.log(self, *args, **extra)  # noqa: E731
         asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}
         for session, cwd, prompt, end in (("A", "/w/vault-ledger", "bank transfer", {"hook_event_name": "Stop"}),
@@ -256,7 +256,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
             self.assertTrue(log("UserPromptSubmit", session=session, cwd=cwd, prompt=prompt))
             self.assertTrue(log(end.pop("hook_event_name"), session=session, cwd=cwd, **end))
         self.assertEqual(sorted(self.server.registry.titles().values()), ["garden notes", "payroll plan"])
-        self.server.attention.blacklist.add("title_patterns", "payroll")
+        self.server.attention.blacklist.add("titles", "payroll")
         self.claims = []
         claim = self.server.claim_line
 

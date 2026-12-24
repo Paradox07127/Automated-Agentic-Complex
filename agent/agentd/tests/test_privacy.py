@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import give_stores, add_episode, add_session, budget_store, deny_blacklist, enable_plugins, request
+from support import give_stores, add_episode, add_session, budget_store, enable_plugins, request
 from observation.capture import CaptureManager
 from character.gate import Gate
 from observation.privacy import ConsentPolicy, delete_stored, saved_switch, scope_signature
@@ -37,7 +37,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.root=Path(self.temp.name);self.config=self.root/'config.json'
         self.settings={"share_window_text":True,"share_page_text":True,"share_screenshots":True}
         self.save()
-        black=Blacklist(deny_blacklist(self.root/'blacklist.json'))
+        black=Blacklist(self.root/'blacklist.json')
         self.attention=AttentionStore(self.root/'attention.sqlite',black)
         self.addCleanup(self.attention.close)
         self.front={"window_id":42,"pid":1234,"app":"Fixture","title":"Synthetic"}
@@ -59,19 +59,19 @@ class PrivacyRevocationTest(unittest.TestCase):
         thread=serve_in_thread(self.server);self.addCleanup(thread.join,2);self.addCleanup(self.server.shutdown)
 
     def test_revoked_window_text_is_removed_before_next_context_without_restart(self):
-        self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
+        self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
         self.save(share_window_text=False)
-        self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
+        self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
         self.assertIsNone(self.server.capture.window_text())
         self.save(share_window_text=True)
-        self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'),'re-enabling cannot resurrect a cache')
+        self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context(),'re-enabling cannot resurrect a cache')
 
     def test_reducing_context_level_or_unreadable_config_fails_closed(self):
         for value in ({"screen_context_level":"status"},None):
             with self.subTest(value=value):
                 if value is None: self.config.write_text('{', encoding='utf-8')
                 else: self.save(**value)
-                self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
+                self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
 
     def test_with_the_daily_brief_off_a_revocation_and_a_blacklist_delete_take_the_work_records_they_cover(self):
         self.server.memory=Memory(open_store(self.root/'domain.sqlite'));self.addCleanup(self.server.memory.db.close)
@@ -82,7 +82,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.save(share_page_text=False);self.server.sync_privacy()
         self.assertEqual(kept(),['SYNTHETIC_HIDDEN record','window record'])  # window text is still shared
         self.serve()
-        body={"field":"title_patterns","value":"SYNTHETIC_HIDDEN","delete_existing":True}
+        body={"field":"titles","value":"SYNTHETIC_HIDDEN","delete_existing":True}
         self.assertEqual(request(self,'POST','/blacklist',body,'ui')[0],200)
         self.assertEqual(kept(),['window record'])
 
@@ -103,31 +103,23 @@ class PrivacyRevocationTest(unittest.TestCase):
             revoking.start();resuming.start();revoking.join(2);resuming.join(2)
         self.assertFalse(revoking.is_alive());self.assertFalse(resuming.is_alive())
 
-    def test_revoked_page_messages_are_not_persisted(self):
-        self.serve();self.save(share_page_text=False)
-        body={"type":"page","ts":time.time(),"url_host":"example.com","title":"Fixture","text":"REVOKED_PAGE_SECRET"}
-        self.assertEqual(request(self,'POST','/context/browser',body,'hook')[0],200)
-        self.assertEqual(self.attention.db.execute('SELECT COUNT(*) FROM context').fetchone()[0],0)
-        self.assertFalse(request(self,'GET','/context/browser/policy',token='hook')[1]['text_enabled'])
-
     def test_a_saved_wider_scope_waits_for_a_restart(self):
         self.assertTrue(self.server.page_text_allowed())
         self.server.share_page_text=False  # what this run started with
         self.assertFalse(self.server.page_text_allowed())
 
     def test_native_revocation_tombstone_survives_a_quick_off_on(self):
-        self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
+        self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
         self.save(share_window_text=False)
         self.save(share_window_text=True)  # the next file poll only sees the final grant
         self.server.sync_privacy(['window_text'])
-        self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
+        self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
 
     def test_dry_run_counts_equal_the_rows_the_real_sync_then_deletes(self):
         self.server.share_typed_text=True;self.save(share_typed_text=True);self.server.sync_privacy();self.serve()
         now=time.time()
         self.attention.ingest_events([{"ts":now,"kind":"value","app":"Fixture","value":"SYNTHETIC_TYPED"},
                                       {"ts":now,"kind":"prompt","app":"claude","value":"SYNTHETIC_PROMPT"}])
-        self.attention.ingest_browser({"type":"page","ts":time.time(),"url_host":"example.com","text":"page secret"})
         s=self.server;s.episodes,s.memory=(kind(open_store(self.root/'domain.sqlite')) for kind in (Episodes,Memory))
         self.addCleanup(s.episodes.db.close);self.addCleanup(s.memory.db.close)
         typed=add_episode(s.episodes,1,2,"t","d",[{"subject":"x"}],requires=["page_text","typed_text"])
@@ -135,8 +127,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         s.memory.add("observed one","observed_context",evidence=[f"episode:{typed}@d",f"episode:{linked}@d"])
         s.memory.add("told via linked","asserted_by_user",evidence=[f"episode:{linked}@d"])
         s.memory.add("observed kept","observed_context",evidence=[f"episode:{kept}@d"])
-        queries={"browser_text":(self.attention.db,"SELECT COUNT(*) FROM context"),
-                 "typed_values":(self.attention.db,"SELECT COUNT(*) FROM events_raw WHERE kind='value' AND value IS NOT NULL"),
+        queries={"typed_values":(self.attention.db,"SELECT COUNT(*) FROM events_raw WHERE kind='value' AND value IS NOT NULL"),
                  "episodes":(s.episodes.db,"SELECT COUNT(*) FROM episodes"),
                  "facts":(s.memory.db,"SELECT COUNT(DISTINCT fact_id) FROM facts WHERE state IN ('active','candidate')")}
         rows=lambda:{k:conn.execute(sql).fetchone()[0] for k,(conn,sql) in queries.items()}
@@ -149,7 +140,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         after=rows()
         self.assertEqual({k:dry['counts'][k] for k in queries},{k:before[k]-after[k] for k in queries})
         self.assertEqual({k:dry['counts'][k] for k in queries},
-                         {"browser_text":1,"typed_values":1,"episodes":2,"facts":2})
+                         {"typed_values":1,"episodes":2,"facts":2})
 
 
 KINDS=('window_text','page_text','screenshots','background_screenshots','typed_text','agent_sessions')
@@ -180,7 +171,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.addCleanup(switches.stop)
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name);self.config=self.root/'config.json'
-        black=Blacklist(deny_blacklist(self.root/'blacklist.json'))
+        black=Blacklist(self.root/'blacklist.json')
         self.attention=AttentionStore(self.root/'attention.sqlite',black);self.addCleanup(self.attention.close)
         self.attention.db=in_memory(self.attention.db)
         self.server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,tick_interval=1000)
@@ -210,8 +201,6 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         events=[event for entry,event in ((('typed_text','attention'),{'ts':now,'kind':'value','app':'Fixture','value':'SYNTHETIC_TYPED'}),
                                           (('agent_sessions','attention'),{'ts':now,'kind':'agent','app':'Fixture'})) if not there[entry]]
         if events: self.attention.ingest_events(events)
-        if not there['page_text','attention']:
-            self.attention.ingest_browser({'type':'page','ts':now,'url_host':'example.com','text':'page secret'})
         for kind in KINDS:
             if not there[kind,'episodes']: add_episode(s.episodes,1,2,kind,'d',[{'subject':kind}],requires=[kind])
             if not there[kind,'work']:
@@ -230,13 +219,12 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         return {**{(kind,'episodes'):kind in episodes for kind in KINDS},**{(kind,'work'):kind in records for kind in KINDS},
                 ('typed_text','attention'):count(a,'SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL'),
                 ('agent_sessions','attention'):count(a,"SELECT COUNT(*) FROM events_raw WHERE kind='agent'"),
-                ('page_text','attention'):count(a,'SELECT COUNT(*) FROM context'),
                 ('observations','activity'):count(self.server.activity_db,'SELECT COUNT(*) FROM observation_frames')}
 
     def empty(self):
         s=self.server
         with self.attention.lock:
-            self.attention.db.execute('DELETE FROM events_raw');self.attention.db.execute('DELETE FROM context');self.attention.db.commit()
+            self.attention.db.execute('DELETE FROM events_raw');self.attention.db.commit()
         s.episodes.clear()
         with self.work.lock,self.work.db:
             self.work.db.execute('DELETE FROM session_summaries')

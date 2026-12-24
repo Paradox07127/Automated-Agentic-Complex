@@ -102,7 +102,7 @@ enum Permissions {
             done.wait()
         case "automation": automate("com.apple.Terminal", ask: true)
         // Only a running browser can be asked; one after the other, as each prompt waits for its answer.
-        case "browserAutomation": for appId in Browser.all { automate(appId, ask: true) }
+        case "browserAutomation": for appId in Browser.scripted { automate(appId, ask: true) }
         case "notifications":
             // Asking also lists the app in System Settings › Notifications.
             guard inApp else { break }

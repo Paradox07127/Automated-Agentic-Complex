@@ -3,20 +3,19 @@ import binascii
 import datetime
 import logging
 import sqlite3
-import time
 from urllib.parse import parse_qs, urlparse
 
 from infra import plugins
 from character.behavior import category
 from observation.attention import BUCKETS
-from observation.blacklist import HIDDEN, bare_host
+from observation.blacklist import bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
 from observation import activity
+from observation.timeline import READ
 from observation.user_now import ABSENT
 from daemon.constants import RAW_KINDS, RAW_PAST, RAW_TEXT
 from infra.localtime import midnight
-from infra.numbers import finite_number
 from api.views import _window_id
 
 RAW_AHEAD = 5.0  # seconds past now a raw event's ts may be
@@ -90,11 +89,11 @@ def _timeline_record(record, now):
     return row
 
 
-def _read_record(kind, ts, text, *, app, bundle_id, pid, window_id, title, url_host):
-    """The timeline record of a window's or a web page's text."""
-    return {"ts": ts, "kind": kind, "app": app or None, "bundle_id": bundle_id, "pid": pid, "window_id": window_id,
+def _read_record(ts, text, *, app, bundle_id, pid, window_id, title, url_host):
+    """The timeline record of a window's text."""
+    return {"ts": ts, "kind": READ, "app": app or None, "bundle_id": bundle_id, "pid": pid, "window_id": window_id,
             "window_title": title and title[:TIMELINE_TEXT["window_title"]], "url_host": url_host, "target": None,
-            "keys": None, "text": None, "tree": {"mode": kind, "text": text[:TREE_MAX]}}
+            "keys": None, "text": None, "tree": {"mode": READ, "text": text[:TREE_MAX]}}
 
 
 def _typed_record(row):
@@ -223,7 +222,7 @@ class ContextInputMixin:
         # At the level "window" recorded actions bring the text the window's controls give; other text only comes here.
         if timeline is not None and result.get("accepted") and not paused and body["text"].strip() and consent["window_text"] \
                 and (body["source"] == "ocr" or level != "window" or not self._actions_recorded()):
-            timeline.ingest([_read_record("screen_text", self.server.clock(), body["text"],
+            timeline.ingest([_read_record(self.server.clock(), body["text"],
                                           **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})],
                             tree_generation=generation, live=False)
         self.json(202,result)
@@ -254,46 +253,6 @@ class ContextInputMixin:
             return self.json(413, {"error": "too_large"})
         self.json(*self.server.capture.image(body["request_id"], body["window_id"], image, body.get("url_host"),
                                              keep=not self.server.screen_paused()))
-
-    def _browser(self, body):
-        store = self.server.attention
-        if store is None:
-            return self.json(503, {"error": "no_attention"})
-        optional_str = lambda v: v is None or isinstance(v, str)
-        optional_id = lambda v: v is None or isinstance(v, str) and len(v) <= 64
-        optional_int = lambda v, low: v is None or isinstance(v, int) and not isinstance(v, bool) and low <= v < 2**63
-        if not (finite_number(body.get("ts"))
-                and all(k not in body or type(body[k]) is bool for k in ("window_focused", "visible", "audible"))
-                and (body.get("url_host") == HIDDEN["app"] or _url_host(body.get("url_host"))) and optional_str(body.get("title"))
-                and optional_id(body.get("browser_session")) and optional_id(body.get("document_id"))
-                and optional_int(body.get("tab_id"), -2**63) and optional_int(body.get("revision"), 1)
-                and (body["type"] in ("heartbeat", "selection_cleared")
-                     or body["type"] == "page" and isinstance(body.get("text"), str)
-                     or body["type"] == "selection" and isinstance(body.get("text"), str) and body["text"].strip())):
-            return self.json(400, {"error": "invalid_browser"})
-        if self.server.paused_at(body["ts"]):
-            return self.json(200, {})
-        generation = store.context_generation  # before consent, so a revocation in between drops the text
-        timeline = self.server.timeline
-        tree_generation = timeline and timeline.tree_generation
-        # Enforce the switch again: an older extension or a policy response in flight cannot bypass it.
-        if body["type"] in ("page", "selection") and not self.server.page_text_allowed():
-            return self.json(200, {})
-        record = store.ingest_browser(body, generation=generation)
-        if timeline is not None and record is not None and record["type"] == "page" and record["text"].strip():
-            timeline.ingest([_read_record("page", record["ts"], record["text"], app=None, bundle_id=None, pid=None,
-                                          window_id=None, title=record["title"], url_host=record["url_host"])],
-                            tree_generation=tree_generation, live=False)
-        agent = self.server.character_agent
-        observations = agent and agent.observations
-        if observations and record is not None:
-            # Secure input, a lock or sleep that starts before the commit drops it too.
-            capture_valid=lambda:store.browser_capture_allowed() and record['ts']>=store._browser_after
-            observations.ingest('browser',record['text'],metadata={k:v for k,v in record.items() if k!='text'},at=record['ts'],
-                capture_valid=capture_valid,
-                source_key='browser:'+str(record['browser_session'])+':'+str(record['tab_id'])+':'+record['type'])
-        self.server._browser_at = time.time()
-        self.json(200, {})
 
     def _attention_summary(self):
         query = parse_qs(urlparse(self.path).query)

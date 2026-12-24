@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { appKitY, type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
+import { appKitY, type AttentionSample, type BlacklistRules, HIDE_ALL, parseBlacklist } from '../src/common/attention.ts';
 import { err, type FakeAnswer, ok, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
@@ -14,7 +14,7 @@ import { settle } from './wait.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 
 // Deny mode with no rules: every window but our own is read.
-const NO_RULES = parseBlacklist({ mode: 'deny' });
+const NO_RULES = parseBlacklist({});
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
@@ -295,15 +295,27 @@ test('a packaged app excluded by its program file name, or whose program file is
     [['wordpad.exe'], 'Notepad.exe', false],
     [[], null, true],
   ] as const) {
-    const t = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: bundles }), helper: { 'attention.sample': ok(notepad(exe)) } });
+    const t = setup({ blacklist: parseBlacklist({ bundle_ids: bundles }), helper: { 'attention.sample': ok(notepad(exe)) } });
     t.sampler.agentd(true);
     await t.second();
     await t.second();
     const at = `${JSON.stringify(bundles)} ${exe}`;
     assert.ok(t.posts.length >= 2, at);
-    assert.deepEqual(t.posts.map((b) => b.front), t.posts.map(() => (hidden ? { app: '<hidden>' } : { app: 'Notepad', bundle_id: appId })), at);
+    assert.deepEqual(t.posts.map((b) => b.front), t.posts.map(() => (hidden ? { app: '<hidden>' } : { app: 'Notepad', bundle_id: appId, pid: 31, window_id: 5, title: 'secret.txt', url_host: null })), at);
     t.sampler.agentd(false);
   }
+});
+
+test('a front Safari window is asked for no page and brings no permission request', async () => {
+  const safari = { pid: 611, name: 'Safari', app_id: 'com.apple.Safari', focused_window_title: 'Docs',
+    window: { window_id: 812, pid: 611, bounds: { x: 0, y: 25, width: 1440, height: 875 }, title: 'Docs' } };
+  const t = setup({ helper: { 'attention.sample': ok(sampleResult({ front: safari })), 'browser.front_tab': err('automation_undetermined') } });
+  t.sampler.agentd(true);
+  await t.second();
+  await t.second();
+  assert.deepEqual(t.posts.at(-1)!.front, { app: 'Safari', bundle_id: 'com.apple.Safari' });
+  assert.deepEqual(t.requests.filter(([op]) => op === 'browser.front_tab' || op === 'permissions.request'), []);
+  t.sampler.agentd(false);
 });
 
 test('screen awareness off: no titles, no browser tab, no audio app ids, and no beat has a window part', async () => {
@@ -519,23 +531,23 @@ test('BlacklistFile: a saved change applies at the next read; no file, invalid J
   const dir = mkdtempSync(join(tmpdir(), 'attention-blacklist-')), path = join(dir, 'blacklist.json');
   try {
     const file = new BlacklistFile(path);
-    for (const [json, expected] of [[null, EMPTY_BLACKLIST], ['{"mode":"deny","bundle_ids":["a"]}', parseBlacklist({ mode: 'deny', bundle_ids: ['a'] })],
-      ['{"mode": de', EMPTY_BLACKLIST], ['{"mode":"deny"}', NO_RULES], ['["not an object"]', EMPTY_BLACKLIST]] as const) {
+    for (const [json, expected] of [[null, HIDE_ALL], ['{"mode":"deny","bundle_ids":["a"]}', parseBlacklist({ bundle_ids: ['a'] })],
+      ['{"mode": de', HIDE_ALL], ['{"mode":"deny"}', NO_RULES], ['["not an object"]', HIDE_ALL]] as const) {
       if (json !== null) writeFileSync(path, json);
       assert.deepEqual(file.rules(), expected, String(json));
     }
     rmSync(path);
-    assert.deepEqual(file.rules(), EMPTY_BLACKLIST);
+    assert.deepEqual(file.rules(), HIDE_ALL);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('incognito: a deny-mode blacklist.json that lists nothing still hides an incognito window in the beat', async () => {
+test('incognito: an exclusion list with nothing on it still hides an incognito window in the beat', async () => {
   for (const incognito of [true, false]) {
     const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',
       window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } });
-    const t = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: [] }), helper: { 'attention.sample': ok(chrome),
+    const t = setup({ blacklist: parseBlacklist({ bundle_ids: [] }), helper: { 'attention.sample': ok(chrome),
       'browser.front_tab': ok({ url_host: 'private.example', incognito, window_id: 3 }) } });
     t.sampler.agentd(true);
     await t.second();

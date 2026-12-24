@@ -15,7 +15,7 @@ import { settle } from './wait.ts';
 
 test('no recorder watches without screen awareness, before agentd first answers or while it says paused; its answer that intake is on starts both', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'recorders-'));
-  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
+  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({}));
   const requests: [string, Record<string, unknown>][] = [], timers = new Set<() => void>();
   const helper = { request: async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
     requests.push([op, params]);
@@ -56,7 +56,7 @@ test('no recorder watches without screen awareness, before agentd first answers 
 
 test('the front window is read for the timeline only at level window; at focused its record arrives without a read', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'recorders-'));
-  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
+  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({}));
   try {
     for (const [level, reads] of [[undefined, 0], ['focused', 0], ['window', 2]] as const) {
       const timers = new Set<() => void>(), posted: { kind: string }[] = [];

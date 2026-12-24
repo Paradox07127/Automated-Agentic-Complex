@@ -178,7 +178,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
             left = Path(f"{path}{suffix}")
             self.assertNotIn(MARKER.encode(), left.read_bytes() if left.exists() else b"", suffix)
         with closing(open_store(path)) as db:
-            summaries = Summaries(db, Blacklist(support.deny_blacklist(state / "blacklist.json")))
+            summaries = Summaries(db, Blacklist(state / "blacklist.json"))
             self.assertEqual([row["text"] for row in summaries.latest()], ["回了邮件", "修复导出分页"])
             self.assertEqual(summaries.search("分页"), [{"segment": int(NOON), "text": "修复导出分页"}])
         with closing(RunStore(state / "character-agent" / "runs.sqlite")) as runs:
@@ -267,7 +267,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
                                                   ("daily", sunday, "completed", [("episode", "99")]), ("daily", "2026-10-31", "dismissed", [])):
                 db.execute("INSERT INTO observation_briefs VALUES (?, 'aster', ?, ?, 'UTC', 0, 0, ?, ?, 1, ?, ?, 0)",
                            (date, period, date, NOON, report, body, json.dumps([{"kind": kind, "id": ident} for kind, ident in sources])))
-        lists = Blacklist(support.deny_blacklist(state / "blacklist.json"))
+        lists = Blacklist(state / "blacklist.json")
         with closing(open_store(self.path, move_out)) as db:
             log = WorkLog(db, lambda: "aster", blacklist=lists)
             self.assertEqual([(r["period"], r["date"], r["headline"]) for r in log.reports()],
@@ -276,7 +276,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
             row = log.day("2026-11-04")
             self.assertEqual((row["requires"], row["generated_at"], row["body"]["projects"], row["body"]["suggestions"]),
                              (["page_text", "typed_text", "window_text"], NOON, [{"project": "", "summary": "回了邮件"}], ["补附件: 对方在等"]))
-            for field, value in (("app_names", "secret"), ("app_names", "mail"), ("title_patterns", "草稿")):
+            for field, value in (("app_names", "secret"), ("app_names", "mail"), ("titles", "草稿")):
                 lists.add(field, value)
                 self.assertIsNone(log.day("2026-11-04"), value)
                 lists.remove(field, value)

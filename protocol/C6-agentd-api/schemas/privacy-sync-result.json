@@ -9,9 +9,6 @@
             "task_understanding": {
               "type": "integer"
             },
-            "browser_text": {
-              "type": "integer"
-            },
             "typed_values": {
               "type": "integer"
             },
@@ -24,7 +21,6 @@
           },
           "required": [
             "task_understanding",
-            "browser_text",
             "typed_values",
             "episodes",
             "facts"
@@ -87,7 +83,6 @@
     {
       "counts": {
         "task_understanding": 0,
-        "browser_text": 0,
         "typed_values": 0,
         "episodes": 1,
         "facts": 0

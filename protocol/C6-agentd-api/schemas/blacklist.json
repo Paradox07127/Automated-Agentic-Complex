@@ -19,6 +19,12 @@
         "type": "string"
       }
     },
+    "titles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "title_patterns": {
       "type": "array",
       "items": {
@@ -26,45 +32,21 @@
       }
     },
     "mode": {
-      "enum": [
-        "allow",
-        "deny"
-      ]
-    },
-    "allow": {
-      "type": "object",
-      "properties": {
-        "bundle_ids": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "app_names": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "domains": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "bundle_ids",
-        "app_names",
-        "domains"
-      ],
-      "additionalProperties": false
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [
-    "mode",
-    "allow"
+    "bundle_ids",
+    "app_names",
+    "domains",
+    "titles",
+    "title_patterns",
+    "mode"
   ],
+  "additionalProperties": false,
   "examples": [
     {
       "bundle_ids": [
@@ -74,13 +56,11 @@
       "domains": [
         "paypal.com"
       ],
+      "titles": [
+        "工资"
+      ],
       "title_patterns": [],
-      "mode": "deny",
-      "allow": {
-        "bundle_ids": [],
-        "app_names": [],
-        "domains": []
-      }
+      "mode": []
     }
   ]
 }

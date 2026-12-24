@@ -336,8 +336,8 @@ export const entryTarget = ({ id, group }: RegEntry): NavTarget =>
 /** Rows another plug-in reads too: its card holds them as well, and either plug-in on is enough. */
 const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_use' };
 
-/** Rows that work while their plug-in is off: agentd clears Screen Awareness's records without starting it. */
-export const OFF_ROWS: ReadonlySet<string> = new Set(['delrecent', 'delact']);
+/** Rows that work while their plug-in is off: agentd clears Screen Awareness's records without starting it, and the exclusions hold for every feature that reads the screen. */
+export const OFF_ROWS: ReadonlySet<string> = new Set(['exclude', 'delrecent', 'delact']);
 
 /** Whether a row shows: its plug-in is on (or it is one of OFF_ROWS), and a developer row only in 开发者模式. Ids outside the registry count too. */
 export function rowShown(id: string, plugins: PluginState, devMode: boolean): boolean {

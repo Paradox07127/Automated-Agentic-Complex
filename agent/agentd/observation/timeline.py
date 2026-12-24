@@ -6,14 +6,13 @@ from infra.store import open_derived
 from observation import now as now_rules
 from observation.blacklist import HIDDEN, judges
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 SEGMENT_S = 600
 KEEP_S = 24 * 3600
-READS = ("screen_text", "page")  # kinds whose tree is a window's or a web page's text as lines, mode = the kind
-PAGE = "tree_mode IS 'page'"
-SCREEN = ("tree_mode IS NOT NULL AND tree_mode != 'page'"
+READ = "screen_text"  # the kind whose tree is a window's text as lines, mode = the kind
+SCREEN = ("tree_mode IS NOT NULL"
           " OR json_extract(target, '$.role') IS 'AXStaticText' AND json_extract(target, '$.title') IS NOT NULL")
-FROM_WINDOW, FROM_PAGE, FROM_PICTURE = 1, 2, 4  # bits of a summary's `screen`: what of the screen it was made from
+FROM_WINDOW, FROM_PAGE, FROM_PICTURE = 1, 2, 4  # bits of a summary's `screen`: what of the screen it was made from; only summaries of earlier versions have FROM_PAGE
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
 COLUMNS = ("ts", "segment", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "target",
            "keys", "text", "tree_mode", "tree_text")
@@ -69,7 +68,7 @@ class Timeline:
                         target = {**target, "title": None}
                     tree = {} if stale_tree else r["tree"] or {}
                     segment = int(r["ts"] // SEGMENT_S) * SEGMENT_S
-                    if r["kind"] in READS and (stale_tree or self.db.execute(
+                    if r["kind"] == READ and (stale_tree or self.db.execute(
                             "SELECT 1 FROM timeline WHERE segment = ? AND kind = ? AND app IS ? AND window_title IS ?"
                             " AND url_host IS ? AND tree_text = ?", (segment, r["kind"], r["app"], r["window_title"],
                                                                      r["url_host"], tree["text"])).fetchone()):
@@ -115,7 +114,7 @@ class Timeline:
             self._save(state)
 
     def segments(self, since=None):
-        sql, args = f"SELECT segment, COUNT(*), MIN(ts), MAX(ts), MAX(kind IN {READS}) FROM timeline", ()
+        sql, args = f"SELECT segment, COUNT(*), MIN(ts), MAX(ts), MAX(kind = '{READ}') FROM timeline", ()
         if since is not None:
             sql, args = sql + " WHERE segment > ?", (since - SEGMENT_S,)
         with self.lock:
@@ -199,21 +198,13 @@ class Timeline:
             self.db.commit()
             self.db.truncate_wal()
 
-    def clear_pages(self):
-        with self.lock:
-            self.tree_generation += 1
-            self.db.execute("DELETE FROM timeline WHERE kind = 'page'")
-            self._revision += 1
-            self.db.commit()
-            self.db.truncate_wal()
-
     def add_summary(self, segment, text, revision, sources=(), pictured=()):
         """sources: the segments, besides the last hour's, whose summaries were read for it; pictured: the WINDOW fields
         of each picture it was given."""
         with self.lock:
-            window, page, typed = self.db.execute(f"SELECT MAX({SCREEN}), MAX({PAGE}), MAX({TYPED}) FROM timeline"
-                                                  " WHERE segment = ?", (segment,)).fetchone()
-            screen, typed = (window and FROM_WINDOW or 0) | (page and FROM_PAGE or 0) | (pictured and FROM_PICTURE or 0), typed or 0
+            window, typed = self.db.execute(f"SELECT MAX({SCREEN}), MAX({TYPED}) FROM timeline"
+                                            " WHERE segment = ?", (segment,)).fetchone()
+            screen, typed = (window and FROM_WINDOW or 0) | (pictured and FROM_PICTURE or 0), typed or 0
             windows = {tuple(w) for w in self.db.execute(f"SELECT DISTINCT {', '.join(WINDOW)} FROM timeline"
                                                          " WHERE segment = ?", (segment,))} | set(pictured)
             return self.summaries.add(segment, text, screen, typed, windows, lambda: revision == self.revision, sources)

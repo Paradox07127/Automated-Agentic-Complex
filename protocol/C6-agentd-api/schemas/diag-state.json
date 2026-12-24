@@ -923,21 +923,6 @@
           ],
           "additionalProperties": false
         },
-        "browser": {
-          "type": "object",
-          "properties": {
-            "last_message_at": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "last_message_at"
-          ],
-          "additionalProperties": false
-        },
         "avatar": {
           "type": "object",
           "properties": {
@@ -957,7 +942,6 @@
       "required": [
         "agentd",
         "tts",
-        "browser",
         "avatar",
         "updated_at"
       ],
@@ -1041,132 +1025,6 @@
           ],
           "additionalProperties": false
         },
-        "page": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "properties": {
-            "url_host": {
-              "type": "string"
-            },
-            "title": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "properties": {
-                "len": {
-                  "type": "number"
-                },
-                "head": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "len",
-                "head"
-              ],
-              "additionalProperties": false
-            },
-            "text": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "properties": {
-                "len": {
-                  "type": "number"
-                },
-                "head": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "len",
-                "head"
-              ],
-              "additionalProperties": false
-            },
-            "at": {
-              "type": "string"
-            },
-            "expires_at": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "url_host",
-            "title",
-            "text",
-            "at",
-            "expires_at"
-          ],
-          "additionalProperties": false
-        },
-        "selection": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "properties": {
-            "url_host": {
-              "type": "string"
-            },
-            "title": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "properties": {
-                "len": {
-                  "type": "number"
-                },
-                "head": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "len",
-                "head"
-              ],
-              "additionalProperties": false
-            },
-            "text": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "properties": {
-                "len": {
-                  "type": "number"
-                },
-                "head": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "len",
-                "head"
-              ],
-              "additionalProperties": false
-            },
-            "at": {
-              "type": "string"
-            },
-            "expires_at": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "url_host",
-            "title",
-            "text",
-            "at",
-            "expires_at"
-          ],
-          "additionalProperties": false
-        },
         "activity": {
           "type": [
             "object",
@@ -1239,15 +1097,11 @@
             },
             "window_text": {
               "type": "string"
-            },
-            "page_text": {
-              "type": "string"
             }
           },
           "required": [
             "screenshots",
-            "window_text",
-            "page_text"
+            "window_text"
           ],
           "additionalProperties": false
         },
@@ -1258,8 +1112,6 @@
       "required": [
         "items",
         "window",
-        "page",
-        "selection",
         "activity",
         "rejected",
         "sources",
@@ -1966,9 +1818,6 @@
           "breeze_model": null,
           "unloaded": false
         },
-        "browser": {
-          "last_message_at": "2026-11-03T04:32:36.372-05:00"
-        },
         "avatar": {
           "speech_readers": 0
         },
@@ -1991,32 +1840,6 @@
             "head": "diagnost"
           }
         },
-        "page": {
-          "url_host": "github.com",
-          "title": {
-            "len": 10,
-            "head": "CI resul"
-          },
-          "text": {
-            "len": 18,
-            "head": "render_t"
-          },
-          "at": "2026-11-03T04:32:36.372-05:00",
-          "expires_at": "2026-11-03T04:42:36.372-05:00"
-        },
-        "selection": {
-          "url_host": "github.com",
-          "title": {
-            "len": 10,
-            "head": "CI resul"
-          },
-          "text": {
-            "len": 18,
-            "head": "render_t"
-          },
-          "at": "2026-11-03T04:32:36.372-05:00",
-          "expires_at": "2026-11-03T04:42:36.372-05:00"
-        },
         "activity": {
           "activity": "typing",
           "why": "keys",
@@ -2032,8 +1855,7 @@
         },
         "sources": {
           "screenshots": "not_connected",
-          "window_text": "connected",
-          "page_text": "connected"
+          "window_text": "connected"
         },
         "updated_at": "2026-11-03T04:32:36.399-05:00"
       },

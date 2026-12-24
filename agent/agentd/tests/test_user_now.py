@@ -10,8 +10,8 @@ from character.moment import TIMED, moment  # noqa: E402
 from observation.user_now import UserNow, judge  # noqa: E402
 
 
-def window(kind, wid=1, since=0.0, video_page=False):
-    return {"window": ["x.app", wid], "kind": kind, "since": since, "video_page": video_page}
+def window(kind, wid=1, since=0.0):
+    return {"window": ["x.app", wid], "kind": kind, "since": since}
 
 
 class UserNowTest(unittest.TestCase):
@@ -128,7 +128,6 @@ class UserNowTest(unittest.TestCase):
                 (window("other"), {"screen_mode": "exclusive"}, ("gaming", "graphics")),
                 (window("coding"), {"screen_mode": "exclusive"}, ("coding", "app")),
                 (window("game"), {}, ("gaming", "app")),
-                (window("browsing", video_page=True), {}, ("watching", "page")),
                 (window("media"), {"front_audio_out": True, "input": {"key_idle_s": 30}}, ("watching", "sound")),
                 (window("browsing", since=90), {}, ("other", None)),
                 (window("browsing", since=70), {}, ("reading", "page")),

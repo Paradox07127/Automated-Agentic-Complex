@@ -6,7 +6,6 @@ import sys
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
-from support import deny_blacklist
 import worklog_case
 from worklog_case import Client
 
@@ -114,23 +113,23 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.assertEqual(self.rows(), before)
 
     def test_a_new_segment_whose_project_or_folder_the_lists_hide_is_never_sent_to_the_model(self):
-        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        lists = Blacklist(Path(self.tmp.name) / "blacklist.json")
         self.service.log.blacklist = lists
         self.service.client = Client([summary()])
         self.now = T0 + 30 * MIN
         # The frames' own windows pass; only the session's folder names what the user hides.
         for rule, start, session in (("Endfield", T0, "s1"), ("/Users/u/Endfield", T0 + 30 * MIN, "s2")):
             with self.subTest(rule=rule):
-                lists.add("title_patterns", rule)
+                lists.add("titles", rule)
                 self.session(start, session=session)
                 self.now = start + 30 * MIN
                 self.service.tick(self.now)
                 self.assertEqual(self.service.client.calls, [])
                 self.assertEqual(self.rows(), [])
-                lists.remove("title_patterns", rule)
+                lists.remove("titles", rule)
                 self.service.held = {}
         # A rule on something else leaves them summarized.
-        lists.add("title_patterns", "payroll")
+        lists.add("titles", "payroll")
         self.service.client = Client([summary(), summary()])
         self.now += MIN
         self.service.tick(self.now)

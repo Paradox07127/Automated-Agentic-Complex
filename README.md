@@ -45,7 +45,7 @@
 - **角色、外观、动作与 MMD**：独立角色包自由导入、导出与批量管理；支持 EFMI 外观模组（实时开关部件与配色）；支持导入 **VMD、BVH、glTF、GLB、VRMA、FBX** 与 **MMD 整包工程**（身体/表情/镜头/音频与 `[fN]` 偏移对齐），共享跨角色舞蹈库；可选接入动作生成（按文字描述）与视频动捕。
 - **本机优先的自然语音**：支持本机按住说话（macOS 系统语音识别 / Windows 本机 SenseVoice）与打断；语音合成默认使用内置 **Breeze 引擎**，用角色的参考音频在本机克隆声音（首次使用在「功能 › 语音」下载语音模型或从本地导入），也可改用内置 **GPT-SoVITS（`gsv.cpp`）引擎**读取角色包声音模型（首次使用经确认下载共用底模或从本地文件夹导入），还支持标准 GPT-SoVITS 与 OpenAI TTS 接口；不可用时仅显示文字并写明原因，不静默回退系统朗读。
 - **可切换 AI 引擎的个人智能体**：手表盘风格主页与完整控制台；默认内置 **Pi** 引擎（支持 Anthropic、OpenAI、DeepSeek、Grok/xAI、ChatGPT 订阅、兼容/本机回环 API），可选桥接本机 **Claude Code / Codex / ACP** 及按用途路由；内置联网搜索/抓取、候选确认记忆、提醒、授权目录内后台任务与定时任务，以及单次与每日用量上限。
-- **按需感知、协作与隐私**：可选屏幕感知与每日/每周简报、按需识读屏幕/选区、Chrome 扩展、Claude Code/Codex 智能体会话进度跟踪与桌面审批、逐窗口授权的电脑操作，以及 MCP/CLI 外部智能体接入；默认采用排除名单（已内置密码管理器、聊天、银行等），也可改为仅允许名单，无痕窗口与安全输入永不读取，凭据存入系统钥匙串/DPAPI。
+- **按需感知、协作与隐私**：可选屏幕感知与每日/每周简报、按需识读屏幕/选区、Claude Code/Codex 智能体会话进度跟踪与桌面审批、逐窗口授权的电脑操作，以及 MCP/CLI 外部智能体接入；排除名单里的内容永不读取（已内置密码管理器、聊天、银行等），无痕窗口与安全输入永不读取，凭据存入系统钥匙串/DPAPI。
 
 ---
 
@@ -81,7 +81,7 @@
 | 3D 角色渲染器（macOS Metal / Windows Vulkan） | 不含源码 | 包含预编译程序 | 闭源组件；公开源码构建为纯文字模式 |
 | 游戏素材、角色包、人设与声线权重 | 不包含 | 不包含 | 零内置角色，用户在应用内导入兼容角色包 |
 | Breeze 语音模型（约 2.5–6.3 GB）、语音底模（`gsv.cpp` ~2.6 GB）与 Windows 语音识别模型 | 不包含 | 按需下载 | 首次使用时下载或确认后下载，Breeze 模型和底模都支持本地导入 |
-| 外部可选服务（自建 TTS / 动作生成 / 视频动捕 / Chrome 扩展） | 包含源码 | 不随安装包捆绑 | 按需自部署或单独安装，在「功能」页接入 |
+| 外部可选服务（自建 TTS / 动作生成 / 视频动捕） | 包含源码 | 不随安装包捆绑 | 按需自部署或单独安装，在「功能」页接入 |
 
 ---
 
@@ -116,7 +116,7 @@ flowchart LR
 
 全部使用细节、协议契约、外置服务部署与源码开发步骤均维护在 [`docs/`](docs/README.md)：
 
-- **使用指南**：[产品指南](docs/product.md) · [组件与安装](docs/components.md) · [导入外部动作](docs/guides/motion-import.md) · [浏览器扩展](docs/guides/browser-extension.md)
+- **使用指南**：[产品指南](docs/product.md) · [组件与安装](docs/components.md) · [导入外部动作](docs/guides/motion-import.md)
 - **架构与接口**：[仓库与运行架构](docs/architecture/overview.md) · [Electron 外壳与 Helper](docs/architecture/shell.md) · [agentd 后台](docs/architecture/agentd.md) · [网页 UI](docs/architecture/web-ui.md) · [工具网关](docs/architecture/tool-gateway.md) · [角色包与动作/动捕服务](docs/architecture/characters.md) · [语音服务架构](docs/architecture/voice.md)
 - **从源码开发**：环境准备、单组件构建、公开校验门禁（`python3 -I tools/qa/gate.py --profile public`）与前端假桥调试见[开发](docs/development.md)和[参与贡献](CONTRIBUTING.md)。
 

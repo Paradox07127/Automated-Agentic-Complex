@@ -18,15 +18,9 @@ class BlacklistTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / "blacklist.json"
-        self.deny = {**DEFAULTS, "mode": "deny"}
-
-    def denying(self):
-        """A Blacklist on the default lists in deny mode."""
-        self.path.write_text(json.dumps(self.deny), encoding="utf-8")
-        return Blacklist(self.path)
 
     def test_defaults_hide_password_managers_and_chats_on_both_platforms(self):
-        blacklist = self.denying()
+        blacklist = Blacklist(self.path)
         for app_id, name in (("keepassxc.exe", "KeePassXC"), ("consent.exe", "UAC"), ("weixin.exe", "Weixin"),
                              ("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "WhatsApp"),
                              ("Vendor.Package_0123456789abc!App", "Bitwarden"), ("com.apple.SecurityAgent", "Auth")):
@@ -51,7 +45,7 @@ class BlacklistTest(unittest.TestCase):
         # Every default was offered and the user removed them all.
         offered = {field: DEFAULTS[field] for field in ("bundle_ids", "app_names", "domains")}
         self.path.write_text(json.dumps({"schema": 1, "bundle_ids": [], "app_names": [], "domains": [],
-                                         "mode": "deny", "defaults_offered": offered}), encoding="utf-8")
+                                         "defaults_offered": offered}), encoding="utf-8")
         before = self.path.read_bytes()
         blacklist = Blacklist(self.path)
         bundle = "local.agenticcomplex.companion"
@@ -65,17 +59,17 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), before, "existing user blacklist is not rewritten")
 
     def test_a_domain_hides_its_window_and_a_shown_host_is_sent_normalized(self):
-        bl = self.denying()
+        bl = Blacklist(self.path)
         safari = {"app": "Safari", "bundle_id": "com.apple.Safari"}
         self.assertEqual(bl.scrub({**safari, "url_host": "my.1password.com."}), HIDDEN)
         self.assertEqual(bl.scrub({**safari, "url_host": "GitHub.com."})["url_host"], "github.com")
         self.assertFalse(bl.hides_domain("not1password.com"))
 
-    def test_title_pattern_and_reload_on_change(self):
-        bl = self.denying()
+    def test_a_title_rule_and_reload_on_change(self):
+        bl = Blacklist(self.path)
         window = {"app": "Notes", "bundle_id": "com.apple.Notes", "title": "工资条 2026"}
         self.assertFalse(bl.hides(window))
-        self.path.write_text(json.dumps({**self.deny, "title_patterns": ["工资"]}), encoding="utf-8")
+        self.path.write_text(json.dumps({**DEFAULTS, "titles": ["工资"]}), encoding="utf-8")
         stat = self.path.stat()
         os.utime(self.path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
         self.assertTrue(bl.hides(window))
@@ -85,18 +79,35 @@ class BlacklistTest(unittest.TestCase):
         self.codes = []
         return Blacklist(self.path, ErrorLog(lambda line: self.codes.append(json.loads(line)["code"])))
 
-    def test_a_title_rule_that_does_not_compile_hides_every_window_with_a_title_and_is_recorded(self):
-        self.path.write_text(json.dumps({**self.deny, "title_patterns": ["[unclosed", "工资"]}), encoding="utf-8")
+    def test_a_title_pattern_of_an_earlier_version_hides_every_window_until_it_is_removed(self):
+        self.path.write_text(json.dumps({**DEFAULTS, "title_patterns": ["工资", "^bank$", "C++"]}), encoding="utf-8")
+        bl = Blacklist(self.path)
+        data = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual((data["titles"], data["title_patterns"]), (["工资"], ["^bank$", "C++"]), "one without pattern characters is plain text")
+        notes = {"app": "Notes", "bundle_id": "com.apple.Notes"}
+        self.assertTrue(bl.hides({**notes, "title": "notes"}))
+        self.assertTrue(bl.hides({**notes, "title": ""}))
+        for rule in ("^bank$", "C++"):
+            bl.remove("title_patterns", rule)
+        self.assertFalse(bl.hides({**notes, "title": "notes"}))
+        self.assertTrue(bl.hides({**notes, "title": "工资条"}))
+
+    def test_a_list_of_the_only_windows_to_read_hides_every_window_until_it_is_forgotten_and_the_exclusions_can_be_written_before(self):
+        self.path.write_text(json.dumps({**DEFAULTS, "mode": "allow", "allow": {"app_names": ["Notes"]}, "title_patterns": ["工资"]}),
+                             encoding="utf-8")
         bl = self.recording()
-        self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "工资条"}))
-        self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
-        self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": ""}))
-        self.assertEqual(self.codes, ["blacklist_pattern_invalid"])
+        notes, slack = {"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}, {"app": "Slack"}
+        self.assertTrue(bl.add("app_names", "Slack"))
+        self.assertTrue(bl.hides(notes))
+        self.assertTrue(bl.hides_domain("example.com"))
+        self.assertTrue(bl.forget_only_listed())
+        self.assertEqual([bl.hides(window) for window in (notes, slack, {**notes, "title": "工资条"})], [False, True, True])
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["allow"], {"app_names": ["Notes"]})
+        self.assertEqual(self.codes, [])
 
     def test_an_unreadable_file_hides_every_window_and_is_recorded(self):
         # A list written as one string would otherwise be read as its characters.
-        malformed = ({**self.deny, "domains": "bank.com"}, {**self.deny, "bundle_ids": ["com.bank.app", 5]},
-                     {**self.deny, "allow": {**DEFAULTS["allow"], "app_names": "bank.com"}})
+        malformed = ({**DEFAULTS, "domains": "bank.com"}, {**DEFAULTS, "bundle_ids": ["com.bank.app", 5]}, {**DEFAULTS, "titles": "工资"})
         for text in ("{not json", "[]", *map(json.dumps, malformed)):
             with self.subTest(text=text):
                 self.path.write_text(text, encoding="utf-8")
@@ -108,15 +119,14 @@ class BlacklistTest(unittest.TestCase):
                 self.assertEqual(bl.scrub({"app": "TextEdit", "title": "notes"}), HIDDEN)
                 self.assertIn("blacklist_unreadable", self.codes)
         # Once the file is whole again its lists apply.
-        self.path.write_text(json.dumps(self.deny), encoding="utf-8")
+        self.path.write_text(json.dumps(DEFAULTS), encoding="utf-8")
         os.utime(self.path, ns=(self.path.stat().st_atime_ns, self.path.stat().st_mtime_ns + 10**9))
         self.assertFalse(bl.hides({"app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes"}))
 
     def test_an_unreadable_file_is_not_overwritten_by_an_edit(self):
         self.path.write_text("{not json", encoding="utf-8")
         bl = Blacklist(self.path)
-        for edit in (lambda: bl.add("app_names", "Notes"), lambda: bl.add("app_names", "Notes", allow=True),
-                     lambda: bl.set_mode("deny"), bl.restore_defaults):
+        for edit in (lambda: bl.add("app_names", "Notes"), bl.restore_defaults):
             with self.assertRaises(RuntimeError):
                 edit()
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{not json")
@@ -128,10 +138,10 @@ class BlacklistTest(unittest.TestCase):
                for field in fields}
         for name, stored, kept_out in (
                 # No record of what was offered: what the file lacks may be new or removed; it is hidden to be safe.
-                ("no record", {**self.deny, **old, "bundle_ids": old["bundle_ids"] + ["com.bank.app"]}, ()),
-                ("removed by the user", {**self.deny, **old, "defaults_offered": {**offered}},
+                ("no record", {**DEFAULTS, **old, "bundle_ids": old["bundle_ids"] + ["com.bank.app"]}, ()),
+                ("removed by the user", {**DEFAULTS, **old, "defaults_offered": {**offered}},
                  (("bundle_ids", "dashlane.exe"), ("bundle_ids", "consent.exe"), ("app_names", "Dashlane"))),
-                ("new in this version", {**self.deny, **old, "defaults_offered": old}, ())):
+                ("new in this version", {**DEFAULTS, **old, "defaults_offered": old}, ())):
             with self.subTest(name):
                 self.path.write_text(json.dumps(stored), encoding="utf-8")
                 bl = Blacklist(self.path)
@@ -150,15 +160,15 @@ class BlacklistTest(unittest.TestCase):
 
     def test_a_rule_that_names_a_folder_hides_a_windows_path_however_its_slashes_are_written(self):
         bl = Blacklist(self.path)
-        for rule in ("work/secret-garden", "work\\secret-garden", "work\\\\secret-garden"):
+        for rule in ("work/secret-garden", "work\\secret-garden"):
             with self.subTest(rule):
-                bl.add("title_patterns", rule)
+                bl.add("titles", rule)
                 self.assertTrue(bl.hides_text("C:\\work\\secret-garden"))
                 self.assertFalse(bl.hides_text("C:\\work\\orchard"))
                 for folder, hidden in (("secret-garden", True), ("orchard", False)):
                     window = {"app": "Editor", "bundle_id": "editor.exe", "url_host": None, "title": f"plan.txt - C:\\work\\{folder}"}
-                    self.assertEqual((bl.hides(window), entry_hides("title_patterns", rule, window)), (hidden, hidden))
-                bl.remove("title_patterns", rule)
+                    self.assertEqual((bl.hides(window), entry_hides("titles", rule, window)), (hidden, hidden))
+                bl.remove("titles", rule)
 
 
 if __name__ == "__main__":

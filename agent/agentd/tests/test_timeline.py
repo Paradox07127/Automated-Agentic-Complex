@@ -9,7 +9,7 @@ import types
 import unittest
 
 import support
-from support import UI, deny_blacklist
+from support import UI
 from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -34,7 +34,7 @@ class TimelineTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.root = Path(self.tmp.name)
         self.now = T0 + 3000
-        self.timeline = self.open(Blacklist(deny_blacklist(self.root / "blacklist.json")))
+        self.timeline = self.open(Blacklist(self.root / "blacklist.json"))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -132,7 +132,7 @@ class TimelineServerTest(unittest.TestCase):
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", UI)
         support.give_stores(self, self.server, state)
         self.server.clock = clock
-        blacklist = Blacklist(deny_blacklist(state / "blacklist.json"))
+        blacklist = Blacklist(state / "blacklist.json")
         self.server.attention = AttentionStore(state / "attention.sqlite", blacklist, clock=clock)
         self.addCleanup(self.server.attention.close)
         support.open_timeline(self, state / "timeline.sqlite", blacklist, self.server, clock=clock)

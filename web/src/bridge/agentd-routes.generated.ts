@@ -3,9 +3,6 @@
 /** protocol/C6-agentd-api/schemas/health.json */
 export interface HealthResponse { status: string; degraded: string[]; c6_contract: string }
 
-/** protocol/C6-agentd-api/schemas/context-browser-policy.json */
-export interface ContextBrowserPolicyResponse { enabled: boolean; text_enabled: boolean }
-
 /** protocol/C6-agentd-api/schemas/state.json */
 export interface StateResponse {
   epoch: number;
@@ -879,30 +876,15 @@ export interface DiagStateResponse {
       sources?: string[];
       retired?: boolean;
     };
-    browser: { last_message_at: string | null };
     avatar: { speech_readers: number };
     updated_at: string;
   };
   context: {
     items: Array<{ type: string; observation_id: string | null; at: string; expires_at: string | null; expired: boolean }>;
     window: { app: string | null; title: { len: number; head: string } | null } | null;
-    page: {
-      url_host: string;
-      title: { len: number; head: string } | null;
-      text: { len: number; head: string } | null;
-      at: string;
-      expires_at: string;
-    } | null;
-    selection: {
-      url_host: string;
-      title: { len: number; head: string } | null;
-      text: { len: number; head: string } | null;
-      at: string;
-      expires_at: string;
-    } | null;
     activity: { activity: string; why: string | null; corrected: boolean; until: string | null } | null;
     rejected: { request_id: string; state: string; detail: string; at: string; reason: string } | null;
-    sources: { screenshots: string; window_text: string; page_text: string };
+    sources: { screenshots: string; window_text: string };
     updated_at: string;
   };
   behavior: {
@@ -948,12 +930,12 @@ export interface DiagStateResponse {
 
 /** protocol/C6-agentd-api/schemas/blacklist.json */
 export interface BlacklistResponse {
-  bundle_ids?: string[];
-  app_names?: string[];
-  domains?: string[];
-  title_patterns?: string[];
-  mode: 'allow' | 'deny';
-  allow: { bundle_ids: string[]; app_names: string[]; domains: string[] };
+  bundle_ids: string[];
+  app_names: string[];
+  domains: string[];
+  titles: string[];
+  title_patterns: string[];
+  mode: string[];
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-presence.json */
@@ -2256,9 +2238,6 @@ export type HookClaudeResponse = {  } | {
   };
 };
 
-/** protocol/C6-agentd-api/schemas/context-browser.json */
-export interface ContextBrowserResponse { paused?: true }
-
 /** protocol/C6-agentd-api/schemas/integration-notify.json */
 export type IntegrationNotifyResponse = { delivered: 'voice' } | { delivered: 'card'; reason: string };
 
@@ -2302,9 +2281,7 @@ export interface IntegrationTimelineResponse {
 export interface HooksDisconnectResponse { target: 'claude'; installed: false }
 
 /** protocol/C6-agentd-api/schemas/privacy-sync-result.json */
-export type PrivacySyncResultResponse = {
-  counts: { task_understanding: number; browser_text: number; typed_values: number; episodes: number; facts: number };
-} | {
+export type PrivacySyncResultResponse = { counts: { task_understanding: number; typed_values: number; episodes: number; facts: number } } | {
   permissions: {
     window_text: boolean;
     page_text: boolean;
@@ -2478,13 +2455,10 @@ export interface MemoryFactAddedResponse { fact_id: string; reinforced?: true }
 export interface FeedbackResponse {  }
 
 /** protocol/C6-agentd-api/schemas/blacklist-add.json */
-export interface BlacklistAddResponse { added: boolean; deleted: { events: number; context: number; observations: number } }
+export interface BlacklistAddResponse { added: boolean; deleted: { events: number; observations: number } }
 
 /** protocol/C6-agentd-api/schemas/blacklist-defaults.json */
 export interface BlacklistDefaultsResponse { added: number }
-
-/** protocol/C6-agentd-api/schemas/blacklist-mode.json */
-export interface BlacklistModeResponse { mode: 'allow' | 'deny' }
 
 /** protocol/C6-agentd-api/schemas/behavior-applied.json */
 export interface BehaviorAppliedResponse { applied: boolean; why: string | null }
@@ -2917,13 +2891,13 @@ export interface AttentionDeleteResponse { deleted: number; trace_deleted: numbe
 export type MemoryDeleteResponse = { facts_deleted: number } | { cleanups: Array<{ id: string; intent: string; stage: string }> } | { id: string; intent: string; stage: string };
 
 /** protocol/C6-agentd-api/schemas/observation-delete.json */
-export interface ObservationDeleteResponse { events: number; context: number; observations: number; facts: number; episodes?: number }
+export interface ObservationDeleteResponse { events: number; observations: number; facts: number; episodes?: number }
 
 /** protocol/C6-agentd-api/schemas/blacklist-remove.json */
 export interface BlacklistRemoveResponse { removed: boolean }
 
 /** protocol/C6-agentd-api/schemas/context-item-delete.json */
-export interface ContextItemDeleteResponse { type: 'view' | 'window_text' | 'page' | 'selection'; cleared: boolean }
+export interface ContextItemDeleteResponse { type: 'view' | 'window_text'; cleared: boolean }
 
 /** protocol/C6-agentd-api/schemas/episode-deleted.json */
 export interface EpisodeDeletedResponse { deleted: 1; facts: number }
@@ -2931,7 +2905,6 @@ export interface EpisodeDeletedResponse { deleted: 1; facts: number }
 /** The response type of each route with a response schema. */
 export interface AgentdResponses {
   'GET /health': HealthResponse;
-  'GET /context/browser/policy': ContextBrowserPolicyResponse;
   'GET /state': StateResponse;
   'GET /character/state': CharacterStateResponse;
   'GET /character/state/history': CharacterStateHistoryResponse;
@@ -3028,7 +3001,6 @@ export interface AgentdResponses {
   'POST /task-understanding/:item_id/correct': TaskUnderstandingCorrectionResponse;
   'GET /agent/interactions': AgentInteractionsResponse;
   'POST /hook/claude': HookClaudeResponse;
-  'POST /context/browser': ContextBrowserResponse;
   'POST /integration/notify': IntegrationNotifyResponse;
   'POST /integration/say': IntegrationSayResponse;
   'POST /integration/motion': IntegrationMotionResponse;
@@ -3091,7 +3063,6 @@ export interface AgentdResponses {
   'POST /feedback': FeedbackResponse;
   'POST /blacklist': BlacklistAddResponse;
   'POST /blacklist/defaults': BlacklistDefaultsResponse;
-  'POST /blacklist/mode': BlacklistModeResponse;
   'POST /behavior/receipts': BehaviorAppliedResponse;
   'POST /behavior/unit_states': BehaviorAppliedResponse;
   'POST /behavior/window_scene': BehaviorWindowSceneResponse;
@@ -3246,9 +3217,6 @@ export interface ObservationBriefsSettingsRequestRequest { weekly?: boolean; min
 
 /** protocol/C6-agentd-api/schemas/task-understanding-correction-request.json */
 export type TaskUnderstandingCorrectionRequestRequest = { revision: number; action: 'correct'; text: string } | { revision: number; action: 'reject' };
-
-/** protocol/C6-agentd-api/schemas/context-browser-request.json */
-export interface ContextBrowserRequestRequest { type: 'heartbeat' | 'page' | 'selection' | 'selection_cleared' }
 
 /** protocol/C6-agentd-api/schemas/integration-line-request.json */
 export interface IntegrationLineRequestRequest { text: string; source?: string }
@@ -3508,15 +3476,7 @@ export interface MemoryFactsRequestRequest {
 export interface FeedbackRequestRequest { line_id: string; value: 'useful' | 'dismissed' | 'less' }
 
 /** protocol/C6-agentd-api/schemas/blacklist-request.json */
-export type BlacklistRequestRequest = { list: 'allow'; field: 'bundle_ids' | 'app_names' | 'domains'; value: string } | {
-  list?: 'deny';
-  field: 'bundle_ids' | 'app_names' | 'domains' | 'title_patterns';
-  value: string;
-  delete_existing: boolean;
-};
-
-/** protocol/C6-agentd-api/schemas/blacklist-mode.json */
-export interface BlacklistModeRequest { mode: 'allow' | 'deny' }
+export interface BlacklistRequestRequest { field: 'bundle_ids' | 'app_names' | 'domains' | 'titles'; value: string; delete_existing: boolean }
 
 /** protocol/C6-agentd-api/schemas/behavior-receipts-request.json */
 export interface BehaviorReceiptsRequestRequest {
@@ -3945,7 +3905,7 @@ export interface CharacterBindingRequestRequest {
 export interface MemoryFactPatchRequestRequest { text: string; expected_version: number }
 
 /** protocol/C6-agentd-api/schemas/blacklist-remove-request.json */
-export type BlacklistRemoveRequestRequest = { list: 'allow'; field: 'bundle_ids' | 'app_names' | 'domains'; value: string } | { list?: 'deny'; field: 'bundle_ids' | 'app_names' | 'domains' | 'title_patterns'; value: string };
+export interface BlacklistRemoveRequestRequest { field: 'bundle_ids' | 'app_names' | 'domains' | 'titles' | 'title_patterns' | 'mode'; value: string }
 
 /** protocol/C6-agentd-api/schemas/character-state-reset-request.json */
 export interface CharacterStateResetRequestRequest { character_id: string }
@@ -3969,7 +3929,6 @@ export interface AgentdRequests {
   'POST /observation/briefs': ObservationBriefsRequestRequest;
   'POST /observation/briefs/settings': ObservationBriefsSettingsRequestRequest;
   'POST /task-understanding/:item_id/correct': TaskUnderstandingCorrectionRequestRequest;
-  'POST /context/browser': ContextBrowserRequestRequest;
   'POST /integration/notify': IntegrationLineRequestRequest;
   'POST /integration/say': IntegrationSayRequestRequest;
   'POST /integration/motion': IntegrationMotionRequestRequest;
@@ -4016,7 +3975,6 @@ export interface AgentdRequests {
   'POST /memory/facts': MemoryFactsRequestRequest;
   'POST /feedback': FeedbackRequestRequest;
   'POST /blacklist': BlacklistRequestRequest;
-  'POST /blacklist/mode': BlacklistModeRequest;
   'POST /behavior/receipts': BehaviorReceiptsRequestRequest;
   'POST /behavior/unit_states': BehaviorUnitStatesRequestRequest;
   'POST /behavior/motion_state': BehaviorMotionStateRequestRequest;
