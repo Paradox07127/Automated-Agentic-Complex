@@ -297,13 +297,62 @@ class MotionToolTests(unittest.TestCase):
                          [("motion", stride["id"]), ("music", stride["id"])], "music deleted here comes back with the next import")
         self.assertEqual(traces(set(package.files()) - character_tool.left_behind(package)), [])
 
+    def imported(self, motion, *dances):
+        """mmd-import's results for dances, (VMD, music or None) each."""
+        plan = self.root / "plan.json"
+        plan.write_text(json.dumps([dict(source=str(vmd), morph=None, camera=None, bgm=bgm and str(bgm), bgm_start=None, title=vmd.stem, project="p", role="r")
+                                    for vmd, bgm in dances]), encoding="utf-8")
+        return motion("mmd-import", "--plan", plan)["results"]
+
+    @needs_numpy
+    def test_a_batch_imports_what_it_can_and_says_of_each_other_dance_why_not(self):
+        import motion_tool
+        library, motion = self.installed()
+        noise = self.root / "noise.mp3"; noise.write_bytes(bytes(100))
+        left, right = self.vmd(1, "duo左.vmd"), self.vmd(2, "duo右.vmd")  # one name once it is a file's of the library
+        cut = self.root / "cut.vmd"; cut.write_bytes(left.read_bytes()[:100])
+        results = self.imported(motion, (left, self.wav("song.wav")), (cut, None), (right, noise), (right, None), (left, self.wav("song.wav")))
+        self.assertEqual([r.get("reason") for r in results], [None, "vmd_incomplete", "music_unreadable", None, "already_imported"])
+        self.assertIn("noise.mp3", results[2]["detail"])
+        made = {results[n]["action"]["id"] for n in (0, 3)}
+        self.assertEqual((len(made), set(motion_tool.mmd_rows(library.package("fixture")))), (2, made))
+        entries = {e["id"]: e for e in motion_tool.load_mmd(library)["entries"]}
+        self.assertEqual([entries[results[n]["action"]["id"]]["duration_s"] for n in (0, 3)], [1, 2])
+        self.assertEqual({p.name for p in (library.root / "mmd-library/sources").iterdir()},
+                         {e[key]["file"] for e in entries.values() for key in ("source", "bgm") if e[key]})
+        library.undo()
+        self.assertEqual(motion_tool.mmd_rows(library.package("fixture")), {})
+
+    @needs_numpy
+    def test_a_dance_over_the_host_s_limit_is_left_out_of_a_batch_and_of_a_sync(self):
+        import motion_tool
+        library, motion = self.installed(others=["second"])
+        one, two = self.vmd(1, "one.vmd"), self.vmd(2, "two.vmd")
+        with mock.patch.object(motion_tool, "HOST_TRACKS", 1):
+            self.imported(motion, (one, None))
+            code, errors = self.main(library, "import", "--source", two)
+            self.assertEqual((code, json.loads(errors)["reason"]), (2, "too_many_media"))
+        self.imported(motion, (two, None))
+        with mock.patch.object(motion_tool, "HOST_TRACKS", 1): self.main(library, "mmd-sync", character="second")
+        self.assertEqual(len(motion_tool.mmd_rows(library.package("second"))), 1)
+        self.assertEqual(motion("mmd-sync", character="second")["baked"], [], "nothing changed that could end the failure")
+
+    @needs_numpy
+    def test_a_vmd_whose_end_is_damaged_keeps_its_dance_and_says_so(self):
+        library, motion = self.installed()
+        whole = self.vmd()
+        for name, data in (("cut", whole.read_bytes()[:-2]), ("more", whole.read_bytes() + b"rest")):
+            path = self.root / (name + ".vmd"); path.write_bytes(data)
+            result = motion("import", "--source", path)
+            self.assertEqual((result["action"]["duration_s"], result["warnings"]), (1, ["vmd_tail"]))
+
     @needs_numpy
     def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         from character_library import write_json
         import motion_tool
         library, motion = self.installed(others=["second"])
         first = motion("import", "--source", self.vmd())["action"]["id"]
-        pipeline, edit = (motion_tool.motion_import(suffix) for suffix in (".pipeline", ".edit"))
+        vmd, edit = motion_tool.content_module("import_vmd"), motion_tool.motion_import(".edit")
         def racing(module, name, character, n):
             """module.name, after which another tool publishes character's overlay with a file of its own at its top, where
             the overlay directory's mtime, its key, changes."""
@@ -317,8 +366,8 @@ class MotionToolTests(unittest.TestCase):
                 return result
             return mock.patch.object(module, name, run)
         cases = [(edit, "edit_package", "fixture", ["mmd-media", "--action", first, "--no-bgm"]),
-                 (pipeline, "import_file", "second", ["mmd-sync"]),
-                 (pipeline, "import_file", "fixture", ["import", "--source", self.vmd(seconds=2)]),
+                 (vmd, "install_motion", "second", ["mmd-sync"]),
+                 (vmd, "install_motion", "fixture", ["import", "--source", self.vmd(seconds=2)]),
                  (edit, "edit_package", "fixture", ["remove", "--action", first])]
         for n, (module, name, character, command) in enumerate(cases):
             with self.subTest(command=command[0]):

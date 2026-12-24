@@ -236,7 +236,8 @@
     "chooseAudio": "选择配套音频",
     "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件",
     "importFiles": "选择要导入的文件",
-    "standIn": "{{name}} 的角色包已损坏，这次先由 {{other}} 出现。到「角色」页重新导入即可修复"
+    "standIn": "{{name}} 的角色包已损坏，这次先由 {{other}} 出现。到「角色」页重新导入即可修复",
+    "dances_other": "{{count}} 支舞"
   },
   "files": {
     "exportWithText": "确认导出本轮记录（含正文）？导出文件将包含完整发言与台词原文，仅保存至你指定的位置。"

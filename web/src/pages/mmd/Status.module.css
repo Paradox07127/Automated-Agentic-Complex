@@ -52,6 +52,27 @@
   box-sizing: border-box;
 }
 
+.missed {
+  display: grid;
+  gap: 8px;
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  font: var(--ef-t-meta);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* The tool's own words. */
+.raw {
+  display: block;
+  margin-top: 4px;
+  color: var(--ef-text-2);
+  font: 400 11px / 1.4 var(--ef-font-mono);
+  overflow-wrap: anywhere;
+}
+
 /* 925 × 515: one line of words over the bar, no stage name. */
 @container op (max-width: 1100px) or (max-height: 560px) {
   .status {

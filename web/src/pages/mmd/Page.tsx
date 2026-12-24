@@ -245,7 +245,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const syncWho = roster?.find((c) => c.id === sync.character)?.name ?? sync.character ?? '';
   const status: StatusLine | null =
     mmdImport.running || importing.running
-      ? { kind: 'import', title: importing.title, stage: importStageLabel(importing.stage), fraction: importing.fraction }
+      ? { kind: 'import', title: importing.title, stage: importStageLabel(importing.stage), done: importing.done ?? 0, total: importing.total ?? 0, fraction: importing.fraction,
+          stop: importing.kind === 'mmd' && importing.total ? { stopping: mmdImport.stopping, onStop: mmdImport.stop } : null }
       : sync.running
         ? { kind: 'sync', who: syncWho, stage: importStageLabel(sync.stage), done: sync.done, total: sync.total, fraction: sync.fraction }
         : mmdImport.note && mmdImport.note !== seen

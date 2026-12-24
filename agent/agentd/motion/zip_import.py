@@ -4,12 +4,14 @@ import re
 import zipfile
 import zlib
 
-from character_library import PackageError, extract_zip
+from character_library import PackageError, extract_zip, need_space
 
 MAX_ZIP_BYTES = 512 * 1024 ** 2
-MAX_FILES = 256
+MAX_FILES = 2000
+MAX_WALK = 10000
 MAX_BYTES = 1024 ** 3
 AUDIO = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff"}
+OTHER_ARCHIVES = {".rar", ".7z", ".lzh"}
 FPS = 30
 PLACE = re.compile(r"\[f(-?\d+)\]$")
 SEPARATORS = "_ -."
@@ -34,13 +36,19 @@ def extract(zip_path: Path, dest: Path) -> list[Path]:
         with zipfile.ZipFile(zip_path) as archive: infos = archive.infolist()
         if len(infos) > MAX_FILES: fail("bad_zip", "the ZIP holds more than %d files" % MAX_FILES)
         # zipfile stops each entry at its declared size, so the declared sizes bound what is written.
-        if sum(info.file_size for info in infos) > MAX_BYTES: fail("bad_zip", "the ZIP unpacks to more than %d GiB" % (MAX_BYTES // 1024 ** 3))
-        return extract_zip(Path(zip_path), Path(dest), decode_cp932=True, skip=skipped)
-    except (PackageError, zipfile.BadZipFile, zlib.error, EOFError, OSError) as error: fail("bad_zip", error)
+        size = sum(info.file_size for info in infos)
+        if size > MAX_BYTES: fail("bad_zip", "the ZIP unpacks to more than %d GiB" % (MAX_BYTES // 1024 ** 3))
+        dest.mkdir(parents=True, exist_ok=True)
+        need_space(dest, size)
+        return extract_zip(Path(zip_path), dest, decode_cp932=True, skip=skipped)
+    except PackageError as error:
+        reason = str(error).split(":")[0]
+        fail({"encrypted_archive_member": "zip_locked", "disk_full": "disk_full"}.get(reason, "bad_zip"), error)
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as error: fail("bad_zip", error)
 
 
 def walk(folder: Path) -> list[Path]:
-    files, total = [], 0
+    files = []
     for top, dirs, names in os.walk(folder):
         dirs[:] = [d for d in dirs if not (d.startswith(".") or d == "__MACOSX")]
         names = [name for name in names if not name.startswith(".")]
@@ -50,9 +58,8 @@ def walk(folder: Path) -> list[Path]:
             if os.path.islink(path) or os.path.isjunction(path): fail("bad_source", "%s is a link" % path)
         for name in names:
             path = Path(top) / name
-            files.append(path); total += path.stat().st_size
-            if len(files) > MAX_FILES: fail("bad_source", "%s holds more than %d files" % (folder, MAX_FILES))
-            if total > MAX_BYTES: fail("bad_source", "%s holds more than %d GiB" % (folder, MAX_BYTES // 1024 ** 3))
+            files.append(path)
+            if len(files) > MAX_WALK: fail("too_many_files", "%s holds more than %d files" % (folder, MAX_WALK))
     return sorted(files)
 
 
@@ -72,28 +79,62 @@ def labels(stems):
     return [rest[:len(rest) - len(suffix)].strip(SEPARATORS) or stem for rest, stem in zip(rests, stems)]
 
 
-def classify(paths, read) -> dict:
-    bodies, faces, cameras, audio, ignored = [], [], [], [], []
-    for path in paths:
-        suffix = path.suffix.lower()
-        if suffix in AUDIO: audio.append(dict(path=str(path), name=path.name)); continue
-        if suffix != ".vmd": ignored.append(dict(name=path.name, reason="not_motion")); continue
-        try: info = read(path)
-        except ValueError: ignored.append(dict(name=path.name, reason="bad_vmd")); continue
-        item = dict(path=str(path), name=path.name)
-        if info["bones"]:
-            bodies.append(dict(item, label=placed(path)[0], model=info["model"], duration_s=info["frames"] / FPS,
-                               place_frame=placed(path)[1], has_morph=info["morphs"] > 0))
-        elif info["cameras"]: cameras.append(dict(item, duration_s=info["frames"] / FPS, place_frame=placed(path)[1]))
-        elif info["morphs"]: faces.append(dict(item, duration_s=info["frames"] / FPS, morphs=info["morphs"]))
-        else: ignored.append(dict(name=path.name, reason="no_keys"))
-    if not bodies: fail("bad_vmd", "no body motion")
-    for found in (bodies, faces, cameras, audio, ignored): found.sort(key=lambda x: x["name"])
+def sort(path, read):
+    """What the scan of a dance takes path as: {path, name, kind: body | face | camera | audio, ...}, or {name, reason} when it takes it as nothing."""
+    suffix = path.suffix.lower()
+    item = dict(path=str(path), name=path.name)
+    if suffix in AUDIO: return dict(item, kind="audio")
+    if suffix in OTHER_ARCHIVES: return dict(name=path.name, reason="other_archive")
+    if suffix != ".vmd": return dict(name=path.name, reason="not_motion")
+    try: info = read(path)
+    except ValueError as error:
+        reason = str(error).split(":")[0]
+        return dict(name=path.name, reason=reason if reason in ("vmd_incomplete", "vmd_old") else "bad_vmd")
+    item["duration_s"] = info["frames"] / FPS
+    if info["bones"]:
+        return dict(item, kind="body", label=placed(path)[0], model=info["model"], place_frame=placed(path)[1], has_morph=info["morphs"] > 0, keys=info["bones"])
+    if info["cameras"]: return dict(item, kind="camera", place_frame=placed(path)[1])
+    if info["morphs"]: return dict(item, kind="face", morphs=info["morphs"])
+    return dict(name=path.name, reason="no_keys")
+
+
+def near(a, b): return abs(a["duration_s"] - b["duration_s"]) <= 1
+
+
+def shared_folders(a, b): return len(os.path.commonpath([os.path.dirname(a["path"]), os.path.dirname(b["path"])]))
+
+
+def song(items, offered=(), preferred=()):
+    """The sorted items of one song by kind, and the choice of each. offered: items it shares with other songs, chosen for it when
+    their path is in preferred."""
+    bodies, faces, cameras, audio = ([dict(item) for item in sorted([*items, *offered], key=lambda x: x["name"]) if item["kind"] == kind]
+                                     for kind in ("body", "face", "camera", "audio"))
     for body, label in zip(bodies, labels([body["label"] for body in bodies])): body["label"] = label
-    longest = lambda found: max(range(len(found)), key=lambda i: found[i]["duration_s"]) if found else None
-    body = longest(bodies)
-    face = 0 if len(faces) == 1 else next((i for i, f in enumerate(faces) if bodies[body]["label"] in Path(f["name"]).stem), None)
-    frame = bodies[body]["place_frame"]
-    return dict(bodies=bodies, faces=faces, cameras=cameras, audio=audio, ignored=ignored,
-                suggested=dict(body=body, face=face, camera=longest(cameras), audio=0 if audio else None,
+    longest = max(body["duration_s"] for body in bodies)
+    # A prop's or a correction's motion lasts as long as the dance and has far fewer keys.
+    body = max(range(len(bodies)), key=lambda i: (bodies[i]["duration_s"] >= longest - 1, bodies[i]["keys"]))
+    of = bodies[body]
+    others = {item["path"] for item in offered} - set(preferred)
+    mine = lambda item: item["path"] not in others
+    def best(found, fits=mine):
+        chosen = [i for i, item in enumerate(found) if fits(item)]
+        return max(chosen, key=lambda i: (found[i]["path"] in preferred, shared_folders(found[i], of), -i), default=None)
+    camera = best(cameras, lambda item: near(item, of))
+    if camera is None and any(map(mine, cameras)):
+        nearest = min((i for i, item in enumerate(cameras) if mine(item)), key=lambda i: abs(cameras[i]["duration_s"] - of["duration_s"]))
+        # One of an excerpt leaves most of the dance without a camera.
+        if cameras[nearest]["duration_s"] >= of["duration_s"] / 2: camera = nearest
+    face = 0 if len(faces) == 1 and mine(faces[0]) else next((i for i, f in enumerate(faces) if of["label"] in Path(f["name"]).stem), None)
+    frame = of["place_frame"]
+    for item in (*bodies, *faces, *cameras, *audio):
+        for key in ("kind", "keys"): item.pop(key, None)
+    return dict(bodies=bodies, faces=faces, cameras=cameras, audio=audio,
+                suggested=dict(body=body, face=face, camera=camera, audio=best(audio),
                                bgm_start_s=round(frame / FPS, 3) if frame is not None else None))
+
+
+def classify(paths, read) -> dict:
+    items = [sort(path, read) for path in paths]
+    if not any(item.get("kind") == "body" for item in items): fail("no_body", "no body motion")
+    ignored = sorted((item for item in items if "reason" in item), key=lambda x: x["name"])
+    return dict(song([item for item in items if "kind" in item]), ignored=ignored)

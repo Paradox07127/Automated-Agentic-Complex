@@ -194,12 +194,13 @@
       "look_at_ignored": "The gaze in the motion was not applied",
       "fingers_rest": "The motion has no finger movement; the fingers keep a natural pose",
       "other": "One part of the motion could not be imported as it was",
-      "ignored_file": "Files not used ({{count}}): {{files}}"
+      "ignored_file": "Files not used ({{count}}): {{files}}",
+      "vmd_tail": "The end of the file is damaged or holds extra data; it was left out and the motion is not affected"
     },
     "motionImport": {
       "too_many_actions": "The motion library is full (192); delete motions you don’t use, then import again",
       "too_many_media": "Motion media is full (128); delete motions you don’t use, then import again",
-      "bad_vmd": "Can’t read this VMD file; try another file or export it again",
+      "bad_vmd": "This is not a VMD motion file, or it is damaged. Choose another file",
       "too_long": "Motion is longer than the 360-second limit; use a shorter motion",
       "missing_bones": "The current Operator’s bones don’t fit this MMD motion; try a motion that suits this Operator",
       "busy": "Switching Operators or another import is running; try again shortly",
@@ -215,12 +216,28 @@
       "outside_package": "The Operator Pack points outside itself; left unchanged for safety",
       "bad_zip": "The archive can’t be read or has unsafe paths",
       "scan_gone": "The scan result expired; import again",
-      "unsupported_character": "This Operator is text-only and has no body, so it can’t use motions. Switch to an Operator with a body and try again"
+      "unsupported_character": "This Operator is text-only and has no body, so it can’t use motions. Switch to an Operator with a body and try again",
+      "vmd_incomplete": "The VMD file is incomplete; it may not have finished downloading. Download or unpack it again",
+      "vmd_old": "This motion was saved by an old MMD (version 1). Open it in MMD and save it again",
+      "music_unreadable": "The music does not open; the file may be damaged. Choose another file, or choose None and import the motion first",
+      "music_format": "This music format is not supported. Convert it to WAV, MP3, M4A or FLAC",
+      "music_too_large": "The music file is over 256 MB. Use a smaller file",
+      "music_decoder": "This computer lacks the system component that decodes music. Install the Media Feature Pack under Optional features in Windows, restart and try again",
+      "no_body": "No body motion was found. Choose a file or folder that holds the VMD of a dance",
+      "too_many_files": "The folder holds too many files (over 10,000). Choose it in parts",
+      "zip_locked": "The ZIP has a password. Unpack it first, then import the folder",
+      "disk_full": "The disk is full. Free some space, then import again"
     },
     "mmdIgnored": {
       "not_motion": "Not a motion or audio file",
       "no_keys": "No usable keyframes",
-      "bad_vmd": "Can’t read this file"
+      "bad_vmd": "Can’t read this file",
+      "vmd_incomplete": "Incomplete file",
+      "vmd_old": "Old MMD format",
+      "bad_zip": "ZIP does not open",
+      "zip_locked": "ZIP has a password",
+      "other_archive": "Unpack it first",
+      "disk_full": "Disk is full"
     },
     "outfitImport": {
       "duplicate_appearance": "This mod is already imported",

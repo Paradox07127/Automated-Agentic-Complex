@@ -292,7 +292,7 @@ scripts/    i18n.mjs  route-contract.ts
 
 - 作用：角色页的 MMD 面板：舞台预览、时间线、桌面播放条、舞蹈库和视频动捕页签。
 - 入口：没有 `route.ts`。`pages/character/Page.tsx` 挂 `MmdPage`，URL 是 `main.html#/character?pane=mmd`。
-- 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.setMedia`、`mmd.pickScanAudio`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.actions`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`、`mocap.startLive`、`mocap.stopLive`、`mocap.pushFrame`、`mocap.captureVideo`、`mocap.listSources`；agentd `/components`（`MocapTry.tsx`）；`data/roster`。
+- 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.stopImport`、`mmd.setMedia`、`mmd.pickScanAudio`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.actions`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`、`mocap.startLive`、`mocap.stopLive`、`mocap.pushFrame`、`mocap.captureVideo`、`mocap.listSources`；agentd `/components`（`MocapTry.tsx`）；`data/roster`。
 - 测试：单测 `mmd-page`、`mmd-import`、`mocap`、`character-playlist`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：`light-text`、`overflow-guard`。
 
 ### `pages/onboarding/`（首次设置）

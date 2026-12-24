@@ -10,7 +10,7 @@ export interface ImportProgress {
   stage: ImportStage;
   /** The whole subcommand's progress, 0–1. */
   fraction: number;
-  /** `mmd-sync`'s entry counts. */
+  /** The dances of an `mmd-sync` or an import of several. */
   total?: number;
   done?: number;
 }
@@ -45,7 +45,9 @@ export class ImportTracker {
     if (this.state.running) throw new MotionFailureError({ reason: 'busy', detail: i18n.t('appMain:shared.switchingOrImporting') });
     this.set({ running: true, kind, title, stage: null, fraction: 0 });
     const progress = (p: ImportProgress) => {
-      if (moves(p, this.state.stage, this.state.fraction)) this.set({ running: true, kind, title, stage: p.stage, fraction: p.fraction });
+      if (moves(p, this.state.stage, this.state.fraction) || p.done !== this.state.done) {
+        this.set({ running: true, kind, title, stage: p.stage, fraction: p.fraction, ...(p.total !== undefined && { total: p.total, done: p.done! }) });
+      }
     };
     try {
       const value = await tool(progress);

@@ -24,10 +24,11 @@ type MmdListResult = { ok: true; entries: MmdEntry[] } | { ok: false; reason: st
 type MmdScanResult = { ok: true; token: string; scan: MmdScan } | { ok: false; reason: string; detail?: string };
 
 
-/** The dances imported, in plan order; a failure stops the rest and lists those done before it. `scan_gone`: the scan was dropped. */
-type MmdImportScanResult = { ok: true; actions: ImportedMotion[] } | { ok: false; reason: string; detail?: string; actions: ImportedMotion[] };
+/** The dances imported, those that did not come and why, and how many a stop left out. `scan_gone`: the scan was dropped. */
+type MmdImportScanResult = { ok: true; actions: ImportedMotion[]; failed: { title: string; reason: string; detail: string }[]; left: number }
+  | { ok: false; reason: string; detail?: string };
 
-/** The pending scan with the picked music in its `audio`, `audio` the index of it there. `scan_gone`: the scan was dropped. */
+/** The pending scan with the picked music in the song's `audio`, `audio` the index of it there. `scan_gone`: the scan was dropped. */
 type MmdPickAudioResult = { ok: true; scan: MmdScan; audio: number } | { ok: false; reason: string; detail?: string };
 
 /** What one dance holds, for the MMD page's timeline and detail. */
@@ -70,13 +71,15 @@ export interface MmdOps {
    *  sorts the files dropped on her instead, once; a token the shell no longer holds is `cancelled`. `reason`: `cancelled` or
    *  motion_tool's code. */
   scan(o: { folder: boolean } | { drop: string }): Promise<MmdScanResult>;
-  /** Imports the plan's bodies in turn, as `character.import` does; each dance is baked for the current character and
-   *  pending for the others. The scan is gone afterwards. */
+  /** Imports the plan's bodies; each dance is baked for the current character and pending for the others, and one that fails
+   *  leaves the rest. The scan is gone afterwards. */
   importScan(plan: MmdImportPlan): Promise<MmdImportScanResult>;
+  /** Ends the running `importScan`, which answers with the dances it has made. */
+  stopImport(): Promise<void>;
   /** Deletes the scan's unpacked files; nothing for another token. */
   dropScan(token: string): Promise<void>;
-  /** Asks for music anywhere for the scan `token` and adds it to the scan's `audio` once; `reason`: `cancelled` or `scan_gone`. */
-  pickScanAudio(token: string): Promise<MmdPickAudioResult>;
+  /** Asks for music anywhere for the song `song` of the scan `token` and adds it to its `audio` once; `reason`: `cancelled` or `scan_gone`. */
+  pickScanAudio(token: string, song: number): Promise<MmdPickAudioResult>;
   /** The dance `id`, its id kept and not baked again, given music picked in a panel (`pick`) or none (`none`), at the offset (null: none). */
   setMedia(id: string, media: { bgm: 'pick' | 'none'; bgmStartS: number | null }): Promise<MmdMediaResult>;
   syncState(): Promise<MmdSyncState>;

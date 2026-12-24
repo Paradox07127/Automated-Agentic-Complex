@@ -38,8 +38,8 @@ it('imports the bodies ticked with the names, camera and music offset chosen, th
   fireEvent.change(sheet.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '1.25' } });
   await click(sheet.getByRole('button', { name: '导入' }));
   expect(imp).toHaveBeenCalledWith({
-    token: 'scan_1', items: [{ body: 0, title: 'サンプル · SampleDancerA' }, { body: 1, title: 'サンプル · SampleDancerB' }],
-    face: null, camera: null, audio: 0, bgmStartS: 1.25, project: 'サンプル',
+    token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: 'サンプル · SampleDancerA' }, { body: 1, title: 'サンプル · SampleDancerB' }],
+      face: null, camera: null, audio: 0, bgmStartS: 1.25, project: 'サンプル' }],
   });
   await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull(), { timeout: 4000 });
 
@@ -80,8 +80,43 @@ it.each(['取消', 'leaving the page'])('the files a scan unpacked are discarded
 
 it('a dance whose face data was too large to import says so by name', async () => {
   const dance = { id: 'mmd_dance_1', title: '示例舞蹈', durationS: 8, hasBgm: false, format: 'vmd', warnings: ['face_budget'] };
-  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance] });
+  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance], failed: [], left: 0 });
   const hook = renderHook(() => useMmdImport(() => {}));
-  await act(async () => hook.result.current.confirm({ token: 'scan_1', items: [{ body: 0, title: dance.title }], face: null, camera: null, audio: null, bgmStartS: null, project: '' }));
-  expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示。「示例舞蹈」的表情数据太大，没有导入表情' });
+  await act(async () => hook.result.current.confirm(PLAN));
+  expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示。「示例舞蹈」的表情数据太大，没有导入表情', missed: [] });
+});
+
+const PLAN = { token: 'scan_1', songs: [{ song: 0, items: [{ body: 0, title: '示例舞蹈' }], face: null, camera: null, audio: null, bgmStartS: null, project: '示例舞蹈' }] };
+
+it('a folder of songs imports every song ticked, each as it was edited, and one whose choices do not hold is named', async () => {
+  const real = bridge.mmd.scan.bind(bridge.mmd);
+  vi.spyOn(bridge.mmd, 'scan').mockImplementation(() => real({ folder: true }));
+  const imp = vi.spyOn(bridge.mmd, 'importScan');
+  const sheet = await open();
+  const songs = within(sheet.getByRole('list', { name: '舞蹈' }));
+  expect(songs.getByRole<HTMLInputElement>('checkbox', { name: 'サンプルソング 2' }).disabled).toBe(true); // longer than a motion may be
+  await click(sheet.getByRole('checkbox', { name: '全选' }));
+  expect(sheet.getByRole('button', { name: '导入 0 支' }).getAttribute('aria-disabled')).toBe('true');
+  await click(songs.getByRole('checkbox', { name: 'サンプルソング 3' }));
+  await click(songs.getByRole('checkbox', { name: 'サンプルソング 5' }));
+  await click(songs.getByRole('button', { name: /サンプルソング 5/ }));
+  const title = sheet.getByRole('textbox', { name: '舞蹈名称' });
+  fireEvent.change(title, { target: { value: ' ' } });
+  const key = sheet.getByRole('button', { name: '导入 2 支' });
+  expect(key.getAttribute('aria-disabled')).toBe('true');
+  expect(key.closest('[title]')?.getAttribute('title') ?? document.getElementById(key.getAttribute('aria-describedby') ?? '')?.textContent).toBe('「サンプルソング 5」：名称须为 1–64 个字符');
+  fireEvent.change(title, { target: { value: 'five' } });
+  await click(key);
+  expect(imp.mock.calls[0]![0].songs.map((s) => [s.song, s.items, s.audio])).toEqual([
+    [2, [{ body: 0, title: 'サンプルソング 3' }], 0], [4, [{ body: 0, title: 'five' }], 0]]);
+});
+
+it('says of an import which dances did not come, once for each reason, with the tool\'s own words', async () => {
+  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, left: 4, actions: ['a', 'b', 'c', 'd'].map((title) => ({ id: title, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [] })),
+    failed: [{ title: 'x', reason: 'music_unreadable', detail: 'music_unreadable: x.mp3: ExtAudioFileOpenURL failed' }, { title: 'y', reason: 'too_long', detail: '' }, { title: 'z', reason: 'too_long', detail: '' }] });
+  const hook = renderHook(() => useMmdImport(() => {}));
+  await act(async () => hook.result.current.confirm(PLAN));
+  expect(hook.result.current.note).toEqual({ ok: false, text: '已导入 4 支舞蹈，3 支没有导入，已停止，剩下 4 支没有导入', missed: [
+    { text: '「x」：音乐打不开，文件可能已损坏，请换一个文件，或选「无」先导入动作', raw: 'x.mp3: ExtAudioFileOpenURL failed' },
+    { text: '「y」「z」：动作时长超过 360 秒上限，请换一个更短的动作', raw: undefined }] });
 });

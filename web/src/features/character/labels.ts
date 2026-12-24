@@ -25,9 +25,10 @@ export const hostText = shellReason;
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
   [
-    'too_many_actions', 'too_many_media', 'bad_vmd', 'too_long', 'missing_bones', 'busy', 'validate_failed', 'unsupported_format', 'bad_source',
+    'too_many_actions', 'too_many_media', 'bad_vmd', 'vmd_incomplete', 'vmd_old', 'no_body', 'too_many_files',
+    'music_unreadable', 'music_format', 'music_too_large', 'music_decoder', 'too_long', 'missing_bones', 'busy', 'validate_failed', 'unsupported_format', 'bad_source',
     'no_animation', 'unmapped_skeleton', 'already_imported', 'unknown_action', 'not_imported', 'bad_title', 'outside_package',
-    'bad_zip', 'scan_gone', 'unsupported_character',
+    'bad_zip', 'zip_locked', 'disk_full', 'scan_gone', 'unsupported_character',
   ] as const,
   (id) => i18next.t(`features:character.motionImport.${id}`),
 );
@@ -36,8 +37,14 @@ const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
 export const motionImportReason = (reason: string, detail: string | undefined): string =>
   MOTION_IMPORT_REASON[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : hostReason(reason));
 
+/** The tool's own text of a failure, without its code in front; undefined where `text`, the failure in words, says it already. */
+export const rawReason = (reason: string, detail: string | undefined, text: string): string | undefined => {
+  const raw = detail?.replace(`${reason}: `, '').trim();
+  return raw && !text.includes(raw) ? raw : undefined;
+};
+
 const MOTION_WARNING: Record<string, string> = labelTable(
-  ['bones_filled', 'unmapped_bones', 'expressions_not_applied', 'face_budget', 'bone_moves_ignored', 'look_at_ignored', 'fingers_rest', 'other'] as const,
+  ['bones_filled', 'unmapped_bones', 'expressions_not_applied', 'face_budget', 'vmd_tail', 'bone_moves_ignored', 'look_at_ignored', 'fingers_rest', 'other'] as const,
   (id) => i18next.t(`features:character.motionWarning.${id}`),
 );
 const MOTION_WARNING_AS: Record<string, string> = {

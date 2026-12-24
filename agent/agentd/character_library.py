@@ -177,10 +177,11 @@ def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=N
     items, seen, files = [], set(), []
     with zipfile.ZipFile(source) as archive:
         for item in archive.infolist():
-            # zipfile reads a name without the UTF-8 flag as cp437; Japanese archivers write cp932.
+            # zipfile reads a name without the UTF-8 flag as cp437; macOS writes UTF-8, Japanese archivers cp932, Chinese ones GBK.
             if decode_cp932 and not item.flag_bits & 0x800:
-                try: item.filename = item.filename.encode("cp437").decode("cp932")
-                except UnicodeError: pass
+                for encoding in ("utf-8", "cp932", "gbk"):
+                    try: item.filename = item.filename.encode("cp437").decode(encoding); break
+                    except UnicodeError: pass
             if skip is not None and skip(item.filename): continue
             need(not item.flag_bits & 1, "encrypted_archive_member: " + item.filename)
             # The name zipfile.extract writes to, as APFS and NTFS compare names.
@@ -1152,7 +1153,8 @@ class Library:
             return snapshot
 
     def publish_overlay(self, character, stage, built_from=None, undo=None):
-        """Make a copy of the directory stage the overlay of character's installed package, in place of the one before.
+        """Make the files of the directory stage the overlay of character's installed package, in place of the one before; they
+        are linked, so nothing may write to stage's after it.
         Files that read as the package's entry and empty directories are left out; with nothing left the package has no
         overlay. built_from: the key_text of the package stage was built from; a change published since then refuses
         this one; undo: what remembered gave before the change, or LAST for one that is none of the user's. Returns the package with its new overlay."""
@@ -1172,7 +1174,7 @@ class Library:
             overlay.parent.mkdir(parents=True, exist_ok=True)
             copied = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
             try:
-                shutil.copytree(stage, copied, dirs_exist_ok=True, ignore=skip_file_manager_files)
+                shutil.copytree(stage, copied, copy_function=link, dirs_exist_ok=True, ignore=skip_file_manager_files)
                 self._trim(copied, current.path, overlay)
                 kept = any(copied.iterdir())
                 # An overlay this publication clears is not to come back.

@@ -462,7 +462,8 @@ export interface Resources {
       "chooseAudio": "选择配套音频",
       "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件",
       "importFiles": "选择要导入的文件",
-      "standIn": "{{name}} 的角色包已损坏，这次先由 {{other}} 出现。到「角色」页重新导入即可修复"
+      "standIn": "{{name}} 的角色包已损坏，这次先由 {{other}} 出现。到「角色」页重新导入即可修复",
+      "dances_other": "{{count}} 支舞"
     },
     "files": {
       "exportWithText": "确认导出本轮记录（含正文）？导出文件将包含完整发言与台词原文，仅保存至你指定的位置。"
@@ -3278,12 +3279,13 @@ export interface Resources {
         "look_at_ignored": "动作中的视线未应用",
         "fingers_rest": "动作不含手指动作，手指保持自然姿势",
         "other": "动作中有一项内容未能按原样导入",
-        "ignored_file": "有 {{count}} 个文件没有用上：{{files}}"
+        "ignored_file": "有 {{count}} 个文件没有用上：{{files}}",
+        "vmd_tail": "文件末尾有损坏或多余的数据，已忽略，动作不受影响"
       },
       "motionImport": {
         "too_many_actions": "动作库已满（192 条），请先删除不用的动作再导入",
         "too_many_media": "动作配套媒体已满（128 条），请先删除不用的动作再导入",
-        "bad_vmd": "无法读取该 VMD 文件，请换一个文件或重新导出",
+        "bad_vmd": "这不是 VMD 动作文件，或文件已损坏，请换一个文件",
         "too_long": "动作时长超过 360 秒上限，请换一个更短的动作",
         "missing_bones": "当前角色骨骼与该 MMD 动作不兼容，请换一个适合此角色的动作",
         "busy": "正在切换角色或有其他导入任务进行中，请稍后重试",
@@ -3299,12 +3301,28 @@ export interface Resources {
         "outside_package": "角色包包含指向包外的路径，出于安全限制未予修改",
         "bad_zip": "压缩包无法读取或存在路径安全风险",
         "scan_gone": "识别结果已失效，请重新导入",
-        "unsupported_character": "当前角色只有文字，没有身体，不能使用动作；请切换到有身体的角色后再试"
+        "unsupported_character": "当前角色只有文字，没有身体，不能使用动作；请切换到有身体的角色后再试",
+        "vmd_incomplete": "VMD 文件不完整，可能没有下载完，请重新下载或解压后再试",
+        "vmd_old": "这是旧版 MMD（第 1 版）的动作文件，请在 MMD 里打开后重新保存",
+        "music_unreadable": "音乐打不开，文件可能已损坏，请换一个文件，或选「无」先导入动作",
+        "music_format": "不支持这种音乐格式，请转成 WAV、MP3、M4A 或 FLAC",
+        "music_too_large": "音乐文件超过 256 MB，请换成较小的文件",
+        "music_decoder": "这台电脑缺少系统的音乐解码组件。请在 Windows「可选功能」里安装「媒体功能包」，重启后再试",
+        "no_body": "没有找到身体动作：请选择包含舞蹈动作 VMD 的文件或文件夹",
+        "too_many_files": "所选文件夹里的文件太多（超过 10000 个），请分几次选择",
+        "zip_locked": "压缩包有密码，请先解压再导入文件夹",
+        "disk_full": "磁盘空间不足，请先清理磁盘再导入"
       },
       "mmdIgnored": {
         "not_motion": "非动作或音频文件",
         "no_keys": "无有效关键帧",
-        "bad_vmd": "无法读取该文件"
+        "bad_vmd": "无法读取该文件",
+        "vmd_incomplete": "文件不完整",
+        "vmd_old": "旧版 MMD 格式",
+        "bad_zip": "压缩包打不开",
+        "zip_locked": "压缩包有密码",
+        "other_archive": "请先解压",
+        "disk_full": "磁盘空间不足"
       },
       "outfitImport": {
         "duplicate_appearance": "该模组已导入",
@@ -4180,7 +4198,12 @@ export interface Resources {
       "otherAudio": "选择其他音频",
       "offset": "音乐偏移",
       "seconds": "秒",
-      "unused": "未使用的文件"
+      "unused": "未使用的文件",
+      "songs": "舞蹈",
+      "all": "全选",
+      "count_other": "导入 {{count}} 支",
+      "needSong": "请至少勾选一支舞蹈",
+      "fix": "「{{title}}」：{{why}}"
     },
     "inspector": {
       "offset": "偏移 <b>{{value}} s</b>",
@@ -4233,19 +4256,27 @@ export interface Resources {
       "imported": "已导入{{titles}}",
       "importedHints_other": "已导入{{titles}}，有 {{count}} 条提示",
       "faceTooLarge": "。{{titles}}的表情数据太大，没有导入表情",
-      "partial": "已导入{{titles}}，「{{stuck}}」未完成：{{reason}}",
       "importFailed": "导入未完成：{{reason}}",
       "parseFailed": "未能解析此 MMD 工程：{{reason}}",
       "audioFailed": "音频更换失败：{{reason}}",
       "audioChanged": "已为「{{title}}」更换音频",
-      "audioRemoved": "已移除「{{title}}」的音频"
+      "audioRemoved": "已移除「{{title}}」的音频",
+      "importedCount_other": "已导入 {{count}} 支舞蹈",
+      "missed_other": "{{count}} 支没有导入",
+      "stopped_other": "已停止，剩下 {{count}} 支没有导入",
+      "join": "，",
+      "missedNames": "{{titles}}：{{reason}}"
     },
     "status": {
       "syncAria": "舞蹈库同步",
       "importAria": "MMD 导入",
       "syncing": "正在同步舞蹈库至 {{who}}",
       "importingTitle": "正在导入「{{title}}」",
-      "importing": "正在导入"
+      "importing": "正在导入",
+      "importingCount_other": "正在导入 {{count}} 支舞蹈",
+      "stop": "停止导入",
+      "stopping": "正在停止",
+      "missed": "没有导入的舞蹈"
     },
     "media": {
       "pickAudio": "选择音频",

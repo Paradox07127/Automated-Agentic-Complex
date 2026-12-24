@@ -54,6 +54,7 @@ class Vmd:
     morphs: list = field(default_factory=list)
     cameras: list = field(default_factory=list)   # (frame, distance, pos3, rot3, interp24 bytes, fov, perspective)
     iks: list = field(default_factory=list)       # (frame, visible, [(ik bone name, enabled)])
+    whole: bool = True                            # False: its end did not read and was left out
 
 
 # A key's 64-byte interpolation block for a straight segment.
@@ -64,17 +65,20 @@ LINEAR = bytes(_ROW + sum((_ROW[k:] + [1] + [0] * (k - 1) for k in range(1, 4)),
 def bezier(t, cp):
     """MMD bezier easing: solve x(s) = t on the curve (0,0),(x1,y1),(x2,y2),(1,1), return y(s).
     cp is (..., 4); its leading axes broadcast against t."""
-    x1, y1, x2, y2 = np.moveaxis(np.asarray(cp, float) / 127.0, -1, 0)
-    t = np.asarray(t, float)
+    t, *controls = np.broadcast_arrays(np.asarray(t, float), *np.moveaxis(np.asarray(cp, float) / 127.0, -1, 0))
+    out = t.copy()
+    curved = ((controls[0] != controls[1]) | (controls[2] != controls[3])) & (t > 0) & (t < 1)  # elsewhere y = x
+    t, (x1, y1, x2, y2) = t[curved], (c[curved] for c in controls)
     lo = np.zeros_like(t)
     hi = np.ones_like(t)
-    for _ in range(50):  # x(s) is monotonic for control points inside [0, 1]
+    for _ in range(32):  # to 2^-33; x(s) is monotonic for control points inside [0, 1]
         s = (lo + hi) / 2
         xs = 3 * (1 - s) ** 2 * s * x1 + 3 * (1 - s) * s * s * x2 + s ** 3
         lo = np.where(xs < t, s, lo)
         hi = np.where(xs < t, hi, s)
     s = (lo + hi) / 2
-    return 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s * s * y2 + s ** 3
+    out[curved] = 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s * s * y2 + s ** 3
+    return out
 
 
 def parse_vmd(data):
@@ -109,12 +113,12 @@ def parse_vmd(data):
     return v
 
 
-def sample_vmd(v, frame_times):
-    """{bone name: (pos (F,3), quat xyzw (F,4))} at the source frames frame_times (F,), file coordinates. A key's
+def sample_vmd(v, frame_times, names):
+    """{bone name: (pos (F,3), quat xyzw (F,4))} of the bones in names at the source frames frame_times (F,), file coordinates. A key's
     interpolation shapes the segment that ends at it; outside the keyed range the nearest key is held."""
     f, by = np.asarray(frame_times, float), {}
     for k in v.bones:
-        by.setdefault(k.name, {})[k.frame] = k  # of a repeated frame the last key, as MMD does on load
+        if k.name in names: by.setdefault(k.name, {})[k.frame] = k  # of a repeated frame the last key, as MMD does on load
     out = {}
     for name, keys in by.items():
         ks = [keys[frame] for frame in sorted(keys)]

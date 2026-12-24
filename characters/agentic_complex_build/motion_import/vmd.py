@@ -1,16 +1,14 @@
 """VMD through import_vmd's importer."""
 from pathlib import Path
 
-from ..import_vmd import checked_vmd, import_motion
-from ..mmd.io import last_frame
+from ..import_vmd import import_motion, vmd_info
 
 
 def probe(path, take=0):
-    try: v = checked_vmd(path)
-    except ValueError as error: raise ValueError('bad_vmd: ' + str(error)) from error
-    end = last_frame(v)
+    v = vmd_info(path)
+    end = v['frames']
     return {'takes': [{'index': 0, 'name': Path(path).name, 'duration_s': end / 30, 'frames': end + 1, 'frame_rate': 30.0}],
-            'has_face': len(v.morphs) > 0, 'has_camera': len(v.cameras) > 0, 'warnings': []}
+            'has_face': v['morphs'] > 0, 'has_camera': v['cameras'] > 0, 'warnings': []}
 
 
 def import_file(package, path, stage, *, title=None, bgm=None, bgm_start=None, foot_lock=True, camera: Path | None = None,

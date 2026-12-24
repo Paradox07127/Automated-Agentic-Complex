@@ -455,6 +455,10 @@ def lock_dir(root, directory):
         raise
 
 
+def lower_priority():
+    _check(_kernel32.SetPriorityClass(wintypes.HANDLE(-1), 0x4000))  # this process, BELOW_NORMAL_PRIORITY_CLASS
+
+
 def clone_file(source, destination):
     return False
 

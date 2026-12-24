@@ -59,7 +59,12 @@
     "otherAudio": "ほかのオーディオを選択",
     "offset": "音楽オフセット",
     "seconds": "秒",
-    "unused": "未使用のファイル"
+    "unused": "未使用のファイル",
+    "songs": "ダンス",
+    "all": "すべて選択",
+    "count_other": "{{count}} 曲を取り込む",
+    "needSong": "ダンスを 1 曲以上選んでください",
+    "fix": "「{{title}}」：{{why}}"
   },
   "inspector": {
     "offset": "オフセット <b>{{value}} s</b>",
@@ -112,19 +117,27 @@
     "imported": "{{titles}}をインポートしました",
     "importedHints_other": "{{titles}}をインポートしました。注意が {{count}} 件あります",
     "faceTooLarge": "。{{titles}}は表情データが大きすぎるため、表情はインポートしていません",
-    "partial": "{{titles}}をインポートしました。「{{stuck}}」は完了しませんでした：{{reason}}",
     "importFailed": "インポートが完了しませんでした：{{reason}}",
     "parseFailed": "このMMDプロジェクトを解析できませんでした：{{reason}}",
     "audioFailed": "オーディオを変更できませんでした：{{reason}}",
     "audioChanged": "「{{title}}」のオーディオを変更しました",
-    "audioRemoved": "「{{title}}」のオーディオを削除しました"
+    "audioRemoved": "「{{title}}」のオーディオを削除しました",
+    "importedCount_other": "ダンスを {{count}} 曲取り込みました",
+    "missed_other": "{{count}} 曲は取り込めませんでした",
+    "stopped_other": "停止しました。残り {{count}} 曲は取り込んでいません",
+    "join": "。",
+    "missedNames": "{{titles}}：{{reason}}"
   },
   "status": {
     "syncAria": "ダンスライブラリ同期",
     "importAria": "MMDインポート",
     "syncing": "ダンスライブラリを {{who}} に同期中",
     "importingTitle": "「{{title}}」をインポート中",
-    "importing": "インポート中"
+    "importing": "インポート中",
+    "importingCount_other": "ダンス {{count}} 曲を取り込み中",
+    "stop": "取り込みを停止",
+    "stopping": "停止しています",
+    "missed": "取り込めなかったダンス"
   },
   "media": {
     "pickAudio": "オーディオを選択",

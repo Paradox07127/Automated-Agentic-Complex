@@ -218,6 +218,10 @@ def lock_dir(root, directory):
         raise
 
 
+def lower_priority():
+    os.nice(10)
+
+
 def clone_file(source, destination):
     clone = C.CDLL(None, use_errno=True).clonefile
     _declare(clone, C.c_int, C.c_char_p, C.c_char_p, C.c_int)

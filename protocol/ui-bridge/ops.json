@@ -101,6 +101,7 @@
     "mmd.detail": {"on": ["main"]},
     "mmd.scan": {"on": ["main"]},
     "mmd.importScan": {"on": ["main"]},
+    "mmd.stopImport": {"on": ["main"]},
     "mmd.dropScan": {"on": ["main"]},
     "mmd.pickScanAudio": {"on": ["main"]},
     "mmd.setMedia": {"on": ["main"]},

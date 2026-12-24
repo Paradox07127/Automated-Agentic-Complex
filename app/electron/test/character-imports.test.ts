@@ -19,6 +19,7 @@ import { DropHandover } from '../src/main/handover/drop.ts';
 import { characterOps, dropImportFiles, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
+import { pickFolder, savePickFolder } from '../src/main/placement/store.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
 import { type Character, Roster } from '../src/main/roster.ts';
 import { opsContext, supervisor } from './ops-context.ts';
@@ -66,7 +67,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
       }
     },
   };
-  const f = { dir, library, link, switcher, tools: [] as string[][], picks: [] as (string[] | string | null)[], asked: [] as Record<string, unknown>[],
+  const f = { dir, library, link, switcher, tools: [] as string[][], picks: [] as (string[] | string | null)[], asked: [] as Record<string, unknown>[], logged: [] as string[],
     /** What agentd says of the library's characters, by id; `down`: it does not answer. */
     says: {} as Record<string, Partial<Character>>, damaged: [] as string[], down: false, whilePicking: () => {}, restarts: [] as string[], rosters: 0, tool: (() => refused('no tool')) as Tool };
   const roster = new Roster({ json: async () => {
@@ -83,7 +84,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
     return f.picks.shift() ?? null;
   };
   const picker = { file: pick, folder: pick, filesOrFolder: async (o) => await pick(o) ?? [], saveAs: pick } as ImportPicker;
-  const ctx = opsContext(dir, { avatar: link as unknown as AvatarHost, switcher,
+  const ctx = opsContext(dir, { log: (line: string) => { f.logged.push(line); }, avatar: link as unknown as AvatarHost, switcher,
     agentd: { runtimePath: join(dir, 'agentd', 'ui-runtime.json'), json: async () => ({ status: 200, body: { character: switcher.current } }) } as unknown as OpsContext['agentd'],
     supervisor: supervisor({
       restart: () => { f.restarts.push(`agentd held=${switcher.held}`); },
@@ -138,28 +139,31 @@ const SCANS = (f: Fixture) => join(f.dir, 'tmp', 'mmd-scan');
 /** motion_tool mmd-scan's line: two bodies, a face, a camera and the music in the folder it unpacks to. */
 function scanned(root: string): ToolResult {
   const at = (name: string) => ({ path: join(root, name), name });
-  return done({ ok: true, title: 'ダンス', root,
+  return done({ ok: true, ignored: [], songs: [{ title: 'ダンス',
     bodies: ['A', 'B'].map((label) => ({ ...at(`${label}.vmd`), label, model: label, duration_s: 220, place_frame: -19, has_morph: true })),
     faces: [{ ...at('lip.vmd'), duration_s: 210, morphs: 5 }], cameras: [{ ...at('cam.vmd'), duration_s: 223, place_frame: null }],
-    audio: [at('inst.wav')], ignored: [], suggested: { body: 0, face: 0, camera: 0, audio: 0, bgm_start_s: -0.633 } });
+    audio: [at('inst.wav')], suggested: { body: 0, face: 0, camera: 0, audio: 0, bgm_start_s: -0.633 } }] });
 }
-const PLAN = { items: [{ body: 0, title: '-a' }, { body: 1, title: 'b' }], face: 0, camera: 0, audio: 0, bgmStartS: -0.633, project: 'ダンス' };
+const PLAN = { songs: [{ song: 0, items: [{ body: 0, title: '-a' }, { body: 1, title: 'b' }], face: 0, camera: 0, audio: 0, bgmStartS: -0.633, project: 'ダンス' }] };
+type Dance = { source: string; morph: string; camera: string; bgm: string; bgm_start: number; title: string; role: string };
+const planned = (args: string[]) => JSON.parse(readFileSync(arg(args, '--plan'), 'utf8')) as Dance[];
 
-/** The fake motion_tool of a dance: mmd-scan makes its unpack folder; import names its action by the title, unless `fail` says why not. */
-const danceTool = (fail: (args: string[]) => string | null = () => null): Tool => (_script, args) => {
+/** The fake motion_tool of dances: mmd-scan makes its unpack folder; mmd-import names each action by its title, unless `fail` says why not. */
+const danceTool = (fail: (dance: Dance) => { reason: string; detail: string } | null = () => null): Tool => (_script, args) => {
   if (args[0] === 'mmd-scan') {
     mkdirSync(arg(args, '--unpack-to'));
     return scanned(arg(args, '--unpack-to'));
   }
-  const failure = fail(args);
-  return failure !== null ? refused(failure)
-    : done({ ok: true, action: { id: 'mmd_1', title: args.find((a) => a.startsWith('--title='))!.slice(8), duration_s: 220, has_bgm: true } });
+  return done({ ok: true, results: planned(args).map((dance) => {
+    const failure = fail(dance);
+    return failure !== null ? { ok: false, ...failure } : { ok: true, action: { id: 'mmd_1', title: dance.title, duration_s: 220, has_bgm: true } };
+  }) });
 };
 const scan = async (f: Fixture) => {
   f.picks = [[join(f.dir, 'pack.zip')]];
   return await f.call('mmd.scan', { folder: false }) as { ok: boolean; reason?: string; token: string };
 };
-type Imported = { ok: boolean; reason?: string; actions: { title: string }[] };
+type Imported = { ok: boolean; reason?: string; actions: { title: string }[]; failed: { title: string; reason: string }[]; left: number };
 
 over('the page hears why a motion tool refused: the reason it printed, or its raw output when it crashed', async (f) => {
   for (const [stderr, reason, detail] of [
@@ -173,18 +177,20 @@ over('the page hears why a motion tool refused: the reason it printed, or its ra
 });
 
 over('mmd.importScan imports each body with the chosen face, camera, music and offset, has her load it once and deletes the scan', async (f) => {
-  f.tool = danceTool();
+  let dances: Dance[] = [];
+  const tool = danceTool();
+  f.tool = (script, args) => {
+    if (args[0] === 'mmd-import') dances = planned(args);
+    return tool(script, args);
+  };
   const { token } = await scan(f);
   assert.equal((await f.call('mmd.importScan', { ...PLAN, token: 'other' }) as Imported).reason, 'scan_gone');
   const unpacked = arg(f.tools[0]!, '--unpack-to');
   const reply = await f.call('mmd.importScan', { ...PLAN, token }) as Imported;
   assert.deepEqual([reply.ok, reply.actions.map((a) => a.title)], [true, ['-a', 'b']]);
-  for (const [i, label] of ['A', 'B'].entries()) {
-    const args = f.ran('import')[i]!;
-    assert.deepEqual(['--character', '--source', '--morph', '--camera', '--bgm'].map((name) => arg(args, name)),
-      ['si', ...[`${label}.vmd`, 'lip.vmd', 'cam.vmd', 'inst.wav'].map((name) => join(unpacked, name))]);
-    assert.ok(args.includes('--bgm-start=-0.633') && args.includes(`--role=${label}`));
-  }
+  assert.equal(arg(f.ran('mmd-import')[0]!, '--character'), 'si');
+  assert.deepEqual(dances, [['A', '-a'], ['B', 'b']].map(([label, title]) => ({ source: join(unpacked, `${label}.vmd`), morph: join(unpacked, 'lip.vmd'),
+    camera: join(unpacked, 'cam.vmd'), bgm: join(unpacked, 'inst.wav'), bgm_start: -0.633, title, project: 'ダンス', role: label })));
   assert.deepEqual([f.restarts, f.switcher.held, existsSync(unpacked)], [['reload held=true'], false, false]);
   assert.equal((await f.call('mmd.importScan', { ...PLAN, token }) as Imported).reason, 'scan_gone');
 });
@@ -197,26 +203,66 @@ over('at start and at quit the files unpacked for a dance import that never came
   assert.equal(existsSync(SCANS(f)), false);
 });
 
-over('mmd.importScan stops at the first failure or once 舞蹈 is off, and says which dances are already in', async (f) => {
-  const config = join(f.dir, 'config.json');
-  for (const [reason, imported, fail] of [
-    ['too_long', [], () => '{"reason": "too_long", "detail": "361 s"}\n'],
-    ['too_long', ['-a'], (args: string[]) => (args.includes('--role=B') ? '{"reason": "too_long", "detail": "361 s"}\n' : null)],
-    ['plugin_off', ['-a'], () => (writeFileSync(config, '{"plugins":{"dance":false}}'), null)],
-  ] as const) {
-    f.restarts.length = 0;
-    f.tool = danceTool(fail);
+over('mmd.importScan leaves out the dances that fail, says why in the log, and has her load the others once', async (f) => {
+  f.tool = danceTool((dance) => (dance.role === 'A' ? { reason: 'music_unreadable', detail: 'music_unreadable: inst.wav: no' } : null));
+  const { token } = await scan(f);
+  const reply = await f.call('mmd.importScan', { ...PLAN, token }) as Imported;
+  assert.deepEqual([reply.actions.map((a) => a.title), reply.failed, reply.left], [['b'], [{ title: '-a', reason: 'music_unreadable', detail: 'music_unreadable: inst.wav: no' }], 0]);
+  assert.deepEqual([f.restarts.length, f.switcher.held, readdirSync(SCANS(f))], [1, false, []]);
+  assert.ok(f.logged.some((line) => line.includes('A.vmd failed: music_unreadable: music_unreadable: inst.wav: no')), f.logged.join('\n'));
+});
+
+over('a tool that fails as a whole gives its reason to every dance not made', async (f) => {
+  const tool = danceTool();
+  f.tool = (script, args) => (args[0] === 'mmd-import' ? refused('{"reason": "disk_full", "detail": "needs 9 MB"}\n') : tool(script, args));
+  const { token } = await scan(f);
+  const reply = await f.call('mmd.importScan', { ...PLAN, token }) as Imported;
+  assert.deepEqual([reply.actions, reply.failed.map((x) => [x.title, x.reason]), reply.left], [[], [['-a', 'disk_full'], ['b', 'disk_full']], 0]);
+  assert.deepEqual([f.restarts.length, readdirSync(SCANS(f))], [0, []]);
+});
+
+over('mmd.stopImport and 舞蹈 turned off end an import of many between or inside its batches; the dances made stay', async (f) => {
+  const many = { songs: Array.from({ length: 25 }, (_, song) => ({ ...PLAN.songs[0]!, song, items: [{ body: 0, title: `t${song}` }] })) };
+  for (const how of ['stop', 'off'] as const) {
+    writeFileSync(join(f.dir, 'config.json'), '{}');
+    f.tools.length = f.restarts.length = 0;
+    const tool = danceTool();
+    f.tool = async (script, args, _progress, signal) => {
+      if (args[0] === 'mmd-scan') {
+        const line = JSON.parse((await tool(script, args)).last) as { songs: object[] };
+        return done({ ...line, songs: many.songs.map(() => line.songs[0]) });
+      }
+      if (f.ran('mmd-import').length === 1) {
+        if (how === 'off') writeFileSync(join(f.dir, 'config.json'), '{"plugins":{"dance":false}}');
+        return tool(script, args);
+      }
+      await f.call('mmd.stopImport');
+      assert.ok(signal!.aborted);
+      return refused('');
+    };
     const { token } = await scan(f);
-    const reply = await f.call('mmd.importScan', { ...PLAN, token }) as Imported;
-    assert.deepEqual([reply.ok, reply.reason, reply.actions.map((a) => a.title)], [false, reason, imported]);
-    assert.deepEqual([f.restarts.length, f.switcher.held, readdirSync(SCANS(f))], [imported.length, false, []]);
+    const reply = await f.call('mmd.importScan', { ...many, token }) as Imported;
+    assert.deepEqual([reply.actions.length, reply.failed, reply.left, f.restarts.length, f.ran('mmd-import').length], [10, [], 15, 1, how === 'stop' ? 2 : 1]);
   }
+});
+
+over('a picker opens where the last one of its kind picked, music in the dances\' folder before its first, and by default when that is gone', async (f) => {
+  const dances = join(f.dir, 'dances'), music = join(f.dir, 'music');
+  mkdirSync(dances);
+  mkdirSync(music);
+  savePickFolder(f.dir, 'dance', [join(dances, 'a.vmd'), join(f.dir, 'b.vmd')]);
+  assert.deepEqual([pickFolder(f.dir, 'dance'), pickFolder(f.dir, 'music'), pickFolder(f.dir, 'mod')], [dances, dances, undefined]);
+  savePickFolder(f.dir, 'music', [join(music, 'a.mp3')]);
+  savePickFolder(f.dir, 'dance', []);
+  assert.deepEqual([pickFolder(f.dir, 'dance'), pickFolder(f.dir, 'music')], [dances, music]);
+  rmSync(dances, { recursive: true });
+  assert.equal(pickFolder(f.dir, 'dance'), undefined);
 });
 
 over('舞蹈 turned off while a dance panel is open runs no tool on what was picked', async (f) => {
   f.tool = danceTool();
   const { token } = await scan(f);
-  for (const [op, ...args] of [['mmd.pickScanAudio', token], ['mmd.scan', { folder: false }], ['mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }]]) {
+  for (const [op, ...args] of [['mmd.pickScanAudio', token, 0], ['mmd.scan', { folder: false }], ['mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }]]) {
     writeFileSync(join(f.dir, 'config.json'), '{}');
     f.whilePicking = () => writeFileSync(join(f.dir, 'config.json'), '{"plugins":{"dance":false}}');
     f.picks = op === 'mmd.scan' ? [['/b.zip']] : ['/song.mp3'];

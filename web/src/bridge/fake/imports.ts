@@ -2,14 +2,13 @@
 // the library's bake after a switch, and the progress of a running import.
 import { CHARACTERS } from '../../mock/fixtures';
 import type { AvatarAction, AgenticComplexBridge, ImportedMotion, MmdEntry } from '../protocol';
-import { IMPORT_IDLE, type ImportStage, type ImportState, MMD_SYNC_IDLE, type MmdScan, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
+import { IMPORT_IDLE, type ImportStage, type ImportState, MMD_SYNC_IDLE, type MmdScan, type MmdSong, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
 
 const ROOT = '/tmp/agentic-complex-mmd-scan/scan';
 
 /** A two-dancer project as motion_tool mmd-scan sorts it: two bodies placed 19 frames before the song, a camera, the music. */
-const sampleScan = (): MmdScan => ({
+const sampleSong = (): MmdSong => ({
   title: 'サンプルダンス',
-  root: ROOT,
   bodies: [
     { path: `${ROOT}/サンプルダンス_SampleDancerA_v1.1[f-19].vmd`, name: 'サンプルダンス_SampleDancerA_v1.1[f-19].vmd', label: 'SampleDancerA',
       model: 'サンプルモデルA ver1.20', durationS: 223.33, placeFrame: -19, hasMorph: true },
@@ -19,11 +18,25 @@ const sampleScan = (): MmdScan => ({
   faces: [],
   cameras: [{ path: `${ROOT}/camera_v1.0.vmd`, name: 'camera_v1.0.vmd', durationS: 223, placeFrame: null }],
   audio: [{ path: `${ROOT}/サンプルダンス_inst.wav`, name: 'サンプルダンス_inst.wav' }],
+  suggested: { body: 0, face: null, camera: 0, audio: 0, bgmStartS: -0.633 },
+});
+
+/** A folder of `n` songs, each a file or two; the second one's body is too long. */
+const sampleSongs = (n: number): MmdSong[] => Array.from({ length: n }, (_, i) => (i === 0 ? sampleSong() : {
+  title: `サンプルソング ${i + 1}`,
+  bodies: [{ path: `${ROOT}/${i}/dance.vmd`, name: 'dance.vmd', label: 'dance', model: 'サンプルモデルA ver1.20', durationS: i === 1 ? 400 : 180 + i, placeFrame: null, hasMorph: i % 3 === 0 }],
+  faces: [],
+  cameras: i % 2 === 0 ? [{ path: `${ROOT}/${i}/camera.vmd`, name: 'camera.vmd', durationS: 180 + i, placeFrame: null }] : [],
+  audio: i % 4 === 3 ? [] : [{ path: `${ROOT}/${i}/song.mp3`, name: 'song.mp3' }],
+  suggested: { body: 0, face: null, camera: i % 2 === 0 ? 0 : null, audio: i % 4 === 3 ? null : 0, bgmStartS: null },
+}));
+
+const sampleScan = (folder: boolean): MmdScan => ({
+  songs: folder ? sampleSongs(12) : [sampleSong()],
   ignored: [
     { name: 'Readme.txt', reason: 'not_motion' },
     { name: 'pose_start.vmd', reason: 'no_keys' },
   ],
-  suggested: { body: 0, face: null, camera: 0, audio: 0, bgmStartS: -0.633 },
 });
 
 /** As native: a motion call meant for a character no longer current. */
@@ -65,12 +78,13 @@ export function fakeImports(character: () => string) {
   };
   /** As native: the tool's stages spread over `ms`, then `reload`, then idle just before `done`'s result; once `stopped`, no
    *  further stage. While another import runs, throws ImportBusy (busyReply). */
-  const progressed = async <T>(kind: NonNullable<ImportState['kind']>, title: string, ms: number, done: () => T | Promise<T>, stopped = () => false): Promise<T> => {
+  const progressed = async <T>(kind: NonNullable<ImportState['kind']>, title: string, ms: number, done: () => T | Promise<T>, stopped = () => false,
+    batch: { done?: number; total?: number } = {}): Promise<T> => {
     if (importing.running) throw new ImportBusy();
     const stages = TOOL_STAGES[kind];
     for (const [i, stage] of [...stages, 'reload' as const].entries()) {
       if (stopped()) break;
-      report({ running: true, kind, title, stage, fraction: stage === 'reload' ? 1 : i / stages.length });
+      report({ running: true, kind, title, stage, fraction: stage === 'reload' ? 1 : i / stages.length, ...batch });
       await new Promise((r) => setTimeout(r, ms / (stages.length + 1)));
     }
     report(IMPORT_IDLE);
@@ -148,39 +162,45 @@ export function fakeImports(character: () => string) {
   };
   const ops: AgenticComplexBridge['mmd'] = {
     list: async () => ({ ok: true, entries: mmd.map((e) => ({ ...e, characters: e.characters.map((c) => ({ ...c })) })) }),
-    // As if the user picked, or dropped on her, a two-dancer project.
-    scan: async () => {
-      pending = { token: `scan_${++scans}`, scan: sampleScan() };
-      return { ok: true, token: pending.token, scan: sampleScan() };
+    // As if the user picked, or dropped on her, a two-dancer project, or picked a folder of songs.
+    scan: async (from) => {
+      const folder = 'folder' in from && from.folder;
+      pending = { token: `scan_${++scans}`, scan: sampleScan(folder) };
+      return { ok: true, token: pending.token, scan: sampleScan(folder) };
     },
+    stopImport: async () => {},
     importScan: async (plan) => {
       const taken = pending;
-      if (taken === null || taken.token !== plan.token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入', actions: [] };
+      if (taken === null || taken.token !== plan.token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入' };
       pending = null;
       const actions: ImportedMotion[] = [];
       try {
-        for (const item of plan.items) {
-          const body = taken.scan.bodies[item.body]!;
-          actions.push(await progressed('mmd', item.title, 300 / plan.items.length, () => add({
-            title: item.title, durationS: body.durationS, hasBgm: plan.audio !== null, hasCamera: plan.camera !== null,
-            hasFace: plan.face !== null || body.hasMorph, project: plan.project, role: body.label,
-          })));
+        const total = plan.songs.reduce((n, s) => n + s.items.length, 0);
+        for (const of of plan.songs) {
+          for (const item of of.items) {
+            const body = taken.scan.songs[of.song]!.bodies[item.body]!;
+            actions.push(await progressed('mmd', item.title, 300 / plan.songs.length, () => add({
+              title: item.title, durationS: body.durationS, hasBgm: of.audio !== null, hasCamera: of.camera !== null,
+              hasFace: of.face !== null || body.hasMorph, project: of.project, role: body.label,
+            }), undefined, total > 1 ? { done: actions.length, total } : {}));
+          }
         }
       } catch (e) {
-        return { ...busyReply(e), actions };
+        return busyReply(e);
       }
-      return { ok: true, actions };
+      return { ok: true, actions, failed: [], left: 0 };
     },
     dropScan: async (token) => {
       if (pending?.token === token) pending = null;
     },
     // As if the user picked song.wav outside the project.
-    pickScanAudio: async (token) => {
+    pickScanAudio: async (token, song) => {
       if (pending === null || pending.token !== token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入' };
       const path = '/elsewhere/song.wav';
-      let audio = pending.scan.audio.findIndex((a) => a.path === path);
-      if (audio < 0) audio = pending.scan.audio.push({ path, name: 'song.wav' }) - 1;
-      return { ok: true, scan: { ...pending.scan, audio: [...pending.scan.audio] }, audio };
+      const list = pending.scan.songs[song]!.audio;
+      let audio = list.findIndex((a) => a.path === path);
+      if (audio < 0) audio = list.push({ path, name: 'song.wav' }) - 1;
+      return { ok: true, scan: structuredClone(pending.scan), audio };
     },
     // `pick` as if the user picked off vocal.wav.
     setMedia: async (id, media) => {

@@ -1,7 +1,9 @@
 """Compile a VMD onto a character's native rig, into its overlay stage."""
 from pathlib import Path, PurePosixPath
+import contextlib
 import math
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -23,35 +25,58 @@ MAX_MUSIC_BYTES = 256 * 1024**2
 MAX_ELST_ENTRIES = 4096
 
 
-def _read_checked_vmd_raw(path):
-    """Validate VMD 0002 bounds and section offsets before the parser allocates arrays."""
-    from .mmd.io import parse_vmd
-    path = Path(path); need(path.is_file() and path.stat().st_size <= 64 * 1024**2, 'vmd_file_limit')
-    data = path.read_bytes(); need(data.startswith(b'Vocaloid Motion Data 0002'), 'unsupported_vmd_header')
-    need(len(data) >= 54, 'truncated_vmd')
-    cursor = 50
-    # Fixed-width sections, followed by the variable IK visibility section.
-    for width in [111, 23, 61, 28, 9]:
-        if cursor == len(data): break
-        need(cursor + 4 <= len(data), 'truncated_vmd_count')
-        count = struct.unpack_from('<I', data, cursor)[0]; cursor += 4
-        need(count <= 1000000 and count <= (len(data)-cursor)//width, 'vmd_section_bounds')
-        cursor += count * width
-    else:
-        if cursor < len(data):
-            need(cursor + 4 <= len(data), 'truncated_vmd_ik')
-            count = struct.unpack_from('<I', data, cursor)[0]; cursor += 4
-            need(count <= 54000, 'vmd_ik_limit')
+def _vmd_sections(path):
+    """(data, spans, whole) of a VMD 0002: the (offset of its count, count) of each section that is whole, bounds-checked before
+    anything allocates arrays. Lights, shadows and IK switches that do not read, or bytes after them, end data there: whole is False."""
+    path = Path(path); need(path.is_file(), 'bad_vmd: no file'); need(path.stat().st_size <= 64 * 1024**2, 'bad_vmd: over 64 MiB')
+    data = path.read_bytes()
+    need(not data.startswith(b'Vocaloid Motion Data file'), 'vmd_old: VMD version 1')
+    need(data.startswith(b'Vocaloid Motion Data 0002'), 'bad_vmd: no VMD header')
+    need(len(data) >= 54, 'vmd_incomplete: header')
+    cursor, spans = 50, []
+    def section(width):
+        need(cursor + 4 <= len(data), 'no count')
+        count, end = struct.unpack_from('<I', data, cursor)[0], cursor + 4
+        need(count <= 1000000 and count <= (len(data)-end)//width, 'count %d' % count)
+        if width == 9 and len(spans) == 5:  # the IK switches vary in length
             for _ in range(count):
-                need(cursor + 9 <= len(data), 'truncated_vmd_ik')
-                bones = struct.unpack_from('<I', data, cursor+5)[0]; cursor += 9
-                need(bones <= 4096 and bones <= (len(data)-cursor)//21, 'vmd_ik_bounds')
-                cursor += bones * 21
-    need(cursor == len(data), 'trailing_vmd_data')
-    try: vmd = parse_vmd(data)
-    except (ValueError, struct.error, IndexError) as error: raise ValueError('invalid_vmd: ' + str(error)) from error
+                need(end + 9 <= len(data), 'cut')
+                bones = struct.unpack_from('<I', data, end+5)[0]; end += 9
+                need(bones <= 4096 and bones <= (len(data)-end)//21, 'cut')
+                end += bones * 21
+        else: end += count * width
+        spans.append((cursor, count))
+        return end
+    for name, width in (('bones', 111), ('morphs', 23), ('camera', 61), ('lights', 28), ('shadows', 9), ('ik', 9)):
+        if cursor == len(data): return data, spans, True
+        try: cursor = section(width)
+        except ValueError as error:
+            if len(spans) < 3: raise ValueError(f'vmd_incomplete: {name}: {error}') from error
+            return data[:cursor], spans, False
+    return data[:cursor], spans, cursor == len(data)
+
+
+def vmd_info(path):
+    """What a VMD holds, read without its poses: the scan of a folder of dances reads hundreds."""
+    import numpy as np
+    from .mmd.io import decode_name
+    data, spans, _ = _vmd_sections(path)
+    def column(section, width, kind, at):
+        offset, count = spans[section] if section < len(spans) else (0, 0)
+        return np.ndarray((count,), kind, data, offset + 4 + at, (width,)) if count else np.empty(0, kind)
+    bones, morphs, cameras = column(0, 111, '<u4', 15), column(1, 23, '<u4', 15), column(2, 61, '<u4', 0)
+    need(np.isfinite(column(1, 23, '<f4', 19)).all(), 'bad_vmd: morph weight')
+    last = lambda *columns: max((int(c.max()) for c in columns if len(c)), default=0)
+    return dict(bones=len(bones), cameras=len(cameras), morphs=len(np.unique(column(1, 23, 'S15', 0))),
+                model=decode_name(data[30:50]), frames=last(bones, morphs) if len(bones) or len(morphs) else last(cameras))
+
+
+def _read_checked_vmd_raw(path):
+    from .mmd.io import parse_vmd
+    data, _, whole = _vmd_sections(path)
+    vmd = parse_vmd(data); vmd.whole = whole
     for key in vmd.morphs:
-        need(key.frame >= 0 and math.isfinite(key.weight), 'invalid_vmd_morph')
+        need(math.isfinite(key.weight), 'invalid_vmd_morph')
     return vmd
 
 
@@ -172,33 +197,33 @@ def append_clip(package, stage, archive_name, rig_doc, name, q, t, sample_rate, 
 def extended_float(raw):
     """An 80-bit big-endian IEEE 754 extended float, AIFF's sample rate."""
     exponent, mantissa = struct.unpack('>HQ', raw)
-    need(not exponent >> 15 and exponent != 0x7FFF, 'bgm_unsupported_format: AIFF sample rate')
+    need(not exponent >> 15 and exponent != 0x7FFF, 'music_format: AIFF sample rate')
     try: value = math.ldexp(mantissa, exponent - 16383 - 63)
-    except OverflowError as error: raise ValueError('bgm_unsupported_format: AIFF sample rate') from error
-    need(math.isfinite(value), 'bgm_unsupported_format: AIFF sample rate')
+    except OverflowError as error: raise ValueError('music_format: AIFF sample rate') from error
+    need(math.isfinite(value), 'music_format: AIFF sample rate')
     return value
 
 
 def aiff_to_wav(source, target):
     """For Windows' decoder, which reads no AIFF; AIFF-C only uncompressed: NONE or little-endian sowt."""
     data = Path(source).read_bytes()
-    need(len(data) >= 12 and data[:4] == b'FORM' and data[8:12] in (b'AIFF', b'AIFC'), 'bgm_unsupported_format: no AIFF header')
+    need(len(data) >= 12 and data[:4] == b'FORM' and data[8:12] in (b'AIFF', b'AIFC'), 'music_format: no AIFF header')
     chunks, at = {}, 12
     while at + 8 <= len(data):
         name, size = data[at:at+4], struct.unpack('>I', data[at+4:at+8])[0]
         chunks.setdefault(name, data[at+8:at+8+size]); at += 8 + size + (size & 1)
     comm, ssnd = chunks.get(b'COMM', b''), chunks.get(b'SSND', b'')
-    need(len(comm) >= 18 and len(ssnd) >= 8, 'bgm_unsupported_format: AIFF without COMM or SSND')
+    need(len(comm) >= 18 and len(ssnd) >= 8, 'music_format: AIFF without COMM or SSND')
     channels, frames, bits = struct.unpack('>hIh', comm[:8])
     rate = round(extended_float(comm[8:18]))
     compression = comm[18:22] if data[8:12] == b'AIFC' else b'NONE'
-    need(compression in (b'NONE', b'sowt'), 'bgm_unsupported_format: compressed AIFF-C ' + compression.decode('latin-1'))
-    need(channels > 0 and 1 <= bits <= 32 and rate > 0, 'bgm_unsupported_format: AIFF channels, sample size or rate')
+    need(compression in (b'NONE', b'sowt'), 'music_format: compressed AIFF-C ' + compression.decode('latin-1'))
+    need(channels > 0 and 1 <= bits <= 32 and rate > 0, 'music_format: AIFF channels, sample size or rate')
     # Samples are left-justified in whole bytes, so a WAV of that width holds them unchanged.
     width = (bits + 7) // 8
     offset = struct.unpack('>I', ssnd[:4])[0]
     sound = ssnd[8+offset:8+offset+frames*channels*width]
-    need(len(sound) == frames*channels*width, 'bgm_unsupported_format: AIFF sound data shorter than COMM says')
+    need(len(sound) == frames*channels*width, 'music_format: AIFF sound data shorter than COMM says')
     if width == 1: pcm = sound.translate(bytes((b + 128) & 255 for b in range(256)))  # WAV's 8-bit samples are unsigned
     elif compression == b'sowt': pcm = sound
     else:
@@ -309,23 +334,39 @@ def decoder(source, decoded, tmp):
     return [native_library.path('music'), plain_path(source), plain_path(decoded)] + ([str(n) for n in trim if n is not None] if trim else [])
 
 
-def prepare_music(source, output, start, duration):
-    """A negative start leads with -start seconds of silence."""
-    need(math.isfinite(start), 'invalid_bgm_start')
-    source = Path(source); need(source.is_file() and source.stat().st_size <= MAX_MUSIC_BYTES, 'bgm_file_limit')
+@contextlib.contextmanager
+def decoded_music(source):
+    """source as a 48 kHz 16-bit stereo WAV, gone when the context ends."""
     with tempfile.TemporaryDirectory(prefix='agentic-complex-bgm-') as tmp:
         decoded = Path(tmp)/'decoded.wav'
         result = subprocess.run(decoder(source, decoded, tmp), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
-        need(result.returncode == 0, 'bgm_decode_failed: '+result.stderr[-800:])
+        # music-decode's exit code without Media Foundation.
+        need(sys.platform != 'win32' or result.returncode != 3, 'music_decoder: '+result.stderr[-800:].strip())
+        need(result.returncode == 0, f'music_unreadable: {source.name}: {result.stderr[-800:].strip()}')
         with wave.open(str(decoded),'rb') as audio:
             need(audio.getnchannels()==2 and audio.getframerate()==48000 and audio.getsampwidth()==2, 'unexpected_bgm_format')
-            frames = max(1, math.ceil(duration*48000)); lead=min(frames, max(0, round(-start*48000)))
-            audio.setpos(min(audio.getnframes(), max(0, round(start*48000))))
-            raw=bytes(lead*4)+audio.readframes(frames-lead)
-        missing=frames-len(raw)//4; raw+=bytes(missing*4)
-        output.parent.mkdir(parents=True,exist_ok=True)
-        with wave.open(str(output),'wb') as audio:
-            audio.setparams((2,2,48000,0,'NONE','not compressed')); audio.writeframes(raw)
+            yield audio
+
+
+def check_music(source):
+    need(source.is_file() and not source.is_symlink(), 'music_unreadable: no file: '+plain_path(source))
+    need(source.stat().st_size <= MAX_MUSIC_BYTES, f'music_too_large: {source.name}')
+    with decoded_music(source): pass
+
+
+def prepare_music(source, output, start, duration):
+    """A negative start leads with -start seconds of silence."""
+    need(math.isfinite(start), 'invalid_bgm_start')
+    source = Path(source)
+    with decoded_music(source) as audio:
+        frames = max(1, math.ceil(duration*48000)); lead=min(frames, max(0, round(-start*48000)))
+        audio.setpos(min(audio.getnframes(), max(0, round(start*48000))))
+        raw=bytes(lead*4)+audio.readframes(frames-lead)
+    missing=frames-len(raw)//4; raw+=bytes(missing*4)
+    output.parent.mkdir(parents=True,exist_ok=True)
+    output.unlink(missing_ok=True)  # in a stage it may be a link to the live package's file
+    with wave.open(str(output),'wb') as audio:
+        audio.setparams((2,2,48000,0,'NONE','not compressed')); audio.writeframes(raw)
     return dict(source=source.name, source_start_seconds=start, padded_frames=missing, frames=frames, sample_rate=48000)
 
 
@@ -337,10 +378,10 @@ def taken_names(package):
     return {name.casefold() for name in names}
 
 
-def import_motion(package, vmd_path, stage, title=None, bgm=None, bgm_start=None, foot_ik=True, camera=None, progress=None,
-                  morph_vmd=None, identity=None):
-    """Write the VMD's clip into stage, package's overlay; progress(stage, fraction) is told sample, retarget and write. identity
-    names the clip imported_vmd_<identity> and the action mmd_<identity>; without it, a free slug of the VMD's file name."""
+def bake_motion(package, vmd_path, scratch, title=None, bgm=None, bgm_start=None, foot_ik=True, camera=None, progress=None,
+                morph_vmd=None, identity=None):
+    """What install_motion adds to package: the VMD on its rig, and in the directory scratch its music. identity names the clip
+    imported_vmd_<identity> and the action mmd_<identity>; without it, a free slug of the VMD's file name."""
     import numpy as np
     from .mmd.io import last_frame
     from .mmd.skeleton import MmdSkeleton
@@ -350,18 +391,22 @@ def import_motion(package, vmd_path, stage, title=None, bgm=None, bgm_start=None
     if identity is not None:clip_name('imported_vmd_'+identity)
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
-    stage = Path(stage)
     vmd=checked_vmd(vmd_path)
     extra_morph=checked_morph_vmd(morph_vmd) if morph_vmd else None
     camera_vmd=checked_camera_vmd(camera) if camera else None
     last=last_frame(vmd); need(0 < last <= MAX_SECONDS*FPS, 'motion_range_limit_360_seconds')
+    if identity is None:
+        taken=taken_names(package)
+        identity=unique(slug(Path(vmd_path).stem,'vmd'),lambda s:('imported_vmd_'+s).casefold() in taken or ('mmd_'+s).casefold() in taken)
+    music=None
+    if bgm:
+        # First: one that does not decode ends the import before the long part.
+        music=dict(file=identity+'.wav',wav=Path(scratch)/(identity+'.wav'))
+        music['info']=prepare_music(bgm,music['wav'],float(bgm_start or 0),last/FPS)
     frames=np.arange(last+1, dtype=float)
     sk=MmdSkeleton()
     ev=sk.evaluate_vmd(vmd, frames)
     progress('sample', 1); progress('retarget', 0)
-    if identity is None:
-        taken=taken_names(package)
-        identity=unique(slug(Path(vmd_path).stem,'vmd'),lambda s:('imported_vmd_'+s).casefold() in taken or ('mmd_'+s).casefold() in taken)
     name='imported_vmd_'+identity; action='mmd_'+identity
     rig_doc,rig_package=package_rig(package); rig=NativeRig(rig_doc,package_humanoid(package))
     conv=VmdToNative(rig,Retarget,sk); bake=conv.bake(ev,foot_ik=foot_ik,progress=lambda fraction:progress('retarget',fraction))
@@ -369,7 +414,7 @@ def import_motion(package, vmd_path, stage, title=None, bgm=None, bgm_start=None
     provenance=dict(vmd=Path(vmd_path).name,source_model='authored-standard-control-reference-v1',source_start_seconds=0.0,foot_ik=foot_ik,
                     rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX')
     clip=dict(dance=True,name=name,action=action,title=title or Path(vmd_path).stem,trigger='导入 VMD · 手动播放',q=q,t=t,provenance=provenance,
-              bgm=dict(source=bgm,start=float(bgm_start or 0),file=identity+'.wav') if bgm else None)
+              bgm=music)
     if camera_vmd:
         from .mmd import camera as mmd_camera
         sampled=mmd_camera.sample(camera_vmd.cameras,frames)
@@ -377,27 +422,40 @@ def import_motion(package, vmd_path, stage, title=None, bgm=None, bgm_start=None
         to_rig=dict(scale=float(conv.ret.scale),basis=conv.C.tolist(),source_origin=source_origin.tolist(),
                     rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
         clip['camera']=mmd_camera.document(name,sampled,to_rig)
-    warnings=[]
+    warnings=[] if all(x.whole for x in (vmd,extra_morph,camera_vmd) if x) else ['vmd_tail']
     if vmd.morphs or extra_morph:
         from .mmd import morph
         clip['face'],full=face_clip(package,clip['title'],[morph.sampled(x.morphs,frames) for x in (vmd,extra_morph) if x],morph.load_slots())
         if full:warnings.append('face_budget')
-    face=clip.get('face')
+    return dict(clip=clip,identity=identity,frames=last+1,camera=Path(camera).name if camera_vmd else None,warnings=warnings)
+
+
+def install_motion(package, stage, baked):
+    """Writes what bake_motion made into stage, package's overlay; returns the motion's report."""
+    clip,identity=baked['clip'],baked['identity']; name,action,provenance,face=clip['name'],clip['action'],clip['provenance'],clip.get('face')
     def report(installed):
         [(metadata,music_info)]=installed
         return report_document(character=package.id,format='vmd',
-            action=dict(id=action,clip=name,title=clip['title'],duration_s=metadata['length'],frames=len(q),has_bgm=music_info is not None),
-            source=dict(name=Path(vmd_path).name,take=0,takes=1,frame_rate=float(FPS),frames=last+1,zip=None,expressions=[]),
-            tracks=dict(body=dict(retarget='mmd-vmd',unmapped=[],fingers='retargeted',foot_lock=foot_ik),
+            action=dict(id=action,clip=name,title=clip['title'],duration_s=metadata['length'],frames=len(clip['q']),has_bgm=music_info is not None),
+            source=dict(name=provenance['vmd'],take=0,takes=1,frame_rate=float(FPS),frames=baked['frames'],zip=None,expressions=[]),
+            tracks=dict(body=dict(retarget='mmd-vmd',unmapped=[],fingers='retargeted',foot_lock=provenance['foot_ik']),
                         face=dict(facial_animation=action,file='animation/face/'+name+'.json',mapping=face['mapping'],mapped=face['mapped'],unmapped=face['unmapped'],
                                   applied=True) if face else None,
-                        camera=dict(file='animation/camera/'+name+'.json',source=Path(camera).name,frames=clip['camera']['frames'],
+                        camera=dict(file='animation/camera/'+name+'.json',source=baked['camera'],frames=clip['camera']['frames'],
                                     cuts=clip['camera']['cuts'],perspective=all(clip['camera']['perspective']),
-                                    coordinate_boundary=provenance['coordinate_boundary'],applied=False) if camera_vmd else None,
+                                    coordinate_boundary=provenance['coordinate_boundary'],applied=False) if baked['camera'] else None,
                         audio=audio_track(music_info,identity)),
-            warnings=warnings)
-    progress('write', 0)
-    document=install_clips(package,stage,[clip],'vmd-'+identity,report)
+            warnings=baked['warnings'])
+    return install_clips(package,stage,[clip],'vmd-'+identity,report)
+
+
+def import_motion(package, vmd_path, stage, progress=None, **options):
+    """bake_motion and install_motion; progress(stage, fraction) is told sample, retarget and write."""
+    progress = progress or (lambda stage, fraction: None)
+    with tempfile.TemporaryDirectory(prefix='agentic-complex-bgm-') as scratch:
+        baked=bake_motion(package,vmd_path,scratch,progress=progress,**options)
+        progress('write', 0)
+        document=install_motion(package,stage,baked)
     progress('write', 1)
     return document
 
@@ -459,7 +517,7 @@ def install_clips(package,stage,clips,report_name,report):
     """Add each clip to package's archive, palette and action menu in stage; returns the document report([(metadata, music info)])
     gives, also written to provenance/<report_name>.json.
 
-    A clip holds name, action, title, trigger, q/t in Unity coordinates (F×N×4, F×N×3), provenance, bgm (None or source/start/file),
+    A clip holds name, action, title, trigger, q/t in Unity coordinates (F×N×4, F×N×3), provenance, bgm (None, source/start/file, or file with prepare_music's wav and info),
     and optionally face, camera and dance (the stage preview plays it)."""
     from .mmd.native_rig import package_humanoid
     root,stage=package.root,Path(stage)
@@ -498,7 +556,9 @@ def install_clips(package,stage,clips,report_name,report):
             track=dict(action=action,clip=name,length=metadata['length'])
             if bgm:
                 music='animation/music/'+bgm['file']
-                music_info=prepare_music(bgm['source'],stage/music,bgm['start'],metadata['length'])
+                if 'wav' in bgm:
+                    music_info=bgm['info'];(stage/music).parent.mkdir(parents=True,exist_ok=True);shutil.move(bgm['wav'],stage/music)
+                else:music_info=prepare_music(bgm['source'],stage/music,bgm['start'],metadata['length'])
                 set_audio(track,music)
             if face:track['face']=dict(facial_animation=action)
             if camera:track['camera']=dict(file=camera_name)

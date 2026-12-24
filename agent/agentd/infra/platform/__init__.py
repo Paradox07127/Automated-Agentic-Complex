@@ -9,6 +9,7 @@ serve_ipc            for the current user only; needs the ProactorEventLoop on W
 connect_ipc          one thread may wait in readline while others write.
 connect_ipc_until    recv returns b"" once the other end closes; socket.timeout at time.monotonic() == deadline.
 lock_dir             BlockingIOError when held; closing the fds releases it.
+lower_priority       of this process, for work that must not slow what the user sees.
 own_memory           in bytes, with what the system compressed or moved to disk.
 """
 from contextlib import suppress
@@ -87,7 +88,7 @@ def windows_batch_line(argv):
 if sys.platform == "win32":
     from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
                                         dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
-                                        machine_memory, make_private_dir, make_private_tree, new_group_options,
+                                        lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                         open_private_file, own_memory, owned_by_current_user,
                                         port_program, private_mode, read_ac_power, release_group, secret_store,
                                         serve_ipc, set_private_mode, signal_group, start_menu_programs,
@@ -120,7 +121,7 @@ if sys.platform == "win32":
 else:
     from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
                                       dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
-                                      machine_memory, make_private_dir, make_private_tree, new_group_options,
+                                      lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       open_private_file, own_memory, owned_by_current_user,
                                       port_program, private_ipc_endpoint, private_mode, read_ac_power, release_group,
                                       secret_store, serve_ipc, set_private_mode, signal_group, start_menu_programs,

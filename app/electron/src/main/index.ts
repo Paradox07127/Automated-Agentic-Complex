@@ -107,7 +107,7 @@ import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { lastCharacter, nextTraceEpoch, savedDisplayKeys, saveUpdateTold, updateTold } from './placement/store.ts';
+import { lastCharacter, nextTraceEpoch, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
   c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
   overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, takesVoice,
@@ -1175,13 +1175,15 @@ async function confirm(text: string): Promise<boolean> {
   return response === 1;
 }
 
-async function pick(properties: ('openFile' | 'openDirectory')[], message: string, filters?: { name: string; extensions: string[] }[]) {
+async function pick(kind: PickKind, properties: ('openFile' | 'openDirectory')[], message: string, filters?: { name: string; extensions: string[] }[]) {
   // macOS shows the message, Windows only the title.
-  const options = { properties, title: message, message, buttonLabel: i18n.t('appMain:picker.choose'), filters };
+  const options = { properties, title: message, message, buttonLabel: i18n.t('appMain:picker.choose'), filters, defaultPath: pickFolder(config.supportDir, kind) };
   // A sheet on a hidden main window never shows; a desktop card asks while the main window may be hidden.
   const parent = mainWindow.window?.isVisible() ? mainWindow.window : null;
   const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
-  return result.canceled ? null : result.filePaths[0] ?? null;
+  if (result.canceled) return null;
+  savePickFolder(config.supportDir, kind, result.filePaths);
+  return result.filePaths[0] ?? null;
 }
 
 let stackRegistry: ReturnType<typeof registry> | undefined;
@@ -1246,15 +1248,15 @@ function opsContext(surface: Surface): OpsContext {
     shell, clipboard,
     dialog: {
       pickFile: (purpose) => ({
-        runtime_executable: () => pick(['openFile'], i18n.t('appMain:picker.runtime')),
-        scope_file: () => pick(['openFile'], i18n.t('appMain:picker.scopeFile'), [{ name: i18n.t('appMain:picker.files'), extensions: SCOPE_FILE_TYPES }]),
-        mocap_video: () => pick(['openFile'], i18n.t('appMain:picker.mocapVideo'), [{ name: i18n.t('appMain:picker.video'), extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }]),
-        voice_model: () => pick(['openFile'], i18n.t('appMain:picker.voiceModel'), [{ name: i18n.t('appMain:picker.voiceModelType'), extensions: ['gguf'] }]),
+        runtime_executable: () => pick('program', ['openFile'], i18n.t('appMain:picker.runtime')),
+        scope_file: () => pick('scope', ['openFile'], i18n.t('appMain:picker.scopeFile'), [{ name: i18n.t('appMain:picker.files'), extensions: SCOPE_FILE_TYPES }]),
+        mocap_video: () => pick('video', ['openFile'], i18n.t('appMain:picker.mocapVideo'), [{ name: i18n.t('appMain:picker.video'), extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }]),
+        voice_model: () => pick('model', ['openFile'], i18n.t('appMain:picker.voiceModel'), [{ name: i18n.t('appMain:picker.voiceModelType'), extensions: ['gguf'] }]),
         // macOS's panel takes the package or its folder; Windows's takes files only, and plugin_folder asks for a folder.
-        plugin_package: () => pick(filesOrFolderProperties(false).filter((p) => p !== 'multiSelections'), i18n.t('appMain:picker.plugin'),
+        plugin_package: () => pick('plugin', filesOrFolderProperties(false).filter((p) => p !== 'multiSelections'), i18n.t('appMain:picker.plugin'),
           [fileFilter(i18n.t('appMain:picker.pluginType'), ['acplugin', 'zip'])]),
       })[purpose](),
-      pickFolder: (purpose) => pick(['openDirectory'], i18n.t(`appMain:picker.folders.${purpose}`)),
+      pickFolder: (purpose) => pick('workspace', ['openDirectory'], i18n.t(`appMain:picker.folders.${purpose}`)),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
         const result = mainWindow.window?.isVisible() ? await dialog.showSaveDialog(mainWindow.window, options) : await dialog.showSaveDialog(options);

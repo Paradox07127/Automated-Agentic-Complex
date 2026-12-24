@@ -33,6 +33,14 @@ You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she d
 
 You can also drag the `.vmd` files, along with the music, onto her on the desktop. For ZIPs and folders, use "Import MMD…". Import BVH and other motion files in [Operator › Motions](app:character/motion).
 
+### Import many dances at once
+
+When you choose a folder, choose the one that holds many songs (ZIPs inside are opened too), or select several ZIPs together. The app matches each song's motion, lip sync, camera and music by folder and lists the songs on the left of the window. Untick the ones you don't want, click a song to change its name and files on the right, then click "Import N".
+
+You can click "Stop importing" during the import; the dances already imported stay. When some dances can't be imported, the others still are, and the app says which ones were left out and why.
+
+The file window opens in the folder you last chose dances from.
+
 After the import, she reloads once. When it says "Imported" and the dance is in the list, it worked.
 
 ## Make her dance
@@ -100,15 +108,20 @@ Gaze following, head turning, click reactions and everyday motions pause first, 
 | --- | --- |
 | One dance | 360 seconds |
 | One piece of music | 256 MB |
-| One ZIP | 512 MB, 256 files, 1 GB unpacked |
-| One folder | 256 files, 1 GB |
+| One ZIP | 512 MB, 2000 files, 1 GB unpacked |
+| One folder | 10,000 files |
 | Motions of one Operator | 192, plus 128 media files that go with them |
 
 ## Common problems
 
 | Message | What to do |
 | --- | --- |
-| Can’t read this VMD file | The file is broken, or has no body motion, only camera or lip sync |
+| This is not a VMD motion file, or the VMD file is incomplete | The file is broken or did not finish downloading. Download it again |
+| No body motion | The files hold only camera, lip sync or music. Choose the body motion `.vmd` with them |
+| The music can’t be opened | The music file is broken. Choose another, or set "Audio" to "None" to import the motion first and add music later |
+| The system component that decodes music is missing | Only on some Windows computers. Install the Media Feature Pack under Optional features, restart and try again |
+| The ZIP has a password | Unpack it first, then import the folder |
+| Not enough disk space | Free some space, then import again |
 | Motion is longer than 360 s | This line is too long and can't be ticked |
 | The current Operator’s bones don’t fit this MMD motion | Switch Operators, or pick another dance |
 | The archive can’t be read or has unsafe paths | Unpack it first, then import the folder |

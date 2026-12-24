@@ -39,11 +39,11 @@ def entry_name(name, n=1):
     return head + stem[:max(1, container.MAX_NAME - len(head) - len(tail))] + tail
 
 
-def overlay_stage(package, stage):
+def overlay_stage(package, stage, copy=clone_or_copy):
     """package read with the NEW directory stage as its overlay, stage holding a copy of package's overlay: what an import
     writes there takes the place of package's entries of the same name."""
     stage = Path(stage)
-    if package.has_overlay(): shutil.copytree(package.overlay, stage, copy_function=clone_or_copy, ignore=skip_file_manager_files)
+    if package.has_overlay(): shutil.copytree(package.overlay, stage, copy_function=copy, ignore=skip_file_manager_files)
     else: stage.mkdir()
     return Package(package.path, stage, package.unpacked)
 

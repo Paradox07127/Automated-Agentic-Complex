@@ -1,5 +1,5 @@
 // The motion, MMD and model imports' rules: which files the panels offer, and the tools' result lines in camelCase.
-import { type MmdImportPlan, type MmdScan, MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
+import { type MmdImportPlan, type MmdScan, type MmdSong, MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion } from '../../../../web/src/bridge/protocol.ts';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from './bridge.ts';
@@ -37,33 +37,45 @@ const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number
 const isString = (v: unknown): v is string => typeof v === 'string';
 
 /** motion_tool mmd-scan's result line. */
-interface ScanLine {
-  title: string; root: string;
+interface ScannedSong {
+  title: string;
   bodies: { path: string; name: string; label: string; model: string; duration_s: number; place_frame: number | null; has_morph: boolean }[];
   faces: { path: string; name: string; duration_s: number; morphs: number }[];
   cameras: { path: string; name: string; duration_s: number; place_frame: number | null }[];
   audio: { path: string; name: string }[];
-  ignored: { name: string; reason: string }[];
   suggested: { body: number; face: number | null; camera: number | null; audio: number | null; bgm_start_s: number | null };
 }
 
 export function scannedMmd(line: Json): MmdScan {
-  const o = line as unknown as ScanLine, s = o.suggested;
+  const { songs, ignored } = line as unknown as { songs: ScannedSong[]; ignored: MmdScan['ignored'] };
+  return { songs: songs.map(scannedSong), ignored };
+}
+
+function scannedSong(o: ScannedSong): MmdSong {
+  const s = o.suggested;
   return {
-    title: o.title, root: o.root,
+    title: o.title,
     bodies: o.bodies.map(({ duration_s: durationS, place_frame: placeFrame, has_morph: hasMorph, ...b }) => ({ ...b, durationS, placeFrame, hasMorph })),
     faces: o.faces.map(({ duration_s: durationS, ...f }) => ({ ...f, durationS })),
     cameras: o.cameras.map(({ duration_s: durationS, place_frame: placeFrame, ...c }) => ({ ...c, durationS, placeFrame })),
-    audio: o.audio, ignored: o.ignored,
+    audio: o.audio,
     suggested: { body: s.body, face: s.face, camera: s.camera, audio: s.audio, bgmStartS: s.bgm_start_s },
   };
 }
 
-/** `mmd.importScan`'s plan against the pending `scan`: one or more distinct bodies with 1–64-character titles, a face, camera
- *  and music of the scan or none, a finite offset or none; trimmed. Anything else is bad_args. */
+/** `mmd.importScan`'s plan against the pending `scan`: one or more distinct songs, of each one or more distinct bodies with
+ *  1–64-character titles, a face, camera and music of the song or none, a finite offset or none; trimmed. Anything else is bad_args. */
 export function mmdPlanArg(value: unknown, scan: MmdScan): MmdImportPlan {
   const bad = new BridgeFailure('bad_args', 'mmd.importScan');
-  if (!isObject(value) || !Array.isArray(value.items) || value.items.length === 0) throw bad;
+  if (!isObject(value) || !Array.isArray(value.songs) || value.songs.length === 0) throw bad;
+  const songs = value.songs.map((s: unknown) => songPlan(s, scan, bad));
+  if (new Set(songs.map((s) => s.song)).size !== songs.length) throw bad;
+  return { token: value.token as string, songs };
+}
+
+function songPlan(value: unknown, { songs }: MmdScan, bad: BridgeFailure): MmdImportPlan['songs'][number] {
+  const scan = isObject(value) && isIndex(value.song) ? songs[value.song] : undefined;
+  if (scan === undefined || !isObject(value) || !Array.isArray(value.items) || value.items.length === 0) throw bad;
   const inside = (v: unknown, list: unknown[]) => v === null || (isIndex(v) && v < list.length);
   const items = value.items.map((i: unknown) => {
     const title = isObject(i) ? motionTitle(i.title) : null;
@@ -73,7 +85,7 @@ export function mmdPlanArg(value: unknown, scan: MmdScan): MmdImportPlan {
   const project = motionTitle(value.project);
   if (new Set(items.map((i) => i.body)).size !== items.length || !inside(value.face, scan.faces) || !inside(value.camera, scan.cameras)
     || !inside(value.audio, scan.audio) || !(value.bgmStartS === null || finite(value.bgmStartS)) || project === null) throw bad;
-  return { token: value.token as string, items, face: value.face as number | null, camera: value.camera as number | null,
+  return { song: value.song as number, items, face: value.face as number | null, camera: value.camera as number | null,
     audio: value.audio as number | null, bgmStartS: value.bgmStartS as number | null, project };
 }
 

@@ -59,7 +59,13 @@
     "otherAudio": "Choose Other Audio",
     "offset": "Music Offset",
     "seconds": "s",
-    "unused": "Unused Files"
+    "unused": "Unused Files",
+    "songs": "Dances",
+    "all": "Select all",
+    "count_one": "Import {{count}}",
+    "count_other": "Import {{count}}",
+    "needSong": "Select at least one dance",
+    "fix": "“{{title}}”: {{why}}"
   },
   "inspector": {
     "offset": "Offset <b>{{value}} s</b>",
@@ -116,19 +122,31 @@
     "importedHints_one": "Imported {{titles}} with {{count}} note",
     "importedHints_other": "Imported {{titles}} with {{count}} notes",
     "faceTooLarge": ". The facial expressions of {{titles}} were too large and weren’t imported",
-    "partial": "Imported {{titles}}; “{{stuck}}” didn’t finish: {{reason}}",
     "importFailed": "Import didn’t finish: {{reason}}",
     "parseFailed": "Couldn’t read this MMD project: {{reason}}",
     "audioFailed": "Couldn’t change the audio: {{reason}}",
     "audioChanged": "Changed the audio of “{{title}}”",
-    "audioRemoved": "Removed the audio of “{{title}}”"
+    "audioRemoved": "Removed the audio of “{{title}}”",
+    "importedCount_one": "Imported {{count}} dance",
+    "importedCount_other": "Imported {{count}} dances",
+    "missed_one": "{{count}} not imported",
+    "missed_other": "{{count}} not imported",
+    "stopped_one": "Stopped; {{count}} left out",
+    "stopped_other": "Stopped; {{count}} left out",
+    "join": "; ",
+    "missedNames": "{{titles}}: {{reason}}"
   },
   "status": {
     "syncAria": "Dance Library Sync",
     "importAria": "MMD Import",
     "syncing": "Syncing the dance library to {{who}}",
     "importingTitle": "Importing “{{title}}”",
-    "importing": "Importing"
+    "importing": "Importing",
+    "importingCount_one": "Importing {{count}} dance",
+    "importingCount_other": "Importing {{count}} dances",
+    "stop": "Stop importing",
+    "stopping": "Stopping",
+    "missed": "Dances not imported"
   },
   "media": {
     "pickAudio": "Choose Audio",

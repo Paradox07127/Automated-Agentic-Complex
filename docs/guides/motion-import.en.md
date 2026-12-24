@@ -35,10 +35,12 @@ The whole package of an MMD song (a folder, a ZIP or several selected files) can
 - `motion_tool.py mmd-scan` sorts the files first: a VMD with bone keys is a body, one with only camera keys a camera, one with only morph keys a lip-sync (face) VMD; audio goes by suffix, and the rest is listed as ignored. A folder is walked recursively, skipping hidden entries and `__MACOSX`; a ZIP is extracted into a temporary folder.
 - Each body is labelled by the part of its file name that differs from the other bodies' (`…_SampleDancerA_v1.1[f-19].vmd` and `…_SampleDancerB_v1.1[f-19].vmd` become `SampleDancerA` and `SampleDancerB`).
 - A trailing `[fN]` on a body VMD's stem (such as `[f-19]` or `[f4930]`) places the motion at frame N of the song (30 fps), so the music offset defaults to N / 30 seconds. It may be negative: the music then starts after that many seconds of silence.
+- When the selection holds several songs, the scan sorts the files into songs by folder (`motion/mmd_songs.py`), each with its own bodies, lip sync, cameras, audio and default choices; a ZIP inside counts as a folder.
 - By default the longest body, the longest camera, the first audio track and the lip-sync VMD whose name contains the chosen body's label (or the only one) are chosen; the page lets you change each.
 - `motion_tool.py import` takes the lip-sync VMD as `--morph` and the camera VMD as `--camera`, both only with a VMD body; `--project` and `--role` record the song title and this body's role. Several dropped files or a ZIP are sorted the same way and take the same default choices; files left out become `ignored_file` warnings instead of failing for "more than one".
+- The page imports in batches with `motion_tool.py mmd-import --plan <file>` (10 dances a batch, a few baked at the same time, one publish for the batch); one that fails leaves the others, and the result lists each dance.
 - `motion_tool.py mmd-media` gives a library song other music or another offset: it swaps only the music, without baking it again, and keeps its id; the current Operator's row gets it at once, the other Operators on their next `mmd-sync`, which swaps only the music.
-- Limits: a ZIP file is at most 512 MiB; one ZIP or folder holds at most 256 files and 1 GiB in all.
+- Limits: a ZIP file is at most 512 MiB and holds at most 2000 files, 1 GiB unpacked; a folder holds at most 10,000 files.
 
 ## Formats
 
@@ -71,7 +73,7 @@ The whole package of an MMD song (a folder, a ZIP or several selected files) can
 Limits:
 
 - One motion, music track or face clip is at most 360 seconds (`MAX_SECONDS` in `motion_import/take.py`, which `motion_tool.py` also checks a VMD against before importing it); imports are 30 fps.
-- A ZIP file is at most 512 MiB; one ZIP or folder holds at most 256 files and 1 GiB in all.
+- A ZIP file is at most 512 MiB and holds at most 2000 files, 1 GiB unpacked; a folder holds at most 10,000 files.
 - File size: VMD and BVH 64 MiB, glTF/GLB/VRMA 256 MiB, background music 256 MiB.
 - Samples: for BVH and glTF, frames × joints/nodes is at most 4,000,000; BVH has at most 512 joints.
 

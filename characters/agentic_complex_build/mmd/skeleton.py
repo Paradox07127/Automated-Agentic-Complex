@@ -140,10 +140,9 @@ class MmdSkeleton:
         (F,B,3) and rotation matrices R (F,B,3,3), RH."""
         lq, lt = np.zeros((len(frame_times), self.B, 4)), np.zeros((len(frame_times), self.B, 3))
         lq[..., 3] = 1
-        for name, (pos, rot) in sample_vmd(vmd, frame_times).items():
-            i = self.idx.get(name)
-            if i is not None:
-                lq[:, i], lt[:, i] = rot * QFLIP, pos * FLIP
+        for name, (pos, rot) in sample_vmd(vmd, frame_times, self.idx).items():
+            i = self.idx[name]
+            lq[:, i], lt[:, i] = rot * QFLIP, pos * FLIP
         wq, wp = self.fk(lq, lt)
         self.solve_ik(lq, lt, wq, wp, ik_enabled(vmd, frame_times))
         return {'lq': lq, 'wq': wq, 'wp': wp, 'R': as_matrix(wq)}

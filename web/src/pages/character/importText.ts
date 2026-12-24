@@ -1,6 +1,6 @@
 import type { HeldKind, HeldModel, ModelBase } from '../../bridge/character';
 import { failureLine } from '../../domain/errorText';
-import { hostReason, motionImportReason } from '../../features/character/labels';
+import { hostReason, motionImportReason, rawReason } from '../../features/character/labels';
 import { labelTable } from '../../features/labelTable';
 import i18next, { tKey } from '../../i18n';
 import { outfitImportReason } from './labels';
@@ -27,10 +27,14 @@ export interface ImportFailure { code: string; detail?: string | undefined; as?:
 
 /** `failure` in words; `raw` is the tool's own text where the words do not name the cause. */
 export function importReason({ code, detail = '', as }: ImportFailure): { text: string; raw?: string } {
-  const withRaw = (text: string) => ({ text, ...(detail && !text.includes(detail) ? { raw: detail } : {}) });
+  const withRaw = (text: string) => {
+    const raw = rawReason(code, detail, text);
+    return { text, ...(raw !== undefined && { raw }) };
+  };
   if (code === 'scan_gone') return { text: motionImportReason(code, detail) };
-  if (as === 'motion' || as === 'outfit') {
-    const text = as === 'motion' ? motionImportReason(code, detail) : outfitImportReason(code, detail);
+  if (as === 'motion') return withRaw(motionImportReason(code, detail));
+  if (as === 'outfit') {
+    const text = outfitImportReason(code, detail);
     return text === hostReason(code) || text === i18next.t('features:character.outfitImportUnknown') ? withRaw(text) : { text };
   }
   const [kind, own = ''] = code.split(':', 2);

@@ -1,0 +1,76 @@
+"""motion.mmd_songs sorts what a user picked into songs; `read` tells what each file holds in place of a VMD reader."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from motion import mmd_songs
+from motion.zip_import import Failure
+
+
+def read(path):
+    """A file's text is `<kind> <seconds>`, or the reason it does not read."""
+    kind, _, seconds = path.read_text(encoding="utf-8").partition(" ")
+    if not seconds: raise ValueError(kind + ": detail")
+    return dict(bones=100 * (kind == "body"), cameras=kind == "camera", morphs=kind == "face", model="", frames=round(float(seconds) * 30))
+
+
+class MmdSongsTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "picked"
+
+    def put(self, files):
+        for name, held in files.items():
+            path = self.root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text(held, encoding="utf-8")
+
+    def scan(self, *names):
+        return mmd_songs.scan([self.root / name for name in names] or [self.root], Path(self.temp.name) / "unpacked", read)
+
+    def songs(self, *names):
+        """{title: the names of its body, camera, face and music as suggested}"""
+        def chosen(song, kind, key):
+            index = song["suggested"][key]
+            return None if index is None else song[kind][index]["name"]
+        return {s["title"]: tuple(chosen(s, *k) for k in (("bodies", "body"), ("cameras", "camera"), ("faces", "face"), ("audio", "audio")))
+                for s in self.scan(*names)["songs"]}
+
+    def test_a_folder_of_songs_is_one_song_per_folder_with_what_lies_in_its_subfolders(self):
+        self.put({"Orange/dance.vmd": "body 200", "Orange/Camera/cam.vmd": "camera 200", "Orange/Audio/inst.wav": "",
+                  "Gift/v1/gift.vmd": "body 100", "Gift/v1/lip.vmd": "face 100"})
+        self.assertEqual(self.songs(), {"Orange": ("dance.vmd", "cam.vmd", None, "inst.wav"), "Gift": ("gift.vmd", None, "lip.vmd", None)})
+
+    def test_the_dancers_of_one_song_stay_together_and_a_corrected_motion_below_joins_them(self):
+        self.put({"Duo/miku.vmd": "body 200", "Duo/rin.vmd": "body 190", "Duo/song.wav": "", "Duo/for long skirts/miku.vmd": "body 200"})
+        [song] = self.scan("Duo")["songs"]
+        self.assertEqual((song["title"], len(song["bodies"])), ("Duo", 3))
+
+    def test_files_picked_by_hand_get_the_music_and_camera_of_their_own_name_and_no_other(self):
+        self.put({"orange motion.vmd": "body 200", "orange camera.vmd": "camera 200", "orange.wav": "", "wavefile.vmd": "body 90", "gift.wav": ""})
+        picked = [path.name for path in self.root.iterdir()]
+        self.assertEqual(self.songs(*picked), {"orange motion": ("orange motion.vmd", "orange camera.vmd", None, "orange.wav"),
+                                               "wavefile": ("wavefile.vmd", None, None, None)})
+        self.assertEqual([len(s["audio"]) for s in self.scan(*picked)["songs"]], [2, 2], "the user may still choose the others")
+
+    def test_patterns_of_one_song_are_named_after_it(self):
+        self.put({"Feel/Pattern 1/dance.vmd": "body 80", "Feel/Pattern 1/a.wav": "", "Feel/Pattern 2/dance.vmd": "body 110", "Feel/Pattern 2/b.wav": "",
+                  "Other/x.vmd": "body 30"})
+        self.assertEqual(set(self.songs()), {"Feel · Pattern 1", "Feel · Pattern 2", "Other"})
+
+    def test_an_archive_that_does_not_open_leaves_the_others(self):
+        self.root.mkdir()
+        with zipfile.ZipFile(self.root / "Gift.zip", "w") as archive: archive.writestr("gift.vmd", "body 100")
+        self.put({"Orange/dance.vmd": "body 200", "broken.zip": "x", "old.rar": "x", "cut.vmd": "vmd_incomplete"})
+        found = self.scan()
+        self.assertEqual([s["title"] for s in found["songs"]], ["Gift", "Orange"])
+        self.assertEqual({i["name"]: i["reason"] for i in found["ignored"]}, {"broken.zip": "bad_zip", "old.rar": "other_archive", "cut.vmd": "vmd_incomplete"})
+
+    def test_a_single_file_that_does_not_read_says_why(self):
+        self.put({"cut.vmd": "vmd_incomplete"})
+        with self.assertRaises(Failure) as caught: self.scan("cut.vmd")
+        self.assertEqual((caught.exception.reason, str(caught.exception)), ("vmd_incomplete", "cut.vmd"))
+
+
+if __name__ == "__main__": unittest.main()

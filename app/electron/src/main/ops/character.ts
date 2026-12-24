@@ -1,7 +1,7 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
 // and `mocap.*`.
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { MMD_SYNC_IDLE, type MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -27,7 +27,7 @@ import { storedModSettings, withModSettings } from '../../common/looks.ts';
 import type { SwitchOutcome } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { NotSentError } from '../agentd/client.ts';
-import { readState, saveLastAppearance } from '../placement/store.ts';
+import { pickFolder, type PickKind, readState, saveLastAppearance, savePickFolder } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
@@ -83,7 +83,17 @@ async function run(ctx: OpsContext, script: 'motion_tool' | 'model_tool' | 'char
     return resultLine(last, script);
   }
   if (script === 'character_tool') throw new PackageToolError(packageToolFailure(stderr));
-  throw new MotionFailureError(toolFailure(stderr));
+  const failure = toolFailure(stderr), source = args.indexOf('--source') + 1 || args.indexOf('--bgm') + 1;
+  if (script !== 'model_tool' && source > 0 && !signal?.aborted) importFailed(ctx, args[source]!, failure);
+  throw new MotionFailureError(failure);
+}
+
+/** A file not imported: a log line and an `import_failed` record, but for what is no fault. */
+function importFailed(ctx: OpsContext, source: string, failure: MotionFailure): void {
+  const { reason, detail } = said(failure);
+  if (reason === 'busy' || reason === 'already_imported') return;
+  ctx.log(`import ${source} failed: ${reason}${detail === undefined ? '' : `: ${detail}`}`);
+  recordError(ctx.config.supportDir, { component: 'shell', code: 'import_failed', message: reason, ...(detail !== undefined && { detail }) });
 }
 
 /** Beside what `character_tool.py undo` puts back: the mod settings and the look of every character before the change. */
@@ -130,31 +140,36 @@ async function answered<T>(work: Promise<T>): Promise<T | { ok: false; reason: s
   }
 }
 
-interface PickOptions { title: string; message: string; extensions: string[] }
+interface PickOptions { kind: PickKind; title: string; message: string; extensions: string[] }
+
+/** The dances one run of motion_tool bakes side by side; a stop loses those of the run it ends. */
+const MMD_BATCH = 10;
 
 /** The open panels the imports ask with; null or empty when cancelled. */
 export interface ImportPicker {
   file(o: PickOptions): Promise<string | null>;
-  folder(o: { title: string; message: string }): Promise<string | null>;
+  folder(o: Omit<PickOptions, 'extensions'>): Promise<string | null>;
   /** Files and folders where one panel takes both, else what `folder` says. `fromDownloads`: the panel opens in 下载. */
   filesOrFolder(o: PickOptions & { folder: boolean; fromDownloads?: boolean }): Promise<string[]>;
   saveAs(o: { title: string; name: string; extensions: string[] }): Promise<string | null>;
 }
 
-async function openPanel(o: { title: string; message: string; extensions?: string[]; fromDownloads?: boolean },
+async function openPanel(supportDir: string, o: Omit<PickOptions, 'extensions'> & { extensions?: string[]; fromDownloads?: boolean },
   properties: ('openFile' | 'openDirectory' | 'multiSelections')[]): Promise<string[]> {
   const { app, BrowserWindow, dialog } = await import('electron');
   const options = { title: o.title, message: o.message, properties, filters: o.extensions && [fileFilter(o.title, o.extensions)],
-    ...(o.fromDownloads && { defaultPath: app.getPath('downloads') }) };
+    defaultPath: o.fromDownloads ? app.getPath('downloads') : pickFolder(supportDir, o.kind) };
   const window = BrowserWindow.getFocusedWindow();
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
-  return result.canceled ? [] : result.filePaths;
+  if (result.canceled) return [];
+  savePickFolder(supportDir, o.kind, result.filePaths);
+  return result.filePaths;
 }
 
-const electronPicker: ImportPicker = {
-  file: async (o) => (await openPanel(o, ['openFile']))[0] ?? null,
-  folder: async (o) => (await openPanel(o, ['openDirectory']))[0] ?? null,
-  filesOrFolder: (o) => openPanel(o, filesOrFolderProperties(o.folder)),
+const electronPicker = (supportDir: string): ImportPicker => ({
+  file: async (o) => (await openPanel(supportDir, o, ['openFile']))[0] ?? null,
+  folder: async (o) => (await openPanel(supportDir, o, ['openDirectory']))[0] ?? null,
+  filesOrFolder: (o) => openPanel(supportDir, o, filesOrFolderProperties(o.folder)),
   saveAs: async (o) => {
     const { BrowserWindow, dialog } = await import('electron');
     // With a filter the panel appends the extension before it asks about overwriting, on macOS and Windows alike.
@@ -163,7 +178,7 @@ const electronPicker: ImportPicker = {
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   },
-};
+});
 
 const imports = (ctx: OpsContext) => ctx.switcher.imports;
 
@@ -508,7 +523,7 @@ const holds = ({ held }: InspectedFile, kind: unknown) => kind === held.kind || 
 /** A model's conversion under way; once `installing` it cannot be cancelled. */
 interface Conversion { task: string; stop: AbortController; installing: boolean; ended: Promise<void> }
 
-export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPicker): PageOps {
+export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ctx.config.supportDir)): PageOps {
   /** The live follow at hand; its stream opens with the page's first mocap.pushFrame. */
   let following: { streamId: string; follow: LiveFollow | null; previewed: number } | null = null;
 
@@ -554,13 +569,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const { status, body } = await ctx.agentd.json('DELETE', `/memory?scope=character&character=${id}`)
       .catch(() => { throw new BridgeFailure('offline', 'agentd is unreachable'); });
     if (status !== 200) throw new BridgeFailure(agentdError(status, body).code, `DELETE /memory status ${status}`);
-  }
-
-  /** A package not imported: a log line and an `import_failed` record. */
-  function importFailed(source: string, failure: MotionFailure): void {
-    const { reason, detail } = said(failure);
-    ctx.log(`character import ${source} failed: ${reason}${detail === undefined ? '' : `: ${detail}`}`);
-    recordError(ctx.config.supportDir, { component: 'shell', code: 'import_failed', message: reason, ...(detail !== undefined && { detail }) });
   }
 
   /** The library has new packages: the roster and the preview read them, and she loads again when what she shows was replaced. */
@@ -645,7 +653,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const title = i18n.t('appMain:character.importFiles');
       // The first-run guide adds characters only, most often a package just downloaded.
       const guide = ctx.surface === 'onboarding';
-      paths = await picker.filesOrFolder({ title, message: title, extensions: guide ? CHARACTER_DROP_EXTENSIONS : IMPORT_EXTENSIONS, folder: pick, fromDownloads: guide });
+      paths = await picker.filesOrFolder({ kind: 'character', title, message: title, extensions: guide ? CHARACTER_DROP_EXTENSIONS : IMPORT_EXTENSIONS, folder: pick, fromDownloads: guide });
       if (signal.aborted || paths.length === 0) throw fail('cancelled');
       // Answered before the files are read, which takes seconds: only so does the page know the panel is gone.
       return { ok: true, drop: handDroppedImport(ctx, paths) };
@@ -681,7 +689,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function chooseMusic(request: Json): Promise<Json> {
     const file = inspected !== null && inspected.task === request.task ? inspected.files[request.index as number] : undefined;
     if (file === undefined) throw scanGone();
-    const path = await picker.file({ title: i18n.t('appMain:character.chooseBgm'), message: i18n.t('appMain:character.chooseBgmMessage'), extensions: BGM_EXTENSIONS });
+    const path = await picker.file({ kind: 'music', title: i18n.t('appMain:character.chooseBgm'), message: i18n.t('appMain:character.chooseBgmMessage'), extensions: BGM_EXTENSIONS });
     if (path === null) return CANCELLED;
     file.bgm = path;
     return { ok: true, bgm: basename(path) };
@@ -731,7 +739,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     } catch (e) {
       if (signal.aborted && !conversion.installing) throw fail('cancelled');
       const failure = motionFailure(e);
-      if (failure.reason !== 'busy') importFailed('rebuild' in from ? from.rebuild : from.source, failure);
+      importFailed(ctx, 'rebuild' in from ? from.rebuild : from.source, failure);
       throw e;
     }
   }
@@ -828,7 +836,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           const failure = motionFailure(e);
           // Another package came in place of the one the window showed.
           const stale = failure.reason === 'upgrade_base_changed';
-          if (e instanceof PackageToolError && !stale) importFailed(c.source, failure);
+          if (e instanceof PackageToolError && !stale) importFailed(ctx, c.source, failure);
           results.push({ ...base, outcome: 'failed', ...(stale ? { reason: 'failed', detail: STALE_CHECK() } : said(failure)) });
         }
       }
@@ -1020,7 +1028,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.outfitFolder': async ([of, id]) => {
       const character = motionID(of), appearance = motionID(id), catalog = ctx.library.catalog;
       if (character === null || appearance === null || !catalog) throw new BridgeFailure('bad_args', 'character.outfitFolder');
-      const choose = () => picker.folder({ title: i18n.t('appMain:character.outfitFolder'), message: i18n.t('appMain:character.importOutfitMessage') });
+      const choose = () => picker.folder({ kind: 'mod', title: i18n.t('appMain:character.outfitFolder'), message: i18n.t('appMain:character.importOutfitMessage') });
       const more = ['--appearance', appearance];
       if (ctx.avatar.currentCharacter === character) return importOutfit(ctx, choose, character, more);
       return onOutfit((async () => {
@@ -1222,7 +1230,7 @@ export const handDroppedDance = (ctx: OpsContext, paths: string[]): string => ha
 /** Keeps `paths` for one `character.import` inspection of the returned token; a later drop replaces them. */
 export const handDroppedImport = (ctx: OpsContext, paths: string[]): string => handDropped(droppedImports, ctx, paths);
 
-export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): PageOps {
+export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ctx.config.supportDir)): PageOps {
   /** The one scan waiting for its import and its folder, until a new scan, its import or `mmd.dropScan`. */
   let pending: { token: string; dir: string; scan: MmdScan } | null = null;
   const drop = () => {
@@ -1231,11 +1239,13 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
   };
   /** Counts the scans started; only the last one started may become pending. */
   let scans = 0;
+  /** Stops the import running now. */
+  let importing: AbortController | null = null;
   const waiting = (token: unknown) => {
     if (pending === null || pending.token !== token) throw scanGone();
     return pending;
   };
-  const pickAudio = () => picker.file({ title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS });
+  const pickAudio = () => picker.file({ kind: 'music', title: i18n.t('appMain:character.chooseAudio'), message: i18n.t('appMain:character.chooseAudioMessage'), extensions: BGM_EXTENSIONS });
 
   return {
     'mmd.list': () => replying(async () => {
@@ -1265,7 +1275,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
         if (dropped === null) return CANCELLED;
         drop();
         const serial = ++scans;
-        const paths = dropped ?? await picker.filesOrFolder({ title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
+        const paths = dropped ?? await picker.filesOrFolder({ kind: 'dance', title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),
           extensions: MMD_SCAN_EXTENSIONS, folder: o.folder as boolean });
         needDance(ctx);
         if (paths.length === 0) return CANCELLED;
@@ -1287,52 +1297,82 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
       if (pending?.token === token) drop();
       return undefined;
     },
-    /** Adds music picked anywhere to the pending scan's audio; `audio` is its index there. */
-    'mmd.pickScanAudio': ([token]) => replying(async () => {
+    /** Adds music picked anywhere to the audio of the pending scan's song `song`; `audio` is its index there. */
+    'mmd.pickScanAudio': ([token, song]) => replying(async () => {
       needDance(ctx);
-      waiting(token);
+      const songOf = () => {
+        const { scan } = waiting(token), of = scan.songs[song as number];
+        if (of === undefined) throw new BridgeFailure('bad_args', 'mmd.pickScanAudio');
+        return { scan, of };
+      };
+      songOf();
       const path = await pickAudio();
       if (!danceOn(ctx)) drop();
       needDance(ctx);
       if (path === null) return CANCELLED;
       // The scan may have been replaced or dropped while the panel was open.
-      const { scan } = waiting(token);
-      let audio = scan.audio.findIndex((a) => a.path === path);
-      if (audio < 0) audio = scan.audio.push({ path, name: basename(path) }) - 1;
+      const { scan, of } = songOf();
+      let audio = of.audio.findIndex((a) => a.path === path);
+      if (audio < 0) audio = of.audio.push({ path, name: basename(path) }) - 1;
       return { ok: true as const, scan, audio };
     }),
-    /** Each item in turn; the first failure stops the rest and comes back with the actions already imported. */
-    'mmd.importScan': async ([value]) => {
-      const done: ImportedMotion[] = [];
-      const reply = await replying(async () => {
-        needDance(ctx);
-        const taken = waiting(asObject(value)?.token), { scan } = taken, plan = mmdPlanArg(value, scan);
-        const chosen = (flag: string, list: { path: string }[], index: number | null) => (index === null ? [] : [flag, list[index]!.path]);
-        await editing(ctx, null, async (library, character) => {
-          // From here the scan's folder is this import's; a new scan does not delete it.
-          pending = null;
-          try {
-            for (const [i, item] of plan.items.entries()) {
-              needDance(ctx);
-              const body = scan.bodies[item.body]!;
-              const reload = i === plan.items.length - 1 ? () => reloadAvatar(ctx) : async () => {};
-              // `=` keeps a value that starts with `-` a value; the offset goes only with music.
-              done.push(await imports(ctx).run('mmd', item.title, async (progress) => newMotion(ctx, character, await run(ctx, 'motion_tool', ['import',
-                ...forHer(library, character), '--source', body.path, ...chosen('--morph', scan.faces, plan.face), ...chosen('--camera', scan.cameras, plan.camera),
-                ...chosen('--bgm', scan.audio, plan.audio), ...(plan.audio === null || plan.bgmStartS === null ? [] : [`--bgm-start=${plan.bgmStartS}`]),
-                `--title=${item.title}`, `--project=${plan.project}`, `--role=${body.label}`, ...(i > 0 ? ['--same-change'] : [])], progress, quitting.signal)), reload));
-            }
-          } catch (e) {
-            // She loads the ones already published.
-            if (done.length > 0) await reloadAvatar(ctx);
-            throw e;
-          } finally {
-            rmSync(taken.dir, { recursive: true, force: true });
-          }
-        });
-        return { ok: true as const };
+    /** Every dance the plan names, a batch at a time: she keeps the batches made before `mmd.stopImport`, 舞蹈 off or a full disk. */
+    'mmd.importScan': ([value]) => replying(async () => {
+      needDance(ctx);
+      const taken = waiting(asObject(value)?.token), plan = mmdPlanArg(value, taken.scan);
+      const dances = plan.songs.flatMap((of) => {
+        const song = taken.scan.songs[of.song]!, chosen = (list: { path: string }[], index: number | null) => (index === null ? null : list[index]!.path);
+        return of.items.map(({ body, title }) => ({ source: song.bodies[body]!.path, morph: chosen(song.faces, of.face), camera: chosen(song.cameras, of.camera),
+          bgm: chosen(song.audio, of.audio), bgm_start: of.audio === null ? null : of.bgmStartS, title, project: of.project, role: song.bodies[body]!.label }));
       });
-      return { ...reply, actions: done };
+      const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
+      let left = dances;
+      return editing(ctx, null, async (library, character) => {
+        // From here the scan's folder is this import's; a new scan does not delete it.
+        pending = null;
+        const stop = importing = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
+        const file = join(importFiles(ctx.config.supportDir, 'mmd-scan'), `${randomUUID()}.json`);
+        const title = dances.length === 1 ? dances[0]!.title : i18n.t('appMain:character.dances', { count: dances.length });
+        try {
+          await imports(ctx).run('mmd', title, async (progress) => {
+            while (left.length > 0 && !signal.aborted && danceOn(ctx)) {
+              const batch = left.slice(0, MMD_BATCH), before = dances.length - left.length;
+              writeFileSync(file, JSON.stringify(batch));
+              try {
+                const { results } = await run(ctx, 'motion_tool', ['mmd-import', ...forHer(library, character), '--plan', file, ...(actions.length > 0 ? ['--same-change'] : [])],
+                  (p) => progress({ stage: p.stage, fraction: (before + p.fraction * batch.length) / dances.length,
+                    ...(dances.length > 1 && { total: dances.length, done: before + (p.done ?? 0) }) }), signal) as { results: Json[] };
+                for (const [i, result] of results.entries()) {
+                  if (result.ok !== false) actions.push(await newMotion(ctx, character, result));
+                  else {
+                    const failure = { reason: String(result.reason), detail: String(result.detail) };
+                    importFailed(ctx, batch[i]!.source, failure);
+                    failed.push({ title: batch[i]!.title, ...failure });
+                  }
+                }
+              } catch (e) {
+                if (signal.aborted) break;
+                // What stops the tool itself stops it for the others too.
+                const failure = motionFailure(e);
+                importFailed(ctx, batch[0]!.source, failure);
+                failed.push(...left.map((dance) => ({ title: dance.title, ...failure })));
+                left = [];
+                break;
+              }
+              left = left.slice(batch.length);
+            }
+          }, async () => { if (actions.length > 0) await reloadAvatar(ctx); });
+        } finally {
+          importing = null;
+          rmSync(file, { force: true });
+          rmSync(taken.dir, { recursive: true, force: true });
+        }
+        return { ok: true as const, actions, failed, left: left.length };
+      });
+    }),
+    'mmd.stopImport': () => {
+      importing?.abort();
+      return undefined;
     },
     'mmd.setMedia': ([id, media]) => {
       const action = motionID(id), { bgm: choice, bgmStartS } = asObject(media) ?? {};

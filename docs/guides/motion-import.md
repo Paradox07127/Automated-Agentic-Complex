@@ -35,10 +35,12 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 - `motion_tool.py mmd-scan` 先把文件分好类：有骨骼关键帧的 VMD 是身体，只有相机关键帧的是镜头，只有表情关键帧的是口型（表情）VMD，音频按后缀，其余列为忽略。文件夹递归走，跳过隐藏项和 `__MACOSX`；ZIP 展开到临时目录。
 - 每条身体按文件名里和别的身体不同的那段起名（如 `…_SampleDancerA_v1.1[f-19].vmd` 和 `…_SampleDancerB_v1.1[f-19].vmd` 分别是 `SampleDancerA`、`SampleDancerB`）。
 - 身体 VMD 主名末尾的 `[fN]`（如 `[f-19]`、`[f4930]`）表示动作放在歌曲的第 N 帧（30 fps），音乐偏移缺省取 N / 30 秒，可以是负数：负数表示音乐在这么多秒静音之后才开始。
+- 选中的内容里有多首曲子时，扫描按文件夹把文件分成一首一首（`motion/mmd_songs.py`），每首各有自己的身体、口型、镜头、音源和缺省选择；里面的 ZIP 各算一个文件夹。
 - 缺省选最长的身体、最长的镜头、第一段音源，以及文件名含所选身体名字的口型 VMD（只有一个口型时就用它）。页面上可以逐项改选。
 - `motion_tool.py import` 的 `--morph` 给口型 VMD、`--camera` 给镜头 VMD，两者只配 VMD 身体；`--project`、`--role` 记下曲名和这支身体的角色。直接拖进来的多个文件或 ZIP 也按同样的分类取缺省选择，没用上的文件记成告警 `ignored_file`，不再因为「多于一个」失败。
+- 页面用 `motion_tool.py mmd-import --plan <文件>` 一次导入一批（每批 10 支，几支同时烘焙，整批只发布一次）；一支失败不影响别的，结果逐支给出。
 - `motion_tool.py mmd-media` 给库里的一首换音乐或偏移：只换音乐，不重新烘焙，id 不变；当前角色的那一行马上换，别的角色在下一次 `mmd-sync` 只换音乐。
-- 上限：ZIP 文件 512 MiB；一个 ZIP 或文件夹最多 256 个文件、合计 1 GiB。
+- 上限：ZIP 文件 512 MiB，最多 2000 个文件、解压后合计 1 GiB；一个文件夹最多 10000 个文件。
 
 ## 格式
 
@@ -71,7 +73,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 上限：
 
 - 动作、音乐和表情片段单段最长 360 秒（`motion_import/take.py` 的 `MAX_SECONDS`，`motion_tool.py` 导入 VMD 前也按它检查），导入后统一 30 fps。
-- ZIP 文件 512 MiB；一个 ZIP 或一个文件夹最多 256 个文件、合计 1 GiB。
+- ZIP 文件 512 MiB，最多 2000 个文件、解压后合计 1 GiB；一个文件夹最多 10000 个文件。
 - 文件大小：VMD、BVH 64 MiB，glTF/GLB/VRMA 256 MiB，背景音乐 256 MiB。
 - 采样数：BVH、glTF 的帧数 × 关节/节点数不超过 4,000,000；BVH 最多 512 个关节。
 

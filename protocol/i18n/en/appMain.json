@@ -237,7 +237,9 @@
     "chooseAudio": "Choose Audio",
     "chooseAudioMessage": "Choose the audio file to play in sync with this dance",
     "importFiles": "Choose What to Import",
-    "standIn": "{{name}}’s Operator Pack is damaged, so {{other}} is here for now. Import it again on the Operator page to repair it"
+    "standIn": "{{name}}’s Operator Pack is damaged, so {{other}} is here for now. Import it again on the Operator page to repair it",
+    "dances_one": "{{count}} dance",
+    "dances_other": "{{count}} dances"
   },
   "files": {
     "exportWithText": "Export this turn with its content? The file holds the full original messages and lines and is saved only where you choose"

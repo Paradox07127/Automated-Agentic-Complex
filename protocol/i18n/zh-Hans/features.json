@@ -192,12 +192,13 @@
       "look_at_ignored": "动作中的视线未应用",
       "fingers_rest": "动作不含手指动作，手指保持自然姿势",
       "other": "动作中有一项内容未能按原样导入",
-      "ignored_file": "有 {{count}} 个文件没有用上：{{files}}"
+      "ignored_file": "有 {{count}} 个文件没有用上：{{files}}",
+      "vmd_tail": "文件末尾有损坏或多余的数据，已忽略，动作不受影响"
     },
     "motionImport": {
       "too_many_actions": "动作库已满（192 条），请先删除不用的动作再导入",
       "too_many_media": "动作配套媒体已满（128 条），请先删除不用的动作再导入",
-      "bad_vmd": "无法读取该 VMD 文件，请换一个文件或重新导出",
+      "bad_vmd": "这不是 VMD 动作文件，或文件已损坏，请换一个文件",
       "too_long": "动作时长超过 360 秒上限，请换一个更短的动作",
       "missing_bones": "当前角色骨骼与该 MMD 动作不兼容，请换一个适合此角色的动作",
       "busy": "正在切换角色或有其他导入任务进行中，请稍后重试",
@@ -213,12 +214,28 @@
       "outside_package": "角色包包含指向包外的路径，出于安全限制未予修改",
       "bad_zip": "压缩包无法读取或存在路径安全风险",
       "scan_gone": "识别结果已失效，请重新导入",
-      "unsupported_character": "当前角色只有文字，没有身体，不能使用动作；请切换到有身体的角色后再试"
+      "unsupported_character": "当前角色只有文字，没有身体，不能使用动作；请切换到有身体的角色后再试",
+      "vmd_incomplete": "VMD 文件不完整，可能没有下载完，请重新下载或解压后再试",
+      "vmd_old": "这是旧版 MMD（第 1 版）的动作文件，请在 MMD 里打开后重新保存",
+      "music_unreadable": "音乐打不开，文件可能已损坏，请换一个文件，或选「无」先导入动作",
+      "music_format": "不支持这种音乐格式，请转成 WAV、MP3、M4A 或 FLAC",
+      "music_too_large": "音乐文件超过 256 MB，请换成较小的文件",
+      "music_decoder": "这台电脑缺少系统的音乐解码组件。请在 Windows「可选功能」里安装「媒体功能包」，重启后再试",
+      "no_body": "没有找到身体动作：请选择包含舞蹈动作 VMD 的文件或文件夹",
+      "too_many_files": "所选文件夹里的文件太多（超过 10000 个），请分几次选择",
+      "zip_locked": "压缩包有密码，请先解压再导入文件夹",
+      "disk_full": "磁盘空间不足，请先清理磁盘再导入"
     },
     "mmdIgnored": {
       "not_motion": "非动作或音频文件",
       "no_keys": "无有效关键帧",
-      "bad_vmd": "无法读取该文件"
+      "bad_vmd": "无法读取该文件",
+      "vmd_incomplete": "文件不完整",
+      "vmd_old": "旧版 MMD 格式",
+      "bad_zip": "压缩包打不开",
+      "zip_locked": "压缩包有密码",
+      "other_archive": "请先解压",
+      "disk_full": "磁盘空间不足"
     },
     "outfitImport": {
       "duplicate_appearance": "该模组已导入",

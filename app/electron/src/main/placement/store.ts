@@ -1,5 +1,5 @@
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { decodePlaces, olderPlaces, type SavedPlace, type SavedPlaces } from '../../common/placement.ts';
 import { isObject } from '../../common/json.ts';
 import { readJson, writeJson } from '../files.ts';
@@ -67,6 +67,22 @@ export function lastCharacter(supportDir: string): string | undefined {
 
 export function saveLastCharacter(supportDir: string, character: string): void {
   writeState(supportDir, { ...readState(supportDir), last_character: character });
+}
+
+/** What a window that picks files is for; each kind opens where its last one picked. */
+export type PickKind = 'character' | 'dance' | 'music' | 'mod' | 'video' | 'model' | 'program' | 'scope' | 'plugin' | 'workspace';
+
+/** Where the window of `kind` opens: its last folder, for music the dances' before its first; undefined when it is gone. */
+export function pickFolder(supportDir: string, kind: PickKind): string | undefined {
+  const folders = asObject(readState(supportDir).pick_folders), last = folders?.[kind] ?? (kind === 'music' ? folders?.dance : undefined);
+  return typeof last === 'string' && existsSync(last) ? last : undefined;
+}
+
+/** Keeps the folder that holds the first of `picked`. */
+export function savePickFolder(supportDir: string, kind: PickKind, picked: string[]): void {
+  if (picked.length === 0) return;
+  const state = readState(supportDir);
+  writeState(supportDir, { ...state, pick_folders: { ...asObject(state.pick_folders), [kind]: dirname(picked[0]!) } });
 }
 
 /** The saved places; those an older version kept elsewhere move into state.json once. */
