@@ -23,7 +23,7 @@ MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
 KEPT = ('S_prop_', 'desktop-weather-')
 DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bones.json', 'weapon-presentations.json', 'weapon-visibility-events.json',
            'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'hand-poses.json', 'composites.json', 'stage.json', 'source-animator-parameters.json',
-           'cloth-layers.json')
+           'cloth-layers.json', 'face-shapes.json')
 BONES = 256
 # The most spheres that stand for the model's own hair, cloth and props in its shadows; a game character has about 30 in all.
 SPHERES = 24
@@ -247,7 +247,7 @@ def unmeasured(profile):
 
 def retold(work, character, model, fit, contacts, names):
     interaction = work.pack['interaction']; factor = float(fit.scale)
-    interaction['data'] = [r for r in interaction['data'] if r['file'].rsplit('/', 1)[-1] not in DROPPED]
+    for section in (interaction, work.pack['animation']):section['data'] = [r for r in section['data'] if r['file'].rsplit('/', 1)[-1] not in DROPPED]
     for r in interaction['data']:
         base = r['file'].rsplit('/', 1)[-1]
         if not base.endswith('.json'):continue
@@ -268,7 +268,7 @@ def retold(work, character, model, fit, contacts, names):
         elif 'character' not in doc:continue
         if 'character' in doc:doc['character'] = character
         work.write(r['file'], doc)
-    for r in work.pack['animation'].get('data', []):
+    for r in work.pack['animation']['data']:
         if r['file'].endswith('.json') and 'character' in (doc := read_json(work.root/r['file'])):work.write(r['file'], dict(doc, character=character))
     lighting = read_json(work.root/work.entry['lighting']['file']); name = lighting['sphere_source']['file']
     doc = read_json(work.root/name); doc['spheres'] = shadow_spheres(doc, model, fit); work.write(name, doc); node = {n['source_id']: n['index'] for n in fit.rest if n.get('source_id')}
