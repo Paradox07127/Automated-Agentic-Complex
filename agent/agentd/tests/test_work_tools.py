@@ -99,7 +99,7 @@ class WorkToolTests(unittest.TestCase):
         names = ('', '.ssh', 'safe-link', 'plain.txt', 'missing', '.config/gcloud', '.config/gcloud/configurations',
                  '.CONFIG/GCloud', 'cloud-link')
         with patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
-            for folder in ('/', *(str(self.root / name) for name in names)):
+            for folder in (self.root.anchor, str(self.root.parent), *(str(self.root / name) for name in names)):
                 for engine in ({}, {'engine': 'codex'}):
                     with self.subTest(folder, **engine):
                         self.assertEqual(self.start(folder=folder, **engine), {'error': {'code': 'invalid_folder'}})

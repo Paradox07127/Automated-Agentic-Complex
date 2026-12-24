@@ -184,7 +184,7 @@ class WorkTurn:
             raise ValueError('invalid_folder')
         try:
             resolved = path.resolve(strict=True)
-            if not resolved.is_dir() or resolved in (Path(resolved.anchor), Path.home().resolve()) \
+            if not resolved.is_dir() or resolved == Path(resolved.anchor) or Path.home().resolve().is_relative_to(resolved) \
                     or secret_path(resolved.as_posix()):
                 raise ValueError('invalid_folder')
         except (OSError, RuntimeError):
