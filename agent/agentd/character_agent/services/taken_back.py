@@ -1,7 +1,7 @@
 import json
 
 from character_agent.services.jobs import JobStore
-from character_agent.services.knowledge import DERIVED
+from character_agent.services.knowledge import DERIVED, GIVEN
 
 
 def revoke_deliveries(memory, run_ids=(), scope_id=None):
@@ -33,12 +33,12 @@ def stop_readers(server, found, reason, jobs, *, interrupted=True):
 
 
 def seen_runs(server, kinds, since):
-    """The runs that were given one of kinds and, unless since is None, those that read anything seen. since: only those under way or ended later."""
+    """The runs that were given one of kinds and, unless since is None, those that were given or read anything seen. since: only those under way or ended later."""
     given = server.runs_that_read(kinds) - {None}
     if since is None:
         return given
     earlier = {run_id for run_id in given if (run := server.runs.get(run_id)) and run['ended_at'] is not None and run['ended_at'] < since}
-    return server.runs.readers(DERIVED, since=since) | given - earlier
+    return server.runs.readers((*DERIVED, GIVEN), since=since) | given - earlier
 
 
 def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False, screen=False):

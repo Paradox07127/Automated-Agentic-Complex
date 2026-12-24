@@ -19,6 +19,7 @@ SOURCES = ("memory", "history", "episodes", "timed", "behavior", "task_context",
 DERIVED = frozenset(("episodes", "behavior", "task_context", "observations", "days"))
 # What a search without sources reads; the others are searched by name.
 REMEMBERED = ("memory", "history", "episodes", "timed")
+GIVEN = "context"  # the dependency of a run whose prompt held something of what was seen
 CURRENT = ("behavior", "task_context")  # one item each, of now: it matches any query and expires within minutes
 DAYS_BACK = 31  # local dates whose reports the days source scans, today included
 MAX_SCAN = 1000
@@ -111,7 +112,7 @@ class KnowledgeService(ToolSource):
         self.worklog = worklog
         self.lore = None
         self.observation_images = set()
-        self._dependencies, self._overflow = {}, False
+        self._dependencies, self._overflow, self.saw = {}, False, False
         self._known = set()  # the ids of the facts in the instructions
         self._unmasked = set()  # keys of _dependencies read while the redaction was off
         self._lock = threading.RLock()
@@ -311,6 +312,7 @@ class KnowledgeService(ToolSource):
     def dependencies(self):
         with self._lock:
             deps = [dict(d) for d in self._dependencies.values()]
+            deps += [{"source": GIVEN, "id": "seen", "version": None}] if self.saw else []
             return deps + ([{"source": "overflow", "id": "context", "version": None}] if self._overflow else [])
 
     def record_prompt_uses(self, run_id):
@@ -327,7 +329,7 @@ class KnowledgeService(ToolSource):
     def readable(self, dependencies=None):
         """False once something read may no longer be read or should have been masked."""
         return not (self._unmasked and self.egress.masks) and all(
-            self._allowed(dep["source"]) for dep in (self.dependencies() if dependencies is None else dependencies))
+            dep["source"] == GIVEN or self._allowed(dep["source"]) for dep in (self.dependencies() if dependencies is None else dependencies))
 
     def valid(self, dependencies=None):
         """readable, and nothing read was deleted; a newer version or its age is no reason."""
@@ -338,7 +340,7 @@ class KnowledgeService(ToolSource):
         facts = {fact["fact_id"]: fact for fact in self.memory.visible(self.character_id, read)} if read and self.memory is not None else {}
         for dep in dependencies:
             source = dep["source"]
-            if source in CURRENT:
+            if source in (*CURRENT, GIVEN):
                 continue
             row = self._visible_fact(facts.get(dep["id"])) if source == "memory" else self._raw_read(source, dep["id"])
             if row is None and not (source == "observations" and self.observations is not None and self.observations.aged_out(dep)):

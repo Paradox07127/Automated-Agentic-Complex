@@ -226,11 +226,13 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         worked = server.worklog.inject(turn_started.timestamp(), lambda row: server.kept_allowed(row['requires']))
         if worked:
             parts.append(egress.observed(worked))
+            knowledge.saw = True
     if tasks is not None:
         seen = render_observations(tasks, server.recent_screen(), offered)
         if seen:
             parts.append(egress.observed(seen))
         used += [('observation_task', t['id']) for t in tasks]
+    knowledge.saw = knowledge.saw or bool(used)
     if local_time_line:
         parts.append(local_time_line)
     context = "\n".join(parts)

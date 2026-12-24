@@ -420,6 +420,21 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual((item['text'], item['summary']), ('', None))
         self.assertEqual(self.server.tasks.get('character-observed-run')['title'], '')
 
+    def test_clearing_what_was_seen_takes_back_every_line_that_was_given_it(self):
+        def context(wait=0, refused=None, used=None, **_):
+            used.append(('activity', None))
+            return 'Scene: writing, "PRIVATE WINDOW"'
+        self.server.context, seen = context, [self.line('先写个大纲')[0]['run_id'], self.line('再写正文')[0]['run_id']]
+        self.server.context = lambda *_, **__: ''
+        seen.append(self.line('谢谢')[0]['run_id'])
+        store = self.controller.store
+        gone = lambda: [bool(store.get(run_id)['delivery_revoked']) for run_id in seen]  # noqa: E731
+        self.assertTrue(self.controller.knowledge().valid(store.get(seen[0])['dependencies']))
+        self.controller.cancel('context_changed')  # a switch went off: what is stored stays
+        self.assertEqual(gone(), [False] * 3)
+        self.server._context_changed('activity', since=0)
+        self.assertEqual(gone(), [True, True, False])
+
     def read_fact(self):
         """(a stored fact, the dependencies of a run that read it)"""
         fact = self.server.memory.add('旧资料', 'asserted_by_user')
