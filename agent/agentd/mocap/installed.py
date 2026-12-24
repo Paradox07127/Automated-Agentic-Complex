@@ -14,7 +14,7 @@ from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor
 AGENTD = Path(__file__).resolve().parents[1]
 COMPONENT = "service.mocap"
 # What mocap/server.py prints once it listens, with the port the system gave it.
-LISTENING = re.compile(rf"mocap service listening on (http://{re.escape(HOST)}:\d+)\s")
+LISTENING = re.compile(rf"mocap service listening on (http://{re.escape(HOST)}:\d+)$")
 Status = namedtuple("Status", "state reason url token server_pid sidecar_pid")
 
 

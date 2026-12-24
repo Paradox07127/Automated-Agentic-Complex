@@ -11,11 +11,14 @@ import urllib.request
 import support
 from infra import plugins
 from infra.platform import COMPONENT_PLATFORM
-from mocap.installed import Server
+from mocap.installed import Server, server_script
 
-# Prints the line mocap/server.py prints once it listens.
+# The statement with which mocap/server.py says where it listens.
+LISTENS = next(line.strip() for line in server_script().read_text(encoding="utf-8").splitlines()
+               if line.lstrip().startswith("print(f'mocap service listening on"))
 SCRIPT = """import argparse, http.server
 p = argparse.ArgumentParser()
+p.add_argument('--host', default='127.0.0.1')
 p.add_argument('--port', type=int)
 args, _ = p.parse_known_args()
 class H(http.server.BaseHTTPRequestHandler):
@@ -23,9 +26,9 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.end_headers(); self.wfile.write(b'{"ok": true}')
     def log_message(self, *a): pass
 srv = http.server.HTTPServer(('127.0.0.1', args.port), H)
-print(f'mocap service listening on http://127.0.0.1:{srv.server_address[1]} backend=mock', flush=True)
+LISTENS
 srv.serve_forever()
-"""
+""".replace("LISTENS", LISTENS)
 
 
 class ServerTest(unittest.TestCase):
