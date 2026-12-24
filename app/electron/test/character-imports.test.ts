@@ -15,7 +15,8 @@ import { CharacterSwitch, type SwitchOutcome, type SwitchPorts } from '../src/co
 import { ORIGIN } from '../src/common/ui.ts';
 import { flushLogs } from '../src/main/log.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
-import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
+import { DropHandover } from '../src/main/handover/drop.ts';
+import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
@@ -819,6 +820,18 @@ over('each ticked motion of a file becomes an action, one that fails leaves the 
   assert.equal(f.restarts.length, 1);
   assert.equal((await start([0]) as Imported).reason, 'too_long');
   await assert.rejects(start([]), /bad_args/);
+  assert.equal(f.restarts.length, 1);
+});
+
+over('a file dropped on her imports every motion in it as one change, and the notice counts them', async (f) => {
+  const takes = ['Idle', 'Wave', 'Walk'].map((name, index) => ({ index, name, duration_s: 1 }));
+  f.tool = (_script, args) => (args[0] === 'inspect' ? done({ kind: 'motion', takes }) : args.includes('--take=1') ? refused('{"reason": "too_long", "detail": ""}\n') : done({ ok: true, action: { id: 'm' } }));
+  const said: string[] = [];
+  const drops = new DropHandover({ desktop: () => ({ notice: (text: string) => said.push(text) }) as never, dance: () => false, importMotion: (files) => importMotion(f.ctx, async () => files) });
+  drops.drop({ items: [{ kind: 'file', path: '/moves.vrma' }], x: 0, y: 0, truncated: false });
+  assert.ok(await until(2, () => said.length === 1));
+  assert.deepEqual(f.ran('import').map((a) => a.filter((x) => x.startsWith('--take') || x === '--same-change')), [['--take=0'], ['--take=1', '--same-change'], ['--take=2', '--same-change']]);
+  assert.match(said[0]!, /2.*moves · Wave/);
   assert.equal(f.restarts.length, 1);
 });
 

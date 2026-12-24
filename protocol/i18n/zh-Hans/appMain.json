@@ -154,6 +154,8 @@
   },
   "drop": {
     "motionImported": "已导入动作：{{title}}",
+    "motionsImported_other": "已导入 {{count}} 个动作",
+    "someFailed": "{{done}}；没有导入：{{names}}",
     "importFailed": "导入失败：{{detail}}"
   },
   "preparing": {

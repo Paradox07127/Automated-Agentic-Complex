@@ -154,6 +154,8 @@
   },
   "drop": {
     "motionImported": "モーションをインポートしました：{{title}}",
+    "motionsImported_other": "モーションを {{count}} 件インポートしました",
+    "someFailed": "{{done}}。インポートできなかったもの：{{names}}",
     "importFailed": "インポートに失敗しました：{{detail}}"
   },
   "preparing": {

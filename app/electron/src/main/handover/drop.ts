@@ -57,8 +57,11 @@ export class DropHandover {
 
   private async importMotion(files: DroppedMotion): Promise<void> {
     const reply = await this.o.importMotion(files);
-    if (reply.ok === true) this.o.desktop()?.notice(i18n.t('appMain:drop.motionImported', { title: String((reply.actions as { title: string }[])[0]!.title) }));
-    else if (reply.reason !== 'cancelled') this.o.desktop()?.notice(i18n.t('appMain:drop.importFailed', { detail: String(reply.detail) }));
+    if (reply.ok === true) {
+      const actions = reply.actions as { title: string }[], failed = reply.failed as { title: string }[];
+      const done = actions.length === 1 ? i18n.t('appMain:drop.motionImported', { title: actions[0]!.title }) : i18n.t('appMain:drop.motionsImported', { count: actions.length });
+      this.o.desktop()?.notice(failed.length === 0 ? done : i18n.t('appMain:drop.someFailed', { done, names: failed.map((f) => f.title).join(i18n.t('appCommon:listSeparator')) }), true);
+    } else if (reply.reason !== 'cancelled') this.o.desktop()?.notice(i18n.t('appMain:drop.importFailed', { detail: String(reply.detail) }));
   }
 }
 

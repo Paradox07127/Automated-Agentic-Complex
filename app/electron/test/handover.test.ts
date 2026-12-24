@@ -31,7 +31,7 @@ test('drop: a package, a model or an archive opens the character page\'s import 
   try {
     const desktop = fakeDesktop();
     const opened: string[] = [];
-    const drops = new DropHandover({ desktop: () => desktop, importMotion: async () => ({ ok: true, actions: [{}] }),
+    const drops = new DropHandover({ desktop: () => desktop, importMotion: async () => ({ ok: true, actions: [{}], failed: [] }),
       dance: opsDance(h.ctx, (route) => opened.push(route)) });
     const drop = (...paths: string[]) => drops.drop({ items: paths.map((path) => ({ kind: 'file', path })), x: 0, y: 0, truncated: false });
     for (const name of ['a.acchar', 'a.VRM', 'a.pmx', 'a.zip', 'a.glb', 'a.gltf', 'a.fbx']) drop(`/m/${name}`);

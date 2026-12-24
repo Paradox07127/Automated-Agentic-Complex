@@ -233,12 +233,18 @@ async function newMotion(ctx: OpsContext, character: string, result: Json): Prom
   return motion;
 }
 
-/** motion_tool's import of what `choose` answers (null: cancelled) into the current character (`expected`: editing). A `takes` that
- *  fails leaves the others; when all do, it is the first one's failure. */
-export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: string; bgm: string | null; takes?: { index: number; name: string }[] } | null>,
-  expected: string | null = null): Promise<MotionFileResult> {
-  return replying(() => choosing(ctx, expected, choose, async ({ source, bgm, takes }, library, character) => {
+interface Take { index: number; name: string }
+
+/** motion_tool's import of what `choose` answers (null: cancelled) into the current character (`expected`: editing): the `takes` of a
+ *  file with several, all of them when it leaves them out. A take that fails leaves the others; when all do, it is the first one's
+ *  failure. `conversion`: what stops it; the takes it has imported by then stay. */
+export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: string; bgm: string | null; takes?: Take[] | null } | null>,
+  expected: string | null = null, conversion?: Conversion): Promise<MotionFileResult> {
+  const signal = conversion ? AbortSignal.any([conversion.stop.signal, quitting.signal]) : quitting.signal;
+  return replying(() => choosing(ctx, expected, choose, async ({ source, bgm, ...chosen }, library, character) => {
     const name = motionImportTitle(source);
+    const takes = chosen.takes !== undefined ? chosen.takes
+      : (await inScratch(ctx, (scratch) => run(ctx, 'model_tool', ['inspect', source, '--library', library, '--scratch', scratch], undefined, signal))).takes as Take[] | undefined;
     const parts = takes?.map((take) => ({ title: `${name} · ${take.name}`, args: [`--take=${take.index}`, `--title=${name} · ${take.name}`] })) ?? [{ title: name, args: [] }];
     const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
     await imports(ctx).tracker.run('motion', name, async (progress) => {

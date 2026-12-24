@@ -154,6 +154,9 @@
   },
   "drop": {
     "motionImported": "Motion imported: {{title}}",
+    "motionsImported_one": "{{count}} motion imported",
+    "motionsImported_other": "{{count}} motions imported",
+    "someFailed": "{{done}}; not imported: {{names}}",
     "importFailed": "Import failed: {{detail}}"
   },
   "preparing": {
