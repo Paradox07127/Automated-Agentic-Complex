@@ -1,4 +1,4 @@
-from character.binding import Bindings, effective
+from character.binding import Bindings
 from components.index import Index as ComponentIndex, packaged_components, provided
 from daemon.optional import start_optional
 from infra import paths, plugins
