@@ -13,6 +13,7 @@ from brain.persona import recorded
 from brain.language import SUPPORTED, mismatch
 from brain.markers import MarkerStream, Unsounded, unsounded
 from character.binding import effective, motion_service_available
+from character.moment import RESULT
 from brain.parser import parse_command
 from brain.request_bounds import about_screen
 from character_agent.harness.transport import failure_detail
@@ -298,9 +299,11 @@ class TurnsMixin:
         return {"pid": window["pid"], "window_id": window["window_id"]}
 
     def start_line(self, line_id, text, recheck=None, reason=None, source="proactive", material=None, gift=None,
-                   conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, own=False):
+                   conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, own=False, plain=None):
         """Callers check busy() first. material: observed text for this line's live context only; history never keeps it.
-        own: a line of her own, shown without her voice where Moment.voice says so."""
+        own: a line of her own, shown without her voice where Moment.voice says so.
+        plain: the line tells a result, and says this where no model can. When the moment is not for it, it is only written
+        into its conversation."""
         with self._switch_lock:
             if self.closing or self._switching or self.spatial.dancing():
                 return False
@@ -316,6 +319,8 @@ class TurnsMixin:
                                      *((decided["trace_id"], decided["last"]) if decided else ()), gift=gift)
             trace["conversation_id"] = conversation_id if conversation_id is not None else self._active_conversation()
             trace["own"] = own
+            if plain is not None:
+                trace["plain"] = plain
             if resume_run_id is not None:
                 trace["resume_run_id"] = resume_run_id
             self._live_lines.add(cancel)  # live from now, not from when its thread first runs (see claim_line)
@@ -332,7 +337,7 @@ class TurnsMixin:
                 return
         if material:
             self._line_material[cancel] = material
-        if source == "proactive":
+        if source == "proactive" and not self._only_written(trace):
             self._glance_until_first_word(trace)
         threading.Thread(target=self._run_character_line,
             args=(line_id, text, cancel, generation, None, None, source, trace),
@@ -372,18 +377,18 @@ class TurnsMixin:
         trace["glance_over"] = over
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
-                   resume_run_id=None, on_voiced=None, scripted=None, own=False):
+                   resume_run_id=None, on_voiced=None, scripted=None, own=False, plain=None):
         lane = self._line_lane()
         with self._switch_lock:
             if self._occupied():
                 return False
-            if scripted is None and not lane:
+            if scripted is None and not lane and plain is None:
                 if reason and reason.get("code") == "back":
                     scripted = self._scripted_line("greeting_back")
                 if scripted is None:
                     return False
             return self.start_line(line_id, text, recheck, reason, material=material, conversation_id=conversation_id,
-                                   resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced, own=own) is not False
+                                   resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced, own=own, plain=plain) is not False
 
     def running_turns(self, conversation_id):
         """The user's lines there without their final, oldest first."""
@@ -451,15 +456,22 @@ class TurnsMixin:
             prepare = lambda: self.character_agent.prepare(line_id, trace.get("words", text), cancel, generation, source, trace,
                 scope_id=scope_id, expected_outputs=expected_outputs, wait=wait, refused=refused,
                 resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked), read_url=read_url)
-            prepared, worker = self._prepare_streamed(prepare, text, cancel, source, trace, reason)
+            scripted = None
+            if "plain" in trace:
+                prepared, worker = self._prepare_result(prepare), None
+                if prepared is None:
+                    scripted = trace["plain"]
+            else:
+                prepared, worker = self._prepare_streamed(prepare, text, cancel, source, trace, reason)
             try:
-                trace['final_item_id'] = prepared.final_item_id
-                trace['guide_actions'] = list(prepared.guide_actions)
+                if prepared is not None:
+                    trace['final_item_id'] = prepared.final_item_id
+                    trace['guide_actions'] = list(prepared.guide_actions)
                 speech = self.speech
                 if side and speech is not None:
                     self._wait_while(speech.busy, cancel, generation, time.monotonic() + SIDE_SPEECH_WAIT)
                 self._run_line(line_id, text, cancel, generation, source, trace,
-                               prepared=prepared, recheck=recheck, reason=reason, on_voiced=on_voiced)
+                               prepared=prepared, recheck=recheck, reason=reason, on_voiced=on_voiced, scripted=scripted)
             except Exception:
                 cancel.set()
                 raise
@@ -515,9 +527,24 @@ class TurnsMixin:
     def _unvoiced(self, trace, line_id, on_voiced):
         if on_voiced is not None and not trace.get("voiced"):
             with self._announce_lock:
-                self._reported_tasks.discard(line_id)
+                self._reported_tasks -= {key for key in self._reported_tasks if line_id.startswith(key)}
                 self._reports_marker = None
-                self._reports_retry_at = 0.0
+                # cut off: once she is free; one that failed is not tried in a loop
+                self._reports_retry_at = 0.0 if trace.get("line_state") == "cancelled" else time.monotonic() + 30.0
+
+    def _only_written(self, trace):
+        moment = self.gate.moment(RESULT)
+        return "plain" in trace and bool(moment.why) and not moment.waits
+
+    @staticmethod
+    def _prepare_result(prepare):
+        """The reply of a line that tells a result, whole; None when no model gave one."""
+        try:
+            reply = prepare()
+        except Exception as error:
+            LOG.info("result told in plain words: %s", type(error).__name__)
+            return None
+        return None if reply.error or not reply.text.strip() else reply
 
     def _prepare_streamed(self, prepare, text, cancel, source, trace, reason):
         """(its reply, None) when prepare ends before its final answer begins, else (a StreamedReply, the thread)."""
@@ -685,7 +712,7 @@ class TurnsMixin:
 
             def show(text):
                 nonlocal shown, shown_intent, shown_none, framed
-                if utterance is not None or not (self.speech is None or trace.get("held") or self._text_only(source)) \
+                if trace["quiet"] or utterance is not None or not (self.speech is None or trace.get("held") or self._text_only(source)) \
                         or self._stale(cancel, generation) or not delivered(text):
                     return
                 if shown is None and text.strip():
@@ -713,8 +740,9 @@ class TurnsMixin:
                     for key in [key for key in tuple(self._line_context) if key not in self._side_lines]:
                         self._line_context.pop(key, None)
                 self._line_context[cancel] = (line_id, prepared_kinds if prepared_line == line_id else set())
+            trace["quiet"] = self._only_written(trace)
             trace["held"] = self.speech is not None and not self._text_only(source) \
-                and (not self.voice.voiced() or trace.get("own", False) and not self.gate.moment().voice)
+                and (not self.voice.voiced() or trace["quiet"] or trace.get("own", False) and not self.gate.moment().voice)
             if scripted is None:
                 from character_agent.presentation import StreamedReply
                 if isinstance(prepared, StreamedReply):
@@ -735,10 +763,12 @@ class TurnsMixin:
                         break
                     raw.append(delta)
                     piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], []), [], [])
+                    if trace["quiet"]:
+                        piece, at, at_felt = (piece[0], [], []), [], []
                     seen = shown_text.feed(piece[0])
                     if not delivered(seen):
                         break
-                    if len(markers.motions) > performed:
+                    if len(markers.motions) > performed and not trace["quiet"]:
                         motion = self.motion  # None: no performer, the marker is dropped
                         driver = None if motion is None else effective(self)["motion"]["driver"]
                         if driver in ("generated", "game"):
@@ -766,7 +796,8 @@ class TurnsMixin:
                     close()
             tail = markers.close()
             spoken.append(tail[0])
-            intents += tail[1]
+            if not trace["quiet"]:
+                intents += tail[1]
             words = unsounded("".join(spoken)).strip()
             state = "cancelled" if self._stale(cancel, generation) else "failed" if error else "completed"
             if state == "cancelled":
@@ -878,6 +909,8 @@ class TurnsMixin:
     def _record(self, trace, source, text, reply, state, started_at, raw_reply=None, begin=False):
         if not plugins.on("light_ai") or not trace["remember"]:
             return
+        if "plain" in trace and state in ("cancelled", "failed"):
+            return  # told again
         with self._write_lock:
             if not self._current(trace):
                 return
@@ -937,6 +970,7 @@ class TurnsMixin:
                                            "cancelled": stale or cancel.is_set() or self.turn_generation != generation, "error": error,
                                            **({"detail": trace["line_detail"]} if error and trace.get("line_detail") else {}),
                                            "generation": generation, "reason": reason,
+                                           **({"quiet": True} if trace.get("quiet") else {}),
                                            "remembered": bool(trace["remember"] and plugins.on("light_ai")),
                                            "run_id": run_id,
                                            **(trace.get("model_route", {}) if final else {}),
@@ -949,5 +983,5 @@ class TurnsMixin:
                     cancel.running = None
                 elif running is not None:
                     running.update(reply=running["reply"] + text, seq=self.feed.seq)
-                if text and not stale:
+                if text and not stale and not trace.get("quiet"):
                     self._tell_unspoken(source)

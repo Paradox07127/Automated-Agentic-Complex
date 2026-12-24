@@ -118,11 +118,12 @@ class JobStore:
             rows = self.db.execute(sql, args).fetchall()
         return [job_record(row, private) for row in rows]
 
-    def results_since(self, cutoff, limit=100):
+    def results_since(self, cutoff, limit=100, states=('succeeded', 'failed')):
+        states = (*states, *DONE_BEFORE)
         with self.lock:
-            rows = self.db.execute("SELECT * FROM personal_jobs WHERE updated_at>=? AND state IN ('succeeded','failed',?,?,?) ORDER BY updated_at DESC, "
+            rows = self.db.execute('SELECT * FROM personal_jobs WHERE updated_at>=? AND state IN (' + ','.join('?' for _ in states) + ') ORDER BY updated_at DESC, '
                 "(SELECT MAX(e.rowid) FROM personal_job_events e WHERE e.job_id = personal_jobs.job_id) DESC LIMIT ?",
-                (cutoff, *DONE_BEFORE, limit)).fetchall()
+                (cutoff, *states, limit)).fetchall()
         return [job_record(row, private=True) for row in rows]
 
     def source_parents(self):

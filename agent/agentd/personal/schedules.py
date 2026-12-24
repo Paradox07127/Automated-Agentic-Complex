@@ -85,7 +85,6 @@ class Schedules:
         self.revision = 0
         self._next = None  # next_due()'s answer until a write; None: not known
         self._offset = None  # the UTC offset the plans were made in; None: not checked since start
-        self.settled = set()
 
     def _changed(self):
         self.revision += 1
@@ -247,8 +246,3 @@ class Schedules:
                 if item and all(item[key] == run['schedule'][key] for key in ('scope_id', 'conversation_id')):
                     self.db.execute('UPDATE schedules SET enabled=0,next_run_at=NULL,updated_at=? WHERE schedule_id=?',
                                     (now, run['schedule_id']))
-
-    def jobs(self):
-        with self.lock:
-            return [dict(zip(('run_id', 'schedule_id', 'job_id'), row)) for row in self.db.execute(
-                "SELECT run_id,schedule_id,job_id FROM schedule_runs WHERE state='started' AND job_id IS NOT NULL").fetchall()]

@@ -77,7 +77,7 @@ def works(controller, work_id=None):
     return sorted(found, key=lambda work: (work['state'] not in OPEN, -work['at']))
 
 
-def _coding_session(server, work, cwd=None):
+def coding_session(server, work, cwd=None):
     """(the coding session that does the work, None when what it says must not reach her model; whether the user hides it)."""
     session = server.sessions and server.sessions.sessions.get(work['session_id'])
     hidden = server._session_hidden({'source': work['engine'], 'cwd': session.cwd if session else cwd,
@@ -91,7 +91,7 @@ def latest_step(controller, work):
     if work['state'] != 'running':
         return None
     if work['kind'] == 'session':
-        session, _ = _coding_session(server, work)
+        session, _ = coding_session(server, work)
         step = session and session.last_line
     else:
         step = controller.store.latest_step(work['runs'][-1])
@@ -271,7 +271,7 @@ class WorkTurn:
         c, server = self.controller, self.controller.server
         if work['kind'] == 'session':
             task = server.tasks.get(work['id'])
-            session, hidden = _coding_session(server, work, task['cwd'])
+            session, hidden = coding_session(server, work, task['cwd'])
             said = server.sessions.lines(session.session_id, 0)[0] if session else ()
             reply = next((line['text'] for line in reversed(said) if line['role'] in ('agent', 'error')), None)
             files = []

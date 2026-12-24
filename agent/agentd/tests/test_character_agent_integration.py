@@ -2054,7 +2054,7 @@ class JobReportTests(IntegrationFixture):
             if 'background_assignment' in prompt:
                 told.wait(HANG)
                 yield {'type': 'result', 'success': True, 'text': '资料整理好了，写在 notes.md。', 'usage': {}}
-            elif '<event kind="job_report">' in prompt:
+            elif '<event kind="work_report">' in prompt:
                 yield from chat(session, prompt, options)
             else:
                 yield from session.use(options, 'work_start', {'title': '整理资料', 'instruction': '只读整理已授权资料'})
@@ -2124,7 +2124,7 @@ class JobReportTests(IntegrationFixture):
             self.server._schedules_due(None)
             self.settled()
         self.assertEqual([item['data'] for item in self.server.feed.since(0)
-                          if item['event'] == 'line' and item['data']['line_id'].startswith('job-report-')], [])
+                          if item['event'] == 'line' and item['data']['line_id'].startswith('report-')], [])
 
     def test_work_handed_off_outside_a_chat_turn_is_told_in_the_open_conversation(self):
         def work(session, prompt, options):
@@ -2139,7 +2139,7 @@ class JobReportTests(IntegrationFixture):
         prompts = [call['prompt'] for session in self.sessions for call in session.calls]
         [assignment] = [prompt for prompt in prompts if 'background_assignment' in prompt]
         self.assertNotIn('昨晚没睡好', assignment)
-        [report] = [prompt for prompt in prompts if '<event kind="job_report">' in prompt]
+        [report] = [prompt for prompt in prompts if '<event kind="work_report">' in prompt]
         self.assertIn('订好了。', report)
 
     def test_the_next_version_of_a_told_job_is_told_too(self):
@@ -2151,17 +2151,12 @@ class JobReportTests(IntegrationFixture):
         self.server._schedules_due(None)
         self.settled()
         again = self.controller.deliveries.produce(self.controller.jobs.store.get(job['job_id'])['run_id'])
-        self.assertTrue(self.controller.deliveries.was_told(again['delivery_id']))
+        self.assertTrue(self.controller.deliveries.was_told(again['run_id']))
 
-    def test_a_finished_job_is_said_with_proactive_speech_off_and_waits_out_a_call(self):
-        _, job = self.handed_off()
+    def test_a_finished_job_is_said_with_proactive_speech_off(self):
+        self.handed_off()
         self.server.speech = test_server.FakeRelay()
         self.server.gate.enabled = False
-        said = lambda: [call for call in self.server.speech.calls if call[0] == 'speak']  # noqa: E731
-        for doing, times in (('meeting', 0), ('idle', 1)):
-            self.server.gate.user = lambda doing=doing: user(doing)
-            self.server._schedules_due(None)
-            self.settled()
-            self.assertEqual(len(said()), times)
-        delivery = self.controller.deliveries.produce(job['run_id'])
-        self.assertTrue(self.controller.deliveries.was_told(delivery['delivery_id']))
+        self.server._schedules_due(None)
+        self.settled()
+        self.assertEqual(len([call for call in self.server.speech.calls if call[0] == 'speak']), 1)

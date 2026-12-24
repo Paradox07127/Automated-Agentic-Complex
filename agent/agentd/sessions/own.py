@@ -678,6 +678,13 @@ class SessionManager:
                                       " WHERE session_id = ? AND seq > ? ORDER BY seq", (session_id, after)).fetchall()
         return [dict(zip(("seq", "role", "text", "ts"), row)) for row in rows], rows[-1][0] if rows else max(after, 0)
 
+    def last_text(self, session_id):
+        """What the engine said last, or the error it ended with; None for a session that is gone."""
+        with self.lock:
+            row = self.store.execute("SELECT text FROM own_session_lines WHERE session_id = ? AND role IN ('agent', 'error')"
+                                     " ORDER BY seq DESC LIMIT 1", (session_id,)).fetchone()
+        return row and row[0]
+
     def progress(self, session, state, text, final=False):
         with self.lock:
             # Reader and approval threads race; an update that lands after the turn ended is stale.

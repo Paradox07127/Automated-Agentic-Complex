@@ -23,6 +23,8 @@ interface LineEvent {
   reason?: LineReason | null;
   /** agentd voices the line (turns.py `speak`: a voice, the character's voice profile, not muted). */
   speak?: boolean;
+  /** Only written into its conversation: the moment is not for it (do not disturb, a meeting, she is hidden). */
+  quiet?: boolean;
   /** The utterance her voice plays it in, from the event after the first clause was voiced. */
   utterance_id?: string | null;
   conversation_id?: string | null;
@@ -140,6 +142,7 @@ function add(s: CommState, old: Bar[], fresh: Bar): Pick<CommState, 'bars' | 'be
 }
 
 function onLine(s: CommState, e: LineEvent): CommState {
+  if (e.quiet) return s;
   const id = e.line_id;
   const run = e.lane === 'agent' ? (e.final ? (s.run === id ? null : s.run) : id) : s.run;
   if (s.closed.includes(id)) return { ...s, run, closed: e.final ? s.closed.filter((x) => x !== id) : s.closed };

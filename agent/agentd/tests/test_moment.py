@@ -19,22 +19,22 @@ TABLE = {
     "in a call": (({"mic_active": True}, False, False, False), CARD, CARD, NO, True, False),
     "shares the screen": (({"screen_captured": True}, False, False, False), CARD, CARD, NO, True, False),
     "a video in a window": (({"front_video": True}, False, False, False), SAID, SAID, NO, True, False),
-    "a fullscreen video": (({"front_video": True, "fullscreen": True}, False, False, False), CARD, CARD, NO, True, False),
-    "a fullscreen game": (({"front_gpu": .9, "fullscreen": True}, False, False, False), CARD, CARD, NO, True, False),
+    "a fullscreen video": (({"front_video": True, "fullscreen": True}, False, False, False), CARD, WAITS, NO, True, False),
+    "a fullscreen game": (({"front_gpu": .9, "fullscreen": True}, False, False, False), CARD, WAITS, NO, True, False),
     "a fullscreen editor": (({"fullscreen": True}, False, False, False), SAID, SAID, NO, True, False),
     "the focus timer": (({}, False, True, False), SAID, SAID, NO, True, True),
     "do not disturb": (({}, True, False, False), CARD, CARD, NO, False, False),
     "do not disturb in a call": (({"mic_active": True}, True, False, False), CARD, CARD, NO, False, False),
     "she is hidden": (({}, False, False, True), CARD, CARD, NO, True, False),
-    "the screen is locked": (({"locked": True}, False, False, False), CARD, CARD, NO, True, False),
-    "away from the keyboard": (({"idle_s": 600}, False, False, False), SAID, CARD, NO, True, False),
+    "the screen is locked": (({"locked": True}, False, False, False), CARD, WAITS, NO, True, False),
+    "away from the keyboard": (({"idle_s": 600}, False, False, False), SAID, WAITS, NO, True, False),
 }
 
 
 class MomentTest(unittest.TestCase):
     def answer(self, gate, kind, level):
         why = gate.check(kind, level)
-        if why == "user_speaking" and level != "P2":
+        if gate.moment(level).waits if level == "P1" else why == "user_speaking" and level == "P0":
             return WAITS
         return (NO if level == "P2" else CARD) if why else SAID if gate.moment(level).voice else TEXT
 

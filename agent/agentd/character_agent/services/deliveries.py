@@ -20,6 +20,10 @@ class DeliveryError(ValueError):
         self.code, self.status = code, status
 
 
+def delivery_id(key):
+    return 'delivery-' + hashlib.sha256(key.encode()).hexdigest()[:32]
+
+
 def _json(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
@@ -219,7 +223,7 @@ class DeliveryService:
             artifacts = [{key: item[key] for key in ARTIFACT_FIELDS if key in item}
                          for item in result.get('artifacts', [])[:RUN_ARTIFACTS] if isinstance(item, dict)]
             payload = {'summary': summary[:4000], 'artifacts': artifacts}
-            ident = 'delivery-' + hashlib.sha256(run_id.encode()).hexdigest()[:32]
+            ident = delivery_id(run_id)
             at = self.clock()
             version = self.db.execute('SELECT COALESCE(MAX(delivery_version),0)+1 FROM personal_deliveries WHERE canonical_task_id=?',
                                       (canonical,)).fetchone()[0]
@@ -268,16 +272,17 @@ class DeliveryService:
             value = self._row(row[0])
         self._emit(value)
 
-    def told(self, ident):
+    def told(self, key):
+        """She told the user how the work of a run, or one end of a task (key), came out."""
         with self.lock:
             self.db.execute('INSERT OR IGNORE INTO personal_delivery_events VALUES(?,0,?,?,?)',
-                            (ident, 'told', self.clock(), 'role'))
+                            (delivery_id(key), 'told', self.clock(), 'role'))
             self.db.commit()
 
-    def was_told(self, ident):
+    def was_told(self, key):
         with self.lock:
             return self.db.execute("SELECT 1 FROM personal_delivery_events WHERE delivery_id=? AND state='told'",
-                                   (ident,)).fetchone() is not None
+                                   (delivery_id(key),)).fetchone() is not None
 
     def detail(self, canonical_task_id):
         """What the task's page shows beyond its row; none of the plan or failure of a run whose words were taken back."""

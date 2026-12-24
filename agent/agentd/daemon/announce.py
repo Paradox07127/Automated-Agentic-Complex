@@ -1,4 +1,5 @@
 import logging
+import secrets
 import threading
 import time
 
@@ -6,14 +7,16 @@ from infra import plugins
 from infra.loop_failures import LoopFailures
 from infra.store import truncate_owed
 from brain.language import SUPPORTED, localized
-from character import dispatch_report
+from character import work_report
 from character.moment import OWN, RESULT, TIMED
+from character_agent.services.work import coding_session
 from daemon.error_record import WINDOW_S
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
 from observation.summary import Summarizer
 from observation.user_now import ABSENT
 from personal.commitments import awaited
+from sessions.dispatch import HEADLINES as NOT_STARTED
 from sessions.registry import APPS
 from traces.trace_store import new_trace_id
 from voice.providers.base import ENGINE_INFO
@@ -29,20 +32,24 @@ TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "session_failed", "tas
 ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
 RITUAL_EVERY = 30.0  # seconds; pending rituals can change by the clock alone
 EXPIRE_EVERY = 60.0  # seconds; the timeline otherwise expires only when it opens
-JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that she still tells its result
+REPORTED = ("dispatch_done", "dispatch_failed", "task_interrupted")
+RESTARTED = ("shutdown", "process_restarted")  # why a job was cut off, which the user did not ask for
 HEADLINES = {
-    'zh-Hans': {'task_expired': '「{title}」尚未开始即已过期', 'task_interrupted': '「{title}」因服务重启而中断',
+    'zh-Hans': {'task_expired': '「{title}」尚未开始即已过期', 'task_interrupted': '「{title}」因为应用重启停在了半路，和我说一声就接着做',
+                'work_done': '「{title}」做完了，结果在任务页', 'work_failed': '「{title}」没有做成，原因在任务页',
                 'missed_wait': '未触发的提醒：{text}（等待 {awaited} 超过 24 小时）', 'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
                 'due': '日程提醒：{items}', 'separator': '；',
                 'missed_approval': '没等到你的批准：{agent} 想做「{what}」。它已在自己的窗口里问你',
                 'missed_reminder': '没等到你的批准：{agent} 想加提醒「{what}」。提醒没有添加'},
-    'en': {'task_expired': '"{title}" expired before it started', 'task_interrupted': '"{title}" was cut off by a restart',
+    'en': {'task_expired': '"{title}" expired before it started', 'task_interrupted': '"{title}" stopped halfway when the app restarted; tell me and I go on with it',
+           'work_done': '"{title}" is done; the result is on the Tasks page', 'work_failed': '"{title}" did not work out; the reason is on the Tasks page',
            'missed_wait': 'Missed reminder: {text} (gave up after waiting 24 hours for {awaited})',
            'missed_time': 'Missed reminder: {text} (was set for {time})',
            'due': 'Reminder: {items}', 'separator': '; ',
            'missed_approval': 'You did not answer in time: {agent} wants to do "{what}". It now asks in its own window',
            'missed_reminder': 'You did not answer in time: {agent} wanted to add the reminder "{what}". It was not added'},
-    'ja': {'task_expired': '「{title}」は始まる前に期限切れになりました', 'task_interrupted': '「{title}」は再起動で中断されました',
+    'ja': {'task_expired': '「{title}」は始まる前に期限切れになりました', 'task_interrupted': '「{title}」はアプリの再起動で途中で止まりました。言ってくれれば続けます',
+           'work_done': '「{title}」が終わりました。結果はタスクのページにあります', 'work_failed': '「{title}」はうまくいきませんでした。理由はタスクのページにあります',
            'missed_wait': 'リマインダーを逃しました：{text}（24 時間待っても条件を満たしませんでした：{awaited}）',
            'missed_time': 'リマインダーを逃しました：{text}（予定 {time}）',
            'due': 'リマインダーです：{items}', 'separator': '、',
@@ -53,7 +60,7 @@ HEADLINES = {
 class AnnounceMixin:
     _schedules = None
     _reports_marker = None
-    _reports_retry_at = 0.0  # time.monotonic() when a report held back by then is tried again
+    _reports_retry_at = 0.0  # time.monotonic() when what is still untold is tried again; inf: nothing is
 
     def reply_language_now(self):
         """The one "auto" pinned included; None under "harness" or without a character agent."""
@@ -174,11 +181,8 @@ class AnnounceMixin:
             return None
         marker = (controller, controller.jobs.store, controller.jobs.store.revision, store,
                   store.revision)
-        refused = self.gate.check("job_report", RESULT) is not None
-        if refused and self._reports_retry_at != float("inf"):
-            self._reports_retry_at = 0.0
         if store.next_due() <= store.clock() or marker != self._reports_marker \
-                or not refused and time.monotonic() >= self._reports_retry_at:
+                or time.monotonic() >= self._reports_retry_at and not self._must_wait():
             return marker
         return None
 
@@ -235,8 +239,9 @@ class AnnounceMixin:
                 self._submit_schedule(store, run)
         # before the reports: a claimed line that ends unvoiced meanwhile clears it (_unvoiced)
         self._reports_marker, self._reports_retry_at = marker, float("inf")
-        if any([self._schedule_reports(store), self._job_reports(store)]):
-            self._reports_retry_at = time.monotonic() + RITUAL_EVERY
+        untold = [work for work in self._ended_work() if not self._tell_work(work)]
+        if untold:
+            self._reports_retry_at = 0.0 if self._must_wait() else time.monotonic() + RITUAL_EVERY
 
     def _schedules_session_done(self, announcement):
         if self.closing:
@@ -255,94 +260,107 @@ class AnnounceMixin:
             with FAILURES("submit_schedule_on_session"):
                 self._submit_schedule(store, run)
 
-    def _schedule_reports(self, store):
-        jobs, untold = self.character_agent.jobs.store, False
-        for run in store.jobs():
-            if run['run_id'] in store.settled:
-                continue
-            job, item = jobs.get(run['job_id'], private=True), store.get(run['schedule_id'])
-            if not job or item is None:
-                continue
-            conversation_id = job.get('conversation_id')
+    @staticmethod
+    def _handed_over(task):
+        """Whether she handed this task to a coding engine, and so tells its end."""
+        return task is not None and (task["requested_by"] or {}).get("kind") == "agent" and plugins.on("personal_agent")
 
-            def valid(ident=run['schedule_id'], conversation_id=conversation_id):
-                return store.get(ident) is not None \
-                    and conversation_id in (None, self.history.conversations.active)
+    def _ended_work(self):
+        """The work she handed over that ended and nobody told, oldest first."""
+        agent, cutoff, ended = self.character_agent, float(self.memory.setting("results_told_from")), []
+        for job in agent.jobs.store.results_since(cutoff, limit=-1, states=("succeeded", "failed", "interrupted")):
+            payload, result = job["payload"] or {}, job["result"] or {}
+            if job["title"] and (job["state"] != "interrupted" or result.get("reason") in RESTARTED):
+                ended.append({"key": job["run_id"], "run_id": job["run_id"], "at": job["updated_at"], "state": job["state"],
+                              "id": "job:" + job["job_id"], "title": job["title"], "by": "you, in the background",
+                              "character_id": payload.get("character_id"), "conversation_id": job["conversation_id"],
+                              "source_run_id": payload.get("source_run_id"), "asked": payload.get("user_request"),
+                              "reply": result.get("reply") or result.get("error") or ""})
+        for task in self.tasks.ended_since(cutoff):
+            if self._handed_over(task) and (task["state"] != "interrupted" or not (task["result"] or {}).get("reason")):
+                asked = task["requested_by"]
+                # One key for each end: a task the user sent a note to ends again.
+                ended.append({"key": f"{task['task_id']}-{round(task['updated_at'] * 1000)}", "run_id": None,
+                              "at": task["updated_at"], "state": task["state"], "id": "task:" + task["task_id"],
+                              "title": task["title"], "by": APPS.get(task["target"], task["target"]), "asked": None,
+                              "character_id": asked.get("character_id"), "conversation_id": asked.get("conversation_id"),
+                              "source_run_id": asked.get("run_id"), "session_id": task["session_id"],
+                              "engine": task["target"], "cwd": task["cwd"], "reason": (task["result"] or {}).get("reason")})
+        return [work for work in sorted(ended, key=lambda work: work["at"]) if not agent.deliveries.was_told(work["key"])]
 
-            def build(delivery, job=job, item=item):
-                kind = 'dispatch_done' if job['state'] == 'succeeded' else 'dispatch_failed'
-                result = job.get('result') or {}
-                task = {'task_id': result.get('task_id') or job['job_id'], 'title': item['title'],
-                        'target': 'local background job', 'cwd': ''}
-                ended = {'kind': kind, 'headline': job['state'], 'detail': delivery['summary'] or result.get('error')}
-                return dispatch_report.build(task, ended, self.user_title())
-
-            told = self._tell_job('schedule-report-' + run['run_id'], job, valid, build)
-            if told is None:
-                store.settled.add(run['run_id'])
-            untold |= told is False
-        return untold
-
-    def _job_reports(self, store):
-        jobs, untold = self.character_agent.jobs.store, False
-        scheduled = {run['job_id'] for run in store.jobs()}
-        for job in reversed(jobs.results_since(self.clock() - JOB_REPORT_WITHIN)):
-            source = (job.get('payload') or {}).get('source_run_id')
-            if not job['conversation_id'] or job['job_id'] in scheduled:
-                continue
-
-            def build(delivery, job=job, source=source):
-                conversations = self.history.conversations
-                if not conversations.exists(job['conversation_id']):
-                    return None  # a job outlives the history the user cleared
-                turn = source and conversations.turn(job['conversation_id'], source, model=True)
-                return dispatch_report.build_job(job, turn and turn['reply'] or None, delivery, self.user_title())
-
-            untold |= self._tell_job('job-report-' + job['run_id'], job,
-                                     lambda ident=job['job_id']: jobs.get(ident) is not None, build) is False
-        return untold
-
-    def _tell_job(self, key, job, valid, build):
-        """None: told or redacted; False: untold, a later tick may."""
-        if key in self._reported_tasks or job['state'] not in ('succeeded', 'failed'):
+    def _tell_work(self, work):
+        """Work that ended is told once, in its own conversation, by the character it was handed to. False: a later tick tells it."""
+        agent, conversations = self.character_agent, self.history.conversations
+        key, conversation_id = "report-" + work["key"], work["conversation_id"]
+        if key in self._reported_tasks or conversation_id and not conversations.exists(conversation_id):
+            return True  # being told, or work that outlived the history the user deleted
+        delivery = work["run_id"] and agent.deliveries.produce(work["run_id"])
+        if delivery and delivery["redacted"]:
             return True
-        controller = self.character_agent
-        deliveries = controller.deliveries
-        delivery = deliveries.produce(job['run_id'])
-        if delivery is None:
+        if work["state"] == "succeeded" and work["run_id"] and not delivery:
             return False
-        if delivery['redacted'] or deliveries.was_told(delivery['delivery_id']):
-            return None
-        character = (job.get('payload') or {}).get('character_id')
+        words = {"succeeded": "work_done", "failed": "work_failed", "interrupted": "task_interrupted"}[work["state"]]
+        plain = self._headlines()[words].format(title=work["title"])
+        told = lambda: agent.deliveries.told(work["key"])  # noqa: E731
+        if work["character_id"] != self.character:
+            self._write_report(key, plain, work)
+            told()
+            return True
+        if self._must_wait():
+            return False
+        coding = work["run_id"] is None
+
+        def may_share():
+            return not coding or self.consent.snapshot()[0]["agent_sessions"] and not coding_session(self, work, work["cwd"])[1]
         _, epoch = self.sync_privacy()
+        shared = may_share()
 
         def recheck():
             _, current_epoch = self.sync_privacy()
-            return current_epoch == epoch and character == self.character \
-                and not self.closing and not self._text_only('announce') and self.character_agent is controller \
-                and self.gate.check('job_report', RESULT) is None and valid()
+            return current_epoch == epoch and work["character_id"] == self.character and self.character_agent is agent \
+                and not self.closing and (not shared or may_share()) \
+                and (conversation_id is None or conversations.exists(conversation_id)) \
+                and not self.gate.moment(RESULT).waits
 
-        report = build(delivery) if recheck() else ()
-        if not report:
-            return report is None
-        instruction, material, reason = report
-        return self._claim_report(key, instruction, recheck, reason=reason, material=material,
-                                  conversation_id=job.get('conversation_id'), resume_run_id=job['run_id'],
-                                  on_voiced=lambda: deliveries.told(delivery['delivery_id']))
-
-    def _claim_report(self, key, instruction, recheck, **claim):
+        instruction = material = None
+        if shared:
+            turn = conversation_id and work["source_run_id"] and conversations.turn(conversation_id, work["source_run_id"], model=True)
+            if not coding:
+                reply = delivery and delivery["summary"] or work["reply"]
+            elif work["reason"] == "not_started":
+                reply = localized(NOT_STARTED, self.word_language())[1]
+            else:
+                reply = self.sessions and self.sessions.last_text(work["session_id"])
+            instruction, material = work_report.build({**work, "handoff": turn and turn["reply"], "reply": reply or "",
+                                                       "artifacts": delivery["artifacts"] if delivery else []}, self.user_title())
         with self._announce_lock:
-            if key in self._reported_tasks:
-                return True
             self._reported_tasks.add(key)  # reserve before claim_line can start its thread
         claimed = False
         try:
-            claimed = self.claim_line(key, instruction, recheck, **claim)
-            return claimed
+            # One that was cut off has a run of that id already.
+            line_id = key if agent.store.get(key) is None else f"{key}-{secrets.token_hex(3)}"
+            claimed = self.claim_line(line_id, instruction or plain, recheck, material=material, conversation_id=conversation_id,
+                                      reason={"code": "work_report", "work_id": work["id"], "kind": work["state"]},
+                                      resume_run_id=work["run_id"], on_voiced=told, plain=plain,
+                                      scripted=None if shared else ("work_report", plain))
         finally:
             if not claimed:
                 with self._announce_lock:
                     self._reported_tasks.discard(key)
+        return claimed
+
+    def _write_report(self, key, plain, work):
+        """The line of a character who is not here: recorded, not said by the one who is."""
+        now = time.time()
+        with self._write_lock:
+            self.history.record(turn_id=key, source="proactive", character_id=work["character_id"], persona_revision=None,
+                                user_text="", reply=plain, state="completed", started_at=now,
+                                conversation_id=work["conversation_id"])
+        self.feed.publish("conversation", {"action": "settled", "conversation_id": work["conversation_id"]})
+
+    def _must_wait(self):
+        """Whether a result waits: she or the user is talking, the user is away or watches a film, she dances, or another character comes."""
+        return self._occupied() or self._switching or self.spatial.dancing() or self.gate.moment(RESULT).waits
 
     def _occupied(self):
         return self.live.active() or self.busy() or bool(self._live_lines)
@@ -435,6 +453,9 @@ class AnnounceMixin:
                         and self.start_line(f"announce-{item['seq']}", "The focus session ended; its recap was told.",
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:
                     return True
+        if kind in REPORTED and self._handed_over(self.tasks.get(origin)):
+            self._reports_marker = None  # she tells it herself (_tell_work)
+            return True
         waits = reason == "user_speaking" and level == RESULT
         if not (speak or waits) or not self._announces_aloud(level):
             if speak and not self.closing:
@@ -442,9 +463,6 @@ class AnnounceMixin:
             if later is not None:
                 self._later = (*self._later, (item["seq"], announcement["commitment_revisions"]))
             return announcement.get("silent", False) or reason in CARD_TELLS
-        if speak and announcement['kind'] in dispatch_report.REPORTED and self.character_agent is not None \
-                and self._report_dispatch(announcement):
-            return True
         session_id = announcement.get("session_id")
         if session_id and self.sessions is not None:
             session_id = self.sessions.own_id(session_id)
@@ -463,36 +481,6 @@ class AnnounceMixin:
             else:
                 self._voice_announcement(item["seq"], announcement["headline"], kind)
         return True
-
-    def _report_dispatch(self, announcement):
-        task_id = self._origin(announcement)
-        if task_id is None or not plugins.on("personal_agent"):
-            return False
-        task = self.tasks.get(task_id)
-        state = {'dispatch_done': 'succeeded', 'dispatch_failed': 'failed'}[announcement['kind']]
-        character = self.character
-
-        def eligible(task):
-            owner = (task or {}).get('requested_by') or {}
-            return task is not None and task['state'] == state and owner.get('kind') == 'agent' \
-                and owner.get('character_id') == character and self.character == character
-
-        permissions, epoch = self.sync_privacy()
-        if not eligible(task) or not permissions['agent_sessions']:
-            return False
-
-        def recheck():
-            permissions, current_epoch = self.sync_privacy()
-            return permissions['agent_sessions'] and current_epoch == epoch and eligible(self.tasks.get(task_id)) \
-                and self._announces_aloud() \
-                and self.gate.check(announcement['kind'], announcement['level']) is None
-
-        instruction, material, reason = dispatch_report.build(task, announcement, self.user_title())
-        if not recheck():
-            return False
-        # One key for each end: a task the user sent a note to ends again.
-        return self._claim_report(f"report-{task_id}-{round(task['updated_at'] * 1000)}", instruction, recheck,
-                                  reason=reason, material=material)
 
     def _voice_announcement(self, seq, headline, kind):
         """The utterance that says it; None when it stays text."""

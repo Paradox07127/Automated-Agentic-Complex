@@ -144,6 +144,13 @@ class TaskLedger:
         with self.lock:
             return self._get(task_id)
 
+    def ended_since(self, cutoff):
+        with self.lock:
+            states = ("succeeded", "failed", "interrupted", *DONE_BEFORE)
+            rows = self.db.execute(f"{SELECT} WHERE updated_at >= ? AND target != 'character' AND state IN"
+                                   f" ({', '.join('?' * len(states))}) ORDER BY updated_at", (cutoff, *states)).fetchall()
+        return [_row(row) for row in rows]
+
     def list(self, limit=50):
         with self.lock:
             # The latest event breaks ties of tasks changed within one Windows clock tick: every change writes one.

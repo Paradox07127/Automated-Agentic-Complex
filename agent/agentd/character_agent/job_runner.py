@@ -30,6 +30,8 @@ class JobRunner:
         server, memory = self.server, self.server.memory
         if self.controller.jobs:
             started = self.controller.jobs.store.clock()
+            if memory.setting('results_told_from') is None:  # an earlier version kept no mark of what it had told
+                memory.set_setting('results_told_from', repr(started))
             self._recover_jobs()
             with self.store.lock:
                 runs = [row[0] for row in self.store.db.execute(

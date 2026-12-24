@@ -31,7 +31,7 @@ The three options:
 | Card Only | Only the card, no sound. While you are in a meeting, share the screen, or watch a video or play a game in full screen, she does not say Completed, Error and Reminder; they sound once instead |
 | No Alert | Completed, Error and Usage Alerts show no card and make no sound. Awaiting Approval makes no sound, but its card still shows, so nothing gets stuck |
 
-When she finishes a task by herself in the background, she mentions it in the chat and leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.en.md).
+When a task she does in the background, or one given to Claude Code or Codex, is done, fails or stops because the app restarted, she says so in the chat you gave it in, once each time. While she is muted or hidden, during Do Not Disturb and in a meeting, the line is only written in the chat and not spoken. While you are away, the screen is locked, or you watch a video or play a game in full screen, she waits and says it when you are back or done. What she finished herself also leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.en.md).
 
 When she does not read out a note from a [connected outside program](../tasks/external-agents.en.md), it stays as a card without a sound; the rows above do not control it.
 

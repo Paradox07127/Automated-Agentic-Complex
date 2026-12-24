@@ -556,6 +556,14 @@ describe('停止', () => {
     expect(h.posted('/turn/cancel')).toHaveLength(1);
   });
 
+  it('leaves out a line that is only written into its conversation', async () => {
+    const h = mount({});
+    await h.push.line('r1', '整理好了。', { quiet: true, final: true });
+    expect(document.body.textContent).not.toContain('整理好了。');
+    await h.push.line('r2', '整理好了。', { final: true });
+    expect(document.body.textContent).toContain('整理好了。');
+  });
+
   it('stays beside the open input', async () => {
     const h = mount({ [CANCEL]: cancelled(true) });
     await h.push.command({ kind: 'open', mode: 'input' });

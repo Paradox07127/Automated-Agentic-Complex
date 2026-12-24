@@ -47,6 +47,7 @@ class ScheduleTests(unittest.TestCase):
         self.server.server_port = 48810
         self.server.clock = lambda: self.now
         self.server.memory = self.memory
+        self.memory.set_setting('results_told_from', '0')
         self.server.claim_line = Mock(return_value=True)
         self.server.gate.enabled = True
         self.controller =self.server.character_agent = SimpleNamespace(
@@ -152,28 +153,3 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-1'})[0], 201)
         self.assertEqual(len(self.store().list()), 2)
         self.assertNotEqual(kept['schedule_id'], created['schedule_id'])
-
-    def scheduled_result(self):
-        """A due schedule run whose job ended with a produced delivery (its card)."""
-        self.server._text_only = Mock(return_value=False)
-        item = self.store().add('日报', '总结', DAILY, enabled=True)
-        self.now = item['next_run_at']; self.server._schedules_due(None)
-        self.controller.jobs.store.get.return_value = {'job_id': 'job-1', 'run_id': 'bg-1', 'state': 'succeeded',
-            'result': {'task_id': 'task-1', 'reply': '总结结果'}, 'payload': {'character_id': self.server.character}}
-        self.controller.deliveries = self.deliveries()
-
-    def deliveries(self):
-        """A deliveries service whose produce answers one unredacted delivery of the job's reply."""
-        told = set()  # the told events, kept across a restart like the database's
-        return SimpleNamespace(produce=Mock(return_value={'delivery_id': 'delivery-1', 'redacted': False,
-                                                          'summary': '总结结果'}),
-                               was_told=Mock(side_effect=told.__contains__), told=Mock(side_effect=told.add))
-
-    def test_a_told_report_is_not_told_again_after_a_restart(self):
-        self.scheduled_result()
-        self.server.claim_line.side_effect = lambda *args, on_voiced, **kwargs: on_voiced() or True
-        self.server._schedules_due(None)
-        self.server.claim_line.assert_called_once()
-        self.server._reported_tasks.clear(); self.server._schedules = None; self.server._reports_marker = None
-        self.server._schedules_due(None)
-        self.server.claim_line.assert_called_once()
