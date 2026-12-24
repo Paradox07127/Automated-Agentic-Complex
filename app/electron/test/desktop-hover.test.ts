@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Capsule, capsuleHit } from '../src/common/c3.ts';
-import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } from '../src/common/desktop-hover.ts';
+import { avatarHovered, DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } from '../src/common/desktop-hover.ts';
 import type { Rect } from '../src/common/placement.ts';
 
 // Her torso, 80 wide, and a thin leg under it; her box is x 60–140, y −113–240.
@@ -70,4 +70,11 @@ test('dead zone: dragged, hidden or click-through closes them at once; recording
   assert.equal(r.state.phase, 'open');
   r.at(AWAY, 3.1);
   assert.equal(r.state.phase, 'leaving', 'the grace starts once the recording ends');
+});
+
+test('what the user drags over her from another app opens no buttons, a press on her does not hide them', () => {
+  const on = { hit: true, age: 0, hidden: false, dragging: false, clickThroughAll: false, switching: false };
+  assert.equal(avatarHovered({ ...on, buttonsDown: true, pointerOnHer: false }), false);
+  assert.equal(avatarHovered({ ...on, buttonsDown: true, pointerOnHer: true }), true);
+  assert.equal(avatarHovered({ ...on, buttonsDown: false, pointerOnHer: true }), true);
 });
