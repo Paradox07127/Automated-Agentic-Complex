@@ -13,6 +13,7 @@ from brain.markers import unmarked
 from character_agent.runtime import undone
 from character_agent.services.interactions import asked_text, said_before
 from character_agent.services.jobs import adopter, job_record
+from infra import plugins
 from sessions.tasks import DONE_BEFORE, SELECT, _row
 
 OPEN = ('waiting', 'running', 'queued')
@@ -67,9 +68,9 @@ def _read(store, sql, *args):
         return store.db.execute(sql, [json.dumps(arg) if isinstance(arg, list) else arg for arg in args]).fetchall()
 
 
-def rows(server, *, after=None, ids=None, conversation_id=None, sessions=True, size=LISTED + 1):
+def rows(server, *, after=None, ids=None, conversation_id=None, sessions=True, hers=True, size=LISTED + 1):
     """The pieces in the order of the list, read from the stores size at a time; after: the key of the last one had.
-    sessions: with those the user began."""
+    sessions: with those the user began; hers: with all else."""
     of_ids, of_chat, of_store = ([], []) if ids is None else (['id' + AMONG], [ids]), ([], []), ([], [])
     if conversation_id is not None:
         last = {row['task_id']: row['conversation_id'] for row in _read(server.runs,
@@ -80,7 +81,7 @@ def rows(server, *, after=None, ids=None, conversation_id=None, sessions=True, s
     own = sorted(_own_sessions(server, ids), key=lambda row: row['key']) if sessions and conversation_id is None else []
     while True:
         found = []
-        for store, select, (where, args) in ((server.tasks, ROWS, of_store), (server.runs, CHATS, of_chat)):
+        for store, select, (where, args) in ((server.tasks, ROWS, of_store), (server.runs, CHATS, of_chat)) if hers else ():
             page = of_ids[0] + where + (['(closed,place,id)>(?,?,?)'] if after else [])
             found += map(tuple, _read(store, select + (' WHERE ' + ' AND '.join(page) if page else '') + ' ORDER BY closed,place,id LIMIT ?',
                                       *of_ids[1], *args, *(after or ()), size))
@@ -198,7 +199,7 @@ def page(server, *, cursor=None, limit=50, conversation_id=None):
     after = read_cursor(cursor, scope)
     if after and not (len(after) == 3 and all(isinstance(value, (int, float)) for value in after[:2]) and isinstance(after[2], str)):
         raise WorkError('invalid_cursor', 400)
-    found = list(islice(rows(server, after=after, conversation_id=conversation_id, size=limit + 1), limit + 1))
+    found = list(islice(rows(server, after=after, conversation_id=conversation_id, hers=plugins.on('personal_agent'), size=limit + 1), limit + 1))
     return {'work': _items(server, _wait_for_a_card(server, found[:limit])),
             'next_cursor': write_cursor(scope, found[limit - 1]['key']) if len(found) > limit else None}
 
@@ -317,11 +318,12 @@ def _folder_revoked(server, row, revoked):
 def works(controller, work_id=None, *, everyone=False):
     """Her jobs, her coding sessions and the file tasks of a chat, the open ones first, then the last changed.
     card: the approval one waits for; question: her question one waits for, a piece of its own ('question') when the chat turn that
-    asked it had no task. everyone: with another character's, those the user took back and the sessions the user began."""
+    asked it had no task. everyone: with another character's, those the user took back and the sessions the user began, these alone while her tasks are off."""
     server = controller.server
     cards = {card['run_id']: card for card in controller.approvals.pending(None if everyone else server.character)}
     questions = {row['run_id']: row for row in controller.interactions.list() if everyone or row['data']['character_id'] == server.character}
-    hers = (row for row in rows(server, ids=[work_id] if work_id else None, sessions=everyone) if everyone or row['title'] and
+    hers = (row for row in rows(server, ids=[work_id] if work_id else None, sessions=everyone,
+                                      hers=not everyone or plugins.on('personal_agent')) if everyone or row['title'] and
             (row['kind'] != 'task' or row['runs']) and (row['kind'] != 'job' or controller.jobs) and
             (row['kind'] == 'job' or row['character_id'] in (None, server.character)))
     found = _wait_for_a_card(server, list(islice(hers, LISTED)))

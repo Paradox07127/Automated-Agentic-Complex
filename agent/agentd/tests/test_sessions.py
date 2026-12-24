@@ -54,14 +54,15 @@ for line in sys.stdin:
         emit(started)
         emit({"method": "turn/completed", "params": {"threadId": "thr-1", "turn": {
             "id": "turn-1", "status": "completed", "items": [], "error": None}}})
-    elif method == "turn/start" and mode in ("fileChange", "fileChangeRc"):
+    elif method == "turn/start" and mode in ("fileChange", "fileChangeRc", "fileDelete", "fileMove"):
         emit({"id": msg["id"], "result": {"turn": {"id": "turn-1", "status": "inProgress"}}})
         emit(started)
         second = "/Users/me/.zshrc" if mode == "fileChangeRc" else "/repo/b.txt"
         emit({"method": "item/started", "params": {"threadId": "thr-1", "turnId": "turn-1", "item": {
             "type": "fileChange", "id": "f1", "status": "inProgress", "changes": [
                 {"path": "/repo/a.txt", "kind": {"type": "add"}, "diff": "+alpha"},
-                {"path": second, "kind": {"type": "update", "move_path": None}, "diff": "-old\n+new"}]}}})
+                {"path": second, "kind": {"type": "delete"} if mode == "fileDelete" else {
+                    "type": "update", "move_path": "/repo/c.txt" if mode == "fileMove" else None}, "diff": "-old\n+new"}]}}})
         emit({"id": 100, "method": "item/fileChange/requestApproval", "params": {
             "threadId": "thr-1", "turnId": "turn-1", "itemId": "f1", "reason": "needs write"}})
         wait_go()
@@ -218,9 +219,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(len(self.server.sessions.sessions), 1)
         sid = first[1]["session_id"]
         self.wait(lambda: self.server.sessions.sessions[sid].state == "done")
-        ask = self.request("POST", f"/sessions/{sid}/messages", {"text": "追问"}, key="k-ask")
-        self.assertEqual(ask, (202, {"state": "accepted"}))
-        self.assertEqual(self.request("POST", f"/sessions/{sid}/messages", {"text": "追问"}, key="k-ask"), ask)
         self.assertEqual(self.request("POST", "/sessions", {**body, "prompt": "别的"}, key="k-create"),
                          (409, {"error": "idempotency_conflict"}))
         self.assertEqual(self.request("POST", "/sessions", body, key="x" * 129)[0], 400)
@@ -272,12 +270,12 @@ class SessionsTest(unittest.TestCase):
         task = tasks.get(card["request_id"])
         self.assertEqual((task["state"], task["session_id"]), ("succeeded", own[0]["session_id"]))
         self.assertEqual(own[0]["task_id"], card["request_id"])
-        path = f"/sessions/{own[0]['session_id']}/messages"
-        self.assertEqual(self.request("POST", path, {"text": "标题改成蓝色"})[0], 202)
+        say = lambda text: self.server.sessions.message(own[0]["session_id"], text)
+        self.assertEqual(say("标题改成蓝色"), "started")
         self.wait(lambda: len(self.announcements()) == 2)
         done = self.announcements()[-1]
         self.assertEqual((done["kind"], done["detail"]), ("dispatch_done", "答：标题改成蓝色"))
-        self.assertEqual(self.request("POST", path, {"text": "写文件"})[0], 202)
+        self.assertEqual(say("写文件"), "started")
         self.wait(self.server.broker.pending)
         self.assertEqual(tasks.get(card["request_id"])["state"], "running")
         kill(self.server.sessions.sessions[own[0]["session_id"]].backend.client.proc.pid)
@@ -348,6 +346,16 @@ class SessionsTest(unittest.TestCase):
         reply = self.wait(lambda: [m for m in self.received(log) if m.get("id") == 100], timeout=3.0)
         self.assertEqual(reply[0]["result"], {"decision": "decline"})
         self.wait(lambda: not session.busy, timeout=3.0)
+
+    def test_codex_may_be_allowed_for_the_session_to_edit_but_not_to_delete_or_move(self):
+        for mode, offered in (("fileChange", True), ("fileDelete", False), ("fileMove", False)):
+            with self.subTest(mode):
+                _, go = self.scripted(mode)
+                session = self.server.sessions.create("codex", self.tmp.name, "写文件")
+                [card] = self.wait(self.server.broker.pending, timeout=3.0)
+                self.assertEqual("allow_session" in card["options"], offered)
+                go.touch()
+                self.wait(lambda: not session.busy, timeout=3.0)
 
     def test_codex_sandbox_follows_the_mode_and_survives_resume(self):
         log, _ = self.scripted("answer")

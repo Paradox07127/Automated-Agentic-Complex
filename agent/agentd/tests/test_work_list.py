@@ -232,6 +232,20 @@ class OldRowsTest(WorkListCase):
         self.assertNotIn('character-else', hers); self.assertNotIn('job-taken-back', hers)
         self.assertFalse([ident for ident in hers if ident.startswith('own:')])
 
+    def test_with_tasks_off_the_sessions_the_user_began_stay_and_take_words_and_a_stop(self):
+        self.fill()
+        session, sent = self.session(state='running')
+        with patch.dict(plugins.resolved, personal_agent=False, coding_sessions=True), patch.object(self.controller, 'jobs', None):
+            self.assertEqual([(work['id'], work['title'], work['state']) for work in self.works()], [(session.session_id, '修断线', 'running')])
+            path = f'/work/{session.session_id}'
+            self.assertEqual(self.call('POST', path + '/send', {'text': '再测一次'}), {'id': session.session_id, 'sent': 'resumed'})
+            self.assertEqual(self.call('POST', path + '/stop', {}), {'id': session.session_id, 'stopped': True})
+            self.assertEqual(sent, ['再测一次', 'stop'])
+            self.call('POST', '/work/job-queued/stop', {}, status=404)
+            self.assertEqual(self.call('POST', '/work', {'title': '周报', 'text': '写周报'}, status=409), {'error': 'plugin_off'})
+        with patch.dict(plugins.resolved, personal_agent=False, coding_sessions=False):
+            self.call('GET', '/work', status=409)
+
     def test_a_query_it_does_not_know_is_refused(self):
         page = self.call('GET', '/work')
         for query, error in (('character_id=a', 'invalid_query'), ('limit=0', 'invalid_limit'), ('limit=101', 'invalid_limit'), ('limit=x', 'invalid_limit'),

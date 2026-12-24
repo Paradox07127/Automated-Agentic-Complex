@@ -1,7 +1,5 @@
 import os
 
-from daemon.constants import MAX_MESSAGE
-
 UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "pid": None, "entrypoint": None, "bundle_id": None}
 NO_TIMED = {"error": "no_timed"}
 
@@ -40,53 +38,21 @@ class SessionsMixin:
             mine.append(item)
         self.json(200, {"sessions": external + mine})
 
-    def _session_command(self, body, command, session_id=None):
-        """Answers with command(manager), once: an accepted one is only started, not done."""
-        def run():
+    def _sessions_post(self, body):
+        """An accepted session is only started, not done."""
+        def create():
             manager = self.server.sessions
             if manager is None:
                 return 503, {"error": "no_sessions"}
-            if session_id is not None and session_id not in manager.sessions:
-                return self._not_own_or_unknown(session_id)
-            return command(manager)
-        if self.server.closing:
-            return self.json(503, {"error": "shutting_down"})
-        self._idempotent(run, body)
-
-    def _sessions_post(self, body):
-        def create(manager):
             if not os.path.isdir(body["cwd"]):
                 return 400, {"error": "invalid_session", "field": "cwd"}
             session = manager.create(body["target"], body["cwd"], body["prompt"], mode=body.get("mode", "read_only"))
             if session.state == "error":
                 return 502, {"error": "start_failed"}
             return 201, {"session_id": session.session_id, "state": "accepted"}
-        self._session_command(body, create)
-
-    def _session_message(self, session_id, body):
-        def send(manager):
-            text = body["text"]
-            if not text.strip() or len(text) > MAX_MESSAGE:
-                return 400, {"error": "invalid_text"}
-            with self.server._announce_lock:  # before the turn starts, so its own end is not forgotten
-                self.server._ended.pop(session_id, None)
-            return self._accepted(manager.message(session_id, text))
-        self._session_command(body, send, session_id)
-
-    def _session_interrupt(self, session_id, body):
-        self._session_command(body, lambda manager: self._accepted(manager.interrupt(session_id)), session_id)
-
-    @staticmethod
-    def _accepted(result):
-        code, error = {"started": (202, None), "interrupted": (202, None), "busy": (409, "busy"),
-                       "idle": (409, "idle"), "unknown": (404, "unknown_session"),
-                       "failed": (502, "start_failed"), "closed": (503, "shutting_down"), "archived": (409, "archived"),
-                       "plugin_off": (409, "plugin_off"), "scope_revoked": (409, "scope_revoked")}[result]
-        return code, {"error": error} if error else {"state": "accepted"}
-
-    def _not_own_or_unknown(self, session_id):
-        known = any(s["display_session"] == session_id for s in self.server.registry.snapshot()["sessions"])
-        return (409, {"error": "not_own"}) if known else (404, {"error": "unknown_session"})
+        if self.server.closing:
+            return self.json(503, {"error": "shutting_down"})
+        self._idempotent(create, body)
 
     def _session_lines(self, session_id):
         manager = self.server.sessions
@@ -98,8 +64,7 @@ class SessionsMixin:
             return self.json(400, {"error": "invalid_cursor"})
         found = manager.lines(session_id, after)
         if found is None:
-            status, _ = self._not_own_or_unknown(session_id)
-            if status == 404:
+            if all(known["display_session"] != session_id for known in self.server.registry.snapshot()["sessions"]):
                 return self.json(404, {"error": "unknown_session"})
             return self.json(200, {"lines": [], "next": max(after, 0)})
         lines, cursor = found

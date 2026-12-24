@@ -2797,9 +2797,6 @@ export interface ApprovalDecisionRequestRequest {
   message?: string | null;
 }
 
-/** protocol/C6-agentd-api/schemas/session-message-request.json */
-export interface SessionMessageRequestRequest { text: string }
-
 /** protocol/C6-agentd-api/schemas/timed-snooze-request.json */
 export interface TimedSnoozeRequestRequest { minutes: number }
 
@@ -2832,9 +2829,6 @@ export type AgentScopeRevokeRequestRequest = Record<string, unknown>;
 
 /** protocol/C6-agentd-api/schemas/agent-artifact-revert-request.json */
 export interface AgentArtifactRevertRequestRequest { run_id: string; path: string }
-
-/** protocol/C6-agentd-api/schemas/agent-run-cancel-request.json */
-export interface AgentRunCancelRequestRequest { generation: number }
 
 /** protocol/C6-agentd-api/schemas/character-login-start-request.json */
 export interface CharacterLoginStartRequestRequest { method_id?: string }
@@ -3103,7 +3097,6 @@ export interface AgentdRequests {
   'POST /model/chatgpt/select': ModelChatgptRequestRequest;
   'POST /model/chatgpt/logout': ModelChatgptRequestRequest;
   'POST /approvals/:request_id/decision': ApprovalDecisionRequestRequest;
-  'POST /sessions/:session_id/messages': SessionMessageRequestRequest;
   'POST /timed/:timed_id/snooze': TimedSnoozeRequestRequest;
   'POST /timed/:timed_id/seen': TimedSeenRequestRequest;
   'POST /conversations': ConversationCreateRequestRequest;
@@ -3113,7 +3106,6 @@ export interface AgentdRequests {
   'POST /agent/scopes': AgentScopeRequestRequest;
   'POST /agent/scopes/:scope_id/revoke': AgentScopeRevokeRequestRequest;
   'POST /agent/artifacts/revert': AgentArtifactRevertRequestRequest;
-  'POST /agent/runs/:run_id/cancel': AgentRunCancelRequestRequest;
   'POST /character/login/start': CharacterLoginStartRequestRequest;
   'POST /character/login/logout': EmptyRequestRequest;
   'POST /agent/interactions/:interaction_id/answer': AgentInteractionRequestRequest;

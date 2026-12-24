@@ -154,7 +154,6 @@
       "idempotency_conflict": "这条请求与之前发送的不一致，未执行。请重新发起",
       "character_not_present": "角色当前未在桌面显示",
       "unknown_session": "未找到该会话",
-      "not_own": "外部智能体会话不支持在此操作",
       "idle": "会话当前未运行，无法发送消息",
       "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
       "personal_runtime_required": "AI 引擎尚未就绪，请稍候再试，或在设置的「AI 引擎」页重新检测",

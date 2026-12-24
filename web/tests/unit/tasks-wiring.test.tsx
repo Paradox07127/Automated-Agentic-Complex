@@ -74,6 +74,31 @@ describe('stopping a task', () => {
   });
 });
 
+describe('with 派发任务与定时任务 off', () => {
+  const own = (state: 'running' | 'done') => listed([work({ id: S_C07A, session_id: S_C07A, title: '自己开的会话', engine: 'codex', folder: '/w', created_at: NOW / 1000 - 60, state, ended_at: state === 'done' ? NOW / 1000 - 5 : null })]);
+
+  it('a session the user began is listed and stops', async () => {
+    pluginsReset();
+    pluginsOn('coding_sessions');
+    const { writes } = installBridge((m, p) => (isList(m, p) ? own('running') : p.endsWith('/stop') ? { status: 202, body: { id: S_C07A, stopped: true } } : null));
+    mountTasksPage(`&sel=${S_C07A}`);
+    await waitFor(() => expect(row(S_C07A)?.textContent).toContain('自己开的会话'));
+    fireEvent.click(await key('停止任务'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '停止任务' }));
+    await waitFor(() => expect(writes().map((w) => w.path)).toEqual([`/work/${S_C07A}/stop`]));
+  });
+
+  it('and takes a word once it is done', async () => {
+    pluginsReset();
+    pluginsOn('coding_sessions');
+    const { writes } = installBridge((m, p) => (isList(m, p) ? own('done') : p.endsWith('/send') ? { status: 202, body: { id: S_C07A, sent: 'resumed' } } : null));
+    mountTasksPage(`&sel=${S_C07A}`);
+    fireEvent.change(await screen.findByLabelText('向智能体会话发送消息'), { target: { value: '再测一次' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(writes()).toMatchObject([{ path: `/work/${S_C07A}/send`, body: { text: '再测一次' } }]));
+  });
+});
+
 describe('a word to a task', () => {
   const write = async (text: string) => {
     fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: text } });

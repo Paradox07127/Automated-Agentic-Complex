@@ -343,6 +343,7 @@ export const PLUGINS = [
     "agentd": {
       "routes": [
         "/sessions",
+        "/work",
         "/hook",
         "/integrations/hooks",
         "/desktop/sessions/seen",

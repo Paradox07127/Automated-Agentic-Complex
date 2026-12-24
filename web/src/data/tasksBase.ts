@@ -87,7 +87,7 @@ export interface TasksList extends Pick<TasksBase, 'tasks' | 'sessions'> {
   next: string | null;
 }
 
-/** The plug-ins the task list reads for: `sessions` 智能体会话's `/sessions`, `agent` 派发任务与定时任务's `/work`. */
+/** The plug-ins the task list reads for: `/work` with either, `/sessions` with `sessions` 智能体会话; without `agent` 派发任务与定时任务 the work is the sessions the user began. */
 export interface ListReads {
   sessions: boolean;
   agent: boolean;
@@ -106,7 +106,7 @@ export const tasksPage = (on: ListReads) => ({
   queryKey: [...TASKS_KEY, on.sessions, on.agent],
   queryFn: async (): Promise<TasksList> => {
     const [page, sessions] = await Promise.all([
-      on.agent ? readWork() : { tasks: [], next: null },
+      on.agent || on.sessions ? readWork() : { tasks: [], next: null },
       on.sessions ? get<SessionsResponse>('/sessions').then((r) => r.sessions.map(fromSession)) : [],
     ]);
     return { ...page, sessions };

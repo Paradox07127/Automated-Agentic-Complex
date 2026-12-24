@@ -154,7 +154,6 @@
       "idempotency_conflict": "This request doesn’t match the one sent before, so it didn’t run. Start it again",
       "character_not_present": "The Operator isn’t on the desktop right now",
       "unknown_session": "Session not found",
-      "not_own": "This can’t be done for an external agent session",
       "idle": "The session isn’t running, so messages can’t be sent",
       "start_failed": "The agent tool failed to start. Make sure it’s installed and runs in a terminal, then try again",
       "personal_runtime_required": "The AI engine isn’t ready yet. Try again in a moment, or check again in Settings › AI Engine",

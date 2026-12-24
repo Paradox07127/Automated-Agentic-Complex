@@ -9,6 +9,7 @@ from character_agent.services.taken_back import revoke_deliveries
 from character_agent.harness import acp_agents, model_list
 from character_agent.harness.registry import HARNESSES
 from character_agent.engine import KernelNotReady
+from infra import plugins
 from infra.secrets import ModelError
 from personal.history import is_conversation_id
 
@@ -30,9 +31,12 @@ def _guard(server):
     return None
 
 
-def _jobs(controller):
-    if controller.jobs is None:
+def _her_tasks(controller):
+    """Whether her own tasks are on; off, the list has the sessions the user began alone."""
+    on = plugins.on('personal_agent')
+    if on and controller.jobs is None:
         raise WorkError('job_store_unavailable', 503)
+    return on
 
 
 SNAPSHOT = {'interactions': lambda controller: {'requests': controller.interactions.list()},
@@ -78,14 +82,14 @@ def _limit(h):
 
 @_action
 def work(h, controller):
-    _jobs(controller)
+    _her_tasks(controller)
     if set(h.query) - {'cursor', 'limit', 'conversation_id'}: raise ValueError('invalid_query')
     return 200, work_list.page(h.server, cursor=h.arg('cursor'), limit=_limit(h), conversation_id=h.arg('conversation_id'))
 
 
 @_action
 def create_work(h, controller, body):
-    _jobs(controller)
+    if not _her_tasks(controller): raise WorkError('plugin_off')
     def create():
         try:
             job = controller.submit_job(body['title'], body['text'], body['text'], controller.settings.snapshot().get('scope_id'),
@@ -97,7 +101,7 @@ def create_work(h, controller, body):
 
 
 def _piece(controller, ident):
-    _jobs(controller)
+    _her_tasks(controller)
     piece = next(iter(work_list.works(controller, unquote(ident), everyone=True)), None)
     if piece is None: raise WorkError('unknown_work', 404)
     return piece
@@ -293,11 +297,6 @@ def run_items(h, controller, ident):
     if controller.store.get(ident) is None:
         return 404, {"error": "unknown_run"}
     return 200, {"items": controller.store.items(ident)}
-
-
-@_action
-def cancel_run(h, controller, ident, body):
-    return controller.cancel_run(ident, body['generation'])
 
 
 def validate_say(body):

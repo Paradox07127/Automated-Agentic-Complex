@@ -2234,15 +2234,14 @@ class ScopedCancelTests(unittest.TestCase):
         runtime = self.foreground('old'); self.release.set()
         self.wait(lambda: not runtime.busy()); self.release.clear()
         self.foreground('next', 8)
-        code, body = self.request('/agent/runs/old/cancel', {'generation': 7})
-        self.assertEqual((code, body), (409, {'error': 'run_finished'}))
+        self.assertEqual(self.c.cancel_run('old', 7), (409, {'error': 'run_finished'}))
         self.assertEqual(self.sessions['next'].interrupted, 0)
         self.release.set(); self.wait(lambda: not runtime.busy())
         self.assertEqual(self.c.store.get('next')['state'], 'completed')
 
     def test_scoped_cancel_stops_only_owned_desktop_client(self):
-        for path, ident in (('/agent/runs/native-run/cancel', 'native-run'),
-                            ('/conversations/' + self.a + '/cancel', 'native-conversation')):
+        for ident, cancel in (('native-run', lambda: self.c.cancel_run('native-run', 7)), ('native-conversation', lambda: self.request(
+                '/conversations/' + self.a + '/cancel', {'generation': 7, 'run_id': 'native-conversation'}))):
             self.foreground(ident)
             stopped, ended = threading.Event(), []
 
@@ -2258,9 +2257,7 @@ class ScopedCancelTests(unittest.TestCase):
                     patch.object(desktop, '_config', object), self.c.tools.session(ident), self.c.tools.session('other'):
                 for run_id in (ident, 'other'):
                     self.assertEqual(desktop.call(run_id, 'desktop_status', {}), {})
-                body = {'generation': 7}
-                if path.startswith('/conversations/'): body['run_id'] = ident
-                self.assertEqual(self.request(path, body)[0], 202)
+                self.assertEqual(cancel()[0], 202)
                 self.assertTrue(stopped.wait(1), 'owned desktop client was not cancelled')
                 self.assertEqual(ended[0], ('character:' + ident, 'desktop_cancel'))
                 self.assertEqual(desktop.call('other', 'desktop_status', {}), {})
