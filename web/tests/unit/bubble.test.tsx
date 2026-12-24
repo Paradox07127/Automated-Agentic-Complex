@@ -793,6 +793,23 @@ describe('the shell\'s own notices', () => {
     expect(strip.textContent).toContain('参考音频');
   });
 
+  it('speech that failed stays while other cards come and go, and leaves with ✕', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    const fault: Card = { id: 'speech-failed-1', kind: 'notice', variant: 'failed', at: 1, title: '', code: 'unsupported:no_reference' };
+    const shown = () => document.querySelector('[data-strip]:not([inert] *)')?.textContent ?? '';
+    await h.push.cards(fault);
+    for (let i = 0; i < 30; i += 1) await run(1000);
+    expect(shown()).toContain('参考音频');
+    await h.push.cards(fault, { id: 'done-1', kind: 'notice', variant: 'done', at: 2, title: '周报写好了' });
+    expect(shown()).toContain('周报写好了');
+    for (let i = 0; i < 10; i += 1) await run(1000);
+    expect(shown()).toContain('参考音频');
+    await click('关闭');
+    await run(1000);
+    expect(shown()).toBe('');
+  });
+
   it.each([['voice-base', 1, 0], ['voice-hint', 0, 1]])('%s is downloaded only once the user says so', async (id, agentd, shell) => {
     const h = mount();
     const decide = vi.spyOn(h.bridge.stack, 'decide').mockResolvedValue();

@@ -293,13 +293,7 @@ export function BubbleRoot() {
   const docked = anchor.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
   const due = cards.reminder;
 
-  // A 屏幕识读 receipt and the push-to-talk card while she listens draw nothing: the status column shows them.
-  const lookId = cards.look?.id ?? null;
-  useEffect(() => {
-    if (lookId == null) return;
-    const t = setTimeout(() => void collapseCard(lookId).catch(logError), NOTICE_MS);
-    return () => clearTimeout(t);
-  }, [lookId]);
+  // The push-to-talk card while she listens draws nothing: the status column shows it.
   const hint = cards.voice?.phase === 'listening' ? null : cards.voice;
   // Stack cards put away here: their stack drops them from the next push.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
@@ -311,7 +305,7 @@ export function BubbleRoot() {
 
   const thinks = bar && isThought(bar) ? bar : null;
   // What may show, by rank (lower first) and in order within a rank: her line being said, a due reminder, a failure, her
-  // said line or thought, a reopened unread, then a result, usage or a voice hint.
+  // said line or thought, a reopened unread, a result, usage or a voice hint, then what did not work, which may stay.
   const playing = bar?.utterance != null && state?.playback?.[bar.utterance] === 'playing';
   const barRank = !thinks && (bar?.phase === 'thinking' || bar?.phase === 'streaming' || playing) ? 3 : bar?.phase === 'error' ? 5 : 6;
   const ranked: [string | false | null, number][] = [
@@ -322,8 +316,8 @@ export function BubbleRoot() {
     [cards.done && `card:${cards.done.id}`, 7],
     [cards.usage && `card:${cards.usage.id}`, 7],
     [cards.brief && `card:${cards.brief.id}`, 7],
-    [cards.fault && `card:${cards.fault.id}`, 7],
     [hint && `card:${hint.id}`, 7],
+    [cards.fault && `card:${cards.fault.id}`, 8],
   ];
   // Docked, only her line draws (in the subtitle bar), so nothing else may take its place and stop its time.
   const queue = ranked
@@ -392,7 +386,7 @@ export function BubbleRoot() {
   }, [talking, talk]);
 
   /** A result, failure or notice of the stack in the strip, until ✕ or its time puts it away. */
-  const event = (id: string, text: string, ms: number, strip: Say['strip'], one?: ReactNode): Say => ({ text, ms, strip, one, onClose: () => putCard(id) });
+  const event = (id: string, text: string, ms: number | undefined, strip: Say['strip'], one?: ReactNode): Say => ({ text, ms, strip, one, onClose: () => putCard(id) });
   const link = (label: string, onClick: () => void) => <Btn variant="link" size="sm" onClick={onClick}>{label}</Btn>;
   const say = ((): Say | null => {
     if (reopened)
@@ -429,8 +423,8 @@ export function BubbleRoot() {
     if (brief && pick === `card:${brief.id}`)
       return event(brief.id, brief.title, lingerMs(brief.title + (brief.body ?? '')), { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief'), sub: brief.body, time: formatClock(brief.at) });
     if (fault && pick === `card:${fault.id}`) {
-      const text = fault.code == null ? fault.title : t('bubble.speechFailed', { why: ttsText(fault.code) });
-      return event(fault.id, text, lingerMs(text), { tone: 'error', icon: 'warn', word: t('common:status.error'), time: formatClock(fault.at) });
+      const { code } = fault, text = code == null ? fault.title : t('bubble.speechFailed', { why: ttsText(code) });
+      return event(fault.id, text, code == null ? lingerMs(text) : undefined, { tone: 'error', icon: 'warn', word: t('common:status.error'), time: formatClock(fault.at) });
     }
     if (hint && pick === `card:${hint.id}`) {
       const denied = hint.phase === 'mic_denied', loading = hint.phase === 'downloading';

@@ -85,7 +85,10 @@ class Case(unittest.TestCase):
         shutil.copytree(FIXTURE, copy)
         definition = json.loads((copy / "character.json").read_text(encoding="utf-8"))
         definition["id"] = definition["source_identity"]["character_id"] = cid
-        definition["components"]["voice"]["character"] = voice
+        if voice is None:
+            del definition["components"]["voice"]
+        else:
+            definition["components"]["voice"]["character"] = voice
         (copy / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
         self.library.install(support.pack(copy))
 
@@ -475,6 +478,18 @@ class SwitchTest(Case):
         self.assertEqual(self.spoken(), [self.clip("pelica")])
         self.assertTrue(server.set_character("pelica_b"))
         self.assertEqual(self.spoken(), [self.clip("pelica_b")])
+
+    def test_a_switch_to_a_character_without_a_voice_tells_the_shell_that_it_is_off(self):
+        self.install_copy("pelica", "perlica")
+        self.install_copy("silent", None)
+        self.enterContext(mock.patch.object(EngineVoice, "probe"))
+        server, args = self.agentd()
+        server.rebuild_voice = lambda cid: start_voice.use_voice(server, args, cid)
+        server.rebuild_voice("pelica")
+        with mock.patch.object(server.feed, "publish", wraps=server.feed.publish) as published:
+            self.assertTrue(server.set_character("silent"))
+        states = [call.args[1]["state"] for call in published.call_args_list if call.args[0] == "voice_state"]
+        self.assertEqual(states, ["off"])
 
 
 if __name__ == "__main__":

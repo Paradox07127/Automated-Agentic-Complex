@@ -697,7 +697,7 @@ store.subscribe((e) => {
   const tts = e.event === 'voice_state' ? agentdTts(e.data) : null;
   if (!tts) return;
   runtime.set({ tts });
-  desktop?.source.setVoiceBase(JSON.parse(e.data));
+  desktop?.source.setVoiceState(JSON.parse(e.data));
 });
 /** agentd's `connections` diagnostics; null when it does not answer. */
 async function readConnections(): Promise<unknown> {
@@ -714,7 +714,7 @@ async function seedTts(run: ChildState): Promise<void> {
   const body = await readConnections(), tts = diagTts(body);
   if (agentdState !== run || tts === null || runtime.snapshot().tts.state !== 'unknown') return;
   runtime.set({ tts });
-  desktop?.source.setVoiceBase((body as { connections: { tts: unknown } }).connections.tts);
+  desktop?.source.setVoiceState((body as { connections: { tts: unknown } }).connections.tts);
 }
 store.subscribe((e) => { if (e.event === 'components_changed') installs.ended(e.data); });
 store.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: traits().helperY, mainHeight: () => screen.getPrimaryDisplay().bounds.height },

@@ -103,22 +103,76 @@ test('a finished task sounds once and she hands nothing over for it: the bubble 
   assert.deepEqual([h.sounds, h.ids.at(-1), h.source.presents('d-1')], [1, [], false]);
 });
 
-test('speech that failed keeps its reason, and each reason is told once in ten minutes', (t) => {
+test('a voice that fails is told on one card, which stays until the user closes it or the voice works again', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const h = new Harness();
-  h.listen();
   const fail = (reason: string) => h.source.speechFailed(JSON.stringify({ reason }));
-  const codes = () => (h.pushes.flatMap((p) => p.cards ?? []) as Json[]).map((c) => c.code);
-  fail('unsupported:no_reference');
-  const shown = h.cards.at(-1)!;
-  assert.equal(shown.variant, 'failed');
-  fail('unsupported:no_reference');
+  const codes = () => h.cards.map((c) => c.code);
   fail('timeout');
-  assert.deepEqual(codes(), ['unsupported:no_reference', 'timeout']);
-  t.mock.timers.tick(10 * 60_000);
+  const first = h.cards[0]!;
+  assert.equal(first.variant, 'failed');
+  t.mock.timers.tick(60 * 60_000);
+  fail('unsupported:no_reference');
+  h.source.setVoiceState({ state: 'unreachable', reason: 'unsupported:no_reference' });
+  h.source.setVoiceState({ state: 'cold', reason: 'probe:idle' });
+  assert.deepEqual([codes(), h.cards[0]!.id], [['unsupported:no_reference'], first.id], 'the same card, with the newest reason');
+  h.source.setVoiceState({ state: 'ready', reason: null });
+  assert.deepEqual(codes(), []);
   fail('timeout');
-  assert.deepEqual(h.cards.map((c) => c.code), ['timeout']);
-  assert.notEqual(h.cards[0]!.id, shown.id, 'the page shows a card it put away no more');
+  assert.deepEqual(codes(), ['timeout']);
+  assert.notEqual(h.cards[0]!.id, first.id, 'the page shows a card it put away no more');
+  h.source.collapse(h.cards[0]!.id as string);
+  t.mock.timers.tick(60 * 60_000);
+  fail('timeout');
+  assert.deepEqual(codes(), [], 'closed: told again only after the voice worked');
+  h.source.stop();
+  h.source.start(h.feed);
+  h.source.setVoiceState({ state: 'cold', reason: 'probe:unreachable' });
+  fail('timeout');
+  assert.deepEqual(codes(), ['timeout'], 'a new run of agentd may have another engine');
+  h.source.stop();
+  assert.deepEqual(codes(), []);
+});
+
+test('a voice that works again at once leaves its failure readable for 30 s, and a next failure takes the place of it', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const h = new Harness();
+  const codes = () => h.cards.map((c) => c.code);
+  h.source.speechFailed('{"reason":"timeout"}');
+  t.mock.timers.tick(1_000);
+  h.source.setVoiceState({ state: 'ready', reason: null });
+  assert.deepEqual(codes(), ['timeout']);
+  h.source.speechFailed('{"reason":"unreachable"}');
+  assert.deepEqual(codes(), ['unreachable']);
+  h.source.setVoiceState({ state: 'ready', reason: null });
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(codes(), []);
+});
+
+test('a voice that fails on and off while her panels are hidden posts one notification, and its card waits for her', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const h = new Harness();
+  h.fullscreen = true;
+  for (let i = 0; i < 10; i += 1) {
+    h.source.speechFailed('{"reason":"timeout"}');
+    t.mock.timers.tick(5_000);
+    if (i < 9) h.source.setVoiceState({ state: 'ready', reason: null });
+  }
+  h.fullscreen = false;
+  t.mock.timers.tick(11 * 60_000);
+  assert.deepEqual([h.posted.length, h.cards.map((c) => c.code)], [1, ['timeout']]);
+});
+
+test('a failure that came after the voice\'s keeps its place over it when she fails another line', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const h = new Harness();
+  h.source.speechFailed('{"reason":"timeout"}');
+  t.mock.timers.tick(1_000);
+  h.source.addFailure('switch-failed', '没切换成');
+  t.mock.timers.tick(1_000);
+  h.source.speechFailed('{"reason":"timeout"}');
+  const newest = h.cards.reduce((a, c) => (Number(c.at) > Number(a.at) ? c : a));
+  assert.equal(newest.title, '没切换成');
 });
 
 test('a stack read answered after a newer stack event or a newer read is dropped', async () => {
@@ -195,10 +249,10 @@ test('agentd gone: its cards leave and its notifications are taken back; the she
   await flush();
   h.listen();
   h.hidden = false;
-  h.source.addFailure('speech-failed', '语音播报失败');
+  h.source.addFailure('switch-failed', '没切换成');
   h.source.stop();
   assert.deepEqual(h.withdrawn.at(-1), ['rem-c1']);
-  assert.deepEqual(h.cards.map((c) => c.title), ['语音播报失败']);
+  assert.deepEqual(h.cards.map((c) => c.title), ['没切换成']);
   assert.equal(h.pushes.at(-1)!.offline, true);
   h.feed.push(view([approval('a9')]));
   assert.equal(h.card('a9'), undefined, 'a stopped source takes no stack');
@@ -220,6 +274,8 @@ test('a failure her panels would hide is told once, by a notification; with 使�
   h.hidden = true;
   h.source.speechFailed('{"reason":"timeout"}');
   assert.equal(h.source.notificationPath(h.posted[0]!.id), '/features?item=tts');
+  h.source.setVoiceState({ state: 'ready' });
+  h.source.stop();
   h.posted = [];
   h.systemNotes = false;
   h.source.addFailure('switch-failed', '还是没切换成');
@@ -233,7 +289,7 @@ test('a failure whose notification the system did not show stays a card', async 
   h.source.addFailure('switch-failed', '没切换成');
   h.source.speechFailed('{"reason":"timeout"}');
   await flush();
-  assert.deepEqual(h.cards.map((c) => c.title || c.code), ['没切换成', 'timeout']);
+  assert.deepEqual(h.cards.map((c) => c.title || c.code), ['timeout', '没切换成']);
   assert.equal(h.posted.length, 2);
 });
 
@@ -263,9 +319,9 @@ test('the recognition model ask stays until 下载 or 以后再说; its result l
 test('the ask for the voice model says once that it replaces the tier no longer offered', () => {
   const h = new Harness(), ask = { reason: 'base_absent', bytes_total: 790_000_000, sources: ['huggingface.co'] };
   const words = { size: '790 MB', sources: 'Hugging Face' };
-  h.source.setVoiceBase({ ...ask, retired: true });
+  h.source.setVoiceState({ ...ask, retired: true });
   assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askTextRetired', words));
-  h.source.setVoiceBase({ ...ask, retired: false });
+  h.source.setVoiceState({ ...ask, retired: false });
   assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askText', words));
 });
 
@@ -273,13 +329,13 @@ test('稍后再说 on the ask for a voice model holds while agentd restarts and 
   const h = new Harness();
   const phase = () => h.card('voice-base')?.phase;
   for (const ask of [{ reason: 'breeze_model_absent' }, { reason: 'base_absent', bytes_total: 5e8, sources: [] }]) {
-    h.source.setVoiceBase(ask);
+    h.source.setVoiceState(ask);
     assert.equal(phase(), 'download_ask');
     h.source.collapse('voice-base');
-    h.source.setVoiceBase({ state: 'probing', reason: null });
-    h.source.setVoiceBase(ask);
+    h.source.setVoiceState({ state: 'probing', reason: null });
+    h.source.setVoiceState(ask);
     assert.equal(phase(), undefined);
   }
-  h.source.setVoiceBase({ reason: 'breeze_model_absent' });
+  h.source.setVoiceState({ reason: 'breeze_model_absent' });
   assert.equal(phase(), undefined, 'the answer to one ask is kept past the other');
 });

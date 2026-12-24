@@ -15,6 +15,8 @@ related: voice, breeze-voice, model-offline, copy-diagnostics
 
 ## 有文字，没声音
 
+她有一句没念出来时，身边会出现一张红色卡片，写着原因。它一直留着，直到你关掉，或她又能出声（至少留半分钟，让你看清）。关掉以后，要等语音恢复过一次，或你换了语音引擎，再出错才会提示。
+
 1. 打开[功能 › 语音](app:features/plugins.voice)，看「语音」和[角色语音输出](app:features/mute)都开着，[语音音量](app:features/voice_volume)不是 0。电脑较慢时，应用第一次启动会自动关掉「角色语音输出」。
 2. 看[语音状态](app:features/tts)写着什么，照下面的表做。
 3. 到[角色 › 语音](app:character/voice)，在「语音记录」点「试听」。听得到，就说明语音没问题。

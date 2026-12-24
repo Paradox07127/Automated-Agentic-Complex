@@ -15,6 +15,8 @@ First tell which case it is, then read on:
 
 ## Text, but no sound
 
+When she can’t say a line aloud, a red card beside her gives the reason. It stays until you close it or her voice works again, and for at least half a minute so you can read it. Once closed, it comes back only for a new failure after the voice has worked or you have chosen another voice engine.
+
 1. Open [Features › Voice](app:features/plugins.voice). Check that “Voice” and [Operator Voice Output](app:features/mute) are both on, and that [Voice Volume](app:features/voice_volume) is not 0. On a slower computer, the app turns Operator Voice Output off by itself the first time it starts.
 2. See what [Voice status](app:features/tts) says, and follow the table below.
 3. Go to [Operator › Voice](app:character/voice) and click “Preview” in the “Audio Log”. If you hear it, voice works.

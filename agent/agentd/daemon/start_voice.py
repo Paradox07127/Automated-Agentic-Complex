@@ -48,6 +48,8 @@ def use_voice(server, args, cid):
     if isinstance(server.voice, EngineVoice):
         threading.Thread(target=__import__, args=("voice.postprocess",), name="voice-import", daemon=True).start()
         server.voice.probe()
+    elif isinstance(server.voice, NoVoice):
+        server.feed.publish("voice_state", server.voice.state().wire())  # a NoVoice reports no change
 
 
 def follow_breeze_model(server, path):

@@ -36,7 +36,8 @@ interface Entry { record: Record_; card: Json; at: number; until: number | null 
 const LOOK_LIFE_MS = 2_000;
 const FAILED_LIFE_MS = 30_000;
 const VOICE_RESULT_LIFE_MS = 2_500;
-const SPEECH_FAILED_EVERY_MS = 10 * 60_000;
+/** A voice that fails on and off posts one notification in this time. */
+const VOICE_NOTE_EVERY_MS = 10 * 60_000;
 /** The cards she hands over; with a failure, agentd's cards that the bubble draws beside its notices. */
 const PRESENTS = ['approval', 'question'];
 const DRAWN = [...PRESENTS, 'error'];
@@ -77,7 +78,9 @@ export class StackSource implements EventSource {
   private turn = 0;
   private sweepTimer: ReturnType<typeof setTimeout> | null = null;
   private feedCancel: Cancel | null = null;
-  private speechFailures = new Map<string, number>();
+  /** The card id of the voice that fails; null once the voice works. A card the user closed keeps it, so the failure is told once. */
+  private voiceFault: string | null = null;
+  private voiceNotedAt = -Infinity;
   private failures = 0;
 
   constructor(options: StackSourceOptions) {
@@ -174,6 +177,9 @@ export class StackSource implements EventSource {
     this.notified.clear();
     this.notes = [];
     this.offline = true;
+    // The next agentd may run another engine.
+    this.clear('speech-failed');
+    this.voiceFault = null;
     this.publish();
   }
 
@@ -197,7 +203,17 @@ export class StackSource implements EventSource {
       hint.kind === 'sent' || hint.kind === 'discarded' || hint.kind === 'downloaded' ? VOICE_RESULT_LIFE_MS : null);
   }
 
-  setVoiceBase(wire: unknown): void {
+  /** agentd's voice state: the voice model it asks for or loads, and a voice that works again. */
+  setVoiceState(wire: unknown): void {
+    const { state, reason } = (wire ?? {}) as { state?: unknown; reason?: unknown };
+    // `probe:idle`: the engine stopped by itself, which mends nothing.
+    if (this.voiceFault !== null && state !== 'unreachable' && reason !== 'probe:idle') {
+      const e = this.entries.get(this.voiceFault);
+      // Mended at once, it stays as long as another failure's card, to be read.
+      if (e) e.until = e.at + FAILED_LIFE_MS;
+      this.voiceFault = null;
+      this.sweep();
+    }
     const id = VOICE_BASE_ID, card = voiceBaseCard(wire);
     const asked = `${String(card?.engine)}:${String((wire as { bytes_total?: unknown } | null)?.bytes_total)}`;
     if (card === null || (card.phase === 'download_ask' && this.baseDeclined.has(asked))) {
@@ -222,11 +238,15 @@ export class StackSource implements EventSource {
     this.put(id, { kind: 'notice' }, { ...extra, id, kind: 'notice', variant, title }, lifeMs);
   }
 
-  /** Replaces the last failure of `kind`. A new id each time: the page never shows again a card it put away. `text`, `path`: tellFailure's. */
-  addFailure(kind: string, title: string, extra: Json = {}, text = title, path?: string): void {
-    for (const id of [...this.entries.keys()]) if (id.startsWith(`${kind}-`)) this.entries.delete(id);
+  /** Replaces the last failure of `kind`. A new id each time: the page never shows again a card it put away. */
+  addFailure(kind: string, title: string): void {
+    this.clear(kind);
     this.publish();
-    this.tellFailure(text, () => this.addNotice(`${kind}-${++this.failures}`, 'failed', title, extra, FAILED_LIFE_MS), path);
+    this.tellFailure(title, () => this.addNotice(`${kind}-${++this.failures}`, 'failed', title, {}, FAILED_LIFE_MS));
+  }
+
+  private clear(kind: string): void {
+    for (const id of [...this.entries.keys()]) if (id.startsWith(`${kind}-`)) this.entries.delete(id);
   }
 
   /** Tells a failure by a system notification while her panels would not show it; `draw`s it otherwise, or when the system shows none. */
@@ -238,13 +258,17 @@ export class StackSource implements EventSource {
       .catch(() => false).then((posted) => { if (!posted) draw(); });
   }
 
+  /** The card stands also while a notification tells the failure: her panels draw it once they show again. */
   speechFailed(data: string): void {
-    const code = String((parseJson(data) as { reason?: unknown } | null)?.reason);
-    const now = Date.now(), last = this.speechFailures.get(code);
-    if (last !== undefined && now - last < SPEECH_FAILED_EVERY_MS) return;
-    this.speechFailures.set(code, now);
+    const fresh = this.voiceFault === null;
+    if (fresh) this.clear('speech-failed');
+    const id = this.voiceFault ??= `speech-failed-${++this.failures}`;
     // The page has the words for `code`.
-    this.addFailure('speech-failed', '', { code }, i18n.t('appCommon:stack.speechFailed'), mainRoute('/features', [['item', 'tts']]));
+    const code = String((parseJson(data) as { reason?: unknown } | null)?.reason);
+    if (fresh || this.entries.has(id)) this.put(id, { kind: 'notice' }, { id, kind: 'notice', variant: 'failed', title: '', code });
+    if (!fresh || !this.covered() || Date.now() - this.voiceNotedAt < VOICE_NOTE_EVERY_MS) return;
+    this.voiceNotedAt = Date.now();
+    this.tellFailure(i18n.t('appCommon:stack.speechFailed'), () => {}, mainRoute('/features', [['item', 'tts']]));
   }
 
   private put(id: string, record: Record_, card: Json, lifeMs: number | null = null): void {

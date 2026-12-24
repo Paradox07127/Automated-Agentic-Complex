@@ -129,7 +129,6 @@ export function useBubbleCards(agent: boolean) {
   return {
     reminder: newestNotice(cards, 'reminder'),
     voice: newestNotice(cards, 'voice'),
-    look: newestNotice(cards, 'look'),
     done: newestNotice(cards, 'done'),
     usage: newestNotice(cards, 'usage'),
     brief: newestNotice(cards, 'brief'),
