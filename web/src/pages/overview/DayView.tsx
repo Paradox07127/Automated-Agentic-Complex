@@ -187,6 +187,7 @@ const WHY_GROUP: Record<string, string> = {
   needs_review: 'result',
   succeeded: 'result',
   failed: 'result',
+  interrupted: 'result',
 };
 const WHY_ORDER = ['remind', 'greet', 'chat', 'care', 'result'];
 

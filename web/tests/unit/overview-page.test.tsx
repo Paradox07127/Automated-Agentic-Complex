@@ -170,6 +170,12 @@ it('shows a raw error reason only in 开发者模式', async () => {
   }
 });
 
+it('counts the work she told of, done or cut off by a restart, under one name', async () => {
+  pluginsOn();
+  mount();
+  expect(await screen.findByText(/^提醒 1 · 闲聊 1 · 关心 1 · 报告结果 2$/, undefined, T)).toBeTruthy();
+});
+
 it('says why a report could not be written', () => {
   const err: WireBriefError = { kind: 'run', id: 'r1', at: appNow() / 1000, title: null, reason: 'invalid_semantic_json', task_id: null, run_id: 'r1', turn_id: null, trace_id: null, session_id: null };
   render(<ErrorSheet errors={[err]} isToday go={() => {}} onClose={() => {}} />);
