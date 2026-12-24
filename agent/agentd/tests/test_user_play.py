@@ -11,13 +11,13 @@ from test_server import FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
 from test_spatial import BODY, PACK, SpatialCase  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
-DANCE = "imported_vmd_demo"  # an imported MMD dance's clip
+DANCE = "round_dance"
 CAPS = {"perform": True}
 
 
-def start_play(sp, clip):
+def start_play(sp, clip, dance=True):
     """The shell asks for the user's play and the renderer starts its clip."""
-    sp.user_play(True)
+    sp.user_play(True, dance)
     sp.motion_state({**USER_ENDED, "phase": "started", "resting": False, "busy": True, "clip": clip})
 
 
@@ -48,6 +48,15 @@ class UserPlayTest(SpatialCase):
                 self.connect("aster", CAPS)
                 self.assertFalse(self.spatial.dancing())
                 self.assertTrue(self.performs())
+
+    def test_only_the_play_asked_for_as_a_dance_is_one(self):
+        start_play(self.spatial, "wave", dance=False)
+        self.assertFalse(self.spatial.dancing())
+        self.spatial.user_play(True, True)
+        end_play(self.spatial, "wave")
+        start = {**USER_ENDED, "phase": "started", "resting": False, "busy": True, "clip": DANCE}
+        self.spatial.motion_state(start)
+        self.assertTrue(self.spatial.dancing())
 
     def test_her_body_is_the_user_s_from_the_asking_until_the_play_ends_or_fails(self):
         self.spatial.user_play(True)

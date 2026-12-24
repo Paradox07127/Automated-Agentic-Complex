@@ -153,8 +153,9 @@ export interface LinkOptions {
   onBodyState?(state: BodyState): void;
   onBodyAction?(action: BodyAction): void;
   onUnitState?(state: Body<A2c['unit_state']>): void;
-  /** True before the user's `play_action`: agentd gives her body up; false once no user play is asked for or plays. */
-  onUserPlay?(playing: boolean): void;
+  /** True before the user's `play_action`: agentd gives her body up; false once no user play is asked for or plays.
+   *  `dance`: it is one, and all else she does waits for its end. */
+  onUserPlay?(playing: boolean, dance: boolean): void;
   /** The baked folder of the dance `id`, at once or after its bake, which `signal` gives up; null for an action of her package. */
   dance?(character: string, id: string, signal: AbortSignal): string | Promise<string> | null;
   onMotionRequest?(request: Body<A2c['motion_request']>): void;
@@ -240,6 +241,7 @@ interface SentPlay {
   playId: string;
   /** The action's id, or the chain's start. */
   id: string;
+  dance: boolean;
   /** Sends it, again with the same id; false when it is not sent. */
   send(): boolean;
   /** A `busy` answer is asked again with the same id until then, while no newer play was sent. */
@@ -300,11 +302,11 @@ export class HostLink {
   /** Each play sent, by `play_id`, until her first answer to it that is not a `busy` asked again; the newest last. */
   private readonly sent = new Map<string, SentPlay>();
   /** The sent play that reported `started`, until a final `action_played` of it; `stopping` once a `stop_action` went. */
-  private live: { playId: string; id: string; stopping: boolean } | null = null;
+  private live: { playId: string; id: string; dance: boolean; stopping: boolean } | null = null;
   /** Plays stopAction gave up before any answer to them: a `started` of one is stopped, until a final answer. */
   private readonly abandoned = new Set<string>();
-  /** onUserPlay said true last. */
-  private holding = false;
+  /** Whether the play onUserPlay told last is a dance; null once it told the end. */
+  private told: boolean | null = null;
   /** Her last progress of the play shown; null once it ended or before she reports one. */
   actionProgress: ActionProgress | null = null;
   private playCounter = 0;
@@ -860,7 +862,7 @@ export class HostLink {
     }
     if (play !== undefined) {
       this.sent.delete(m.play_id);
-      if (m.phase === 'started') this.live = { playId: m.play_id, id: play.id, stopping: false };
+      if (m.phase === 'started') this.live = { playId: m.play_id, id: play.id, dance: play.dance, stopping: false };
       this.settlePlay();
       if (m.phase === 'rejected') play.waiter?.reject(rejected(m.reason ?? ''));
       else play.waiter?.resolve();
@@ -959,9 +961,9 @@ export class HostLink {
     const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }) };
     const baking = new AbortController();
     const dance = this.options.dance?.(character, id, baking.signal) ?? null;
-    if (!(dance instanceof Promise)) return this.sendPlay(playId, id, () => this.send({ ...line, ...(dance !== null && { dance }) }), waiter);
+    if (!(dance instanceof Promise)) return this.sendPlay(playId, id, dance !== null, () => this.send({ ...line, ...(dance !== null && { dance }) }), waiter);
     this.giveUpWaiting();
-    const play: SentPlay = { playId, id, send: () => false, until: 0, retry: null, busy: null, baking, waiter };
+    const play: SentPlay = { playId, id, dance: true, send: () => false, until: 0, retry: null, busy: null, baking, waiter };
     this.sent.set(playId, play);
     this.settlePlay();
     dance.then((folder) => {
@@ -984,9 +986,9 @@ export class HostLink {
   }
 
   /** A user play, after agentd gives her body up; the plays that wait are given up first. Null when not sent. */
-  private sendPlay(playId: string, id: string, send: SentPlay['send'], waiter: SentPlay['waiter']): SentPlay | null {
+  private sendPlay(playId: string, id: string, dance: boolean, send: SentPlay['send'], waiter: SentPlay['waiter']): SentPlay | null {
     this.giveUpWaiting();
-    const play: SentPlay = { playId, id, send, until: 0, retry: null, busy: null, baking: null, waiter };
+    const play: SentPlay = { playId, id, dance, send, until: 0, retry: null, busy: null, baking: null, waiter };
     this.sent.set(playId, play);
     if (this.putOnLine(play)) return play;
     this.sent.delete(playId);
@@ -995,8 +997,7 @@ export class HostLink {
   }
 
   private putOnLine(play: SentPlay): boolean {
-    this.holding = true;
-    this.options.onUserPlay?.(true);
+    this.tellPlay(play.dance);
     play.until = Date.now() + LINK_TIMING.playBusy * 1000 * (this.options.timeScale ?? 1);
     const sent = play.send();
     if (sent) play.waiter?.sent();
@@ -1022,14 +1023,19 @@ export class HostLink {
     play.waiter?.reject(failure);
   }
 
-  /** After `sent` or `live` changed: a progress of a play no longer shown goes, and agentd has her body back once no play
-   *  is shown. */
+  private tellPlay(dance: boolean | null): void {
+    this.told = dance;
+    this.options.onUserPlay?.(dance !== null, dance === true);
+  }
+
+  /** After `sent` or `live` changed: a progress of a play no longer shown goes, and agentd hears that no play is shown or
+   *  that the one she plays goes on, a newer one refused. */
   private settlePlay(): void {
     const shown = this.shown;
     if (this.actionProgress !== null && this.actionProgress.playId !== shown?.playId) this.setProgress(null);
-    if (shown !== null || !this.holding) return;
-    this.holding = false;
-    this.options.onUserPlay?.(false);
+    if (shown !== this.live) return;
+    const dance = this.live?.dance ?? null;
+    if (dance !== this.told) this.tellPlay(dance);
   }
 
   private after(seconds: number, fn: () => void): ReturnType<typeof setTimeout> {
@@ -1238,7 +1244,7 @@ export class HostLink {
   playChain(playId: string, character: string, start: string, speed?: ActionSpeed, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('actions');
     if (c === null) return false;
-    return this.sendPlay(playId, start, () => this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed }, (r) => {
+    return this.sendPlay(playId, start, false, () => this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed }, (r) => {
       if (!r.ok && this.sent.delete(playId)) this.settlePlay();
       onResult?.(r);
     }), null) !== null;

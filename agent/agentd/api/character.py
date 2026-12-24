@@ -214,7 +214,7 @@ class CharacterMixin:
         self.json(200, reply)
 
     def _behavior_user_play(self, body):
-        self.server.spatial.user_play(body["playing"])
+        self.server.spatial.user_play(body["playing"], body["dance"])
         self._no_content()
 
     def _context_panel(self, body):

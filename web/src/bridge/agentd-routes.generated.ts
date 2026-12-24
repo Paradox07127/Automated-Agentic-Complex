@@ -2780,7 +2780,7 @@ export interface BehaviorWindowSceneRequestRequest {
 }
 
 /** protocol/C6-agentd-api/schemas/behavior-user-play.json */
-export interface BehaviorUserPlayRequest { playing: boolean }
+export interface BehaviorUserPlayRequest { playing: boolean; dance: boolean }
 
 /** protocol/C6-agentd-api/schemas/shell-receipts-request.json */
 export interface ShellReceiptsRequestRequest {

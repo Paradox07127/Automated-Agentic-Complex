@@ -2281,7 +2281,7 @@ class ScopedCancelTests(unittest.TestCase):
                         self.server.live._announced = None
                         self.server.live._announce()
                     else:
-                        CharacterMixin._behavior_user_play(SimpleNamespace(server=self.server, _no_content=lambda: None), {'playing': False})
+                        CharacterMixin._behavior_user_play(SimpleNamespace(server=self.server, _no_content=lambda: None), {'playing': False, 'dance': False})
                     self.wait(lambda: len(self.sessions) == 2 and not self.server._live_lines)
 
     def test_a_stop_of_her_voice_after_her_run_takes_the_waiting_answer_and_a_cut_of_agentd_s_does_not(self):

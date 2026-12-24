@@ -173,6 +173,7 @@ class Spatial:
         self._retry_at = -math.inf
         self._told = None  # (gate, attending) at the last poll
         self._user_play = False  # the shell asked for a play of the user's and no body_state has shown it yet
+        self._user_dance = False  # that play is a dance
         self._user_clip = None  # the clip that play reported started
         self._table = None
         self._covered_at = -math.inf
@@ -993,20 +994,20 @@ class Spatial:
                 self._drop_deferred("user_drag")
             self._motion_wake.set()
 
-    def user_play(self, playing):
+    def user_play(self, playing, dance=False):
         with self._lock:
             if not playing:
                 if self._user_plays():
                     self._user_play_over()
                 return
-            self._user_play = True
+            self._user_play, self._user_dance = True, dance
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
                     self.cancel(record, "replaced", "user_play")
 
     def dancing(self):
         with self._lock:
-            return (self._user_clip or "").startswith("imported_vmd_")
+            return self._user_dance and self._user_clip is not None
 
     def table(self, actions):
         """The card table's seat holds her body (play/seat.py). actions: its performs' action ids, None at its close."""
