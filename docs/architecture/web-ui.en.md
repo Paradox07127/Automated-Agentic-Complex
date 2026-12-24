@@ -143,7 +143,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/error/`
 
-- Does: the shared error notice `ErrorNotice` and `errText`.
+- Does: the shared error notice `ErrorNotice`.
 - Entry: library, imported from `features/error/index.ts`.
 - Data: calls neither agentd nor the bridge.
 - Tests: unit `error-notice`.

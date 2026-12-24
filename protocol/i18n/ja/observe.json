@@ -17,24 +17,6 @@
     "deny": "否定",
     "ctx": "文脈"
   },
-  "errors": {
-    "unknown_fact": "この項目はすでに存在しません",
-    "unknown_episode": "このアクティビティセグメントはすでに存在しません",
-    "evidence_expired": "出典は48時間のみ保存され、すでに消去されました",
-    "task_understanding_unavailable": "タスク推測機能がOFFです",
-    "no_attention": "観察機能がOFFです",
-    "invalid_range": "時間範囲が無効です",
-    "invalid_payload": "リクエストの内容が無効です",
-    "bridgeRefused": "このウィンドウではこの操作を実行できません。メインウィンドウからもう一度お試しください",
-    "rejected": "リクエストが受け付けられませんでした。もう一度お試しいただき、解決しない場合はアプリを再起動してください"
-  },
-  "briefErrors": {
-    "brief_busy": "別の簡易レポートを作成中です。しばらくしてからもう一度お試しください",
-    "brief_disabled": "レポートがOFFか、画面認識がOFFまたは一時停止中です。「機能」でスイッチを確認してください。",
-    "brief_period_incomplete": "現在の集計期間はまだ終わっていません",
-    "brief_period_expired": "この期間の観察記録は消去されました",
-    "worklog_unavailable": "バックグラウンドの簡易レポート機能が動作していません"
-  },
   "briefs": {
     "period": {
       "daily": "日報",

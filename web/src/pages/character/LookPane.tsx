@@ -11,7 +11,7 @@ import { useAppTheme } from './useAppTheme';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { outfitImportWarning } from './labels';
 import { readModSettings, type ModSettingRow } from './modSettingsTable';
-import { failure } from './api';
+import { explain } from '../../domain/errorText';
 import { ModSettings } from './ModSettings';
 import { importStageLabel } from '../../features/character/useImportState';
 import { monthDay } from './Manage';
@@ -63,7 +63,7 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
     setFailedOf(null);
   };
   const missed = (e: unknown) => {
-    if (!changedOnDisk(e)) return setFailedOf({ character, why: failure(e).text });
+    if (!changedOnDisk(e)) return setFailedOf({ character, why: explain(e).text });
     setRead({ character, looks: NONE, unreadable: true });
     setFailedOf(null);
   };

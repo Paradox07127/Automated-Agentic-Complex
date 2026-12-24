@@ -1,5 +1,5 @@
 import { AgentdCallError } from '../../bridge/agentd';
-import { readReasonText, serverFaultText } from '../../domain/errorText';
+import { explain } from '../../domain/errorText';
 import { isoToMsOrNull } from '../../domain/units';
 import { voiceState, type Voice } from '../../domain/voiceState';
 import type { WireVoice } from '../../domain/wire';
@@ -31,8 +31,7 @@ export interface DiagView {
 }
 
 /** Why the read failed; a handler error goes by its status, since the route agentd names is an internal name. */
-const unreadReason = (e: unknown) =>
-  (e instanceof AgentdCallError ? serverFaultText({ status: e.status, code: e.code }) : null) ?? readReasonText(e);
+const unreadReason = (e: unknown) => explain(e instanceof AgentdCallError ? { status: e.status, code: e.code } : e).text;
 
 /** `error`: the failed read's error, shown only while no state was read. */
 export function diagView(d: WireDiagSlice | null, error: unknown = null): DiagView {

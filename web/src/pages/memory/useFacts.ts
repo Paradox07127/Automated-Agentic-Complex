@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { del, isConflict, patch, post, put, seg } from '../../bridge/agentd';
+import { del, patch, post, put, seg } from '../../bridge/agentd';
+import { isConflict } from '../../domain/errorText';
 import type { MemoryFactAddedResponse, MemoryFactVersionResponse } from '../../bridge/agentd-routes.generated';
 import { FACTS_KEY, factsKey, type MemoryView } from '../../data/memory';
 import { factWrite, type Fact, type FactKind } from '../../domain';

@@ -1,4 +1,5 @@
-import { del, isConflict, post, postJob, put, seg } from '../../bridge/agentd';
+import { del, post, postJob, put, seg } from '../../bridge/agentd';
+import { isConflict } from '../../domain/errorText';
 import { appNow } from '../../bridge/clock';
 import {
   conversationCancel,

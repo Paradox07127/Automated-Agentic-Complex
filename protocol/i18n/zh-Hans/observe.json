@@ -17,24 +17,6 @@
     "deny": "否认",
     "ctx": "上下文"
   },
-  "errors": {
-    "unknown_fact": "该条目已不存在",
-    "unknown_episode": "该活动片段已不存在",
-    "evidence_expired": "出处仅保留 48 小时，现已清理",
-    "task_understanding_unavailable": "任务推断功能未开启",
-    "no_attention": "观察功能未开启",
-    "invalid_range": "时间范围无效",
-    "invalid_payload": "请求内容无效",
-    "bridgeRefused": "此窗口无法执行该操作，请从主窗口再试",
-    "rejected": "操作未被接受，请重试；仍不行请重启应用"
-  },
-  "briefErrors": {
-    "brief_busy": "已有简报正在生成，请稍后再试",
-    "brief_disabled": "简报功能未开启，或屏幕感知已关闭/暂停；请在「功能」中检查开关状态",
-    "brief_period_incomplete": "当前统计周期尚未结束",
-    "brief_period_expired": "该时段的观察记录已清理",
-    "worklog_unavailable": "后台简报模块未运行"
-  },
   "briefs": {
     "period": {
       "daily": "日报",

@@ -143,7 +143,7 @@ scripts/    i18n.mjs  route-contract.ts
 
 ### `features/error/`
 
-- 作用：共享的错误提示 `ErrorNotice` 和 `errText`。
+- 作用：共享的错误提示 `ErrorNotice`。
 - 入口：库，从 `features/error/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。
 - 测试：单测 `error-notice`。

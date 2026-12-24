@@ -27,7 +27,7 @@ import { renderWhy } from './renderWhy';
 import { issuesOf, processesOf } from './status';
 import { useAgentdRuntime, useDiagSnap, useDiagStream, useRenderStats, useSideReads, useTurns } from './useDiag';
 import { confirmOf, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
-import { reasonOf } from './reason';
+import { explain } from '../../domain/errorText';
 import type { WireDiagItem } from './wire';
 import bars from '../trace/Bars.module.css';
 import styles from './Diag.module.css';
@@ -124,7 +124,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
       },
       (e: unknown) => {
         void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
-        toast(t('now.voiceReconnectFailed', { why: reasonOf(e) }), { severity: 'danger' });
+        toast(t('now.voiceReconnectFailed', { why: explain(e).text }), { severity: 'danger' });
       },
     );
   }, [qc, t]);

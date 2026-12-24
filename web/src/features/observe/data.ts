@@ -2,7 +2,6 @@ import { get } from '../../bridge/agentd';
 import type { TaskUnderstandingResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
 import { activityLabel, secToMs, type WireDiagState } from '../../domain';
-import { errorText as recordErrorText } from '../error/recordError';
 
 export const TASK_KEY = ['observe', 'task'] as const;
 
@@ -42,5 +41,3 @@ export async function readTask(): Promise<TaskGuess | null> {
   const h = w.available ? w.tasks[0] : undefined;
   return h ? { id: h.id, revision: h.revision, task: h.title, expiresAt: secToMs(h.expires_at) } : null;
 }
-
-export const errorText = (e: unknown): string => recordErrorText(e, ['observe:errors', 'memory:errors']);

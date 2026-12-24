@@ -1,17 +1,4 @@
 {
-  "api": {
-    "reason": {
-      "no_state": "No state available yet",
-      "invalid_character_id": "Could not read the current Operator",
-      "invalid_since": "Invalid time range",
-      "invalid_limit": "Entry limit out of range",
-      "not_found": "The background service doesn’t support this action. Restart the background service and try again; if it keeps failing, copy diagnostic info in Settings › About"
-    },
-    "offline": "The background service isn’t running. Try again once it’s back.",
-    "notSent": "The request could not be sent",
-    "status": "The background service returned an error for an unknown reason. Try again; if it keeps failing, copy diagnostic info in Settings › About",
-    "noReason": "Unknown cause. Try again; if it keeps happening, copy the diagnostics from Diagnostics"
-  },
   "scene": {
     "failed": "{{what}} didn’t finish: {{reason}}"
   },
@@ -259,13 +246,8 @@
       "add": "Could not add to Library: {{reason}}"
     },
     "reason": {
-      "offline": "The background service is not running",
       "plugin_off": "Motion generation is off",
-      "unknown_motion": "This motion no longer exists",
-      "library_full": "Favorites are full; remove some favorites and try again",
-      "no_room": "The Operator has no room to walk here; drag them to the middle of the screen first",
-      "busy": "The Operator is busy; try again shortly",
-      "other": "{{reason}}"
+      "busy": "The Operator is busy; try again shortly"
     },
     "group": "Favorites or recent",
     "adding": "Adding to the Library"

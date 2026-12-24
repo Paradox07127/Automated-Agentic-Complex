@@ -17,24 +17,6 @@
     "deny": "Deny",
     "ctx": "Context"
   },
-  "errors": {
-    "unknown_fact": "This item no longer exists",
-    "unknown_episode": "This activity segment no longer exists",
-    "evidence_expired": "Sources are kept for 48 hours and have been cleared",
-    "task_understanding_unavailable": "Task inference is off",
-    "no_attention": "Observation is off",
-    "invalid_range": "Invalid time range",
-    "invalid_payload": "Invalid request",
-    "bridgeRefused": "This window can’t do that; try again from the main window",
-    "rejected": "The request wasn’t accepted. Try again; if it still fails, restart the app"
-  },
-  "briefErrors": {
-    "brief_busy": "A report is already being written; try again later",
-    "brief_disabled": "Reports are off, or Screen Awareness is off or paused. Check the switches in Features.",
-    "brief_period_incomplete": "The current period hasn’t ended yet",
-    "brief_period_expired": "The observation records for this period were cleared",
-    "worklog_unavailable": "The background report module isn’t running"
-  },
   "briefs": {
     "period": {
       "daily": "Daily Report",

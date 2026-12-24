@@ -61,17 +61,6 @@
       "answer": "send the answer"
     }
   },
-  "err": {
-    "client": "The app didn’t finish this action",
-    "offline": "The background service isn’t running",
-    "refused": "The app refused this request",
-    "unfinished": "The app didn’t finish this request",
-    "unauthorized": "The background service refused access",
-    "notFound": "The background service couldn’t find it",
-    "badRequest": "The background service didn’t accept this request",
-    "unavailable": "This part of the background service is unavailable for now",
-    "server": "The background service hit an error. Try again; if it keeps happening, restart the app"
-  },
   "load": {
     "tomorrow": "Tomorrow {{time}}"
   },

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AgentdCallError, del, get, isConflict, put, seg } from '../../bridge/agentd';
+import { AgentdCallError, del, get, put, seg } from '../../bridge/agentd';
+import { isConflict } from '../../domain/errorText';
 import { TASKS_KEY } from '../../data/tasksBase';
 import type { WireSession } from '../../domain';
 import i18next from '../../i18n';

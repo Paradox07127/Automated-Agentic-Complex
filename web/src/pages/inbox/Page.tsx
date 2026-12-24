@@ -5,7 +5,7 @@ import { getBridge } from '../../bridge';
 import { readMessages, useMessages } from '../../data/messages';
 import { useReleaseMail } from '../../data/releaseMail';
 import { gameClips } from '../../design/gameClips.generated';
-import { bridgeFailure, callErrorText } from '../../domain/errorText';
+import { bridgeFailure, explain } from '../../domain/errorText';
 import { isoToMs } from '../../domain/units';
 import { language } from '../../i18n';
 import { usePageParams } from '../../shell/feedback';
@@ -55,7 +55,7 @@ function Messages({ tabs, inbox, unread }: { tabs: ReactNode; inbox: ReturnType<
   const read = (which: Parameters<typeof readMessages>[0]): void =>
     void readMessages(which).then(
       (to) => to && navigate(to),
-      (e: unknown) => toast(t('readFailed', { reason: callErrorText(e) }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => read(which) } }),
+      (e: unknown) => toast(t('readFailed', { reason: explain(e).text }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => read(which) } }),
     );
   return (
     <div ref={root} className={styles.page} data-page="inbox">
@@ -146,7 +146,7 @@ function Updates({ tabs }: { tabs: ReactNode }) {
       toast(t('openFailed'), { severity: 'danger', action: { label: t('copyLink'), onClick: () => void getBridge().clipboard.writeText(url) } }));
   const markAsRead = (ids: string[]): void =>
     void markRead(ids, (e) =>
-      toast(t('readFailed', { reason: callErrorText(e) }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => markAsRead(ids) } }));
+      toast(t('readFailed', { reason: explain(e).text }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => markAsRead(ids) } }));
 
   const issue = <ReadIssue q={{ ...look, dataUpdatedAt: checkedAt ? isoToMs(checkedAt) : 0 }} what={t('tabs.updates')} onRetry={lookNow} />;
   const foot = (

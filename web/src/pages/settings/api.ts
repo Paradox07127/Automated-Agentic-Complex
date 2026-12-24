@@ -1,5 +1,5 @@
-import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
-import { bridgeFailure, codeText, conflictText, serverFaultText } from '../../domain/errorText';
+import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
+import { bridgeFailure, explain } from '../../domain/errorText';
 import { getBridge } from '../../bridge';
 import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
@@ -15,7 +15,7 @@ import type {
   WireModelTest,
   WireScope,
 } from './wire';
-import { runtimeError } from '../../domain/runtimeError';
+import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import type { SettingsModel } from './model';
@@ -183,7 +183,7 @@ export async function addFolder(say: (message: string, opts?: Pick<ToastOptions,
 export const revokeScope = (id: string) => post<AgentScopeRevokedResponse>(`/agent/scopes/${seg(id)}/revoke`, {});
 
 /** A rejected bridge op's reason in words; its detail is the shell's raw error, so it is not shown. */
-export const bridgeReason = (e: unknown): string => codeText(bridgeFailure(e).code) ?? i18next.t('settingsGroups:shared.unknownReason');
+export const bridgeReason = (e: unknown): string => explain(e).text;
 
 /** Runs a shell action and resolves true; a shell without it says `unsupported`, a failed one `failed` with the reason. */
 export const appAction = (notify: SettingsModel['notify'], name: AppActionName, unsupported: string, failed: (reason: string) => string): Promise<boolean> =>
@@ -195,12 +195,12 @@ export const appAction = (notify: SettingsModel['notify'], name: AppActionName, 
     },
   );
 
+const OWN = labelTable(['runtime_missing', 'plugin_off', 'runtime_discovery_pending'] as const, (id) => i18next.t(`settings:runtimeError.${id}`));
+
 /** The reason for a failed call, then the cause as the service reported it; `unknown`: the reason for a code nothing here names. */
-export function failure(e: unknown, unknown: string = i18next.t('settings:api.refused')): { text: string; reason: string; conflict: boolean } {
-  const plain = (reason: string, conflict = false) => ({ text: reason, reason, conflict });
-  if (!(e instanceof AgentdCallError)) return plain(i18next.t('settings:api.noNative'));
-  if (e.code === 'offline') return plain(i18next.t('settings:api.offline'));
-  if (isConflict(e)) return plain(conflictText(), true);
-  const reason = serverFaultText(e) ?? runtimeError(e.code)?.label ?? unknown;
-  return { text: e.detail ? `${reason}\n${e.detail}` : reason, reason, conflict: false };
+export function failure(e: unknown, unknown: string = i18next.t('settings:api.refused')): { text: string; reason: string } {
+  const { text, code } = explain(e, OWN);
+  if (!(e instanceof AgentdCallError)) return { text, reason: text };
+  const reason = code ? unknown : text;
+  return { text: e.detail ? `${reason}\n${e.detail}` : reason, reason };
 }

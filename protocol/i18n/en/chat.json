@@ -219,32 +219,9 @@
     "chooseMic": "Choose Microphone"
   },
   "reasons": {
-    "busy": "The Operator is working; try again when it’s done",
-    "no_llm": "No model available yet",
-    "archived": "The chat is archived",
-    "conversation_not_active": "This isn’t the active chat",
-    "unknown_conversation": "The chat no longer exists",
     "invalid_text": "The message is empty or longer than {{max}} characters",
     "invalid_title": "Titles must be 1–{{max}} characters",
-    "native_harness_required": "The current AI engine can’t queue background tasks",
-    "character_runtime_unavailable": "The AI engine isn’t running. Check it in Settings › AI Engine, then try again",
-    "invalid_answers": "Every question needs an answer",
-    "invalid_approval": "Approvals can only be allowed or denied",
-    "approval_expired": "The approval has expired and the action didn’t run; start it again if you still need it",
-    "not_implemented": "Not supported on this platform yet",
-    "no_pending_approval": "No approvals are waiting",
-    "ambiguous_approval": "Several approval cards are waiting; deny on the card itself",
-    "scope_changed": "The work folder changed or is unavailable",
-    "scope_revoked": "Access to the work folder was revoked",
-    "scope_expired": "Access to the work folder has expired",
-    "unknown_scope": "The work folder access doesn’t exist",
-    "idempotency_conflict": "This request doesn’t match the one sent before, so it didn’t run. Start it again",
-    "character_not_present": "The Operator isn’t on the desktop right now",
-    "not_stopped": "The background service didn’t stop the task: its state may have changed",
-    "unfinished": "Unknown cause. Try again; if it keeps happening, copy the diagnostics from Diagnostics",
-    "offline": "The background service isn’t running",
-    "kernelNotReady": "The AI engine isn’t ready",
-    "refused": "The background service refused the request for an unknown reason. Try again; if it keeps happening, copy the diagnostics from Diagnostics"
+    "kernelNotReady": "The AI engine isn’t ready"
   },
   "reads": {
     "conversations": "chats",

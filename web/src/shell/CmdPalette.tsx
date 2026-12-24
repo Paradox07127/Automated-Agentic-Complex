@@ -16,7 +16,7 @@ import { ellipsize, fromRuntimePublic, type Task } from '../domain';
 import { SAVED_QUERY, useSavedSettings } from '../data/settings';
 import { useHotkeyLabels } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
-import { errText } from '../features/error';
+import { explain } from '../domain/errorText';
 import { Empty, Icon, Kbd, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { paletteItems, type PaletteItem, type PaletteRun, type PluginFlipRequest } from './CmdPalette.data';
@@ -38,7 +38,7 @@ async function quietEnd(name: string) {
     await setQuiet(null);
     toast(i18next.t('surfaces:ring.receipt.quietEnd'));
   } catch (e) {
-    toast(i18next.t('surfaces:ring.receipt.failed', { name, reason: errText(e) }), { severity: 'danger' });
+    toast(i18next.t('surfaces:ring.receipt.failed', { name, reason: explain(e).text }), { severity: 'danger' });
   }
 }
 
@@ -47,7 +47,7 @@ async function quiet() {
     await setQuiet(appNow() + 30 * 60_000);
     toast(i18next.t('shell:palette.quiet.done'));
   } catch (e) {
-    toast(i18next.t('shell:palette.quiet.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void quiet() } });
+    toast(i18next.t('shell:palette.quiet.fail', { reason: explain(e).text }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void quiet() } });
   }
 }
 
@@ -61,13 +61,13 @@ async function recheck(qc: QueryClient) {
     if (!rt) toast(i18next.t('shell:palette.recheck.noEngine'), { severity: 'danger' });
     else if (rt.authenticated === false) toast(i18next.t('shell:palette.recheck.notSignedIn', { name: rt.name }), { severity: 'warning' });
     else if (!view.ready) {
-      const why = view.error ? runtimeProblem(view.error, view.selected, (await qc.fetchQuery(SAVED_QUERY)).saved) : null;
+      const why = view.error ? runtimeProblem(view.error, (await qc.fetchQuery(SAVED_QUERY)).saved) : null;
       // Any other fix is on the page this landed on.
       const off = why?.fix?.row === pluginKey('light_ai') && { action: { label: why.fix.action, onClick: () => navigate(switchRoute('light_ai')) } };
       toast(why ? i18next.t('shell:palette.recheck.notReadyWhy', { name: rt.name, why: why.label }) : i18next.t('shell:palette.recheck.notReady', { name: rt.name }), { severity: 'warning', ...off });
     } else toast(i18next.t('shell:palette.recheck.ready', { name: rt.name }), { severity: 'success' });
   } catch (e) {
-    toast(i18next.t('shell:palette.recheck.fail', { reason: errText(e) }), { severity: 'danger' });
+    toast(i18next.t('shell:palette.recheck.fail', { reason: explain(e).text }), { severity: 'danger' });
   }
 }
 
@@ -80,7 +80,7 @@ export async function stopTask(task: Task) {
     }
     toast(i18next.t('shell:palette.stopTask.done', { title: task.title }));
   } catch (e) {
-    toast(i18next.t('shell:palette.stopTask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void stopTask(task) } });
+    toast(i18next.t('shell:palette.stopTask.fail', { reason: explain(e).text }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void stopTask(task) } });
   }
 }
 
@@ -94,7 +94,7 @@ async function dispatch(qc: QueryClient, text: string) {
   } catch (e) {
     if (timedOut(e) || offline(e))
       toast(i18next.t(timedOut(e) ? 'shell:palette.dispatch.timedOut' : 'shell:palette.dispatch.lost', { title }), { severity: 'warning', action: { label: i18next.t('shell:palette.dispatch.look'), onClick: () => navigate({ page: 'tasks' }) } });
-    else toast(i18next.t('shell:palette.dispatch.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void dispatch(qc, text) } });
+    else toast(i18next.t('shell:palette.dispatch.fail', { reason: explain(e).text }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void dispatch(qc, text) } });
   }
 }
 
@@ -105,7 +105,7 @@ async function runPluginAction(r: Extract<PaletteRun, { kind: 'pluginAction' }>)
   try {
     await post(`/plugins/${seg(r.plugin)}/actions/${seg(r.action)}`, { ...(r.inputs.includes('typed') && { typed: r.text }), ...(target && { look_window: target.window }) });
   } catch (e) {
-    toast(i18next.t('userPlugins:quick.failed', { reason: errText(e) }), { severity: 'danger' });
+    toast(i18next.t('userPlugins:quick.failed', { reason: explain(e).text }), { severity: 'danger' });
   }
 }
 

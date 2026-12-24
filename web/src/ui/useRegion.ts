@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useKeptError } from '../data/keptError';
-import { bridgeFailure, canReadAgain, failureText, shellReason, type CallErrorShape } from '../domain/errorText';
+import { bridgeFailure, canReadAgain, explain, shellReason } from '../domain/errorText';
 import i18next from '../i18n';
 import { usePageIssue, usePageOffline } from './PageIssues';
 
@@ -26,8 +26,6 @@ export interface RegionOptions<T> {
   onRetry?: (() => unknown) | undefined;
   /** The shell answers it, with agentd or without. */
   shell?: boolean | undefined;
-  /** The words for a failure. */
-  reasonText?: ((e: unknown) => string) | undefined;
 }
 
 interface RegionView<T> {
@@ -52,7 +50,7 @@ const emptyList = (d: unknown) => Array.isArray(d) && d.length === 0;
 /** Error text for the user: an agentd call's sentence for its code or status, a shell op's for its code, another Error's message, or a plain string. */
 export function reasonOf(error: unknown): string {
   // An agentd call's message is its raw detail, code or `HTTP <status>`.
-  if (error instanceof Error && error.name === 'AgentdCallError') return failureText(error as unknown as CallErrorShape).text;
+  if (error instanceof Error && error.name === 'AgentdCallError') return explain(error).text;
   if (bridgeFailure(error).code) return shellReason(error);
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === 'string' && error) return error;
@@ -60,7 +58,7 @@ export function reasonOf(error: unknown): string {
 }
 
 /** Maps the read of `what` to one RegionState and tells the page's top of a failure, a long wait, and data that agentd left behind. */
-export function useRegion<T>(source: RegionSource<T>, what: string, { isEmpty = emptyList, onRetry, shell = false, reasonText = reasonOf }: RegionOptions<T> = {}): RegionView<T> {
+export function useRegion<T>(source: RegionSource<T>, what: string, { isEmpty = emptyList, onRetry, shell = false }: RegionOptions<T> = {}): RegionView<T> {
   const q = useKeptError(source);
   const offline = usePageOffline() && !shell;
   const { code } = bridgeFailure(q.error);
@@ -74,7 +72,7 @@ export function useRegion<T>(source: RegionSource<T>, what: string, { isEmpty = 
   const again = onRetry ?? q.refetch;
   const view = {
     data: q.data,
-    reason: reasonText(q.error),
+    reason: reasonOf(q.error),
     retry: again && canReadAgain(q.error) ? () => again() : undefined,
     at: q.dataUpdatedAt || undefined,
     since: step.since,

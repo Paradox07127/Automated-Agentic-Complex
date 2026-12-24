@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
 import type { ScheduleResponse, SchedulesResponse } from '../../bridge/agentd-routes.generated';
 import { useKeptError } from '../../data/keptError';
-import { failureText } from '../../domain/errorText';
+import { explain } from '../../domain/errorText';
 import { localMidnight, type WireConversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type WireSchedule } from '../../domain/schedules';
@@ -31,7 +31,7 @@ export function scheduleError(code: string | null): string | null {
 }
 
 function scheduleErrMsg(e: unknown): string {
-  if (e instanceof AgentdCallError) return scheduleError(e.code) ?? failureText(e).text;
+  if (e instanceof AgentdCallError) return scheduleError(e.code) ?? explain(e).text;
   if (e instanceof Error && e.message) return e.message;
   return i18next.t('tasks:schedules.failedRetry');
 }

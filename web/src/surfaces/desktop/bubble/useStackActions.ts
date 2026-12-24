@@ -5,7 +5,7 @@ import { AgentdCallError, post, seg } from '../../../bridge/agentd';
 import { collapseCard, settleCard } from '../../../bridge/stackWatch';
 import { snoozeReminder } from '../../../data/reminders';
 import type { CardAction } from '../../../domain/cardAction';
-import { failureText } from '../../../domain/errorText';
+import { explain } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import { navRoute } from '../../../shell/nav';
 import { reasonOrOff } from '../reason';
@@ -28,7 +28,7 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
       case 'answer':
         return decide(a.id, post<{ resume_reason?: string }>(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }).then((r) => {
           // Kept, but a turn of hers is running: she does not go on with it.
-          if (r?.resume_reason) ui.toast({ text: t('chat:actions.failed', { what: t('chat:actions.resumeFailed'), reason: failureText({ status: 409, code: r.resume_reason }).text }), danger: true });
+          if (r?.resume_reason) ui.toast({ text: t('chat:actions.failed', { what: t('chat:actions.resumeFailed'), reason: explain({ status: 409, code: r.resume_reason }).text }), danger: true });
         }));
       case 'collapse':
       case 'archive':
@@ -41,7 +41,7 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
             // agentd drops the card of a snoozed reminder itself.
             ui.toast({ text: t('surfaces:stack.toast.snoozedMinutes', { count: a.minutes, time: formatClock(Math.max(...due) * 1000) }), danger: false });
           },
-          (e: unknown) => ui.toast({ text: t('surfaces:stack.toast.snoozeFailed', { reason: failureText(e instanceof AgentdCallError ? e : { status: 0 }).text }), danger: true }),
+          (e: unknown) => ui.toast({ text: t('surfaces:stack.toast.snoozeFailed', { reason: reasonOrOff(e) }), danger: true }),
         );
       case 'open':
         ui.toast({ text: a.message, danger: false });

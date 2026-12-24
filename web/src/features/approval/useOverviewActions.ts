@@ -1,11 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
-import { isConflict } from '../../bridge/agentd';
 import type { Approval, PendingItem, Question } from '../../domain';
 import { answer, decide } from './decide';
 import { roleView } from './approvalView';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { errText } from '../error';
+import { explain, isConflict } from '../../domain/errorText';
 
 const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
   i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');
@@ -21,7 +20,7 @@ export function useOverviewActions(refetch: () => void) {
         refetch();
         return;
       }
-      toast(i18next.t('overview:act.failed', { what, reason: errText(e) }), { severity: 'danger' });
+      toast(i18next.t('overview:act.failed', { what, reason: explain(e).text }), { severity: 'danger' });
     },
     [refetch],
   );
@@ -34,7 +33,7 @@ export function useOverviewActions(refetch: () => void) {
           refetch();
         })
         .catch((e: unknown) => {
-          toast(i18next.t('chat:actions.failed', { what: i18next.t('chat:actions.resumeFailed'), reason: errText(e) }), { severity: 'danger' });
+          toast(i18next.t('chat:actions.failed', { what: i18next.t('chat:actions.resumeFailed'), reason: explain(e).text }), { severity: 'danger' });
           if (isConflict(e)) refetch();
         }),
     [refetch],

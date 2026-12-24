@@ -9,7 +9,6 @@ import { useDevMode } from '../../shell/devMode';
 import { RawFold } from '../../features/trace';
 import { KV, Pill, Region, Sheet } from '../../ui';
 import { KERNEL_LABEL } from '../settings/fields';
-import { errorText } from '../../features/observe/data';
 import s from './Timeline.module.css';
 
 const OUTCOME = {
@@ -74,7 +73,7 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
   });
   return (
     <Sheet open={id != null} title={t('evidence.title')} width={480} onClose={onClose}>
-      <Region q={q} what={t('evidence.title')} reserve={{ rows: 5 }} reasonText={errorText}>
+      <Region q={q} what={t('evidence.title')} reserve={{ rows: 5 }}>
         {(d) => {
           const lines = d.lines.map((l) => ({ ...l, shown: lineOf(l.text) }));
           const raw = [t('evidence.header'), ...lines.filter((l) => l.shown.raw).map((l) => `${l.n} ${l.text}`)];

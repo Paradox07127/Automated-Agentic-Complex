@@ -1,6 +1,7 @@
-import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
+import { del, get, post, put, seg } from '../../bridge/agentd';
 import type { AgentTasksResponse, MotionsLibraryItemResponse, MotionsLibraryPlayResponse, MotionsLibraryResponse } from '../../bridge/agentd-routes.generated';
-import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
+import { explain } from '../../domain/errorText';
+import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
 import { fromTaskRow } from '../../domain';
@@ -22,30 +23,7 @@ export const forgetHerMotion = (id: string) => del<void>(`/motions/library/${seg
 
 export const playHerMotion = (id: string) => post<MotionsLibraryPlayResponse>(`/motions/library/${seg(id)}/play`);
 
-const HER_REASONS = ['offline', 'plugin_off', 'unknown_motion', 'library_full', 'busy', 'no_room'] as const;
+const OWN = labelTable(['plugin_off', 'busy'] as const, (id) => i18next.t(`character:herMotions.reason.${id}`));
 
-export function herMotionReason(e: unknown): string {
-  const code = typeof e === 'string' ? e : e instanceof AgentdCallError ? e.code : '';
-  const known = HER_REASONS.find((r) => r === code);
-  if (known) return i18next.t(`character:herMotions.reason.${known}`);
-  return typeof e === 'string' ? i18next.t('character:herMotions.reason.other', { reason: e }) : failure(e).text;
-}
-
-const REASONS = ['no_state', 'invalid_character_id', 'invalid_since', 'invalid_limit', 'not_found'] as const;
-const reason = (code: string) =>
-  (REASONS as readonly string[]).includes(code) ? i18next.t(`character:api.reason.${code as (typeof REASONS)[number]}`) : undefined;
-
-/** `detail`: agentd's own sentence for the refusal, when its body has one (speech.py voice save). */
-export type Failure = { kind: 'offline' | 'conflict' | 'other'; text: string; detail?: string };
-
-export function failure(e: unknown): Failure {
-  if (e instanceof AgentdCallError) {
-    if (e.code === 'offline') return { kind: 'offline', text: i18next.t('character:api.offline') };
-    const fault = serverFaultText(e);
-    if (fault) return { kind: 'other', text: fault };
-    if (isConflict(e)) return { kind: 'conflict', text: conflictText() };
-    const text = reason(e.code) ?? (e.status === 0 ? i18next.t('character:api.notSent') : codeText(e.code) ?? i18next.t('character:api.status', { status: e.status }));
-    return { kind: 'other', text, ...(e.detail ? { detail: e.detail } : {}) };
-  }
-  return { kind: 'other', text: i18next.t('character:api.noReason') };
-}
+/** `e`: a rejected call, or the code a play was refused with. */
+export const herMotionReason = (e: unknown): string => explain(typeof e === 'string' ? { code: e } : e, OWN).text;

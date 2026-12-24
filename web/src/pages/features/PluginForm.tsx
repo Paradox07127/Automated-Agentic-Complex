@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { post } from '../../bridge/agentd';
-import { errText } from '../../features/error/errText';
+import { explain } from '../../domain/errorText';
 import { localized, PLUGIN_TABLE_KEY, type UserPlugin } from '../../shell/pluginTable';
 import { toast } from '../../shell/toast';
 import { Btn, Field, TextArea } from '../../ui';
@@ -29,7 +29,7 @@ export function PluginForm({ plugin, on, onSaved, onClose }: { plugin?: UserPlug
       await qc.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
       onSaved(id);
     } catch (e) {
-      toast(t('detail.saveFailed', { reason: errText(e) }), { severity: 'danger' });
+      toast(t('detail.saveFailed', { reason: explain(e).text }), { severity: 'danger' });
       setBusy(false);
     }
   };

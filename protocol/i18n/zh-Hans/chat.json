@@ -210,32 +210,9 @@
     "chooseMic": "选择麦克风"
   },
   "reasons": {
-    "busy": "{{ta}}正在执行，请在结束后重试",
-    "no_llm": "尚无可用模型",
-    "archived": "对话已归档",
-    "conversation_not_active": "非当前活跃对话",
-    "unknown_conversation": "对话已不存在",
     "invalid_text": "内容为空或超过 {{max}} 字符",
     "invalid_title": "标题长度须为 1–{{max}} 个字符",
-    "native_harness_required": "当前 AI 引擎不支持排入后台任务",
-    "character_runtime_unavailable": "AI 引擎未启动，请到「设置 › AI 引擎」检查后重试",
-    "invalid_answers": "每个问题均须作答",
-    "invalid_approval": "审批仅支持允许或拒绝",
-    "approval_expired": "审批已过期，操作未执行；如仍需要，请重新发起",
-    "not_implemented": "当前平台暂不支持",
-    "no_pending_approval": "当前无待处理的审批",
-    "ambiguous_approval": "当前存在多张待处理审批卡片，请在对应卡片上拒绝",
-    "scope_changed": "工作目录已变动或不可用",
-    "scope_revoked": "工作目录授权已撤销",
-    "scope_expired": "工作目录授权已过期",
-    "unknown_scope": "工作目录授权不存在",
-    "idempotency_conflict": "这条请求与之前发送的不一致，未执行。请重新发起",
-    "character_not_present": "角色当前未在桌面显示",
-    "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
-    "unfinished": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息",
-    "offline": "后台服务未运行",
-    "kernelNotReady": "AI 引擎未就绪",
-    "refused": "后台服务拒绝了该请求，原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
+    "kernelNotReady": "AI 引擎未就绪"
   },
   "reads": {
     "conversations": "对话",

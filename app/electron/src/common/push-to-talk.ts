@@ -170,7 +170,7 @@ export async function replyLocale(agentd: AgentdApi['json'], uiLanguage: UiLangu
 function shortRecovery(code: string, runtime: string | null): string | null {
   if (code === 'native_login_required' && runtime === 'codex') return i18n.t('appCommon:pushToTalk.recovery.codexLogin');
   if (code === 'native_login_required' && runtime === 'claude') return i18n.t('appCommon:pushToTalk.recovery.claudeLogin');
-  if (code === 'local_runtime_missing' || code === 'bundled_runtime_missing') return i18n.t('appCommon:pushToTalk.recovery.runtimeMissing');
+  if (code === 'local_runtime_missing') return i18n.t('appCommon:pushToTalk.recovery.runtimeMissing');
   if (code === 'runtime_protocol_unavailable' || code === 'runtime_version_not_verified') return i18n.t('appCommon:pushToTalk.recovery.protocolUnavailable');
   return null;
 }

@@ -2,8 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { del, put, seg } from '../../bridge/agentd';
-import { codeText } from '../../domain/errorText';
-import { errText } from '../../features/error/errText';
+import { codeText, explain } from '../../domain/errorText';
 import { localized, offWhy, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
 import { Confirm } from '../../shell/feedback';
 import { unmet } from '../../shell/switches';
@@ -66,7 +65,7 @@ function useSavePlugin(id: string) {
       await refresh();
       return true;
     } catch (e) {
-      toast(t('detail.saveFailed', { reason: errText(e) }), { severity: 'danger' });
+      toast(t('detail.saveFailed', { reason: explain(e).text }), { severity: 'danger' });
       return false;
     } finally {
       setBusy(false);
@@ -104,7 +103,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
       onRemoved();
       await refresh();
     } catch (e) {
-      toast(t('detail.removeFailed', { reason: errText(e) }), { severity: 'danger' });
+      toast(t('detail.removeFailed', { reason: explain(e).text }), { severity: 'danger' });
     } finally {
       setRemoving(false);
       setAsking(false);

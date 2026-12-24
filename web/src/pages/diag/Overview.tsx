@@ -12,7 +12,7 @@ import type { NavTarget } from '../../shell/nav';
 import { ErrorPanel } from './ErrorPanel';
 import { gateHolds, GatePanel, SPEAK_WHEN } from './GatePanel';
 import { Processes, type ProcessesProps } from './Processes';
-import { CAP_REASON, lampOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } from './status';
+import { capReason, lampOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } from './status';
 import { UsageCard } from './UsageCard';
 import { serviceTarget } from './useDiagActions';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -187,7 +187,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
         : {
             state: 'failed' as const,
             stateLabel: t('common:status.unavailable'),
-            why: kernelIssue?.detail ?? (h?.runtime.error ? (CAP_REASON[h.runtime.error] ?? t('diag:cap.other')) : t('diag:overview.runtime.unreadable')),
+            why: kernelIssue?.detail ?? (h?.runtime.error ? capReason(h.runtime.error) : t('diag:overview.runtime.unreadable')),
           }),
     micro: 'RUNTIME',
     go: { label: t('diag:overview.runtime.go'), external: true, onClick: () => p.go(kernelIssue?.to ?? { page: 'settings', group: 'kernel', item: 'kernel' }) },
@@ -262,7 +262,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
             stateLabel: v === 'ready' ? t('common:status.ready') : reason ? voiceShort(v, reason) : voiceText(v),
             why:
               v === 'off'
-                ? reason && reason !== 'not_configured' ? said : CAP_REASON.no_tts
+                ? reason && reason !== 'not_configured' ? said : capReason('no_tts')
                 : said !== voiceText(v)
                   ? said
                   : tts?.at ? t('diag:overview.voice.lastLine', { time: formatClock(Date.parse(tts.at)) }) : said,

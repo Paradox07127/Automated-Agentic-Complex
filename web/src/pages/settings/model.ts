@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
-import { saveRefused, shellReason } from '../../domain/errorText';
+import { isConflict, saveRefused, shellReason } from '../../domain/errorText';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { writeSettings } from '../../data/settings';
 import type { Severity } from '../../domain';
@@ -140,9 +140,9 @@ export function useSettingsModel(src: Sources) {
           s.current.merge?.('models', reply);
         }
       } catch (e) {
-        const f = failure(e);
-        if (f.conflict) (Object.keys(by) as Target[]).forEach((t) => s.current.reload?.(t));
-        return refuse(f.text);
+        const { text } = failure(e);
+        if (isConflict(e)) (Object.keys(by) as Target[]).forEach((t) => s.current.reload?.(t));
+        return refuse(text);
       }
       settled(Object.keys(changes));
       return true;

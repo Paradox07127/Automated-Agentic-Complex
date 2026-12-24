@@ -1,4 +1,5 @@
-import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd';
+import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
+import { isConflict } from '../../domain/errorText';
 import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { switchCharacter } from '../../features/character/switchCharacter';

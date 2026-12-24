@@ -4,6 +4,7 @@ import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapsh
 import type { VisualStateKey } from '../../domain';
 import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
 import { processState } from '../../domain/processState';
+import { runtimeError } from '../../domain/runtimeError';
 import { VOICE_REASON_PREFIX } from '../../domain/voiceState';
 import type { Load } from '../../features/usage/load';
 import { labelTable } from '../../features/labelTable';
@@ -139,26 +140,19 @@ export interface DiagIssue {
 const CAP_LABEL: Readonly<Record<string, string>> = labelTable(['generation', 'mouth', 'voice', 'personal_agent'] as const, (id) => i18next.t(`diag:cap.name.${id}`));
 const CAP_ORDER = ['generation', 'mouth', 'voice'];
 
-/** Capability reason codes from agentd (capabilities.py, trace_format.py); personal_agent and generation also carry the
- *  runtime status error (character_agent/integration.py). */
-export const CAP_REASON: Readonly<Record<string, string>> = labelTable(
+/** The voice's and the services' own reasons (capabilities.py); an engine's are domain/runtimeError.ts's. */
+const CAP_REASON: Readonly<Record<string, string>> = labelTable(
   [
-    'missing_api_key', 'sign_in_required', 'plan_usage_not_enabled', 'secret_store_unavailable', 'credential_permissions', 'settings_unreadable',
-    'no_tts', 'no_llm', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'runtime_missing', 'local_runtime_missing',
-    'bundled_runtime_missing', 'runtime_discovery_pending', 'local_node_missing',
-    'runtime_protocol_unavailable', 'codex_model_catalog_unavailable', 'native_login_required', 'pi_connection_missing', 'pi_models_unreadable', 'acp_agent_missing', 'acp_auth_required',
-    'product_login_required', 'product_login_checking', 'pi_provider_model_required', 'character_context_unavailable',
-    'missing_provider_api_key', 'local_no_auth_requires_compatible', 'unauthenticated_provider_requires_loopback',
-    'native_login_requires_native_provider', 'exited', 'timeout', 'plugin_off', 'not_configured', 'start_failed',
-    'breeze_model_absent', 'llm_service_off', 'http_401', 'http_503', 'connection_lost',
+    'settings_unreadable', 'no_tts', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'exited', 'timeout', 'plugin_off', 'not_configured',
+    'start_failed', 'breeze_model_absent', 'http_401', 'http_503', 'connection_lost',
   ] as const,
   (id) => (id === 'not_running' ? i18next.t('common:status.notRunning') : i18next.t(`diag:cap.reason.${id}`)),
 );
 
-/** A capability reason code in words; 其他原因 for a code this page does not know. */
-const capReason = (code: string): string => {
+/** A capability reason code in words; 其他原因 for a code nothing names. */
+export const capReason = (code: string): string => {
   const prefix = VOICE_REASON_PREFIX.find(([p]) => code.startsWith(p))?.[1];
-  return CAP_REASON[code] ?? (prefix ? i18next.t(`diag:cap.reasonPrefix.${prefix}`) : i18next.t('diag:cap.other'));
+  return CAP_REASON[code] ?? runtimeError(code)?.label ?? (prefix ? i18next.t(`diag:cap.reasonPrefix.${prefix}`) : i18next.t('diag:cap.other'));
 };
 
 const CAP_FIX: Readonly<Record<string, NavTarget>> = {

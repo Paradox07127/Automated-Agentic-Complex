@@ -649,19 +649,6 @@ export interface Resources {
     }
   };
   "character": {
-    "api": {
-      "reason": {
-        "no_state": "尚未生成状态",
-        "invalid_character_id": "未能读取当前角色",
-        "invalid_since": "时间范围无效",
-        "invalid_limit": "条数超出范围",
-        "not_found": "后台服务不支持此操作。请重启后台服务后再试；仍不行请在「设置 › 关于」复制诊断信息"
-      },
-      "offline": "后台服务未运行，请等它恢复后再试",
-      "notSent": "请求未能发送",
-      "status": "后台服务返回了错误，原因未知。请重试；仍失败请在「设置 › 关于」复制诊断信息",
-      "noReason": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
-    },
     "scene": {
       "failed": "{{what}}未完成：{{reason}}"
     },
@@ -907,13 +894,8 @@ export interface Resources {
         "add": "加入动作库失败：{{reason}}"
       },
       "reason": {
-        "offline": "后台服务未运行",
         "plugin_off": "动作生成已关闭",
-        "unknown_motion": "该动作已不存在",
-        "library_full": "收藏已满，请先取消一些收藏再试",
-        "no_room": "这里走不开，先把{{ta}}拖到屏幕中间",
-        "busy": "{{ta}}正忙，请稍后重试",
-        "other": "{{reason}}"
+        "busy": "{{ta}}正忙，请稍后重试"
       },
       "group": "收藏或最近",
       "adding": "正在加入动作库"
@@ -1627,6 +1609,22 @@ export interface Resources {
     "head": {
       "meta": "{{name}} · {{count}} 轮"
     },
+    "readBanner": {
+      "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
+      "restarting": "后台服务已停止，约 {{seconds}} 秒后自动重启：当前显示上次读取的对话与任务缓存",
+      "restartingLater": "后台服务短时间内反复崩溃，已暂停，约一分钟后自动重启：当前显示上次读取的对话与任务缓存",
+      "openDiag": "查看诊断 →",
+      "readFailed": "对话记录读取失败",
+      "errorCode": "错误码",
+      "errorCodeValue": "错误码：{{code}}"
+    },
+    "load": {
+      "conversations": "读取对话失败",
+      "tasks": "读取任务失败",
+      "turns": "读取对话记录失败",
+      "offline": "{{what}}：后台服务未运行",
+      "withReason": "{{what}}：{{reason}}"
+    },
     "composer": {
       "noAttach": "{{reason}}，无法附带文件",
       "archived": "已归档对话",
@@ -1822,39 +1820,9 @@ export interface Resources {
       "chooseMic": "选择麦克风"
     },
     "reasons": {
-      "busy": "{{ta}}正在执行，请在结束后重试",
-      "no_llm": "尚无可用模型",
-      "archived": "对话已归档",
-      "conversation_not_active": "非当前活跃对话",
-      "unknown_conversation": "对话已不存在",
       "invalid_text": "内容为空或超过 {{max}} 字符",
       "invalid_title": "标题长度须为 1–{{max}} 个字符",
-      "native_harness_required": "当前 AI 引擎不支持排入后台任务",
-      "character_runtime_unavailable": "AI 引擎未启动，请到「设置 › AI 引擎」检查后重试",
-      "invalid_answers": "每个问题均须作答",
-      "invalid_approval": "审批仅支持允许或拒绝",
-      "approval_expired": "审批已过期，操作未执行；如仍需要，请重新发起",
-      "not_implemented": "当前平台暂不支持",
-      "no_pending_approval": "当前无待处理的审批",
-      "ambiguous_approval": "当前存在多张待处理审批卡片，请在对应卡片上拒绝",
-      "scope_changed": "工作目录已变动或不可用",
-      "scope_revoked": "工作目录授权已撤销",
-      "scope_expired": "工作目录授权已过期",
-      "unknown_scope": "工作目录授权不存在",
-      "idempotency_conflict": "这条请求与之前发送的不一致，未执行。请重新发起",
-      "character_not_present": "角色当前未在桌面显示",
-      "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
-      "unfinished": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息",
-      "offline": "后台服务未运行",
-      "kernelNotReady": "AI 引擎未就绪",
-      "refused": "后台服务拒绝了该请求，原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
-    },
-    "reads": {
-      "conversations": "对话",
-      "turns": "对话记录",
-      "tasks": "任务",
-      "roster": "角色列表",
-      "said": "说过的话"
+      "kernelNotReady": "AI 引擎未就绪"
     }
   };
   "common": {
@@ -1981,11 +1949,6 @@ export interface Resources {
     "tabs": {
       "label": "诊断页签"
     },
-    "readReason": {
-      "unknown_trace": "该轮次未记录事件",
-      "no_trace": "后台服务未启用事件记录库",
-      "no_memory": "后台服务未开启记忆功能"
-    },
     "renderWhy": {
       "unavailable": "当前窗口环境无法接收角色帧数据",
       "notRunning": "角色画面未运行 │ 未上报帧数据",
@@ -2048,44 +2011,17 @@ export interface Resources {
       "noReason": "后台服务未返回原因",
       "other": "原因未知，可点本页上方的「复制诊断信息」",
       "reason": {
-        "missing_api_key": "未配置 API 密钥",
-        "sign_in_required": "未登录 ChatGPT",
-        "plan_usage_not_enabled": "未授权订阅额度",
-        "secret_store_unavailable": "系统凭据存储无法访问",
-        "credential_permissions": "无法安全读取本地凭据文件（须为当前用户所有、只有一个链接、权限为 600）。请修正该文件，或删除后在「设置 › AI 引擎」重新登录；仍失败请复制诊断信息",
         "settings_unreadable": "无法读取配置文件",
         "no_tts": "未配置语音合成，当前仅展示文字",
-        "no_llm": "角色运行环境未就绪",
         "unreachable": "无法连接语音合成服务",
         "bad_stream": "语音合成服务返回的音频流损坏",
         "empty_stream": "语音合成服务未返回音频",
-        "runtime_missing": "AI 引擎未安装",
-        "local_runtime_missing": "未找到本地 AI 引擎程序",
-        "bundled_runtime_missing": "应用内置 AI 引擎不完整",
-        "runtime_discovery_pending": "正在检测 AI 引擎",
-        "local_node_missing": "未找到本地 Node.js",
-        "runtime_protocol_unavailable": "角色入口不可用",
-        "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录",
-        "native_login_required": "尚未登录 AI 引擎",
-        "pi_connection_missing": "Pi 无可用模型连接",
-        "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
-        "acp_agent_missing": "未选择 ACP 智能体",
-        "acp_auth_required": "ACP 智能体尚未登录",
-        "product_login_required": "尚未在应用内登录 AI 引擎",
-        "product_login_checking": "正在检查登录状态",
-        "pi_provider_model_required": "未填写服务提供方和模型",
-        "character_context_unavailable": "角色资料未就绪",
-        "missing_provider_api_key": "未配置 API 密钥",
-        "local_no_auth_requires_compatible": "免密钥连接仅限本地兼容服务",
-        "unauthenticated_provider_requires_loopback": "免密钥连接仅限本地回环地址",
-        "native_login_requires_native_provider": "本地登录须配合本地工具服务使用",
         "exited": "本地模型进程已退出",
         "timeout": "响应超时",
         "plugin_off": "所属功能已关闭",
         "not_configured": "未配置语音合成服务",
         "start_failed": "语音模块启动失败",
         "breeze_model_absent": "尚未安装 Breeze 语音模型",
-        "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
         "http_401": "语音合成服务拒绝了密钥，请检查 API 密钥",
         "http_503": "语音合成服务暂时不可用，请稍后再试",
         "connection_lost": "与语音合成服务的连接已断开，下一句会自动重试"
@@ -2329,7 +2265,6 @@ export interface Resources {
         "usage_cap": "今天的用量已到你设的上限，明天继续；也可以在「设置 › AI 引擎」调整用量限制",
         "day_cap": "这类后台工作今天的次数已用完，明天继续",
         "native_login_required": "当前 AI 引擎尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › AI 引擎」重新检测",
-        "bundled_runtime_missing": "应用未内置该 AI 引擎，请在「设置 › AI 引擎」切换运行来源",
         "runtime_protocol_unavailable": "AI 引擎入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
         "api_error": "AI 引擎调用失败，请在「设置 › AI 引擎」重新检测",
         "pi_connection_missing": "Pi 缺少可用连接：请填写服务提供方，或在 设置 › AI 引擎 中配置 ChatGPT 订阅或 API Key",
@@ -2368,8 +2303,8 @@ export interface Resources {
         "shutting_down": "后台服务正在退出，请稍候或重启应用",
         "character_runtime_unavailable": "AI 引擎尚未启动，请前往「设置 › AI 引擎」重新检测或重启后台服务",
         "delivery_store_unavailable": "任务交付记录暂不可用，请稍后重试",
-        "approval_expired": "该请求已过期，请重新发起",
-        "invalid_answers": "回答格式无效，请重新填写",
+        "approval_expired": "审批已过期，操作未执行；如仍需要，请重新发起",
+        "invalid_answers": "每个问题均须作答",
         "offline": "后台服务未运行",
         "declined": "未确认，请求未发送；如需继续，请重试并在确认框中确认",
         "unclassified_route": "请求被应用拦下，请重试；仍失败时请重启应用，并在「诊断」复制诊断信息",
@@ -2379,7 +2314,6 @@ export interface Resources {
         "invalid_body": "请求被应用拦下，请重试；仍失败时请重启应用，并在「诊断」复制诊断信息",
         "handle_required": "刚才选的文件或文件夹已失效，请重新选择",
         "not_implemented": "当前平台暂不支持此操作",
-        "no_reminder_time": "未识别到提醒时间或内容，请明确说明时间与事项后重试",
         "no_commitments": "提醒暂时不可用：后台服务仍在启动，或提醒记录未能加载。请稍后重试；仍不行时在「诊断」重启后台服务",
         "invalid_text": "内容为空或超出长度上限，请修改后重试",
         "no_pending_approval": "当前没有待批准的请求，无需拒绝",
@@ -2397,7 +2331,7 @@ export interface Resources {
         "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
         "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
         "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
-        "invalid_payload": "请求内容无效",
+        "invalid_payload": "内容不完整，请检查后重试",
         "model_access_denied": "无权访问所选模型",
         "provider_unreachable": "无法连接模型服务",
         "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
@@ -2407,7 +2341,7 @@ export interface Resources {
         "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试",
         "invalid_scope": "所选文件夹不可用",
         "scope_expired": "该目录授权已过期",
-        "no_attention": "后台观察模块未运行",
+        "no_attention": "屏幕感知未开启，请在「功能 › 屏幕感知」中开启后重试",
         "acp_install_unsupported": "该智能体无可用安装包",
         "acp_installer_missing": "本机未安装 npm 或 uv",
         "runtime_unavailable": "AI 引擎暂不可用",
@@ -2453,26 +2387,59 @@ export interface Resources {
         "logout_unsupported": "该 ACP 智能体不支持在应用内登出，请使用其原生方式登出",
         "unknown_auth_method": "该 ACP 智能体未提供此登录方式，请点击「重新检测」后重试",
         "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
-        "unsupported_anthropic_endpoint": "API 凭据仅支持 Anthropic 官方地址",
         "secret_store_unavailable": "系统凭据存储无法访问",
-        "credential_permissions": "无法读取本地凭据文件",
-        "setting_not_saved": "没能写进设置文件，请重试",
+        "credential_permissions": "无法安全读取本地凭据文件（须为当前用户所有、只有一个链接、权限为 600）。请修正该文件，或删除后在「设置 › AI 引擎」重新登录；仍失败请复制诊断信息",
         "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
-        "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
         "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
         "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
-        "native_login_requires_native_provider": "兼容 API 不支持使用本机 CLI 的登录",
-        "credentials_missing": "该连接尚未配置 API Key",
+        "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
         "pi_model_unavailable": "Pi 未找到所选模型",
         "pi_runner_error": "Pi 运行异常，请重新检测",
-        "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本"
+        "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本",
+        "unknown_conversation": "对话已不存在",
+        "scope_changed": "工作目录已变动或不可用",
+        "unknown_scope": "工作目录授权不存在",
+        "idempotency_conflict": "这条请求与之前发送的不一致，未执行。请重新发起",
+        "character_not_present": "角色当前未在桌面显示",
+        "task_not_active": "任务已结束，不在运行中",
+        "unknown_session": "未找到该会话",
+        "not_own": "外部智能体会话不支持在此操作",
+        "idle": "会话当前未运行，无法发送消息",
+        "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
+        "personal_runtime_required": "AI 引擎尚未就绪，请稍候再试，或在设置的「AI 引擎」页重新检测",
+        "checkpoint_missing": "未找到可继续的断点进度",
+        "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
+        "job_store_unavailable": "任务存储暂不可用，请稍后重试；仍失败请在「设置 › 关于」复制诊断信息",
+        "unknown_artifact": "未找到该产物文件",
+        "no_previous_version": "该产物无可用的上一版本",
+        "unknown_fact": "该记忆条目已不存在",
+        "invalid_kind": "这一类记忆不能记在这里。请从「新增」列出的类别中重新选择后再试",
+        "no_episodes": "活动记录未开启，请在「功能」中开启每日简报后重试",
+        "unknown_episode": "该活动片段已不存在",
+        "invalid_title": "标题为空或过长",
+        "page_text_off": "未开启读取窗口文字，请在「设置 › 隐私」中开启「窗口文字与网页正文」后重试",
+        "source_permission_revoked": "来源授权已撤销",
+        "evidence_expired": "出处原文仅保留 48 小时，该片段已过期清理",
+        "task_understanding_unavailable": "任务理解功能未开启，请在「功能」中开启屏幕感知后重试",
+        "invalid_range": "时间范围无效",
+        "brief_busy": "已有简报正在生成，请稍后再试",
+        "brief_disabled": "简报功能未开启，或屏幕感知已关闭/暂停；请在「功能」中检查开关状态",
+        "brief_period_incomplete": "当前统计周期尚未结束",
+        "brief_period_expired": "该时段的观察记录已清理",
+        "worklog_unavailable": "后台简报模块未运行",
+        "unknown_motion": "该动作已不存在",
+        "library_full": "收藏已满，请先取消一些收藏再试",
+        "no_room": "这里走不开，先把{{ta}}拖到屏幕中间",
+        "unknown_trace": "该轮次未记录事件",
+        "no_trace": "后台服务未启用事件记录库",
+        "no_memory_journal": "后台服务未开启记忆功能",
+        "not_found": "没有找到这一项。请刷新后重试；仍不行请在「诊断」重启后台服务"
       },
       "byStatus": {
-        "notSent": "应用未能完成该请求",
         "notFound": "未找到对应记录",
         "unavailable": "该功能模块暂不可用",
-        "invalid": "请求参数无效或不被接受",
-        "server": "后台服务处理出错"
+        "invalid": "后台服务拒绝了该请求，原因未知。请再试一次；反复出现时在「诊断」复制诊断信息",
+        "server": "后台服务出错了。请重试；仍不行请在「诊断」重启后台服务"
       },
       "serverFault": {
         "route": "后台服务处理出错：{{route}}",
@@ -2490,15 +2457,7 @@ export interface Resources {
         "passed": "检查通过",
         "failed": "检查没通过"
       },
-      "read": {
-        "failed": "读取失败",
-        "notSent": "未能发送请求",
-        "status": "后台服务返回状态码 {{status}}"
-      },
-      "call": {
-        "unfinished": "操作未完成",
-        "refused": "后台服务拒绝了该请求（{{status}}）"
-      }
+      "unknown": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
     },
     "errorNotice": {
       "openLogs": "打开日志",
@@ -4066,19 +4025,8 @@ export interface Resources {
       "idle": "最久未用"
     },
     "errors": {
-      "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
-      "unknown_fact": "该记忆条目已不存在",
       "invalid_text": "内容为空或超过 500 字符",
-      "invalid_kind": "这一类记忆不能记在这里。请从「新增」列出的类别中重新选择后再试",
-      "unknown_character": "该角色已不在角色列表中。请从角色列表重新打开记忆，或改记为共享记忆",
-      "unknown_episode": "该活动片段已不存在",
-      "invalid_title": "标题为空或过长",
-      "page_text_off": "未开启读取窗口文字，请在「设置 › 隐私」中开启「窗口文字与网页正文」后重试",
-      "source_permission_revoked": "来源授权已撤销",
-      "evidence_expired": "出处原文仅保留 48 小时，该片段已过期清理",
-      "task_understanding_unavailable": "任务理解功能未开启，请在「功能」中开启屏幕感知后重试",
-      "no_attention": "屏幕感知未开启，请在「功能 › 屏幕感知」中开启后重试",
-      "bridgeRefused": "当前窗口无权发起该请求"
+      "unknown_character": "该角色已不在角色列表中。请从角色列表重新打开记忆，或改记为共享记忆"
     },
     "plate": {
       "label": "档案：{{name}}",
@@ -5012,24 +4960,6 @@ export interface Resources {
       "deny": "否认",
       "ctx": "上下文"
     },
-    "errors": {
-      "unknown_fact": "该条目已不存在",
-      "unknown_episode": "该活动片段已不存在",
-      "evidence_expired": "出处仅保留 48 小时，现已清理",
-      "task_understanding_unavailable": "任务推断功能未开启",
-      "no_attention": "观察功能未开启",
-      "invalid_range": "时间范围无效",
-      "invalid_payload": "请求内容无效",
-      "bridgeRefused": "此窗口无法执行该操作，请从主窗口再试",
-      "rejected": "操作未被接受，请重试；仍不行请重启应用"
-    },
-    "briefErrors": {
-      "brief_busy": "已有简报正在生成，请稍后再试",
-      "brief_disabled": "简报功能未开启，或屏幕感知已关闭/暂停；请在「功能」中检查开关状态",
-      "brief_period_incomplete": "当前统计周期尚未结束",
-      "brief_period_expired": "该时段的观察记录已清理",
-      "worklog_unavailable": "后台简报模块未运行"
-    },
     "briefs": {
       "period": {
         "daily": "日报",
@@ -5426,17 +5356,6 @@ export interface Resources {
         "decide": "提交决定",
         "answer": "提交回答"
       }
-    },
-    "err": {
-      "client": "客户端未完成该操作",
-      "offline": "后台服务未运行",
-      "refused": "客户端拒绝了该请求",
-      "unfinished": "客户端未完成该请求",
-      "unauthorized": "后台服务拒绝访问",
-      "notFound": "后台服务未找到该资源",
-      "badRequest": "后台服务不接受该请求",
-      "unavailable": "后台服务该模块暂不可用",
-      "server": "后台服务出错了。请重试；仍不行请重启应用"
     },
     "load": {
       "tomorrow": "明天 {{time}}"
@@ -6001,8 +5920,6 @@ export interface Resources {
       }
     },
     "api": {
-      "noNative": "设置服务无响应",
-      "offline": "后台服务未运行",
       "refused": "后台服务未接受此项修改",
       "testFailed": "测试没有完成，原因无法识别，请再测一次"
     },
@@ -8975,31 +8892,8 @@ export interface Resources {
       "reason": "「{{agent}}」与「{{code}}」均尚未开启。请在「功能」中开启任意一项，开启后即可在此查看与管理任务或会话。"
     },
     "actions": {
-      "reason": {
-        "invalid_state": "任务当前状态不支持此操作",
-        "task_not_active": "任务已结束，不在运行中",
-        "unknown_character_task": "未找到该角色任务",
-        "unknown_session": "未找到该会话",
-        "not_own": "外部智能体会话不支持在此操作",
-        "idle": "会话当前未运行，无法发送消息",
-        "archived": "会话已归档",
-        "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
-        "character_busy": "{{ta}}正在执行，请稍后再试",
-        "personal_runtime_required": "AI 引擎尚未就绪，请稍候再试，或在设置的「AI 引擎」页重新检测",
-        "checkpoint_missing": "未找到可继续的断点进度",
-        "invalid_payload": "内容不完整，请检查后重试",
-        "invalid_answers": "每个问题均须作答",
-        "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
-        "approval_expired": "该请求已过期",
-        "job_not_resumable": "该任务当前不可继续执行",
-        "job_store_unavailable": "任务存储暂不可用，请稍后重试；仍失败请在「设置 › 关于」复制诊断信息",
-        "not_found": "未找到该条目",
-        "unknown_artifact": "未找到该产物文件",
-        "no_previous_version": "该产物无可用的上一版本"
-      },
       "incomplete": "操作未完成，原因未知。可稍后重试，或复制诊断信息反馈",
       "incompleteWith": "操作未完成：{{message}}",
-      "offline": "后台服务未运行。请稍候再试；一直不恢复请退出并重新打开 Agentic Complex",
       "nothingToStop": "该任务当前无运行中的进程可停止",
       "cannotNote": "该任务当前状态不支持补充说明",
       "copyCode": "复制诊断信息",

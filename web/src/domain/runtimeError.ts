@@ -8,44 +8,52 @@ export interface RuntimeError {
   fix?: { row: string; action: string };
 }
 
-/** The settings row that fixes a code, with the words of the key that goes there. */
-const FIX: Partial<Record<string, readonly [row: string, action: keyof Resources['settings']['runtimeFix']]>> = {
-  missing_api_key: ['apikey', 'apiKey'],
-  provider_profile_requires_api_key: ['apikey', 'apiKey'],
-  local_runtime_missing: ['exe', 'exe'],
-  bundled_runtime_missing: ['runsrc', 'runsrc'],
-  product_login_required: ['kernelLogin', 'login'],
-  product_login_not_selected: ['acct', 'acct'],
-  login_denied: ['kernelLogin', 'login'],
-  login_timeout: ['kernelLogin', 'login'],
-  login_failed: ['kernelLogin', 'login'],
-  local_node_missing: ['exe', 'exe'],
-  pi_provider_model_required: ['provider', 'provider'],
-  pi_connection_missing: ['svc', 'connection'],
-  pi_models_unreadable: ['svc', 'connection'],
-  acp_agent_missing: ['acpAgent', 'acpAgent'],
-  acp_agent_unlockable: ['svc', 'connection'],
-  acp_auth_required: ['kernelLogin', 'login'],
-  missing_anthropic_api_key: ['apikey', 'apiKey'],
-  missing_provider_api_key: ['apikey', 'apiKey'],
-  unsupported_anthropic_endpoint: ['apiBase', 'apiBase'],
-  credential_permissions: ['apikey', 'apiKey'],
-  model_no_tools: ['chatModel', 'chatModel'],
-  local_no_auth_requires_compatible: ['provider', 'provider'],
-  unauthenticated_provider_requires_loopback: ['apiBase', 'apiBase'],
-  native_login_requires_native_provider: ['acct', 'acct'],
-  select_model: ['chatModel', 'chatModel'],
-  credentials_missing: ['apikey', 'apiKey'],
-  pi_node_version_mismatch: ['runsrc', 'runsrc'],
+/** What an engine that cannot run needs: `wait`, nothing (it passes, or is no fault of the engine); a sign-in; a setting nobody made. */
+type Kind = 'wait' | 'signIn' | 'notSet' | 'fault';
+
+/** Each code's kind, the settings row that fixes it and the words of the key that goes there. */
+const CODES: Partial<Record<string, readonly [kind: Kind, row?: string, action?: keyof Resources['settings']['runtimeFix']]>> = {
+  runtime_discovery_pending: ['wait'],
+  product_login_checking: ['wait'],
+  login_pending: ['wait'],
+  character_context_unavailable: ['wait'],
+  native_login_required: ['signIn'],
+  sign_in_required: ['signIn'],
+  login_rejected: ['signIn'],
+  product_login_required: ['signIn', 'kernelLogin', 'login'],
+  login_denied: ['signIn', 'kernelLogin', 'login'],
+  login_timeout: ['signIn', 'kernelLogin', 'login'],
+  login_failed: ['signIn', 'kernelLogin', 'login'],
+  acp_auth_required: ['signIn', 'kernelLogin', 'login'],
+  product_login_not_selected: ['notSet', 'acct', 'acct'],
+  select_model: ['notSet', 'chatModel', 'chatModel'],
+  pi_provider_model_required: ['notSet', 'provider', 'provider'],
+  pi_connection_missing: ['notSet', 'svc', 'connection'],
+  pi_models_unreadable: ['notSet', 'svc', 'connection'],
+  acp_agent_missing: ['notSet', 'acpAgent', 'acpAgent'],
+  acp_agent_unlockable: ['fault', 'svc', 'connection'],
+  missing_api_key: ['notSet', 'apikey', 'apiKey'],
+  missing_anthropic_api_key: ['notSet', 'apikey', 'apiKey'],
+  missing_provider_api_key: ['notSet', 'apikey', 'apiKey'],
+  provider_profile_requires_api_key: ['notSet', 'apikey', 'apiKey'],
+  local_runtime_missing: ['fault', 'exe', 'exe'],
+  local_node_missing: ['fault', 'exe', 'exe'],
+  credential_permissions: ['fault', 'apikey', 'apiKey'],
+  local_no_auth_requires_compatible: ['fault', 'provider', 'provider'],
+  unauthenticated_provider_requires_loopback: ['fault', 'apiBase', 'apiBase'],
+  native_login_requires_native_provider: ['fault', 'acct', 'acct'],
+  pi_node_version_mismatch: ['fault', 'runsrc', 'runsrc'],
 };
+
+export const runtimeKind = (code: string | null): Kind => (code && CODES[code]?.[0]) || 'fault';
 
 /** What `settings:runtimeError` or codeText says of `code`; undefined for a code neither names. */
 export function runtimeError(code: string): RuntimeError | undefined {
   const key = `settings:runtimeError.${code}`;
   const label = i18next.exists(key) ? tKey(key) : codeText(code);
   if (label === null) return undefined;
-  const fix = FIX[code];
-  return { label, ...(fix && { fix: { row: fix[0], action: i18next.t(`settings:runtimeFix.${fix[1]}`) } }) };
+  const [, row, action] = CODES[code] ?? [];
+  return { label, ...(row && action && { fix: { row, action: i18next.t(`settings:runtimeFix.${action}`) } }) };
 }
 
 /** An unknown code still reads as a sentence; the code itself goes into the tooltip. */

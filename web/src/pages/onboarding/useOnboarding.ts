@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type DesktopState, type OnboardingStep } from '../../bridge';
-import { bridgeFailure, failureText } from '../../domain/errorText';
+import { explain } from '../../domain/errorText';
 import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { switchCharacter } from '../../features/character/switchCharacter';
@@ -13,11 +13,6 @@ import { toast } from '../../shell/toast';
 
 /** The open step, so that a reload of the window stays on it; a new window starts at 1. */
 const STEP_KEY = 'onboarding.step';
-
-function errorText(e: unknown): string {
-  const { code, detail } = bridgeFailure(e);
-  return failureText({ status: 0, code, detail }).text;
-}
 
 /** Whether she is on the desktop: unread until the desktop reports, appearing while a switch loads her. */
 export type Desk = 'unread' | 'appearing' | 'here' | 'hidden';
@@ -35,7 +30,7 @@ export function useOnboarding() {
   const readCharacters = useCallback(() => void refetch(), [refetch]);
   /** null until read. */
   const characters = roster.data ?? null;
-  const rosterError = roster.error && i18next.t('ui:pageIssues.readFailed', { what: i18next.t('onboarding:char.roster'), reason: errorText(roster.error) });
+  const rosterError = roster.error && i18next.t('ui:pageIssues.readFailed', { what: i18next.t('onboarding:char.roster'), reason: explain(roster.error).text });
   const client = useQueryClient();
   const [state, setState] = useState<DesktopState | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -96,7 +91,7 @@ export function useOnboarding() {
       setDone(true);
       return true;
     } catch (e) {
-      setFinishError(errorText(e));
+      setFinishError(explain(e).text);
       return false;
     } finally {
       setBusy(false);

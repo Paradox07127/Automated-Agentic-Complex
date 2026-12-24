@@ -10,7 +10,8 @@ import { FACTS_KEY } from '../../data/memory';
 import type { Episode } from '../../domain';
 import { useFeedback } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
-import { errorText, itemLabel, TASK_KEY, type TaskGuess } from './data';
+import { itemLabel, TASK_KEY, type TaskGuess } from './data';
+import { explain } from '../../domain/errorText';
 
 /** Minutes an activity correction holds. */
 const CORRECTION_MIN = 60;
@@ -38,7 +39,7 @@ export function useActions(): ObserveActions {
       const back = undo?.(r);
       toast(done, back ? { action: { label: t('common:actions.undo'), onClick: back } } : {});
     } catch (e) {
-      toast(t(`actions.failed.${what}`, { reason: errorText(e) }), { severity: 'danger' });
+      toast(t(`actions.failed.${what}`, { reason: explain(e).text }), { severity: 'danger' });
     }
     refresh(key);
   };
@@ -64,7 +65,7 @@ export function useActions(): ObserveActions {
               toast(r.facts > 0 ? t('actions.deletedFacts', { count: r.facts }) : t('actions.deleted'));
               done();
             } catch (err) {
-              toast(t('actions.deleteFailed', { reason: errorText(err) }), { severity: 'danger' });
+              toast(t('actions.deleteFailed', { reason: explain(err).text }), { severity: 'danger' });
             }
             dropRecordReads(qc);
           })(),
@@ -103,13 +104,13 @@ export function useActions(): ObserveActions {
         const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ type: types[i]!, reason: r.reason as unknown }] : []));
         const names = (list: string[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(list.map(itemLabel));
         if (failed.length === 0) toast(t('actions.itemsCleared'));
-        else if (failed.length === types.length) toast(t('actions.failed.clear', { reason: errorText(failed[0]!.reason) }), { severity: 'danger' });
+        else if (failed.length === types.length) toast(t('actions.failed.clear', { reason: explain(failed[0]!.reason).text }), { severity: 'danger' });
         else
           toast(
             t('actions.clearedSome', {
               done: names(types.filter((type) => !failed.some((f) => f.type === type))),
               failed: names(failed.map((f) => f.type)),
-              reason: errorText(failed[0]!.reason),
+              reason: explain(failed[0]!.reason).text,
             }),
             { severity: 'danger' },
           );

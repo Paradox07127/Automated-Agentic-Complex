@@ -7,7 +7,7 @@ import type { Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { Icon, ReadIssue, Skel, type MenuItem } from '../../ui';
 import { KitGlyph, MoreMenu, PanelHead } from '../../ui/game';
-import { failure } from './api';
+import { explain } from '../../domain/errorText';
 import { Panel } from './Panel';
 import styles from './PersonaPane.module.css';
 
@@ -64,7 +64,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
           return true;
         },
         (e: unknown) => {
-          toast(t('persona.saveFailed', { reason: failure(e).text }), { severity: 'danger' });
+          toast(t('persona.saveFailed', { reason: explain(e).text }), { severity: 'danger' });
           return false;
         },
       );
@@ -79,6 +79,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
       {body}
     </Panel>
   );
+  if (q.isError) return panel(<ErrBar message={t('persona.readFailed', { reason: explain(q.error).text })} onRetry={() => void q.refetch()} />);
   const p = q.data;
   if (!p) return panel(<Skel rows={6} still={q.isError} />);
   const defaults = { ...BLANK, ...p.defaults };

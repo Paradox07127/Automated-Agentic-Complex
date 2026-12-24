@@ -44,7 +44,7 @@ const REASONS = {
 
 function tryReason(reason: string): string {
   const key = (Object.keys(REASONS) as Array<keyof typeof REASONS>).find((k) => REASONS[k].includes(reason)) ?? (/^(unsupported_|http_5\d\d$)/.test(reason) ? 'generate_failed' : null);
-  return i18next.t(key ? `character:generate.reason.${key}` : 'character:api.noReason');
+  return i18next.t(key ? `character:generate.reason.${key}` : 'domain:errorText.unknown');
 }
 
 export function GenerateTry(p: GenerateTryProps) {

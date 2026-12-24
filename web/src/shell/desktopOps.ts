@@ -1,6 +1,6 @@
 import { getBridge, type LookWindow } from '../bridge';
 import { browserUnknownText } from '../bridge/platformText';
-import { bridgeFailure, failureText } from '../domain/errorText';
+import { bridgeFailure, explain } from '../domain/errorText';
 import i18next from '../i18n';
 import { toast } from './toast';
 
@@ -13,7 +13,7 @@ function lookWhy(e: unknown): string {
   if (code === 'offline') return detail || i18next.t('shell:agentdOffline');
   // An `op_failed` detail reads `POST /say status <status> <code>`.
   const failed = code === 'op_failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detail ?? '') : null;
-  if (failed) return failureText({ status: Number(failed[2]), code: failed[3] || null, body: { route: failed[1] } }).text;
+  if (failed) return explain({ status: Number(failed[2]), code: failed[3] || null, body: { route: failed[1] } }).text;
   const why = LOOK_WHY.find((k) => k === detail);
   if (why === 'browser_unknown') return browserUnknownText();
   return why ? i18next.t(`appCommon:look.why.${why}`) : i18next.t('shell:desktop.notAccepted');

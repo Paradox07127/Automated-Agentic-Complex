@@ -3,8 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type PickedHandle } from '../../bridge';
 import { AgentdCallError, post, seg } from '../../bridge/agentd';
-import { codeText } from '../../domain/errorText';
-import { errText } from '../../features/error/errText';
+import { codeText, explain } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { localized, PLUGIN_TABLE_KEY } from '../../shell/pluginTable';
 import { toast } from '../../shell/toast';
@@ -56,7 +55,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
       else toast(t('install.doneOff', { name, names: off.map((id) => nameOf(id)).join(t('listSep')) }), { severity: 'warning' });
       onInstalled(preview.id);
     } catch (e) {
-      toast(t('install.failed', { reason: errText(e) }), { severity: 'danger' });
+      toast(t('install.failed', { reason: explain(e).text }), { severity: 'danger' });
     } finally {
       if (confirm) {
         setStaged(null);
@@ -132,7 +131,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
 /** Why a package was not imported: the error table's reason and next step, with the plugin.json entry at fault for its author, or the general sentence. */
 function importFailed(e: unknown): string {
   const known = e instanceof AgentdCallError ? codeText(e.code) : null;
-  if (!known) return i18next.t('userPlugins:import.failed', { reason: errText(e) });
+  if (!known) return i18next.t('userPlugins:import.failed', { reason: explain(e).text });
   const text = i18next.t('userPlugins:import.refused', { reason: known });
   return e instanceof AgentdCallError && e.code === 'plugin_invalid_manifest' && e.detail ? `${text}\nplugin.json: ${e.detail}` : text;
 }

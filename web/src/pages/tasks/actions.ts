@@ -1,14 +1,14 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
-import { AgentdCallError, isConflict, post, seg, stopWork } from '../../bridge/agentd';
+import { AgentdCallError, post, seg, stopWork } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { revealText } from '../../bridge/platformText';
 import { AGENT_NAME, interactionDismiss, type Approval, type Artifact, type Delivery, type Question, type Session, type Task } from '../../domain';
 import { roleView } from '../../features/approval/approvalView';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
 import { notStopped } from '../../features/task';
-import { bridgeFailure, codeText, conflictText, failureText } from '../../domain/errorText';
+import { bridgeFailure, codeText, explain, isConflict } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
@@ -27,31 +27,6 @@ export interface ActionDeps {
   reload: () => Promise<unknown> | void;
 }
 
-/** Codes the task page's writes return that have a short reason of their own. */
-const REASON_CODES = [
-  'invalid_state',
-  'task_not_active',
-  'unknown_character_task',
-  'unknown_session',
-  'not_own',
-  'idle',
-  'archived',
-  'start_failed',
-  'character_busy',
-  'personal_runtime_required',
-  'checkpoint_missing',
-  'invalid_payload',
-  'invalid_answers',
-  'invalid_approval',
-  'approval_expired',
-  'job_not_resumable',
-  'job_store_unavailable',
-  'not_found',
-  'unknown_artifact',
-  'no_previous_version',
-] as const;
-const hasReason = (code: string): code is (typeof REASON_CODES)[number] => (REASON_CODES as readonly string[]).includes(code);
-
 /** Toast text for a failed write: offline, someone else's change, or a short reason; null when its plug-in is off. */
 export function failMessage(e: unknown): string | null {
   if (!(e instanceof AgentdCallError)) {
@@ -60,15 +35,13 @@ export function failMessage(e: unknown): string | null {
     return message ? i18next.t('tasks:actions.incompleteWith', { message }) : i18next.t('tasks:actions.incomplete');
   }
   if (isPluginOff(e)) return null;
-  if (e.code === 'offline') return i18next.t('tasks:actions.offline');
-  if (isConflict(e)) return conflictText();
-  return hasReason(e.code) ? i18next.t(`tasks:actions.reason.${e.code}`) : failureText(e).text;
+  return explain(e).text;
 }
 
 /** Whether a failure's toast is a generic sentence that does not name the cause. */
 function unknownCause(e: unknown): boolean {
   if (!(e instanceof AgentdCallError)) return !(e instanceof Error && e.message);
-  return !hasReason(e.code) && !isConflict(e) && failureText(e).code !== null;
+  return explain(e).code !== null;
 }
 
 /** Stop by source: a job, a character ledger task, an own coding session's turn, else the live run. */

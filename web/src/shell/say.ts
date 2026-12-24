@@ -1,6 +1,6 @@
 import { AgentdCallError, post } from '../bridge/agentd';
 import { ellipsize } from '../domain';
-import { errText } from '../features/error';
+import { explain } from '../domain/errorText';
 import i18next from '../i18n';
 import { navigate } from './nav';
 import { toast } from './toast';
@@ -18,6 +18,6 @@ export async function ask(text: string, key: string = crypto.randomUUID()) {
     navigate({ page: 'chat' });
   } catch (e) {
     if (timedOut(e)) toast(i18next.t('shell:palette.ask.timedOut', { text: ellipsize(text, 16) }), { severity: 'warning', action: { label: i18next.t('shell:palette.ask.look'), onClick: () => navigate({ page: 'chat' }) } });
-    else toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void ask(text, offline(e) ? key : undefined) } });
+    else toast(i18next.t('shell:palette.ask.fail', { reason: explain(e).text }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void ask(text, offline(e) ? key : undefined) } });
   }
 }

@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
-import { AgentdCallError, del, get, post, seg } from '../../bridge/agentd';
+import { del, get, post, seg } from '../../bridge/agentd';
 import type { ObservationBriefDismissedResponse, ObservationBriefsRequestedResponse, ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
 import { DAY } from '../../domain/units';
 import i18next from '../../i18n';
-import { errorText, isOne } from '../../features/observe/data';
+import { isOne } from '../../features/observe/data';
+import { explain } from '../../domain/errorText';
 
 const PERIODS = ['daily', 'weekly'] as const;
 
@@ -21,10 +22,7 @@ export type Brief = ObservationBriefsResponse['reports'][number];
 
 const LIST = ['observe', 'briefs'] as const;
 
-const REASONS = ['brief_busy', 'brief_disabled', 'brief_period_incomplete', 'brief_period_expired', 'worklog_unavailable'] as const;
-
-export const briefError = (e: unknown): string =>
-  e instanceof AgentdCallError && isOne(REASONS, e.code) ? i18next.t(`observe:briefErrors.${e.code}`) : errorText(e);
+export const briefError = (e: unknown): string => explain(e).text;
 
 const lastDay = (r: Brief) => Date.parse(r.date) + (r.period === 'weekly' ? 6 * DAY : 0);
 

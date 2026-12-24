@@ -5,6 +5,7 @@ import { getBridge, type DesktopState } from '../../bridge';
 import type { RuntimeChildState, RuntimeService } from '../../bridge/runtimeSnapshot';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { processState, VOICE_LAMP, type Lamp } from '../../domain/processState';
+import { runtimeKind } from '../../domain/runtimeError';
 import { voiceShort } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { navigate as go, type NavTarget } from '../../shell/nav';
@@ -50,19 +51,12 @@ function observing(on: boolean, s: DesktopState | null): [Lamp, string] | undefi
   return ['paused', s.quietUntil === null ? i18next.t('common:status.paused') : i18next.t('home:status.observe.pausedUntil', { time: formatClock(s.quietUntil) })];
 }
 
-/** `/character/runtime` codes that pass on their own (a scan or sign-in check under way) or that are no fault of the
- *  engine (no character yet): no tab for those. */
-const KERNEL_WAIT: ReadonlySet<string> = new Set(['runtime_discovery_pending', 'product_login_checking', 'login_pending', 'character_context_unavailable']);
-const KERNEL_SIGN_IN: ReadonlySet<string> = new Set(['native_login_required', 'product_login_required', 'sign_in_required', 'login_denied', 'login_timeout', 'login_rejected', 'login_failed', 'acp_auth_required']);
-const KERNEL_NOT_SET: ReadonlySet<string> = new Set([
-  'product_login_not_selected', 'select_model', 'pi_provider_model_required', 'pi_connection_missing', 'pi_models_unreadable', 'acp_agent_missing', 'missing_api_key',
-  'missing_anthropic_api_key', 'missing_provider_api_key', 'provider_profile_requires_api_key',
-]);
-
 /** AI 引擎 while the chat route cannot answer: not signed in, not set up, or else unavailable; undefined while it can. */
 function kernel(chat: { ready: boolean; error: string | null } | undefined): [Lamp, string] | undefined {
-  if (!chat || chat.ready || (chat.error && KERNEL_WAIT.has(chat.error))) return undefined;
-  const why = chat.error && KERNEL_SIGN_IN.has(chat.error) ? 'home:status.kernel.signIn' : chat.error && KERNEL_NOT_SET.has(chat.error) ? 'common:status.notSetUp' : 'common:status.unavailable';
+  if (!chat || chat.ready) return undefined;
+  const kind = runtimeKind(chat.error);
+  if (kind === 'wait') return undefined;
+  const why = kind === 'signIn' ? 'home:status.kernel.signIn' : kind === 'notSet' ? 'common:status.notSetUp' : 'common:status.unavailable';
   return ['failed', i18next.t(why)];
 }
 

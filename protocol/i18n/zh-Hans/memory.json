@@ -103,19 +103,8 @@
     "idle": "最久未用"
   },
   "errors": {
-    "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
-    "unknown_fact": "该记忆条目已不存在",
     "invalid_text": "内容为空或超过 500 字符",
-    "invalid_kind": "这一类记忆不能记在这里。请从「新增」列出的类别中重新选择后再试",
-    "unknown_character": "该角色已不在角色列表中。请从角色列表重新打开记忆，或改记为共享记忆",
-    "unknown_episode": "该活动片段已不存在",
-    "invalid_title": "标题为空或过长",
-    "page_text_off": "未开启读取窗口文字，请在「设置 › 隐私」中开启「窗口文字与网页正文」后重试",
-    "source_permission_revoked": "来源授权已撤销",
-    "evidence_expired": "出处原文仅保留 48 小时，该片段已过期清理",
-    "task_understanding_unavailable": "任务理解功能未开启，请在「功能」中开启屏幕感知后重试",
-    "no_attention": "屏幕感知未开启，请在「功能 › 屏幕感知」中开启后重试",
-    "bridgeRefused": "当前窗口无权发起该请求"
+    "unknown_character": "该角色已不在角色列表中。请从角色列表重新打开记忆，或改记为共享记忆"
   },
   "plate": {
     "label": "档案：{{name}}",

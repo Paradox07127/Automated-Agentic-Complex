@@ -66,20 +66,39 @@ export function bridgeFailure(e: unknown): { code: string | null; detail: string
   };
 }
 
-/** A rejected bridge op in words; a code nothing names goes to the console as it came. */
+/** A rejected bridge op in words. The shell's own `busy` has no sentence here: the table words agentd's. */
 export function shellReason(e: unknown): string {
-  const { code, detail } = bridgeFailure(e);
-  if ((code === 'failed' || code === 'busy') && detail) return detail;
-  if (code === 'not_implemented') return i18next.t('features:character.notSupported');
-  if (code === 'config_unreadable') return i18next.t('character:settings.configUnreadable');
-  // Of domain:errorText.code only `offline`: it words others (`busy`) for chat.
-  if (code === 'offline') return i18next.t('domain:errorText.code.offline');
-  if (failureEntry(code)) return failureLine({ code: code! });
-  console.warn('shell op failed', e);
-  return i18next.t('domain:errorText.unfinished.any');
+  const { text, code } = explain(e, { busy: i18next.t('domain:errorText.unknown') });
+  if (code) console.warn('shell op failed', e);
+  return text;
 }
 
-export const conflictText = (): string => i18next.t('domain:errorText.conflict');
+/** 409 codes meaning someone else changed the row first; reload and say conflictText. agentd's other 409 codes are refusals. */
+const CONFLICT_CODES: ReadonlySet<string> = new Set([
+  'generation_mismatch',
+  'already_decided',
+  'expired',
+  'cancelled',
+  'abandoned',
+  'interaction_version_changed',
+  'delivery_revoked',
+  'version_conflict',
+  'run_changed',
+  'run_finished',
+  'character_changed',
+  'revision_conflict',
+  'cascade_changed',
+  'continuation_changed',
+  'stale_line',
+  'stale_generation',
+  'interaction_cancelled',
+  'interaction_character_changed',
+]);
+
+/** Someone else changed what the call wrote: an agentd error with a CONFLICT_CODES code, whatever its status. By name: bridge/agentd.ts imports the domain. */
+export const isConflict = (e: unknown): boolean => e instanceof Error && e.name === 'AgentdCallError' && CONFLICT_CODES.has((e as Error & { code: string }).code);
+
+const conflictText = (): string => i18next.t('domain:errorText.conflict');
 
 /** The Shell verified a visible character catalog change whose directory sync failed. */
 export const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
@@ -95,19 +114,18 @@ export function codeText(code: string | null | undefined): string | null {
 }
 
 function statusText(status: number): string {
-  if (status === 0) return i18next.t('domain:errorText.byStatus.notSent');
   if (status === 401 || status === 403) return i18next.t('domain:errorText.code.unauthorized');
   if (status === 404) return i18next.t('domain:errorText.byStatus.notFound');
   if (status === 503) return i18next.t('domain:errorText.byStatus.unavailable');
   if (status >= 400 && status < 500) return i18next.t('domain:errorText.byStatus.invalid');
-  return i18next.t('domain:errorText.byStatus.server');
+  return i18next.t(status >= 500 ? 'domain:errorText.byStatus.server' : 'domain:errorText.unknown');
 }
 
 /**
  * agentd is up but its handler failed (`internal_error`, or a 5xx other than 503 with no code): 「后台出错：<接口>」, never「后台服务未运行」.
  * null for anything else, so a 5xx with its own code keeps that code's sentence.
  */
-export function serverFaultText(f: { status: number; code?: string | null; body?: unknown }): string | null {
+function serverFaultText(f: { status: number; code?: string | null; body?: unknown }): string | null {
   if (f.code !== 'internal_error' && !(f.status >= 500 && f.status !== 503 && f.code === `http_${f.status}`)) return null;
   const route = (f.body as { route?: unknown } | null | undefined)?.route;
   return typeof route === 'string'
@@ -124,16 +142,19 @@ export function canReadAgain(e: unknown): boolean {
 }
 
 /**
- * A failed read or write as one sentence: the code's sentence, the shell's words for the user (`failed`), else a sentence by status.
- * `code` is set only when the sentence is generic, so the page can keep it in a tooltip or a copy action.
+ * Why a call failed, in one sentence, the same on every page: a rejected agentd call, a rejected bridge op, or a reply's
+ * `{status, code}`. `own`: a page's words for a code of which it can say more. `code` is set only when the sentence is
+ * generic, for a tooltip or a copy action.
  */
-export function failureText(f: { status: number; code?: string | null; detail?: string | null; body?: unknown }): { text: string; code: string | null } {
-  const fault = serverFaultText(f);
+export function explain(e: unknown, own: Readonly<Record<string, string>> = {}): { text: string; code: string | null } {
+  const { code, detail } = bridgeFailure(e);
+  const { status = 0, body } = (e ?? {}) as { status?: number; body?: unknown };
+  const fault = serverFaultText({ status, code, body });
   if (fault) return { text: fault, code: null };
-  const known = codeText(f.code);
-  if (known) return { text: known, code: null };
-  if (f.code === 'failed' && f.detail) return { text: f.detail, code: null };
-  return { text: statusText(f.status), code: f.code ?? null };
+  if (isConflict(e)) return { text: conflictText(), code: null };
+  if (status === 0 && (code === 'failed' || code === 'busy') && detail) return { text: detail, code: null };
+  const known = (code && own[code]) || codeText(code);
+  return known ? { text: known, code: null } : { text: statusText(status), code };
 }
 
 /** What a coding task's verify result says (dispatch.py, own.py and server.py stop_task). */
@@ -148,48 +169,6 @@ export function verifyText(v: { exit_code: number | null; reason: string | null 
   }
   if (v.exit_code === 0) return i18next.t('domain:errorText.verify.passed');
   return i18next.t(v.exit_code == null ? 'domain:errorText.verify.unfinished' : 'domain:errorText.verify.failed');
-}
-
-export interface CallErrorShape {
-  status: number;
-  code: string;
-  detail?: string;
-  body: unknown;
-}
-
-const asAgentdCallError = (e: unknown): CallErrorShape | null =>
-  e instanceof Error && e.name === 'AgentdCallError' ? (e as unknown as CallErrorShape) : null;
-
-export function readReasonText(e: unknown, codes?: Readonly<Record<string, string>>): string {
-  const err = asAgentdCallError(e);
-  if (!err) return i18next.t('domain:errorText.read.failed');
-  if (err.code === 'offline') return i18next.t('domain:errorText.code.offline');
-  const fault = serverFaultText(err);
-  if (fault) return fault;
-  if (codes && err.code in codes) return codes[err.code]!;
-  return err.status === 0 ? i18next.t('domain:errorText.read.notSent') : i18next.t('domain:errorText.read.status', { status: err.status });
-}
-
-/** `tables`: where a code's own words are looked up, in order; their `bridgeRefused` and `rejected` word a request the bridge kept
- *  back and a code nothing names. */
-export function callErrorText(
-  e: unknown,
-  opts: { tables?: readonly string[]; isConflict?: (e: unknown) => boolean; bridgeRefused?: ReadonlySet<string> } = {},
-): string {
-  const own = (code: string) => {
-    const key = opts.tables?.map((table) => `${table}.${code}`).find((k) => i18next.exists(k));
-    return key ? tKey(key) : null;
-  };
-  const err = asAgentdCallError(e);
-  if (!err) return i18next.t('domain:errorText.call.unfinished');
-  if (err.code === 'offline') return i18next.t('domain:errorText.code.offline');
-  const fault = serverFaultText(err);
-  if (fault) return fault;
-  if (opts.isConflict?.(e)) return conflictText();
-  return (
-    (opts.bridgeRefused?.has(err.code) && own('bridgeRefused')) ||
-    (own(err.code) ?? codeText(err.code) ?? own('rejected') ?? i18next.t('domain:errorText.call.refused', { status: err.status }))
-  );
 }
 
 /** What every page says when the shell refused a settings.save. */

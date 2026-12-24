@@ -9,28 +9,6 @@ import type {
   WireVoiceReference, WireVoiceTest, WireVoiceTuning,
 } from '../domain/wire';
 
-/** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
-const CONFLICT_CODES: ReadonlySet<string> = new Set([
-  'generation_mismatch',
-  'already_decided',
-  'expired',
-  'cancelled',
-  'abandoned',
-  'interaction_version_changed',
-  'delivery_revoked',
-  'version_conflict',
-  'run_changed',
-  'run_finished',
-  'character_changed',
-  'revision_conflict',
-  'cascade_changed',
-  'continuation_changed',
-  'stale_line',
-  'stale_generation',
-  'interaction_cancelled',
-  'interaction_character_changed',
-]);
-
 /** Status-0 codes of a request the bridge refused to send. `offline` is not one: it alone means agentd is unreachable. */
 export const BRIDGE_REFUSED: ReadonlySet<string> = new Set([
   'invalid_method',
@@ -77,9 +55,6 @@ export class AgentdCallError extends Error {
     this.body = body;
   }
 }
-
-/** Someone else changed what the call wrote: an agentd error with a CONFLICT_CODES code, whatever its status. */
-export const isConflict = (e: unknown): boolean => e instanceof AgentdCallError && CONFLICT_CODES.has(e.code);
 
 /** Raw bridge request; agentd reads a write without a body as `{}`. */
 export function request<T>(method: HttpMethod, path: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>> {

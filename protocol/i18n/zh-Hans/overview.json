@@ -60,17 +60,6 @@
       "answer": "提交回答"
     }
   },
-  "err": {
-    "client": "客户端未完成该操作",
-    "offline": "后台服务未运行",
-    "refused": "客户端拒绝了该请求",
-    "unfinished": "客户端未完成该请求",
-    "unauthorized": "后台服务拒绝访问",
-    "notFound": "后台服务未找到该资源",
-    "badRequest": "后台服务不接受该请求",
-    "unavailable": "后台服务该模块暂不可用",
-    "server": "后台服务出错了。请重试；仍不行请重启应用"
-  },
   "load": {
     "tomorrow": "明天 {{time}}"
   },

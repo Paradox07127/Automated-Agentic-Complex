@@ -1,5 +1,8 @@
-import { BRIDGE_REFUSED, isConflict } from '../../bridge/agentd';
-import { callErrorText } from '../../domain/errorText';
+import { explain } from '../../domain/errorText';
+import i18next from '../../i18n';
+import { labelTable } from '../labelTable';
 
-/** `tables`: a page with words of its own puts them before the memory page's. */
-export const errorText = (e: unknown, tables: readonly string[] = ['memory:errors']): string => callErrorText(e, { tables, isConflict, bridgeRefused: BRIDGE_REFUSED });
+const OWN = labelTable(['invalid_text', 'unknown_character'] as const, (id) => i18next.t(`memory:errors.${id}`));
+
+/** Why a read or write of the memory page failed. */
+export const errorText = (e: unknown): string => explain(e, OWN).text;

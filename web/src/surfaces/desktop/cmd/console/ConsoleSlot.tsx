@@ -7,8 +7,7 @@ import type { StackPayload } from '../../../../bridge/protocol';
 import { watchStack } from '../../../../bridge/stackWatch';
 import { readMessages, useMessages } from '../../../../data/messages';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
-import { AGENT_NAME, fromSession, type WireSession } from '../../../../domain';
-import { callErrorText } from '../../../../domain/errorText';
+import { explain } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
@@ -105,11 +104,11 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const openAnnouncement = (id: string) => {
     void readMessages({ id }).then(
       (to) => (to ? go(to) : close()),
-      (e: unknown) => setNote({ message: t('console.openMessageFailed'), detail: callErrorText(e) }),
+      (e: unknown) => setNote({ message: t('console.openMessageFailed'), detail: explain(e).text }),
     );
   };
   const markAllRead = () => {
-    void readMessages({ all: true }).catch((e: unknown) => setNote({ message: t('console.markReadFailed'), detail: callErrorText(e) }));
+    void readMessages({ all: true }).catch((e: unknown) => setNote({ message: t('console.markReadFailed'), detail: explain(e).text }));
   };
 
   const waitRow = (key: string, title: string, sub: string, onPress: () => void, more = 0) => (

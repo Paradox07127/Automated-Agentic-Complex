@@ -96,8 +96,6 @@
     }
   },
   "api": {
-    "noNative": "The settings service isn’t responding",
-    "offline": "Background service not running",
     "refused": "The background service didn’t accept this change",
     "testFailed": "The test didn’t finish, and the reason isn’t known; test again"
   },

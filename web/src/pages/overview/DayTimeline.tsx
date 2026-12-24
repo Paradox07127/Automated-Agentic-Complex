@@ -12,7 +12,6 @@ import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { Region, Sheet, type RegionSource } from '../../ui';
-import { errorText } from '../../features/observe/data';
 import { EpisodeDetail } from './EpisodeDetail';
 import { EpisodeEvidence } from './EpisodeEvidence';
 import { useActions } from '../../features/observe/useActions';
@@ -25,7 +24,7 @@ export function SummarySheet({ row, q, onClose }: { row: MemorySessionsResponse[
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   return (
     <Sheet open title={row?.title ?? t('timeline.origin.l1')} width={480} onClose={onClose}>
-      <Region q={q} what={t('timeline.origin.l1')} reserve={{ height: 160 }} reasonText={errorText} isEmpty={() => !row} empty={{ text: t('timeline.summaryGone') }}>
+      <Region q={q} what={t('timeline.origin.l1')} reserve={{ height: 160 }} isEmpty={() => !row} empty={{ text: t('timeline.summaryGone') }}>
         {() => row && (
         <div className={s.sheet}>
             <p className={`${s.cap} num`}>
@@ -98,7 +97,7 @@ export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void 
   return (
     <>
       <Sheet open title={t('timeline.episode')} width={480} onClose={onClose}>
-        <Region q={eps} reasonText={errorText} what={t('timeline.episode')} reserve={{ height: 160 }} isEmpty={() => !e} empty={{ text: t('timeline.episodeGone') }}>
+        <Region q={eps} what={t('timeline.episode')} reserve={{ height: 160 }} isEmpty={() => !e} empty={{ text: t('timeline.episodeGone') }}>
           {() =>
             e && (
               <EpisodeDetail

@@ -1,6 +1,8 @@
 // The shell's finished sentence reaches the user in every display language, and a raw cause in none.
 import { afterEach, expect, it } from 'vitest';
-import { failureLine, failureText, shellReason } from '../../src/domain/errorText';
+import errors from '../../../protocol/errors/errors.json' with { type: 'json' };
+import domain from '../../../protocol/i18n/zh-Hans/domain.json' with { type: 'json' };
+import { failureLine, explain, shellReason } from '../../src/domain/errorText';
 import { failedOf } from '../../src/domain/replyFailure';
 import i18n from '../../src/i18n';
 
@@ -9,17 +11,35 @@ afterEach(() => i18n.changeLanguage('zh-Hans'));
 it.each([['en', 'The motion could not be saved'], ['ja', 'モーションを保存できませんでした']] as const)('%s', async (lng, sentence) => {
   await i18n.changeLanguage(lng);
   expect(failureLine({ code: 'failed', detail: sentence })).toBe(sentence);
-  expect(failureText({ status: 0, code: 'failed', detail: sentence }).text).toBe(sentence);
+  expect(explain({ status: 0, code: 'failed', detail: sentence }).text).toBe(sentence);
   expect(shellReason({ code: 'failed', detail: sentence })).toBe(sentence);
   for (const detail of ['EACCES: /Users/someone', '读取失败：/Users/someone']) {
     expect(failureLine({ code: 'made_up', detail })).toContain(i18n.t('domain:errorText.unfinished.any'));
     expect(failureLine({ code: 'made_up', detail })).not.toContain(detail);
-    expect(shellReason({ code: 'made_up', detail })).toBe(i18n.t('domain:errorText.unfinished.any'));
-    expect(failureText({ status: 0, code: 'made_up', detail })).toEqual({ text: i18n.t('domain:errorText.byStatus.notSent'), code: 'made_up' });
+    expect(shellReason({ code: 'made_up', detail })).toBe(i18n.t('domain:errorText.unknown'));
+    expect(explain({ status: 0, code: 'made_up', detail })).toEqual({ text: i18n.t('domain:errorText.unknown'), code: 'made_up' });
   }
 });
 
 it('a reply that failed because the model on this computer is not running says so, with the raw cause apart', () => {
   const f = failedOf({ failure: { code: 'local_model_offline', detail: 'connect ECONNREFUSED' }, error: null });
   expect(f).toEqual({ reason: expect.stringContaining('本机的模型服务没有运行'), code: 'local_model_offline', detail: 'connect ECONNREFUSED' });
+});
+
+const agentdCall = (status: number, code: string, body: unknown = null) =>
+  Object.assign(new Error(code), { name: 'AgentdCallError', status, code, body });
+
+it('one order for every page: agentd gone, its own fault, a conflict, the page’s words, the shared words, the status', () => {
+  const own = { invalid_text: 'own words', cancelled: 'own words', internal_error: 'own words' };
+  expect(explain(agentdCall(0, 'offline'), own).text).toBe('后台服务未运行');
+  expect(explain(agentdCall(500, 'internal_error', { route: 'GET /state' }), own).text).toBe('后台服务处理出错：GET /state');
+  expect(explain(agentdCall(409, 'cancelled'), own).text).toBe('已在其他位置更新');
+  expect(explain(agentdCall(400, 'invalid_text'), own).text).toBe('own words');
+  expect(explain(agentdCall(400, 'invalid_text')).text).toMatch(/^内容为空/);
+  expect(explain(agentdCall(404, 'made_up'))).toEqual({ text: '未找到对应记录', code: 'made_up' });
+});
+
+it('no code has its words in two tables', () => {
+  const shared = new Set(errors.errors.map((e) => e.code));
+  expect(Object.keys(domain.errorText.code).filter((c) => shared.has(c))).toEqual([]);
 });

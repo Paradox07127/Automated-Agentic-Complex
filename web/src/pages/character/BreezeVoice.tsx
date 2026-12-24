@@ -9,8 +9,8 @@ import type { WireBreezeReference, WireBreezeTuning, WireBreezeVoice } from '../
 import i18next from '../../i18n';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
-import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, ReadIssue, SecHead, Skel, Slider, SRow } from '../../ui';
-import { failure } from './api';
+import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, Skel, Slider, SRow } from '../../ui';
+import { explain } from '../../domain/errorText';
 import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import rowStyles from '../../ui/PaneRow.module.css';
@@ -36,10 +36,8 @@ const MAX_FILE_BYTES = 64 * 1024 * 1024;
 export const refsKey = (character: string, lang: Lang) => ['character', 'voice', character, 'breeze', 'references', lang];
 export const voiceKey = (character: string) => ['character', 'voice', character, 'breeze', 'tuning'];
 
-export const failText = (e: unknown) => {
-  const f = failure(e);
-  return f.detail ?? f.text;
-};
+/** agentd's own sentence for the refusal, when it has one (speech.py voice save). */
+export const failText = (e: unknown) => (e instanceof AgentdCallError && e.detail) || explain(e).text;
 
 const failed = (what: string, e: unknown) => i18next.t('character:breeze.failed', { what, error: failText(e) });
 

@@ -1,7 +1,7 @@
 import { useEffect, type HTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type SayRequest, type SayResult } from '../../../../bridge';
-import { failureText } from '../../../../domain/errorText';
+import { explain } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import type { MicState } from '../../../../shell/dictation';
 import { Btn, ErrBar, IconBtn } from '../../../../ui';
@@ -50,9 +50,9 @@ interface QuickInputBoxProps {
 }
 
 /** A refusal's sentence: the page's own, else the one for agentd's code and status. plugin_off stays out of codeText,
- *  whose callers tell it apart by the code failureText keeps for an unmapped one. */
+ *  whose callers tell it apart by the code explain keeps for an unmapped one. */
 const refusalText = (f: SayFailure): string =>
-  f.detail ?? (f.code === 'plugin_off' ? i18next.t('surfaces:quickInput.pluginOff') : failureText({ status: f.status ?? 0, code: f.code }).text);
+  f.detail ?? (f.code === 'plugin_off' ? i18next.t('surfaces:quickInput.pluginOff') : explain({ status: f.status ?? 0, code: f.code }).text);
 
 /** What ⏎ sends for `text`: the text once something follows the instruction `prefix`, else `blank`; nothing while that is
  *  empty or longer than agentd takes (its say_text counts the text without its surrounding whitespace). */
