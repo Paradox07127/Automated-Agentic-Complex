@@ -2003,9 +2003,11 @@ class ScopedCancelTests(unittest.TestCase):
             def __init__(self, manager, session): starting.set(); go.wait(5); super().__init__(manager, session)
         folder, _ = self.coding_work()
         jobs, topics = self.c.jobs, self.server.history.conversations
+        self.server.timed = Timed(self.fixture.db)
+        self.server.timed.happened = lambda kind, **facts: ends.append(kind)
         for taken in ('in line', 'as its engine starts'):
             with self.subTest(taken):
-                starting.clear(); go.clear()
+                starting.clear(); go.clear(); ends = []
                 ident, session = self.coding_session(folder)
                 topic = topics.create()['id']
                 self.server.history.record(turn_id='adds', source='text', character_id=self.server.character, persona_revision=None, user_text='x',
@@ -2027,10 +2029,37 @@ class ScopedCancelTests(unittest.TestCase):
                 self.assertEqual([(work['run_id'], work['reply']) for work in self.server._ended_work() if work['job_id'] == ident], [(run_id, 'tidied')])
                 self.assertEqual((first.sent, getattr(session.backend, 'sent', [])), (['tidy up'], first.sent if taken == 'in line' else []))
                 self.assertNotIn('SECRET', str(self.server.sessions.lines(session.session_id, 0)))
+                self.wait(lambda: ends == ['session_done'])
                 again = self.tool('work_manage', 'go on', action='send', work_id=ident)
                 self.wait(lambda: session.backend and session.backend.sent[-1:] == ['go on'])
                 self.assertEqual(again['state'], 'running')
                 jobs.cancel(ident)
+
+    def test_finished_work_whose_last_word_is_taken_back_repeats_no_earlier_one_and_ends_only_once(self):
+        store, topics = self.c.jobs.store, self.server.history.conversations
+        self.server.timed = Timed(self.fixture.db)
+        self.server.timed.happened = lambda kind, **facts: ends.append(kind)
+        for engine in (None, 'claude'):
+            with self.subTest(engine):
+                ends = []
+                topic = topics.create()['id']
+                self.server.history.record(turn_id='adds', source='text', character_id=self.server.character, persona_revision=None, user_text='x',
+                                           reply='y', state='completed', started_at=1, conversation_id=topic)
+                ident = store.submit('tidy', {'user_request': 'tidy up', 'instruction': 'tidy up', 'engine': engine, 'folder': 'x', 'mode': 'read_only',
+                                              'once': True}, conversation_id=self.a)['job_id']
+                def end(run, reply): store.settle(ident, 'succeeded', {'reply': reply}, expected_run_id=run); self.c.jobs.publish()
+                run = store.claim(bool(engine))['run_id']
+                _, word = store.add(ident, run, 'EARLIER', '', 'adds')
+                store.mark_read(run, word, True)
+                if engine: store.sends(ident, run, {word})
+                end(run, 'did EARLIER')
+                store.resume(ident, text='LATER', said_in='adds'); self.c.jobs.publish()
+                self.assertEqual(self.request('/conversations/' + topic, {'expected_version': topics.get(topic)['revision']}, 'DELETE')[0], 200)
+                self.c.jobs.publish()
+                stored = self.stored(ident)
+                self.assertEqual((stored['state'], stored['run_id']), ('succeeded', run))
+                self.assertEqual([work['reply'] for work in self.server._ended_work() if work['job_id'] == ident], [''])
+                self.assertEqual(ends, ['session_done'] if engine else [])
 
     def test_a_job_that_ends_as_another_pauses_does_not_keep_that_one_from_going_on(self):
         jobs, cancel = [self.job(self.a), self.job(self.a)], self.c.jobs.cancel
