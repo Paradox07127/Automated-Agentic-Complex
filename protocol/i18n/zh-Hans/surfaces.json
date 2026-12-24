@@ -105,7 +105,8 @@
     "say": "对{{ta}}说点什么",
     "holdToTalk": "按住说话",
     "lookScreen": "让{{ta}}看屏幕",
-    "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请右键菜单栏或任务栏里的应用图标，选「重启后台服务与角色」"
+    "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请右键菜单栏里的应用图标，选「重启后台服务与角色」",
+    "agentdOffWindows": "未接入：后台服务未运行。请稍候再试；一直不恢复请右键任务栏里的应用图标，选「重启后台服务与角色」"
   },
   "camera": {
     "area": "镜头",
@@ -139,7 +140,7 @@
     "failed": "拍摄失败：{{reason}}",
     "unsupported": "当前版本暂不支持",
     "noResponse": "角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色画面",
-    "busy": "角色正在忙，稍后再拍",
+    "busy": "{{ta}}正在忙，稍后再拍",
     "closeFailed": "未能关闭拍照条：{{reason}}。请再试一次",
     "title": "拍照",
     "copy": "复制",
@@ -169,9 +170,9 @@
     "label": "Agentic Complex 菜单",
     "closeMenu": "关闭菜单",
     "show": "显示",
-    "showFailed": "未能显示角色，请重试",
+    "showFailed": "未能显示{{ta}}，请重试",
     "hide": "隐藏",
-    "hideFailed": "未能隐藏角色，请重试",
+    "hideFailed": "未能隐藏{{ta}}，请重试",
     "openMessageFailed": "未能打开该消息，请重试",
     "markReadFailed": "未能标记为已读，请重试",
     "quitFailed": "未能退出应用，请重试",
@@ -272,7 +273,7 @@
     "collaborate": "协作",
     "stopShare": "结束协作",
     "shareHint": "按已设范围开始 │ 单独按量计费",
-    "shareHidden": "请先显示桌面角色",
+    "shareHidden": "请先显示{{ta}}",
     "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
   },
   "comm": {

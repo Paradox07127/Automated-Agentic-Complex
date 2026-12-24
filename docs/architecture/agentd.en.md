@@ -322,8 +322,8 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 - The ACP AI Engine drives a local ACP v1 agent over stdio: the selectable agents are listed in `harness/acp_registry.json`, installed ones are found through `LOCAL_COMMANDS` in `harness/acp_agents.py`, and missing ones can run through npx or uvx. The agent manages its own sign-in and model connection; Agentic Complex's tools reach it over stdio MCP.
 - Codex uses the App Server stdio adapter with product dynamic tools; Codex manages its own sign-in and Agentic Complex copies no token.
 - Automatic discovery checks only known CLI entry points or an executable the user picked. Version numbers are diagnostic only; at start the adapter checks the SDK interfaces, isolation options, effective config, and actual tools, and returns a specific error when a capability the turn needs is missing, without loosening the tool boundary.
-- Discovery results are cached for 30 seconds; a change in the executable's real path, inode, size, or modification time invalidates them at once. A full discovery probes at most 4 entry points in parallel.
-- Codex runs with its built-in execution tools, global MCP and extensions, and automatic approval disabled, and the effective config and tool list are checked. Codex's global `AGENTS.md` and `AGENTS.override.md` are blocked from being read by starting the process under macOS `sandbox-exec`; user files are not changed.
+- Discovery results are kept in a file and answered at once; when they are over 10 minutes old, or an executable's real path, inode, size, or modification time changed, a new scan runs in the background. The sign-in state is not asked again within 30 seconds.
+- Codex runs with its built-in execution tools, global MCP and extensions, and automatic approval disabled, and the effective config and tool list are checked.
 
 ### Tools, MCP, Skills, and questions
 

@@ -616,8 +616,8 @@
     "workspaceDesc": "Files the Operator writes go here",
     "approval": {
       "descOn": "bash, PowerShell, write and edit show an approval card",
-      "descOff": "These four tools run without an approval card",
-      "info": "When on, Pi shows an approval card before running bash or PowerShell or changing files with write or edit, and runs only after you allow it; read, grep, find and ls only read, so they don’t ask. When off, these four tools run right away."
+      "descOff": "Commands, file changes, reads outside the workspace or of files with secrets, and MCP tools all run without asking",
+      "info": "When on, an approval card shows before a bash or PowerShell command runs or write or edit changes a file, and it goes on only after you allow it; read, grep, find and ls ask only for files outside the workspace or files with secrets; MCP tools ask every time. When off, none of these ask."
     },
     "maxCost": {
       "desc": "Stops this run when it goes over the limit; a model without a list price is counted at the estimated rate, and a model on this computer is free"

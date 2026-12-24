@@ -147,7 +147,7 @@ test('a capture and a motion save end with her reply, her refusal or the lost li
     const shotLost = link.capture(), savedLost = link.setMotionOverrides('aster', OVERRIDES);
     a.close();
     await assert.rejects(shotLost, { code: 'failed' });
-    await assert.rejects(savedLost, { message: '角色连接已断开' });
+    await assert.rejects(savedLost, { message: '与角色的连接已断开' });
     assert.deepEqual(lost, [{ ok: false, reason: 'disconnected' }]);
   });
 });
@@ -165,7 +165,7 @@ test('all the page waits for ends at once when the link is lost: a play, her lis
     assert.ok(await until(2, () => !link.connected));
     await sleep(50);
     assert.deepEqual(failed.sort(), ['appearance connection_lost', 'character connection_lost', 'layers connection_lost',
-      ...['list', 'play', 'save'].map((name) => `${name} 角色连接已断开`)]);
+      ...['list', 'play', 'save'].map((name) => `${name} 与角色的连接已断开`)]);
   });
 });
 

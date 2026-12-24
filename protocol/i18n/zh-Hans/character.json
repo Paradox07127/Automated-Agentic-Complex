@@ -28,7 +28,7 @@
   "switch": {
     "refused": {
       "not_implemented": "当前版本暂不支持在此切换角色",
-      "unavailable": "角色尚未连接"
+      "unavailable": "{{ta}}尚未连接"
     },
     "title": "切换至 {{name}}？",
     "confirm": "切换",
@@ -256,7 +256,7 @@
     "offline": "角色未运行",
     "readOnly": "只读",
     "preview": "桌面预览",
-    "showAndPreview": "显示角色并预览",
+    "showAndPreview": "显示{{ta}}并预览",
     "speed": "播放速度",
     "mode": "播放方式",
     "once": "一次",
@@ -274,13 +274,13 @@
     "running": "导入​中…",
     "start": "导入动作…",
     "hint": "选择动作文件，可选配一首背景音乐",
-    "drop": "也可直接将动作文件拖放到桌面角色上",
+    "drop": "也可直接将动作文件拖放到{{ta}}身上",
     "progress": "导入进度",
     "untitled": "动作",
     "stage": "导入动作 │ {{stage}}",
     "failed": "导入失败",
     "rename": "重命名",
-    "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；角色会自动重新加载"
+    "removeNote": "删除后将无法恢复，{{ta}}会自动重新加载"
   },
   "packages": {
     "relation": {
@@ -471,7 +471,7 @@
     "switchFailed": "未能切换至 {{name}}",
     "stoppedHere": "中止于此步骤",
     "stepDone": "完成",
-    "hidden": "角色已隐藏",
+    "hidden": "{{ta}}已隐藏",
     "show": "显示角色",
     "hide": "隐藏角色",
     "pack": "角色包信息",
@@ -492,7 +492,7 @@
     "offlinePaused": "角色画面未运行，实时预览已暂停",
     "none": "无角色，选择角色或重新导入",
     "resetView": "镜头回正",
-    "hiddenPaused": "角色已隐藏，实时预览已暂停"
+    "hiddenPaused": "{{ta}}已隐藏，实时预览已暂停"
   },
   "operator": {
     "wore": "已切换外观为「{{name}}」",
@@ -515,7 +515,7 @@
     "refused": {
       "wrong_character": "当前加载的角色不匹配",
       "switching": "角色切换进行中",
-      "not_ready": "角色仍在加载中",
+      "not_ready": "{{ta}}仍在加载中",
       "character_changed": "当前角色已切换"
     },
     "failed": "保存失败：{{reason}}",
@@ -528,9 +528,8 @@
     "missing": "{{reason}} │ 不支持预览",
     "looping": "循环中 │ {{label}}",
     "playing": "桌面播放中 │ {{label}}",
-    "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
-    "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
-    "playLater": "这个动作的编排改过，桌面预览要等角色下次启动才会用新的",
+    "hidden": "播放失败：{{ta}}仍处于隐藏状态，请先通过角色菜单显示{{ta}}",
+    "unconfirmed": "播放失败：{{ta}}没有响应，请确认{{ta}}已显示后再试",
     "stopFailed": "停止失败：{{reason}}"
   },
   "voiceLines": {
@@ -738,7 +737,7 @@
     "gpuMeter": "显卡每帧用时占帧预算的比例",
     "gpuNone": "暂时读不到显卡用时",
     "ok": "显卡负载正常",
-    "hidden": "角色已隐藏，无法获取负载数据",
+    "hidden": "{{ta}}已隐藏，无法获取负载数据",
     "down": "角色未运行，无法获取负载数据",
     "reloading": "正在重新加载角色，加载完成后显示",
     "waiting": "尚未收到渲染数据",

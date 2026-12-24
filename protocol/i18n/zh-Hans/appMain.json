@@ -88,13 +88,13 @@
     "noLink": "角色画面未连接（配置异常）",
     "notLinked": "角色画面尚未连接",
     "timeout": "角色画面无响应",
-    "disconnected": "角色连接已断开",
+    "disconnected": "与{{ta}}的连接已断开",
     "motionsUnsupported": "当前版本角色不支持动作设置",
     "changed": "当前角色已切换，本次修改未生效",
     "busy": "{{ta}}正在执行其他动作",
     "notPlayable": "该动作不支持单独播放",
-    "notConnected": "角色尚未连接",
-    "notConnectedConfig": "角色尚未连接（配置异常）",
+    "notConnected": "{{ta}}尚未连接",
+    "notConnectedConfig": "{{ta}}尚未连接（配置异常）",
     "switchingOrImporting": "正在切换角色，或另一项导入尚未完成",
     "noSupportDir": "缺少数据目录（配置异常）",
     "noSupportDirConfig": "未配置数据目录（配置异常）",
@@ -125,7 +125,7 @@
     "stow": "收起武器",
     "noRow": "该角色未配置此姿态的原作动作",
     "unsupported": "当前版本角色不支持姿态设置",
-    "invalid": "角色不支持该姿态",
+    "invalid": "{{ta}}不支持该姿态",
     "failed": "未能切换至该姿态"
   },
   "catalog": {
@@ -217,12 +217,12 @@
     "lookUnavailable": "这次启动时桌面端没有准备好屏幕识读，请退出并重新打开应用",
     "hookPreview": "预览将修改的项",
     "hookInstall": "确认并执行安装",
-    "cameraUnavailable": "角色未显示或当前角色不支持调整镜头",
+    "cameraUnavailable": "{{ta}}未显示或当前角色不支持调整镜头",
     "quickInputUnavailable": "快速输入不可用（配置异常）"
   },
   "avatar": {
-    "linkLost": "与角色的连接已断开",
-    "notConnectedNow": "角色尚未连接",
+    "linkLost": "与{{ta}}的连接已断开",
+    "notConnectedNow": "{{ta}}尚未连接",
     "overridesNotStored": "动作设置保存失败：{{error}}"
   },
   "character": {
@@ -300,28 +300,28 @@
   },
   "link": {
     "missing": "该动作缺少资源文件",
-    "unknownAction": "角色无此动作",
+    "unknownAction": "{{ta}}无此动作",
     "switching": "正在切换角色",
     "modBusy": "正在切换角色，请稍后再试",
-    "modRefused": "角色未应用该组外观模组设置（当前外观可能不含开关表）",
+    "modRefused": "{{ta}}未应用该组外观模组设置（当前外观可能不含开关表）",
     "overridesTooLarge": "变更项过多，超出单次传输限制，未能生效",
     "overridesBusy": "正在切换角色或动作尚未加载完成，请稍后再试",
-    "overridesRefused": "角色未接受该动作设置",
+    "overridesRefused": "{{ta}}未接受该动作设置",
     "socketDirUnsafe": "socket 目录不是本用户的普通目录：{{dir}}",
     "listTooLong": "当前角色的动作列表过长，无法读取",
     "notSaved": "正在切换角色，设置未保存",
     "notPlaying": "当前没有正在播放的动作",
-    "notDone": "角色未执行该操作",
+    "notDone": "{{ta}}未执行该操作",
     "dragged": "{{ta}}正在被拖动",
-    "loading": "角色动作仍在加载，请稍后再试"
+    "loading": "{{ta}}的动作仍在加载，请稍后再试"
   },
   "looks": {
-    "noAppearance": "角色不含该外观",
-    "appearanceBusy": "角色未连接，或正在切换外观",
+    "noAppearance": "{{ta}}没有该外观",
+    "appearanceBusy": "{{ta}}未连接，或正在切换外观",
     "appearanceFailed": "外观切换失败：{{reason}}",
     "loadFailed": "加载失败",
     "noWeapon": "当前角色没有武器",
-    "weaponBusy": "角色未连接，或正在切换武器显示",
+    "weaponBusy": "{{ta}}未连接，或正在切换武器显示",
     "weaponFailed": "武器显示切换失败：{{reason}}"
   },
   "renderer": {
@@ -358,8 +358,7 @@
     "observed_other": "已返回 {{count}} 个控件；只对这次观察执行操作",
     "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
     "actConfirmed": "已读回确认结果，后续操作需重新观察",
-    "actSent": "操作已发送，结果待验证，请重新观察确认",
-    "lookalike": "有两个一样的窗口，需要你说明用哪一个"
+    "actSent": "操作已发送，结果待验证，请重新观察确认"
   },
   "controlError": {
     "compositionActive": "请先完成输入法选词后再继续操作",
@@ -417,7 +416,7 @@
     "cost": "开始后，本机会一直备好画面，系统的录屏标记会亮着；仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
     "start": "开始协作",
     "disabled": "请先在「功能」页开启实时桌面协作。",
-    "paused": "屏幕读取已暂停。请先显示角色并结束免打扰，再试一次。",
+    "paused": "{{ta}}正隐藏着，无法开始协作。请先显示{{ta}}，再试一次。",
     "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试，并在系统设置中允许录屏和辅助功能。",
     "grantsWindows": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试。",
     "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",

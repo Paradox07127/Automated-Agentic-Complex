@@ -8,7 +8,7 @@
     "switching": "角色切换中",
     "editBusy": "上一项修改尚未完成",
     "importing": "导入中",
-    "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
+    "playFailed": "播放失败：{{ta}}没有确认开始播放。请确认{{ta}}已显示在桌面后重试",
     "stopFailed": "停止失败：{{reason}}",
     "previewControlFailed": "预览控制失败：{{reason}}",
     "importBusy": "导入中…",
@@ -94,7 +94,7 @@
     "stopFailed": "停止连播失败：{{reason}}",
     "playFailed": "开始连播失败：{{reason}}",
     "emptyList": "无法开始连播：列表中无舞蹈",
-    "refused": "无法开始连播：角色没有接受请求。请确认角色已显示在桌面后重试",
+    "refused": "无法开始连播：{{ta}}没有接受请求。请确认{{ta}}已显示在桌面后重试",
     "reading": "正在读取演出列表",
     "unread": "演出列表未能读取，请先重试"
   },

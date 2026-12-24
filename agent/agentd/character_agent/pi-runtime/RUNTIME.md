@@ -29,7 +29,7 @@ The adapter uses the official `createAgentSession`, `ModelRuntime`,
 `SessionManager.inMemory`, `SettingsManager.inMemory`, and custom tool APIs.
 Pi's own credential store (`AuthStorage`) and a few other names come from its internal
 modules, because the pinned SDK's root entry does not export them.
-Only the selected Pi auth file is used; Claude and Codex auth files are not read.
+The app passes the provider's key itself; no login file of Pi, Claude or Codex is read.
 
 Global and project extensions, context files and prompt templates are absent from
 the resource loader. Without Pi's own tools (semantic work) only Endfield's exact

@@ -322,8 +322,8 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - ACP 内核驱动一个本机 ACP v1 agent（stdio）：可选的 agent 列在 `harness/acp_registry.json`，本机已装的按 `harness/acp_agents.py` 的 `LOCAL_COMMANDS` 找，没装的可以经 npx 或 uvx 运行；agent 自己管登录和模型连接，Agentic Complex 的工具经 stdio MCP 提供给它。
 - Codex 用 App Server stdio 适配器和产品 dynamic tools；本机登录由 Codex 自己管理，Agentic Complex 不复制 token。
 - 自动发现只查已知 CLI 入口，或用户明确选的可执行文件。版本号只作诊断；启动时核对 SDK 接口、隔离选项、有效配置和实际工具，缺少本轮必需的能力时返回具体错误，不放宽工具边界。
-- 发现结果缓存 30 秒；可执行文件的真实路径、inode、大小或修改时间变了立即失效。完整发现并发最多 4 个入口。
-- Codex 禁用内置执行工具、全局 MCP 和扩展、自动审批，并复核有效配置与工具目录。Codex 的全局 `AGENTS.md`、`AGENTS.override.md` 靠 macOS `sandbox-exec` 在新进程里阻止读取，不改用户文件。
+- 发现结果存在文件里，读取时立即返回；超过 10 分钟，或可执行文件的真实路径、inode、大小、修改时间变了，就在后台重新检测。登录状态 30 秒内不重复查询。
+- Codex 禁用内置执行工具、全局 MCP 和扩展、自动审批，并复核有效配置与工具目录。
 
 ### 工具、MCP、Skills 与问题
 

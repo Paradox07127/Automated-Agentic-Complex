@@ -1,5 +1,6 @@
 {
   "listSep": "、",
+  "agentdOffline": "后台服务未运行",
   "switches": {
     "offReason": "已关闭：请在「功能」开启「{{name}}」"
   },
@@ -15,8 +16,8 @@
     "stopSpeech": {
       "done": "已停止语音输出",
       "fail": "未能停止语音输出：{{reason}}",
-      "notConnected": "角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
-      "notResponding": "角色没有回应，请稍后再试；仍不行请在托盘菜单选「重启后台服务与角色」"
+      "notConnected": "{{ta}}还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
+      "notResponding": "{{ta}}没有回应，请稍后再试；仍不行请在托盘菜单选「重启后台服务与角色」"
     }
   },
   "palette": {
@@ -151,10 +152,6 @@
     "home": "返回主页"
   },
   "saveRefused": "桌面端没有接受这次修改",
-  "readFailed": {
-    "tasks": "读取任务失败：{{reason}}",
-    "pending": "读取待处理失败：{{reason}}"
-  },
   "fileManager": "在 Finder 中",
   "fileManagerWindows": "在资源管理器中"
 }

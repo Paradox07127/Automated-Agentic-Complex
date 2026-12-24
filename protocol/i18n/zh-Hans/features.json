@@ -156,7 +156,7 @@
     "quoted": "「{{names}}」",
     "quoteJoin": "」「",
     "notSupported": "当前版本暂不支持",
-    "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
+    "rendererNoResponse": "{{ta}}没有回应，请确认{{ta}}在桌面上运行后重试",
     "doing": {
       "sit": "坐着待机",
       "observe": "观察屏幕",
@@ -352,7 +352,7 @@
       "switching": "角色切换进行中，完成后可播放",
       "releasing": "角色切换进行中，完成后可播放",
       "busy": "{{ta}}当前无法切换动作，请稍后再试",
-      "not_ready": "角色动作资源仍在加载中，请稍后再试",
+      "not_ready": "{{ta}}的动作资源仍在加载中，请稍后再试",
       "not_implemented": "当前版本暂不支持实时预览"
     },
     "adjusted": {
@@ -495,7 +495,7 @@
     },
     "browserExtension": {
       "title": "浏览器扩展安装与隐私过滤",
-      "subtitle": "让角色知道你在浏览什么网页（可选正文），自带域名黑名单"
+      "subtitle": "让{{ta}}知道你在浏览什么网页（可选正文），自带域名黑名单"
     }
   },
   "help": {

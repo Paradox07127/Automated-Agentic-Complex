@@ -79,15 +79,15 @@ export interface Resources {
     "motionChain": {
       "rejected": {
         "missing": "该动作缺少资源文件",
-        "unknown_action": "角色无此动作",
+        "unknown_action": "{{ta}}无此动作",
         "not_playable": "该动作不支持单独播放",
         "busy": "{{ta}}正在执行其他动作"
       },
       "switching": "正在切换角色",
       "unsupported": "当前版本角色不支持动作设置",
       "timeout": "角色画面没有响应，请稍后重试；仍不行请重启应用",
-      "disconnected": "角色连接已断开",
-      "invalid": "角色不含该动作编排链",
+      "disconnected": "与{{ta}}的连接已断开",
+      "invalid": "{{ta}}没有该动作编排链",
       "notSaved": "正在切换角色，设置未保存"
     },
     "notify": {
@@ -110,7 +110,7 @@ export interface Resources {
         "notStarted": "语音输入未能启动",
         "micLost": "麦克风已断开，请在设置里换一个或重新插上，再按一次",
         "micDenied": "没有麦克风权限，请在系统设置里允许 Agentic Complex 使用麦克风后再试",
-        "modelNeeded": "需要先下载语音识别模型，请在角色旁的卡片上选择下载，完成后再按住说话",
+        "modelNeeded": "需要先下载语音识别模型，请在{{ta}}旁的卡片上选择下载，完成后再按住说话",
         "downloading": "语音识别模型还在下载，完成后再按住说话",
         "unavailable": "语音输入暂时用不了，请稍后再试；一直这样的话，请到设置里确认语音输入已开启",
         "busy": "上一次语音输入还没结束，请稍等片刻再按",
@@ -311,13 +311,13 @@ export interface Resources {
       "noLink": "角色画面未连接（配置异常）",
       "notLinked": "角色画面尚未连接",
       "timeout": "角色画面无响应",
-      "disconnected": "角色连接已断开",
+      "disconnected": "与{{ta}}的连接已断开",
       "motionsUnsupported": "当前版本角色不支持动作设置",
       "changed": "当前角色已切换，本次修改未生效",
       "busy": "{{ta}}正在执行其他动作",
       "notPlayable": "该动作不支持单独播放",
-      "notConnected": "角色尚未连接",
-      "notConnectedConfig": "角色尚未连接（配置异常）",
+      "notConnected": "{{ta}}尚未连接",
+      "notConnectedConfig": "{{ta}}尚未连接（配置异常）",
       "switchingOrImporting": "正在切换角色，或另一项导入尚未完成",
       "noSupportDir": "缺少数据目录（配置异常）",
       "noSupportDirConfig": "未配置数据目录（配置异常）",
@@ -348,7 +348,7 @@ export interface Resources {
       "stow": "收起武器",
       "noRow": "该角色未配置此姿态的原作动作",
       "unsupported": "当前版本角色不支持姿态设置",
-      "invalid": "角色不支持该姿态",
+      "invalid": "{{ta}}不支持该姿态",
       "failed": "未能切换至该姿态"
     },
     "catalog": {
@@ -440,12 +440,12 @@ export interface Resources {
       "lookUnavailable": "这次启动时桌面端没有准备好屏幕识读，请退出并重新打开应用",
       "hookPreview": "预览将修改的项",
       "hookInstall": "确认并执行安装",
-      "cameraUnavailable": "角色未显示或当前角色不支持调整镜头",
+      "cameraUnavailable": "{{ta}}未显示或当前角色不支持调整镜头",
       "quickInputUnavailable": "快速输入不可用（配置异常）"
     },
     "avatar": {
-      "linkLost": "与角色的连接已断开",
-      "notConnectedNow": "角色尚未连接",
+      "linkLost": "与{{ta}}的连接已断开",
+      "notConnectedNow": "{{ta}}尚未连接",
       "overridesNotStored": "动作设置保存失败：{{error}}"
     },
     "character": {
@@ -523,29 +523,30 @@ export interface Resources {
     },
     "link": {
       "missing": "该动作缺少资源文件",
-      "unknownAction": "角色无此动作",
+      "unknownAction": "{{ta}}无此动作",
       "switching": "正在切换角色",
       "modBusy": "正在切换角色，请稍后再试",
-      "modRefused": "角色未应用该组外观模组设置（当前外观可能不含开关表）",
+      "modRefused": "{{ta}}未应用该组外观模组设置（当前外观可能不含开关表）",
       "overridesTooLarge": "变更项过多，超出单次传输限制，未能生效",
       "overridesBusy": "正在切换角色或动作尚未加载完成，请稍后再试",
-      "overridesRefused": "角色未接受该动作设置",
+      "overridesRefused": "{{ta}}未接受该动作设置",
       "socketDirUnsafe": "socket 目录不是本用户的普通目录：{{dir}}",
       "listTooLong": "当前角色的动作列表过长，无法读取",
       "notSaved": "正在切换角色，设置未保存",
       "notPlaying": "当前没有正在播放的动作",
-      "notDone": "角色未执行该操作",
+      "notDone": "{{ta}}未执行该操作",
       "dragged": "{{ta}}正在被拖动",
-      "loading": "角色动作仍在加载，请稍后再试"
+      "loading": "{{ta}}的动作仍在加载，请稍后再试"
     },
     "looks": {
-      "noAppearance": "角色不含该外观",
-      "appearanceBusy": "角色未连接，或正在切换外观",
+      "noAppearance": "{{ta}}没有该外观",
+      "appearanceBusy": "{{ta}}未连接，或正在切换外观",
       "appearanceFailed": "外观切换失败：{{reason}}",
       "loadFailed": "加载失败",
-      "noWeapon": "当前角色没有武器",
-      "weaponBusy": "角色未连接，或正在切换武器显示",
-      "weaponFailed": "武器显示切换失败：{{reason}}"
+      "noLayers": "当前角色没有可隐藏的图层",
+      "noLayer": "当前角色不含该图层",
+      "layersBusy": "{{ta}}未连接，或正在切换服装分层",
+      "layersFailed": "服装分层切换失败：{{reason}}"
     },
     "renderer": {
       "noComponent": "角色画面的组件缺失，请重新安装应用",
@@ -638,7 +639,7 @@ export interface Resources {
       "cost": "开始后，本机会一直备好画面，系统的录屏标记会亮着；仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
-      "paused": "屏幕读取已暂停。请先显示角色并结束免打扰，再试一次。",
+      "paused": "屏幕读取已暂停。请先显示{{ta}}并结束免打扰，再试一次。",
       "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试，并在系统设置中允许录屏和辅助功能。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
       "connection": "无法连接桌面协作，请检查网络和协作设置。",
@@ -678,7 +679,7 @@ export interface Resources {
     "switch": {
       "refused": {
         "not_implemented": "当前版本暂不支持在此切换角色",
-        "unavailable": "角色尚未连接"
+        "unavailable": "{{ta}}尚未连接"
       },
       "title": "切换至 {{name}}？",
       "confirm": "切换",
@@ -905,7 +906,7 @@ export interface Resources {
       "offline": "角色未运行",
       "readOnly": "只读",
       "preview": "桌面预览",
-      "showAndPreview": "显示角色并预览",
+      "showAndPreview": "显示{{ta}}并预览",
       "speed": "播放速度",
       "mode": "播放方式",
       "once": "一次",
@@ -923,13 +924,13 @@ export interface Resources {
       "running": "导入​中…",
       "start": "导入动作…",
       "hint": "选择动作文件，可选配一首背景音乐",
-      "drop": "也可直接将动作文件拖放到桌面角色上",
+      "drop": "也可直接将动作文件拖放到{{ta}}身上",
       "progress": "导入进度",
       "untitled": "动作",
       "stage": "导入动作 │ {{stage}}",
       "failed": "导入失败",
       "rename": "重命名",
-      "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；角色会自动重新加载"
+      "removeNote": "删除后将无法恢复，{{ta}}会自动重新加载"
     },
     "packages": {
       "relation": {
@@ -1120,7 +1121,7 @@ export interface Resources {
       "switchFailed": "未能切换至 {{name}}",
       "stoppedHere": "中止于此步骤",
       "stepDone": "完成",
-      "hidden": "角色已隐藏",
+      "hidden": "{{ta}}已隐藏",
       "show": "显示角色",
       "hide": "隐藏角色",
       "pack": "角色包信息",
@@ -1141,7 +1142,7 @@ export interface Resources {
       "offlinePaused": "角色画面未运行，实时预览已暂停",
       "none": "无角色，选择角色或重新导入",
       "resetView": "镜头回正",
-      "hiddenPaused": "角色已隐藏，实时预览已暂停"
+      "hiddenPaused": "{{ta}}已隐藏，实时预览已暂停"
     },
     "operator": {
       "wore": "已切换外观为「{{name}}」",
@@ -1164,7 +1165,7 @@ export interface Resources {
       "refused": {
         "wrong_character": "当前加载的角色不匹配",
         "switching": "角色切换进行中",
-        "not_ready": "角色仍在加载中",
+        "not_ready": "{{ta}}仍在加载中",
         "character_changed": "当前角色已切换"
       },
       "failed": "保存失败：{{reason}}",
@@ -1177,9 +1178,8 @@ export interface Resources {
       "missing": "{{reason}} │ 不支持预览",
       "looping": "循环中 │ {{label}}",
       "playing": "桌面播放中 │ {{label}}",
-      "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
-      "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
-      "playLater": "这个动作的编排改过，桌面预览要等角色下次启动才会用新的",
+      "hidden": "播放失败：{{ta}}仍处于隐藏状态，请先通过角色菜单显示{{ta}}",
+      "unconfirmed": "播放失败：{{ta}}没有响应，请确认{{ta}}已显示后再试",
       "stopFailed": "停止失败：{{reason}}"
     },
     "voiceLines": {
@@ -1387,7 +1387,7 @@ export interface Resources {
       "gpuMeter": "显卡每帧用时占帧预算的比例",
       "gpuNone": "暂时读不到显卡用时",
       "ok": "显卡负载正常",
-      "hidden": "角色已隐藏，无法获取负载数据",
+      "hidden": "{{ta}}已隐藏，无法获取负载数据",
       "down": "角色未运行，无法获取负载数据",
       "reloading": "正在重新加载角色，加载完成后显示",
       "waiting": "尚未收到渲染数据",
@@ -2065,7 +2065,7 @@ export interface Resources {
     },
     "now": {
       "voiceReconnected": "语音服务已重新连接",
-      "voiceReconnectedSilent": "语音服务已重新连接，但她暂时还不会出声：{{why}}",
+      "voiceReconnectedSilent": "语音服务已重新连接，但{{ta}}暂时还不会出声：{{why}}",
       "voiceReconnectFailed": "重新连接语音失败：{{why}}",
       "voiceReconnectOff": "语音没有重新连接：语音已关闭。要用语音，请在设置里打开",
       "voiceReconnectProbing": "仍在检测语音服务，结果出来后这一行会自动更新",
@@ -2103,7 +2103,7 @@ export interface Resources {
         "name": "角色画面",
         "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
         "steady": "帧率稳定",
-        "hidden": "当前未显示角色"
+        "hidden": "当前未显示{{ta}}"
       },
       "voice": {
         "go": "功能 › 语音状态",
@@ -2142,8 +2142,8 @@ export interface Resources {
       "hold": {
         "off": "主动发言已关闭",
         "meeting": "会议中",
-        "offstage": "用户不在或角色已隐藏",
-        "quiet": "用户正忙",
+        "offstage": "用户不在或{{ta}}已隐藏",
+        "busy": "用户正忙",
         "focus": "专注模式中，仅播报重要提醒",
         "user_speaking": "用户正在语音输入",
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
@@ -3302,7 +3302,7 @@ export interface Resources {
       "quoted": "「{{names}}」",
       "quoteJoin": "」「",
       "notSupported": "当前版本暂不支持",
-      "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
+      "rendererNoResponse": "{{ta}}没有回应，请确认{{ta}}在桌面上运行后重试",
       "doing": {
         "sit": "坐着待机",
         "observe": "观察屏幕",
@@ -3498,7 +3498,7 @@ export interface Resources {
         "switching": "角色切换进行中，完成后可播放",
         "releasing": "角色切换进行中，完成后可播放",
         "busy": "{{ta}}当前无法切换动作，请稍后再试",
-        "not_ready": "角色动作资源仍在加载中，请稍后再试",
+        "not_ready": "{{ta}}的动作资源仍在加载中，请稍后再试",
         "not_implemented": "当前版本暂不支持实时预览"
       },
       "adjusted": {
@@ -3641,7 +3641,7 @@ export interface Resources {
       },
       "browserExtension": {
         "title": "浏览器扩展安装与隐私过滤",
-        "subtitle": "让角色知道你在浏览什么网页（可选正文），自带域名黑名单"
+        "subtitle": "让{{ta}}知道你在浏览什么网页（可选正文），自带域名黑名单"
       }
     },
     "help": {
@@ -4032,7 +4032,7 @@ export interface Resources {
     "plate": {
       "label": "档案：{{name}}",
       "noName": "尚未记录您的称呼",
-      "nameNote": "角色这样称呼你",
+      "nameNote": "{{ta}}这样称呼你",
       "noNameHint": "在对话中提及一次即可自动记录"
     },
     "tag": {
@@ -4069,7 +4069,22 @@ export interface Resources {
       "editLabel": "编辑此条记忆",
       "source": "来源",
       "recordedAt": "记录时间",
-      "evidence": "来源出处"
+      "evidence": "来源出处",
+      "usage": "使用情况",
+      "uses": "使用明细",
+      "history": "使用明细与版本历史",
+      "use": {
+        "injected": "回复时参考",
+        "mentioned": "在回复中被提及"
+      },
+      "dormantNote": "已连续 30 天未被使用。想让{{ta}}不再提起，可设为「不再提及」（仍可检索）",
+      "neverUsed": "尚未被引用",
+      "versions": "版本历史",
+      "versionsFailed": "未能读取版本历史：{{reason}}",
+      "versionCount_other": "<num>{{count}}</num> 版",
+      "current": "当前",
+      "restore": "恢复",
+      "restoring": "恢复中…"
     },
     "source": {
       "manual": "由手动添加，或由外部工具写入（无关联对话或观察记录）",
@@ -4096,7 +4111,7 @@ export interface Resources {
     },
     "papers": {
       "deleteTitle": "删除该条记忆？",
-      "deleteNoCite": "删除后将不再被引用，也不会从同一来源再次自动记录。以前的对话记录不会一起删除，她翻看旧对话时仍可能读到你当时的原话。",
+      "deleteNoCite": "删除后将不再被引用，也不会从同一来源再次自动记录。以前的对话记录不会一起删除，{{ta}}翻看旧对话时仍可能读到你当时的原话。",
       "deleteFinal": "删除后无法恢复。",
       "gone": {
         "delete": "该条目与以下内容出自同一段屏幕观察总结；删除该条后，该总结及关联记忆将一并删除且无法恢复。"
@@ -4285,8 +4300,8 @@ export interface Resources {
       "characterPage": "打开角色页…"
     },
     "shell": {
-      "rendererNotConnected": "角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
-      "rendererTimeout": "角色没有及时响应，请再试一次；仍不行请在托盘菜单选「重启后台服务与角色」",
+      "rendererNotConnected": "{{ta}}还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
+      "rendererTimeout": "{{ta}}没有及时响应，请再试一次；仍不行请在托盘菜单选「重启后台服务与角色」",
       "configError": "配置文件存在错误，请前往「设置」或「诊断」排查",
       "switchFailed": "未能切换至 {{name}}",
       "switchFailedWhy": "未能切换至 {{name}}：{{why}}"
@@ -4302,7 +4317,8 @@ export interface Resources {
       "switching": "角色切换中",
       "editBusy": "上一项修改尚未完成",
       "importing": "导入中",
-      "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
+      "saveFailed": "未能保存「{{label}}」",
+      "playFailed": "播放失败：{{ta}}没有确认开始播放。请确认{{ta}}已显示在桌面后重试",
       "stopFailed": "停止失败：{{reason}}",
       "previewControlFailed": "预览控制失败：{{reason}}",
       "importBusy": "导入中…",
@@ -4388,7 +4404,7 @@ export interface Resources {
       "stopFailed": "停止连播失败：{{reason}}",
       "playFailed": "开始连播失败：{{reason}}",
       "emptyList": "无法开始连播：列表中无舞蹈",
-      "refused": "无法开始连播：角色没有接受请求。请确认角色已显示在桌面后重试",
+      "refused": "无法开始连播：{{ta}}没有接受请求。请确认{{ta}}已显示在桌面后重试",
       "reading": "正在读取演出列表",
       "unread": "演出列表未能读取，请先重试"
     },
@@ -5946,7 +5962,7 @@ export interface Resources {
       "notifications": {
         "label": "通知",
         "feature": "系统通知",
-        "tip": "允许应用发送系统通知。当「设置 › 通用」中开启系统通知且角色隐藏或应用全屏时，提醒将由系统通知中心送达。"
+        "tip": "允许应用发送系统通知。当「设置 › 通用」中开启系统通知且{{ta}}隐藏或应用全屏时，提醒将由系统通知中心送达。"
       },
       "state": {
         "granted": "已允许",
@@ -6616,7 +6632,7 @@ export interface Resources {
         "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「功能 › 动作生成」中配置。"
       },
       "dance": {
-        "desc": "可将 .vmd 等 MMD 舞蹈文件直接拖放到桌面角色上，或在「角色 › 舞蹈」中导入并配乐播放。",
+        "desc": "可将 .vmd 等 MMD 舞蹈文件直接拖放到{{ta}}身上，或在「角色 › 舞蹈」中导入并配乐播放。",
         "tip": "仅在本机读取您导入的舞蹈、音乐与镜头文件，不调用模型、不外发数据，亦无需系统权限。关闭后将停止当前播放，已导入的舞蹈库仍予保留。"
       },
       "card_game": {
@@ -6628,7 +6644,7 @@ export interface Resources {
         "tip": "所选画面和发送的文字会交给 OpenAI，按用量计费。语音在本机转写，确认后只发送文字。画面文字不会自动打码。代操作还需开启电脑操作。"
       },
       "motion_capture": {
-        "desc": "在「角色 › 舞蹈 › 视频动捕」或右键轮盘导入视频，提取身体、手指和表情动作套用到角色上。",
+        "desc": "在「角色 › 舞蹈 › 视频动捕」或右键轮盘导入视频，提取身体、手指和表情动作套用到{{ta}}身上。",
         "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频或开始实时跟跳时调用动捕服务。实时跟跳会读取你选的窗口或屏幕，排除名单和无痕窗口也不例外；连接远程服务时，这些画面会发到那台电脑。可在「功能 › 视频动捕」连接本机极速或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
       },
       "harness_bridge": {
@@ -6661,15 +6677,15 @@ export interface Resources {
       "hk_talk": "点按开始语音输入，说完后自动发送；录音期间再次点按立即发送，按 Esc 取消",
       "hk_quick": "在任意应用中呼出快速输入框，向{{ta}}发送消息",
       "hk_look": "{{ta}}读一次前台窗口并回答",
-      "hk_hide": "暂时隐藏桌面角色，再次按下恢复显示",
+      "hk_hide": "暂时隐藏{{ta}}，再次按下恢复显示",
       "hk_pass": "开启后鼠标点击将穿透{{ta}}至下方窗口，再次按下恢复",
-      "hk_wheel": "在角色旁呼出常用操作快捷轮盘",
+      "hk_wheel": "在{{ta}}旁呼出常用操作快捷轮盘",
       "webAccess": "控制{{ta}}是否允许联网搜索与读取网页内容",
       "webSearchProvider": "选择{{ta}}联网搜索所使用的服务",
       "webSearchUrl": "自建 SearXNG 服务的访问地址；填好后按回车或点别处即保存",
       "webSearchKey": "所选搜索服务的 API 密钥；填好后按回车或点别处即保存",
       "voiceMode": "选择该语音合成服务的运行方式",
-      "lookScale": "调节桌面角色在屏幕上的显示大小",
+      "lookScale": "调节{{ta}}在屏幕上的显示大小",
       "quietRange": "这段时间自动免打扰"
     },
     "feature": {
@@ -6763,7 +6779,7 @@ export interface Resources {
         "computer_use": "代为点击与输入，排除名单和无痕窗口除外",
         "external_access": "本机其他智能体能和{{ta}}对话",
         "motion_generation": "用一句话为{{ta}}生成新动作",
-        "motion_capture": "提取视频动作并应用到角色",
+        "motion_capture": "提取视频动作并应用到{{ta}}",
         "card_game": "右键「玩法 › 打牌」进行 21 点对局",
         "dance": "拖入 MMD 或在舞蹈页播放舞蹈",
         "screen_live": "实时共享屏幕，讲解或代操作"
@@ -6861,7 +6877,7 @@ export interface Resources {
         "dance": {
           "rail": "右侧的「$t(common:nav.dance)」格（导入与排演出列表）",
           "ring": "「$t(common:nav.motions) › $t(surfaces:ring.dances)」快速播放演出列表",
-          "drop": "把 .vmd 等 MMD 文件直接拖到桌面角色身上",
+          "drop": "把 .vmd 等 MMD 文件直接拖到{{ta}}身上",
           "palette": "「$t(common:nav.dance)」",
           "home": "「$t(common:nav.dance)」键"
         },
@@ -6936,7 +6952,7 @@ export interface Resources {
       "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
       "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作，并检查屏幕录制权限。",
       "off": "请先开启实时桌面协作并应用设置。",
-      "paused": "请先显示角色。",
+      "paused": "请先显示{{ta}}并结束免打扰。",
       "ended": "会话已结束。需要时可重新开始。",
       "key": "请检查协作专用的 OpenAI API Key。",
       "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
@@ -7115,11 +7131,14 @@ export interface Resources {
     },
     "character": {
       "scaleUnsupported": "调整角色大小未能完成：当前版本暂不支持此功能",
-      "scaleNoReply": "调整角色大小未能完成：角色没有响应，请在托盘菜单点「重启后台服务与角色」后再试",
+      "scaleNoReply": "调整角色大小未能完成：{{ta}}没有响应，请在托盘菜单点「重启后台服务与角色」后再试",
       "size": "角色大小",
       "none": "当前无可用设置项",
       "restarting": "正在重启角色画面…",
-      "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
+      "restartFailed": "未能重启角色画面：{{ta}}没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
+      "saveFailed": "未能保存「{{label}}」",
+      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
+      "resetFailed": "未能恢复这一页的默认值",
       "desktopOperator": "桌面角色",
       "offline": "角色画面未运行，修改将在重启角色画面后生效",
       "restartProcess": "重启角色画面"
@@ -7267,7 +7286,7 @@ export interface Resources {
         "desc": "功能开关、语音、通知、隐私、快捷键与外观等恢复默认；账号、服务地址、角色与画面、对话与记忆不受影响",
         "button": "恢复默认",
         "cantReadCurrent": "未能读取当前设置",
-        "noteOffline": "后台服务未运行，她主动说话的方式、免打扰时段、回复语言、联网、提问与审批、历史保留时长和简报设置这次不会恢复。",
+        "noteOffline": "后台服务未运行，{{ta}}主动说话的方式、免打扰时段、回复语言、联网、提问与审批、历史保留时长和简报设置这次不会恢复。",
         "failed": "其余设置没能恢复：{{error}}"
       },
       "retention": "数据保留",
@@ -7337,7 +7356,7 @@ export interface Resources {
       },
       "uiZoom": {
         "desc": "整个窗口里的字和按钮一起放大或缩小。",
-        "info": "仅作用于主窗口；桌面上的角色、气泡与浮窗保持原有尺寸。"
+        "info": "仅作用于主窗口；{{ta}}、气泡与浮窗保持原有尺寸。"
       },
       "language": "语言",
       "replyLang": {
@@ -7362,7 +7381,7 @@ export interface Resources {
       "notifications": "通知送达",
       "notifyAll": "各类通知",
       "notifyCell": "{{kind}}：{{level}}",
-      "sysnotifyDesc": "角色隐藏或前台应用全屏时改为通过系统通知中心送达"
+      "sysnotifyDesc": "{{ta}}隐藏或前台应用全屏时改为通过系统通知中心送达"
     },
     "hooks": {
       "steps": {
@@ -7407,7 +7426,7 @@ export interface Resources {
       },
       "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体后，可在此完成登录",
       "mainModelDesc": "留空时使用引擎默认模型",
-      "effortInfo": "等级越高，回答复杂问题越准确，但更慢，也更费用量。「应用默认」：平时对话按 AI 引擎自己的设置，她主动开口时用低强度，更快、更省。",
+      "effortInfo": "等级越高，回答复杂问题越准确，但更慢，也更费用量。「应用默认」：平时对话按 AI 引擎自己的设置，{{ta}}主动开口时用低强度，更快、更省。",
       "pickAcpFirst": "请先选择 ACP 智能体",
       "usedUsd": "今日已用费用",
       "usedTokens": "今日已用 Token",
@@ -7529,8 +7548,8 @@ export interface Resources {
       "workspaceDesc": "{{ta}}生成与修改的文件将保存于此目录",
       "approval": {
         "descOn": "执行 bash、PowerShell 及 write、edit 前弹出审批卡",
-        "descOff": "上述四项工具将直接执行，不再弹出审批卡",
-        "info": "开启后，Pi 在执行 bash、PowerShell 或使用 write、edit 修改文件前会弹出审批卡，经允许后方可执行；read、grep、find、ls 仅为只读操作，无需审批。关闭后上述四项工具将直接执行。"
+        "descOff": "命令、改文件、读取工作区外或含密钥的文件、MCP 工具都直接执行，不再询问",
+        "info": "开启后，运行 bash、PowerShell 命令和用 write、edit 修改文件前会弹出审批卡，允许后才执行；read、grep、find、ls 只在读取工作区以外的文件或含密钥的文件时才需审批；MCP 工具每次都要审批。关闭后，以上各项都不再询问。"
       },
       "maxCost": {
         "desc": "超出上限时将自动中止本次运行；无公开定价的模型按估算单价计费，本机模型不计费"
@@ -7704,11 +7723,11 @@ export interface Resources {
       "interface": {
         "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
         "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
-        "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费"
+        "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；{{ta}}要说的话会发给这家服务商，按它的价目收费"
       },
       "openaiVoice": {
         "title": "音色",
-        "desc": "当前角色还没有这个接口的音色，她的回复暂不朗读",
+        "desc": "当前角色还没有这个接口的音色，{{ta}}的回复暂不朗读",
         "choose": "选择音色"
       },
       "section": "服务",
@@ -7813,7 +7832,7 @@ export interface Resources {
       "sourceInfo": "自动：优先尝试 Hugging Face，若 5 秒内无响应则自动切换至镜像站。两处来源文件一致，下载后均会进行完整性校验。",
       "licence": "Breeze 的模型权重按 BreezeBlue 的非商用许可发布，只能用于非商业用途。",
       "licenceLink": "查看许可",
-      "unloadDesc": "她要说话时才载入模型，不说话满这段时间就释放内存和显存",
+      "unloadDesc": "{{ta}}要说话时才载入模型，不说话满这段时间就释放内存和显存",
       "unloadInfo": "释放后的第一句话会慢一两秒。「不释放」指载入后一直留着，直到退出应用。改了立即生效。",
       "soundsDesc": "允许{{ta}}在语音中自然穿插笑声、叹气等语气音",
       "soundsInfo": "仅在使用 Breeze 语音模型时生效，适用于中英文回复（暂不支持日语），且不会在文字对话中显示对应标记。",
@@ -8255,8 +8274,8 @@ export interface Resources {
       "stopSpeech": {
         "done": "已停止语音输出",
         "fail": "未能停止语音输出：{{reason}}",
-        "notConnected": "角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
-        "notResponding": "角色没有回应，请稍后再试；仍不行请在托盘菜单选「重启后台服务与角色」"
+        "notConnected": "{{ta}}还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
+        "notResponding": "{{ta}}没有回应，请稍后再试；仍不行请在托盘菜单选「重启后台服务与角色」"
       }
     },
     "palette": {
@@ -8537,7 +8556,7 @@ export interface Resources {
       "failed": "拍摄失败：{{reason}}",
       "unsupported": "当前版本暂不支持",
       "noResponse": "角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色画面",
-      "busy": "角色正在忙，稍后再拍",
+      "busy": "{{ta}}正在忙，稍后再拍",
       "closeFailed": "未能关闭拍照条：{{reason}}。请再试一次",
       "title": "拍照",
       "copy": "复制",
@@ -8566,9 +8585,9 @@ export interface Resources {
       "label": "Agentic Complex 菜单",
       "closeMenu": "关闭菜单",
       "show": "显示",
-      "showFailed": "未能显示角色，请重试",
+      "showFailed": "未能显示{{ta}}，请重试",
       "hide": "隐藏",
-      "hideFailed": "未能隐藏角色，请重试",
+      "hideFailed": "未能隐藏{{ta}}，请重试",
       "openMessageFailed": "未能打开该消息，请重试",
       "markReadFailed": "未能标记为已读，请重试",
       "quitFailed": "未能退出应用，请重试",
@@ -8669,7 +8688,8 @@ export interface Resources {
       "collaborate": "协作",
       "stopShare": "结束协作",
       "shareHint": "按已设范围开始 │ 单独按量计费",
-      "shareHidden": "请先显示桌面角色",
+      "sharePaused": "请先结束免打扰",
+      "shareHidden": "请先显示{{ta}}",
       "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
     },
     "comm": {

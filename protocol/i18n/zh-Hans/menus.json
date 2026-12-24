@@ -46,8 +46,8 @@
     "characterPage": "打开角色页…"
   },
   "shell": {
-    "rendererNotConnected": "角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
-    "rendererTimeout": "角色没有及时响应，请再试一次；仍不行请在托盘菜单选「重启后台服务与角色」",
+    "rendererNotConnected": "{{ta}}还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
+    "rendererTimeout": "{{ta}}没有及时响应，请再试一次；仍不行请在托盘菜单选「重启后台服务与角色」",
     "configError": "配置文件存在错误，请前往「设置」或「诊断」排查",
     "switchFailed": "未能切换至 {{name}}",
     "switchFailedWhy": "未能切换至 {{name}}：{{why}}"

@@ -112,7 +112,7 @@
   },
   "now": {
     "voiceReconnected": "语音服务已重新连接",
-    "voiceReconnectedSilent": "语音服务已重新连接，但她暂时还不会出声：{{why}}",
+    "voiceReconnectedSilent": "语音服务已重新连接，但{{ta}}暂时还不会出声：{{why}}",
     "voiceReconnectFailed": "重新连接语音失败：{{why}}",
     "voiceReconnectOff": "语音没有重新连接：语音已关闭。要用语音，请在设置里打开",
     "voiceReconnectProbing": "仍在检测语音服务，结果出来后这一行会自动更新",
@@ -150,7 +150,7 @@
       "name": "角色画面",
       "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
       "steady": "帧率稳定",
-      "hidden": "当前未显示角色"
+      "hidden": "当前未显示{{ta}}"
     },
     "voice": {
       "go": "功能 › 语音状态",
@@ -189,7 +189,7 @@
     "hold": {
       "off": "主动发言已关闭",
       "meeting": "会议中",
-      "offstage": "用户不在或角色已隐藏",
+      "offstage": "用户不在或{{ta}}已隐藏",
       "quiet": "用户正忙",
       "focus": "专注模式中，仅播报重要提醒",
       "user_speaking": "用户正在语音输入",

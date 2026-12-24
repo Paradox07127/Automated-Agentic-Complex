@@ -77,15 +77,15 @@
   "motionChain": {
     "rejected": {
       "missing": "该动作缺少资源文件",
-      "unknown_action": "角色无此动作",
+      "unknown_action": "{{ta}}无此动作",
       "not_playable": "该动作不支持单独播放",
       "busy": "{{ta}}正在执行其他动作"
     },
     "switching": "正在切换角色",
     "unsupported": "当前版本角色不支持动作设置",
     "timeout": "角色画面没有响应，请稍后重试；仍不行请重启应用",
-    "disconnected": "角色连接已断开",
-    "invalid": "角色不含该动作编排链",
+    "disconnected": "与{{ta}}的连接已断开",
+    "invalid": "{{ta}}没有该动作编排链",
     "notSaved": "正在切换角色，设置未保存"
   },
   "notify": {
@@ -108,7 +108,7 @@
       "notStarted": "语音输入未能启动",
       "micLost": "麦克风已断开，请在设置里换一个或重新插上，再按一次",
       "micDenied": "没有麦克风权限，请在系统设置里允许 Agentic Complex 使用麦克风后再试",
-      "modelNeeded": "需要先下载语音识别模型，请在角色旁的卡片上选择下载，完成后再按住说话",
+      "modelNeeded": "需要先下载语音识别模型，请在{{ta}}旁的卡片上选择下载，完成后再按住说话",
       "downloading": "语音识别模型还在下载，完成后再按住说话",
       "unavailable": "语音输入暂时用不了，请稍后再试；一直这样的话，请到设置里确认语音输入已开启",
       "busy": "上一次语音输入还没结束，请稍等片刻再按",
