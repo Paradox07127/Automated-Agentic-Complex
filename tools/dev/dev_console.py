@@ -62,7 +62,7 @@ GATE_FLAKY = MAIN / '.local/gate-daemon/flaky.jsonl'
 GATE_DAEMON_LOGS = MAIN / '.local/gate-daemon/logs'
 LAND_LOGS = MAIN / '.local/gate-logs'
 RECEIPTS = MAIN / '.local/gate-receipts'
-GATE_LOCKS = ('gate', 'win-gate', 'land', 'private-build', 'gpu', 'runner', 'runner-mac', 'runner-win', 'pack')
+GATE_LOCKS = ('gate', 'win-gate', 'land', 'private-build', 'gpu', 'runner', 'runner-win', 'pack')
 FAILURE_LINES, FAILURE_BLOCKS = 40, 20
 # Test runs leave push-to-talk and the observation samplers off, so the helper registers no key and samples nothing.
 # The rest is for ui_review.mjs: its way into the main window, which must go on drawing under the browser that shows it.
@@ -599,7 +599,7 @@ def gate_state():
                                      text=True, encoding='utf-8').stdout.strip().partition(' ')
     daemon_runs = [{'key': key, 'sha': status[key]['sha'], 'result': status[key]['result'], 'suites': daemon_suites(status[key])}
                    for key in ('daily', 'mac') if (status.get(key) or {}).get('receipt')]
-    keys = ('current', 'current_mac', 'current_win', 'daily', 'mac', 'win')
+    keys = ('current', 'current_win', 'daily', 'mac', 'win')
     refs = subprocess.run(['git', '-C', str(MAIN), 'for-each-ref', '--format=%(refname:lstrip=2) %(objectname)', 'refs/endfield/'],
                           capture_output=True, text=True, encoding='utf-8').stdout
     flaky = GATE_FLAKY.read_text(encoding='utf-8').splitlines() if GATE_FLAKY.is_file() else []

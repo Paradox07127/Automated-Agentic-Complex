@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from unittest import mock
 
@@ -108,6 +107,8 @@ class GateDaemonTest(unittest.TestCase):
         self.c0 = self.commit('base')
         self.daemon = gate_daemon.Daemon(self.repo)
         self.at(2)
+        # As if tonight's daily run were still to come and no Windows host there, unless a test says otherwise.
+        self.enterContext(mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: None))
 
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.repo), *args], check=True, capture_output=True,
@@ -147,16 +148,16 @@ class GateDaemonTest(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def test_the_whole_dev_profile_runs_once_a_night_and_a_red_one_shows_in_status_and_takes_green_away(self):
-        self.daemon.tick()
+        self.daemon.poll()
         self.assertEqual((self.calls()[0]['head'], self.ref(gate_daemon.GREEN)), (self.c0, self.c0))
         self.assertIn('--no-cache', self.calls()[0]['argv'])
         c1 = self.commit_file('broken', 'agentd', 'Break agentd')
         self.at(23)
-        self.daemon.tick()
+        self.daemon.poll()
         self.assertEqual(len(self.calls()), 1)
         self.at(1.5, days=1)
-        self.daemon.tick()
-        self.daemon.tick()
+        self.daemon.poll()
+        self.daemon.poll()
         # Once with the rerun, which reuses what passed.
         self.assertEqual([(call['head'], '--no-cache' in call['argv']) for call in self.calls()[1:]], [(c1, True), (c1, False)])
         self.assertIsNone(self.ref(gate_daemon.GREEN))
@@ -170,7 +171,7 @@ class GateDaemonTest(unittest.TestCase):
 
     def test_a_suite_that_passes_on_the_rerun_keeps_main_green_and_shows_as_flaky(self):
         (self.ctl / 'once').write_text('web-unit', encoding='utf-8')
-        self.daemon.tick()
+        self.daemon.poll()
         self.assertEqual((len(self.calls()), self.ref(gate_daemon.GREEN)), (2, self.c0))
         self.assertEqual(self.win_run(tests=[['helper-win'], []]), self.c0)
         # Whole once a night: a rerun and a later run of the night reuse what passed.
@@ -200,48 +201,72 @@ class GateDaemonTest(unittest.TestCase):
                                          r'  helper-win: .*/host/out/gate/helper-win\.log\n  since then: \w+ Change one$')
 
     def test_the_mac_profile_starts_once_a_night_while_nobody_uses_the_mac(self):
-        self.daemon.tick()
+        self.daemon.poll()
         for hour, idle in ((0.5, 9999), (12, 9999), (23, 9999), (2, 10), (2, None)):
             with self.subTest(hour=hour, idle=idle):
                 self.at(hour)
                 self.idle(idle)
-                self.daemon.mac_tick(threading.Event())
+                self.daemon.poll()
                 self.assertNotIn('mac', self.profiles())
         self.idle(9999)
         self.at(2)
-        self.daemon.mac_tick(threading.Event())
+        self.daemon.poll()
         self.assertEqual((self.profiles().count('mac'), self.ref(gate_daemon.GREEN_MAC)), (1, self.c0))
         c1 = self.commit_file('one', '1', 'one')
         self.git('update-ref', gate_daemon.GREEN, c1)
         self.at(4)
-        self.daemon.mac_tick(threading.Event())
+        self.daemon.poll()
         self.assertEqual(self.profiles().count('mac'), 1)
         self.at(2, days=1)
-        self.daemon.mac_tick(threading.Event())  # before that night's commit profile
-        self.assertEqual(self.profiles().count('mac'), 1)
-        self.daemon.tick()
-        self.daemon.mac_tick(threading.Event())
-        self.assertEqual((self.profiles().count('mac'), self.ref(gate_daemon.GREEN_MAC)), (2, c1))
+        self.daemon.poll()
+        self.assertEqual((self.profiles()[-2:], self.ref(gate_daemon.GREEN_MAC)), (['dev', 'mac'], c1))
+
+    def test_a_night_after_which_main_has_another_runner_ends_with_that_one(self):
+        self.assertFalse(self.daemon.poll())
+        self.commit_file('tools/qa/gate_daemon.py', DAEMON.read_text(encoding='utf-8') + '# newer\n', 'Change the runner')
+        self.assertFalse(self.daemon.poll())
+        self.at(2, days=1)
+        self.daemon.poll()
+        # The Windows checks end first.
+        self.daemon.win = mock.Mock(**{'poll.return_value': None})
+        self.assertFalse(self.daemon.poll())
+        self.daemon.win.poll.return_value = self.daemon.win.returncode = 0
+        self.assertTrue(self.daemon.poll())
+
+    def test_a_move_of_main_that_land_did_not_make_is_recorded_once_without_a_session(self):
+        landed = self.daemon.state / 'landed.jsonl'
+        self.daemon.poll()
+        self.assertFalse(landed.exists())
+        self.write('.local/gate-daemon/landed.jsonl', json.dumps(dict(at='', session='s', base='', tip=self.c0, commits=[])) + '\n')
+        c1 = self.commit_file('one', '1', 'one')
+        self.daemon.poll()
+        self.daemon.poll()
+        [_, moved] = gate_daemon.read_jsonl(landed)
+        self.assertEqual((moved['session'], moved['base'], moved['tip'], moved['commits']), (None, self.c0, c1, [c1]))
+
+    def test_a_big_log_is_set_aside_once_at_the_start_of_a_night(self):
+        self.write('.local/gate-daemon/events.jsonl', 'x' * (gate_daemon.LOG_MAX + 1))
+        self.write('.local/gate-daemon/daemon.log', 'small')
+        self.daemon.poll()
+        self.assertEqual({p.name for p in self.daemon.state.glob('*.1')}, {'events.jsonl.1'})
+        self.assertLess((self.daemon.state / 'events.jsonl').stat().st_size, gate_daemon.LOG_MAX)
 
     def test_input_stops_a_mac_run_which_goes_on_when_the_mac_is_idle_again(self):
-        self.daemon.tick()
+        self.daemon.poll()
         (self.ctl / 'hold').touch()
         # Somebody touches the mouse once the run has started.
         self.idle(lambda: 0 if 'mac' in self.profiles() else 9999)
-        self.daemon.mac_tick(threading.Event())
+        self.daemon.poll()
         self.assertEqual((self.profiles().count('mac'), self.daemon.load().get('mac'), self.ref(gate_daemon.GREEN_MAC)), (1, None, None))
         (self.ctl / 'hold').unlink()
         self.idle(9999)
-        self.daemon.mac_tick(threading.Event())
+        self.daemon.poll()
         self.assertEqual((self.profiles().count('mac'), self.ref(gate_daemon.GREEN_MAC)), (2, self.c0))
-
-    WIN_DOC = {'suites': {sid: {'tiers': ['win-ci']} for sid in ('protocol-win', 'helper-win')}}
 
     def win_run(self, sync=0, tests=(), gpu=0, ends=lambda: None, desktop=(), tick=False):
         """win_run on c0 with a stub Windows host whose GPU is gpu percent busy: sync exits sync; each test leaves a receipt
         whose red suites are the next of tests, or exits the next of tests without a receipt when that is a code. ends runs while a test
-        does. The desktop scenarios exit the next of desktop, 75 (the host is in use) after the last. tick: win_tick, not win_run."""
-        import gate
+        does. The desktop scenarios exit the next of desktop, 75 (the host is in use) after the last. tick: when win_tick starts it."""
         tests, self.uncached, desktop, self.desktops = list(tests), [], list(desktop), 0
         store = self.daemon.gw / '.local/gate-receipts/win'
 
@@ -265,13 +290,13 @@ class GateDaemonTest(unittest.TestCase):
             return 1 if red else 0
         with mock.patch.object(self.daemon, 'winhost', winhost), \
                 mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: gpu), \
-                mock.patch.object(gate, 'load_suites', return_value=self.WIN_DOC):
+                mock.patch.object(self.daemon, 'win_start', self.daemon.win_check):
             if tick:
-                self.write('private/remote/winhost.py', '')
-                self.daemon.win_retry_at = 0
-                self.daemon.win_tick(threading.Event())
+                self.write(gate_daemon.WINHOST, '')
+                self.daemon.win_tick()
+                self.daemon.win = None
             else:
-                self.daemon.win_run(self.c0, threading.Event())
+                self.judged = self.daemon.win_run(self.c0)
         return gate_daemon.rev(self.repo, 'refs/endfield/green-win')
 
     def test_only_a_passing_windows_run_moves_green_win(self):
@@ -280,7 +305,30 @@ class GateDaemonTest(unittest.TestCase):
                           ('red twice', dict(tests=[['helper-win'], ['helper-win']]))):
             with self.subTest(name):
                 self.assertIsNone(self.win_run(**how))
-        self.assertEqual(self.win_run(tests=[[]]), self.c0)
+                self.assertEqual(self.judged, name == 'red twice')
+        self.assertEqual((self.win_run(tests=[[]]), self.judged), (self.c0, True))
+
+    def test_the_windows_checks_of_a_green_start_once_and_again_later_when_they_judged_nothing(self):
+        self.write(gate_daemon.WINHOST, '')
+        started, clock = [], [0.0]
+        busy = [gate_daemon.WIN_BUSY_GPU]
+        with mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: busy[0]), \
+                mock.patch.object(gate_daemon.time, 'monotonic', lambda: clock[0]), \
+                mock.patch.object(self.daemon, 'win_start', lambda sha: started.append(sha) or mock.Mock(**{'poll.return_value': None})), \
+                mock.patch.object(self.daemon, 'daily_run', lambda sha, *extra: self.daemon.update(daily=dict(at=gate_daemon.utc()))):
+            self.git('update-ref', gate_daemon.GREEN, 'main')
+            self.daemon.poll()
+            self.assertEqual(started, [])  # somebody uses the host
+            busy[0] = 0
+            self.daemon.poll()
+            self.daemon.poll()
+            self.assertEqual(started, [self.c0])
+            self.daemon.win.poll.return_value = self.daemon.win.returncode = 1
+            self.daemon.poll()
+            self.assertEqual(len(started), 1)
+            clock[0] = gate_daemon.WIN_RETRY_S + 1
+            self.daemon.poll()
+            self.assertEqual(len(started), 2)
 
     def test_the_desktop_scenarios_run_when_the_windows_host_is_idle_and_say_so_when_they_did_not(self):
         self.git('update-ref', gate_daemon.GREEN, self.c0)
@@ -340,19 +388,28 @@ class GateDaemonTest(unittest.TestCase):
     def test_a_pack_for_publishing_needs_every_check_and_a_local_one_none(self):
         self.write('broken', 'web')
         self.electron_pack()
+        judged = []
+
+        def win(sha):
+            judged.append(sha)
+            if (self.ctl / 'windows').exists():
+                self.git('update-ref', gate_daemon.GREEN_WIN, sha)
+            return mock.Mock()
+        self.enterContext(mock.patch.object(self.daemon, 'win_start', win))
         self.assertEqual(gate_daemon.pack(self.daemon), 1)
-        self.assertEqual(self.calls(), [])  # the Windows checks are missing, and only the runner makes them
-        self.git('update-ref', gate_daemon.GREEN_WIN, 'main')
-        self.assertEqual(gate_daemon.pack(self.daemon), 1)
-        self.assertEqual(set(self.profiles()), {'dev'})
+        self.assertEqual((set(self.profiles()), self.ref(gate_daemon.GREEN), self.ref(gate_daemon.GREEN_MAC)), ({'dev'}, None, None))
         self.assertFalse((self.ctl / 'built').exists())
         self.assertEqual(gate_daemon.pack(self.daemon, local=True), 0)
         self.assertTrue((self.ctl / 'built').exists())
         (self.repo / 'broken').unlink()
         tip = self.commit('Repair web')
-        self.git('update-ref', gate_daemon.GREEN_WIN, tip)
-        self.assertEqual(gate_daemon.pack(self.daemon), 0)
+        (self.ctl / 'built').unlink()
+        self.assertEqual(gate_daemon.pack(self.daemon), 1)  # the Windows host gave no verdict
         self.assertEqual((self.ref(gate_daemon.GREEN), self.ref(gate_daemon.GREEN_MAC)), (tip, tip))
+        self.assertFalse((self.ctl / 'built').exists())
+        (self.ctl / 'windows').touch()
+        self.assertEqual(gate_daemon.pack(self.daemon), 0)
+        self.assertEqual((judged[-1], self.profiles().count('mac')), (tip, 1))
 
     def test_pack_prunes_only_beside_the_release_it_kept(self):
         self.electron_pack()
@@ -370,15 +427,6 @@ class GateDaemonTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'not a worktree'):
             self.daemon.checkout(self.daemon.gr, self.c0)
         self.assertEqual((self.repo / 'characters/library/current.json').read_text(encoding='utf-8'), '{"edited": true}')
-
-    def test_ensure_removes_only_the_hook_an_older_ensure_installed(self):
-        hook = self.repo / '.git/hooks/reference-transaction'
-        with mock.patch.object(self.daemon, 'running_pid', return_value=1):
-            for text, kept in (('#!/bin/sh\necho mine\n', True),
-                               ('#!/bin/sh\n# Installed by tools/qa/gate_daemon.py ensure.\n', False)):
-                hook.write_text(text, encoding='utf-8')
-                self.assertEqual(gate_daemon.ensure(self.daemon), 0)
-                self.assertEqual(hook.exists(), kept)
 
     def commit_file(self, name, text, subject):
         self.write(name, text)

@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """The one gate runner: the nightly full check, the GPU and Windows checks, and packaging, each in a checkout of its own.
 
-Usage: gate_daemon.py ensure | serve | status [--json] | link <worktree> | pack [--profile FILE] [--local] [--beta]
+Usage: gate_daemon.py ensure | serve | night | status [--json] | link <worktree> | pack [--profile FILE] [--local] [--beta]
 ensure  starts serve in the background, from the runner checkout, and prints the tiers that are red; land.py runs it after
         each landing.
-serve   runs three tiers on three threads, each in a worktree and under a lock of its own; a FAIL reruns once:
-        commit  once a night after 01:00, the dev profile on main without the result cache. land.py moves
+serve   polls every POLL_S; a FAIL reruns once:
+        daily   once a night after 01:00, the dev profile on main without the result cache. land.py moves
                 refs/endfield/green; a red night takes it away until the next landing.
         mac     once a night after that, while this Mac has had no input for IDLE_S: the mac profile on green, --changed since
                 refs/endfield/green-mac. Input stops it; the suites that passed stay in the cache and it goes on that night.
-        win     while the Windows host's GPU is free, the win-ci profile on a green, the first run of a night without the result
-                cache; PASS moves refs/endfield/green-win. The Windows helper's desktop scenarios join it while a user is
-                logged on there and nobody uses the computer; input stops them, and they are tried again later.
-        When main's gate_daemon.py changes, serve stops the mac tier, lets the Windows one finish and runs the new one.
+        win     in a process of its own (the command win <commit>), while the Windows host's GPU is free, the win-ci profile
+                on a green, the first run of a night without the result cache; PASS moves refs/endfield/green-win. The Windows
+                helper's desktop scenarios join it while a user is logged on there and nobody uses the computer; input stops
+                them, and they are tried again later.
+        After a night whose main has another gate_daemon.py, serve goes on as that one.
+night   runs the three on main now, with stored results; mac and win only when their ref lacks the commit.
 link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks.
-pack    builds main in .claude/worktrees/pk. For publishing, the commit must be in refs/endfield/green-win; pack runs the
-        dev profile and, when refs/endfield/green-mac lacks the commit, the mac profile first. --local signs without
+pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red. --local signs without
         notarizing and checks nothing; --beta packs on the beta update channel; --profile builds with that release profile.
 State lives in <main checkout>/.local/gate-daemon/: status.json, events.jsonl, landed.jsonl, flaky.jsonl, daemon.log, logs/.
 """
@@ -33,7 +34,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import traceback
 
@@ -46,6 +46,8 @@ import gate  # noqa: E402
 
 POLL_S = 30
 KEEP_LOGS = 10
+# At the start of a night a log of more bytes than this is set aside as <name>.1.
+LOG_MAX = 1_000_000
 MAIN = 'refs/heads/main'
 # Local hours in which the mac profile, which takes the GPU and opens windows, may start.
 NIGHT = range(1, 8)
@@ -55,7 +57,7 @@ STOP_S = 2
 TIERS = {'daily': '每日完整检查', 'mac': '显卡和窗口检查', 'win': 'Windows 检查'}
 # A tier's last PASS; the daily one's is in status.json, because each landing moves refs/endfield/green.
 PASSED = {'mac': GREEN_MAC, 'win': GREEN_WIN}
-LOCKS = ['runner', 'runner-mac', 'runner-win', 'gate', 'gpu', 'private-build', 'pack']
+LOCKS = ['runner', 'runner-win', 'gate', 'gpu', 'private-build', 'pack']
 WINHOST = 'private/remote/winhost.py'
 WIN_HOST_CONFIG = 'private/windows/host.json'
 WIN_TASK = 'runner-win'
@@ -157,8 +159,8 @@ def notify(title, text):
                    capture_output=True)
 
 
-def prune(logs, busy=()):
-    dirs = sorted((p for p in Path(logs).glob('*/') if p.name not in busy), key=lambda p: p.stat().st_mtime)
+def prune(logs):
+    dirs = sorted(Path(logs).glob('*/'), key=lambda p: p.stat().st_mtime)
     for old in dirs[:-KEEP_LOGS]:
         shutil.rmtree(old, ignore_errors=True)
 
@@ -172,19 +174,18 @@ class Daemon:
         self.state = self.root / '.local/gate-daemon'
         self.logs = self.state / 'logs'
         self.gr = self.root / '.claude/worktrees/gr'
-        self.gm = self.root / '.claude/worktrees/gm'
         self.gw = self.root / '.claude/worktrees/gw'
         self.pk = self.root / '.claude/worktrees/pk'
         self.locks = self.root / '.local/cache'
         self.daemon_lock = self.locks / 'gate-daemon.flock'
         # What git show main:<this file> has while this is the current one.
         self.source = git(self.root, 'hash-object', str(Path(__file__).resolve()))
-        # The tiers' threads share status.json, events.jsonl and the log directory.
-        self.mutex = threading.RLock()
-        self.busy = set()
-        self.children = set()
+        # The gate.py or winhost.py running for this process, and serve's win process.
+        self.child = self.win = None
+        # Whether the last daily run's commit has another version of this file.
+        self.renewed = False
         self.win_online = True
-        # time.monotonic() before which the win tier starts no run: a sync failed.
+        # time.monotonic() before which no win process starts: the last one judged nothing.
         self.win_retry_at = 0.0
 
     def running_pid(self):
@@ -207,25 +208,42 @@ class Daemon:
         return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
 
     def update(self, **fields):
-        with self.mutex:
-            self.state.mkdir(parents=True, exist_ok=True)
-            # Other processes (pack, a test) update status.json too.
-            with open(self.state / 'status.lock', 'a', encoding='utf-8') as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                status = self.load()
-                status.update(fields)
-                tmp = self.state / f'.status.{os.getpid()}.tmp'
-                tmp.write_text(json.dumps(status, indent=1) + '\n', encoding='utf-8')
-                os.replace(tmp, self.state / 'status.json')
-                return status
+        self.state.mkdir(parents=True, exist_ok=True)
+        # Other processes (win, pack) update status.json too.
+        with open(self.state / 'status.lock', 'a', encoding='utf-8') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            status = self.load()
+            status.update(fields)
+            tmp = self.state / f'.status.{os.getpid()}.tmp'
+            tmp.write_text(json.dumps(status, indent=1) + '\n', encoding='utf-8')
+            os.replace(tmp, self.state / 'status.json')
+            return status
 
     def event(self, kind, **fields):
-        with self.mutex:
-            self.state.mkdir(parents=True, exist_ok=True)
-            line = json.dumps(dict(at=utc(), event=kind, **fields))
-            with open(self.state / 'events.jsonl', 'a', encoding='utf-8') as f:
-                f.write(line + '\n')
-            print(line, flush=True)
+        self.state.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(dict(at=utc(), event=kind, **fields))
+        with open(self.state / 'events.jsonl', 'a', encoding='utf-8') as f:
+            f.write(line + '\n')
+        print(line, flush=True)
+
+    def turn_logs(self):
+        for path in (self.state / 'daemon.log', self.state / 'events.jsonl'):
+            if not path.is_file() or path.stat().st_size <= LOG_MAX:
+                continue
+            printed = os.path.samestat(path.stat(), os.fstat(1))
+            os.replace(path, path.with_name(path.name + '.1'))
+            if printed:
+                with open(path, 'a', encoding='utf-8') as new:
+                    os.dup2(new.fileno(), 1)
+                    os.dup2(new.fileno(), 2)
+
+    def stop_children(self, signum, _frame):
+        """The SIGTERM handler. Each child has a session of its own, and one of its own that kills what it runs."""
+        for child in (self.child, self.win):
+            if child:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(child.pid, signal.SIGTERM)
+        os._exit(128 + signum)
 
     def prepare(self, checkout):
         if not checkout.exists():
@@ -296,35 +314,25 @@ class Daemon:
         if not link.exists():
             link.symlink_to(store)
 
-    def run_gate(self, checkout, logs_name, *extra, profile='dev', stop=None):
-        """Runs gate.py in a runner checkout; returns (passed, red suite ids, receipt path). A true stop() raises Stopped."""
-        command = [sys.executable, '-I', str(checkout / 'tools/qa/gate.py'), '--profile', profile,
-                   '--checkout', str(checkout), '--logs', str(self.logs / logs_name), *extra]
-        env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
-        if profile == 'mac':
-            # No first ticket: a mac run of up to 15 min queues behind the waiting sessions, and commit runs and land pass it.
-            del env[fifo_lock.FIRST_ENV]
+    def run_gate(self, logs_name, profile, *extra, stop=None):
+        """Runs gate.py in gr; returns (passed, red suite ids, receipt path). A true stop() raises Stopped."""
+        command = [sys.executable, '-I', str(self.gr / 'tools/qa/gate.py'), '--profile', profile,
+                   '--checkout', str(self.gr), '--logs', str(self.logs / logs_name), *extra]
         print(' '.join(command), flush=True)
         self.logs.mkdir(parents=True, exist_ok=True)
-        self.busy.add(logs_name)
-        child, stopped = None, False
-        try:
-            child = subprocess.Popen(command, cwd=checkout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                     encoding='utf-8', errors='replace', env=env, start_new_session=True)
-            self.children.add(child.pid)
-            while True:
-                try:
-                    output, _ = child.communicate(timeout=STOP_S)
-                    break
-                except subprocess.TimeoutExpired:
-                    if stop and not stopped and stop():
-                        stopped = True
-                        with contextlib.suppress(ProcessLookupError, PermissionError):
-                            os.killpg(child.pid, signal.SIGTERM)
-        finally:
-            self.busy.discard(logs_name)
-            if child:
-                self.children.discard(child.pid)
+        stopped = False
+        self.child = child = subprocess.Popen(command, cwd=self.gr, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                              encoding='utf-8', errors='replace', start_new_session=True)
+        while True:
+            try:
+                output, _ = child.communicate(timeout=STOP_S)
+                break
+            except subprocess.TimeoutExpired:
+                if stop and not stopped and stop():
+                    stopped = True
+                    with contextlib.suppress(ProcessLookupError, PermissionError):
+                        os.killpg(child.pid, signal.SIGTERM)
+        self.child = None
         print(output, end='', flush=True)
         # gate.py's SIGTERM exit.
         if stopped and child.returncode == 143:
@@ -334,7 +342,7 @@ class Daemon:
         red = []
         if receipt and Path(receipt).is_file():
             red = gate.red_suites(json.loads(Path(receipt).read_text(encoding='utf-8')))
-        prune(self.logs, set(self.busy))
+        prune(self.logs)
         return child.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
 
     def finish(self, tier, sha, passed, red, receipt, logs=None):
@@ -366,13 +374,14 @@ class Daemon:
                 *(f'  {suite}: {log}' for suite, log in done['logs'].items()),
                 *(f'  since then: {commit}' for commit in self.commits(done))]
 
-    def judge(self, sha, kind, profile, *extra, stop=None):
-        """(passed, red, receipt) of profile on sha; a FAIL reruns once, with the results the first run stored."""
-        checkout, lock = (self.gm, 'runner-mac') if kind == 'mac' else (self.gr, 'runner')
+    def judge(self, sha, kind, *extra, stop=None):
+        """(passed, red, receipt) of the tier kind on sha; a FAIL reruns once, with the results the first run stored."""
+        profile = 'mac' if kind == 'mac' else 'dev'
+
         def attempt(again, *extra):
-            with fifo_lock.held(lock, f'gate-daemon {kind}{again} {sha[:12]}', self.locks):
-                self.checkout(checkout, sha)
-                return self.run_gate(checkout, f'{sha[:12]}-{kind}{again}', *extra, profile=profile, stop=stop)
+            with fifo_lock.held('runner', f'gate-daemon {kind}{again} {sha[:12]}', self.locks):
+                self.checkout(self.gr, sha)
+                return self.run_gate(f'{sha[:12]}-{kind}{again}', profile, *extra, stop=stop)
         passed, red, first = attempt('', *extra)
         if passed:
             return passed, red, first
@@ -386,7 +395,7 @@ class Daemon:
         """The failed tests of the suites that were red and passed on the rerun, from the logs beside receipt; else the suites."""
         suites = json.loads(Path(receipt).read_text(encoding='utf-8'))['suites'] if receipt and Path(receipt).is_file() else []
         logs = {s['id']: Path(receipt).parent / s['log'] for s in suites if s.get('log')}
-        with self.mutex, open(self.state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
+        with open(self.state / 'flaky.jsonl', 'a', encoding='utf-8') as f:
             for suite in red:
                 log = logs.get(suite)
                 files = sorted(p for p in log.rglob('*') if p.is_file()) if log and log.is_dir() else [log] if log and log.is_file() else []
@@ -394,72 +403,101 @@ class Daemon:
                                            if (test := failed_test(line))))
                 f.write(json.dumps(dict(at=utc(), sha=sha, suite=suite, tests=tests or [suite], log=log and str(log))) + '\n')
 
-    def daily_run(self, sha):
+    def daily_run(self, sha, *extra):
         self.update(current=dict(sha=sha, kind='daily', started_at=utc()))
         try:
-            passed, red, receipt = self.judge(sha, 'daily', 'dev', '--no-cache')
-            if passed:
-                self.greened(sha)
-            elif rev(self.root, GREEN):
+            passed, red, receipt = self.judge(sha, 'daily', *extra)
+            green = rev(self.root, GREEN)
+            if not passed and green:
                 git(self.root, 'update-ref', '-d', GREEN)
+            # A landing during the run already moved it on.
+            elif passed and not (green and ancestor(self.root, sha, green)):
+                git(self.root, 'update-ref', GREEN, sha)
             self.finish('daily', sha, passed, red, receipt)
         finally:
             self.update(current=None)
 
-    def greened(self, sha):
-        green = rev(self.root, GREEN)
-        # A landing during the run already moved it on.
-        if not green or not ancestor(self.root, sha, green):
-            git(self.root, 'update-ref', GREEN, sha)
-
     def mac_run(self, sha, stop=None):
         base = rev(self.root, GREEN_MAC)
-        self.update(current_mac=dict(sha=sha, kind='mac', started_at=utc()))
+        self.update(current=dict(sha=sha, kind='mac', started_at=utc()))
         try:
-            passed, red, receipt = self.judge(sha, 'mac', 'mac', *(['--changed', base] if base else []), stop=stop)
-            # Without private/gate-suites.json the mac profile has no suite: it verified nothing a later run may diff from.
-            if passed and ((done := json.loads(Path(receipt).read_text(encoding='utf-8')))['suites'] or done['skipped_suites']):
+            passed, red, receipt = self.judge(sha, 'mac', *(['--changed', base] if base else []), stop=stop)
+            if passed:
                 git(self.root, 'update-ref', GREEN_MAC, sha)
             self.finish('mac', sha, passed, red, receipt)
         except Stopped:
             self.event('mac-stopped', sha=sha)
         finally:
-            self.update(current_mac=None)
+            self.update(current=None)
 
-    def tick(self):
-        """One poll of the commit tier; returns True when main's gate_daemon.py differs from the running one."""
-        main = rev(self.root, MAIN)
-        if git(self.root, 'rev-parse', f'{main}:tools/qa/gate_daemon.py') != self.source:
-            with fifo_lock.held('runner', f'gate-daemon reload {main[:12]}', self.locks):
-                self.checkout(self.gr, main)
-            return True
-        daily = self.load().get('daily')
-        if (not daily or daily['at'] < night_start()) and not fifo_lock.queue('land', self.locks) \
-                and not fifo_lock.queue('gate', self.locks):
-            self.daily_run(main)
+    def poll(self):
+        """One poll of serve; True when it is to go on as the gate_daemon.py of the last daily run's commit."""
+        if self.win and self.win.poll() is not None:
+            if self.win.returncode:
+                self.win_retry_at = time.monotonic() + WIN_RETRY_S
+            self.win = None
+        if self.renewed:
+            return not self.win
+        for step in (self.record_moves, self.daily_tick, self.mac_tick, self.win_tick):
+            try:
+                step()
+            except Exception:
+                traceback.print_exc()
+                self.event('error', step=step.__name__, error=traceback.format_exc().splitlines()[-1])
         return False
 
-    def mac_tick(self, reloading):
+    def record_moves(self):
+        """Adds to landed.jsonl, without a session, a move of main that land.py did not make."""
+        if fifo_lock.queue('land', self.locks) or not (landed := read_jsonl(self.state / 'landed.jsonl')):
+            return
+        base, tip = landed[-1]['tip'], rev(self.root, MAIN)
+        if tip != base:
+            with open(self.state / 'landed.jsonl', 'a', encoding='utf-8') as f:
+                f.write(json.dumps(dict(at=utc(), session=None, base=base, tip=tip,
+                                        commits=git(self.root, 'rev-list', f'{base}..{tip}').split())) + '\n')
+
+    def daily_tick(self):
+        daily = self.load().get('daily')
+        if daily and daily['at'] >= night_start() or fifo_lock.queue('land', self.locks) or fifo_lock.queue('gate', self.locks):
+            return
+        self.turn_logs()
+        sha = rev(self.root, MAIN)
+        self.daily_run(sha, '--no-cache')
+        self.renewed = git(self.root, 'rev-parse', f'{sha}:tools/qa/gate_daemon.py') != self.source
+
+    def mac_tick(self):
         start, status, green = night_start(), self.load(), rev(self.root, GREEN)
         at = lambda tier: (status.get(tier) or {}).get('at', '')
-        # After the daily run, which would slow its windows down; at most one verdict a night.
-        if now().hour not in NIGHT or at('daily') < start or at('mac') >= start or not green:
-            return
-        if (last := rev(self.root, GREEN_MAC)) and ancestor(self.root, green, last):
+        # After the daily run; at most one verdict a night.
+        if self.renewed or now().hour not in NIGHT or at('daily') < start or at('mac') >= start or not green \
+                or self.holds(GREEN_MAC, green):
             return
         # None: ioreg does not say.
         used = lambda: (idle := idle_seconds()) is None or idle < IDLE_S
-        if not used() and not reloading.is_set():
-            self.mac_run(green, stop=lambda: reloading.is_set() or used())
+        if not used():
+            self.mac_run(green, stop=used)
+
+    def holds(self, ref, sha):
+        tip = rev(self.root, ref)
+        return bool(tip) and ancestor(self.root, sha, tip)
+
+    def night(self, sha):
+        """Runs what serve does in a night on sha, a commit of main; returns the tiers that did not pass."""
+        self.win = None if self.holds(GREEN_WIN, sha) else self.win_start(sha)
+        self.daily_run(sha)
+        if self.holds(GREEN, sha) and not self.holds(GREEN_MAC, sha):
+            self.mac_run(sha)
+        if self.win:
+            self.win.wait()
+        return [tier for tier, ref in (('daily', GREEN), *PASSED.items()) if not self.holds(ref, sha)]
 
     def winhost(self, log, timeout, *args):
         """Runs gw's winhost.py; its exit code, 124 when killed after timeout s."""
         command = [sys.executable, '-I', str(self.gw / WINHOST), *args]
         print(' '.join(command), flush=True)
         with open(log, 'a', encoding='utf-8') as out:
-            child = subprocess.Popen(command, cwd=self.gw, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                                     start_new_session=True)
-            self.children.add(child.pid)
+            self.child = child = subprocess.Popen(command, cwd=self.gw, stdin=subprocess.DEVNULL, stdout=out,
+                                                  stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 return child.wait(timeout)
             except subprocess.TimeoutExpired:
@@ -468,65 +506,59 @@ class Daemon:
                 out.write(f'\ngate-daemon: killed after {timeout} s\n')
                 return 124
             finally:
-                self.children.discard(child.pid)
+                self.child = None
 
-    def win_test(self, log, suites, *extra):
-        """winhost.py test of suites in gw with the options extra; returns (passed, red suite ids, receipt path, exit code)."""
+    def win_test(self, log, *extra):
+        """winhost.py test of the win-ci profile in gw with the options extra; returns (passed, red suite ids, receipt path, exit code)."""
         store = self.gw / RECEIPTS / 'win'
         pattern = f'*-{WIN_TASK}-*.json'
         before = set(store.glob(pattern))
         code = self.winhost(log, TEST_S, 'test', '--checkout', str(self.gw), '--task', WIN_TASK,
-                            '--timeout', str(WIN_SUITES_S), *extra, *suites)
+                            '--timeout', str(WIN_SUITES_S), *extra)
         # The store is every checkout's; a receipt that was there before this run is not its own.
         new = sorted(set(store.glob(pattern)) - before)
         receipt = str(new[-1]) if new else None
         red = gate.red_suites(json.loads(Path(receipt).read_text(encoding='utf-8'))) if receipt else []
         return code == 0, red, receipt, code
 
-    def win_judge(self, sha, log, suites, *extra):
+    def win_judge(self, sha, log, *extra):
         """win_test in a win-gate slot while the host's GPU is free; None when it judged nothing: sha is retried later."""
         with fifo_lock.held('win-gate', f'gate-daemon win {sha[:12]}', self.locks):
             busy = win_gpu_busy(self.root)
             if busy is not None and busy < WIN_BUSY_GPU:
-                passed, red, receipt, code = self.win_test(log, suites, *extra)
+                passed, red, receipt, code = self.win_test(log, *extra)
                 # 69: the host is unreachable; 124: ssh or the test timed out; no receipt: a failed scp.
                 if code not in (69, 124) and receipt:
                     return passed, red, receipt
                 self.event('error', tier='win', sha=sha, error=f'winhost.py test exited {code}', log=str(log))
-        self.win_retry_at = time.monotonic() + WIN_RETRY_S
         return None
 
-    def win_run(self, sha, reloading):
+    def win_run(self, sha):
+        """Whether the Windows checks came to a verdict on sha."""
         name = f'{sha[:12]}-win'
         logs = self.logs / name
         self.update(current_win=dict(sha=sha, kind='win', started_at=utc()))
-        self.busy.add(name)
         try:
             with fifo_lock.held('runner-win', f'gate-daemon win {sha[:12]}', self.locks):
-                if reloading.is_set():
-                    return
                 self.checkout(self.gw, sha)
                 logs.mkdir(parents=True, exist_ok=True)
                 code = self.winhost(logs / 'sync.log', SYNC_S, 'sync', '--checkout', str(self.gw), '--task', WIN_TASK)
                 if code:
                     self.event('error', tier='win', sha=sha, error=f'winhost.py sync exited {code}',
                                log=str(logs / 'sync.log'))
-                    self.win_retry_at = time.monotonic() + WIN_RETRY_S
-                    return
-                doc = gate.load_suites(self.gw / 'tools/qa/suites.json', self.gw / 'private/gate-suites.json')
-                suites = gate.profile_suites(doc, 'win-ci')
+                    return False
                 # win_full: when the last run without the result cache started.
                 started = utc()
                 whole = self.load().get('win_full', '') < night_start()
-                if not (done := self.win_judge(sha, logs / 'test.log', suites, *(['--no-cache'] if whole else []))):
-                    return
+                if not (done := self.win_judge(sha, logs / 'test.log', *(['--no-cache'] if whole else []))):
+                    return False
                 if whole:
                     self.update(win_full=started)
                 passed, red, receipt = done
                 if not passed:
                     self.event('rerun', sha=sha, suites=red, profile='win-ci')
-                    if not (done := self.win_judge(sha, logs / 'test-rerun.log', suites)):
-                        return
+                    if not (done := self.win_judge(sha, logs / 'test-rerun.log')):
+                        return False
                     if done[0]:
                         self.record_flaky(sha, red)
                     passed, red, receipt = done
@@ -539,10 +571,10 @@ class Daemon:
                     self.winhost(logs / 'fetch.log', SYNC_S, 'fetch', '--task', WIN_TASK, '--out', str(logs / 'host'),
                                  '--checkout', str(self.gw))
                 self.finish('win', sha, passed, red, receipt, logs / 'host/out/gate')
+                return True
         finally:
-            self.busy.discard(name)
             self.update(current_win=None)
-            prune(self.logs, set(self.busy))
+            prune(self.logs)
 
     def win_desktop(self, sha, logs):
         """PASS or FAIL of WIN_DESKTOP on the sources of sha, from a run now unless they passed before; None when nobody has
@@ -583,46 +615,44 @@ class Daemon:
         path.write_text(json.dumps(dict(written, desktop=self.win_desktop_note(sha)), indent=1) + '\n', encoding='utf-8')
 
     def win_desktop_late(self, win):
-        """The scenarios the last verdict of the Windows tier left unchecked; a red one takes that verdict back."""
-        sha = win['sha']
-        if self.win_desktop_note(sha).startswith(f'{WIN_DESKTOP}: not') and win['result'] == 'PASS':
-            logs = self.logs / f'{sha[:12]}-win'
-            logs.mkdir(parents=True, exist_ok=True)
-            with fifo_lock.held('runner-win', f'gate-daemon win {sha[:12]}', self.locks):
-                known = self.win_desktop(sha, logs)
-            receipt = win['receipt'] if Path(win['receipt']).is_file() else None  # winhost.py prunes them after a day
-            if known and receipt:
-                self.win_receipt(receipt, sha)
-            if known == 'FAIL':
-                passed = self.load()['win_desktop']['passed']
-                git(self.root, 'update-ref', *([GREEN_WIN, passed] if passed else ['-d', GREEN_WIN]))
-                self.finish('win', sha, False, [WIN_DESKTOP], receipt)
-            elif known is None:
-                self.win_retry_at = time.monotonic() + WIN_RETRY_S
+        """Runs the scenarios the PASS win of the Windows tier left unchecked, and whether that judged them; a red one takes that
+        verdict back."""
+        sha, logs = win['sha'], self.logs / f'{win["sha"][:12]}-win'
+        logs.mkdir(parents=True, exist_ok=True)
+        with fifo_lock.held('runner-win', f'gate-daemon win {sha[:12]}', self.locks):
+            known = self.win_desktop(sha, logs)
+        receipt = win['receipt'] if Path(win['receipt']).is_file() else None  # winhost.py prunes them after a day
+        if known and receipt:
+            self.win_receipt(receipt, sha)
+        if known == 'FAIL':
+            passed = self.load()['win_desktop']['passed']
+            git(self.root, 'update-ref', *([GREEN_WIN, passed] if passed else ['-d', GREEN_WIN]))
+            self.finish('win', sha, False, [WIN_DESKTOP], receipt)
+        return known is not None
 
-    def win_tick(self, reloading):
-        green, win = rev(self.root, GREEN), self.load().get('win')
-        if not green or not (self.root / WINHOST).is_file() or time.monotonic() < self.win_retry_at:
+    def win_check(self, sha):
+        """win_run, or after its PASS on sha the desktop scenarios that left unchecked; whether that came to a verdict."""
+        win = self.load().get('win') or {}
+        return self.win_desktop_late(win) if win.get('sha') == sha and win['result'] == 'PASS' else self.win_run(sha)
+
+    def win_start(self, sha):
+        """The process that runs win_check(sha), from the main checkout's gate_daemon.py; it exits 1 without a verdict."""
+        return subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate_daemon.py'), 'win', sha],
+                                stdin=subprocess.DEVNULL, start_new_session=True)
+
+    def win_tick(self):
+        green, win = rev(self.root, GREEN), self.load().get('win') or {}
+        if self.win or self.renewed or not green or not (self.root / WINHOST).is_file() or time.monotonic() < self.win_retry_at:
             return
-        if win and win['sha'] == green:
-            return self.win_desktop_late(win)
+        # A PASS that left the desktop scenarios unchecked starts them alone.
+        if win.get('sha') == green and (win['result'] == 'FAIL' or ': not checked' not in self.win_desktop_note(green)):
+            return
         busy = win_gpu_busy(self.root)
         if busy is None and self.win_online:
             self.event('win-offline', sha=green)
         self.win_online = busy is not None
-        if busy is None or busy >= WIN_BUSY_GPU or reloading.is_set():
-            return
-        self.win_run(green, reloading)
-
-
-def tier_serve(daemon, reloading, tick, tier):
-    while not reloading.is_set():
-        try:
-            tick(reloading)
-        except Exception:
-            traceback.print_exc()
-            daemon.event('error', tier=tier, error=traceback.format_exc().splitlines()[-1])
-        reloading.wait(POLL_S)
+        if busy is not None and busy < WIN_BUSY_GPU:
+            self.win = self.win_start(green)
 
 
 def serve(daemon):
@@ -640,33 +670,13 @@ def serve(daemon):
         lock.write(f'{os.getpid()}\n')
         lock.flush()
 
-        def stopped(signum, _frame):
-            # Each gate.py runs in a session of its own; its SIGTERM handler kills its suites.
-            for pid in list(daemon.children):
-                with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(pid, signal.SIGTERM)
-            os._exit(128 + signum)
-        signal.signal(signal.SIGTERM, stopped)
-        daemon.update(pid=os.getpid(), started_at=utc(), current=None, current_mac=None, current_win=None)
+        signal.signal(signal.SIGTERM, daemon.stop_children)
+        daemon.update(pid=os.getpid(), started_at=utc(), current=None, current_win=None)
         daemon.event('serve', pid=os.getpid())
-        reloading = threading.Event()
-        mac = threading.Thread(target=tier_serve, args=(daemon, reloading, daemon.mac_tick, 'mac'), name='mac-tier',
-                               daemon=True)
-        mac.start()
-        win = threading.Thread(target=tier_serve, args=(daemon, reloading, daemon.win_tick, 'win'), name='win-tier',
-                               daemon=True)
-        win.start()
-        while True:
-            try:
-                if daemon.tick():
-                    break
-            except Exception:
-                traceback.print_exc()
-                daemon.event('error', error=traceback.format_exc().splitlines()[-1])
+        while not daemon.poll():
             time.sleep(POLL_S)
-        reloading.set()
-        while mac.is_alive() or win.is_alive():
-            time.sleep(1)
+        with fifo_lock.held('runner', 'gate-daemon restart', daemon.locks):
+            daemon.checkout(daemon.gr, rev(daemon.root, MAIN))
         daemon.event('restart')
         script = str(daemon.gr / 'tools/qa/gate_daemon.py')
         # Keep ownership while the new interpreter starts.
@@ -675,33 +685,7 @@ def serve(daemon):
                   dict(os.environ, _GATE_DAEMON_LOCK_FD=str(lock.fileno())))
 
 
-def stop_orphans(gr):
-    """Stops the gate.py runs of gr that no serve owns: SIGTERM, then SIGKILL what is left after 30 s."""
-    def running():
-        out = subprocess.run(['pgrep', '-f', re.escape(str(gr / 'tools/qa/gate.py'))], capture_output=True, text=True,
-                             encoding='utf-8', errors='replace')
-        return [int(pid) for pid in out.stdout.split()]
-    pids = running()
-    if not pids:
-        return
-    for pid in pids:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.kill(pid, signal.SIGTERM)
-    deadline = time.monotonic() + 30
-    while (left := running()) and time.monotonic() < deadline:
-        time.sleep(0.2)
-    for pid in left:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.kill(pid, signal.SIGKILL)
-    print(f'gate-daemon: stopped gate.py left running in {gr}: pids {" ".join(map(str, pids))}')
-
-
 def ensure(daemon):
-    # --git-path follows core.hooksPath.
-    hook = Path(git(daemon.root, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/reference-transaction'))
-    # A hook an older ensure installed runs main_moved.py on each move of main; without that file git refuses the move.
-    if hook.is_file() and '# Installed by tools/qa/gate_daemon.py ensure.' in hook.read_text(encoding='utf-8'):
-        hook.unlink()
     for tier in TIERS:
         if (daemon.load().get(tier) or {}).get('result') == 'FAIL':
             print(*daemon.tier_note(tier), sep='\n')
@@ -711,7 +695,6 @@ def ensure(daemon):
         return 0
     # A runner stopped mid-run leaves gr on an older commit, whose gate_daemon.py would run.
     with fifo_lock.held('runner', 'gate-daemon ensure', daemon.locks):
-        stop_orphans(daemon.gr)
         daemon.checkout(daemon.gr, rev(daemon.root, MAIN))
     script = daemon.gr / 'tools/qa/gate_daemon.py'
     daemon.state.mkdir(parents=True, exist_ok=True)
@@ -730,14 +713,14 @@ def status(daemon, as_json):
     ahead = int(git(daemon.root, 'rev-list', '--count', f'{green}..{main}')) if green and main else None
     flaky = read_jsonl(daemon.state / 'flaky.jsonl')
     doc = dict(running=running, pid=pid,
-               **{k: st.get(k) if running else None for k in ('current', 'current_mac', 'current_win')},
+               **{k: st.get(k) if running else None for k in ('current', 'current_win')},
                main=main, green=green, ahead=ahead, **{tier: st.get(tier) for tier in TIERS}, flaky=flaky[-5:],
                green_mac=rev(daemon.root, GREEN_MAC), green_win=rev(daemon.root, GREEN_WIN), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
     if as_json:
         print(json.dumps(doc, indent=1))
         return 0
     print(f'daemon: {"running, pid " + str(pid) if running else "not running (start: gate_daemon.py ensure)"}')
-    for current in (doc['current'], doc['current_mac'], doc['current_win']):
+    for current in (doc['current'], doc['current_win']):
         if current:
             print(f'checking: {current["sha"][:12]} ({current["kind"]}) since {current["started_at"]}')
     print(f'main:  {main}')
@@ -780,21 +763,9 @@ def pack(daemon, profile=None, local=False, beta=False):
     sha = rev(daemon.root, MAIN)
     if profile:
         os.environ[PROFILE_ENV] = str(Path(profile).resolve())
-    if not local:
-        contains = lambda ref: (tip := rev(daemon.root, ref)) and ancestor(daemon.root, sha, tip)
-        if not contains(GREEN_WIN):
-            print(f'pack {sha[:12]}: {GREEN_WIN} lacks this commit. The runner checks it while the Windows host is on and '
-                  'its GPU is free: see gate_daemon.py status; --local builds for this Mac without the checks')
-            return 1
-        passed, red, receipt = daemon.judge(sha, 'pack', 'dev')
-        if passed:
-            daemon.greened(sha)
-            if not contains(GREEN_MAC):
-                daemon.mac_run(sha)
-                passed, red, receipt = contains(GREEN_MAC), *map(daemon.load()['mac'].get, ('red', 'receipt'))
-        if not passed:
-            print(f'pack {sha[:12]}: {", ".join(red) or "the gate"} failed; receipt {receipt}')
-            return 1
+    if not local and (failed := daemon.night(sha)):
+        print(f'pack {sha[:12]}: {", ".join(failed)} did not pass; see gate_daemon.py status. --local builds for this Mac without the checks')
+        return 1
     with fifo_lock.held('pack', f'gate-daemon pack {sha[:12]}', daemon.locks):
         daemon.checkout(daemon.pk, sha)
         built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
@@ -819,6 +790,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('ensure')
     sub.add_parser('serve')
+    sub.add_parser('night')
+    sub.add_parser('win').add_argument('sha')
     sub.add_parser('link').add_argument('checkout', type=Path)
     sub.add_parser('status').add_argument('--json', action='store_true')
     packed = sub.add_parser('pack')
@@ -840,6 +813,14 @@ def main(argv=None):
         return 0
     if args.command == 'serve':
         return serve(daemon)
+    if args.command in ('night', 'win', 'pack'):
+        signal.signal(signal.SIGTERM, daemon.stop_children)
+    if args.command == 'night':
+        failed = daemon.night(rev(daemon.root, MAIN))
+        print(f'night: {", ".join(failed)} did not pass; see gate_daemon.py status' if failed else 'night: every check passed')
+        return 1 if failed else 0
+    if args.command == 'win':
+        return 0 if daemon.win_check(args.sha) else 1
     if args.command == 'status':
         return status(daemon, args.json)
     return pack(daemon, args.profile, args.local, args.beta)

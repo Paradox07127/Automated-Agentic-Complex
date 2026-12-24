@@ -39,7 +39,7 @@ def worktrees(repo):
     return items
 
 
-RUNNER = {".claude/worktrees/gr", ".claude/worktrees/gm", ".claude/worktrees/pk"}
+RUNNER = {".claude/worktrees/gr", ".claude/worktrees/gw", ".claude/worktrees/pk"}
 
 
 def worktree_line(repo, wt):
@@ -86,7 +86,7 @@ def report(repo, show_all=False):
         out.append(f"  主检出未提交文件: {count_lines(git(repo, 'status', '--porcelain'))}")
     out += ["", "工作树:"]
     with ThreadPoolExecutor(8) as pool:
-        # gr, gm and pk are the gate runner's own checkouts, never a session's.
+        # gr, gw and pk are the gate runner's own checkouts, never a session's.
         mine = [w for w in worktrees(repo)[1:] if os.path.relpath(w.get("worktree", ""), repo) not in RUNNER]
         rows = list(pool.map(lambda w: worktree_line(repo, w), mine))
     clean = [r.split("  ")[0] for r in rows if r.endswith("已合入无改动")]
