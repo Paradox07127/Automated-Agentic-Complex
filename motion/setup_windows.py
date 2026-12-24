@@ -2,8 +2,8 @@
 """Deploys the motion service on a Windows PC with an NVIDIA GPU, for run_windows.bat.
 
 usage: python setup_windows.py DIR [--quant Q4_K_M|Q6_K]
-Makes DIR\\venv (this Python's venv with CUDA torch from the PyTorch index and ARDY with its dependencies) and
-DIR\\models: ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60, the Qwen3-8B projection as safetensors, Qwen3-8B-<quant>.gguf and
+Makes DIR\\venv (this Python 3.12's venv with requirements-windows.lock and ARDY) and DIR\\models:
+ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60, the Qwen3-8B projection as safetensors, Qwen3-8B-<quant>.gguf and
 llama.cpp's Vulkan llama-server in llama.cpp\\. Files already in place are kept, so a failed run can be repeated.
 Prints the command run_windows.bat is started with. Needs an NVIDIA driver of 580 or newer for torch's CUDA 13.0.
 """
@@ -19,9 +19,10 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-TORCH = ('torch==2.14.1', 'https://download.pytorch.org/whl/cu130')
+TORCH_INDEX = 'https://download.pytorch.org/whl/cu130'
 MIN_DRIVER = 580
-ARDY_CODE = 'https://github.com/nv-tlabs/ardy/archive/e706e27acc88070918308a10922b8f7174d0825e.tar.gz'
+ARDY_CODE = 'https://github.com/nv-tlabs/ardy/archive/e706e27acc88070918308a10922b8f7174d0825e.tar.gz' \
+            '#sha256=0bb84932cd51125d3f84bc807f6e89c3bacb1285f5a172a5c83382e0e672a640'
 ARDY_MODEL = ('nvidia/ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60', 'e6c6804fb6b55636ad927145d74959fd46882ccd')
 PROJECTION = ('Qian2501/kimodo-qwen3-projection', '8b1cb2c951bdf213a523c5a280f694c11a83dfa5', 'qwen3_8b_projection.pt')
 GGUF = ('Qwen/Qwen3-8B-GGUF', '7c41481f57cb95916b40956ab2f0b139b296d974')
@@ -103,6 +104,13 @@ def make_venv(venv):
     return python
 
 
+def install_ardy(python):
+    """ARDY alone: the lock has its dependencies, and its own pins would take numpy back below 2. Its C++ motion correction is
+    only for its own post-processing, which server.py does not use."""
+    run('ardy', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--no-deps', ARDY_CODE],
+        env={**os.environ, 'ARDY_SKIP_MOTION_CORRECTION': '1'})
+
+
 def check_driver():
     try:
         done = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
@@ -158,14 +166,16 @@ def main():
     args = p.parse_args()
     if sys.platform != 'win32':
         fail('this sets up Windows; on a Mac use setup_mac.py')
+    if sys.version_info[:2] != (3, 12):
+        fail(f'requirements-windows.lock is for Python 3.12; this is {sys.version.split()[0]}')
     check_driver()
+    here = Path(__file__).resolve().parent
     root = Path(args.dir).resolve()
     models = root / 'models'
     python = make_venv(root / 'venv')
-    run('torch', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', TORCH[0], '--index-url', TORCH[1]])
-    # ARDY's C++ motion correction is only for its own post-processing, which server.py does not use.
-    run('ardy', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', ARDY_CODE],
-        env={**os.environ, 'ARDY_SKIP_MOTION_CORRECTION': '1'})
+    run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes',
+                     '--extra-index-url', TORCH_INDEX, '-r', str(here / 'requirements-windows.lock')])
+    install_ardy(python)
 
     fetch_hf_repo(*ARDY_MODEL, models / ARDY_MODEL[0].split('/')[1])
 
@@ -174,10 +184,9 @@ def main():
 
     fetch_llama(models / 'llama.cpp')
 
-    bat = Path(__file__).resolve().parent / 'run_windows.bat'
     extra = '' if args.quant == 'Q4_K_M' else f' --text-model "{models / f"Qwen3-8B-{args.quant}.gguf"}"'
     print('\nready. Local command for the motion service (TOKEN_FILE holds the token entered in the settings):')
-    print(f'"{bat}" "{python}" "{models}" "TOKEN_FILE" 48830{extra}')
+    print(f'"{here / "run_windows.bat"}" "{python}" "{models}" "TOKEN_FILE" 48830{extra}')
 
 
 if __name__ == '__main__':

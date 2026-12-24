@@ -30,7 +30,7 @@ def main():
     args = p.parse_args()
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
-    from setup_windows import ARDY_CODE, ARDY_MODEL, fail, fetch_hf, fetch_hf_repo, make_venv, run
+    from setup_windows import ARDY_MODEL, fail, fetch_hf, fetch_hf_repo, install_ardy, make_venv, run
     if sys.platform != 'darwin' or os.uname().machine != 'arm64':
         fail('this sets up an Apple Silicon Mac; on Windows use setup_windows.py')
     if sys.version_info[:2] != (3, 12):
@@ -40,9 +40,7 @@ def main():
     python = make_venv(root / 'venv')
     run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes',
                      '-r', str(here / 'requirements-mac.lock')])
-    # requirements-mac.lock holds ARDY's dependencies; ARDY's own pins would take numpy back below 2.
-    run('ardy', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--no-deps', ARDY_CODE],
-        env={**os.environ, 'ARDY_SKIP_MOTION_CORRECTION': '1'})
+    install_ardy(python)
 
     fetch_hf_repo(*ARDY_MODEL, models / ARDY_MODEL[0].split('/')[1])
     if args.kimodo:

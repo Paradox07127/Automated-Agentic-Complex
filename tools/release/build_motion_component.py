@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # First: it sets the path up for the two motion modules.
 from build_mocap_component import PYTHON_PATH, ROOT, build, fail, fetch, listed, pinned, stage_python  # noqa: E402
 from motion.setup_mac import ADAPTER, EMBEDDING  # noqa: E402
-from motion.setup_windows import ARDY_CODE, ARDY_MODEL, GGUF, LLAMA, PROJECTION, TORCH, hf_files, hf_url  # noqa: E402
+from motion.setup_windows import ARDY_CODE, ARDY_MODEL, GGUF, LLAMA, PROJECTION, TORCH_INDEX, hf_files, hf_url  # noqa: E402
 
 ID = 'service.motion'
 # setup_mac.py's translator, converted to MLX by its publisher.
@@ -66,7 +66,7 @@ sys.exit(device == 'cpu' or joints.shape[1] != 60 or not np.isfinite(joints).all
 
 def stage(payload, work, platform):
     if platform == 'windows-x64':
-        lock = ['--extra-index-url', TORCH[1], '-r', ROOT / 'motion/requirements-windows.lock']
+        lock = ['--extra-index-url', TORCH_INDEX, '-r', ROOT / 'motion/requirements-windows.lock']
     else:
         lock = ['-r', ROOT / 'motion/requirements-mac.lock']
     # The locks hold ARDY's dependencies; its own pins would take numpy back below 2.
