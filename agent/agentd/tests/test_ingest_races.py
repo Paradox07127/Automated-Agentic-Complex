@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+import support
 from support import open_timeline, typed  # noqa: E402
 import test_server  # noqa: E402  (its classes by name here would run their tests in this file too)
 
@@ -30,7 +31,7 @@ class IngestRacesTest(test_server.FeedServerCase):
 
     def post(self, *agos):
         """What was typed so many seconds ago, sent now."""
-        return self.request("POST", "/context/timeline", {"records": [typed(self.now - ago) for ago in agos]}, test_server.UI)
+        return self.request("POST", "/context/timeline", {"records": [typed(self.now - ago) for ago in agos]}, support.UI)
 
     def rows(self, columns="ts"):
         return self.timeline.db.execute(f"SELECT {columns} FROM timeline ORDER BY ts, id").fetchall()

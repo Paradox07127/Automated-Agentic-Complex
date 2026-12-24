@@ -16,7 +16,8 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import give_stores, add_episode, add_session, budget_store, enable_plugins, open_timeline, request, typed
+from support import (KernelLines, add_episode, add_session, budget_store, enable_plugins, give_stores, open_timeline,
+                     request, serve_in_thread, typed)
 from observation.capture import CaptureManager
 from observation.timeline import COLUMNS, Timeline
 from character.gate import Gate
@@ -30,8 +31,6 @@ from infra.store import open_store
 from personal.episodes import Episodes
 from personal.memory import Memory
 from personal.worklog import WorkLog
-from support import serve_in_thread
-from test_server import KernelLines
 
 
 class PrivacyRevocationTest(unittest.TestCase):

@@ -10,13 +10,12 @@ import unittest
 from unittest.mock import MagicMock
 
 import support
-from support import UI, typed
+from support import UI, KernelLines, typed
 from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import KEEP_S, SCHEMA_VERSION, Timeline  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from test_server import KernelLines  # noqa: E402
 
 T0 = 1_800_000_000.0  # a segment start
 FIXTURE = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures" / "context-timeline.json"

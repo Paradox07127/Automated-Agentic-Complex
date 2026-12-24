@@ -21,7 +21,6 @@ from motion.provider import HttpMotionProvider  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
 from support import wait_for  # noqa: E402
-import test_server  # noqa: E402
 from test_spatial import BODY  # noqa: E402
 from voice.providers.breeze_cpp_proc import Device  # noqa: E402
 
@@ -105,8 +104,8 @@ class MotionCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.state = Path(tmp.name)
-        self.server = AgentdServer(("127.0.0.1", 0), test_server.HOOK, UI, events_token=EVENTS)
-        self.server.character_agent = test_server.KernelLines(self.server)
+        self.server = AgentdServer(("127.0.0.1", 0), support.HOOK, UI, events_token=EVENTS)
+        self.server.character_agent = support.KernelLines(self.server)
         self.thread = support.serve_in_thread(self.server)
         self.addCleanup(self.thread.join, 2)
         self.addCleanup(self.server.server_close)

@@ -14,13 +14,11 @@ from daemon.start_observation import build_capture  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.facing_decisions import GLANCE_LEASE  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import HANG, budget_store, until  # noqa: E402
+from support import EVENTS, HANG, Script, ScriptedMouth, budget_store, give_stores, until, validate_stream  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
 import test_character_agent_integration  # noqa: E402
 import test_server  # noqa: E402
-from test_server import EVENTS, Script, ScriptedMouth  # noqa: E402
 from test_turn import wait_for  # noqa: E402
-from support import give_stores, validate_stream  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 # A turn of the mouth double; the character agent's context and model span are HarnessTurnTest's.

@@ -11,7 +11,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import support  # noqa: E402
-from test_server import FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
+from support import FakeMouth, FakeRelay  # noqa: E402
+from test_server import FeedServerCase  # noqa: E402
 from voice.base_model import MARKER, BaseModel, Manifest, root_for  # noqa: E402
 from voice.transfer import File, Job  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402

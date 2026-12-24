@@ -21,7 +21,7 @@ class DesktopPresenceTests(unittest.TestCase):
         self.server.presence_feed.poke()
 
     def test_private_endpoint_and_both_providers(self):
-        for token in (None, test_server.HOOK, test_server.EVENTS):
+        for token in (None, support.HOOK, support.EVENTS):
             self.assertEqual(self.request('GET', '/desktop/presence', token=token)[0], 401)
         self.log('UserPromptSubmit', session='a', prompt='private prompt')
         self.codex_log('UserPromptSubmit', 'b', prompt='private prompt')

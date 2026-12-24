@@ -19,10 +19,10 @@ class CatalogSwitchTest(helpers.FeedServerCase):
     request = helpers.SayTest.request
     def setUp(self):
         super().setUp()
-        self.server.mouth = helpers.FakeMouth(["[intent:greet]嗯。"])
-        self.server.speech = helpers.FakeRelay()
+        self.server.mouth = support.FakeMouth(["[intent:greet]嗯。"])
+        self.server.speech = support.FakeRelay()
         self.server.speech.character, self.server.speech.language = "voice_a", "zh"
-        self.server.mouth_factory = lambda cid: helpers.FakeMouth(["[intent:greet]哼。"])
+        self.server.mouth_factory = lambda cid: support.FakeMouth(["[intent:greet]哼。"])
         self.packages = tempfile.TemporaryDirectory(); self.addCleanup(self.packages.cleanup)
         root = Path(self.packages.name); library = Library(root / "library")
         for cid in ("aster", "birch", "third"):

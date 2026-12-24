@@ -13,7 +13,7 @@ import test_spatial
 from character.returning import Return  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
-from test_server import EVENTS, HOOK, UI  # noqa: E402
+from support import EVENTS, HOOK, UI  # noqa: E402
 
 
 def greeting_pack(root):

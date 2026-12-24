@@ -19,14 +19,13 @@ from observation.attention import AttentionStore  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from character_library import Library  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import HANG, add_episode, give_stores, pack, wait_for  # noqa: E402
+from support import EVENTS, HANG, FakeRelay, Script, ScriptedMouth, add_episode, give_stores, pack, wait_for  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import PAGE_MAX, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
 import test_server  # noqa: E402
-from test_server import EVENTS, FakeRelay, Script, ScriptedMouth  # noqa: E402
 from test_character_library import text_fixture  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]

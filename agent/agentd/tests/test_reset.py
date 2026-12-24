@@ -16,7 +16,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
 import support  # noqa: E402
-from support import lock_fact, NO_LOG  # noqa: E402
+from support import NO_LOG, KernelLines, enable_plugins, lock_fact, serve_in_thread  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from personal.timed import Timed, merge  # noqa: E402
@@ -27,14 +27,11 @@ from daemon import lifecycle  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
 from daemon.split_store import move_out  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
-from support import enable_plugins
 from character_agent.services.settings import RuntimeSettings  # noqa: E402
 from character_agent.services.workspace import WorkspaceService  # noqa: E402
 from infra import paths  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
-from test_server import KernelLines  # noqa: E402
-from support import serve_in_thread  # noqa: E402
 from motion.installed import RUN_DIR  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
 import test_user_store_migrations as migrations  # noqa: E402

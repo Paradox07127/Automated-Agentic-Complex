@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.guide import Guide  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
+import support
 from support import budget_store, wait_for  # noqa: E402
 import test_capture  # noqa: E402
 import test_server  # noqa: E402
@@ -69,7 +70,7 @@ class FakeTimer:
 REPLY =["[intent:explain]先看左边的列表。", "[point:#3]点这里就能取消。"]
 
 
-class PlayedRelay(test_server.FakeRelay):
+class PlayedRelay(support.FakeRelay):
     """FakeRelay taking the renderer's playback receipts."""
     host = "local"
 
@@ -83,7 +84,7 @@ class PlayedRelay(test_server.FakeRelay):
         return speech_id
 
 
-class SeenLines(test_server.KernelLines):
+class SeenLines(support.KernelLines):
     """KernelLines recording the trace and the look each line is prepared with."""
 
     def prepare(self, line_id, text, cancel, generation, source, trace, wait=None, refused=None, **options):
@@ -99,7 +100,7 @@ class GuideTurnTest(test_server.FeedServerCase):
         FakeTimer.made = []
         self.server.character_agent = SeenLines(self.server)
         self.server.speech = PlayedRelay()
-        self.server.mouth = test_server.FakeMouth(REPLY)
+        self.server.mouth = support.FakeMouth(REPLY)
         # Its look asks for an image that never comes: a line waiting for it would wait LOOK_WAIT.
         self.server.capture = CaptureManager(self.server.feed, Blacklist(Path(self.tmp.name) / "blacklist.json"),
                                              lambda: {**test_capture.CODE, "pid": 7}, budget_store(self),

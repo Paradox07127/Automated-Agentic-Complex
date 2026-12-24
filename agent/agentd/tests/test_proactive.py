@@ -4,6 +4,7 @@ import threading
 import time
 import types
 
+import support
 from support import HANG, until, user, user_beat
 
 from brain.egress import EgressPolicy
@@ -32,7 +33,7 @@ class ProactiveServerTest(test_server.ObservedCase):
 
     def setUp(self):
         super().setUp()
-        self.server.mouth = test_server.FakeMouth(["好久", "没动了。"])
+        self.server.mouth = support.FakeMouth(["好久", "没动了。"])
         self.server.gate.enabled, self.server.egress = True, EgressPolicy()
         self.server.share_agent_sessions = self.server.share_screen_text = True
         self.start()
@@ -116,10 +117,10 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.assertEqual((self.model.calls, len(self.lines())), ([], 1))
 
     def test_an_approval_her_own_reply_waits_for_and_a_session_that_stops_meanwhile_show_at_once(self):
-        self.server.speech, answered = test_server.FakeRelay(), threading.Event()
+        self.server.speech, answered = support.FakeRelay(), threading.Event()
         self.addCleanup(answered.set)
 
-        class Asks(test_server.FakeMouth):
+        class Asks(support.FakeMouth):
             def stream(self, text, context):
                 answered.wait(HANG)
                 yield from super().stream(text, context)
@@ -307,7 +308,7 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.assertEqual(len(self.lines()), 1)
 
     def test_while_the_user_types_her_own_words_show_unsaid_and_a_result_is_said(self):
-        self.server.speech = test_server.FakeRelay()
+        self.server.speech = support.FakeRelay()
         for typing in (True, False):
             self.server.gate.user = lambda typing=typing: user(typing=typing)
             thought = {"id": f"t-{typing}", "text": "快好了。", "reason": "started", "session_id": None, "offer": None, "reply": None,
@@ -323,7 +324,7 @@ class ProactiveServerTest(test_server.ObservedCase):
                           "t-False": ("快好了。", True), "own-False": ("好久没动了。", True), "report-False": ("好久没动了。", True)})
 
     def test_two_claims_at_once_start_one_line(self):
-        self.server.mouth = test_server.FakeMouth(["好久", "没动了。"], delay=0.05)
+        self.server.mouth = support.FakeMouth(["好久", "没动了。"], delay=0.05)
         busy = self.server.busy
         self.server.busy = lambda: (busy(), time.sleep(0.05))[0]  # both claims look before either starts
         barrier, claimed = threading.Barrier(2), []

@@ -13,14 +13,14 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
-from support import give_stores, budget_store, enable_plugins, open_timeline, request, serve_in_thread, until  # noqa: E402
+from support import (KernelLines, Script, ScriptedMouth, budget_store, enable_plugins, give_stores, open_timeline, request,  # noqa: E402
+                     serve_in_thread, until)
 from observation.capture import Budget, CaptureManager
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
-from test_server import KernelLines, Script, ScriptedMouth  # noqa: E402
 
 T0 = 1792300000.0
 CODE = {"window_id": 2, "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "server.py"}

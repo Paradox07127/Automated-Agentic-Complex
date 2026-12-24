@@ -20,7 +20,6 @@ from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import BREEZE_INSTRUCTIONS, EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields, wav_reply  # noqa: E402
 import support  # noqa: E402
 from support import fetch, serve_in_thread, wait_for  # noqa: E402
-import test_server as helpers  # noqa: E402
 import test_speech as speech_helpers  # noqa: E402
 
 FULL = {"reference_id": "ref-2", "temperature": 0.7, "top_k": 30,
@@ -107,7 +106,7 @@ class RouteCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.state_dir = Path(tmp.name)
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
-            self.server = AgentdServer(("127.0.0.1", 0), helpers.HOOK, support.UI, events_token=helpers.EVENTS)
+            self.server = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI, events_token=support.EVENTS)
         self.addCleanup(self.server.server_close)
         self.server.server_port = 9
         self.server.character = "birch"

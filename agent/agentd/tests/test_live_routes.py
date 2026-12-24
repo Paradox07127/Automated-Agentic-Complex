@@ -20,7 +20,6 @@ from live.credential import LiveCredential  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
 from test_live_session import ACT, ASK, FakeRouter, ScriptedSession  # noqa: E402
-import test_server  # noqa: E402
 
 HOOK = "hook-token"
 WINDOW = {"x": 0, "y": 25, "width": 1280, "height": 800}
@@ -54,7 +53,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, support.UI)
         support.give_stores(self, self.server, tmp.name)
-        self.server.character_agent = test_server.KernelLines(self.server)
+        self.server.character_agent = support.KernelLines(self.server)
         thread = support.serve_in_thread(self.server)
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.server.server_close)

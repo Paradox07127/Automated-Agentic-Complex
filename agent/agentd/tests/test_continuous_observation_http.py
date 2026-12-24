@@ -55,7 +55,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.addCleanup(self.server.attention.close)
         timeline=open_timeline(self,self.root/'timeline.sqlite',self.server.capture.blacklist,self.server)
         text='START '+ 'x'*200000+' LATE_ERROR: missing declaration'
-        for token in (test_server.HOOK,test_server.EVENTS,None):
+        for token in (support.HOOK,support.EVENTS,None):
             self.assertEqual(self.request('GET','/observation/sources',token=token)[0],401)
         for _ in range(2): self.assertEqual(self.request('POST','/context/text',{**window,'source':'ax','text':text})[0],202)
         self.assertEqual(timeline.db.execute("SELECT 'rec-'||id,tree_text FROM timeline").fetchall(),

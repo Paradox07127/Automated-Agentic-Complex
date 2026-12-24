@@ -2,22 +2,20 @@ import unittest
 from unittest.mock import patch
 
 import support
-import test_server
 from daemon.agentd_server import AgentdServer
 from support import fetch
 
 
 class ScriptedLinesTest(unittest.TestCase):
-
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 48810), "hook-token", support.UI)
             support.give_stores(self, self.server)
         self.server.server_port = 48810
         self.addCleanup(self.server.server_close)
-        self.server.speech = test_server.FakeRelay()
-        self.server.mouth = test_server.FakeMouth(["A model reply."])
-        self.agent = self.server.character_agent = test_server.KernelLines(self.server)
+        self.server.speech = support.FakeRelay()
+        self.server.mouth = support.FakeMouth(["A model reply."])
+        self.agent = self.server.character_agent = support.KernelLines(self.server)
         self.agent.settings.snapshot = lambda: {"reply_language": "auto"}
         self.agent.reply_language.observe("auto", "I am speaking English.")
         offline = patch.object(self.agent.engine, "public", return_value={"routes": {"chat": {"ready": False}}})

@@ -24,7 +24,7 @@ from infra.schema import load, problems
 from infra.secrets import MemorySecrets
 from mocap.service import MocapService
 from mocap.settings import MocapSettings
-from support import dev_character, enable_plugins, fetch
+from support import EVENTS, HOOK, SAMPLES, UI, add_episode, concretise, dev_character, enable_plugins, fetch, give_stores, open_timeline
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
@@ -37,7 +37,6 @@ from models.model_backends import ModelSettings  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, give_stores, open_timeline  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from api.context import _read_record  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
@@ -46,7 +45,6 @@ from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from observation.timeline import SEGMENT_S, Timeline  # noqa: E402
 import test_integration_routes  # the module, not its TestCase, so unittest does not collect its tests here again
-from test_route_registry import SAMPLES, concretise
 from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
 from test_worklog_http import seed_worklog
 from plugins.store import UserPlugins  # noqa: E402
@@ -64,7 +62,7 @@ from infra.request_schemas_generated import REQUEST_SCHEMAS  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures"
 SCHEMAS = FIXTURES.parent / "schemas"
-HOOK, UI, EVENTS, INTEGRATION = "hook-token", "ui-token", "events-token", "integration-token"
+INTEGRATION = "integration-token"
 TOKENS = {"hook_token": HOOK, "ui_token": UI, "events_token": EVENTS, "integration_token": INTEGRATION}
 PROFILE = "00000000-0000-4000-8000-000000000001"
 

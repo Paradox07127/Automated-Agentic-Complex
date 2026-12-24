@@ -26,7 +26,7 @@ from motion.edits import MotionEdits  # noqa: E402
 from motion.performer import _perform_spec  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
-from test_server import EVENTS, HOOK, UI  # noqa: E402
+from support import EVENTS, HOOK, UI  # noqa: E402
 from test_motion_chooser import acting_pack, add_clips, edit, prefs_pack  # noqa: E402
 
 T0 = 1760900000.0

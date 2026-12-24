@@ -10,13 +10,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from support import access, assert_private, enable_plugins, link_dir
+from support import KernelLines, access, assert_private, concretise, enable_plugins, link_dir, serve_in_thread
 from route_registry import REGISTRY  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import daemon.main as agentd_main  # noqa: E402
-from support import serve_in_thread  # noqa: E402
-from test_route_registry import concretise  # noqa: E402
-from test_server import KernelLines  # noqa: E402
 # Loaded here, not by the first /agent/ request: under gate load that import alone outlasts the 2 s reply timeouts.
 import character_agent.routes.http  # noqa: E402,F401
 

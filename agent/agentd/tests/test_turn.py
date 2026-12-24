@@ -18,8 +18,7 @@ from voice.providers.base import AudioChunk  # noqa: E402
 import test_capture  # noqa: E402
 import test_server  # noqa: E402
 import test_speech  # noqa: E402
-from support import serve_in_thread  # noqa: E402
-from support import wait_for  # noqa: E402
+from support import serve_in_thread, wait_for  # noqa: E402
 import support  # noqa: E402
 
 
@@ -92,7 +91,7 @@ class GatedStream:
         return True
 
 
-class GatedMouth(test_server.ScriptedMouth):
+class GatedMouth(support.ScriptedMouth):
     """A ScriptedMouth that, while gated, writes each chunk of its script and then its end only on a step(); idle is
     set while it waits for one. A stream whose line went stale ends at that wait."""
 
@@ -125,7 +124,7 @@ class GatedMouth(test_server.ScriptedMouth):
 FOREGROUND = "把这周的资料整理成一份报告"
 
 
-class ForegroundLines(test_server.KernelLines):
+class ForegroundLines(support.KernelLines):
     """KernelLines whose line asking FOREGROUND is her long foreground run: its harness works (prepare holds, before
     the line's context is built) until the line is cut, or, while obey is False, until release is set; till then busy()
     and the runtime's active run name the line. calls: each cancel and cancel_sides, as (reason, line_ids)."""
@@ -144,7 +143,7 @@ class ForegroundLines(test_server.KernelLines):
         while not self.release.wait(0.002) and not (self.obey and cancel.is_set()):
             pass
         self.runtime.active = None
-        return test_server.MouthReply(test_server.FakeMouth([]), None)  # its run's answer adds nothing here
+        return support.MouthReply(support.FakeMouth([]), None)  # its run's answer adds nothing here
 
     def cancel(self, reason="turn_cancelled", *args, **kwargs):
         self.calls.append((reason, None))
@@ -181,15 +180,15 @@ class TurnTest(test_server.FeedServerCase):
 
     def setUp(self):
         super().setUp()
-        self.server.mouth = test_server.FakeMouth(["[intent:greet]好。"])
-        self.server.character_agent = test_server.KernelLines(self.server)
+        self.server.mouth = support.FakeMouth(["[intent:greet]好。"])
+        self.server.character_agent = support.KernelLines(self.server)
 
     def cancel(self, **body):
         return self.request("POST", "/turn/cancel", {"reason": "barge_in", **body})
 
     def test_after_a_confirmed_stop_nothing_more_of_what_it_ended_comes_and_a_stop_not_honoured_says_so(self):
         server = self.server
-        mouth = server.mouth = GatedMouth(test_server.Script(["[intent:explain]今天先把资料整理完。", "然后我们一起看一遍。", "最后再写报告。"]), character="aster")
+        mouth = server.mouth = GatedMouth(support.Script(["[intent:explain]今天先把资料整理完。", "然后我们一起看一遍。", "最后再写报告。"]), character="aster")
         controller = server.character_agent = ForegroundLines(server)
         server.speech_readers = 1
         old, reply = self.line("你好")
@@ -355,7 +354,7 @@ class TurnTest(test_server.FeedServerCase):
 
     def test_a_line_shown_only_as_text_that_fails_its_delivery_check_shows_none_of_its_text(self):
         self.server.speech = None
-        self.server.mouth = test_server.FakeMouth(["好久", "没动了。"])
+        self.server.mouth = support.FakeMouth(["好久", "没动了。"])
         checked = []
         # It holds before the kernel runs, and no longer at the line's delivery.
         recheck = lambda: checked.append(1) or len(checked) == 1  # noqa: E731
@@ -373,14 +372,14 @@ class BreezeLineTest(test_server.FeedServerCase):
 
     def line(self, chunks, provider, sounds=True):
         """(the text shown, [the text of each clause sent to TTS], the reply the history keeps)."""
-        relay = self.server.speech = test_server.FakeRelay()
+        relay = self.server.speech = support.FakeRelay()
         relay.engine = SimpleNamespace(provider=provider, wire_provider="x")
         config = Path(self.tmp.name) / "config.json"
         config.write_text(json.dumps({"voice_inline_sounds": sounds}), encoding="utf-8")
         self.server.privacy_config = config
         rows = []
         self.server.history = history_double(rows)
-        self.server.mouth = test_server.FakeMouth(chunks)
+        self.server.mouth = support.FakeMouth(chunks)
         conn, response = self.open_feed()
         self.start_line("你好")
         events = self.lines_until_final(response)

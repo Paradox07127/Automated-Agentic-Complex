@@ -65,8 +65,8 @@ class FirstGreetingTest(test_server.FeedServerCase):
         server, self.now = self.server, at(7)
         self.db = support.give_stores(self, server, self.tmp.name)
         server.clock = lambda: self.now
-        server.mouth = test_server.FakeMouth(["你来了。"])
-        server.character_agent = test_server.KernelLines(server)
+        server.mouth = support.FakeMouth(["你来了。"])
+        server.character_agent = support.KernelLines(server)
         server.gate.enabled = True
         server.rituals = Rituals(self.db, clock=server.clock, memory=server.memory, character=lambda: server.character)
         self.model = server.character_agent.semantic = FakeSemantic()

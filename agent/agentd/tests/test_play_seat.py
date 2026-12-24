@@ -10,8 +10,7 @@ from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from play.table import Table
 from test_play_director import Timers
-from support import fetch
-from test_server import KernelLines
+from support import KernelLines, fetch
 
 OPEN = {"open": True}
 

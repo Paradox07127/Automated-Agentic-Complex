@@ -23,8 +23,6 @@ from observation.capture import CaptureManager  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from brain import characters  # noqa: E402
-from brain.provider import Mouth  # noqa: E402
-from brain.language import ReplyLanguage  # noqa: E402
 import codex_hook_forward  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
@@ -35,8 +33,8 @@ from infra import schema  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from infra.paths import COMPANION_BUNDLE  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from support import EVENTS, FakeMouth, FakeRelay, HOOK, KernelLines, UI
 
-HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 WINDOW = 0.3
 
 
@@ -416,241 +414,6 @@ class FeedTest(FeedServerCase):
         self.assertEqual(second["id"], f"{epoch}-{int(seq) + 1}")
 
 
-class FakeMouth:
-    facts = ()
-
-    def __init__(self, chunks, delay=0.0, error=None):
-        self.chunks, self.delay, self.error, self.calls = chunks, delay, error, []
-        self.max_turns = 8
-
-    def stream(self, text, context):
-        self.calls.append((text, context))
-        for chunk in self.chunks:
-            time.sleep(self.delay)
-            yield chunk
-        if self.error:
-            raise self.error
-
-
-class MouthReply:
-    """The server's mouth double as a character agent's reply: the line streams the mouth, and what the line sets
-    on its reply (dispatch_allowed) reaches the mouth. Its stream gets the context prepare assembled."""
-    final_item_id, guide_actions = None, ()
-
-    def __init__(self, mouth, material):
-        self.__dict__.update(_mouth=mouth, _material=material)
-
-    def __getattr__(self, name):
-        return getattr(self._mouth, name)
-
-    def __setattr__(self, name, value):
-        setattr(self._mouth, name, value)
-
-    def stream(self, text, _context):
-        return self._mouth.stream(text, self._material)
-
-
-class KernelLines:
-    """A ready character agent whose turns stream the server's mouth double (MouthReply)."""
-    jobs = on_configured = observations = worklog = workspace = _embodied = None  # no prewarm here, the plug-ins of the others off
-
-    @property
-    def store(self):
-        return self.server.runs
-
-    def retention(self):
-        return None
-
-    def follow_choices(self, choices):
-        pass
-
-    def asked_scope(self):
-        return None
-
-    def __init__(self, server):
-        self.server = server
-        self._lock, self.runtime, self._runtime_config = threading.RLock(), None, None  # a conversation switch closes these
-        self._side_runtimes = {}  # line_id -> (cancel, runtime) of the side lines a stop waits for
-        self.settings = SimpleNamespace(snapshot=lambda: {"backend": "pi", "provider": "", "background": None, "interactive_tools": True, "approval_mode": "auto",
-                                                          "reply_language": "zh-Hans", "scope_id": None})
-        ready = {"ready": True, "error": None, "backend": "pi"}
-        self.engine = SimpleNamespace(
-            public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}},
-            capability=lambda: {"state": "unavailable", "reason": None}, mended=lambda: None)
-        self.reply_language = ReplyLanguage()
-        self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
-        self.interactions = SimpleNamespace(list=lambda: [], held=lambda: [])
-        from tool_gateway.desktop import DesktopLeases
-        self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
-
-    def knowledge(self):
-        return SimpleNamespace(known=lambda: "")
-
-    def restart_lines(self):
-        pass  # no spare runtime
-
-    def drop_waiting(self):
-        pass  # it asks no question
-
-    def cancel_sides(self, events, reason):
-        pass  # its lines end by themselves
-
-    def refresh_presentation(self):
-        pass
-
-    def forget_facts(self, fact_ids):
-        pass  # no background work here
-
-    def end_waiting(self, conversation_id):
-        pass
-
-    def episode_shown(self, episode):
-        return True
-
-    def renew(self):
-        pass
-
-    def busy(self):
-        return False
-
-    def prepare(self, line_id, text, cancel, generation, source, trace, wait=None, refused=None, **options):
-        """The line's material, else its context as the controller's own context(...) gives it; the kinds that
-        context used are recorded as the controller records them."""
-        used = []
-        context = self.server.context(wait, refused, used)
-        self.server.mouth.window = [turn for _, turn in self.server.window()]
-        cancel.kinds = {kind for kind, _ in used}
-        return MouthReply(self.server.mouth, cancel.material or context)
-
-    def delivered(self, line_id):
-        pass
-
-    def cancel(self, reason="turn_cancelled", *args, **kwargs):
-        if reason == "turn_cancelled":
-            abort = getattr(self.server.mouth, "cancel_active", None)
-            if abort is not None:
-                abort()
-        return set()
-
-    def close(self):
-        pass
-
-
-class Script:
-    """What a ScriptedMouth streams: chunks, delay seconds before each, then stop_reason and usage. calls: per
-    stream, (text, context, the window it was sent). hold: an Event the chunks after the first wait for while the
-    line is not cut, or None."""
-    usage = SimpleNamespace(input_tokens=50, output_tokens=20)
-    hold = None
-
-    def __init__(self, chunks=(), delay=0.0, stop_reason="end_turn"):
-        self.chunks, self.delay, self.stop_reason, self.calls = list(chunks), delay, stop_reason, []
-
-    def past(self, index=-1):
-        """The window the index-th stream was sent, then its text."""
-        text, _, window = self.calls[index]
-        return [m["content"] for turn in window for m in turn] + [text]
-
-
-class ScriptedMouth(Mouth):
-    """A Mouth (lore) whose stream plays a Script; window: the turns the line was prepared with.
-    memory: a memory.Memory whose shared facts the line is given."""
-    model = "scripted-model"
-
-    def __init__(self, script, memory=None, character=None, **options):
-        super().__init__(**{**support.dev_character(character), **options})
-        self.script, self.dispatch_allowed, self.usage = script, lambda: True, None
-        self.memory = memory
-
-    @property
-    def facts(self):
-        return [] if self.memory is None else self.memory.visible(None)
-
-    def stream(self, text, context):
-        self.script.calls.append((text, context, self.window))
-        reply = []
-        for chunk in list(self.script.chunks):
-            time.sleep(self.script.delay)
-            while reply and self.script.hold is not None and not self.script.hold.wait(0.01) \
-                    and self.dispatch_allowed():
-                pass
-            if not self.dispatch_allowed():
-                return
-            reply.append(chunk)
-            yield chunk
-        if self.script.stop_reason != "end_turn":
-            raise RuntimeError(f"stop_reason={self.script.stop_reason}")
-        self.usage = self.script.usage
-
-
-class FakeRelay:
-    """Records what the server asks: ("speak", turn_id, text) per clause sent to TTS, ("cancel", reason, immediate)."""
-    language, epoch = "zh", "1"
-    engine = SimpleNamespace(provider="gsv_api", wire_provider="gsv-api")  # names the voice; never asked
-
-    def __init__(self):
-        self.calls = []
-        self.turns = {}  # utterance_id -> turn_id
-        self.traces = {}  # utterance_id -> trace_id
-        self.clauses = {}  # speech_id -> (utterance_id, clause index)
-        self.languages = []  # each clause's own text language, None for the reply's
-        self.emotions = []  # each clause's emotion marker, None for none
-
-    def begin_utterance(self, turn_id, generation=None, trace_id=None, interrupt_policy="immediate"):
-        utterance_id = f"u{len(self.turns) + 1}"
-        self.turns[utterance_id] = turn_id
-        self.traces[utterance_id] = trace_id
-        return utterance_id
-
-    def add_clause(self, utterance_id, text, text_language=None, *, emotion=None):
-        self.calls.append(("speak", self.turns[utterance_id], text))
-        self.languages.append(text_language)
-        self.emotions.append(emotion)
-        speech_id = f"s{len(self.calls)}"
-        self.clauses[speech_id] = (utterance_id, sum(u == utterance_id for u, _ in self.clauses.values()))
-        return speech_id
-
-    def clause_ref(self, speech_id):
-        utterance_id, index = self.clauses[speech_id]
-        return {"utterance_id": utterance_id, "clause_id": f"{utterance_id}.c{index}", "spoken_text_revision": 1}
-
-    def end_utterance(self, utterance_id):
-        pass
-
-    def cancel_utterance(self, utterance_id, reason="client_cancel", immediate=False):
-        self.calls.append(("cancel", reason, immediate))
-
-    def cancel(self, reason="client_cancel", immediate=False):
-        self.calls.append(("cancel", reason, immediate))
-
-    def close(self):
-        return ()
-
-    def release(self):
-        pass
-
-    def utterance(self, utterance_id):
-        return ()
-
-    def was_cut(self, utterance_id):
-        return False
-
-    def utterance_of(self, speech_id):
-        return self.clauses.get(speech_id, (None,))[0]
-
-    def clause_of(self, speech_id):
-        return None
-
-    def interrupted(self):
-        return self.interrupted_turn
-
-    def busy(self):
-        return self.playing
-
-    interrupted_turn = None
-    playing = False
-
-
 class SayTest(FeedServerCase):
     def setUp(self):
         super().setUp()
@@ -825,26 +588,6 @@ class ReceiptStoreTest(unittest.TestCase):
         self.assertEqual(row[0], "k-say")
         self.assertNotIn("银行卡", str(row))
         self.assertEqual(self.say("别的"), (409, {"error": "idempotency_conflict"}))
-
-
-class FakeProcess:
-    """An own-session backend that only records; its turn ends when the test calls turn_ended."""
-
-    def __init__(self, manager, session):
-        self.sent, self.interrupted = [], 0
-        self.approval = manager.approval(session)
-
-    def alive(self):
-        return True
-
-    def send(self, text):
-        self.sent.append(text)
-
-    def interrupt(self):
-        self.interrupted += 1
-
-    def stop(self, timeout=0):
-        pass
 
 
 class AnnounceSlotTest(unittest.TestCase):

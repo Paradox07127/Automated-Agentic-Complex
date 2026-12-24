@@ -15,10 +15,10 @@ from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
+import support
 from support import dev_character, enable_plugins, fetch, give_stores, model_services, wait_for
 from test_character_agent_runtime import FakeSession
 from test_run_items import item
-import test_server
 
 
 def history_rows(history):
@@ -40,7 +40,7 @@ class AgentItemStreamTests(unittest.TestCase):
         s.egress = EgressPolicy()
         model_services(s, root, self.db)
         s.mouth = Mouth(**dev_character())
-        s.speech = test_server.FakeRelay()
+        s.speech = support.FakeRelay()
         self.frames = []
         self.controller = s.character_agent = CharacterAgentController(s, root, session_factory=self.factory)
         self.addCleanup(self.controller.workspace.close)

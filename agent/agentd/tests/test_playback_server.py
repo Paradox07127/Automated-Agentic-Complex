@@ -10,7 +10,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from test_history_server import REPLY, HistoryServerCase  # noqa: E402
-from test_server import KernelLines, ScriptedMouth  # noqa: E402
+from support import KernelLines, ScriptedMouth  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
 from voice.reasons_generated import CONNECTION_LOST  # noqa: E402

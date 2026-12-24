@@ -846,7 +846,7 @@ class IntegrationTests(IntegrationFixture):
                          [first['backend'] + '_' + first['auth_source']])
 
     def test_a_chinese_message_after_a_japanese_one_starts_breeze_before_she_answers(self):
-        self.server.speech = test_server.FakeRelay()
+        self.server.speech = support.FakeRelay()
         self.server.speech.engine = SimpleNamespace(provider='breeze_cpp', wire_provider='local-breeze')
         self.line('ありがとうございます')
         with patch.object(self.server.voice, 'wake') as wake:
@@ -1293,7 +1293,7 @@ class IntegrationTests(IntegrationFixture):
                 first = self.server.say(Message('十分钟后提醒我喝水'))[1]
                 until(self, lambda: self.controller._side_runtime(first['line_id']), timeout=HANG)
                 if go_on == 'spoken':
-                    self.server.speech = test_server.FakeRelay()
+                    self.server.speech = support.FakeRelay()
                     self.assertEqual(self.request('POST', '/turn/cancel', {'reason': 'barge_in'})[0], 202)
                 elif go_on != 'typed':
                     self.gates['TASK'].set()
@@ -1642,7 +1642,7 @@ class ScopedCancelTests(unittest.TestCase):
 
     def test_switched_off_tasks_and_words_added_to_them_pause_and_go_on_once_it_is_on_again(self):
         self.server.state_dir = self.fixture.root
-        with patch('sessions.own.ClaudeBackend', test_server.FakeProcess), patch.dict(plugins.resolved):
+        with patch('sessions.own.ClaudeBackend', support.FakeProcess), patch.dict(plugins.resolved):
             start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), self.fixture.db, 'hook')
             work = self.tool('work_start', title='tidy up', instruction='tidy up', folder=str(self.fixture.root.resolve()), engine='claude')['work_id']
             [card] = self.server.broker.pending()
@@ -1686,7 +1686,7 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: self.stored(job['job_id'])['run_id'] != job['run_id'] and self.stored(job['job_id'])['state'] == 'succeeded')
         self.assertIn('make it blue', self.sessions[self.stored(job['job_id'])['run_id']].calls[0]['prompt'])
 
-    def coding_work(self, process=test_server.FakeProcess, coding=True):
+    def coding_work(self, process=support.FakeProcess, coding=True):
         """Her tasks with coding sessions that only record what they are sent, or with process None run stand-ins of the CLIs;
         the user lets them change files in the folder given back."""
         for patched in (patch('sessions.own.ClaudeBackend', process) if process else patch('daemon.start_sessions.installed_argv', lambda _: fake_argv),
@@ -1739,7 +1739,7 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: not shown())
         self.switch(True)
         self.assertEqual(shown(), card)
-        with patch('sessions.own.CodexBackend', test_server.FakeProcess):
+        with patch('sessions.own.CodexBackend', support.FakeProcess):
             for decision, state in (('deny', 'cancelled'), ('allow', 'running')):
                 [asked] = self.server.broker.pending()
                 self.assertEqual((self.server.sessions.sessions, self.stored(asked['request_id'])['state']), ({}, 'waiting_user'))
@@ -1891,7 +1891,7 @@ class ScopedCancelTests(unittest.TestCase):
     def test_switching_on_waits_for_no_session_and_one_stopped_before_it_was_sent_its_work_gets_it_then(self):
         starting, go = threading.Event(), threading.Event()
         self.addCleanup(go.set)
-        class Slow(test_server.FakeProcess):
+        class Slow(support.FakeProcess):
             def __init__(self, manager, session): starting.set(); go.wait(5); super().__init__(manager, session)
         folder, _ = self.coding_work(Slow)
         ident = self.tool('work_start', title='tidy', instruction='tidy up', folder=folder, engine='claude')['work_id']
@@ -2002,7 +2002,7 @@ class ScopedCancelTests(unittest.TestCase):
     def test_finished_work_stays_finished_when_the_word_it_was_to_go_on_with_is_taken_back_before_its_engine_has_it(self):
         starting, go = threading.Event(), threading.Event()
         self.addCleanup(go.set)
-        class Slow(test_server.FakeProcess):
+        class Slow(support.FakeProcess):
             def __init__(self, manager, session): starting.set(); go.wait(5); super().__init__(manager, session)
         folder, _ = self.coding_work()
         jobs, topics = self.c.jobs, self.server.history.conversations
@@ -2692,7 +2692,7 @@ class JobReportTests(IntegrationFixture):
 
     def test_a_finished_job_is_said_with_proactive_speech_off(self):
         self.handed_off()
-        self.server.speech = test_server.FakeRelay()
+        self.server.speech = support.FakeRelay()
         self.server.gate.enabled = False
         self.server._tell_results(None)
         self.settled()

@@ -20,11 +20,10 @@ from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
-from test_server import ScriptedMouth  # noqa: E402
-from test_server import EVENTS, HOOK, UI  # noqa: E402
+import support
+from support import EVENTS, HOOK, UI, ScriptedMouth, give_stores, serve_in_thread, wait_for  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for  # noqa: E402
-from support import give_stores, serve_in_thread, wait_for  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 SHOWN = "你来了，管理员。"
@@ -42,7 +41,7 @@ class HistoryServerCase(test_server.FeedServerCase):
         self.db = Path(self.data.name) / "agentd.sqlite"
         give_stores(self, self.server, self.data.name)
         self.server.events_token = EVENTS
-        self.fake = test_server.Script(REPLY)
+        self.fake = support.Script(REPLY)
         self.server.mouth = ScriptedMouth(self.fake, character="aster")
 
     def line(self, text, source="text"):
@@ -77,7 +76,7 @@ class RestartTest(HistoryServerCase):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         give_stores(self, self.server)
         self.server.character = "aster"  # main() restarts with the --character Companion passes
-        self.server.character_agent = test_server.KernelLines(self.server)
+        self.server.character_agent = support.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
         self.server.history = History(self.store(), character_id=self.server.character)
         self.server.mouth = ScriptedMouth(self.fake, character="aster")
@@ -193,7 +192,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         give_stores(self, self.server)
         self.server.character = "aster"
-        self.server.character_agent = test_server.KernelLines(self.server)
+        self.server.character_agent = support.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
         self.server.history = History(self.store(), character_id=self.server.character)
         self.recovered = self.server.history.recover()  # main() records each as a restarted_mid_reply failure

@@ -1,7 +1,6 @@
 """Plug-in checks at the HTTP boundary, including requests that stay available."""
 import json
 from pathlib import Path
-import re
 import sys
 import tempfile
 import unittest
@@ -21,7 +20,6 @@ from observation.capture import CaptureManager
 from personal.history import History
 from personal.memory import Memory
 from route_registry import PLUGIN_PREFIXES, PLUGINS, REGISTRY
-import test_server
 
 
 # A minimal request each user_data route answers with its own handler.
@@ -31,21 +29,10 @@ BODIES = {"POST /memory/facts": {"text": "喜欢乌龙茶"}, "POST /memory/facts
           "POST /memory/facts/:fact_id/reject": {"expected_version": 1}, "PUT /memory/paused": {"paused": True},
           "PUT /memory/facts/:fact_id/quiet": {"quiet": True},
           "PATCH /memory/facts/:fact_id": {"text": "喜欢红茶", "expected_version": 1}}
-# A value for each path parameter that its route's pattern takes; others take 32 zeros.
-VALUES = {"motion_id": "gm-0123456789abcdef", "clip_id": "clip-0123456789abcdef", "session_id": "own:" + "0" * 12,
-          "request_id": "0" * 12, "source_id": "obs-" + "0" * 32, "brief_id": "daily-2026-12-22",
-          "episode_id": "1", "item_id": "seg-1"}
 
 
 def key(route):
     return f"{route.method} {route.path}"
-
-
-def concrete(route):
-    """A path route matches, and its key."""
-    path = re.sub(r":(\w+)", lambda m: VALUES.get(m[1], "0" * 32), key(route).split(" ", 1)[1])
-    assert route.pattern is None or route.pattern.fullmatch(path), f"add a value its pattern takes for {key(route)}"
-    return path, key(route)
 
 
 class PluginRoutesTest(unittest.TestCase):
@@ -54,7 +41,7 @@ class PluginRoutesTest(unittest.TestCase):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
             support.give_stores(self, server)
         server.server_port = 48810
-        server.character_agent = test_server.KernelLines(server)
+        server.character_agent = support.KernelLines(server)
         self.server = server
         self.addCleanup(server.server_close)
 
@@ -77,7 +64,7 @@ class PluginRoutesTest(unittest.TestCase):
         history = server.history = History(db, character_id=None)
         self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))
         for route in REGISTRY:
-            path, name = concrete(route)
+            path, name = support.concretise(route.path), key(route)
             with self.subTest(route=name):
                 if route.user_data:
                     # One stored fact and one chat turn before each request: a clearing route took them.

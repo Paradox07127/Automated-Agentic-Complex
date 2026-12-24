@@ -16,8 +16,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY, VoiceTuning  # noqa: E402
 import support  # noqa: E402
-from support import serve_in_thread  # noqa: E402
-from test_server import KernelLines  # noqa: E402
+from support import KernelLines, serve_in_thread  # noqa: E402
 import test_speech as speech_helpers  # noqa: E402
 
 

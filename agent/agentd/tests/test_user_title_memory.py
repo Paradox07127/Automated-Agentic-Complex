@@ -30,8 +30,7 @@ class SaidNameTest(unittest.TestCase):
 
     def turn(self, text):
         """One remembered text turn through the server; the rule the chat call's reply style names the user with."""
-        import test_server
-        self.server.speech = test_server.FakeRelay()
+        self.server.speech = support.FakeRelay()
         self.c.engine.session_factory_override = lambda definitions: self.chats.append(FakeSession(chat)) or self.chats[-1]
         s = self.server
         line = Line(s, "turn-" + text, s.turn_generation, "text", text)

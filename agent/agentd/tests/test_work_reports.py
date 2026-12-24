@@ -12,9 +12,9 @@ from character_agent.harness.transport import HarnessError  # noqa: E402
 from character_agent.services.store import RunStore  # noqa: E402
 from infra import paths  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
+import support
 from support import HANG, until, user  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
-import test_server  # noqa: E402
 
 
 class WorkReportCase(integration.IntegrationFixture):
@@ -23,7 +23,7 @@ class WorkReportCase(integration.IntegrationFixture):
         self.server._stopped.set(); self.server._ticker.join(2)  # each test ticks by hand
         self.server.gate.enabled = True
         self.server.gate.user = user
-        self.speech = self.server.speech = test_server.FakeRelay()
+        self.speech = self.server.speech = support.FakeRelay()
         self.reports = []  # the prompts of the turns that tell a result
 
         def work(session, prompt, options):

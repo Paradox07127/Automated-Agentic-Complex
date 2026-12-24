@@ -10,6 +10,7 @@ from personal.history import History  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
+import support
 from support import give_stores, HANG, serve_in_thread, until  # noqa: E402
 
 
@@ -17,12 +18,12 @@ class GiftTest(unittest.TestCase):
     request = test_server.SayTest.request
 
     def setUp(self):
-        self.server = AgentdServer(("127.0.0.1", 0), test_server.HOOK, test_server.UI,
-                                   events_token=test_server.EVENTS, tick_interval=0.01)
+        self.server = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI,
+                                   events_token=support.EVENTS, tick_interval=0.01)
         give_stores(self, self.server)
-        self.server.mouth = test_server.FakeMouth(["谢谢你的礼物。"])
-        self.server.speech = test_server.FakeRelay()
-        self.server.character_agent = test_server.KernelLines(self.server)
+        self.server.mouth = support.FakeMouth(["谢谢你的礼物。"])
+        self.server.speech = support.FakeRelay()
+        self.server.character_agent = support.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
         self.addCleanup(self.stop)
 

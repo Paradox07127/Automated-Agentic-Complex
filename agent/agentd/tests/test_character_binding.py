@@ -13,7 +13,6 @@ from daemon.agentd_server import AgentdServer
 from daemon.start_character import move_user_title
 from infra.store import open_store
 from personal.memory import Memory
-import test_server as helpers
 from support import fetch
 
 
@@ -29,7 +28,7 @@ class BindingCase(unittest.TestCase):
         self.state_dir = Path(tmp.name)
         # Exercise Handler and the real server state without opening a listening socket.
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
-            self.server = AgentdServer(("127.0.0.1", 0), helpers.HOOK, support.UI, events_token=helpers.EVENTS)
+            self.server = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI, events_token=support.EVENTS)
             support.give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
         self.server.server_port = 9
@@ -128,9 +127,9 @@ class BindingRoutesTest(BindingCase):
     def setUp(self):
         super().setUp()
         self.server.bindings = self.load()
-        self.server.speech = helpers.FakeRelay()
+        self.server.speech = support.FakeRelay()
         self.server.speech.character, self.server.speech.language = "voice_a", "zh"
-        self.server.mouth = helpers.FakeMouth([])
+        self.server.mouth = support.FakeMouth([])
 
     def test_put_saves_motion_and_persona_overrides_and_answers_the_effective_binding(self):
         path = "/characters/aster/binding"

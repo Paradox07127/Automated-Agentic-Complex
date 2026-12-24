@@ -13,6 +13,7 @@ from personal.timed import Timed  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
+import support
 from support import give_stores, serve_in_thread, local, user  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
@@ -32,10 +33,10 @@ class TimedServerTest(unittest.TestCase):
         """A server with its timed list on a db of its own; the long tick leaves _timed_due to the test."""
         server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=tick_interval)
         give_stores(self, server)
-        server.character_agent = test_server.KernelLines(server)
-        server.mouth = test_server.FakeMouth([])
+        server.character_agent = support.KernelLines(server)
+        server.mouth = support.FakeMouth([])
         server.clock = lambda: self.now
-        server.speech = test_server.FakeRelay()
+        server.speech = support.FakeRelay()
         db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
         server.timed = Timed(db, clock=lambda: self.now)
@@ -172,7 +173,7 @@ class TimedServerTest(unittest.TestCase):
                 self.server.muted = mode == "muted"
                 self.server.character_voice_enabled = mode != "voice_off"
                 self.server.avatar["visible"] = mode != "hidden"
-                self.server.speech = None if mode == "no_speech" else test_server.FakeRelay()
+                self.server.speech = None if mode == "no_speech" else support.FakeRelay()
                 self.server.closing = mode == "closing"
                 if mode == "locked":
                     self.server.user_now.coarse({"ts": self.now, "idle_s": 0, "edge": "lock"})
@@ -349,7 +350,7 @@ class TimedServerTest(unittest.TestCase):
     def test_a_reminder_of_a_dance_waits_for_the_user_who_speaks_as_it_falls_due_or_as_the_dance_ends(self):
         for speaks_at_due in (True, False):
             with self.subTest(speaks_at_due=speaks_at_due):
-                self.server.speech = test_server.FakeRelay()
+                self.server.speech = support.FakeRelay()
                 speaks = lambda: user(user_speaking=True)  # noqa: E731
                 item = self.due("喝水")
                 self.server.gate.user = speaks if speaks_at_due else user

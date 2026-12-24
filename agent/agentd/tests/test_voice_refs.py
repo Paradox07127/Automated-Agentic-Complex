@@ -16,7 +16,6 @@ from character_library import Library, read_json, write_json  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import support  # noqa: E402
 from support import fetch, pack  # noqa: E402
-import test_server as helpers  # noqa: E402
 from test_character_library import fixture  # noqa: E402
 from voice.references import References  # noqa: E402
 from voice.tuning import EMPTY_BREEZE, VoiceTuning  # noqa: E402
@@ -77,7 +76,7 @@ class RoutesTest(Case):
         super().setUp()
         self.install()
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
-            self.server = AgentdServer(("127.0.0.1", 0), helpers.HOOK, support.UI, events_token=helpers.EVENTS,
+            self.server = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI, events_token=support.EVENTS,
                                        repository=self.repository, character="fixture")
         self.addCleanup(self.server.server_close)
         self.server.server_port = 9

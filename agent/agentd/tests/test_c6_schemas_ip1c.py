@@ -11,11 +11,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from api.handler import _find  # noqa: E402
 from infra.schema import first_problem  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
 import test_c6_fixtures as c6  # noqa: E402  the module: its imported class would run its tests here too
 from support import fetch  # noqa: E402
-from test_route_registry import matches  # noqa: E402
 
 
 class LimitTest(unittest.TestCase):
@@ -66,7 +66,7 @@ class WriteBodiesTest(unittest.TestCase):
 
     def call(self, method, path, body=None, token=c6.UI, status=200):
         """The body of a request that must answer status and fit its route's response schema, if it has one."""
-        route = next(r for r in REGISTRY if r.method == method and matches(r, path.split("?")[0]))
+        route, _ = _find(method, path.split("?")[0])
         if body is None and method not in ("GET", "DELETE"):
             body = {}
         code, reply = fetch(self.server, method, path, body, token)

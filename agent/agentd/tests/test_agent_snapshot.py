@@ -7,7 +7,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.agentd_server import AgentdServer
 import support
-import test_server
 
 
 class AgentSnapshotTest(unittest.TestCase):
@@ -18,7 +17,7 @@ class AgentSnapshotTest(unittest.TestCase):
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI, tick_interval=3600)
         support.give_stores(self, self.server)
         self.server.timed = None
-        self.server.character_agent = test_server.KernelLines(self.server)
+        self.server.character_agent = support.KernelLines(self.server)
         self.addCleanup(self.server.server_close)
         thread = support.serve_in_thread(self.server)
         self.addCleanup(thread.join, 2)

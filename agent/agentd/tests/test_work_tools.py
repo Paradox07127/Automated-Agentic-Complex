@@ -21,10 +21,9 @@ from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from sessions.own import SessionManager
-from support import enable_plugins, give_stores, HANG, dev_character, link_dir, model_services, until
+from support import FakeProcess, enable_plugins, give_stores, HANG, dev_character, link_dir, model_services, until
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
-from test_server import FakeProcess
 
 
 class WorkToolTests(unittest.TestCase):

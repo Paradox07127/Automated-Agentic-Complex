@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from support import budget_store, give_stores, NO_LOG
+from support import NO_LOG, FakeMouth, FakeRelay, KernelLines, budget_store, give_stores
 
 from brain.egress import EgressPolicy
 from character.proactive_log import ProactiveLog
@@ -14,7 +14,6 @@ from personal.memory import Memory
 from daemon.agentd_server import AgentdServer
 from character.gate import Gate
 from character.thoughts import Thoughts, Trigger
-from test_server import FakeMouth, FakeRelay, KernelLines
 from test_thoughts import FakeSemantic
 
 

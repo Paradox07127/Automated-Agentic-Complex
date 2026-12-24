@@ -7,7 +7,8 @@ import support
 
 from character.interactions import PRESETS  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
-from test_server import FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
+from support import FakeMouth, FakeRelay  # noqa: E402
+from test_server import FeedServerCase  # noqa: E402
 from test_spatial import BODY, PACK, SpatialCase  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
