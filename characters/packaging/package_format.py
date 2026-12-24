@@ -218,6 +218,8 @@ def text(strings, offset):
 
 
 SEGMENT = re.compile(r'[A-Za-z0-9._-]+')
+# The names under it are the renderer's own files (the stage every character stands on), which no package holds.
+STAGE = 'stage/'
 
 
 def blob_name_ok(name):
@@ -244,14 +246,14 @@ def file_names(value):
 
 def package_files(root, manifest):
     """The names an extracted package at root reaches from its character.json and manifest, its bundle.json: each "file" of a
-    reached document, from the package root, and each blob a reached frame table names. ValueError for a missing document and
+    reached document, from the package root, and each blob a reached frame table names, but those under STAGE. ValueError for a missing document and
     for a clip without its own keys."""
     runtime = {'character.json'}; queue = [json.loads((root/'character.json').read_bytes()), manifest]
     frames = {e[VULKAN[0]]['file'] for e in manifest['characters'] if VULKAN[0] in e}
     while queue:
         for name in file_names(queue.pop()):
             # character.json's render.native_bundle: manifest stands for it.
-            if name == 'bundle.json' or name in runtime:continue
+            if name == 'bundle.json' or name in runtime or name.startswith(STAGE):continue
             runtime.add(name)
             if name.endswith('.json'):
                 if not (root/name).is_file():raise ValueError('reference names no package entry: '+name)
@@ -261,7 +263,7 @@ def package_files(root, manifest):
                     required = [doc.get('keys')]+([doc['base'].get('keys'), doc['base'].get('bones')] if 'base' in doc else [])
                     if not all(isinstance(r, dict) and isinstance(r.get('file'), str) for r in required):
                         raise ValueError('actor clip names no keys or base keys/bones: '+name)
-            elif name in frames:runtime.update(blob_names((root/name).read_bytes()))
+            elif name in frames:runtime.update(n for n in blob_names((root/name).read_bytes()) if not n.startswith(STAGE))
     return runtime
 
 
