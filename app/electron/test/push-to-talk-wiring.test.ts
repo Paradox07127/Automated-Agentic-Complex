@@ -95,7 +95,7 @@ test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.
     log: (line) => logs.push(line),
     platform: 'mac',
     savedHotkey: () => 'control+option+space', refused: () => {}, notify: () => {}, escape: { hold: () => {}, release: () => {} },
-    sharedVoice: () => null, frontWindow: async () => null, micDevice: () => '', onDockEnd: () => {}, onAvailability: () => {}, onRecording: () => {},
+    sharedVoice: () => null, frontWindow: async () => null, micDevice: () => '', onDockEnd: () => {}, onRecording: () => {},
   });
   try {
     ptt.agentd(true);

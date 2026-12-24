@@ -3,6 +3,7 @@
     "live_appearance": "Desktop Annotation Style",
     "live_provider": "Collaboration Model",
     "live_scope": "Collaboration Scope",
+    "live_open_mic": "Keep Listening While Collaborating",
     "launch_at_login": "Open at Login",
     "auto_update_check": "Check for Updates Automatically",
     "update_channel": "Update Channel",

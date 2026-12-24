@@ -96,7 +96,6 @@
     "lookOff": "OFF：「機能」で「画面読み取り」をONにしてください",
     "quietUntil": "{{time}} までサイレント",
     "label": "オペレーターのクイック操作",
-    "chatVoice": "会話へ音声入力",
     "collabVoice": "協力へ音声入力",
     "openPanel": "協力バー",
     "talkHoldDraft": "聞き取り中…離して確認",

@@ -3,6 +3,7 @@
     "live_appearance": "桌面说明风格",
     "live_provider": "协作模型",
     "live_scope": "协作范围",
+    "live_open_mic": "协作时一直听我说",
     "launch_at_login": "登录电脑后自动启动",
     "auto_update_check": "自动检查更新",
     "update_channel": "更新渠道",

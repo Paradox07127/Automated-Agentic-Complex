@@ -1,0 +1,670 @@
+// The collaboration bar without its window: what it shows, the user's words on their way to agentd, and the microphone.
+// While 协作时一直听我说 is on it opens takes by itself, and never while she speaks: nothing takes her own voice out.
+import { randomUUID } from 'node:crypto';
+import { type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
+import { i18n } from '../../common/i18n.ts';
+import { normalizeTranscript, type Recorder, type StartFailure, type StopFailure, type TakeSink } from '../../common/recorder.ts';
+import type { SharedVoicePress } from '../../common/push-to-talk.ts';
+import type { AgentdReply } from '../../common/screen-context.ts';
+import type { BarAct, BarView } from '../../../../../protocol/ui-bridge/collaboration.mts';
+import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
+
+/** Heard words stay this long before they go out. */
+const SEND_MS = 2000;
+/** The rest of her voice in the room after its last sample was played. */
+const VOICE_TAIL_MS = 300;
+/** How long the first Esc's hint stays; a second Esc while it shows stops her step, or ends the collaboration when none runs. */
+const ESCAPE_AGAIN_MS = 2000;
+const SENT_MS = 1500;
+const PRESENCE_MS = 5000;
+/** agentd's longest `text`. */
+const MAX_TEXT = 2000;
+const LEVELS = 12;
+/** A recogniser may answer a noise with a mark alone. */
+const WORDS = /[\p{L}\p{N}]/u;
+/** Said over words still waiting to go out, these take them back. */
+const TAKES_BACK = /^(?:不用|不要|算了|取消|no|never ?mind|cancel(?: that| it)?|キャンセル|やめて|いらない|取り消して)了?[\s。.!！,，]*$/i;
+
+/** The bar's words (`appMain:collaboration`) for a take that gave none. */
+const REASONS: Record<StartFailure | StopFailure, string> = {
+  mic_busy: 'micBusy', no_audio_device: 'noDevice', locale_unsupported: 'languageUnsupported', asr_unavailable: 'asrError', permission_denied: 'micError',
+  mic_allowed: 'retryMic', model_missing: 'modelMissing', model_downloading: 'modelDownloading', failed: 'asrError', recognition_failed: 'asrError',
+  nothing_heard: 'transcription_failed', cancelled: 'short_audio',
+};
+
+export interface BarPorts {
+  show(view: BarView): void;
+  /** agentd's `POST /live/input` in this session. */
+  input(fields: Record<string, unknown>): Promise<AgentdReply>;
+  /** Hands the keyboard back to the app in front; false when that could not be seen to work. */
+  yieldFocus(): Promise<boolean>;
+  /** The bar has the keyboard now. */
+  hasKeyboard(): boolean;
+  draftTarget(): Promise<object | null> | null;
+  dictation?: { recorder: Recorder; locale(): Promise<string> };
+  /** 协作时一直听我说. */
+  listensOn(): boolean;
+  /** Nothing outside the session, such as a call or the locked screen, keeps the microphone closed. */
+  mayListen(): boolean;
+  copy(text: string): void;
+  /** The user ended the collaboration. */
+  end(): void;
+  restart(): Promise<void>;
+  after(ms: number, fn: () => void): () => void;
+  now(): number;
+  log(message: string): void;
+}
+
+interface Take {
+  id: string;
+  sink: TakeSink;
+  /** The user pressed for it; the others open by themselves. */
+  asked: boolean;
+  /** `released`: the user is done, though the microphone still opens. */
+  phase: 'opening' | 'released' | 'open' | 'finishing';
+  /** agentd knows of it: from the press, or from the first recognised words. */
+  begun: boolean;
+  /** Words that waited to go out when it began. */
+  late: boolean;
+  words: string;
+  since: number | null;
+  levels: number[];
+  /** Tells the button or key that holds it that it ended. */
+  release?: () => void;
+}
+
+export class Bar {
+  private readonly o: BarPorts;
+  private readonly words = i18n.t('appMain:collaboration', { returnObjects: true }) as Record<string, string>;
+  private text = '';
+  private rev = 0;
+  /** The user wrote part of `text` or held it back: it goes out only when the user sends it. */
+  private typed = false;
+  /** The cursor is in the field. */
+  private inField = false;
+  private status: { text: string; tone: BarView['tone'] } = { text: '', tone: '' };
+  private fading: (() => void) | null = null;
+  /** The status the Esc hint covers; while set, the next Esc stops her step or ends. */
+  private escaped: { status: Bar['status']; stops: boolean } | null = null;
+  private take: Take | null = null;
+  private draft: { id: string; before: string; asked: boolean } | null = null;
+  private counting: (() => void) | null = null;
+  private counts = 0;
+  private sending: { id: string; field: string } | null = null;
+  /** The request whose answer the bar shows. */
+  private submitted = '';
+  private finished = false;
+  /** A text agentd may have taken: sent again unchanged, it goes under the same id. */
+  private retry: { id: string; text: string; draft?: string } | null = null;
+  private acting: { token: string; escapes: boolean } | null = null;
+  private card: BarView['card'] = null;
+  /** A card that came while the user spoke. agentd does not send it again until its phase changes. */
+  private parked: [string, PanelRequest] | null = null;
+  private muted = false;
+  private herVoice = false;
+  private tail: (() => void) | null = null;
+  private session: Pick<CollaborationState, 'scope' | 'receiving'> & { rest: 'awake' | 'dormant' | 'waking' | 'reconnecting'; paused: boolean };
+  /** Times sharing was paused; a text or an approval queued before a pause is never sent. */
+  private pauses = 0;
+  private ended: BarView['ended'] = null;
+  private closed = false;
+  private focused = 0;
+  private present = -Infinity;
+  private chain = Promise.resolve();
+
+  constructor(o: BarPorts, scope: CollaborationState['scope']) {
+    this.o = o;
+    this.session = { scope, receiving: false, rest: 'awake', paused: false };
+  }
+
+  /** Opens or closes the microphone as things now stand, then shows it all. */
+  draw(): void {
+    if (this.closed) return;
+    const { dictation } = this.o, { rest, scope, receiving, paused } = this.session;
+    const always = !!dictation && this.o.listensOn(), allowed = always && this.o.mayListen();
+    const may = allowed && !this.muted && !this.ended && !paused && rest === 'awake' && !this.herVoice && !this.card;
+    // The user may no longer see the bar to take them back.
+    if (!allowed && this.draft && !this.draft.asked) this.holdBack();
+    // Words already on their way are kept.
+    const own = this.take && !this.take.asked && this.take.phase !== 'finishing' ? this.take : null;
+    // What the room says never goes among words the user writes.
+    if (may && !this.inField && !this.typed) {
+      if (!this.take && !dictation.recorder.recording) void this.open(this.take = this.newTake(false));
+    } else if (own && may && own.begun) this.finish(own);
+    else if (own) this.drop();
+    const { take, acting } = this, said = take?.begun ? take : null;
+    this.o.show({
+      text: this.text + (said ? this.joined(said.words) : ''), rev: this.rev, status: this.status.text, tone: this.status.tone,
+      dot: this.words[this.ended ? this.ended === 'starting' ? 'connecting' : 'notSharing' : rest !== 'awake' ? rest : scope === 'display' ? 'onDisplay' : 'onWindow']!,
+      receiving: receiving && !this.ended, sending: !!this.sending,
+      take: said && { since: said.since, levels: [...said.levels] },
+      mic: !dictation ? 'none' : !always ? 'press' : this.muted ? 'muted' : take?.since != null ? 'open' : 'waits',
+      heard: !!this.draft, sendsIn: this.counting && SEND_MS, counts: this.counts, stops: !!acting, escapes: !!acting?.escapes, card: this.card, ended: this.ended,
+      focus: this.focused,
+    });
+  }
+
+  private set(text: string): void {
+    this.text = text;
+    this.rev++;
+    if (text) return;
+    this.typed = false;
+    this.draft = null;
+  }
+
+  /** What `words` add to the field. */
+  private joined(words: string): string { return (/[\x21-\x7e]$/.test(this.text) ? ' ' : '') + words; }
+
+  private say(code: string, tone: BarView['tone'] = '', text = code && (this.words[code] ?? this.words.failed!)): void {
+    this.fading?.();
+    this.fading = this.escaped = null;
+    this.status = { text, tone };
+    if (code === 'sent') this.fade(SENT_MS, { text: '', tone: '' });
+  }
+
+  private fade(ms: number, to: Bar['status']): void {
+    this.fading = this.o.after(ms, () => {
+      this.fading = this.escaped = null;
+      this.status = to;
+      this.draw();
+    });
+  }
+
+  // What agentd and the session tell.
+
+  state(s: CollaborationState): void {
+    const paused = s.phase === 'paused', was = this.session;
+    const rest = s.on && (s.phase === 'dormant' || s.phase === 'waking' || s.phase === 'reconnecting') ? s.phase : 'awake';
+    this.session = { scope: s.on ? s.scope : was.scope, receiving: s.receiving, rest, paused };
+    if (paused && !was.paused) {
+      this.pauses++;
+      this.stopCounting();
+      this.typed = this.text !== '';
+      this.told('interrupted');
+    }
+    this.draw();
+  }
+
+  notice(code: string, request?: PanelRequest): void {
+    this.told(code, request);
+    this.draw();
+  }
+
+  /** `refused`: what the user just asked for was not taken, which changes nothing about what she is doing. */
+  private told(code: string, request?: PanelRequest, refused = false): void {
+    if (this.ended) return;
+    const speaking = !!this.take?.begun;
+    if (code === 'answer') {
+      this.acting = null;
+      if (speaking || this.card || !request) return;
+      if (this.retry && request.token === this.retry.id) {
+        this.submitted = this.retry.id;
+        this.retry = null;
+        this.set('');
+      }
+      if (request.token !== this.submitted) return;
+      this.finished = true;
+      return this.say('', 'reply', request.label);
+    }
+    if (code === 'ready' && !this.card && (speaking || this.finished || (this.draft && !this.acting))) {
+      this.parked = this.acting = null;
+      return;
+    }
+    if (code === 'responding' || RESPONDING_PHASES.includes(code)) {
+      this.parked = null;
+      if (speaking || (this.draft && !this.sending) || this.card || this.finished) return;
+      this.acting = request?.token ? { token: request.token, escapes: false } : null;
+      return this.say(code, 'progress');
+    }
+    this.parked = null;
+    const works = code === 'acting' || code === 'yielding', asks = (code === 'review' || code === 'manual') && !!request?.label;
+    this.finished = !works && !asks && code !== 'ready';
+    if (!refused) this.acting = works && request?.token ? { token: request.token, escapes: true } : null;
+    if (asks && speaking) {
+      this.parked = [code, request];
+      return;
+    }
+    this.card = asks ? { kind: code as 'review' | 'manual', token: request.token, text: request.label,
+      ...(request.proposal !== undefined && { proposal: request.proposal }) } : null;
+    if (asks) {
+      this.stopCounting();
+      this.inField = false;
+    } else if (this.finished && speaking && !refused) this.drop();
+    if (this.take?.begun) return;
+    if (code === 'ready') this.say(this.submitted && 'sent');
+    else this.say(this.card?.proposal !== undefined ? 'correct' : code, '', code === 'acting' && request?.label ? request.label : undefined);
+  }
+
+  /** Her voice began or ended, in any window of the app. */
+  speaks(on: boolean): void {
+    this.tail?.();
+    this.tail = null;
+    if (on) {
+      this.herVoice = true;
+      const t = this.take;
+      if (t && !t.asked && t.phase !== 'finishing') {
+        this.drop();
+        if (t.late) this.count();
+      }
+    } else {
+      this.tail = this.o.after(VOICE_TAIL_MS, () => {
+        this.herVoice = false;
+        this.draw();
+      });
+    }
+    this.draw();
+  }
+
+  /** Another take has the microphone. */
+  busy(): void {
+    this.say('micBusy');
+    this.draw();
+  }
+
+  focus(): void {
+    this.focused++;
+    this.draw();
+  }
+
+  /** The session ended by itself: the bar stays, to start another. */
+  standby(): void {
+    this.ended = 'offer';
+    this.drop();
+    this.stopCounting();
+    this.set('');
+    this.inField = false;
+    this.sending = null;
+    this.card = this.acting = this.parked = null;
+    this.say('');
+    this.draw();
+  }
+
+  /** The window went. */
+  close(): void {
+    this.drop();
+    this.closed = true;
+    for (const stop of [this.fading, this.counting, this.tail]) stop?.();
+  }
+
+  // What the user does.
+
+  act(act: BarAct, d: { text?: string; press?: string }): void {
+    if (this.ended) {
+      if (act !== 'restart' || this.ended === 'starting') return;
+      this.ended = 'starting';
+      this.say('connecting');
+      void this.o.restart().finally(() => {
+        this.ended = 'offer';
+        this.say('');
+        this.draw();
+      });
+      return this.draw();
+    }
+    if (act === 'touch') this.touch();
+    else if (act === 'enter') {
+      this.inField = true;
+      this.touch();
+    } else if (act === 'leave') this.inField = false;
+    else if (act === 'edit') this.edit(d.text!);
+    else if (act === 'send') this.send();
+    else if (act === 'mic') this.toggle();
+    else if (act === 'undo') this.undo();
+    else if (act === 'stop') this.stop();
+    else if (act === 'escape') this.escape();
+    else if (act === 'copy') {
+      this.o.copy(this.card!.text);
+      this.say('copied');
+    } else if (this.card) this.decide(act as 'confirm' | 'decline' | 'dismiss', d.text);
+    this.draw();
+  }
+
+  private touch(): void {
+    this.presence();
+    this.holdBack();
+  }
+
+  /** Stops the countdown and keeps its words; false when none runs. */
+  private holdBack(): boolean {
+    if (!this.stopCounting()) return false;
+    this.typed = true;
+    this.say('editDraft');
+    return true;
+  }
+
+  /** Keeps the session awake; takes no text and starts no turn. */
+  private presence(): void {
+    if (this.o.now() - this.present < PRESENCE_MS) return;
+    this.present = this.o.now();
+    void this.o.input({ phase: 'presence', mode: 'ask' }).catch(() => {});
+  }
+
+  private edit(text: string): void {
+    this.retry = null;
+    this.text = text;
+    this.typed = text !== '';
+    // Typing can cut the hint short; only an Esc right after a hint seen whole ends.
+    if (this.escaped) this.say('', this.escaped.status.tone, this.escaped.status.text);
+    if (this.stopCounting()) this.say('editDraft');
+    if (text || !this.draft) return;
+    this.post('draft_discard', { draft_id: this.draft.id });
+    this.draft = null;
+    this.say('');
+  }
+
+  private send(): void {
+    this.stopCounting();
+    const text = this.text.trim();
+    if (this.sending || this.take?.begun || this.card || !text) return;
+    this.finished = false;
+    this.say('sending', 'progress');
+    const { retry } = this, draft = this.draft?.id;
+    // A response can be lost after a successful dispatch. Retrying the same text must not repeat that input.
+    this.submitted = retry && retry.text === text && retry.draft === draft ? retry.id : randomUUID();
+    this.sending = { id: this.submitted, field: this.text };
+    this.retry = null;
+    this.post('text', { text, request_id: this.submitted, ...(draft && { draft_id: draft }) });
+  }
+
+  private sent(how: 'accepted' | 'failed' | 'uncertain'): void {
+    const { id, field } = this.sending!;
+    this.sending = null;
+    if (how === 'accepted') {
+      // What was said meanwhile stays.
+      this.typed = false;
+      this.set(this.text.slice(field.length).trimStart());
+      if (this.draft) this.draft.before = '';
+      if (this.status.text === this.words.sending) this.say('responding', 'progress');
+    } else {
+      if (how === 'uncertain') this.retry = { id, text: field.trim(), draft: this.draft?.id };
+      this.submitted = '';
+      this.say('failed');
+    }
+  }
+
+  private stop(): void {
+    if (!this.acting) return;
+    this.post('interrupt', { mode: 'act', token: this.acting.token });
+    this.acting = null;
+  }
+
+  private decide(act: 'confirm' | 'decline' | 'dismiss', text?: string): void {
+    this.post(act, { token: this.card!.token, ...(act === 'confirm' && this.card!.proposal !== undefined && { text }) });
+    this.card = null;
+    this.say(act === 'dismiss' ? '' : 'acting');
+  }
+
+  private undo(): void {
+    if (this.sending) return;
+    this.stopCounting();
+    if (this.take?.begun) this.drop();
+    else if (this.draft) {
+      const { id, before } = this.draft;
+      this.post('draft_discard', { draft_id: id });
+      this.draft = null;
+      this.set(before);
+    }
+    this.say('');
+  }
+
+  private escape(): void {
+    const { escaped } = this;
+    if (this.card) this.decide(this.card.kind === 'manual' ? 'dismiss' : 'decline');
+    else if (this.holdBack()) return;
+    else if (this.take?.begun || this.draft) this.undo();
+    else if (escaped && (this.acting || escaped.stops)) {
+      this.say('', escaped.status.tone, escaped.status.text);
+      this.stop();
+    } else if (escaped) this.o.end();
+    // Beside typed words the hint has no room: a hint not seen whole never lets the next Esc end.
+    else if (this.acting || !this.text) {
+      const { status } = this, stops = !!this.acting;
+      this.say(stops ? 'escapeAgainStop' : 'escapeAgain');
+      this.escaped = { status, stops };
+      this.fade(ESCAPE_AGAIN_MS, status);
+    }
+  }
+
+  // The microphone.
+
+  /** The microphone button while she keeps listening. */
+  private toggle(): void {
+    this.touch();
+    // Resting, the microphone is closed already: a click wakes the session.
+    if (this.session.rest === 'awake') this.muted = !this.muted;
+  }
+
+  /** A press of the talk key, 说话 or the bar's own button, whose words go into the field. */
+  press(): SharedVoicePress {
+    let mine: Take | null = null;
+    return (action, release) => {
+      if (action === 'start') {
+        if (this.closed || this.ended || this.take?.begun || this.sending || this.card) return release?.();
+        this.drop();
+        mine = this.take = this.newTake(true);
+        mine.release = release;
+        this.begin(mine);
+      } else if (mine && this.take === mine) {
+        mine.release = undefined;
+        if (action === 'stop') this.finish(mine);
+        else this.drop();
+      }
+      this.draw();
+    };
+  }
+
+  private newTake(asked: boolean): Take {
+    const mine = () => this.take === t;
+    const over = (why: StopFailure | 'no_audio_device') => {
+      void this.o.dictation!.recorder.cancel(t.sink);
+      this.lose(t, why);
+    };
+    const t: Take = { id: randomUUID(), asked, phase: 'opening', begun: false, late: false, words: '', since: null, levels: [], sink: {
+      level: (level) => {
+        if (!mine() || !t.begun) return;
+        t.levels = [...t.levels, level].slice(-LEVELS);
+        this.draw();
+      },
+      partial: (text) => {
+        if (!mine() || t.phase === 'finishing') return;
+        t.words = normalizeTranscript(text);
+        if (this.text.length + t.words.length > MAX_TEXT) {
+          this.drop();
+          this.say('longDraft');
+        } else {
+          if (!t.begun && WORDS.test(t.words)) this.begin(t);
+          if (t.begun) this.say('partial');
+        }
+        this.draw();
+      },
+      heard: () => {
+        // The words before it wait for what this turns out to be.
+        if (!mine() || t.begun || !this.counting) return;
+        this.stopCounting();
+        this.count();
+        this.draw();
+      },
+      silence: (heard) => {
+        if (!mine()) return;
+        if (heard) this.finish(t);
+        else over('nothing_heard');
+        this.draw();
+      },
+      lost: () => {
+        if (!mine()) return;
+        over('no_audio_device');
+        this.draw();
+      },
+      taken: () => { if (mine()) this.drop(); },
+    } };
+    return t;
+  }
+
+  private begin(t: Take): void {
+    t.begun = true;
+    t.late = this.stopCounting();
+    // agentd keeps the newest draft only.
+    this.draft = this.retry = null;
+    this.submitted = '';
+    this.finished = false;
+    this.say(t.asked ? 'preparing' : 'listening', t.asked ? 'progress' : '');
+    this.post('draft_begin', { draft_id: t.id }, t.asked);
+  }
+
+  /** Opens `t`'s microphone. */
+  private async open(t: Take): Promise<void> {
+    const { recorder, locale } = this.o.dictation!;
+    const why = await recorder.start(t.sink, { locale, preview: true, yields: !t.asked, wanted: () => t.phase === 'opening' });
+    if (this.take !== t) return;
+    if (why !== null) this.lose(t, why);
+    else {
+      const released = t.phase === 'released';
+      t.phase = 'open';
+      t.since = this.o.now();
+      if (released) this.finish(t);
+      else if (t.begun) this.say('listening');
+    }
+    this.draw();
+  }
+
+  /** The user is done speaking. */
+  private finish(t: Take): void {
+    if (t.phase === 'open') void this.hear(t);
+    else if (t.phase === 'opening') {
+      // The input may be open already while the recogniser loads: what was said so far is heard once it is there.
+      t.phase = 'released';
+      this.o.dictation!.recorder.pause(true);
+    }
+  }
+
+  private async hear(t: Take): Promise<void> {
+    t.phase = 'finishing';
+    if (t.begun) this.say('processing');
+    const got = await this.o.dictation!.recorder.stop();
+    if (this.take !== t) return;
+    if ('why' in got) this.lose(t, got.why);
+    else if (!t.asked && !WORDS.test(got.text)) this.lose(t, 'nothing_heard');
+    else {
+      if (!t.begun) this.begin(t);
+      this.keep(t, got.text);
+    }
+    this.draw();
+  }
+
+  private keep(t: Take, heard: string): void {
+    this.take = null;
+    t.release?.();
+    const before = this.text, text = before + this.joined(heard), back = t.late && TAKES_BACK.test(heard);
+    if (back || text.length > MAX_TEXT) {
+      this.post('draft_discard', { draft_id: t.id });
+      if (back) this.set('');
+      return this.say(back ? '' : 'longDraft');
+    }
+    this.set(text);
+    this.draft = { id: t.id, before, asked: t.asked };
+    this.post('draft_ready', { draft_id: t.id });
+    this.say('editDraft');
+    if (this.showParked() || this.card) return;
+    if (this.typed || this.inField || this.session.paused) this.typed = true;
+    else this.count();
+  }
+
+  private count(): void {
+    this.say('countdown');
+    this.counts++;
+    this.counting = this.o.after(SEND_MS, () => {
+      this.send();
+      this.draw();
+    });
+  }
+
+  private stopCounting(): boolean {
+    const was = this.counting;
+    this.counting = null;
+    was?.();
+    return !!was;
+  }
+
+  /** `t` gave no words. */
+  private lose(t: Take, why: StartFailure | StopFailure): void {
+    this.take = null;
+    t.release?.();
+    if (t.begun) this.post('draft_discard', { draft_id: t.id });
+    if (t.begun || t.asked) {
+      this.finished = true;
+      this.say(t.asked || why !== 'nothing_heard' ? REASONS[why] : '');
+    } else if (why === 'recognition_failed') this.say(REASONS[why]);
+    else if (why !== 'nothing_heard' && why !== 'mic_allowed' && why !== 'cancelled') {
+      // It would fail again at once: the user turns it on again.
+      this.muted = true;
+      this.say(REASONS[why]);
+    }
+    if (!this.showParked() && t.late && why === 'nothing_heard') this.count();
+  }
+
+  /** Ends the take and its words. */
+  private drop(): void {
+    const t = this.take;
+    if (!t) return;
+    this.take = null;
+    t.release?.();
+    void this.o.dictation!.recorder.cancel(t.sink);
+    if (!t.begun) return;
+    this.post('draft_discard', { draft_id: t.id });
+    this.say('');
+    this.showParked();
+  }
+
+  private showParked(): boolean {
+    const { parked } = this;
+    this.parked = null;
+    if (parked) this.told(...parked);
+    return !!parked;
+  }
+
+  // The way to agentd: one at a time, in the order the user acted.
+
+  /** `asked` false: a take that opened by itself begins, which never takes the keyboard from the user. */
+  private post(phase: string, fields: Record<string, unknown>, asked = true): void {
+    const pauses = this.pauses;
+    this.chain = this.chain.then(() => this.deliver(phase, fields, pauses, asked)).catch(() => {
+      if (this.closed || this.ended) return;
+      this.o.log(phase + ' connection failed');
+      this.refuse(phase, 'connectionError', 'uncertain');
+    }).then(() => this.draw());
+  }
+
+  private async deliver(phase: string, fields: Record<string, unknown>, pauses: number, asked: boolean): Promise<void> {
+    const draft = fields.draft_id, begins = phase === 'draft_begin', acts = phase === 'text' || phase === 'confirm';
+    const gone = () => this.closed || !!this.ended || (begins && this.take?.id !== draft && this.draft?.id !== draft);
+    if (gone()) return;
+    let unbound = false;
+    if ((begins || acts) && ((!asked && this.o.hasKeyboard()) || !await this.o.yieldFocus())) {
+      this.o.log(phase + ' focus not restored');
+      if (gone()) return;
+      // Dictation needs no target. A failed handoff cannot authorize a later edit.
+      if (begins) unbound = true;
+      else {
+        if (phase === 'confirm') await this.o.input({ phase: 'decline', mode: 'auto', token: fields.token });
+        return this.refuse(phase, 'no_live_window', 'failed');
+      }
+    }
+    const target = !unbound && draft && (begins || acts) ? await this.o.draftTarget() : null;
+    if (gone()) return;
+    if (acts && pauses !== this.pauses) return phase === 'text' ? this.sent('failed') : undefined;
+    const r = await this.o.input({ mode: 'auto', ...fields, phase, ...(unbound && { unbound }), ...(target && { target }) });
+    if (gone() || phase === 'draft_discard' || (phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
+    this.o.log(phase + ' status=' + r.status);
+    if (r.status === 200) {
+      if (phase === 'text') this.sent('accepted');
+      else if (begins && this.take?.asked && this.take.id === draft) void this.open(this.take);
+      return;
+    }
+    this.refuse(phase, r.status ? String(r.body?.error ?? 'failed') : 'connectionError', r.status > 0 && r.status < 500 ? 'failed' : 'uncertain');
+  }
+
+  private refuse(phase: string, code: string, text: 'failed' | 'uncertain'): void {
+    if (phase === 'text') this.sent(text);
+    else if (phase === 'draft_begin') this.drop();
+    this.told(code, undefined, true);
+  }
+}

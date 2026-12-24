@@ -117,7 +117,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     },
     platform: o.platform ?? 'mac',
     sharedVoice: o.sharedVoice ?? (() => null), frontWindow: o.frontWindow ?? (async () => null), micDevice: () => '',
-    onDockEnd: () => {}, onAvailability: () => {}, onRecording: () => {},
+    onDockEnd: () => {}, onRecording: () => {},
   });
   const s = {
     ptt, requests, signals, posts, headers, hints, her, notices, refusals, settle, escape, micOpen,
@@ -172,12 +172,13 @@ test('the destination belongs to a single press and never starts ordinary ASR on
   assert.equal(calls.filter(n => n === 'look').length, 1);
 });
 
-test('leaving a sharing session, typing or losing the helper discards the held command', async () => {
+test('typing, Esc or losing the helper discards the held command, and the end of the collaboration ends the press', async () => {
   const calls: string[] = [];
-  const s = setup({ name: 'right_option', sharedVoice: () => action => calls.push(action) });
+  const s = setup({ name: 'right_option', sharedVoice: () => (action, cancelled) => { calls.push(action); ended = cancelled; } });
+  let ended: (() => void) | undefined;
   await s.up();
   s.ptt.talk('down', null);
-  s.ptt.endSharing();
+  ended!();
   s.ptt.talk('up', null);
   await s.event('ptt.down');
   await s.advance(180);
@@ -188,7 +189,7 @@ test('leaving a sharing session, typing or losing the helper discards the held c
   await s.event('ptt.down');
   await s.advance(190);
   s.ptt.helper(false);
-  assert.deepEqual(calls, ['start', 'discard', 'start', 'discard', 'start', 'discard', 'start', 'discard']);
+  assert.deepEqual(calls, ['start', 'start', 'discard', 'start', 'discard', 'start', 'discard']);
   assert.deepEqual(s.posts, []);
   assert.equal(s.ptt.held, false);
 });
@@ -196,7 +197,7 @@ test('leaving a sharing session, typing or losing the helper discards the held c
 test('with a helper that cannot record, as the Mac one below macOS 26, voice is off and no key is taken', async () => {
   const s = setup({ name: 'right_option', ops: ['ptt.register', 'ptt.unregister', 'permissions.status'] });
   await s.up();
-  assert.deepEqual([s.ptt.voice, s.ptt.canShare, s.ops()], ['off', false, []]);
+  assert.deepEqual([s.ptt.voice, s.ops()], ['off', []]);
 });
 
 test('a release before the locale is read opens no microphone and shows 按住不到 0.3 秒 like a quick tap', async () => {

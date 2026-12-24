@@ -385,6 +385,7 @@ const reports = rendererReports({
   weaponHidden: () => hostLink?.hiddenLayers.includes(WEAPON) ?? false,
   log: hostlinkLog,
   companionLog,
+  speechChanged: () => collaboration.speaks(hostLink.speaking),
   playbackChanged: () => desktop?.pushState(),
   motionEdits: (character, edits) => hostLink?.saveMotionEdits(character, edits),
   withBodyState: forwarding.withBodyState,
@@ -754,6 +755,7 @@ const helper = new HelperSupervisor({
     if (running) void screenKeys.read();
     axWatch?.helper(running);
     pushToTalk?.helper(running);
+    collaboration.refresh();
     attention?.helper(running);
     watchers?.helper(running);
     recorders?.helper(running);
@@ -815,14 +817,16 @@ const pushToTalk = !process.argv.includes('--no-push-to-talk') ? new PushToTalk(
   platform: shellPlatform(),
   sharedVoice: () => collaboration.press(),
   onDockEnd: () => desktop?.endDockTalk(),
-  onAvailability: () => collaboration.syncVoice(),
   agentd: agentdClient.text.bind(agentdClient),
   stopSpeech: (generation) => { hostLink.stopSpeech(generation); },
   onHint: (hint) => {
     desktop?.source.setVoiceHint(hint);
     menus.refreshIcon();
   },
-  onRecording: () => menus.refreshIcon(),
+  onRecording: () => {
+    menus.refreshIcon();
+    collaboration.refresh();
+  },
   escape: {
     hold: (pressed) => {
       if (!globalShortcut.register('Escape', pressed)) companionLog('VOICE escape_failed');
@@ -853,6 +857,7 @@ const attention = workspaceWatch && axWatch && sharedBlacklist ? shellAttention(
   onSystemPaused: (paused) => {
     if (paused) endLiveFollows();
     hostLink.setSystemPaused(paused);
+    collaboration.refresh();
     desktop?.pushState();
   },
   onSample: (s, freshWorkspace) => {
@@ -860,19 +865,20 @@ const attention = workspaceWatch && axWatch && sharedBlacklist ? shellAttention(
     recorders?.sampled(s);
     context?.update(s, freshWorkspace);
     live?.sampled(s);
+    collaboration.refresh();
   },
   onIntake: (on) => { recorders?.intake(on); context?.intake(on); },
   helperY: traits().helperY,
   ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || (live?.ownCaptureRecent() ?? false) || mocap.captureRecent(),
 }) : null;
 function attentionMediaNeeded(): boolean {
-  return plan().has('attention') || rendererState.kind === 'running' || watchers?.captureHidden === true;
+  return collaborating || plan().has('attention') || rendererState.kind === 'running' || watchers?.captureHidden === true;
 }
 
 function syncAttentionDemand(): void {
   const recovering = hideReason === 'capture';
   // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never puts a window in a beat.
-  const needed = collaborating || mocap.active || attentionMediaNeeded() || recovering || plan().has('context');
+  const needed = mocap.active || attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
 
@@ -907,13 +913,11 @@ const context = axWatch && sharedBlacklist ? shellContext({
   onLook: lookReceipt(() => desktop),
 }) : null;
 store.subscribe((e) => context?.feed(e));
+/** The user hid the whole app, its panels too. */
+const appHidden = () => shellPlatform() === 'mac' && app.isHidden();
 const collaboration: CollaborationPanel = new CollaborationPanel({
   preload: PRELOAD, client: agentdClient, addon: macAddon,
-  changed: () => {
-    if (!collaboration.voiceSelected()) pushToTalk?.endSharing();
-    desktop?.pushState();
-  },
-  voiceAvailable: () => !!pushToTalk?.canShare,
+  pages: request => servePages(request),
   verifyFocus: () => focusClear(helper),
   avoid: () => {
     const sample = placer.anchorSample(), body = sample.visual ?? sample.body;
@@ -922,8 +926,11 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
   log: message => companionLog('LIVE panel ' + message),
   draftTarget: () => live?.draftTarget() ?? null,
   dictation: pushToTalk ? { recorder: pushToTalk.recorder,
-    locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),
-    press: pushToTalk.button.bind(pushToTalk) } : undefined,
+    locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage) } : undefined,
+  press: pushToTalk?.button.bind(pushToTalk),
+  listensOn: () => settingsNow().live_open_mic === true,
+  // A call counts as a meeting only after minutes: until then the other program's microphone tells.
+  mayListen: () => pushToTalk!.voice !== 'off' && !appHidden() && !attention!.systemPaused && !attention!.othersRecord && !['meeting', 'sharing'].includes(attention!.user.doing),
   // The saved scope, not the ended session's.
   restart: async (options) => { await collaborate('start', options); },
   withdraw: cause => live?.withdraw(cause),
@@ -1061,9 +1068,16 @@ let hotkeysReading: 'off' | 'unanswered' | 'on' | null = null;
 const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(() => {
   attention?.refresh();
+  collaboration.refresh();
   desktop?.pushState();
   protectOverlays(avatarExcluded);
 });
+async function servePages(request: Request): Promise<Response> {
+  const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log,
+    (html) => serve?.mark(html) ?? html);
+  if (dev) return dev;
+  return serve ? serve(request.url) : new Response(null, { status: 404 });
+}
 const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform(), pause: (on) => pushToTalk?.pause(on) });
 let hideReason: string | null = null;
 const webGuard: WebGuardPorts = {
@@ -1345,7 +1359,7 @@ function desktopState(): Record<string, unknown> {
     showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, devMode: settingsNow(PACKED_UPDATE_CHANNEL).dev_mode, ...desktopBubble(s, shellPlatform()),
     characters: config.characters.map((c) => ({ id: c.id, name: c.name })), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },
-    ...(live && { live: { ...live.status(), voice: collaboration.voiceSelected() === true } }),
+    ...(live && { live: live.status() }),
     plugins: ((on) => PLUGIN_IDS.filter((id) => on[id]))(pluginsNow()),
     playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(),
     capture: hostLink.capabilities.includes('capture') === true,
@@ -1478,7 +1492,7 @@ function startDesktop(): void {
     cursorDip: () => screen.getCursorScreenPoint(),
     mouse: pointer,
     clickThroughAll: () => hostLink.clickThroughAll,
-    appHidden: () => shellPlatform() === 'mac' && app.isHidden(),
+    appHidden,
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
     unregister: (id) => pages.delete(id),
     baseOps: new Map([...stackOps(), ...dictationOps]),
@@ -1731,12 +1745,7 @@ void app.whenReady().then(async () => {
   serve = makeServe();
   if (DEV_WEB !== null) log(`DEV_WEB pages from ${DEV_WEB}`);
   else if (process.argv.includes(DEV_WEB_FLAG)) log(`DEV_WEB ignored: ${CONTENTS !== null ? 'a packaged app' : 'not a loopback http origin'}`);
-  protocol.handle(SCHEME, async (request) => {
-    const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log,
-      (html) => serve?.mark(html) ?? html);
-    if (dev) return dev;
-    return serve ? serve(request.url) : new Response(null, { status: 404 });
-  });
+  protocol.handle(SCHEME, servePages);
   startDesktop();
   if (configError === null && serve && traits().grantPrompts) overlays.startGrant(helper, log);
   syncHotkeys();

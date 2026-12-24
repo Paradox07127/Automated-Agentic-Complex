@@ -30,8 +30,6 @@ export function DockRoot() {
   const offline = usePresence()?.offline === true;
   /** 说话 is held down. */
   const [held, setHeld] = useState(false);
-  /** The recording goes to the shared panel as a draft. */
-  const toPanel = useRef(false);
   /** The pointer's press of 说话 is still to get its click. */
   const pressed = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -45,8 +43,6 @@ export function DockRoot() {
   const talk = !!state?.dock.talking;
   const live = state?.live?.on ? state.live : null;
   const down = () => {
-    // A destination change applies on the next press.
-    if (!talk) toPanel.current = !!live?.voice;
     setHeld(true);
     void act('talk', 'down');
   };
@@ -85,10 +81,10 @@ export function DockRoot() {
   const away = offline ? t('dock.agentdOff') : undefined;
   const voice: OptionStackItem = talk ? {
     id: 'talk', icon: 'icon_profile_voice', live: true,
-    label: t(toPanel.current ? (held ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : held ? 'dock.talkHold' : 'dock.talkTap'),
+    label: t(live ? (held ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : held ? 'dock.talkHold' : 'dock.talkTap'),
   } : {
     id: 'talk', icon: 'icon_profile_voice', live: false,
-    label: t(!live ? 'dock.holdToTalk' : live.voice ? 'dock.collabVoice' : 'dock.chatVoice'),
+    label: t(live ? 'dock.collabVoice' : 'dock.holdToTalk'),
     off: away ?? (state?.voice === 'denied' ? t('dock.micDenied') : state?.voice === 'off' ? t('dock.voiceOff') : undefined),
   };
   // While she records only 说话 is left.

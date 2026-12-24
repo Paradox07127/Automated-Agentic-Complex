@@ -323,6 +323,26 @@ test('screen awareness off: no titles, no browser tab, no audio app ids, and no 
   assert.equal(t.coarse[0]!.mic_active, true);
 });
 
+test('a call in a browser counts as one after 5 minutes though our own microphone is open, and is known to record at once', async () => {
+  const start = 1763539200;
+  let at = 0, call = true;
+  const client = (pid: number, app_id: string, running_input: boolean) => ({ pid, app_id, name: app_id, running_input, running_output: null });
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ ts: start + at, mic_active: null,
+    audio_clients: [client(4000, 'helper', true), client(9, 'com.google.Chrome', call)] })) } });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal(t.sampler.othersRecord, true);
+  at = 299;
+  await t.second();
+  assert.equal(t.coarse.at(-1)!.mic_active, false);
+  at = 300;
+  await t.second();
+  assert.equal(t.coarse.at(-1)!.mic_active, true);
+  call = false;
+  await t.second();
+  assert.deepEqual([t.coarse.at(-1)!.mic_active, t.sampler.othersRecord], [null, false]);
+});
+
 test('while agentd\'s answer says paused: no titles, no browser tab, no audio app ids and no window part; a beat each time', async () => {
   const window = { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Bank' };
   const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window } });

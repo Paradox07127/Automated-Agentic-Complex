@@ -8,18 +8,18 @@ target: {"page":"features","item":"plugins.screen_live"}
 related: screen-reading, computer-use
 ---
 
-When you start a collaboration, the Operator can watch your screen while she answers questions, show you the way on the screen, and click and fill in fields for you, until you end it. It is off by default. It needs a separate OpenAI API key and is charged by usage.
+When you start a collaboration, the Operator can watch your screen while she answers questions, show you the way on the screen, and click and fill in fields for you, until you end it. It is off by default. It needs an OpenAI API key and is charged by usage.
 
 ## Before you start
 
-- An OpenAI API key. It is separate from the account that [AI Chat](../talk/ai-chat.md) uses.
+- An OpenAI API key. If you saved a key for OpenAI’s own service in [Settings › AI Engine](app:settings/kernel), collaboration uses it by default. You can also enter a separate one. A subscription account does not work.
 - On a Mac, **both** “Screen Recording” and “Accessibility” must be allowed. Grant them in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs neither.
 - To let her act, also turn on [Computer Control](app:features/plugins.computer_use). To only ask questions and let her show you the way, you do not need it.
 
 ## The first time
 
 1. In [Features › Live Desktop Collaboration](app:features/plugins.screen_live), click “Turn On” and wait a few seconds.
-2. Enter your key in the “OpenAI API Key” row and click “Save”.
+2. If the “OpenAI API Key” row says it uses the key from AI Engine, skip this step. Otherwise enter your key and click “Save”.
 3. Click “Test Connection”. When you see “Connected successfully. Collaboration not started.”, it is ready. The test sends no picture or sound.
 4. Put away anything on the screen you do not want her to see, and click “Start collaborating”.
 5. The first time, it explains what she sees and how you are charged. Click “Start collaborating” again.
@@ -57,13 +57,23 @@ A confirmation covers only that one step. You can edit the text on the card. Aft
 | --- | --- |
 | Dot | Yellow means a collaboration is running. Hold the pointer over it to see the scope or “Standing by” |
 | Input box | Return sends. Shift+Return starts a new line |
-| Microphone | Hold to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. The recognized text goes into the input box first and is sent only when you press Return |
+| Microphone | Hold to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. While a collaboration runs, what you say with {key:hk_ptt} also goes to the bar. The recognized text goes into the input box first and is sent after 2 seconds, while the yellow line at the bottom gets shorter. Type, click the box or press Esc in that time to keep the text, edit it and press Return. If you go on talking, the new words are added |
 | “Cancel”, “Undo” | Drop this recording, or clear the text just recognized |
-| Keyboard icon | When pressed, what you say with {key:hk_ptt} also goes to the collaboration bar. Click again to switch back to chat. It switches back by itself when the collaboration ends |
 | “Stop” | Stops what she is doing. The collaboration goes on |
 | “End” | Ends the whole collaboration |
 
 You can drag the collaboration bar away. It never appears in the picture she sees. If you cannot find it, hold the pointer over her and click “Collaboration bar”.
+
+## Talk without pressing a key
+
+Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you need no key during a collaboration: when she finishes speaking, the microphone opens by itself, and when you stop talking for a moment, your sentence is sent after 2 seconds. It is off by default.
+
+- The bar shows the microphone: yellow means it is listening, dim means it is not listening right now, and a red line means it is muted. Click it to mute, and again to go on.
+- It does not listen while she speaks. To interrupt her then, hold {key:hk_ptt} and talk.
+- Before a sentence is sent, say “never mind” or “cancel” to take it back.
+- The microphone is closed on standby, on the lock screen, in a meeting, while another app uses the microphone, when she or the whole app is hidden and while a card waits for you. It also closes when the collaboration ends.
+- It is closed too while the cursor is in the input box, and while words you wrote or kept are there. Send or clear them and she listens again.
+- It can pick up people near you. Mute it when she should not hear them.
 
 ## How to stop and end
 
@@ -90,6 +100,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 | --- | --- |
 | [Collaboration Scope](app:features/liveScope) | “Whole screen” (default); “Current window” sees only the front window. Takes effect the next time you start |
 | [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less |
+| [Keep Listening While Collaborating](app:features/liveOpenMic) | Off (default). When on, she listens again after she speaks, without a key |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Match page” (default) makes the font and colors close to the content around them; “Game” uses the look of the game. Choose before you start |
 
 ## Privacy and cost
@@ -100,7 +111,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 - While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. If you ask nothing, or your question does not need the screen, no picture is uploaded.
 - What you say is turned into text on your computer. Sound is not uploaded.
 - Apps on the [Exclude List](../privacy/filters.md) and private windows are blacked out. Capture stops while you type a password.
-- Changing or removing the key ends a running collaboration.
+- Changing or removing the key in use ends a running collaboration.
 
 ## Common questions
 

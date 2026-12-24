@@ -74,7 +74,7 @@ export type DesktopCommand =
   | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number };
 
 export interface DesktopState {
-  live?: CollaborationState & { voice: boolean };
+  live?: CollaborationState;
   hidden: boolean;
   gpuLoad: RuntimeSnapshot['avatar']['gpu_load'];
   /** Her voice's state. */

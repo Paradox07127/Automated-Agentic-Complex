@@ -148,10 +148,6 @@ export const MEDIA_REPLY = 'collaboration:picture';
 /** What the shell asks of the media page: its sources, a picture, or a pushed feed's next key frame (null ends the feed). */
 export type MediaMessage = RenderRequest | MotionRequest | { ids: string[]; fps: number; sharing: number | null; motion: string | null }
   | { push: string; frame: VideoPicture | null };
-export const PANEL_DRAFT = 'collaboration:draft';
-export type DraftEvent = { id: string } & (
-  { kind: 'listening' } | { kind: 'level'; level: number } | { kind: 'partial' | 'final'; text: string } |
-  { kind: 'error'; reason: string });
 export const PANEL_ACTION = 'collaboration:action';
 export const PANEL_STATE = 'collaboration:state';
 export interface PanelRequest { token: string; label: string; proposal?: string }

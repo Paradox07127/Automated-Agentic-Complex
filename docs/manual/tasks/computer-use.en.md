@@ -76,7 +76,7 @@ Some actions give no sign of whether they worked, such as clicking save on a slo
 | --- | --- |
 | Let her look at a window without acting | [Read My Screen](../sense/screen-reading.md) |
 | Let her click for you in chat | Computer Control |
-| Talk while she watches the screen, and do a series of steps | [Live Desktop Collaboration](../sense/screen-live.md), billed to a separate OpenAI account. For her to act there, this switch must also be on |
+| Talk while she watches the screen, and do a series of steps | [Live Desktop Collaboration](../sense/screen-live.md), billed by usage to an OpenAI API key. For her to act there, this switch must also be on |
 | Sort files or write a report in the background | [Tasks & Schedules](dispatch-tasks.md). Tasks she runs by herself in the background cannot control your desktop. Tasks handed to Claude Code or Codex can, with Computer Control on |
 
 ## Data and cost

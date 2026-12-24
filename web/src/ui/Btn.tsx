@@ -6,6 +6,7 @@ import { useTip } from './InfoTip';
 import styles from './Btn.module.css';
 
 export interface BtnProps {
+  id?: string;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text' | 'link';
   size?: 'lg' | 'deck' | 'md' | 'sm' | 'xs' | 'mini';
   /** 最小宽 px：样机给一排操作定宽时用（如任务页的 200） */

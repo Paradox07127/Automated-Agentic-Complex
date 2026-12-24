@@ -3,6 +3,7 @@ import styles from './InputCapsule.module.css';
 
 /** 白色输入胶囊 */
 interface InputCapsuleProps {
+  id?: string;
   size: 'lg' | 'sm';
   value: string;
   onChange: (text: string) => void;
@@ -10,6 +11,7 @@ interface InputCapsuleProps {
   label: string;
   rows?: number;
   readOnly?: boolean;
+  maxLength?: number;
   onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement>;
   textareaRef?: Ref<HTMLTextAreaElement>;
   keys?: ReactNode;
@@ -18,16 +20,18 @@ interface InputCapsuleProps {
   failed?: boolean;
 }
 
-export function InputCapsule({ size, value, onChange, placeholder, label, rows = 1, readOnly, onKeyDown, textareaRef, keys, send, failed }: InputCapsuleProps) {
+export function InputCapsule({ id, size, value, onChange, placeholder, label, rows = 1, readOnly, maxLength, onKeyDown, textareaRef, keys, send, failed }: InputCapsuleProps) {
   return (
     <div className={styles.cap} data-stub="InputCapsule" data-size={size} data-failed={failed || undefined} data-theme="light">
       <span className={styles.field}>
         <textarea
           ref={textareaRef}
+          id={id}
           className={styles.ta}
           rows={rows}
           value={value}
           readOnly={readOnly}
+          maxLength={maxLength}
           aria-label={label}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}

@@ -4,6 +4,7 @@ import { useTip } from './InfoTip';
 import styles from './IconBtn.module.css';
 
 export interface IconBtnProps {
+  id?: string;
   icon: IconName;
   label: string;
   size?: 'md' | 'sm';

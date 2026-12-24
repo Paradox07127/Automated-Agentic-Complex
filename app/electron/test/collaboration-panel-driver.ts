@@ -8,11 +8,23 @@ import { i18n } from '../src/common/i18n.ts';
 import { Recorder } from '../src/common/recorder.ts';
 import type { HelperPort, SharedVoicePress } from '../src/common/push-to-talk.ts';
 import { SCHEME } from '../src/common/ui.ts';
+import { uiServer } from '../src/main/ui-scheme.ts';
 import { CollaborationPanel } from '../src/main/stream/panel.ts';
+import type { UiLanguage } from '../../../protocol/i18n/language.mts';
 import type { CollaborationState } from '../../../protocol/ui-bridge/desktop.mts';
 
 export type Command =
-  | { op: 'show' }
+  | { op: 'show'; language?: UiLanguage; standby?: boolean }
+  /** 协作时一直听我说. */
+  | { op: 'always'; on: boolean }
+  /** A helper event of the microphone open now. */
+  | { op: 'heard'; event: string; data: Record<string, unknown> }
+  /** What the stub recogniser answers from now on. */
+  | { op: 'words'; text: string }
+  /** Her voice plays or stopped. */
+  | { op: 'speaks'; on: boolean }
+  /** Whether a press of the talk key now goes to the bar. */
+  | { op: 'routes' }
   /** agentd's status for each later POST of `phase` (200 by default). */
   | { op: 'answer'; phase: string; status: number }
   | { op: 'notice'; code: string; request?: PanelRequest }
@@ -26,11 +38,13 @@ export type Command =
   | { op: 'mic'; open: boolean }
   /** The helper methods dictation has called. */
   | { op: 'helper' }
+  /** The page has the keyboard, as a window of the front app has. */
+  | { op: 'keyboard'; on: boolean }
   | { op: 'eval'; js: string }
   | { op: 'frame' }
   | { op: 'posts' };
 
-const [preload, data, address] = process.argv.slice(-3);
+const [preload, web, data, address] = process.argv.slice(-4);
 app.setPath('userData', data);
 app.dock?.hide();
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -54,20 +68,23 @@ const release = async (phase: string) => {
   await new Promise(resolve => setImmediate(resolve));
 };
 const helper: string[] = [];
-let micOpens = false;
-const MIC: Record<string, unknown> = { 'permissions.status': { microphone: 'granted' }, 'speech.model': { state: 'ready' }, 'mic.start': {},
-  'mic.stop': { text: '' } };
+let micOpens = false, always = false, words = '', session: unknown;
+const MIC: Record<string, unknown> = { 'permissions.status': { microphone: 'granted' }, 'speech.model': { state: 'ready' }, 'mic.start': {} };
 const recorder = new Recorder({ helper: {
-  request: (async (method: string) => {
+  request: (async (method: string, params?: Record<string, unknown>) => {
     helper.push(method);
-    return micOpens ? { ok: true, result: MIC[method] } : { ok: false, error: { code: 'unsupported', message: '' } };
+    if (method === 'mic.start') session = params!.session;
+    return micOpens ? { ok: true, result: MIC[method] ?? { text: words } } : { ok: false, error: { code: 'unsupported', message: '' } };
   }) as HelperPort['request'] },
-  locale: null, device: () => '', downloading: () => false, offer: () => {}, changed: () => {}, log: () => {} });
-const services = { preload, client: client as never, addon: null, changed: () => {}, voiceAvailable: () => true, avoid: () => [],
-   dictation: { recorder, locale: async () => 'zh-CN',
-     press: (phase: string, _page: unknown, to: { share: SharedVoicePress }) => { if (phase === 'down') to.share('start'); return true; } }, restart: async () => {},
+  locale: null, device: () => '', downloading: () => false, offer: () => {}, changed: () => panel.refresh(), log: () => {} });
+// The bar's button was tapped: silence ends the take.
+recorder.keep = 'listening';
+const serve = uiServer(web!);
+const services = { preload, client: client as never, addon: null, avoid: () => [], pages: (request: Request) => serve(request.url),
+  dictation: { recorder, locale: async () => 'zh-CN' }, listensOn: () => always, mayListen: () => true,
+  press: (phase: string, _page: unknown, to: { share: SharedVoicePress }) => { if (phase === 'down') to.share('start'); return true; }, restart: async () => {},
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
-const panel = new CollaborationPanel(services);
+const panel: CollaborationPanel = new CollaborationPanel(services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;
 const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0,
   ended: null };
@@ -75,7 +92,8 @@ const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', re
 async function run(c: Command): Promise<unknown> {
   switch (c.op) {
     case 'show': {
-      await i18n.changeLanguage('zh-Hans');
+      if (c.standby) return panel.show(null, 'window', true);
+      await i18n.changeLanguage(c.language ?? 'zh-Hans');
       panel.show('session', 'window');
       const ready = () => (panel as unknown as { ready: boolean }).ready;
       for (let i = 0; i < 400 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 25));
@@ -90,7 +108,20 @@ async function run(c: Command): Promise<unknown> {
     case 'release': await release(c.phase); return null;
     case 'mic': micOpens = c.open; return null;
     case 'helper': return helper;
+    case 'always':
+      always = c.on;
+      panel.refresh();
+      return null;
+    case 'heard': recorder.event(c.event, { session, ...c.data }); return null;
+    case 'words': words = c.text; return null;
+    case 'speaks': panel.speaks(c.on); return null;
+    case 'routes': return panel.press() !== null;
     case 'answer': statuses.set(c.phase, c.status); return null;
+    case 'keyboard': {
+      const { debugger: page } = win().webContents;
+      if (!page.isAttached()) page.attach();
+      return page.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: c.on });
+    }
     case 'eval': return win().webContents.executeJavaScript(c.js);
     case 'frame': return { frame: panel.frame(), mask: panel.bounds() };
     case 'posts': return posts;

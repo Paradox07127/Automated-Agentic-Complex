@@ -438,18 +438,18 @@ class Harness:
     RECORDER = """(() => {
       if (window.__e2e) return true;
       const rec = window.__e2e = [];
-      const s = document.querySelector('main>span[role=status]');
       let last = '';
+      const shown = s => !!document.querySelector(s);
       const note = () => {
-        const r = {t: Date.now() / 1000, text: s.textContent, reply: s.hasAttribute('data-reply'), progress: s.hasAttribute('data-progress'),
-          review: !document.querySelector('#review').hidden, manual: !document.querySelector('#manual').hidden,
-          interrupt: !document.querySelector('#interrupt').hidden, standby: !document.querySelector('#standby').hidden,
+        const s = document.querySelector('#reply, #status');
+        const r = {t: Date.now() / 1000, text: s?.textContent ?? '', reply: shown('#reply'), progress: s?.dataset.tone === 'progress',
+          review: shown('#review'), manual: shown('#manual'), interrupt: shown('#interrupt'), standby: shown('#restart'),
           resting: document.querySelector('b').title || ''};
         const key = JSON.stringify({...r, t: 0});
         if (key !== last) { last = key; rec.push(r); }
       };
       new MutationObserver(note).observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true,
-        attributeFilter: ['hidden', 'data-reply', 'data-progress', 'title']});
+        attributeFilter: ['data-tone', 'title']});
       note();
       return true;
     })()"""
@@ -466,14 +466,13 @@ class Harness:
         return self.bar.evaluate('window.__e2e') or []
 
     FIELD = """(() => {
-      const i = document.querySelector('#request'), a = document.activeElement;
-      return {value: i.value, readOnly: i.readOnly, disabled: i.disabled, formHidden: document.querySelector('form').hidden,
-        shown: !!i.offsetParent, focused: a === i, active: a ? (a.id || a.tagName) : null, pageFocus: document.hasFocus(),
-        status: document.querySelector('main>span[role=status]').textContent, review: !document.querySelector('#review').hidden,
-        manual: !document.querySelector('#manual').hidden, standby: !document.querySelector('#standby').hidden};
+      const i = document.querySelector('#request'), a = document.activeElement, shown = s => !!document.querySelector(s);
+      return {value: i?.value, readOnly: i?.readOnly, shown: !!i, focused: a === i, active: a ? (a.id || a.tagName) : null, pageFocus: document.hasFocus(),
+        status: document.querySelector('#reply, #status')?.textContent ?? '', review: shown('#review'), manual: shown('#manual'),
+        standby: shown('#restart')};
     })()"""
-    CARD = """(() => ({review: !document.querySelector('#review').hidden, manual: !document.querySelector('#manual').hidden,
-      summary: document.querySelector('#summary').textContent || document.querySelector('#original').value}))()"""
+    CARD = """(() => ({review: !!document.querySelector('#review'), manual: !!document.querySelector('#manual'),
+      summary: document.querySelector('#summary')?.textContent || document.querySelector('#original')?.value}))()"""
 
     def center(self, selector):
         return self.bar.evaluate(f"(() => {{ const r = document.querySelector('{selector}').getBoundingClientRect();"
@@ -600,7 +599,7 @@ class Harness:
             if 'bar' not in times:
                 if self.attach_bar():
                     times['bar'] = now
-            if 'bar' in times and 'ready' not in times and self.bar.evaluate("!!document.querySelector('#send').getAttribute('aria-label')"):
+            if 'bar' in times and 'ready' not in times and self.bar.evaluate("!!document.querySelector('#end')?.getAttribute('aria-label')"):
                 times['ready'] = time.time()
             if 'on' not in times and (self.live_state() or {}).get('on'):
                 times['on'] = time.time()

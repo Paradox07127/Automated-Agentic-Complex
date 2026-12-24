@@ -24,6 +24,8 @@ interface ReportPorts {
   log(line: string): void;
   /** The companion log. */
   companionLog(line: string): void;
+  /** A speech she plays began or ended. */
+  speechChanged?(): void;
   /** An utterance's `playback()` changed. */
   playbackChanged?(): void;
   /** What the user changed of the character's motions, for the renderer. */
@@ -139,6 +141,7 @@ export function rendererReports(o: ReportPorts) {
           .then((answer) => o.log(`speech_cancel id=${speechId} reason=${reason} status=${answer}`));
       },
       onPlayback: (body: Body<A2c['playback']>) => {
+        o.speechChanged?.();
         notePlayback(body);
         void status('POST', '/speech/playback', body).then((answer) => {
           if (answer !== 200) o.log(`playback forward speech_id=${body.speech_id} status=${answer}`);

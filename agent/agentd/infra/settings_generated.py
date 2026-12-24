@@ -93,6 +93,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'options': ['display', 'window'],
   'default': 'display',
   'restart': 'none'},
+ {'key': 'live_open_mic', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'voice_provider',
   'kind': 'choice',
   'options': ['gsv_cpp', 'breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech'],

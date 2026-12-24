@@ -101,7 +101,6 @@
     "lookOff": "Off: turn on Read My Screen in Features",
     "quietUntil": "Do Not Disturb until {{time}}",
     "label": "Operator Quick Actions",
-    "chatVoice": "Voice to Chat",
     "collabVoice": "Voice to Collaboration",
     "openPanel": "Collaboration bar",
     "talkHoldDraft": "Dictating… release to review",

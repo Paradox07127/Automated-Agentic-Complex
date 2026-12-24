@@ -108,7 +108,7 @@ it('lights the eye for a moment when she reads the screen once', async () => {
 it('shows while the screen is shared with her, and when that waits for the user', async () => {
   const h = mount();
   await h.push.presence({});
-  const live = { on: true, scope: 'display', phase: 'sharing', receiving: true, pending: 0, ended: null, voice: false } as const;
+  const live = { on: true, scope: 'display', phase: 'sharing', receiving: true, pending: 0, ended: null } as const;
   await h.push.state(state({ live }));
   screen.getByRole('button', { name: '整个屏幕 │ 正在协作' });
   await h.push.state(state({ live: { ...live, pending: 1 }, waiting: 1 }));

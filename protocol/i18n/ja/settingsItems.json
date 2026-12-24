@@ -3,6 +3,7 @@
     "live_appearance": "デスクトップの注釈",
     "live_provider": "協力用モデル",
     "live_scope": "協力の範囲",
+    "live_open_mic": "協力中は聞き続ける",
     "launch_at_login": "ログイン時に起動",
     "auto_update_check": "アップデートを自動で確認",
     "update_channel": "更新チャンネル",

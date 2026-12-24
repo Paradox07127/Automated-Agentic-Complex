@@ -20,15 +20,12 @@ export async function displays() {
 
 const registered = new Set<string>();
 
-export function isolated(preload: string, role: string, html: string, size: { width: number; height: number }) {
+/** A window whose session reaches nothing but what `answer` gives for the app's own origin. */
+export function isolated(preload: string, role: string, answer: (request: Request) => Response | Promise<Response>, size: { width: number; height: number }) {
   const partition = session.fromPartition('aac-' + role);
   if (registered.has(role)) partition.protocol.unhandle(SCHEME);
   registered.add(role);
-  partition.protocol.handle(SCHEME, request => {
-    if (request.url !== ORIGIN + '/isolated') return new Response(null, { status: 404 });
-    return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'" } });
-  });
+  partition.protocol.handle(SCHEME, answer);
   const win = new BrowserWindow({ ...size, show: false, frame: false, movable: true, resizable: false, fullscreenable: false,
     type: role === PANEL_ROLE ? overlayOptions().type : undefined,
     minimizable: false, maximizable: false, skipTaskbar: true, backgroundColor: '#202224',
@@ -38,6 +35,10 @@ export function isolated(preload: string, role: string, html: string, size: { wi
   win.webContents.on('will-navigate', event => event.preventDefault());
   return win;
 }
+
+const blank = (request: Request) => request.url !== ORIGIN + '/isolated' ? new Response(null, { status: 404 })
+  : new Response('<!doctype html><title></title>', { headers: { 'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'" } });
 
 export class ScreenReader implements MediaReader {
   private readonly preload: string;
@@ -50,7 +51,7 @@ export class ScreenReader implements MediaReader {
 
   async sources(ids: string[], fps: number, sharing: number | null, motion: string | null) {
     if (!this.win) {
-      const win = this.win = isolated(this.preload, MEDIA_ROLE, '<!doctype html><title></title>', { width: 1, height: 1 });
+      const win = this.win = isolated(this.preload, MEDIA_ROLE, blank, { width: 1, height: 1 });
       win.webContents.ipc.on(MEDIA_REPLY, (_e, n: number, result: unknown, error?: string) => {
         this.pending.get(n)?.(result, error);
       });

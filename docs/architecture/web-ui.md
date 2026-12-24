@@ -397,6 +397,13 @@ scripts/    i18n.mjs  route-contract.ts
 - 数据：桥 `desktop.action`、`desktop.notice`、`window.openMain`；钩子 `useDesktopState`、`usePresence`、`useRegions`。文件里不直接调 agentd。
 - 测试：单测 `dock`；e2e `desktop-panels`。
 
+#### `collab`
+
+- 作用：协作栏：输入框、麦克风、等你点的卡片和她的回答。状态都在外壳的 `stream/bar.ts`，页面只画它给的整份状态，把窗口高度报回去。
+- 入口：`stack.html#/collab`，`CollabBar.tsx`。它在自己的会话里打开，语言写在地址里。
+- 数据：只有 `window.collaboration`（`protocol/ui-bridge/collaboration.mts`）：`onView` 收状态，`act` 报用户做了什么；没有 `window.agenticComplex`，不调 agentd。
+- 测试：`app/electron/test/collaboration-panel.test.ts`（隐藏窗口里的真页面）、`collaboration-bar.test.ts`（规则）。
+
 #### `grant`
 
 - 作用：拖进系统设置。系统设置窗口下方的一张卡，带应用图标，用户把图标拖进隐私列表。

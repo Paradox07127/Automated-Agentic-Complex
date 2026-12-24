@@ -7,6 +7,8 @@ import type { HelperPort } from './push-to-talk.ts';
  *  (`no_speech_ms`). */
 const END_SILENCE_MS = 800;
 const NO_SPEECH_MS = 8000;
+/** The same for a take that yields, which another follows. */
+const YIELDING_NO_SPEECH_MS = 60_000;
 
 /** The helper's own error codes that the user is told apart. */
 const HELPER_CODES = ['mic_busy', 'no_audio_device', 'locale_unsupported', 'asr_unavailable', 'permission_denied'] as const;
@@ -27,6 +29,8 @@ export interface TakeSink {
   silence(heard: boolean): void;
   /** The microphone went. */
   lost(): void;
+  /** Another take wants the microphone: this one, which `yields`, cancels itself at once. */
+  taken?(): void;
 }
 
 interface TakeOptions {
@@ -34,6 +38,8 @@ interface TakeOptions {
   locale(): Promise<string>;
   /** Partial results while the user speaks. */
   preview?: boolean;
+  /** Nobody pressed for it: the helper's silence ends it, and any other take has the microphone before it. */
+  yields?: boolean;
   /** False once the take was let go before its microphone opened. */
   wanted?(): boolean;
   /** The system asks for the microphone: this take ends, and another may start meanwhile. */
@@ -59,7 +65,7 @@ interface RecorderPorts {
 }
 
 /** `asked`: mic.start went out. */
-interface Take { session: string; sink: TakeSink; opening: AbortController; asked: boolean; open: boolean; said: boolean }
+interface Take { session: string; sink: TakeSink; yields: boolean; opening: AbortController; asked: boolean; open: boolean; said: boolean }
 
 /** Chinese characters and full-width punctuation. */
 const CHINESE = '[\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef\\u{20000}-\\u{2ffff}]';
@@ -89,6 +95,8 @@ export class Recorder {
 
   /** From a take's start to its stop. */
   get recording(): boolean { return this.take !== null; }
+  /** The user speaks in it, or pressed to. */
+  get speaking(): boolean { return this.take !== null && (!this.take.yields || this.take.said); }
 
   private set(take: Take | null): void {
     this.take = take;
@@ -110,14 +118,15 @@ export class Recorder {
       t.said = true;
       t.sink.heard?.((data.began_at as number) * 1000);
     // The first speech may come while the helper's `heard` false is on its way.
-    } else if (name === 'mic.silence' && this.keep === 'listening') t.sink.silence(data.heard as boolean || t.said);
+    } else if (name === 'mic.silence' && (t.yields || this.keep === 'listening')) t.sink.silence(data.heard as boolean || t.said);
     else if (name === 'mic.lost') t.sink.lost();
   }
 
   /** Null once the microphone is open. */
   async start(sink: TakeSink, o: TakeOptions): Promise<StartFailure | null> {
+    if (this.take?.yields) this.take.sink.taken!();
     if (this.take !== null) return 'mic_busy';
-    const t: Take = { session: `take-${++this.sessions}`, sink, opening: new AbortController(), asked: false, open: false, said: false };
+    const t: Take = { session: `take-${++this.sessions}`, sink, yields: o.yields === true, opening: new AbortController(), asked: false, open: false, said: false };
     this.set(t);
     const why = await this.open(t, o);
     if (why !== null) {
@@ -166,7 +175,7 @@ export class Recorder {
     t.asked = true;
     const device = this.ports.device();
     const reply = await helper.request('mic.start', { session: t.session, locale, ...(t.sink.level && { level_events: true }),
-      ...(o.preview && { live_preview: true }), ...(device && { device }), ...(this.keep !== 'key' && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) },
+      ...(o.preview && { live_preview: true }), ...(device && { device }), ...((t.yields || this.keep !== 'key') && { end_silence_ms: END_SILENCE_MS, no_speech_ms: t.yields ? YIELDING_NO_SPEECH_MS : NO_SPEECH_MS }) },
     t.opening.signal);
     if (reply.ok) return null;
     if (reply.error.code !== 'model_missing') return this.failed('mic.start', reply.error.code);

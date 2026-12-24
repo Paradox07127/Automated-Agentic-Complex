@@ -397,6 +397,13 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Data: bridge `desktop.action`, `desktop.notice`, `window.openMain`; hooks `useDesktopState`, `usePresence`, `useRegions`. The file does not call agentd directly.
 - Tests: unit `dock`; e2e `desktop-panels`.
 
+#### `collab`
+
+- Does: the collaboration bar: the input, the microphone, the card that waits for the user and her answer. All state is in the shell's `stream/bar.ts`; the page draws the whole state it gets and reports the height it takes.
+- Entry: `stack.html#/collab`, `CollabBar.tsx`. It opens in a session of its own, with the language in its address.
+- Data: `window.collaboration` alone (`protocol/ui-bridge/collaboration.mts`): `onView` gets the state, `act` tells what the user did. There is no `window.agenticComplex` and no call to agentd.
+- Tests: `app/electron/test/collaboration-panel.test.ts` (the real page in a hidden window), `collaboration-bar.test.ts` (the rules).
+
 #### `grant`
 
 - Does: drag into System Settings. A card below the System Settings window holds the app icon; the user drags the icon into the privacy list.

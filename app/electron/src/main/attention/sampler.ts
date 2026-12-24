@@ -198,6 +198,11 @@ export class AttentionSampler {
     return this.reflexValue;
   }
 
+  /** Another program uses a microphone. */
+  get othersRecord(): boolean {
+    return this.callMic.others;
+  }
+
   /** Locked or asleep. */
   get systemPaused(): boolean {
     return this.paused;

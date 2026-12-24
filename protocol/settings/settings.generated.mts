@@ -414,6 +414,14 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "live_open_mic",
+    "id": "liveOpenMic",
+    "page": "features/act",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none"
+  },
+  {
     "key": "voice_provider",
     "id": "voiceProvider",
     "page": "features/chat",

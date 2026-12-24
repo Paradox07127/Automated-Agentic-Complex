@@ -21,7 +21,7 @@ interface ShellMenusOptions {
   setHidden(hidden: boolean): void;
   switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'>;
   observation: Pick<ObservationControl, 'state' | 'load'>;
-  pushToTalk: Pick<PushToTalk, 'speaking'> | null;
+  pushToTalk: Pick<PushToTalk, 'speaking' | 'recorder'> | null;
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
   placer(): Pick<AvatarPlacer, 'resetPosition'> | null;
   restartChildren(): void;
@@ -64,7 +64,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
   const refreshIcon = () => {
     o.setIcon(iconFile(iconState({
       ...o.processes(),
-      pendingApprovals: pending, recording: o.pushToTalk?.speaking ?? false, avatarHidden: link.hidden,
+      pendingApprovals: pending, recording: !!o.pushToTalk && (o.pushToTalk.speaking || o.pushToTalk.recorder.recording), avatarHidden: link.hidden,
       switching: switcher.busy,
       clickThroughAll: link.clickThroughAll, quiet: observation.state.quiet,
     }), pending, traits().themedTrayIcon));

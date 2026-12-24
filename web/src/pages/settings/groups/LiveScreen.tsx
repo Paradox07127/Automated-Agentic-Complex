@@ -10,7 +10,8 @@ import { Btn, SRow } from '../../../ui';
 import { type LiveScope, type LiveState, failure, liveKey, liveState, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
-import { SavedMark } from '../SetRow';
+import { useControls } from '../controls';
+import { SavedMark, SetRow } from '../SetRow';
 import { KeyEditor } from './ApiKey';
 
 const keyQuery = ['settings', 'live-key'] as const;
@@ -20,6 +21,7 @@ const phaseOf = (s: LiveState) => (s.phase === 'starting' ? 'starting' : s.on ? 
 export function LiveScreen() {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, ro, native, model } = useSettings();
+  const c = useControls();
   const appearance = String(model.value('liveAppearance') ?? native?.rows.liveAppearance?.default ?? '');
   const selected = String(model.value('liveModel') ?? native?.rows.liveModel?.default ?? '');
   const scope = String(model.value('liveScope') ?? native?.rows.liveScope?.default ?? 'display') as LiveScope;
@@ -28,6 +30,7 @@ export function LiveScreen() {
   const enabled = !agentdOff && running.screen_live;
   const credential = useQuery({ queryKey: keyQuery, queryFn: liveKey, enabled, retry: false });
   const saved = enabled && credential.data?.has_key === true;
+  const shared = enabled && credential.data?.shared === true;
   const [editing, setEditing] = useState(false);
   const [writing, setWriting] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -133,7 +136,7 @@ export function LiveScreen() {
       }} />
   );
 
-  const needsKey = !saved || editing;
+  const needsKey = !(saved || shared) || editing;
   const offReason = !enabled ? t('liveScreen.off') : needsKey ? t('liveScreen.needKey') : t('shared.cantOperate');
   const status = !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
     : credential.isPending ? t('liveScreen.reading') : needsKey && !active ? t('liveScreen.needKey')
@@ -148,7 +151,7 @@ export function LiveScreen() {
     : t(`liveScreen.${phase}`);
   return (
     <>
-      <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t('liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
+      <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t(saved ? 'liveScreen.keyOwn' : shared ? 'liveScreen.keyShared' : 'liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
           offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} min={8} update={updateKey} />} />
@@ -164,6 +167,8 @@ export function LiveScreen() {
           disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
       <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} marks={<SavedMark id="liveScope" />} desc={t('liveScreen.scopeDesc')}
         control={seg('liveScope', scope)} />
+      <SetRow id="liveOpenMic" keepDesc indent title={labelOf('liveOpenMic')} desc={t('liveScreen.openMicDesc')} info={t('liveScreen.openMicTip')} disabled={!enabled} disabledReason={offReason}
+        control={c.toggle('liveOpenMic')} />
       <SRow data-keep-description id="live-session" indent title={t('liveScreen.session')} desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
         control={<Btn disabled={phase === 'stopping' || (!active && (ro || needsKey || writing || testing))}
           disabledReason={status} onClick={() => void change()}>

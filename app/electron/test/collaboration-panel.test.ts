@@ -31,16 +31,28 @@ async function open() {
   rest ??= { width: at.width, height: at.height };
   return at;
 }
-const type = (text: string) => page(`(() => { const i = document.querySelector('#request'); i.focus(); i.value = ${JSON.stringify(text)};
-  i.dispatchEvent(new Event('input')); })()`);
-const click = (selector: string) => page(`document.querySelector(${JSON.stringify(selector)}).click()`);
+const shown = (selector: string) => page<boolean>(`!!document.querySelector(${JSON.stringify(selector)})?.offsetParent`);
+/** The page draws what the shell last sent: a control comes a moment after what brings it. */
+const there = (selector: string) => until(3, () => shown(selector));
+async function type(text: string) {
+  await there('#request');
+  await page(`(() => { const i = document.querySelector('#request'); i.focus();
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(i, ${JSON.stringify(text)});
+    i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+}
+async function click(selector: string) {
+  await there(selector);
+  await page(`document.querySelector(${JSON.stringify(selector)}).click()`);
+}
 const phases = async () => (await panel.send<{ path: string; body?: { phase?: string } }[]>({ op: 'posts' }))
   .map(p => p.body?.phase ?? p.path);
 async function posted(phase: string) {
   assert.ok(await until(3, async () => (await phases()).includes(phase)), `${phase} reached agentd: ${await phases()}`);
 }
-const shown = (selector: string) => page<boolean>(`!!document.querySelector(${JSON.stringify(selector)}).offsetParent`);
-const status = () => page<string>(`document.querySelector('main>span').textContent`);
+/** The row's parts that are cut short or reach past its padding. */
+const CUT = `[...document.querySelectorAll('main *')].filter(e => e.offsetParent && e.offsetWidth > 1 && !e.matches('textarea, [data-stub=Icon], #summary, #reply, [aria-hidden]') &&
+  (e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX !== 'visible' || e.getBoundingClientRect().right > innerWidth - 9)).map(e => e.id || e.className || e.tagName)`;
+const status = () => page<string>(`document.querySelector('#status, #reply')?.textContent ?? ''`);
 
 test('a review card grows the bar, keeps its mask, and approve or decline return it to rest', options, async () => {
   for (const choice of ['#approve', '#decline']) {
@@ -100,8 +112,7 @@ test('stop stays in reach while she acts and the user records or is refused, and
     await page(`document.querySelector('#mic').click()`);
     assert.ok(await until(3, () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`)));
     assert.equal(await shown('#interrupt'), true, 'while the user records');
-    assert.deepEqual(await page(`[...document.querySelectorAll('main>*,form>*')].filter(e => e.offsetParent && e.offsetWidth > 1 &&
-      (e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > document.querySelector('main').getBoundingClientRect().right - 9.9)).map(e => e.id || e.tagName)`), [], 'nothing is cut');
+    assert.deepEqual(await page(CUT), [], 'nothing is cut');
     await panel.send(acting);
     assert.equal(await shown('#interrupt'), true, 'after a later step');
     await click('#cancel');
@@ -110,7 +121,7 @@ test('stop stays in reach while she acts and the user records or is refused, and
     await type('顺便整理成表格');
     await click('#send');
     await posted('text');
-    assert.ok(await until(3, async () => await status() !== '提交中' && !await page(`document.querySelector('#send').disabled`)), await status());
+    assert.ok(await until(3, async () => await status() === '未能提交，请重试' && !await page(`!!document.querySelector('#send')?.disabled`)), await status());
     assert.equal(await shown('#interrupt'), true, 'after a refused request');
     await panel.send({ op: 'notice', code: 'ready' });
     assert.ok(await until(3, async () => !await shown('#interrupt')), 'her work ended');
@@ -166,7 +177,7 @@ test('a draft agentd takes after collaboration paused opens no microphone; one a
   const count = async (phase: string) => (await phases()).filter(p => p === phase).length;
   const press = () => click('#mic');
   const listening = () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`);
-  const recording = () => page<boolean>(`document.body.hasAttribute('data-recording')`);
+  const recording = () => shown('#meter');
   const begin = async () => {
     const begins = await count('draft_begin');
     await press();
@@ -249,4 +260,97 @@ test('an end agentd does not take is sent once more and then stops sharing here;
   await posted('end');
   await sleep(200);
   assert.deepEqual(await ends(before), ['end']);
+});
+
+test('the bar\'s page reaches the shell by its two calls and nothing else, and no network', options, async () => {
+  await open();
+  assert.deepEqual(await page(`[typeof window.agenticComplex, Object.keys(window.collaboration).sort(), typeof require, typeof process]`),
+    ['undefined', ['act', 'onView'], 'undefined', 'undefined']);
+  assert.equal(await page(`fetch('https://example.com').then(() => 'reached', () => 'refused')`), 'refused');
+});
+
+test('the talk key goes to the bar as soon as it is there, and to chat once the session ended or the bar is gone', options, async () => {
+  await open();
+  assert.equal(await panel.send({ op: 'routes' }), true);
+  await panel.send({ op: 'show', standby: true });
+  assert.ok(await until(3, () => shown('#restart')));
+  assert.equal(await panel.send({ op: 'routes' }), false);
+  await page(`setTimeout(() => document.querySelector('#end').click(), 0)`);
+  assert.ok(await until(3, async () => await frame().then(f => f.frame === null)));
+  assert.equal(await panel.send({ op: 'routes' }), false);
+});
+
+test('a second sentence by the bar\'s own button within the 2 s goes out together with the first', options, async () => {
+  const tap = () => page(`(() => { const mic = document.querySelector('#mic');
+    for (const type of ['pointerdown', 'pointerup']) mic.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 })); })()`);
+  await panel.send({ op: 'mic', open: true });
+  try {
+    await open();
+    for (const text of ['打开表格', '，填上合计']) {
+      await panel.send({ op: 'words', text });
+      await there('#mic');
+      await tap();
+      assert.ok(await until(3, () => shown('#meter')), 'it records');
+      await until(3, () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`));
+      await panel.send({ op: 'heard', event: 'mic.silence', data: { heard: true } });
+      assert.ok(await until(1, () => page<boolean>(`!!document.querySelector('#countdown')`)), 'it counts down after ' + text);
+    }
+    const texts = async () => (await panel.send<{ body?: { phase?: string; text?: string } }[]>({ op: 'posts' })).filter(p => p.body?.phase === 'text').map(p => p.body!.text);
+    assert.ok(await until(4, async () => (await texts()).at(-1) === '打开表格，填上合计'), String(await texts()));
+  } finally {
+    await panel.send({ op: 'mic', open: false });
+    await panel.send({ op: 'words', text: '' });
+  }
+});
+
+test('listening on, the microphone is closed while the cursor is in the field, and a later click elsewhere in the bar does not bring it back', options, async () => {
+  const mic = () => page<string>(`document.querySelector('[data-mic]').dataset.mic`);
+  await panel.send({ op: 'mic', open: true });
+  await panel.send({ op: 'always', on: true });
+  try {
+    await open();
+    await panel.send({ op: 'keyboard', on: true });
+    assert.ok(await until(3, async () => await mic() === 'open'), await mic());
+    await page(`document.querySelector('#request').focus()`);
+    assert.ok(await until(3, async () => await mic() === 'waits'), await mic());
+    await panel.send({ op: 'keyboard', on: false });
+    assert.ok(await until(3, async () => await mic() === 'open'), await mic());
+    await panel.send({ op: 'keyboard', on: true });
+    await sleep(200);
+    assert.equal(await mic(), 'open');
+  } finally {
+    await panel.send({ op: 'always', on: false });
+    await panel.send({ op: 'mic', open: false });
+  }
+});
+
+test('listening on, the bar shows an open, a waiting and a muted microphone, and a sentence counts down in sight until Esc', options, async () => {
+  const mic = () => page<string>(`document.querySelector('[data-mic]').dataset.mic`);
+  await panel.send({ op: 'mic', open: true });
+  await panel.send({ op: 'always', on: true });
+  try {
+    await open();
+    assert.ok(await until(3, async () => await mic() === 'open'), await mic());
+    await panel.send({ op: 'speaks', on: true });
+    assert.ok(await until(3, async () => await mic() === 'waits'), await mic());
+    await panel.send({ op: 'speaks', on: false });
+    assert.ok(await until(3, async () => await mic() === 'open'), await mic());
+    await click('#mic');
+    assert.ok(await until(3, async () => await mic() === 'muted'), await mic());
+    await click('#mic');
+    assert.ok(await until(3, async () => await mic() === 'open'), await mic());
+    const before = (await phases()).length;
+    await panel.send({ op: 'words', text: '把合计填上' });
+    await panel.send({ op: 'heard', event: 'speech.started', data: { began_at: 0 } });
+    await panel.send({ op: 'heard', event: 'mic.silence', data: { heard: true } });
+    assert.ok(await until(3, () => page<boolean>(`!!document.querySelector('#countdown')`)), await status());
+    await page(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+    await sleep(2300);
+    assert.deepEqual([await page(`document.querySelector('#request').value`), (await phases()).slice(before).includes('text'), await shown('#countdown')],
+      ['把合计填上', false, false]);
+  } finally {
+    await panel.send({ op: 'always', on: false });
+    await panel.send({ op: 'mic', open: false });
+    await panel.send({ op: 'words', text: '' });
+  }
 });

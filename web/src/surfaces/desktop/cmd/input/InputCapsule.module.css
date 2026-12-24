@@ -86,7 +86,10 @@
   top: 50%;
   left: 0;
   translate: 0 -50%;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--ef-k-grey88);
+  text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
 }

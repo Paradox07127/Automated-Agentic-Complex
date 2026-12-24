@@ -539,6 +539,7 @@
     "liveAppearance": "デスクトップ メモ 注釈 文字サイズ ゲーム ページ",
     "liveModel": "Realtime 2.1 Mini 画面共有 操作 音声 料金",
     "liveScope": "共同作業 範囲 画面 ウィンドウ ディスプレイ マルチモニター ポインタ",
+    "liveOpenMic": "共同作業 ハンズフリー 連続 マイク 聞き取り ミュート",
     "plugins": {
       "voice": "ボイス プラグイン オペレーターの音声出力 読み上げ 長押しで音声入力 マイク TTS",
       "computer_use": "computer use PC操作 操作 クリック",

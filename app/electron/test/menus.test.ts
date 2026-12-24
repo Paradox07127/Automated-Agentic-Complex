@@ -79,3 +79,15 @@ test('切换角色: a switch that fails says whose and why', async () => {
   assert.equal(notices.length, 1);
   assert.match(notices[0]!, /示例乙.*没有及时响应/);
 });
+
+test('the menu bar icon tells of every open microphone, also one that opened by itself and hears nobody yet', () => {
+  const icons: string[] = [], pushToTalk = { speaking: false, recorder: { recording: false } };
+  const menus = shellMenus({ pushToTalk, link: { hidden: false, clickThroughAll: false }, switcher: { busy: false }, observation: { state: { quiet: false } },
+    processes: () => ({}), setIcon: (file: string) => icons.push(file) } as unknown as Parameters<typeof shellMenus>[0]);
+  for (const open of [false, true, false]) {
+    pushToTalk.recorder.recording = open;
+    menus.refreshIcon();
+  }
+  assert.notEqual(icons[1], icons[0]);
+  assert.equal(icons[2], icons[0]);
+});

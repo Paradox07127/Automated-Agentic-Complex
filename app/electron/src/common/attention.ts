@@ -991,15 +991,19 @@ function isCallApp(bundleId: string): boolean {
 }
 
 /** Whether the mic is in a call: a call app records, from whichever microphone, or others than this shell have kept the mic
- *  for CALL_MIC_AFTER. Times in Unix seconds. */
+ *  for CALL_MIC_AFTER. `mic_active` is null while this shell records: the clients tell of the others then. Times in Unix
+ *  seconds. */
 export class CallMic {
   private since: number | null = null;
+  /** Another program records. */
+  others = false;
 
   update(ts: number, micActive: boolean | null, clients: readonly C12AudioClient[] | null, ownPids: readonly number[]): boolean | null {
     const recording = clients?.filter((a) => a.running_input) ?? [];
     const others = recording.filter((a) => !ownPids.includes(a.pid));
+    this.others = others.length > 0;
     const call = others.some((a) => a.app_id !== null && isCallApp(a.app_id));
-    if (micActive !== true || (recording.length > 0 && others.length === 0)) {
+    if (!(micActive ?? this.others) || (recording.length > 0 && !this.others)) {
       this.since = null;
       return call || (micActive === null ? null : false);
     }

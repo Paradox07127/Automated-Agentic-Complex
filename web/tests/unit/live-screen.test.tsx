@@ -25,7 +25,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 const draw = () => render(<SettingsHost><LiveScreen /></SettingsHost>);
 /** agentd with a key saved, whose sharing state is `on()`. */
 const keyed = (on: () => boolean) =>
-  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: true } : { on: on(), receiving: false, ended: null } }));
+  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: true, shared: false } : { on: on(), receiving: false, ended: null } }));
 
 it('keeps its own key: never shown, sent only to /live/key, and removed only after a confirm', async () => {
   draw();
@@ -43,6 +43,14 @@ it('keeps its own key: never shown, sent only to /live/key, and removed only aft
   await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
   expect(posts().slice(1)).toEqual([['/live/key', { clear_key: true }]]);
   await waitFor(() => expect(isDisabled(button('开始协作'))).toBe(true));
+});
+
+it('starts on the AI engine\'s OpenAI key, says so, and still takes a key of its own', async () => {
+  request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: false, shared: true } : { on: false, receiving: false, ended: null } }));
+  draw();
+  await screen.findByText('正在使用「AI 引擎」里的 OpenAI 密钥，也可以给协作单独填一个。');
+  expect(isDisabled(button('开始协作'))).toBe(false);
+  expect(isDisabled(screen.getByLabelText('OpenAI API Key', { selector: 'input' }))).toBe(false);
 });
 
 it('starts and stops through the host, and a start stopped while pending does not show as sharing when it returns', async () => {

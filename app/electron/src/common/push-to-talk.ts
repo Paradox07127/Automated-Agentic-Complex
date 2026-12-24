@@ -86,11 +86,10 @@ export const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as c
 
 export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void) => void;
 interface PushToTalkPorts {
-  /** A per-press destination captured before any typing delay, only after an explicit choice. */
+  /** Where this press's words go instead of /say, while a collaboration runs. */
   sharedVoice(): SharedVoicePress | null;
   /** The take of 说话 on her hover buttons ended, or none began. */
   onDockEnd(): void;
-  onAvailability(): void;
   /** `hello` is the running helper's last hello answer, null while none runs. */
   helper: HelperPort & { readonly hello: Record<string, unknown> | null };
   agentd: AgentdApi['text'];
@@ -212,8 +211,8 @@ export class PushToTalk {
   /** A new object once the helper goes, which drops its registration. */
   private key: HelperKey = { held: null, refusal: null };
   private registering: Promise<void> = Promise.resolve();
-  /** A hot key is being recorded: the helper holds no key. `shared`: `canShare` when the recording began. */
-  private paused: { shared: boolean } | null = null;
+  /** A hot key is being recorded: the helper holds no key. */
+  private paused = false;
   private phase: Phase = 'idle';
   private pressedAt = 0;
   /** The window in front at the press. */
@@ -285,19 +284,14 @@ export class PushToTalk {
   /** The helper's error code for `failedHotkey`; null with it. */
   get failedCode(): string | null { return this.key.refusal?.code ?? null; }
 
-  /** The user speaks to her: the key is down, or a take runs. */
-  get speaking(): boolean { return this.held || this.recorder.recording; }
+  /** The user speaks to her: the key is down, or a take the user pressed for or speaks in runs. */
+  get speaking(): boolean { return this.held || this.recorder.speaking; }
 
   /** `desktop.onState`'s `pips.voice`: off while 说话 would do nothing (agentd not running with voice, or no capable helper).
    *  A refused or cleared key leaves it on: 说话 records without the key, and `failedHotkey` tells of a refusal. */
   get voice(): 'off' | 'on' | 'denied' {
     if (!this.agentdRunning || !this.helperCapable) return 'off';
     return this.recorder.mic === 'denied' ? 'denied' : 'on';
-  }
-
-  /** The key the helper holds is the saved one; while a shortcut is recorded, as it was before. */
-  get canShare(): boolean {
-    return this.agentdRunning && this.name !== null && (this.paused?.shared ?? this.key.held === this.name) && this.voice === 'on';
   }
 
   /** The helper said hello (true) or went (false); its registration goes with it. */
@@ -359,8 +353,8 @@ export class PushToTalk {
   /** While a hot key is recorded (`on`) the helper lets the key go, so that pressing it reaches the recording; `on` false
    *  registers the name saved by then. */
   pause(on: boolean): void {
-    if (on === (this.paused !== null)) return;
-    this.paused = on ? { shared: this.canShare } : null;
+    if (on === this.paused) return;
+    this.paused = on;
     this.sync();
   }
 
@@ -537,7 +531,7 @@ export class PushToTalk {
   }
 
   private sync(): void {
-    this.registering = this.registering.then(() => this.register()).finally(() => this.ports.onAvailability());
+    this.registering = this.registering.then(() => this.register());
   }
 
   /** The helper holds the wanted name, or none; a refused name leaves the key held before, as the helper does. A reply that
@@ -803,13 +797,6 @@ export class PushToTalk {
       // Without a held key no release dismisses this hint.
       if (!this.held || prompted) this.dismissLater();
     }
-  }
-
-  /** End the captured route without a send when the panel, its permission or its window goes away. */
-  endSharing(): void {
-    if (!this.share) return;
-    this.dropAs = '';
-    this.released();
   }
 
   private idle(): void {
