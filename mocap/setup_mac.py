@@ -27,7 +27,7 @@ def main():
         fail(f'requirements-instant-mac.lock is for Python 3.12; this is {sys.version.split()[0]}')
     here = REPOSITORY / 'mocap'
     root = Path(args.dir).resolve()
-    confirm('2.2 GB', 'an Apple Silicon Mac', root, args.yes)
+    confirm('0.9 GB', 'an Apple Silicon Mac', root, args.yes)
     python = make_venv(root / 'venv')
     run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes',
                      '-r', str(here / 'requirements-instant-mac.lock')])

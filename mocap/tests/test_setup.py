@@ -41,6 +41,19 @@ class SetupTests(unittest.TestCase):
                     if not deletes_folder:
                         self.assertIn('venv, InstantHMR and weights', text)
 
+    def test_the_first_load_needs_torch_only_on_windows(self):
+        """The Mac's packages have none; on Windows its import lets onnxruntime find CUDA."""
+        gpu = types.SimpleNamespace(_ensure_loaded=lambda: None, _hmr=types.SimpleNamespace(provider='GPU'))
+        backend = types.SimpleNamespace(InstantHmrBackend=lambda **options: gpu)
+        for platform, needs_torch in (('darwin', False), ('win32', True)):
+            with self.subTest(platform), mock.patch.object(sys, 'platform', platform), mock.patch.object(sys, 'argv', ['-c', '', '', '']), \
+                    mock.patch.object(sys, 'path', []), \
+                    mock.patch.dict(sys.modules, {'torch': None, 'mocap.backend_instant': backend}), \
+                    self.assertRaises(ImportError if needs_torch else SystemExit) as ended:
+                exec(setup_windows.LOAD, {})
+            if not needs_torch:
+                self.assertFalse(ended.exception.code)
+
 
 if __name__ == '__main__':
     unittest.main()

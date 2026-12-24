@@ -28,7 +28,9 @@ OTHER_MODELS = {
     'face_landmarker.task': 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
 }
 # torch first: its import lets onnxruntime find CUDA on Windows, as run_windows.bat's PATH does.
-LOAD = """import sys, torch
+LOAD = """import sys
+if sys.platform == 'win32':
+    import torch
 sys.path.insert(0, sys.argv[1])
 from mocap.backend_instant import InstantHmrBackend
 backend = InstantHmrBackend(weights_dir=sys.argv[2], instanthmr_dir=sys.argv[3])
