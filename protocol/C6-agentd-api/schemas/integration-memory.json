@@ -1,6 +1,9 @@
 {
   "type": "object",
   "properties": {
+    "paused": {
+      "type": "boolean"
+    },
     "facts": {
       "type": "array",
       "items": {
@@ -37,11 +40,13 @@
     }
   },
   "required": [
+    "paused",
     "facts"
   ],
   "additionalProperties": false,
   "examples": [
     {
+      "paused": false,
       "facts": [
         {
           "text": "周报按项目分组",

@@ -35,6 +35,7 @@ const SERVICE: Partial<Record<Kind | 'external', { readonly label: string; row: 
   motion: { get label() { return i18next.t('settings:outbound.motionService'); }, row: 'svc_motion' },
   mocap: { get label() { return i18next.t('settings:outbound.mocapService'); }, row: 'svc_mocap' },
   collaboration: { get label() { return labelOf('liveModel'); }, row: 'liveModel' },
+  handoff: { label: 'Claude Code, Codex', row: 'plugins.personal_agent' },
   external: { get label() { return i18next.t('settings:outbound.external'); }, row: 'plugins.external_access' },
 };
 
@@ -80,8 +81,7 @@ function useSources(): Source[] {
   const used = diag.screenshots;
   const readsWindow = plugins.computer_use || plugins.screen_reading;
   return [
-    // AI 对话's switch runs light_ai, or harness_bridge under an outside kernel: your words always go to the role kernel then.
-    { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: chatRuns(plugins) },
+    { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai },
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
     { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'actions', on: read('actions', 'actions') },
     // saved_consent (privacy.py): `status` turns window text off, except the text computer use and 屏幕识读 read; without Accessibility none is read.
@@ -94,6 +94,7 @@ function useSources(): Source[] {
     { kind: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },
     { kind: 'collaboration', label: i18next.t('settings:feature.outbound.collaboration'), row: 'plugins.screen_live', on: sending('collaboration', plugins) },
     ...(['motion', 'mocap'] as const).filter((k) => sending(k, plugins)).map((k) => ({ kind: k, label: label(k), row: k === 'motion' ? 'plugins.motion_generation' : 'plugins.motion_capture', on: true })),
+    ...(sending('handoff', plugins) ? [{ kind: 'handoff' as const, label: i18next.t('settings:feature.outbound.handoff'), row: 'plugins.personal_agent', on: true }] : []),
     // An outside program reads her shared memories and /integration/timeline.
     ...(sending('memory', plugins) ? [
       { kind: 'memory' as const, label: i18next.t('settings:feature.outbound.memory'), row: 'plugins.external_access', on: true },
@@ -117,13 +118,14 @@ export function OutboundPlate() {
   const voiceLocal = diag.voiceSource ? LOCAL_VOICE.has(diag.voiceSource.provider) : LOCAL_VOICE_PROVIDER.has(String(model.value('voiceProvider')));
   const live = model.value('liveModel');
   const voiceName = (diag.voiceSource && voiceSource(diag.voiceSource.provider)) ?? VOICE_PROVIDERS.find((p) => p.value === model.value('voiceProvider'))?.label ?? null;
-  // The motion services' lanes show only while their features run.
+  // The lanes of the motion services, outside programs and sessions show only while their features run.
   const value: Record<string, string | null> = {
     kernel: cloud === false ? `${kernelName} │ ${t('outbound.local')}` : kernelName,
     tts: voiceLocal ? t('outbound.local') : voiceName,
     motion: t('common:status.on'),
     mocap: t('common:status.on'),
     external: t('common:status.on'),
+    handoff: t('common:status.on'),
     collaboration: optionsOf(native?.rows.liveModel).find((o) => o.value === live)?.label ?? null,
   };
 

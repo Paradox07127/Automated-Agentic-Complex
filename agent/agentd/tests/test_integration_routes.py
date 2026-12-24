@@ -5,6 +5,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -17,6 +18,7 @@ from motion.settings import MotionSettings  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from personal.memory import Memory  # noqa: E402
+from tools import agentic_complex  # noqa: E402
 import support  # noqa: E402
 
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
@@ -104,12 +106,39 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/integration/memory", {"text": "用户用 fish"}), (200, {"paused": True}))
         self.assertEqual([f["text"] for f in memory.candidates()], [])
 
+    def test_nothing_can_be_looked_up_during_do_not_disturb(self):
+        self.server.memory.add("用户用 fish", "asserted_by_user")
+        now = time.time()
+        self.server.timeline.ingest([self.record(now - 60)])
+        search = "/integration/memory?q=" + quote("用户用 fish")
+        self.assertEqual([f["text"] for f in self.call("GET", search)[1]["facts"]], ["用户用 fish"])
+        self.assertTrue(self.call("GET", "/integration/timeline")[1]["segments"])
+        self.server.set_quiet_until(now + 600)
+        self.assertEqual(self.call("GET", search), (200, {"paused": True, "facts": []}))
+        status, body = self.call("GET", "/integration/timeline")
+        self.assertEqual((status, body["paused"], body["segments"]), (200, True, []))
+
     # timeline
 
     def record(self, ts, kind="window", app="Code", title="main.py — Endfield", host=None, text=None):
         return {"ts": ts, "kind": kind, "app": app, "bundle_id": None, "pid": 1, "window_id": 1, "window_title": title,
                 "url_host": host, "target": {"value": "secret"} if text else None, "keys": "cmd+s" if text else None,
                 "text": text, "tree": {"mode": "full", "text": "tree secret"} if text else None}
+
+    def test_a_timeline_stored_before_it_was_switched_off_is_not_given_out(self):
+        config = self.dir / "config.json"
+        self.server.privacy_config = config
+        config.write_text(json.dumps({"share_actions": True}), encoding="utf-8")
+        self.server.timeline.ingest([self.record(time.time() - 60)])
+        client = agentic_complex.Client(self.dir)
+        client.runtime = self.dir / "runtime.json"
+        client.runtime.write_text(json.dumps({"base_url": f"http://127.0.0.1:{self.server.server_port}",
+                                              "integration_token": INTEGRATION}), encoding="utf-8")
+        asked = lambda: [self.call("GET", "/integration/timeline")[1],  # noqa: E731
+                         agentic_complex.invoke(client, "timeline_query", {}, "codex")[1]]
+        self.assertTrue(all("main.py" in json.dumps(answer) for answer in asked()))
+        config.write_text(json.dumps({"share_actions": False}), encoding="utf-8")
+        self.assertEqual([answer["segments"] for answer in asked()], [[], []])
 
     def test_timeline_sums_focus_by_app_without_text(self):
         base = (int(time.time()) // 600 - 2) * 600

@@ -29,10 +29,10 @@ SHAPE = {"type": "array", "items": strict(
     cost={"enum": ["none", "model", "model_high", "own_account", "local", "service", "model_partial", "local_or_service"]},
     # "activity": the scene, today's active time and most used apps that go to the model with each turn; "actions": the
     # latest actions' time, kind and keys that go with it while the action timeline is on; "memory", "timeline": what an
-    # outside program reads.
+    # outside program reads; "handoff": the task the model writes for a Claude Code or Codex session.
     outbound={"type": "array", "items": {"enum": [
         "collaboration", "kernel", "activity", "actions", "memory", "timeline", "wintext", "web", "typing", "shot", "bgshot",
-        "agent_sessions", "tts", "motion", "mocap"]}},
+        "agent_sessions", "handoff", "tts", "motion", "mocap"]}},
     agentd=strict(routes=TEXTS), shell=strict(subsystems=TEXTS), web=strict(settings=TEXTS))}
 
 

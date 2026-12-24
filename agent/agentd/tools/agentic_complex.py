@@ -49,7 +49,8 @@ TOOLS = {
         schema({"request_id": {"type": "string"}}, ["request_id"]), True),
     "memory_search": (
         "Search what the app remembers about the user. Each fact carries its source: asserted_by_user and "
-        "confirmed_by_user are the user's own word, the others are guesses.",
+        "confirmed_by_user are the user's own word, the others are guesses. While paused is true (Do Not Disturb) it "
+        "finds nothing.",
         schema({"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 10}}, ["query"]),
         True),
     "memory_propose": (

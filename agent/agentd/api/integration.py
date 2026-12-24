@@ -167,11 +167,14 @@ def _memory_search(h, query):
         return h.json(400, {"error": "invalid_query"})
     if memory is None:
         return h.json(503, {"error": "no_memory"})
+    if h.server.observation_paused():
+        return h.json(200, {"paused": True, "facts": []})
     facts = memory.active(owner="shared")
     grams = bigrams(q)
     scored = sorted(((overlap(grams, bigrams(f["text"])), f) for f in facts),
                     key=lambda p: (-p[0], -p[1]["recorded_at"]))
-    h.json(200, {"facts": [{"text": f["text"], "kind": f["kind"], "source": f["source"], "owner": f["owner"], "recorded_at": f["recorded_at"]}
+    h.json(200, {"paused": False,
+                 "facts": [{"text": f["text"], "kind": f["kind"], "source": f["source"], "owner": f["owner"], "recorded_at": f["recorded_at"]}
                            for score, f in scored[:int(limit)] if score >= RELEVANT]})
 
 
@@ -205,7 +208,7 @@ def _timeline(h, query):
         return h.json(503, {"error": "no_timeline"})
     paused = server.observation_paused()
     h.json(200, {"since": since, "until": until, "paused": paused,
-                 "segments": [] if paused else _segments(server.timeline, since, until)})
+                 "segments": _segments(server.timeline, since, until) if h._actions_recorded() and not paused else []})
 
 
 def _segments(timeline, since, until):

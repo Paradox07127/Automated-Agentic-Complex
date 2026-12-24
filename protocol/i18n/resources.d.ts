@@ -6735,7 +6735,8 @@ export interface Resources {
         "mocap": "视频画面",
         "activity": "活动类别、今日使用时长和常用应用名",
         "actions": "最近的操作时间、操作类型和快捷键",
-        "memory": "记忆"
+        "memory": "记忆",
+        "handoff": "交给 Claude Code、Codex 的任务说明（{{ta}}根据对话写成，可能带上{{ta}}读到的任何内容，包括记忆、文件、窗口文字和网页）"
       },
       "action": {
         "account": "前往 AI 引擎",

@@ -644,10 +644,7 @@ export interface MemoryResponse {
     last_used_at: number | null;
     score: number;
     quiet: boolean;
-    uses_today: number;
     use_count: number;
-    last_injected_at: number | null;
-    last_mentioned_at: number | null;
     recent_uses: Array<{ line_id: string; at: number; mode: 'injected' | 'mentioned' }>;
   }>;
   counts: {
@@ -2249,7 +2246,10 @@ export interface IntegrationRemindersResponse { request_id: string; state: 'pend
 export interface IntegrationReminderResponse { request_id: string; state: 'pending' | 'accepted' | 'declined' | 'expired'; commitment_id: string | null }
 
 /** protocol/C6-agentd-api/schemas/integration-memory.json */
-export interface IntegrationMemoryResponse { facts: Array<{ text: string; kind: string; source: string; owner: string | null; recorded_at: number }> }
+export interface IntegrationMemoryResponse {
+  paused: boolean;
+  facts: Array<{ text: string; kind: string; source: string; owner: string | null; recorded_at: number }>;
+}
 
 /** protocol/C6-agentd-api/schemas/integration-memory-proposal.json */
 export type IntegrationMemoryProposalResponse = { fact_id: string; state: 'candidate' } | { paused: true };

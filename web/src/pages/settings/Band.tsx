@@ -38,7 +38,7 @@ export function sendsOf(plugin: PluginId, value: (id: string) => unknown): strin
     // The timeline is Screen Awareness's.
     .filter((k) => k !== 'timeline' || getPlugins().screen_awareness)
     .filter((k) => !narrowed(k) || (value(k === 'timeline' ? 'actions' : k) !== false && (k !== 'wintext' || value('grain') !== 'status')))
-    .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap' | 'activity' | 'memory'}`));
+    .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap' | 'activity' | 'memory' | 'handoff'}`));
 }
 
 /** Why the card cannot be used, with the way to fix it: the account on AI 引擎, or the service set up in this card. */

@@ -122,7 +122,8 @@ export const PLUGINS = [
     ],
     "cost": "model",
     "outbound": [
-      "kernel"
+      "kernel",
+      "handoff"
     ],
     "agentd": {
       "routes": [
@@ -550,8 +551,7 @@ export const PLUGINS = [
     "icon": "history",
     "section": "screen",
     "entries": [
-      "dailyReport.page",
-      "home.keys",
+      "dailyReport.reports",
       "memory.projects",
       "palette.palette"
     ],
