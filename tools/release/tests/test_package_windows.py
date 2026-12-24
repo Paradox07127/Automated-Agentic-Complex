@@ -118,7 +118,6 @@ class PackageWindowsTests(unittest.TestCase):
         self.renderer_licenses = {name: self.root / name for name in package_windows.RENDERER_LICENSES}
         for name, path in self.renderer_licenses.items(): path.write_text('license ' + name, encoding='utf-8')
         self.output = self.root / 'pack out'
-        self.profile = self.root / 'release.json'
         fake_gsv(self, self.root)
         fake_breeze(self, self.root)
 
@@ -127,7 +126,7 @@ class PackageWindowsTests(unittest.TestCase):
                     web_dist=self.web, electron_runtime=self.electron_runtime, electron_dir=self.electron_dir,
                     helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool,
                     image_lib=self.image_lib, output=self.output,
-                    build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe', profile=self.profile,
+                    build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe',
                     product_name=None, app_version=None, commit='c' * 40)
         args.update(changes)
         # The fixture's python.exe cannot run here; this interpreter compiles the zipped stdlib and the site instead.

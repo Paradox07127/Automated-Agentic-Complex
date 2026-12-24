@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'tools/release'), str(ROOT / 'agent/agentd/character_agent/harness')]
-from harness_runtime import LOCKS, normalized  # noqa: E402
+from harness_runtime import LOCKS, VOICE_WHEELS_LOCK, voice_wheels  # noqa: E402
 from pi_install_runtime import PRUNED_SCOPES  # noqa: E402
 
 MOCAP_LOCKS = 'mocap/requirements-instant-*.lock'
@@ -32,6 +32,10 @@ RENDERER = 'private/renderer'
 LICENCES = r'MIT|Apache-2\.0|BSD-\d-Clause'
 LICENSE_SUFFIX = re.compile(rf'-({LICENCES})$')
 REPOSITORY = re.compile(r'https://(?:huggingface\.co|github\.com)/([\w.-]+/[\w.-]+)/')
+
+
+def normalized(name):
+    return re.sub(r'[-_.]+', '-', name).lower()
 
 
 def lock_names(path):
@@ -63,6 +67,7 @@ def constants(path, *names):
 def packages(root):
     """{source: names} NOTICE lists as items; the .lock sources are Python's, which compare normalized."""
     found = {lock: lock_names(root / lock) for lock in LOCKS if lock.endswith('.lock')}
+    found[VOICE_WHEELS_LOCK] = [wheel['name'] for wheel in voice_wheels(root)]
     found |= {lock: [name] for lock, name in RUNTIME_LOCKS.items()}
     found |= {path.relative_to(root).as_posix(): lock_names(path) for path in sorted(root.glob(MOCAP_LOCKS))}
     found |= {project + '/package-lock.json': sorted(npm_tree(root / project)) for project in NPM_PROJECTS}

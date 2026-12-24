@@ -4,7 +4,7 @@ Velopack release of it.
 
 Takes the official Electron win32-x64 root, app/electron after `npm run build`, ac-helper.exe, private\\renderer\\windows\\build
 (efw.exe and its product .spv), fbx-tool.exe, music-decode.exe, image-decode.dll, the web build, the prepared harness
-runtime, a CPython 3.12 base prefix, vpk, the release profile and, optionally, the UI art (as release.py's ui_art: the pages' art and the
+runtime, a CPython 3.12 base prefix, vpk and, optionally, the UI art (as release.py's ui_art: the pages' art and the
 exe's icon). The archives of the components the app leaves to download go to <output>/components/. `vpk pack` turns the
 directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no signing. Writes the receipt to
 <output>/release-receipt.json, as release.py does, and prints it as one JSON line.
@@ -73,8 +73,6 @@ ICON = 'brand/AppIcon.ico'
 NOTIFICATION_ICON = 'resources/AppIcon.png'
 # Electron's locales\*.pak the package keeps: Chromium falls back to en-US.pak for any other system language.
 LOCALES = ('en-US', 'ja', 'zh-CN', 'zh-TW')
-# contents() lists every file at least this large.
-LARGE_FILE = 100 * 1024 * 1024
 # The longest package path that fits MAX_PATH (259 characters and the NUL) under the longest installed root,
 # C:\Users\<20-character user name>\AppData\Local\AgenticComplex\current\ (67 characters).
 MAX_RELATIVE_PATH = 259 - len('C:\\Users\\' + 'u' * 20 + '\\AppData\\Local\\' + PACK_ID + '\\current\\')
@@ -122,40 +120,6 @@ def brand(executable, ui_art, product_name, app_version, build_version):
     return windows_exe.brand(executable, icon=Path(ui_art) / ICON if ui_art else None, product_name=product_name,
                              app_version=app_version, build_version=build_version, executable=name,
                              description=f'{product_name} {DESCRIBED[name]}' if name in DESCRIBED else product_name)
-
-
-def contents(package):
-    """Bytes and file count per top-level entry and per component with a payload, the files of
-    LARGE_FILE bytes or more, and what looks removable: source maps, __pycache__, test directories, node_modules trees
-    and files of 1 MiB or more that appear more than once with the same bytes."""
-    package = Path(package)
-    files = {path.relative_to(package).as_posix(): path.stat().st_size for path in package.rglob('*') if path.is_file()}
-
-    def under(prefix):
-        return [p for p in files if p == prefix or p.startswith(prefix + '/')]
-
-    def tally(paths):
-        return dict(files=len(paths), bytes=sum(files[p] for p in paths))
-    top = [dict(entry=name, **tally(under(name))) for name in {p.split('/')[0] for p in files}]
-    components = []
-    for payload in (package / 'resources/components').glob('*/payload'):
-        components.append(dict(id=payload.parent.name, **tally(under(payload.relative_to(package).as_posix()))))
-    # The outermost node_modules directories.
-    modules = {p[:('/' + p).index('/node_modules/') + len('node_modules')] for p in files if '/node_modules/' in '/' + p}
-    removable = [dict(what='source maps (*.map)', **tally([p for p in files if p.endswith('.map')])),
-                 dict(what='__pycache__ and *.pyc', **tally([p for p in files if '/__pycache__/' in '/' + p or p.endswith('.pyc')])),
-                 dict(what='tests/ and test/ directories', **tally([p for p in files if {'tests', 'test'} & set(p.split('/')[:-1])])),
-                 *[dict(what=root, **tally(under(root))) for root in sorted(modules)
-                   if not any(other != root and root.startswith(other + '/') for other in modules)]]
-    same = {}
-    for p, size in files.items():
-        if size >= 1024 * 1024: same.setdefault((size, digest(package / p)), []).append(p)
-    by_size = lambda rows: sorted(rows, key=lambda row: -row['bytes'])
-    return dict(top=by_size(top), components=by_size(components),
-                large=by_size(dict(path=p, bytes=size) for p, size in files.items() if size >= LARGE_FILE),
-                removable=[row for row in removable if row['files']],
-                duplicates=by_size(dict(paths=sorted(paths), bytes=size * (len(paths) - 1))
-                                   for (size, _), paths in same.items() if len(paths) > 1))
 
 
 def flip_fuses(executable):
@@ -210,11 +174,11 @@ def check_runtime_python(python, imports, *sites):
 
 
 def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
-          fbx_tool, music_tool, image_lib, output, build_version, vpk, profile, product_name=None, app_version=None,
+          fbx_tool, music_tool, image_lib, output, build_version, vpk, product_name=None, app_version=None,
           ui_art=None, channel='stable', game_ui=None, props=None, commit, publish=False, trial=False):
     """Write output/Agentic Complex/ and output/symbols/, vpk pack the first into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
-    contents(), the entries of output/components, the release version and files, the commit it is built from, whether it may
+    the entries of output/components, the release version and files, the commit it is built from, whether it may
     be published and whether it is a trial of an uncommitted tree."""
     output = Path(output).resolve()
     if output.exists(): raise ValueError('output already exists')
@@ -260,7 +224,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
     files = [path for path in package.rglob('*') if path.is_file()]
     shipped = resources / 'components/web-ui/payload/ui/art'
     receipt = dict(commit=commit, publish=publish, trial=trial, package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
-                branding=branding, contents=contents(package), downloads=downloads, accepts=build_components.accepts(resources / 'components'),
+                branding=branding, downloads=downloads, accepts=build_components.accepts(resources / 'components'),
                 ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*'))),
                 pack_id=PACK_ID, version=version, releases=releases)
     write_json(output / 'release-receipt.json', receipt)
@@ -270,7 +234,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for key, help in [('python', 'The CPython 3.12 base prefix, the directory of python.exe'),
-                      ('harness-runtime', 'harness_runtime.py --output'), ('web-dist', 'The vite build of web/'),
+                      ('harness-runtime', 'The directory harness_runtime.py prints'), ('web-dist', 'The vite build of web/'),
                       ('electron-runtime', 'electron_runtime.py: the unpacked root holding electron.exe'),
                       ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, HELPER_FILES beside it'),
                       ('renderer', 'private\\renderer\\windows\\build: efw.exe and its .spv'),
@@ -278,8 +242,7 @@ if __name__ == '__main__':
                       ('music-tool', 'music-decode.exe, built by the same script'),
                       ('image-lib', 'image-decode.dll, built by the same script'),
                       ('vpk', "vpk.exe, Velopack's packer, at app/packaging/velopack.lock.json's version"),
-                      ('output', 'A new directory; Agentic Complex\\ is written in it'),
-                      ('profile', "The release config, as release.py's profile")]:
+                      ('output', 'A new directory; Agentic Complex\\ is written in it')]:
         parser.add_argument('--' + key, type=Path, required=True, help=help)
     parser.add_argument('--commit', required=True, help='The commit of the sources; with --trial, the one they started from')
     parser.add_argument('--publish', action='store_true', help='The package may be published: release.releasable holds for the commit')

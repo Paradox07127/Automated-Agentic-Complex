@@ -23,8 +23,9 @@ import tempfile
 import time
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / 'tools/platform'))
+import fifo_lock  # noqa: E402
 
-GPU_LOCK = REPO / 'tools/platform/gpu-lock.sh'
 PORT = 48811
 # Companion's own agentd port; the smoke must never take it.
 FORBIDDEN_PORT = 48800
@@ -117,12 +118,10 @@ def app_executable(app):
     return app / 'Contents/MacOS' / app_plist(app)['CFBundleExecutable']
 
 
-def launch(app, config, label, output):
+def launch(app, config, output):
     with open(output, 'ab') as out:
-        return subprocess.Popen(['bash', str(GPU_LOCK), 'release-smoke:' + label, str(app_executable(app)),
-                                 '--config', str(config)]
-            + ELECTRON_ARGUMENTS, env=dict(os.environ, AAC_LOCK='gpu'),
-            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        return subprocess.Popen([str(app_executable(app)), '--config', str(config), *ELECTRON_ARGUMENTS],
+                                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
 
 def wait_log(log, pattern, seconds, proc):
@@ -184,51 +183,67 @@ def quit_and_reap(pid, proc, support, seconds):
     return left
 
 
-def smoke(app, fingerprint, package=None, port=PORT, label=None, status_s=90, hello_s=180, quit_s=12, start_s=900):
-    """Runs the check; start_s bounds the wait for the gpu lock and the STARTED line, the others count from STARTED."""
+def smoke(app, fingerprint, package=None, port=PORT, status_s=90, hello_s=180, quit_s=12, start_s=180):
+    """Runs the check under the gpu lock, for which it waits as long as it takes; start_s bounds the wait for the STARTED line,
+    the others count from it."""
     if port == FORBIDDEN_PORT: raise ValueError('artifact smoke must not use Companion port %d' % FORBIDDEN_PORT)
     app = Path(os.path.realpath(app))
     result = dict(schema='agentic-complex-artifact-smoke/v1', app=str(app), fingerprint=fingerprint, port=port,
-        result='FAIL', error=None, leftover=[], support_dir=None, layout=None, renderer='not checked')
+        result='FAIL', error=None, leftover=[], support_dir=None, layout=None, renderer='not checked', seconds={})
+    began = time.monotonic()
+
+    def done(step):
+        nonlocal began
+        result['seconds'][step] = round(time.monotonic() - began, 1)
+        began = time.monotonic()
     try:
         error = probe_error('codesign --verify --strict --deep', ['codesign', '--verify', '--strict', '--deep', str(app)],
                             None)
         if error: raise SmokeFailure(error)
         found = app_plist(app).get('AgenticComplexBuildFingerprint')
         if found != fingerprint: raise SmokeFailure('Info.plist AgenticComplexBuildFingerprint %s is not %s' % (found, fingerprint))
+        done('verify')
         manifest = json.loads((app / 'Contents/Resources/distribution.json').read_text(encoding='utf-8'))
         result['layout'] = manifest['layout']
         support = Path(os.path.realpath(tempfile.mkdtemp(prefix='agentic-complex-smoke-')))
         result['support_dir'] = str(support)
         settings = build_config(app, support, port, package)
+        done('compose')
         error = content_import_error(settings) or probe_error(
             'fbx-tool --version', [str(Path(settings['agentd_dir']).parent / 'tools/fbx-tool'), '--version'], 30)
         if error: raise SmokeFailure(error)
+        done('import probe')
         config = support / 'config.json'
         config.write_text(json.dumps(settings, indent=2) + '\n', encoding='utf-8')
         log = support / 'logs/companion.log'
         proc, pid = None, None
-        try:
-            proc = launch(app, config, label or app.parent.name, support / 'launch.log')
-            started = wait_log(log, r'STARTED pid=(\d+)', start_s, proc)
-            if not started: raise SmokeFailure('Companion wrote no STARTED line within %d s' % start_s)
-            pid, t0 = int(started.group(1)), time.monotonic()
-            ready = wait_log(log, r'STATUS agentd=running|ERROR config[^\n]*', status_s, proc)
-            if ready and ready.group().startswith('ERROR config'): raise SmokeFailure('companion.log: ' + ready.group())
-            if not ready: raise SmokeFailure('no STATUS agentd=running within %d s' % status_s)
-            hello = wait_log(log, r'HOSTLINK hello character=(\S+)', max(0, t0 + hello_s - time.monotonic()), proc) if package else None
-            errors = [line for line in log.read_text(errors='replace', encoding='utf-8').splitlines() if 'ERROR config' in line]
-            if errors: raise SmokeFailure('companion.log: ' + errors[0])
-            if package and not hello: raise SmokeFailure('no HOSTLINK hello character= within %d s' % hello_s)
-            if hello: result['renderer'] = hello.group()
-            if not health_ok(settings['agentd_port']): raise SmokeFailure('GET /health on port %d is not status ok' % settings['agentd_port'])
-            error = agentd_from_bundle(processes(support), settings['agentd_dir'])
-            if error: raise SmokeFailure(error)
-            result['result'] = 'PASS'
-        except (SmokeFailure, OSError, ValueError, KeyError) as e:
-            result['result'], result['error'] = 'FAIL', str(e)
-        finally:
-            result['leftover'] = quit_and_reap(pid, proc, support, quit_s)
+        with fifo_lock.held('gpu', 'release-smoke:' + app.parent.name):
+            done('gpu lock')
+            try:
+                proc = launch(app, config, support / 'launch.log')
+                started = wait_log(log, r'STARTED pid=(\d+)', start_s, proc)
+                if not started: raise SmokeFailure('Companion wrote no STARTED line within %d s' % start_s)
+                done('STARTED')
+                pid, t0 = int(started.group(1)), time.monotonic()
+                ready = wait_log(log, r'STATUS agentd=running|ERROR config[^\n]*', status_s, proc)
+                if ready and ready.group().startswith('ERROR config'): raise SmokeFailure('companion.log: ' + ready.group())
+                if not ready: raise SmokeFailure('no STATUS agentd=running within %d s' % status_s)
+                done('agentd running')
+                hello = wait_log(log, r'HOSTLINK hello character=(\S+)', max(0, t0 + hello_s - time.monotonic()), proc) if package else None
+                errors = [line for line in log.read_text(errors='replace', encoding='utf-8').splitlines() if 'ERROR config' in line]
+                if errors: raise SmokeFailure('companion.log: ' + errors[0])
+                if package and not hello: raise SmokeFailure('no HOSTLINK hello character= within %d s' % hello_s)
+                if hello: result['renderer'] = hello.group()
+                if not health_ok(settings['agentd_port']): raise SmokeFailure('GET /health on port %d is not status ok' % settings['agentd_port'])
+                error = agentd_from_bundle(processes(support), settings['agentd_dir'])
+                if error: raise SmokeFailure(error)
+                done('renderer and health')
+                result['result'] = 'PASS'
+            except (SmokeFailure, OSError, ValueError, KeyError) as e:
+                result['result'], result['error'] = 'FAIL', str(e)
+            finally:
+                result['leftover'] = quit_and_reap(pid, proc, support, quit_s)
+        done('quit')
         if result['leftover']:
             message = '%d process(es) still running %d s after SIGTERM' % (len(result['leftover']), quit_s)
             result['result'], result['error'] = 'FAIL', '; '.join(filter(None, [result['error'], message]))

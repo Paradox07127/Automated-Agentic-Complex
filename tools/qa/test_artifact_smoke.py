@@ -106,7 +106,7 @@ def free_port():
 
 class ArtifactSmokeTests(unittest.TestCase):
     def setUp(self):
-        # An outer holder of the gpu lock makes gpu-lock.sh exec the app directly, leaving the shared lock alone.
+        # As under an outer holder of the gpu lock: the shared lock is left alone.
         tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.addCleanup(tmp.cleanup)
         self.root = Path(os.path.realpath(tmp.name))
@@ -118,7 +118,7 @@ class ArtifactSmokeTests(unittest.TestCase):
 
     def smoke(self, app, fingerprint=F, port=None, package=None, **timeouts):
         result = artifact_smoke.smoke(app, fingerprint, package, port=free_port() if port is None else port,
-            label='test', **dict(dict(status_s=20, hello_s=20), **timeouts))
+            **dict(dict(status_s=20, hello_s=20), **timeouts))
         if result['support_dir']: self.addCleanup(shutil.rmtree, result['support_dir'], True)
         return result
 
@@ -145,6 +145,7 @@ class ArtifactSmokeTests(unittest.TestCase):
             without = self.socketless_smoke(app, hello_s=0)
             silent = self.socketless_smoke(app, hello_s=0, package=PACKAGE)
         self.assertEqual((without['result'], without['renderer']), ('PASS', 'not checked'), without)
+        self.assertLessEqual({'verify', 'gpu lock', 'STARTED', 'agentd running', 'quit'}, without['seconds'].keys())
         self.assertEqual(silent['result'], 'FAIL')
         self.assertIn('no HOSTLINK hello', silent['error'])
 

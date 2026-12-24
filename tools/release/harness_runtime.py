@@ -1,11 +1,9 @@
-"""Prepare the locked personal-agent dependencies outside a release app, and verify a prepared result before staging."""
+"""Prepare the locked personal-agent dependencies outside a release app, once for each content of their locks."""
 import argparse
 import hashlib
-from importlib import metadata
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -19,24 +17,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from source_fingerprint import digest
 LOCKS = ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock',
          'agent/agentd/character_agent/pi-runtime/package-lock.json', 'app/packaging/node-runtime.lock.json',
-         'agent/agentd/character_agent/harness/pi_install_runtime.py', 'app/packaging/requirements-voice-frontend.lock')
+         'agent/agentd/character_agent/harness/pi_install_runtime.py', 'app/packaging/requirements-voice-frontend.lock',
+         'app/packaging/voice-frontend-wheels.lock.json')
 # The locks agentd's development venv holds too (tools/qa/gate_daemon.py VENV_LOCKS).
 PYTHON_LOCKS = LOCKS[:2]
 # The voice text frontend's lock, installed without dependency resolution: g2p-en declares distance (GPL), nltk joblib and
 # onnxruntime packaging, protobuf and flatbuffers, which the text sidecar never imports.
 VOICE_LOCK = LOCKS[5]
+# The voice packages PyPI has only as sdists; build_voice_wheels.py builds their wheels into VOICE_WHEELS/<platform>.
+VOICE_WHEELS_LOCK = LOCKS[6]
 # The prepared runtime's site directories and the locks each holds: agentd's packages, and those only the text sidecar needs.
 SITES = {'python-site': PYTHON_LOCKS, 'voice-site': (VOICE_LOCK,)}
-# The wheels the voice lock pins that PyPI has only as sdists: build_voice_wheels.py builds them into VOICE_WHEELS/<platform>,
-# platform a key of VOICE_WHEELS_LOCK's platforms; jieba's wheel has one name and other bytes on each platform.
-VOICE_WHEELS_LOCK = 'app/packaging/voice-frontend-wheels.lock.json'
 VOICE_WHEELS = '.local/cache/voice-frontend-wheels'
 HOST = 'win32-x64' if sys.platform == 'win32' else 'darwin-arm64'
 LAYOUT = {'darwin-arm64': {'node': 'node/bin/node', 'npm': 'node/lib/node_modules/npm/bin/npm-cli.js', 'venv_python': 'bin/python'},
           'win32-x64': {'node': 'node/node.exe', 'npm': 'node/node_modules/npm/bin/npm-cli.js', 'venv_python': 'Scripts/python.exe'}}
 
 
-def normalized(name): return re.sub(r'[-_.]+', '-', name).lower()
+def fetch(url, path, want):
+    """path once it holds the bytes of the hex sha256 want (at 128 digits a sha512), downloaded from url unless it does."""
+    def wanted(file):
+        with open(file, 'rb') as stream:
+            return hashlib.file_digest(stream, 'sha512' if len(want) == 128 else 'sha256').hexdigest() == want
+    path = Path(path)
+    if path.is_file() and wanted(path): return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + '.part')
+    for _ in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response, part.open('wb') as output: shutil.copyfileobj(response, output)
+            if wanted(part): return part.replace(path)
+            error = ValueError('download_hash_mismatch: ' + url)
+        except OSError as failure: error = failure
+        part.unlink(missing_ok=True)
+    raise error
 
 
 def locked(lock, platform=HOST):
@@ -59,49 +73,15 @@ def pi_bundle(locks):
     return str(int(hashlib.sha256(''.join(locks[name] for name in LOCKS[2:5]).encode()).hexdigest()[:8], 16))
 
 
-def voice_wheels(root=ROOT, platform=HOST):
-    """Each platform builds its own, pure-Python ones too: a wheel holds its files' modes, and Windows has none."""
-    lock = json.loads((Path(root) / VOICE_WHEELS_LOCK).read_text(encoding='utf-8'))
-    return [{key: entry[key] for key in ('name', 'version', 'sdist')} | entry['platforms'][platform] for entry in lock['wheels']]
+def voice_wheels(root=ROOT):
+    return json.loads((Path(root) / VOICE_WHEELS_LOCK).read_text(encoding='utf-8'))['wheels']
 
 
-def python_pins(locks=PYTHON_LOCKS, root=ROOT):
-    pins = {}
-    for name in locks:
-        for line in (root / name).read_text(encoding='utf-8').splitlines():
-            if not line.strip() or line.lstrip().startswith('#'): continue
-            match = re.fullmatch(r'([A-Za-z0-9_.-]+)==([^ ]+)( ; sys_platform == "win32")? (--hash=sha256:[0-9a-f]{64})(?: --hash=sha256:[0-9a-f]{64})*', line.strip())
-            if not match: raise ValueError('unhashed_python_dependency')
-            if match.group(3) and sys.platform != 'win32': continue
-            key = normalized(match.group(1)); value = match.group(2)
-            if key in pins and pins[key] != value: raise ValueError('conflicting_python_dependency')
-            pins[key] = value
-    return pins
-
-
-def verify_python_site(site, pins):
-    actual = {}
-    for distribution in metadata.distributions(path=[str(site)]):
-        name = normalized(distribution.metadata['Name'])
-        if name in actual: raise ValueError('duplicate_python_distribution: ' + name)
-        actual[name] = distribution.version
-    for name, version in pins.items():
-        if actual.get(name) != version: raise ValueError('python_dependency_mismatch: ' + name)
-    extra = actual.keys() - pins.keys()
-    if extra: raise ValueError('unlocked_python_distributions: ' + ', '.join(sorted(extra)))
-
-
-def inventory_tree(directory):
-    root = Path(directory).resolve(); files = {}
-    for path in sorted(root.rglob('*')):
-        relative = path.relative_to(root).as_posix()
-        if relative == 'manifest.json' or '__pycache__' in path.parts or path.suffix == '.pyc': continue
-        if path.is_symlink() or path.is_junction():
-            if not path.resolve().is_relative_to(root): raise ValueError('runtime_external_symlink: ' + relative)
-            files[relative] = {'symlink': os.readlink(path)}
-        elif path.is_file():
-            files[relative] = {'sha256': digest(path), 'executable': bool(path.stat().st_mode & 0o111)}
-    return files
+def refuse_outside_links(directory):
+    root = Path(directory).resolve()
+    for path in root.rglob('*'):
+        if (path.is_symlink() or path.is_junction()) and not path.resolve().is_relative_to(root):
+            raise ValueError('runtime_external_symlink: ' + path.relative_to(root).as_posix())
 
 
 def verify_node(node, version, platform=HOST):
@@ -118,59 +98,40 @@ def verify_node(node, version, platform=HOST):
             raise ValueError('node_external_library: ' + dependency)
 
 
-def validate_runtime(directory, root=ROOT, *, execute=False, platform=HOST):
-    directory = Path(directory).resolve()
-    manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
-    if manifest.get('locks') != lock_hashes(root):
-        raise ValueError('harness_runtime_locks_stale')
-    if inventory_tree(directory) != manifest.get('files'): raise ValueError('harness_runtime_integrity_mismatch')
-    for site, locks in SITES.items(): verify_python_site(directory / site, python_pins(locks, root))
-    lock = json.loads((root / LOCKS[3]).read_text(encoding='utf-8'))
-    if manifest.get('node_version') != lock['version']: raise ValueError('node_version_mismatch')
-    package = json.loads((directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json').read_text(encoding='utf-8'))
-    if package.get('version') != pi_version(root): raise ValueError('pi_sdk_version_mismatch')
-    for relative in (LAYOUT[platform]['node'], 'node/LICENSE', 'pi-runtime/THIRD-PARTY-LICENSES.txt'):
-        if not (directory / relative).is_file(): raise ValueError('harness_runtime_incomplete')
-    if execute: verify_node(directory / LAYOUT[platform]['node'], lock['version'], platform)
-    return manifest
-
-
-def check_voice_wheels(wheels, root=ROOT, platform=HOST):
-    for wheel in voice_wheels(root, platform):
-        path = Path(wheels) / wheel['file']
-        if not wheel['file'] or not path.is_file() or digest(path) != wheel['sha256']:
-            raise ValueError(f'voice_wheel_missing: {wheel["name"]} {wheel["file"]} in {wheels}; '
-                             'build it with tools/release/build_voice_wheels.py')
-
-
 def install_python_sites(pip_python, staging, wheels, root=ROOT):
-    """pip install each of SITES into staging, the voice site without dependencies and with wheels as a source; hashes
-    required, wheels only: the built ones are wheels too, so nothing is built here."""
-    command = [str(pip_python), '-I', '-m', 'pip', '--isolated', 'install', '--require-hashes', '--only-binary=:all:',
-               '--no-compile', '--disable-pip-version-check', '--index-url', 'https://pypi.org/simple']
+    """pip install each of SITES into staging: wheels only, by hash, the voice site without dependencies and then with the
+    built wheels of voice_wheels, whose sdists are pinned instead."""
+    pip = [str(pip_python), '-I', '-m', 'pip', '--isolated', 'install', '--no-compile', '--disable-pip-version-check']
     for site, locks in SITES.items():
-        subprocess.run([*command, *(['--no-deps', '--find-links', str(wheels)] if site == 'voice-site' else []),
-                        '--target', str(staging / site), *[arg for name in locks for arg in ('-r', str(root / name))]],
-                       check=True, timeout=600)
+        subprocess.run([*pip, '--require-hashes', '--only-binary=:all:', '--index-url', 'https://pypi.org/simple',
+                        *(['--no-deps'] if site == 'voice-site' else []), '--target', str(staging / site),
+                        *[arg for name in locks for arg in ('-r', str(root / name))]], check=True, timeout=600)
+    subprocess.run([*pip, '--no-deps', '--no-index', '--find-links', str(wheels), '--target', str(staging / 'voice-site'),
+                    *[f'{wheel["name"]}=={wheel["version"]}' for wheel in voice_wheels(root)]], check=True, timeout=600)
 
 
-def prepare(destination, python, root=ROOT, wheels=None):
-    destination = Path(destination).resolve(); python = Path(python).absolute()
-    if destination.exists():
-        return validate_runtime(destination, root, execute=True)
+def runtime_directory(cache, root=ROOT):
+    """Where prepare keeps the runtime of the checkout's locks."""
+    return Path(cache).resolve() / hashlib.sha256(json.dumps(lock_hashes(root), sort_keys=True).encode()).hexdigest()[:16]
+
+
+def prepare(cache, python, root=ROOT, wheels=None):
+    """runtime_directory, made first when it is not there. It gets its name once it is complete, so one that is there is."""
+    destination = runtime_directory(cache, root)
+    if destination.is_dir(): return destination
     lock = locked(json.loads((root / LOCKS[3]).read_text(encoding='utf-8')))
     layout = LAYOUT[HOST]
     if not lock['url'].startswith('https://nodejs.org/dist/'):
         raise ValueError('invalid_node_lock')
     wheels = Path(wheels or root / VOICE_WHEELS / HOST).resolve()
-    check_voice_wheels(wheels, root)
+    for wheel in voice_wheels(root):
+        if not list(wheels.glob(f'{wheel["name"]}-{wheel["version"]}-*.whl')):
+            raise ValueError(f'voice_wheel_missing: {wheel["name"]} {wheel["version"]} in {wheels}; '
+                             'build it with tools/release/build_voice_wheels.py')
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.harness-runtime-', dir=destination.parent) as temporary:
         temporary = Path(temporary); staging = temporary / 'payload'; staging.mkdir()
-        archive = temporary / lock['archive']
-        with urllib.request.urlopen(lock['url'], timeout=60) as response, archive.open('wb') as output:
-            shutil.copyfileobj(response, output)
-        if digest(archive) != lock['sha256']: raise ValueError('node_archive_hash_mismatch')
+        archive = fetch(lock['url'], temporary / lock['archive'], lock['sha256'])
         if lock['archive'].endswith('.zip'):
             with zipfile.ZipFile(archive) as packed: packed.extractall(temporary / 'extract')
         else:
@@ -184,24 +145,23 @@ def prepare(destination, python, root=ROOT, wheels=None):
         installer = temporary / 'installer'
         subprocess.run([str(python), '-I', '-m', 'venv', str(installer)], check=True, timeout=60)
         install_python_sites(installer / layout['venv_python'], staging, wheels, root)
-        for site, locks in SITES.items(): verify_python_site(staging / site, python_pins(locks, root))
         sys.path.insert(0, str(root / 'agent/agentd'))
         from character_agent.harness.pi_install_runtime import install_runtime
         install_runtime(staging / 'pi-runtime', staging / layout['npm'], platform=HOST,
                         source=root / 'agent/agentd/character_agent/pi-runtime', node=staging / layout['node'])
+        refuse_outside_links(staging)
         manifest = {'schema': 'endfield-personal-agent-runtime/v1', 'locks': lock_hashes(root),
-                    'node_version': lock['version'], 'pi_version': pi_version(root),
-                    'files': inventory_tree(staging)}
+                    'node_version': lock['version'], 'pi_version': pi_version(root)}
         (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
-        shutil.move(staging, destination)
-    return manifest
+        staging.rename(destination)
+    return destination
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--cache', type=Path, default=ROOT / '.local/cache/personal-agent-runtime')
     parser.add_argument('--python', type=Path, default=ROOT / 'agent/.venv/bin/python')
-    parser.add_argument('--check', action='store_true')
+    parser.add_argument('--wheels', type=Path, default=ROOT / VOICE_WHEELS / HOST)
     args = parser.parse_args()
-    result = validate_runtime(args.output, execute=True) if args.check else prepare(args.output, args.python)
-    print(json.dumps({key: value for key, value in result.items() if key != 'files'}))
+    directory = prepare(args.cache, args.python.absolute(), wheels=args.wheels)
+    print(json.dumps({'directory': str(directory)} | json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))))

@@ -1,12 +1,6 @@
-#!/usr/bin/env python3
-"""Stage Agentic Complex.app, and beside it in components/ the archives of the components it leaves to download.
-
-Requires the locked Electron.app, the built app/electron, ac-helper and Metal binaries.
-Never writes to the installed app, primary checkout or user configuration.
-App signing and hardware smoke follow staging and are recorded separately.
-"""
-import argparse
+"""Stage Agentic Complex.app, and beside it in components/ the archives of the components it leaves to download."""
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -21,12 +15,12 @@ sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import write_json
 import build_components
 from package_windows import flip_fuses, velopack_sdk_files
-import source_fingerprint
-from source_fingerprint import digest
 
 
-def sign_payload(payload):
-    subprocess.run(['bash', str(ROOT / 'tools/platform/sign_bundle.sh'), '--payload', str(payload)], check=True)
+def sign(identity, *target):
+    """sign_bundle.sh of an app, or of --payload and a directory, as identity."""
+    subprocess.run(['bash', str(ROOT / 'tools/platform/sign_bundle.sh'), *map(str, target)], check=True,
+                   env=os.environ | dict(AAC_SIGN_IDENTITY=identity))
 
 
 def slim_binaries(root):
@@ -95,69 +89,37 @@ def electron_info(info, identity, product_name, app_version, common, icon):
             **USAGE_DESCRIPTIONS, **(dict(CFBundleIconFile='AppIcon') if icon else {})}
 
 
-def stage(args):
-    out = args.output.resolve()
-    if out.exists(): raise ValueError('output already exists')
-    # release.py validated the prepared runtime.
-    harness_manifest = json.loads((args.harness_runtime / 'manifest.json').read_text(encoding='utf-8'))
-    harness_receipt = {key: value for key, value in harness_manifest.items() if key != 'files'}
-    harness_receipt['prepared_manifest_sha256'] = digest(args.harness_runtime / 'manifest.json')
-    out.mkdir(parents=True)
-    identity = build_components.DEFAULT_ID
-    product_name = args.product_name or 'Agentic Complex'
-    app_version = args.app_version or build_components.DEFAULT_APP_VERSION
-    app = out / 'Agentic Complex.app'
+def stage(output, *, python, harness_runtime, web_dist, host, electron_app, electron_dir, helper, fbx_tool, image_lib,
+          build_version, commit, fingerprint, sign_identity, product_name=None, app_version=None, ui_art=None, game_ui=None, props=None):
+    """Write output/Agentic Complex.app, its components signed as sign_identity and itself not, and output/components/. host is
+    the built metal-avatar-host: without it (a public checkout has no renderer) the app has no renderer component and runs
+    text-only characters. Returns what the release receipt says of them."""
+    product_name = product_name or 'Agentic Complex'
+    app_version = app_version or build_components.DEFAULT_APP_VERSION
+    app = output / 'Agentic Complex.app'
     contents = app / 'Contents'; resources = contents / 'Resources'
-    with tempfile.TemporaryDirectory(prefix='.components-', dir=out) as temporary:
+    with tempfile.TemporaryDirectory(prefix='.components-', dir=output) as temporary:
         component_stage = Path(temporary)
-        components, downloads = build_components.stage_components(component_stage, python=args.python,
-            harness_runtime=args.harness_runtime, web_dist=args.web_dist,
-            ui_art=args.ui_art, build_version=args.build_version,
-            fbx_tool=args.fbx_tool, image_lib=args.image_lib,
-            game_ui=args.game_ui, props=args.props)
+        components, downloads = build_components.stage_components(component_stage, python=python,
+            harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, build_version=build_version,
+            fbx_tool=fbx_tool, image_lib=image_lib, game_ui=game_ui, props=props)
         slim_binaries(component_stage)
-        stage_electron_host(contents, args.electron_app, args.electron_dir, args.helper, identity, product_name, app_version)
+        stage_electron_host(contents, electron_app, electron_dir, helper, build_components.DEFAULT_ID, product_name, app_version)
         # The release entry refuses UI art without its icon.
-        if args.ui_art:
-            shutil.copy2(args.ui_art / 'brand/AppIcon.icns', resources / 'AppIcon.icns')
-        # Without --host (a public checkout has no renderer) the app has no renderer component and runs text-only characters.
-        if args.host:
-            shutil.copy2(args.host.resolve(), contents / 'MacOS/AgenticComplexMetalAvatar')
+        if ui_art: shutil.copy2(ui_art / 'brand/AppIcon.icns', resources / 'AppIcon.icns')
+        if host:
+            shutil.copy2(host, contents / 'MacOS/AgenticComplexMetalAvatar')
             slim_binaries(contents / 'MacOS/AgenticComplexMetalAvatar')
-        baseline = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, encoding='utf-8', errors='replace').strip()
-        sources, fingerprint = source_fingerprint.compute(ROOT)
-        write_json(out / 'source-manifest.json', dict(schema='endfield-release-source/v1', baseline=baseline, files=sources, fingerprint=fingerprint))
-        common = dict(CFBundlePackageType='APPL', LSMinimumSystemVersion='15.0', LSUIElement=True,
-                      CFBundleVersion=args.build_version,
-                      AgenticComplexBuildGit=baseline, AgenticComplexGitCommit=baseline, AgenticComplexBuildFingerprint=fingerprint)
+        common = dict(CFBundlePackageType='APPL', LSMinimumSystemVersion='15.0', LSUIElement=True, CFBundleVersion=build_version,
+                      AgenticComplexGitCommit=commit, AgenticComplexBuildFingerprint=fingerprint)
         (contents / 'Info.plist').write_bytes(plistlib.dumps(electron_info(plistlib.loads((contents / 'Info.plist').read_bytes()),
-            identity, product_name, app_version, common, args.ui_art)))
+            build_components.DEFAULT_ID, product_name, app_version, common, ui_art)))
         fuses = flip_fuses(app)
-        for component in [*components, *downloads]: sign_payload(component_stage / component['id'] / 'payload')
-        write_json(resources / 'distribution.json', build_components.distribution(args.build_version))
-        downloads = build_components.write_downloads(component_stage, downloads, out / 'components')
+        for component in [*components, *downloads]: sign(sign_identity, '--payload', component_stage / component['id'] / 'payload')
+        write_json(resources / 'distribution.json', build_components.distribution(build_version))
+        downloads = build_components.write_downloads(component_stage, downloads, output / 'components')
         references = build_components.write_manifests(component_stage, components)
-        build_components.place_components(component_stage, components, resources, args.build_version, renderer=bool(args.host))
-        write_json(out / 'staging-manifest.json', dict(schema='endfield-character-distribution-stage/v1',
-            baseline=baseline, app=app.name, layout='portable', components=references, downloads=downloads,
-            accepts=build_components.accepts(resources / 'components'), electron_fuses=fuses,
-            personal_agent_runtime=harness_receipt))
-    print(app, flush=True)
-
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    for key in ['python', 'harness-runtime', 'web-dist', 'output', 'fbx-tool', 'image-lib']:
-        parser.add_argument('--' + key, type=Path, required=True)
-    parser.add_argument('--host', type=Path, help='The built metal-avatar-host; without it the app has no renderer component')
-    parser.add_argument('--electron-app', type=Path, required=True, help='The locked Electron.app')
-    parser.add_argument('--electron-dir', type=Path, required=True, help='app/electron after npm run build')
-    parser.add_argument('--helper', type=Path, required=True, help='The built ac-helper')
-    parser.add_argument('--product-name', help='The app name; default Agentic Complex')
-    parser.add_argument('--app-version', help='CFBundleShortVersionString; default ' + build_components.DEFAULT_APP_VERSION)
-    parser.add_argument('--build-version', required=True)
-    parser.add_argument('--ui-art', type=Path, help='UI art directory')
-    parser.add_argument('--game-ui', type=Path, help='The game UI art directory, shipped as the pages\' game-ui/')
-    parser.add_argument('--props', type=Path, help='The card table\'s props package file, the props.cardtable component\'s')
-    args = parser.parse_args()
-    stage(args)
+        build_components.place_components(component_stage, components, resources, build_version, renderer=bool(host))
+        return dict(app=app.name, electron_fuses=fuses, components=references, downloads=downloads,
+                    accepts=build_components.accepts(resources / 'components'),
+                    personal_agent_runtime=json.loads((harness_runtime / 'manifest.json').read_text(encoding='utf-8')))

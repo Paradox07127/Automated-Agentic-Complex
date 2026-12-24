@@ -11,7 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
-import urllib.request
+import time
 
 ROOT=Path(__file__).resolve().parents[2]
 # The canonical shell entry uses Python -I, which omits the script directory.
@@ -125,10 +125,8 @@ def prepare_vpk(cache,root=ROOT):
         DOTNET_ADD_GLOBAL_TOOLS_TO_PATH='false',DOTNET_GENERATE_ASPNET_CERTIFICATE='false')
     home.mkdir(parents=True,exist_ok=True)
     if not (dotnet/'sdk'/sdk['version']).is_dir():
-        archive=home/sdk['archive'];hashed=hashlib.sha512()
-        with urllib.request.urlopen(sdk['url'],timeout=60) as response,archive.open('wb') as out:
-            while chunk:=response.read(4*1024*1024):hashed.update(chunk);out.write(chunk)
-        if hashed.hexdigest()!=sdk['sha512']:archive.unlink();raise ValueError('dotnet_sdk_hash_mismatch: '+sdk['url'])
+        from harness_runtime import fetch
+        archive=fetch(sdk['url'],home/sdk['archive'],sdk['sha512'])
         partial=cache/(dotnet.name+'.partial')
         if partial.exists():shutil.rmtree(partial)
         partial.mkdir()
@@ -146,10 +144,12 @@ def prepare_vpk(cache,root=ROOT):
     return tool/'vpk',env
 
 
-def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,channel,root=ROOT):
-    """The Portable.zip of the signed app; vpk adds UpdateMac and sq.version to its copy, so it signs that copy again."""
-    import publish_github
-    publish_github.download_previous([str(vpk)],'osx-arm64-'+channel,releases,env)
+def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,channel,local,root=ROOT):
+    """The Portable.zip of the signed app; vpk adds UpdateMac and sq.version to its copy, so it signs that copy again. A build that
+    is not local also gets the delta from the release before."""
+    if not local:
+        import publish_github
+        publish_github.download_previous([str(vpk)],'osx-arm64-'+channel,releases,env)
     with tempfile.TemporaryDirectory(prefix='aac-vpk-') as temporary:
         # vpk takes entitlements only from a file named *.entitlements.
         entitlements=Path(temporary)/'main.entitlements'
@@ -227,7 +227,6 @@ def make_dmg(folder,app,dmg,background):
 
 
 def build(args,root=ROOT):
-    from harness_runtime import lock_hashes, prepare, validate_runtime
     profile_path=default_profile(root)
     profile_bytes=profile_path.read_bytes();profile=json.loads(profile_bytes)
     notary=None if args.skip_notarization else profile.get('notary_keychain_profile')
@@ -236,7 +235,7 @@ def build(args,root=ROOT):
     if art is not None and not (art/'brand/AppIcon.icns').is_file():raise ValueError('App icon missing: '+str(art/'brand/AppIcon.icns')+'. Render it with tools/release/render_ui_art.py.')
     game_ui=None if profile.get('game_ui') is None else root/profile['game_ui']
     props=None if profile.get('props') is None else root/profile['props']
-    identity=signing_identity(root);signing=os.environ|dict(AAC_SIGN_IDENTITY=identity)
+    identity=signing_identity(root)
     if notary and not developer_id(identity):
         raise ValueError('Notarization requires a Developer ID Application: identity. Set AAC_SIGN_IDENTITY to the full certificate name.')
     state=releasable(root,publish=notary is not None)
@@ -244,26 +243,31 @@ def build(args,root=ROOT):
     if files.get(source_fingerprint.PROFILE_KEY)!=hashlib.sha256(profile_bytes).hexdigest():
         raise ValueError('Release profile differs from the fingerprinted profile; set '+PROFILE_ENV+'='+str(profile_path))
     stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-    base=root/profile['output_root'];output=args.output or base/(stamp+'-'+state['head'][:8])
+    base=root/profile['output_root'];output=(args.output or base/(stamp+'-'+state['head'][:8])).resolve()
     if output.exists():raise ValueError('Release output already exists')
-    runtime_key=hashlib.sha256(json.dumps(lock_hashes(root),sort_keys=True).encode()).hexdigest()[:16]
-    harness=args.harness_runtime or root/'.local/cache/personal-agent-runtime'/runtime_key
+    import harness_runtime
+    runtimes=root/'.local/cache/personal-agent-runtime'
     if args.check:
-        ready=harness.exists()
-        if ready:validate_runtime(harness,root)
+        harness=harness_runtime.runtime_directory(runtimes,root)
         print(json.dumps(dict(checked=True,**state,layout='portable',output=str(output),
-            personal_agent_runtime=str(harness),personal_agent_runtime_prepared=ready,source_fingerprint=fingerprint)))
+            personal_agent_runtime=str(harness),personal_agent_runtime_prepared=harness.is_dir(),source_fingerprint=fingerprint)))
         return 0
+    seconds={};began=time.monotonic()
+    def done(stage):
+        nonlocal began
+        seconds[stage]=round(time.monotonic()-began,1);began=time.monotonic()
+        print(f'release: {stage} {seconds[stage]} s',flush=True)
     # The Windows release's pack id and version, so that both platforms publish under one tag.
     import package_windows
     build_version=args.build_version or default_build_version(datetime.datetime.now())
     version=package_windows.release_version(profile.get('app_version') or package_windows.build_components.DEFAULT_APP_VERSION,build_version)
-    web=tempfile.TemporaryDirectory(prefix='aac-web-')
-    ui=build_web(root,Path(web.name)/'ui')
-    python=Path(subprocess.check_output(['bash',str(root/'tools/platform/agentd-python.sh')],text=True, encoding='utf-8', errors='replace').strip())
-    runtime=args.python_runtime or Path(subprocess.check_output([str(python),'-I','-c','import sys;print(sys.base_prefix)'],text=True, encoding='utf-8', errors='replace').strip())
-    if args.harness_runtime:validate_runtime(harness,root,execute=True)
-    else:prepare(harness,python,root)
+    # build_app.sh starts this with agentd's Python; its base is the CPython the app carries.
+    python=Path(sys.executable)
+    scratch=tempfile.TemporaryDirectory(prefix='aac-release-');work=Path(scratch.name)
+    ui=build_web(root,work/'ui');done('web')
+    harness=harness_runtime.prepare(runtimes,python,root)
+    import electron_runtime
+    electron_app,electron=electron_runtime.prepare(root/'.local/cache/electron-runtime',root);done('runtimes')
     helper=root/'app/helpers/mac'
     # A public checkout has no renderer: its app runs text-only characters.
     renderer=root/source_fingerprint.RENDERER/'host'
@@ -272,49 +276,43 @@ def build(args,root=ROOT):
         subprocess.run(['make','-C',str(renderer.parent),'libs'],check=True)
     for package in [helper]+([renderer] if renderer.is_dir() else []):
         subprocess.run(['swift','build','-c','release','--package-path',str(package)],check=True)
-    tools=tempfile.TemporaryDirectory(prefix='aac-fbx-')
-    fbx_tool,image_lib=(Path(tools.name)/name for name in ('fbx-tool','libimage-decode.dylib'))
+    fbx_tool,image_lib=(work/name for name in ('fbx-tool','libimage-decode.dylib'))
     for target,built in (('fbx',fbx_tool),('image',image_lib)):
         subprocess.run(['bash',str(root/'characters/agentic_complex_build/motion_import/native/build.sh'),target,str(built)],check=True)
     def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True, encoding='utf-8', errors='replace').strip())
-    import electron_runtime
-    electron_app,electron=electron_runtime.prepare(root/'.local/cache/electron-runtime',root)
-    build_electron(root)
-    shell=['--electron-app',str(electron_app),'--electron-dir',str(root/'app/electron'),
-        '--helper',str(binary_path(helper)/'ac-helper'),
-        *(['--product-name',profile['product_name']] if profile.get('product_name') else []),
-        *(['--app-version',profile['app_version']] if profile.get('app_version') else [])]
-    command=[str(python),'-I',str(root/'tools/release/package_app.py'),
-        '--output',str(output),*shell,
-        *(['--host',str(binary_path(renderer)/'metal-avatar-host')] if renderer.is_dir() else []),
-        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),
-        '--image-lib',str(image_lib),*(['--ui-art',str(art)] if art else []),
-        *(['--game-ui',str(game_ui)] if game_ui else []),*(['--props',str(props)] if props else []),'--build-version',build_version]
-    subprocess.run(command,check=True,env=signing)
-    if json.loads((output/'source-manifest.json').read_text(encoding='utf-8'))['fingerprint']!=fingerprint:raise ValueError('Packaged sources differ from the source fingerprint at the start, '+fingerprint)
-    staged=json.loads((output/'staging-manifest.json').read_text(encoding='utf-8'));app=output/staged['app']
-    sign_bundle=['bash',str(root/'tools/platform/sign_bundle.sh')]
-    subprocess.run([*sign_bundle,str(app)],check=True,env=signing)
+    done('native')
+    build_electron(root);done('electron')
+    import package_app
+    output.mkdir(parents=True)
+    (output/'source-manifest.json').write_text(json.dumps(dict(schema='endfield-release-source/v1',baseline=state['head'],
+        files=files,fingerprint=fingerprint),indent=2)+'\n', encoding='utf-8')
+    staged=package_app.stage(output,python=Path(sys.base_prefix),harness_runtime=harness,web_dist=ui,
+        host=binary_path(renderer)/'metal-avatar-host' if renderer.is_dir() else None,
+        electron_app=electron_app,electron_dir=root/'app/electron',helper=binary_path(helper)/'ac-helper',
+        fbx_tool=fbx_tool,image_lib=image_lib,build_version=build_version,commit=state['head'],fingerprint=fingerprint,
+        sign_identity=identity,product_name=profile.get('product_name'),app_version=profile.get('app_version'),ui_art=art,game_ui=game_ui,props=props)
+    app=output/staged['app'];done('staging')
+    package_app.sign(identity,app);done('signing')
     vpk,vpk_env=prepare_vpk(root/'.local/cache/velopack',root)
-    portable=vpk_pack(vpk,vpk_env,app,output/'releases',package_windows.PACK_ID,version,identity,notary,args.channel,root)
+    portable=vpk_pack(vpk,vpk_env,app,output/'releases',package_windows.PACK_ID,version,identity,notary,args.channel,args.skip_notarization,root)
+    done('velopack')
     # From here the app is the one vpk packed, which an update replaces: with UpdateMac and sq.version.
     shutil.rmtree(app)
-    dmg=output/(app.stem+'.dmg')
-    with tempfile.TemporaryDirectory(prefix='.dmg-',dir=output) as folder:
+    dmg=None if args.skip_notarization else output/(app.stem+'.dmg');notarization=None
+    with tempfile.TemporaryDirectory(prefix='.unpacked-',dir=output) as folder:
         subprocess.run(['ditto','-x','-k',str(portable),folder],check=True)
         # vpk signs only for a Developer ID; any other identity signs the unpacked app as before, without hardened runtime.
-        if not developer_id(identity):subprocess.run([*sign_bundle,str(Path(folder)/app.name)],check=True,env=signing)
-        make_dmg(folder,app.name,dmg,root/DMG_BACKGROUND)
+        if not developer_id(identity):package_app.sign(identity,Path(folder)/app.name)
+        if dmg:make_dmg(folder,app.name,dmg,root/DMG_BACKGROUND)
         os.replace(Path(folder)/app.name,app)
-    if developer_id(identity):subprocess.run(['codesign','--force','--timestamp','--sign',identity,str(dmg)],check=True)
-    notarization=None
+    done('unpacking and DMG' if dmg else 'unpacking')
+    if dmg and developer_id(identity):subprocess.run(['codesign','--force','--timestamp','--sign',identity,str(dmg)],check=True)
     if notary:
         import notarize
         try:notarization=notarize.notarize(dmg,notary)
         except notarize.NotarizationError as e:raise ValueError(str(e)) from e
-    import inventory_app
-    (output/'bundle-manifest.json').write_text(json.dumps(inventory_app.inventory(app),indent=2)+'\n', encoding='utf-8')
-    smoke_path=Path(web.name)/'artifact-smoke.json'
+        done('DMG notarization')
+    smoke_path=work/'artifact-smoke.json'
     package=[]
     if profile.get('character_catalog'):
         catalog=root/profile['character_catalog'];characters=json.loads(catalog.read_text(encoding='utf-8'))
@@ -322,23 +320,25 @@ def build(args,root=ROOT):
     subprocess.run([str(python),'-I',str(root/'tools/qa/artifact_smoke.py'),'--app',str(app),'--fingerprint',fingerprint,'--output',str(smoke_path),*package])
     smoke=json.loads(smoke_path.read_text(encoding='utf-8')) if smoke_path.is_file() else {}
     if smoke.get('result')!='PASS':raise ValueError('Artifact smoke failed: '+str(smoke.get('error') or 'no result in '+str(smoke_path)))
+    done('smoke')
+    print('release: smoke '+', '.join(f'{step} {spent} s' for step,spent in smoke['seconds'].items()),flush=True)
     smoke.pop('support_dir',None)
     smoke['app']=app.name
     (output/'artifact-smoke.json').write_text(json.dumps(smoke,indent=2)+'\n', encoding='utf-8')
     if sources_moved(state,source_state(root)):raise ValueError('Sources changed while building')
+    made=dict(dmg=dmg.name) if dmg else {}
     (output/'release-receipt.json').write_text(json.dumps(dict(schema='endfield-canonical-release/v1',commit=state['head'],publish=notary is not None,**state,
-        layout='portable',app=app.name,dmg=dmg.name,distribution='portable',
+        layout='portable',distribution='portable',**made,**staged,
         velopack=dict(pack_id=package_windows.PACK_ID,version=version,channel='osx-arm64-'+args.channel),
-        electron_runtime={k:v for k,v in electron.items() if k!='files'},electron_fuses=staged['electron_fuses'],notarization=notarization,
-        components=staged['components'],downloads=staged['downloads'],accepts=staged['accepts'],
-        source_fingerprint=fingerprint,artifact_smoke=smoke),indent=2)+'\n', encoding='utf-8')
-    print(json.dumps(dict(release_ready=True,app=str(app),dmg=str(dmg),downloads=staged['downloads'],**state)))
+        electron_runtime=electron,notarization=notarization,
+        source_fingerprint=fingerprint,artifact_smoke=smoke,seconds=seconds),indent=2)+'\n', encoding='utf-8')
+    print(json.dumps(dict(release_ready=True,app=str(app),**(dict(dmg=str(dmg)) if dmg else {}),downloads=staged['downloads'],**state)))
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    for name in ['output','python-runtime','harness-runtime']:p.add_argument('--'+name,type=Path)
-    p.add_argument('--skip-notarization',action='store_true',help='Sign but do not notarize: for an app run on this Mac only')
+    p.add_argument('--output',type=Path)
+    p.add_argument('--skip-notarization',action='store_true',help='For an app run on this Mac only: not notarized, no DMG and no delta')
     p.add_argument('--channel',choices=['stable','beta'],default='stable',help='The update channel: a beta build updates from beta and regular releases')
     p.add_argument('--print-profile',action='store_true',help='Print the path of the profile in use and exit')
     p.add_argument('--build-version');p.add_argument('--check',action='store_true')

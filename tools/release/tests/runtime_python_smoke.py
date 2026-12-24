@@ -1,6 +1,5 @@
 """Staging and import smoke for a prepared runtime.python payload."""
 
-import hashlib
 from importlib import metadata
 import json
 from pathlib import Path
@@ -12,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/release'))
 import build_components
-from harness_runtime import LOCKS, SITES, lock_hashes
+from harness_runtime import SITES, runtime_directory
 
 PROBE = '''
 import importlib, json, socket, sys
@@ -39,29 +38,12 @@ print('runtime.python imports: ' + ', '.join(shared) + '; voice.gsv: ' + ', '.jo
 '''
 
 
-@unittest.skipUnless((ROOT / '.git').exists(), 'finds the main checkout through git')
+@unittest.skipUnless((ROOT / '.local').is_dir(), 'a public checkout has no prepared runtime')
 class RuntimePythonSmokeTests(unittest.TestCase):
     def test_standalone_imports(self):
-        main = Path(subprocess.check_output(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-                                           cwd=ROOT, text=True, encoding='utf-8', errors='replace').strip()).parent
-        python = main / 'agent/.venv/bin/python'
-        if not python.exists():
-            self.skipTest('No agent/.venv in ' + str(main))
-        if not (main / '.local').is_dir():
-            self.skipTest('No .local release inputs in ' + str(main))
-        key = hashlib.sha256(json.dumps(lock_hashes(), sort_keys=True).encode()).hexdigest()[:16]
-        prepared = main / '.local/cache/personal-agent-runtime' / key
-        if not prepared.is_dir():
-            # The main checkout's runtimes are prepared from its own locks.
-            changed = [name for name in LOCKS
-                       if not (main / name).is_file() or (main / name).read_bytes() != (ROOT / name).read_bytes()]
-            if changed:
-                self.fail(f'lock input changed: {", ".join(changed)}; the release runtime for this key ({key}) is not built')
-        for path in (python, prepared / 'manifest.json', *(prepared / site for site in SITES)):
-            self.assertTrue(path.exists(), 'Missing release input: ' + str(path))
-        runtime = Path(subprocess.check_output([str(python), '-I', '-B', '-c',
-            'import sys; print(sys.base_prefix)'], text=True, encoding='utf-8', errors='replace').strip())
-        self.assertTrue((runtime / 'bin/python3').is_file(), 'Missing release input: ' + str(runtime / 'bin/python3'))
+        prepared = runtime_directory(ROOT / '.local/cache/personal-agent-runtime')
+        self.assertTrue(prepared.is_dir(), 'Prepare the runtime of these locks: tools/release/harness_runtime.py')
+        runtime = Path(sys.base_prefix)
         modules = {}
         # Read the locked wheel RECORDs, never the staged copy being tested.
         for site in SITES:

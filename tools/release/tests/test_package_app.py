@@ -7,12 +7,10 @@ import plistlib
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from package_app import stage
 import package_app
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_breeze, fake_gsv, fake_meshoptimizer_license
@@ -50,7 +48,7 @@ class SingleAppStageTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        self.sign = self.enterContext(patch.object(package_app, 'sign_payload', create=True))
+        self.sign = self.enterContext(patch.object(package_app, 'sign'))
         self.enterContext(patch.object(package_app, 'slim_binaries'))
         fake_gsv(self, self.root)
         fake_breeze(self, self.root)
@@ -69,27 +67,27 @@ class SingleAppStageTests(unittest.TestCase):
         art = self.root / 'art'; (art / 'brand').mkdir(parents=True)
         (art / 'brand/AppIcon.icns').write_bytes(b'icon')
         (art / 'brand/emblem.png').write_bytes(b'emblem')
-        self.args = SimpleNamespace(output=self.root / 'out',
+        self.output = self.root / 'out'; self.output.mkdir()
+        self.args = dict(commit='c' * 40, fingerprint='F' * 64, sign_identity='-',
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
             fbx_tool=synthetic_fbx_tool(binaries), image_lib=synthetic_library(binaries, 'libimage-decode.dylib'),
             game_ui=None, props=None,
             **electron_fields(self, binaries))
-        self.contents = self.args.output / 'Agentic Complex.app/Contents'
+        self.contents = self.output / 'Agentic Complex.app/Contents'
         self.resources = self.contents / 'Resources'
         self.components = self.resources / 'components'
 
     def test_the_staged_app_has_its_runtime_and_can_start_without_characters(self):
-        self.sign.side_effect = lambda payload: (payload / 'signed').write_bytes(b'synthetic signature')
-        self.args.props, self.args.game_ui = card_table_inputs(self.root)
-        stage(self.args)
-        store = check_downloads(self, self.args.output, self.resources)
+        self.sign.side_effect = lambda identity, option, payload: (payload / 'signed').write_bytes(b'synthetic signature')
+        self.args['props'], self.args['game_ui'] = card_table_inputs(self.root)
+        package_app.stage(self.output, **self.args)
+        store = check_downloads(self, self.output, self.resources)
         check_card_table(self, self.components, store)
         self.assertTrue((store.payload('voice.gsv') / 'signed').is_file())
         info = plistlib.loads((self.contents / 'Info.plist').read_bytes())
         self.assertEqual(info['CFBundleIdentifier'], 'local.agenticcomplex.companion')
-        source = json.loads((self.args.output / 'source-manifest.json').read_bytes())
-        self.assertEqual(info['AgenticComplexBuildFingerprint'], source['fingerprint'])
+        self.assertEqual(info['AgenticComplexBuildFingerprint'], 'F' * 64)
         for binary in (info['CFBundleExecutable'], 'AgenticComplexMetalAvatar', 'ac-helper'):
             self.assertTrue(os.access(self.contents / 'MacOS' / binary, os.X_OK), binary)
         for lang in ('en', 'ja', 'zh_CN', 'zh_TW'):
@@ -100,7 +98,7 @@ class SingleAppStageTests(unittest.TestCase):
         self.assertFalse([p for p in self.contents.rglob('*') if p.is_dir() and not p.is_symlink() and not any(p.iterdir())])
         framework = 'Frameworks/Electron Framework.framework/Electron Framework'
         self.assertEqual((self.contents / framework).read_bytes(), b'fused')
-        self.assertEqual((self.args.electron_app / 'Contents' / framework).read_bytes(), b'synthetic library')
+        self.assertEqual((self.args['electron_app'] / 'Contents' / framework).read_bytes(), b'synthetic library')
         app = self.resources / 'app'
         entry = json.loads((app / 'package.json').read_text(encoding='utf-8'))['main']
         for path in (entry, 'dist/preload.cjs', 'dist/native/preview.node', 'tray/wide-normal.png',
@@ -127,7 +125,7 @@ class SingleAppStageTests(unittest.TestCase):
         result = subprocess.run([str(python / 'payload' / python_entry), str(agentd / 'payload' / tool_entry), 'compose',
                                  '--output', str(composed)], capture_output=True, text=True, encoding='utf-8', errors='replace')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(distribution['buildVersion'], self.args.build_version)
+        self.assertEqual(distribution['buildVersion'], self.args['build_version'])
         self.assertEqual(json.loads((composed / 'current.json').read_text(encoding='utf-8'))['characters'], [])
 
         # Load the staged importers with the same roots as motion_tool, without a checkout on sys.path.

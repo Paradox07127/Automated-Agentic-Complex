@@ -3,37 +3,23 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_components import PLATFORMS, SITE_UNUSED
-from harness_runtime import (HOST, LAYOUT, SITES, check_voice_wheels, inventory_tree, lock_hashes, pi_bundle, pi_version, python_pins, digest,
-                             validate_runtime, verify_node)
-
-
-def distribution(site, name, version, payload=None):
-    info = site / (name.replace('-', '_') + '-' + version + '.dist-info')
-    info.mkdir(parents=True)
-    (info / 'METADATA').write_text(f'Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n', encoding='utf-8')
-    records = [str((info / 'METADATA').relative_to(site)), str((info / 'RECORD').relative_to(site))]
-    for path, content in (payload or {}).items():
-        target = site / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_text(content, encoding='utf-8'); records.append(path)
-    (info / 'RECORD').write_text('\n'.join(record + ',,' for record in records) + '\n', encoding='utf-8')
-
-
-def write_manifest(directory):
-    manifest = {'schema': 'endfield-personal-agent-runtime/v1', 'locks': lock_hashes(),
-                'node_version': '24.22.1', 'pi_version': pi_version(), 'files': inventory_tree(directory)}
-    (directory / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+import harness_runtime
+from harness_runtime import HOST, LAYOUT, LOCKS, lock_hashes, pi_bundle, pi_version, prepare, refuse_outside_links, verify_node
 
 
 def prepared_fixture(directory, platform=HOST):
     """Synthetic packaging fixture; never presented as an executable runtime."""
     directory.mkdir(parents=True)
     component_platform = next(key for key, value in PLATFORMS.items() if value[0] == platform)
-    for site, locks in SITES.items():
-        for name, version in python_pins(locks).items(): distribution(directory / site, name, version)
+    for site in SITE_UNUSED:
+        (directory / site).mkdir(); (directory / site / 'package.py').write_text('', encoding='utf-8')
         for unused in SITE_UNUSED[site]['all'] + SITE_UNUSED[site].get(component_platform, ()):
             path = directory / site / unused.replace('*', '1'); path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('unused', encoding='utf-8')
@@ -43,55 +29,48 @@ def prepared_fixture(directory, platform=HOST):
     pi = directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent'; pi.mkdir(parents=True)
     (pi / 'package.json').write_text(json.dumps({'name': '@earendil-works/pi-coding-agent', 'version': pi_version()}), encoding='utf-8')
     (directory / 'pi-runtime/THIRD-PARTY-LICENSES.txt').write_text('synthetic notices', encoding='utf-8')
-    write_manifest(directory)
+    (directory / 'manifest.json').write_text(json.dumps({'locks': lock_hashes(), 'node_version': '24.22.1',
+                                                         'pi_version': pi_version()}), encoding='utf-8')
     return directory
-
-
-def wheels_lock(root, wheels):
-    path = root / 'app/packaging/voice-frontend-wheels.lock.json'; path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({'schema': 'endfield-built-wheels/v1', 'wheels': wheels}), encoding='utf-8')
-
-
-class VoiceLockTests(unittest.TestCase):
-
-    def test_the_built_wheels_must_be_there_with_their_pinned_hash(self):
-        built = {'name': 'pkg', 'version': '1.0', 'sdist': {'url': 'https://files.pythonhosted.org/pkg-1.0.tar.gz', 'sha256': '0' * 64}}
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary) / 'checkout'; wheels = Path(temporary) / 'wheels'; wheels.mkdir()
-            wheel = wheels / 'pkg-1.0-py3-none-any.whl'; wheel.write_bytes(b'built')
-            pinned = {'file': wheel.name, 'sha256': digest(wheel), 'toolchain': {}}
-            wheels_lock(root, [built | {'platforms': {'darwin-arm64': pinned, 'win32-x64': {'file': '', 'sha256': '', 'toolchain': {}}}}])
-            check_voice_wheels(wheels, root, 'darwin-arm64')
-            with self.assertRaisesRegex(ValueError, 'voice_wheel_missing: pkg  in'): check_voice_wheels(wheels, root, 'win32-x64')
-            wheel.write_bytes(b'another build')
-            with self.assertRaisesRegex(ValueError, 'voice_wheel_missing: pkg pkg-1.0-py3-none-any.whl'):
-                check_voice_wheels(wheels, root, 'darwin-arm64')
-            wheel.unlink()
-            with self.assertRaisesRegex(ValueError, 'voice_wheel_missing'): check_voice_wheels(wheels, root, 'darwin-arm64')
 
 
 class HarnessPackagingTests(unittest.TestCase):
 
-    def test_package_rejects_missing_dependencies_before_staging(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = prepared_fixture(Path(temporary) / 'runtime')
-            self.assertEqual(validate_runtime(directory)['pi_version'], pi_version())
-            (directory / LAYOUT[HOST]['node']).unlink()
-            with self.assertRaisesRegex(ValueError, 'integrity_mismatch'): validate_runtime(directory)
+    def prepare(self, root, cache, fail=False):
+        """prepare on a checkout of lock files, with stubs for what downloads, installs and runs."""
+        def fetch(url, path, want):
+            with zipfile.ZipFile(path, 'w') as packed: packed.writestr(Path(path).stem + '/LICENSE', 'node notice')
+            return path
 
-    def test_prepared_site_rejects_unlocked_distributions(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = prepared_fixture(Path(temporary) / 'runtime')
-            distribution(directory / 'python-site', 'unrelated-package', '1.0')
-            write_manifest(directory)
-            with self.assertRaisesRegex(ValueError, 'unrelated-package'):
-                validate_runtime(directory)
+        def install(pip_python, staging, wheels, root):
+            for site in SITE_UNUSED: (staging / site).mkdir()
+            if fail: raise ValueError('pip failed')
+        wheels = root / 'wheels'; wheels.mkdir(exist_ok=True); (wheels / 'pkg-1.0-py3-none-any.whl').touch()
+        pi = types.SimpleNamespace(install_runtime=lambda destination, *a, **k: destination.mkdir())
+        with patch.multiple(harness_runtime, fetch=fetch, install_python_sites=install, verify_node=lambda *a: None), \
+                patch('harness_runtime.subprocess.run'), \
+                patch.dict(sys.modules, {'character_agent.harness.pi_install_runtime': pi}):
+            return prepare(cache, sys.executable, root, wheels)
 
-    def test_source_lock_change_invalidates_cached_runtime(self):
+    def test_a_runtime_is_made_once_per_content_of_the_locks_and_never_half_made(self):
+        node = {'platform': HOST, 'version': '24.22.1', 'archive': 'node-v24.zip', 'url': 'https://nodejs.org/dist/node-v24.zip', 'sha256': '0' * 64}
+        pi = {'packages': {'node_modules/@earendil-works/pi-coding-agent': {'version': '1'}}}
         with tempfile.TemporaryDirectory() as temporary:
-            directory = prepared_fixture(Path(temporary) / 'runtime')
-            with patch('harness_runtime.lock_hashes', return_value={'new-lock': 'changed'}):
-                with self.assertRaisesRegex(ValueError, 'locks_stale'): validate_runtime(directory)
+            root, cache = Path(temporary).resolve() / 'checkout', Path(temporary).resolve() / 'cache'
+            for name in LOCKS:
+                (root / name).parent.mkdir(parents=True, exist_ok=True); (root / name).write_text('one', encoding='utf-8')
+            (root / LOCKS[2]).write_text(json.dumps(pi), encoding='utf-8')
+            (root / LOCKS[3]).write_text(json.dumps(node), encoding='utf-8')
+            (root / LOCKS[6]).write_text(json.dumps({'wheels': [{'name': 'pkg', 'version': '1.0'}]}), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'pip failed'): self.prepare(root, cache, fail=True)
+            self.assertEqual(list(cache.iterdir()), [])
+            made = self.prepare(root, cache)
+            self.assertTrue((made / 'manifest.json').is_file())
+            self.assertEqual(self.prepare(root, cache, fail=True), made)
+            (root / LOCKS[0]).write_text('two', encoding='utf-8')
+            self.assertNotEqual(self.prepare(root, cache), made)
+            (root / LOCKS[6]).write_text(json.dumps({'wheels': [{'name': 'pkg', 'version': '2.0'}]}), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'voice_wheel_missing: pkg 2.0 in .*build_voice_wheels.py'): self.prepare(root, cache)
 
     def test_the_number_of_the_pi_bundle_changes_with_what_is_in_it_alone(self):
         locks = lock_hashes(); number = pi_bundle(locks)
@@ -107,7 +86,7 @@ class HarnessPackagingTests(unittest.TestCase):
                 import _winapi
                 _winapi.CreateJunction(str(root / 'outside'), str(directory / 'escape'))
             else: (directory / 'escape').symlink_to(root / 'outside')
-            with self.assertRaisesRegex(ValueError, 'external_symlink'): inventory_tree(directory)
+            with self.assertRaisesRegex(ValueError, 'external_symlink'): refuse_outside_links(directory)
 
     def test_homebrew_linkage_is_rejected_even_for_matching_node_version(self):
         with patch('harness_runtime.subprocess.check_output', side_effect=[

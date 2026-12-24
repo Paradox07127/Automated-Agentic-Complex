@@ -9,7 +9,7 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` is the sole macOS release entry point. It reads the [release profile](#release-profile). The final JSON line includes the app and DMG paths. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs `Agentic Complex.app` into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. `components/` in the output directory holds the components the app does not carry. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG. With `--downloads` a run also uploads the component archives of `components/` beside each `releases/` to the one fixed release `downloads`, which the app downloads them from. Release packaging does not make the motion capture and motion generation components: add a new version of either with `--component <entry>`.
+- `build_app.sh` is the sole macOS release entry point. It reads the [release profile](#release-profile). The final JSON line includes the path of the app and, when there is one, of the DMG. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs `Agentic Complex.app` into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. With `--skip-notarization` no DMG is made, and the release before is not downloaded for a delta package. `components/` in the output directory holds the components the app does not carry. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG. With `--downloads` a run also uploads the component archives of `components/` beside each `releases/` to the one fixed release `downloads`, which the app downloads them from. Release packaging does not make the motion capture and motion generation components: add a new version of either with `--component <entry>`.
 - See [release components](../../docs/components.en.md) for the components, installation, and what happens when components are missing.
 - **Windows (WIP)**: `tools/release/package_windows.py` builds the `Agentic Complex\` directory on Windows and `vpk pack` makes the installer and portable zip; see [Windows portable directory](#windows-portable-directory).
 - A package for your own use (`--skip-notarization`, or a profile without `notary_keychain_profile`) needs only a commit on `main` and no uncommitted shipping sources. A package for others (it is notarized) also needs that commit to have passed the commit, Mac and Windows profiles. `releasable` in `release.py` is the one rule; Windows packaging uses it too.
@@ -55,11 +55,10 @@ The body given to `publish_github.py --notes` is also this version's mail in the
 
 ## Preparing the harness runtime
 
-To prepare and validate the `harness.pi` and Python dependency cache without building an app:
+To prepare the `harness.pi` and Python dependency cache without building an app; `directory` in the final JSON line is where it is:
 
 ```sh
-agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual
-agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual --check
+agent/.venv/bin/python -I tools/release/harness_runtime.py
 ```
 
 Build the voice text frontend's two wheels first (this needs the network and a C compiler; on Windows run it in an MSVC x64 environment). They go to `.local/cache/voice-frontend-wheels/<platform>/`:
@@ -68,7 +67,7 @@ Build the voice text frontend's two wheels first (this needs the network and a C
 agent/.venv/bin/python -I tools/release/build_voice_wheels.py
 ```
 
-The release entry reads `.local/cache/personal-agent-runtime/<key>`, where the key is the first 16 hex digits of the sha256 of the lock files' hashes, so a change to any lock needs a runtime prepared under the new key.
+It goes to `.local/cache/personal-agent-runtime/<key>`, which the release entry uses too, and prepares itself when it is not there. The key comes from the contents of the lock files, so a change to any lock is a new directory. A directory gets that name only once it is complete, and one that is there is taken as it is. `--cache` names another parent directory.
 
 On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macOS's `agent/.venv/bin/python`. See [harness runtime](#harness-runtime) for its contents.
 
@@ -91,20 +90,18 @@ bash app/build_app.sh --check            # Check release inputs without building
 
 - `--output <directory>` selects a new output directory. The default is `app/build/releases/<timestamp>-<first-eight-commit-characters>/`.
 - `--build-version <version>` sets `CFBundleVersion` and the versions of host, renderer, web-ui, and agentd. The default is the build timestamp.
-- On success, the final JSON line has `release_ready: true` and gives the app path in `app`.
+- Each step prints the seconds it took when it is done. On success, the final JSON line has `release_ready: true` and gives the app path in `app`.
 
 The output directory contains the following.
 
 | File | Contents |
 |---|---|
 | `Agentic Complex.app` | The app and the components it carries |
-| `Agentic Complex.dmg` | The first-install disk image |
+| `Agentic Complex.dmg` | The first-install disk image; absent with `--skip-notarization` |
 | `releases/` | Velopack's `.nupkg`, portable zip and update feed |
 | `components/` | The archives and catalog entries of `voice.gsv` (and `props.cardtable` when the profile has `props`) |
-| `release-receipt.json` | Commit, layout, component references, entries of the downloadable components (`downloads`), source fingerprint, whether it may be published (`publish`), and smoke-test results |
-| `staging-manifest.json` | Layout, component references, and entries of the downloadable components |
+| `release-receipt.json` | Commit, layout, component references, entries of the downloadable components (`downloads`), provenance of the harness runtime, source fingerprint, whether it may be published (`publish`), smoke-test results, and the seconds of each step (`seconds`) |
 | `source-manifest.json` | Packaged source files and source fingerprint |
-| `bundle-manifest.json` | Files in the signed app |
 | `artifact-smoke.json` | Artifact smoke-test results |
 
 Mach-O files in component payloads are signed once during component assembly and copied byte-for-byte into the app. App signing skips `Contents/Resources/components/`.
@@ -115,13 +112,12 @@ Mach-O files in component payloads are signed once during component assembly and
 
 The release entry point is `bash app/build_app.sh`, which calls `tools/release/release.py`. The tools in `tools/release/`:
 
-- `release.py`: the mainline release. It checks main, uncommitted product sources, the gate verdicts a public package needs and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs `inventory_app.py` and the artifact smoke test, and writes `release-receipt.json`.
-- `package_app.py`: assembles `Agentic Complex.app` and its components, and writes `source-manifest.json` and `staging-manifest.json`.
+- `release.py`: the mainline release. It checks main, uncommitted product sources, the gate verdicts a public package needs and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs the artifact smoke test, and writes `source-manifest.json` and `release-receipt.json`.
+- `package_app.py`: assembles `Agentic Complex.app` and its components.
 - `build_components.py`: stages each component's payload before signing and writes its `component.json` after signing; those `DOWNLOADS` names go to `components/`, not into the app.
 - `component_manifest.py`: writes component manifests.
 - `component_index.py`: writes component archives, their entries and `components-index.json`.
-- `harness_runtime.py`: prepares and validates the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
-- `inventory_app.py`: the signed app's file list `bundle-manifest.json`.
+- `harness_runtime.py`: prepares the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
 - `source_fingerprint.py`, `gate_receipt.py`: which files the release is built from (`shipping_path`: what ships plus the release tools), their source fingerprint, and the gate receipts `tools/qa/gate.py` writes.
 
 ### Release profile keys
@@ -143,7 +139,7 @@ The host is assembled from Electron's official macOS or Windows release, not fro
 python3 -I tools/release/electron_runtime.py
 ```
 
-The default cache is `.local/cache/electron-runtime/`. It keeps the verified archive, which is not downloaded again while its hash matches, and unpacks it afresh into `electron-v<version>-<platform>/` with `Electron.app` and the release's license files. On macOS unpacking uses `/usr/bin/ditto`, which keeps the framework symlinks and executable bits that Python's `zipfile` drops. The Windows zip has no links and is unpacked with `zipfile`; its root holds `electron.exe`, its DLLs, `resources/`, `locales/` and the license files.
+The default cache is `.local/cache/electron-runtime/`. The archive is unpacked into `electron-v<version>-<platform>-<first 12 of the archive's hash>/`, which gets that name once it is complete and is then taken as it is, with `Electron.app` and the release's license files. On macOS unpacking uses `/usr/bin/ditto`, which keeps the framework symlinks and executable bits that Python's `zipfile` drops. The Windows zip has no links and is unpacked with `zipfile`; its root holds `electron.exe`, its DLLs, `resources/`, `locales/` and the license files.
 
 The lock's top-level fields are the `darwin-arm64` entry; `platforms.win32-x64` gives `archive`, `url` and `sha256` of the Windows asset of the same release, and the other fields are shared.
 
@@ -214,11 +210,11 @@ A release has one harness: Pi, in the `harness.pi` component. No Claude Agent SD
 - The Python packages are installed from `agent/agentd/requirements-character-agent.lock` and `app/packaging/requirements-content.lock` (numpy for the VMD importer) with mandatory wheel hashes. Every platform wheel carries a second `--hash` (the `win_amd64` cp312 wheel); `pywin32` (used only on Windows) is pinned with `; sys_platform == "win32"` and skipped on macOS.
 - Preparation always installs Pi's locked npm tree (without lifecycle scripts), bundles it with esbuild, and adds the official standalone Node binary. Node's version and SHA256 are pinned in `app/packaging/node-runtime.lock.json`: its top-level fields are the `darwin-arm64` tarball, and `platforms.win32-x64` gives `archive`, `url` and `sha256` of the official `node-v<version>-win-x64.zip`. On macOS the version and Mach-O library checks reject a Homebrew launcher; on Windows only the version is checked.
 - After `npm ci` the installer bundles what `pi_runner.mjs` uses with esbuild into `@earendil-works/pi-coding-agent/dist` (whitespace and syntax minified, names kept) and removes the rest of `node_modules`, leaving the `@aws-sdk`, `@smithy` and `@google` provider SDKs out of the bundle; beside it, Pi's package directory keeps only `package.json` and `docs/codemode.md`, which the codemode tool's description tells the model to read.
-- The preparation tool uses a temporary installer venv and adds neither pip nor packages to the developer interpreter. Cached payloads record the source-lock hashes and every file and link hash; missing files, altered permissions, external links, stale locks, wrong package versions and a missing Node or Pi tree fail validation. Packaging copies site-packages exclusively from the prepared, hash-locked wheel installation, without the parts the app never loads (`SITE_UNUSED` in `build_components.py`); a listed path that a package upgrade moved fails the build with `site_unused_path_missing`. In `runtime.python` only the packages agentd imports at its start carry `.pyc` files.
-- The voice text frontend (the segmentation and G2P packages of gsv.cpp's text sidecar) installs by `app/packaging/requirements-voice-frontend.lock` into the prepared runtime's `voice-site` and ships in `voice.gsv/payload/text-frontend/site/`, which the text sidecar adds to its path; packages both sides need ship once, in `runtime.python`. It installs without dependency resolution (`--no-deps`): `g2p-en` declares the GPL package `distance` but never imports it. No Korean packages are included. `jieba` and `pyopenjtalk` have only sdists on PyPI; `tools/release/build_voice_wheels.py` builds their wheels into `.local/cache/voice-frontend-wheels/<platform>/` (`darwin-arm64` or `win32-x64`). The jieba wheel has the same name and different bytes on the two platforms, hence one directory each. `app/packaging/voice-frontend-wheels.lock.json` pins each wheel's sha256; preparing fails with `voice_wheel_missing` when a wheel is absent or its hash differs. The voice.gsv component ships the text sidecar itself (`text-frontend/tools/text_sidecar.py`).
-- Original dependency licence notices stay inside their packages. `staging-manifest.json` records the runtime's provenance and every component reference; `release-receipt.json` copies the references and records the layout.
+- The preparation tool uses a temporary installer venv and adds neither pip nor packages to the developer interpreter. A prepared directory records the source-lock hashes; a link that leaves the directory fails the preparation. Packaging copies site-packages exclusively from the prepared, hash-locked wheel installation, without the parts the app never loads (`SITE_UNUSED` in `build_components.py`); a listed path that a package upgrade moved fails the build with `site_unused_path_missing`. In `runtime.python` only the packages agentd imports at its start carry `.pyc` files.
+- The voice text frontend (the segmentation and G2P packages of gsv.cpp's text sidecar) installs by `app/packaging/requirements-voice-frontend.lock` into the prepared runtime's `voice-site` and ships in `voice.gsv/payload/text-frontend/site/`, which the text sidecar adds to its path; packages both sides need ship once, in `runtime.python`. It installs without dependency resolution (`--no-deps`): `g2p-en` declares the GPL package `distance` but never imports it. No Korean packages are included. `jieba` and `pyopenjtalk` have only sdists on PyPI; `tools/release/build_voice_wheels.py` builds their wheels into `.local/cache/voice-frontend-wheels/<platform>/` (`darwin-arm64` or `win32-x64`). `app/packaging/voice-frontend-wheels.lock.json` pins their versions and the address and sha256 of their sdists; preparing fails with `voice_wheel_missing` when the wheel of that version is absent. The voice.gsv component ships the text sidecar itself (`text-frontend/tools/text_sidecar.py`).
+- Original dependency licence notices stay inside their packages. `release-receipt.json` records the runtime's provenance, every component reference and the layout.
 - Payload paths: Node is `harness.pi/payload/node/bin/node`, Pi is `harness.pi/payload/pi-runtime`, and Node's licence is `harness.pi/payload/licenses/Node-LICENSE`. A prepared Windows runtime keeps the zip layout (`node/node.exe` and `node/node_modules/npm`), and the installer venv's interpreter is `Scripts\python.exe`.
-- `--check` on the release entry is read-only: it reports the layout and whether the dependency cache is prepared. A normal build prepares the cache when needed. An explicit `--harness-runtime <absolute path>` must already validate. The stand-alone commands are in [Preparing the harness runtime](#preparing-the-harness-runtime).
+- `--check` on the release entry is read-only: it reports the layout and whether the dependency cache is prepared. A normal build prepares the cache when needed. The stand-alone commands are in [Preparing the harness runtime](#preparing-the-harness-runtime).
 
 ### Windows portable directory
 

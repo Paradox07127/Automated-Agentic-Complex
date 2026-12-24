@@ -17,7 +17,7 @@ from character_library import container, version_key, write_json
 import component_index
 from component_manifest import write_component
 from engine_build import visual_studios
-from harness_runtime import LAYOUT, lock_hashes, pi_bundle
+from harness_runtime import LAYOUT, VOICE_LOCK, lock_hashes, pi_bundle, voice_wheels
 from infra.platform import lock_file
 from source_fingerprint import CONTENT_PACKAGES, CONTENT_SOURCES, digest
 
@@ -39,7 +39,6 @@ PYTHON_SKIPPED = ('include', 'share', 'lib/pkgconfig', 'lib/libpython3.12.dylib'
 PYTHON_SKIPPED_PREFIXES = {'lib': ('tcl', 'tk', 'itcl', 'thread', 'libtcl'), 'bin': ('2to3', 'idle3', 'pip')}
 # voice.gsv's sources: lock.json, build.py, stage_frontend.py (the text sidecar) and LICENSES/ (windows/ on Windows only).
 GSV = ROOT / 'voice/gsv'
-VOICE_REQUIREMENTS = ROOT / 'app/packaging/requirements-voice-frontend.lock'
 # The built gsv_server per platform and build key; tools/qa/gate_daemon.py links it into each checkout.
 GSV_CACHE = ROOT / '.local/cache/gsv-server'
 # What voice/gsv/build.py writes on Windows: gsv_server.exe and the ggml DLLs it loads from its own directory.
@@ -391,7 +390,8 @@ def gsv_inputs():
     read = lambda path: json.loads(path.read_text(encoding='utf-8'))
     lock = {name: value for name, value in read(GSV / 'lock.json').items() if name not in ('version', 'inputs')}
     return hashlib.sha256(json.dumps(
-        [lock, read(GSV / 'frontend.lock.json'), VOICE_REQUIREMENTS.read_text(encoding='utf-8'), SITE_UNUSED['voice-site']],
+        [lock, read(GSV / 'frontend.lock.json'), (ROOT / VOICE_LOCK).read_text(encoding='utf-8'), voice_wheels(),
+         SITE_UNUSED['voice-site']],
         sort_keys=True).encode()).hexdigest()
 
 
@@ -462,7 +462,6 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage, python, prepared = map(Path, (stage, python, harness_runtime))
     prepared = prepared.resolve()
     harness_platform, stage_python, fbx_name, music_name, image_name = PLATFORMS[platform]
-    # release.py validated all of the prepared runtime, package_windows.py nothing.
     manifest = json.loads((prepared / 'manifest.json').read_text(encoding='utf-8'))
     if manifest['locks'] != lock_hashes(): raise ValueError('harness_runtime_locks_stale')
     bundle = pi_bundle(manifest['locks'])

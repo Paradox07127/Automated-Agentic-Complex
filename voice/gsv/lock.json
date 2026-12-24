@@ -1,6 +1,6 @@
 {
   "version": "0.1.7",
-  "inputs": "f8fbee31e1408760e29fe5bcdaf5db4a0a2f64938d1ef44f4103e352e51188f0",
+  "inputs": "66f6d4ee09685ca3faaa5d9c692fb4ff7e826ce2be5777dac5d76d8ee1e7accb",
   "gsv.cpp": {
     "url": "https://github.com/KakaruHayate/gsv.cpp",
     "tag": "v0.1.3",

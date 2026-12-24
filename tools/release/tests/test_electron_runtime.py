@@ -58,7 +58,7 @@ def fixture_root(directory, sha256=None, data=None, windows=None):
 
 
 def serve(data):
-    return patch('electron_runtime.urllib.request.urlopen', side_effect=lambda *args, **kwargs: io.BytesIO(data))
+    return patch('harness_runtime.urllib.request.urlopen', side_effect=lambda *args, **kwargs: io.BytesIO(data))
 
 
 class ElectronRuntimeTests(unittest.TestCase):
@@ -66,7 +66,7 @@ class ElectronRuntimeTests(unittest.TestCase):
         data = synthetic_zip()
         with tempfile.TemporaryDirectory() as temporary:
             root = fixture_root(Path(temporary) / 'root', sha256='0' * 64); cache = Path(temporary) / 'cache'
-            with serve(data), self.assertRaisesRegex(ValueError, 'electron_archive_hash_mismatch'):
+            with serve(data), self.assertRaisesRegex(ValueError, 'download_hash_mismatch'):
                 prepare(cache, root, platform='darwin-arm64')
             self.assertEqual(list(cache.iterdir()), [])
 
@@ -76,10 +76,21 @@ class ElectronRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = fixture_root(Path(temporary) / 'root', data=data)
             with serve(data): app, _ = prepare(Path(temporary) / 'cache', root, platform='darwin-arm64')
+            with patch('harness_runtime.urllib.request.urlopen', side_effect=AssertionError('downloaded again')):
+                self.assertEqual(prepare(Path(temporary) / 'cache', root, platform='darwin-arm64')[0], app)
             framework = app / 'Contents/Frameworks/Electron Framework.framework'
             self.assertEqual(os.readlink(framework / 'Versions/Current'), 'A')
             self.assertEqual(os.readlink(framework / 'Electron Framework'), 'Versions/Current/Electron Framework')
             self.assertTrue(os.access(app / 'Contents/MacOS/Electron', os.X_OK))
+
+    def test_a_download_that_was_cut_is_tried_again(self):
+        data, windows = synthetic_zip(), synthetic_windows_zip()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = fixture_root(Path(temporary) / 'root', data=data, windows=windows)
+            answers = [io.BytesIO(windows[:40]), OSError('reset'), io.BytesIO(windows)]
+            with patch('harness_runtime.urllib.request.urlopen', side_effect=answers):
+                app, _ = prepare(Path(temporary) / 'cache', root, platform='win32-x64')
+            self.assertTrue((app / 'electron.exe').is_file())
 
     def test_windows_release_unpacks_to_a_root_with_electron_exe(self):
         data, windows = synthetic_zip(), synthetic_windows_zip()

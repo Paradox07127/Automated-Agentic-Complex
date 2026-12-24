@@ -9,7 +9,7 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` 是唯一的 macOS 发行入口，读[发行 profile](#发行配置)，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。加 `--downloads` 时还把各 `releases/` 旁边 `components/` 里的组件压缩包传到固定的 `downloads` release，应用从那里下载。动捕和动作生成组件不由发行打包产出，有新版本时用 `--component <条目>` 另加。
+- `build_app.sh` 是唯一的 macOS 发行入口，读[发行 profile](#发行配置)，最后一行 JSON 给出 app 的路径，有 DMG 时也给出它的。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。带 `--skip-notarization` 时不做 DMG，也不下载上一版来做增量包。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。加 `--downloads` 时还把各 `releases/` 旁边 `components/` 里的组件压缩包传到固定的 `downloads` release，应用从那里下载。动捕和动作生成组件不由发行打包产出，有新版本时用 `--component <条目>` 另加。
 - 组件、安装和缺组件时的表现见 [components.md](../../docs/components.md)。
 - **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[Windows 便携版](#windows-便携版)。
 - 自己用的包（`--skip-notarization`，或 profile 没有 `notary_keychain_profile`）只要求提交在 `main` 上、发行源码没有未提交的改动。给别人用的包（会公证）还要求这个提交通过了提交档、Mac 档和 Windows 档；`release.py` 的 `releasable` 是唯一的判断，Windows 打包也用它。
@@ -55,11 +55,10 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 
 ## 准备内核运行时
 
-不构建 app，单独准备并校验 `harness.pi` 和 Python 依赖的缓存：
+不构建 app，单独准备 `harness.pi` 和 Python 依赖的缓存；最后一行 JSON 的 `directory` 是它的目录：
 
 ```sh
-agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual
-agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache/personal-agent-runtime/manual --check
+agent/.venv/bin/python -I tools/release/harness_runtime.py
 ```
 
 准备前先编语音文本前端的两个 wheel（要联网和 C 编译器；Windows 上在 MSVC x64 环境里跑），它们写到 `.local/cache/voice-frontend-wheels/<平台>/`：
@@ -68,7 +67,7 @@ agent/.venv/bin/python -I tools/release/harness_runtime.py --output .local/cache
 agent/.venv/bin/python -I tools/release/build_voice_wheels.py
 ```
 
-发行入口读 `.local/cache/personal-agent-runtime/<键>`，键是各锁文件哈希的 sha256 前 16 位，所以改了任何一个锁都要按新键重新准备。
+它写到 `.local/cache/personal-agent-runtime/<键>`，发行入口也用这个目录，没有就自己准备。键由各锁文件的内容算出，所以改了任何一个锁就是一个新目录。目录做完整了才改成这个名字，已经在的直接用。`--cache` 换上级目录。
 
 Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 macOS 的 `agent/.venv/bin/python`。内容见[内核运行时](#内核运行时)。
 
@@ -93,20 +92,18 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 
 - `--output <目录>`：输出目录，不能已存在。默认 `app/build/releases/<时间>-<提交前 8 位>/`。
 - `--build-version <版本>`：写进 `CFBundleVersion` 和 host、renderer、web-ui、agentd 的组件版本。默认是构建时刻。
-- 最后一行输出是 JSON，`release_ready` 为 `true`，`app` 是 app 路径。
+- 每一步做完打印一行它用的秒数。最后一行输出是 JSON，`release_ready` 为 `true`，`app` 是 app 路径。
 
 输出目录：
 
 | 文件 | 内容 |
 |---|---|
 | `Agentic Complex.app` | app 和它带的组件 |
-| `Agentic Complex.dmg` | 首次安装用的磁盘映像 |
+| `Agentic Complex.dmg` | 首次安装用的磁盘映像；带 `--skip-notarization` 时没有 |
 | `releases/` | Velopack 的 `.nupkg`、便携 zip 和更新 feed |
 | `components/` | `voice.gsv`（profile 有 `props` 时另有 `props.cardtable`）的压缩包和目录条目 |
-| `release-receipt.json` | 发行回执：提交、layout、组件引用、可下载组件的条目（`downloads`）、源码指纹、是否能公开（`publish`）、冒烟结果 |
-| `staging-manifest.json` | 组装清单：layout、组件引用和可下载组件的条目 |
+| `release-receipt.json` | 发行回执：提交、layout、组件引用、可下载组件的条目（`downloads`）、内核运行时的来源、源码指纹、是否能公开（`publish`）、冒烟结果、每一步的秒数（`seconds`） |
 | `source-manifest.json` | 打包的源码文件和源码指纹 |
-| `bundle-manifest.json` | 签名后 app 的文件清单 |
 | `artifact-smoke.json` | 产物冒烟的结果 |
 
 组件里的 Mach-O 在组件构建时签一次，原样拷进 app。app 签名跳过 `Contents/Resources/components/`。
@@ -117,13 +114,12 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 
 发行入口是 `bash app/build_app.sh`，它调 `tools/release/release.py`。`tools/release/` 里的工具：
 
-- `release.py`：主线发行。检查 main、未提交的产品源码、公开包的门禁结论和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名、`inventory_app.py` 和产物冒烟，写 `release-receipt.json`。
-- `package_app.py`：装配 `Agentic Complex.app` 和它的组件，写 `source-manifest.json` 和 `staging-manifest.json`。
+- `release.py`：主线发行。检查 main、未提交的产品源码、公开包的门禁结论和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名和产物冒烟，写 `source-manifest.json` 和 `release-receipt.json`。
+- `package_app.py`：装配 `Agentic Complex.app` 和它的组件。
 - `build_components.py`：签名前暂存各组件的载荷，签名后写它们的 `component.json`；`DOWNLOADS` 列的组件写进 `components/`，不进 app。
 - `component_manifest.py`：写组件清单。
 - `component_index.py`：写组件压缩包、它的条目和 `components-index.json`。
-- `harness_runtime.py`：准备并校验内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
-- `inventory_app.py`：签名后的 app 文件清单 `bundle-manifest.json`。
+- `harness_runtime.py`：准备内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
 - `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及 `tools/qa/gate.py` 写的门禁回执。
 
 ### 发行 profile 键
@@ -145,7 +141,7 @@ host 用 Electron 官方的 macOS 或 Windows 发行包装配，不用 `app/elec
 python3 -I tools/release/electron_runtime.py
 ```
 
-缓存默认在 `.local/cache/electron-runtime/`。核对过的压缩包留在缓存里，哈希对得上就不再下载；每次重新解到 `electron-v<版本>-<平台>/`，里面是 `Electron.app` 和发行包的许可文件。macOS 上用 `/usr/bin/ditto` 解包，它保留框架的符号链接和执行位，Python 的 `zipfile` 会丢掉这些。Windows 的 zip 没有链接，用 `zipfile` 解，根目录是 `electron.exe`、它的 DLL、`resources/`、`locales/` 和许可文件。
+缓存默认在 `.local/cache/electron-runtime/`。压缩包解到 `electron-v<版本>-<平台>-<包哈希的前 12 位>/`，解完整了才有这个名字，已经在的直接用；里面是 `Electron.app` 和发行包的许可文件。macOS 上用 `/usr/bin/ditto` 解包，它保留框架的符号链接和执行位，Python 的 `zipfile` 会丢掉这些。Windows 的 zip 没有链接，用 `zipfile` 解，根目录是 `electron.exe`、它的 DLL、`resources/`、`locales/` 和许可文件。
 
 锁文件的顶层字段是 `darwin-arm64` 那一项；`platforms.win32-x64` 给出同一版本 Windows 包的 `archive`、`url`、`sha256`，其余字段共用。
 
@@ -216,11 +212,11 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 - Python 依赖按 `agent/agentd/requirements-character-agent.lock` 和 `app/packaging/requirements-content.lock`（给 VMD 导入用的 numpy）安装，必须带 wheel 哈希。每个平台 wheel 另带第二个 `--hash`（`win_amd64` 的 cp312 wheel）；`pywin32`（只在 Windows 上用）带 `; sys_platform == "win32"`，macOS 上跳过。
 - 准备时总是装 Pi 锁定的 npm 依赖树（不跑生命周期脚本），用 esbuild 打包，再加上官方的独立 Node 二进制。Node 的版本和 SHA256 锁在 `app/packaging/node-runtime.lock.json`：顶层字段是 `darwin-arm64` 的 tarball，`platforms.win32-x64` 给出官方 `node-v<版本>-win-x64.zip` 的 `archive`、`url`、`sha256`。macOS 上检查版本和 Mach-O 依赖库，拒收 Homebrew 的启动器；Windows 上只查版本。
 - `npm ci` 之后用 esbuild 把 `pi_runner.mjs` 用到的部分打进 `@earendil-works/pi-coding-agent/dist`（压缩空白和语法，不改名字），删掉其余的 `node_modules`，`@aws-sdk`、`@smithy`、`@google` 这些服务商 SDK 不打进去；Pi 的包目录里另外只留 `package.json` 和 `docs/codemode.md`（codemode 工具的说明叫模型去读它）。
-- 准备工具用一个临时的安装用 venv，不往开发用的解释器里装 pip 或包。缓存的载荷记录源锁的哈希和每个文件、链接的哈希；缺文件、权限被改、外部链接、过期的锁、包版本不对、缺 Node 或 Pi 树都校验失败。打包时只复制由哈希锁定的 wheel 安装生成的站点包，去掉 `build_components.py` 的 `SITE_UNUSED` 列出的、应用从不加载的部分；包升级后列出的路径不在了，构建报 `site_unused_path_missing`。`runtime.python` 里只有 agentd 启动时导入的包带 `.pyc`。
-- 语音文本前端（gsv.cpp 文本 sidecar 的分词和 G2P 包）按 `app/packaging/requirements-voice-frontend.lock` 装进准备好的运行时的 `voice-site`，打包到 `voice.gsv/payload/text-frontend/site/`，由文本 sidecar 自己加进路径；两边都要的包只在 `runtime.python` 里带一份。安装时不解析依赖（`--no-deps`）：`g2p-en` 声明了 GPL 的 `distance`，但从不导入它。不含韩语的包。`jieba` 和 `pyopenjtalk` 在 PyPI 上只有 sdist，由 `tools/release/build_voice_wheels.py` 编成 wheel，写到 `.local/cache/voice-frontend-wheels/<平台>/`（`darwin-arm64` 或 `win32-x64`）；两个平台的 jieba wheel 同名、字节不同，所以分目录。每个 wheel 的 sha256 锁在 `app/packaging/voice-frontend-wheels.lock.json`，准备时缺 wheel 或哈希不对报 `voice_wheel_missing`。文本 sidecar 本身由 voice.gsv 组件带上（`text-frontend/tools/text_sidecar.py`）。
-- 依赖原有的许可声明留在各自的包里。`staging-manifest.json` 记录运行时的来源和全部组件引用，`release-receipt.json` 抄下这些引用并记录 layout。
+- 准备工具用一个临时的安装用 venv，不往开发用的解释器里装 pip 或包。准备好的目录记录源锁的哈希，里面有指向目录外的链接时准备失败。打包时只复制由哈希锁定的 wheel 安装生成的站点包，去掉 `build_components.py` 的 `SITE_UNUSED` 列出的、应用从不加载的部分；包升级后列出的路径不在了，构建报 `site_unused_path_missing`。`runtime.python` 里只有 agentd 启动时导入的包带 `.pyc`。
+- 语音文本前端（gsv.cpp 文本 sidecar 的分词和 G2P 包）按 `app/packaging/requirements-voice-frontend.lock` 装进准备好的运行时的 `voice-site`，打包到 `voice.gsv/payload/text-frontend/site/`，由文本 sidecar 自己加进路径；两边都要的包只在 `runtime.python` 里带一份。安装时不解析依赖（`--no-deps`）：`g2p-en` 声明了 GPL 的 `distance`，但从不导入它。不含韩语的包。`jieba` 和 `pyopenjtalk` 在 PyPI 上只有 sdist，由 `tools/release/build_voice_wheels.py` 编成 wheel，写到 `.local/cache/voice-frontend-wheels/<平台>/`（`darwin-arm64` 或 `win32-x64`）；`app/packaging/voice-frontend-wheels.lock.json` 锁它们的版本，以及 sdist 的地址和 sha256；准备时缺这个版本的 wheel 报 `voice_wheel_missing`。文本 sidecar 本身由 voice.gsv 组件带上（`text-frontend/tools/text_sidecar.py`）。
+- 依赖原有的许可声明留在各自的包里。`release-receipt.json` 记录运行时的来源、全部组件引用和 layout。
 - 载荷路径：Node 是 `harness.pi/payload/node/bin/node`，Pi 是 `harness.pi/payload/pi-runtime`，Node 的许可是 `harness.pi/payload/licenses/Node-LICENSE`。Windows 上准备好的运行时保留 zip 的布局（`node/node.exe` 和 `node/node_modules/npm`），安装用 venv 的解释器是 `Scripts\python.exe`。
-- 发行入口的 `--check` 只读：报告 layout 和当前依赖缓存是否已准备好。正常构建在需要时准备缓存。显式的 `--harness-runtime <绝对路径>` 必须已经能通过校验。单独准备的命令见[准备内核运行时](#准备内核运行时)。
+- 发行入口的 `--check` 只读：报告 layout 和当前依赖缓存是否已准备好。正常构建在需要时准备缓存。单独准备的命令见[准备内核运行时](#准备内核运行时)。
 
 ### Windows 便携版
 
