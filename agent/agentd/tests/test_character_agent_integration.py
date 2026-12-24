@@ -1796,6 +1796,19 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: again.backend and again.backend.sent)
         self.assertEqual((again.session_id, again.backend.sent), (session.session_id, ['继续']))
 
+    def test_a_stop_as_the_turn_before_ends_keeps_the_words_that_waited_for_it_from_beginning(self):
+        folder, _ = self.coding_work()
+        ident, session = self.coding_session(folder)
+        manager = self.server.sessions
+        self.c.jobs.cancel(ident)
+        self.assertEqual(self.tool('work_manage', 'go on', action='send', work_id=ident)['state'], 'running')
+        self.wait(lambda: session.following)
+        with patch.object(manager, 'on_job_turn', lambda *turn: self.c.jobs.cancel(ident)):
+            for thread in self.started(lambda: manager.turn_ended(session, 'interrupted', None, run=session.run)): thread.join(5)
+        self.assertEqual((session.backend.sent, session.busy, self.stored(ident)['state']), (['tidy up'], False, 'cancelled'))
+        self.tool('work_manage', 'now go on', action='send', work_id=ident)
+        self.wait(lambda: session.backend.sent == ['tidy up', 'go on\nnow go on'])
+
     def test_nothing_begins_while_tasks_are_being_switched_off(self):
         folder, _ = self.coding_work()
         other = self.fixture.root.resolve() / 'other'; other.mkdir()

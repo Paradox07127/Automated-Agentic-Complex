@@ -96,10 +96,10 @@ class SessionCancelled(Exception):
 
 
 class OwnSession:
-    def __init__(self, target, cwd, prompt, mode="read_only"):
+    def __init__(self, target, cwd, title, mode="read_only"):
         self.session_id = f"own:{secrets.token_hex(6)}"
         self.target, self.cwd, self.mode = target, cwd, mode
-        self.title = title_of(prompt)
+        self.title = title_of(title)
         self.seq = 0
         self.state, self.last_line, self.text = "idle", None, ""
         self.started_at = self.updated_at = time.time()
@@ -529,7 +529,7 @@ class SessionManager:
                 return 409, {"error": "version_conflict"}
             if not delete and "title" in body and not 0 < len(body["title"].strip()) <= TITLE_MAX:
                 return 400, {"error": "invalid_title"}
-            if session.busy and (delete or body.get("archived")): return 409, {"error": "busy"}
+            if (session.busy or session.following) and (delete or body.get("archived")): return 409, {"error": "busy"}
             if not delete:
                 session.title = body["title"].strip() if "title" in body else session.title
                 session.pinned = body.get("pinned", session.pinned)
@@ -549,8 +549,8 @@ class SessionManager:
         if backend is not None: backend.stop()
         return 200, {"deleted": True}
 
-    def create(self, target, cwd, prompt, origin=None, mode="read_only", run=None):
-        session = OwnSession(target, cwd, prompt, mode)
+    def create(self, target, cwd, prompt, *, title=None, origin=None, mode="read_only", run=None):
+        session = OwnSession(target, cwd, title or prompt, mode)
         session.origin = origin
         with self.lock:
             if self.closed:
@@ -572,11 +572,24 @@ class SessionManager:
                 if run is None: return "busy"
                 session.following = text, run
                 return "later"
-            session.busy, session.run = True, run or SessionRun()
-            if session.backend is not None and not session.backend.alive():
-                # A delayed reader-exit callback belongs to the old process, not this new turn.
-                session.backend = None
+            self._begin(session, run or SessionRun())
         return self._turn(session, text)
+
+    def _begin(self, session, run):
+        """Under lock: the session is the run's from here on."""
+        session.busy, session.run = True, run
+        if session.backend is not None and not session.backend.alive():
+            # A delayed reader-exit callback belongs to the old process, not this new turn.
+            session.backend = None
+
+    def _follow(self, session):
+        """The turn that waited for the stopped one to end, unless it was stopped too or another came first."""
+        with self.lock:
+            if self.closed or session.busy or session.following is None: return
+            (text, run), session.following = session.following, None
+            if run.cancelled.is_set(): return
+            self._begin(session, run)
+        self._turn(session, text)
 
     def of_job(self, job_id):
         """The session that does this work of hers, None without one. It takes no lock: a job's event asks under the jobs' own."""
@@ -650,10 +663,10 @@ class SessionManager:
             return "unknown"
         self.cancel_computer(session, "own_interrupt")
         with self.lock:
-            if not session.busy:
-                return "idle"
             if session.following is not None:
                 session.following[1].cancel()
+            if not session.busy:
+                return "idle"
             run = session.run
             starting = run.phase == "starting"
             run.cancel()
@@ -752,7 +765,6 @@ class SessionManager:
             session.busy = False
             if backend is not None:
                 backend.client.stderr.clear()
-            following, session.following = session.following, None
             job = None
             if session.run is not None:
                 session.run.phase, job = "idle", session.run.job
@@ -766,9 +778,9 @@ class SessionManager:
         self.cancel_computer(session, "own_turn_end")
         if job is not None:
             self.on_job_turn(session, job, status, text, reason)
-        if following is not None and not following[1].cancelled.is_set():
+        if session.following is not None:  # kept there until it begins, for a stop to reach it
             # Apart from the reader thread this runs on, which the next turn's start waits for.
-            threading.Thread(target=self.message, args=(session.session_id, *following), daemon=True).start()
+            threading.Thread(target=self._follow, args=(session,), daemon=True).start()
         if status == "completed" and session.target == "codex":  # a Claude turn's end arrives through its hooks
             self.on_codex_done(session.session_id, session.cwd)
         if status not in ("completed", "interrupted") and job is None:
