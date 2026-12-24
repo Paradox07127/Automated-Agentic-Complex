@@ -24,7 +24,7 @@ related: switch-character, avatar-missing, look-and-motion
 | `.vrm`、`.pmx`、`.glb`、`.gltf`、`.fbx`，或装着它们的 ZIP 和文件夹 | 自己的模型，显示文件里写着的名字、作者和许可，没写的不显示 |
 | `.bvh`、`.vrma`，和只有动作的 `.glb`、`.fbx` | 给当前角色的[动作](motions.md) |
 | `.vmd` 和歌曲 | [舞蹈](mmd.md) |
-| 外观模组的文件夹 | 给当前角色的[外观](look-and-motion.md) |
+| 外观模组的文件夹或 ZIP | 给当前角色的[外观](look-and-motion.md) |
 
 第一个角色装好后，自己出现在桌面上。以后再装的，到[角色](app:character)页切换。
 

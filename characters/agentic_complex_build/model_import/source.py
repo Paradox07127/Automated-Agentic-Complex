@@ -1,8 +1,9 @@
 """What the user gave to import, one file, a folder or a ZIP: the one way its bytes reach a reader."""
+import errno
 import functools
 import lzma
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import posixpath
 import re
 import stat
@@ -23,7 +24,16 @@ OTHER_ARCHIVES = (0, b'Rar!\x1a\x07'), (0, b"7z\xbc\xaf'\x1c"), (0, b'\x1f\x8b')
 # How a model file starts, after a text file's mark and blanks.
 HEADS = b'PMX ', b'glTF', b'{', b'Kaydara FBX Binary', b'; FBX', b'FBXHeaderExtension'
 # What a ZIP name without the UTF-8 flag may be written in.
-ENCODINGS = 'utf-8', 'cp932', 'gbk'
+ENCODINGS = 'utf-8', 'gbk', 'cp932'
+
+
+def likely(encoding, text):
+    """Whether text, names read in encoding, looks like names: Japanese read as GBK leaves the characters of GB 2312, and Chinese
+    read as Shift-JIS has half-width kana or private-use letters."""
+    if encoding == 'cp932':return not re.search('[\uff61-\uff9f\ue000-\uf8ff]', text)
+    try:text.encode('gb2312' if encoding == 'gbk' else encoding)
+    except UnicodeError:return False
+    return True
 
 
 def plain(text):return unicodedata.normalize('NFC', unicodedata.normalize('NFC', text).casefold())
@@ -48,16 +58,16 @@ def linked(path):
 
 
 class Source:
-    """The files of one import. models: the names of the model files among them; used: the names of the files taken so far."""
+    """The files of one import. models: the names of the files among them it is about, model files or a mod's .ini; used: the names of the files taken so far."""
 
-    def __init__(self, files, beside=None):
+    def __init__(self, files, beside=None, wanted=MODELS):
         """files: [(name, a function that opens it)]; beside: the folder in which a lone model file's other files are looked for."""
         if len(files) > MAX_FILES:raise bad_model('too_many_files', len(files))
         self.files, self.beside, self.sizes, self.used, self.listed = {}, beside, {}, [], {}
         for name, opened in files:
             if (key := folded(name)) in self.files:raise bad_model('duplicate_name', name)
             self.files[key] = name, opened
-        self.models = sorted(name for name, _ in self.files.values() if name.lower().endswith(MODELS))
+        self.models = sorted(name for name, _ in self.files.values() if name.lower().endswith(wanted))
         if not self.models:raise bad_model('no_model')
 
     def find(self, name):
@@ -117,7 +127,7 @@ def folder(root):
     return Source(files)
 
 
-def archive(path):
+def archive(path, wanted=MODELS):
     try:z = zipfile.ZipFile(path); items = z.infolist()
     except (zipfile.BadZipFile, ValueError, NotImplementedError, OSError) as e:raise bad_model('archive', path.name) from e
     try:
@@ -131,16 +141,16 @@ def archive(path):
         # orig_filename: on Windows zipfile turns the second byte of some cp932 letters into a separator.
         names = [(i.filename if i.flag_bits & 0x800 else i.orig_filename.split('\0')[0].encode('cp437').decode(encoding), i) for i in items]
         # One ZipFile for every read: each opening reads the whole directory again.
-        return Source([(name, functools.partial(z.open, item)) for name, item in names if not name.endswith(('/', '\\')) and not hidden(name)])
-    found, refused = [], None
+        return Source([(name, functools.partial(z.open, item)) for name, item in names if not name.endswith(('/', '\\')) and not hidden(name)], wanted=wanted)
+    found, read, refused = [], [], None
     for encoding in ENCODINGS if any(not i.flag_bits & 0x800 and not i.orig_filename.isascii() for i in items) else ENCODINGS[:1]:
-        try:found.append(named(encoding))
+        try:found.append(named(encoding)); read.append(encoding)
         except UnicodeError:continue
         except ValueError as e:refused = refused or e
     if not found:z.close(); raise refused or bad_model('archive_names', path.name)
     if len(found) == 1:return found[0]
     # Each model file is read once, by its ZIP entry, and scored in every encoding: one at a time is held.
-    models = [{opened.args[0]: own for own, opened in s.files.values() if own.lower().endswith(MODELS)} for s in found]; counts = [0]*len(found)
+    models = [{opened.args[0]: own for own, opened in s.files.values() if own.lower().endswith(wanted)} for s in found]; counts = [0]*len(found)
     # An encoding may read an entry's name as hidden or as a folder that another reads as a model.
     for item in dict.fromkeys(item for m in models for item in m):
         owns = [m.get(item) for m in models]
@@ -149,7 +159,23 @@ def archive(path):
         found[0].sizes.clear()
         for k, s in enumerate(found):counts[k] += owns[k] is not None and matched(s, owns[k], data)
         del data
-    return found[counts.index(max(counts))]
+    best = [(encoding, s) for encoding, s, n in zip(read, found, counts) if n == max(counts)]
+    return next((s for encoding, s in best if likely(encoding, ''.join(own for own, _ in s.files.values()))), best[0][1])
+
+
+def unpack(path, root):
+    """Writes the files of the mod's ZIP `path` under `root`, one at a time."""
+    source = archive(path, ('.ini',)); folders = {top.as_posix() for key in source.files for top in PurePosixPath(key).parents}
+    for key, (name, opened) in source.files.items():
+        if key in folders:raise bad_model('duplicate_name', name)
+        parts = [p for p in name.replace('\\', '/').split('/') if p not in ('', '.')]
+        # Windows drops the blanks and dots at a name's end, and opens a:b as a stream of a.
+        if any(':' in p or not p.strip(' .') for p in parts):raise bad_model('path_parent', name)
+        data, target = source.read(name, opened), root.joinpath(*parts)
+        try:target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(data)
+        except OSError as e:
+            if e.errno not in (errno.EINVAL, errno.ENOENT, errno.ENAMETOOLONG):raise
+            raise bad_model('archive_names', name) from e
 
 
 def matched(source, name, data):

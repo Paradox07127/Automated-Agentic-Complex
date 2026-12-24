@@ -282,6 +282,9 @@
       "texture_size": "A mod texture file has an unexpected size; it may be damaged. Download it again or try another mod",
       "buffer_size": "A mod model buffer file has an unexpected size; it may be damaged. Download it again or try another mod",
       "mod_too_large": "The mod files are over the import size limit. Try a smaller mod",
+      "encrypted": "This archive has a password. Unpack it first, then select the whole folder",
+      "bad_zip": "The archive is damaged or incomplete and can’t be read. Download it again",
+      "bad_names": "The archive has files with the same name, or names the system doesn’t allow. Unpack it first, then select the whole folder",
       "busy": "Another appearance import is still running; try again shortly",
       "validate_failed": "The import didn’t pass the Operator’s checks; the Operator was not changed. Try another mod or wait for a later version",
       "not_imported": "This appearance wasn’t imported by you"
@@ -369,6 +372,7 @@
       "no_skeleton": "This file has no humanoid skeleton. Rig it in Blender or Mixamo first, then export it again",
       "texture": "The format of the texture “{{file}}” isn’t supported; replace it with a PNG",
       "archive": "Only ZIP is supported. Unpack the archive first, then select the whole folder",
+      "broken": "The archive is damaged or incomplete and can’t be read. Download it again",
       "format": "This kind of model file can’t be imported yet. Save it as VRM, PMX, FBX or GLB in a modeling app",
       "unknown_file": "Unknown kind of file. You can import Operator packs, VRM, PMX, FBX, GLB, appearance mods, motions and dances",
       "no_source": "This Operator’s original file wasn’t kept; import the model again",

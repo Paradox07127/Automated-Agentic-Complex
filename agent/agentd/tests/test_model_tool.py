@@ -147,6 +147,19 @@ class ModelToolTests(unittest.TestCase):
         self.library.remove("box")
         self.assertFalse((index.parent).exists()); self.assertTrue((self.library.root / "user/box/imports/motion/imports.json").exists())
 
+    def test_a_zip_holds_a_mod_beside_the_kinds_it_already_did(self):
+        def held(*names):
+            path = self.root / "a.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                for name in names: archive.writestr(name, (self.root / "Box.vrm").read_bytes() if name.endswith(".vrm") else b"")
+            code, result = self.run_tool("inspect", path, "--library", self.library.root, "--scratch", self.scratch)
+            return result["kind"], result.get("also", [])
+        self.base(); self.vrm()
+        self.assertEqual(held("Rain/mod.ini", "Rain/cloth.dds"), ("outfit", []))
+        self.assertEqual(held("Rain/mod.ini", "a.vmd"), ("dance", ["outfit"]))
+        self.assertEqual(held("Rain/mod.ini", "a.vmd", "Box.vrm"), ("model", ["dance", "outfit"]))
+        self.assertEqual(held("Rain/DISABLED.ini", "Rain/desktop.ini"), (None, []))
+
     def test_clean_deletes_only_what_an_ended_run_left(self):
         for name in (model_tool.WORK + "ended", model_tool.WORK + "running", "of-the-user"): (self.scratch / name).mkdir(parents=True)
         with (self.scratch / (model_tool.WORK + "running") / ".lock").open("a", encoding="utf-8") as lock:

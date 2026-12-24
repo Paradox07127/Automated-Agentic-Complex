@@ -31,11 +31,11 @@ If this tab isn't there, the Operator has no weapon.
 
 ## Import an appearance mod
 
-The app reads mods in the EFMI format: a folder with a `mod.ini` in it.
+The app reads mods in the EFMI format: a folder with a `mod.ini` in it, or a ZIP that holds one.
 
 1. First [switch](switch-character.md) to the Operator the mod is for. A mod works only on its own Operator.
 2. If the mod is an archive, unpack it first.
-3. Under "Outfits", click "Import Mod…" and choose the folder that has the `mod.ini` in it.
+3. Under "Outfits", click "Import Mod…" and choose the ZIP you downloaded, or the folder that has the `mod.ini` in it (on Windows, click "Import Folder…" beside it for a folder).
 4. Wait for it to finish. She reloads once, and you can't switch Operators during this time.
 
 When it's done, she puts on the new look by herself, and "Outfits" has one more item. If the mod has switches, "Mod Switches" opens right away.
@@ -68,7 +68,7 @@ Built-in outfits can't be deleted. To delete an imported mod:
 2. In the bar below it, click "Delete…", then confirm.
 
 > [!WARNING]
-> The mod and the switches you set are deleted together and can't be restored. The mod folder on your computer isn't affected, and you can import it again.
+> The mod and the switches you set are deleted together. To get them back, undo it in the overview before the next change. The mod folder on your computer isn't affected, and you can import it again.
 
 If she is wearing it, she changes back to the default outfit.
 

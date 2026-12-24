@@ -24,7 +24,7 @@ The app finds out by itself what each file is:
 | `.vrm`, `.pmx`, `.glb`, `.gltf`, `.fbx`, or a ZIP or folder holding them | Your own model. Shows the name, author and license written in the file; what isn't written there isn't shown |
 | `.bvh`, `.vrma`, and `.glb` or `.fbx` with only motions | [Motions](motions.md) for the current Operator |
 | `.vmd` and songs | [Dances](mmd.md) |
-| A folder with an appearance mod | An [appearance](look-and-motion.md) for the current Operator |
+| A folder or ZIP with an appearance mod | An [appearance](look-and-motion.md) for the current Operator |
 
 Once the first Operator is installed, she appears on the desktop by herself. For the ones you install later, switch to them on the [Operator](app:character) page.
 

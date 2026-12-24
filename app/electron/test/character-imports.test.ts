@@ -690,26 +690,26 @@ over('character.import tells what each dropped file holds and sends each to its 
     if (args[0] !== 'inspect') return done(script === 'outfit_tool.py' ? { ok: true, appearance: { id: 'mod_2', name: 'Mod' } } : { ok: true, action: { id: 'm' } });
     const thumbnail = join(arg(args, '--scratch'), 'thumbnail.png');
     writeFileSync(thumbnail, 'png');
-    return done(({ '/Box.vrm': modelLine({ info: { name: 'Box', thumbnail } }), '/walk.glb': modelLine({ also: ['motion', 'dance'] }), '/dance.zip': { kind: 'dance' },
+    return done(({ '/Box.vrm': modelLine({ info: { name: 'Box', thumbnail } }), '/walk.glb': modelLine({ also: ['motion', 'dance'] }), '/dance.zip': { kind: 'dance', also: ['outfit'] },
       '/Mod': { kind: 'outfit' } } as Record<string, object>)[args[1]!] ?? { kind: null, error: { code: 'unsupported_model:unknown_file', detail: '' } });
   };
   const drop = handDroppedImport(f.ctx, ['/Box.vrm', '/walk.glb', '/dance.zip', '/Mod', '/notes.txt']);
   const { task, files } = await f.import({ step: 'inspect', drop }) as unknown as { task: string; files: { kind: string; also: string[]; error?: { code: string };
     model: { info: object } }[] };
   assert.deepEqual(files.map((x) => [x.kind, x.also, x.error?.code]), [['model', [], undefined], ['model', ['motion', 'dance'], undefined],
-    ['dance', [], undefined], ['outfit', [], undefined], [null, [], 'unsupported_model:unknown_file']]);
+    ['dance', ['outfit'], undefined], ['outfit', [], undefined], [null, [], 'unsupported_model:unknown_file']]);
   assert.deepEqual(files[0]!.model.info, { name: 'Box', mayChange: undefined, thumbnail: `data:image/png;base64,${Buffer.from('png').toString('base64')}` });
   assert.deepEqual(readdirSync(MODELS(f)), [], 'the tools\' files are gone');
   assert.equal((await f.import({ step: 'inspect', drop })).reason, 'cancelled', 'a token is used once');
   f.tools.length = 0;
-  for (const [index, as] of [[1, 'motion'], [3, 'outfit']]) {
+  for (const [index, as] of [[1, 'motion'], [2, 'outfit'], [3, 'outfit']]) {
     const start = { step: 'start', task, index, as };
     assert.equal((await f.import({ ...start, character: 'aster' })).reason, 'character_changed');
     assert.equal((await f.import({ ...start, character: 'si' })).ok, true);
   }
   const { drop: dances } = await f.import({ step: 'start', task, indices: [2, 1], as: 'dance' });
   assert.equal((await f.call('mmd.scan', { drop: dances }) as Imported).ok, true);
-  assert.deepEqual(f.tools.map((t) => [t[0], t[1], arg(t, '--source')]), [['motion_tool.py', 'import', '/walk.glb'], ['outfit_tool.py', 'import', '/Mod'],
+  assert.deepEqual(f.tools.map((t) => [t[0], t[1], arg(t, '--source')]), [['motion_tool.py', 'import', '/walk.glb'], ['outfit_tool.py', 'import', '/dance.zip'], ['outfit_tool.py', 'import', '/Mod'],
     ['motion_tool.py', 'mmd-scan', '/dance.zip']]);
   await assert.rejects(f.import({ step: 'start', task, index: 2, as: 'motion', character: 'si' }), /bad_args/);
   assert.equal((await f.import({ step: 'start', task: 'other', index: 0, as: 'motion', character: 'si' })).reason, 'scan_gone');

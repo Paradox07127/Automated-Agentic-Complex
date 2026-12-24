@@ -39,8 +39,8 @@ interface LookPaneProps {
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
   outfit: OutfitImport;
-  /** Opens the import window. */
-  onImport: () => void;
+  /** Opens the import window; `folder` picks a folder where the picker cannot take both. */
+  onImport: (folder?: boolean) => void;
   landed: NewOutfit | null;
   onDismiss: () => void;
   importing: ImportState;
@@ -151,7 +151,6 @@ export function LookPane(p: LookPaneProps) {
   const outfitBusy = outfit.state === 'busy' || outfit.removing;
   const landed = p.appearances.some((l) => l.id === p.landed?.id) ? p.landed : null;
   const landedOnMod = p.mods != null && landed?.id === p.lookId;
-  const hidden = p.layers.filter((l) => !l.visible).length;
   const keyOff = p.ro ?? (outfit.state === 'busy' ? t('heads.importing') : outfit.removing ? t('look.removing') : importing.running ? t('look.otherImport') : null);
   const running = importing.running && importing.kind === 'outfit';
   const worn = p.appearances.find((l) => l.id === p.lookId);
@@ -192,9 +191,16 @@ export function LookPane(p: LookPaneProps) {
               count={t('look.wardrobeCount', { count: p.appearances.length + p.missing.length })}
               right={
                 picker && (
-                  <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={p.onImport}>
-                    {t('look.importKey')}
-                  </Btn>
+                  <>
+                    {!getBridge().capabilities.filesOrFolderPicker && (
+                      <Btn size="sm" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => p.onImport(true)}>
+                        {t('manage.importFolder')}
+                      </Btn>
+                    )}
+                    <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => p.onImport()}>
+                      {t('look.importKey')}
+                    </Btn>
+                  </>
                 )
               }
             />
@@ -225,7 +231,7 @@ export function LookPane(p: LookPaneProps) {
                 </div>
               ))}
               {picker && (
-                <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={p.onImport}>
+                <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={() => p.onImport()}>
                   {running && <MicroLabel>{importStageLabel(importing.stage)}</MicroLabel>}
                 </FitAdd>
               )}

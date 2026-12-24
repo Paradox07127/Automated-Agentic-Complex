@@ -142,7 +142,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         setPhase(null);
         if (r.ok) {
           if (r.packages.length + r.files.length === 0) return say(i18next.t('character:importer.none'));
-          if (!inGuide() && r.packages.length === 0 && r.files.every((f) => f.kind === 'dance') && getPlugins().dance) return openDance(r.task, r.files.map((f) => f.index));
+          if (!inGuide() && r.packages.length === 0 && r.files.every((f) => f.kind === 'dance' && f.also.length === 0) && getPlugins().dance) return openDance(r.task, r.files.map((f) => f.index));
           setPhase({ at: 'confirm', held: r, choices: firstChoices(r), rebuild, failure: null, reading: false });
         } else if (r.reason !== 'cancelled') say(inLine(failed(r.reason, r.detail)));
         else if ('folder' in request) toast(i18next.t('character:packages.canceled'));

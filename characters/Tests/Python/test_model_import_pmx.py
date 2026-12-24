@@ -138,6 +138,14 @@ class PmxImport(unittest.TestCase):
                 data = packed([(b'a.gltf', ('{"images": [{"uri": "%s"}]}' % picture).encode()), (picture.encode(encoding), png(CLOTH))])
                 self.assertTrue(self.opened(encoding+'.zip', data).holds(picture))
 
+    def test_a_zip_whose_files_do_not_tell_its_encoding_is_read_in_the_one_its_names_fit(self):
+        for encoding, folders in (('gbk', ('佩丽卡', '管理员', '骏卫', '女仆装', '嘅佩丽卡')), ('cp932', ('夏服', '水着', '制服', 'メイド服', 'モデル', '夏服ソ'))):
+            for folder in folders:
+                with self.subTest(folder):
+                    data = packed([(f'{folder}/mod.ini'.encode(encoding), b'[Constants]'), (f'{folder}/a.dds'.encode(encoding), b'x')])
+                    path = self.folder/'mod.zip'; path.write_bytes(data)
+                    self.assertEqual(source.archive(path, ('.ini',)).models, [folder+'/mod.ini'])
+
     def test_what_a_source_refuses(self):
         model = Figure().bytes()
         def archive(*files, attributes=0):

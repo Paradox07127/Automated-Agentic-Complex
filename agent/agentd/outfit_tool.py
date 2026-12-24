@@ -1,7 +1,7 @@
 """Import and remove EFMI mod appearances of an installed character; the shell runs it by script path.
 
 On success stdout ends with one JSON result line, after import's progress lines; on failure the last stderr line is
-{"ok": false, "reason", "detail"}. The library keeps a copy of the mod's folder, from which a later package gets the outfit.
+{"ok": false, "reason", "detail"}. A mod is a folder or a ZIP of one; the library keeps a copy of its folder, from which a later package gets the outfit.
 """
 import argparse
 import contextlib
@@ -17,6 +17,7 @@ AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
 from character_library import Library, PackageError, PackagePath, file_manager_file, need_space, read_json, relative, write_json
+from fsutil import replace
 from infra.platform import lock_file, long_path, plain_path
 from motion.zip_import import Failure, fail
 from motion_tool import Progress, content_module, now, publishing, unexpected
@@ -27,13 +28,17 @@ from resource_store import clone_or_copy
 IMPORT_ERRORS = (Failure, ValueError, LookupError, TypeError, FileNotFoundError)
 # The mod folder being imported, in the directory outfit changes are staged in.
 SOURCE = ".source"
+# What model_import/source.py refuses a ZIP with, as an import's reason.
+ZIP_REASONS = {**dict.fromkeys(("path_drive", "path_absolute", "path_parent", "link"), "unsafe_path"), **dict.fromkeys(("too_many_files", "too_large"), "mod_too_large"),
+               **dict.fromkeys(("archive", "unreadable"), "bad_zip"),
+               **dict.fromkeys(("archive_names", "duplicate_name"), "bad_names"), "encrypted": "encrypted"}
 # Each has its own text in web/src/pages/character/labels.ts.
 IMPORT_REASONS = (
     "unsupported_mod", "merged_skeleton", "unsafe_path", "unmapped_component", "missing_channel", "texture_mismatch",
     "nothing_to_import", "not_this_character", "unsupported_texture_format", "unsupported_geometry",
     "geometry_invalid", "channel_unresolved", "geometry_too_large", "ambiguous_ini", "absent_template_mesh",
     "absent_template_submesh", "index_format", "unknown_bone", "duplicate_bone", "duplicate_submesh",
-    "skin_matrices_layout", "channel_size", "texture_size", "buffer_size", "mod_too_large",
+    "skin_matrices_layout", "channel_size", "texture_size", "buffer_size", "mod_too_large", "encrypted", "bad_zip", "bad_names",
 )
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 
@@ -263,6 +268,15 @@ def copy_source(source, target):
         copy.parent.mkdir(parents=True, exist_ok=True); clone_or_copy(path, copy)
 
 
+def unpacked(source, stages):
+    """The mod folder of the ZIP source, unpacked in stages: its one folder at the top, else the whole of it."""
+    root = Path(long_path((stages / SOURCE / ".zip").resolve()))
+    try: content_module("model_import.source").unpack(source, root)
+    except ValueError as error: fail(ZIP_REASONS.get(str(error).split(":")[1], "unsupported_mod"), error)
+    top = list(root.iterdir())
+    return top[0] if len(top) == 1 and top[0].is_dir() else root
+
+
 def new_id(library, package, folder, records):
     """The id import_outfit gives an outfit whose folder is named after it, apart from every outfit of the user."""
     copy = content_module("package_copy")
@@ -275,15 +289,16 @@ def new_id(library, package, folder, records):
 
 
 def run_import(args):
-    """Import the mod folder source: as the outfit appearance when it is given, else as a new one: another mod may have a folder of the same name."""
+    """Import the mod source, a folder or a ZIP: as the outfit appearance when it is given, else as a new one: another mod may have a folder of the same name."""
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
-    module, source = content_module("import_outfit"), Path(long_path(args.source.resolve()))
-    try: mod = module.eff_mod.load_eff(source) if module.is_eff(source) else module.efmi_mod.load_mod(source)
-    except ValueError as error: refused(error)
-    folder, present = mod.root.name, imported(package)
+    present = imported(package)
     with locked(library) as stages:
+        zipped = args.source.is_file(); source = unpacked(args.source, stages) if zipped else Path(long_path(args.source.resolve()))
+        try: mod = module.eff_mod.load_eff(source) if module.is_eff(source) else module.efmi_mod.load_mod(source)
+        except ValueError as error: refused(error)
+        folder = args.source.stem if mod.root.name == ".zip" else mod.root.name
         imports = library.read_imports(package.id, "outfit")
         records = {entry["appearance"]: entry for entry in imports["imports"]}
         if args.appearance and args.appearance not in records: fail("not_imported", args.appearance)
@@ -296,9 +311,11 @@ def run_import(args):
         record["folder"] = folder
         kept = source_dir(library, package.id, record["appearance"])
         copy, warnings = stages / SOURCE / kept.name, []
-        copy.mkdir(parents=True)
-        try: copy_source(mod.root, copy)
-        except ValueError as error: refused(error)
+        if zipped: replace(mod.root, copy)
+        else:
+            copy.mkdir(parents=True)
+            try: copy_source(mod.root, copy)
+            except ValueError as error: refused(error)
         # An outfit her package has only gets its folder back, published too, for undo.
         with publishing(library, package, stages) as (staged, _):
             if record["appearance"] not in present:

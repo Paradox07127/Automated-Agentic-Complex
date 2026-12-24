@@ -14,6 +14,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import outfit_tool
@@ -219,6 +220,64 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertTrue(self.run_tool("import", "--source", self.mod("Rain", b"other"))["ok"])
         self.assertEqual((self.update("1.0.2"), self.worn()), ([], ["mod_rain", "mod_rain-2"]))
         self.assertEqual((self.library.package("fixture").root / "outfits/mod_rain/cloth.tex").read_bytes(), b"cloth")
+
+    def zipped(self, name, files):
+        path = self.root / name
+        with zipfile.ZipFile(path, "w") as archive:
+            for file, data in files.items(): archive.writestr(file, data)
+        return path
+
+    def test_a_zip_is_imported_as_its_folder_is_named_after_its_one_folder_or_itself_and_leaves_nothing_else(self):
+        self.assertTrue(self.run_tool("import", "--source", self.mod("Rain Coat"))["ok"])
+        package = self.library.package("fixture"); written = {name: (package.overlay / name).read_bytes() for name in tree(package.overlay) if (package.overlay / name).is_file()}
+        self.assertTrue(self.run_tool("remove", "--appearance", "mod_rain_coat")["ok"])
+        inside, bare = {"Rain Coat/mod.ini": b"", "Rain Coat/cloth.dds": b"cloth", "__MACOSX/._a": b""}, {"mod.ini": b"", "cloth.dds": b"cloth"}
+        for name, files in (("download.zip", inside), ("Rain Coat.zip", bare)):
+            self.assertEqual(self.run_tool("import", "--source", self.zipped(name, files))["appearance"], dict(id="mod_rain_coat", name="Rain Coat"))
+            package = self.library.package("fixture")
+            self.assertEqual({name: (package.overlay / name).read_bytes() for name in tree(package.overlay) if (package.overlay / name).is_file()}, written)
+            self.assertEqual(tree(self.index.parent), ["imports.json", "rain_coat", "rain_coat/cloth.dds", "rain_coat/mod.ini"])
+            self.assertEqual(tree(self.library.root / ".outfit-stage"), [".lock"])
+            self.assertTrue(self.run_tool("remove", "--appearance", "mod_rain_coat")["ok"])
+
+    def test_a_mod_is_the_same_by_its_content_a_newer_version_takes_its_place_and_another_stands_beside_it(self):
+        def imported(name, ini, cloth): return self.run_tool("import", "--source", self.zipped(name, {"Rain/mod.ini": ini, "Rain/cloth.dds": cloth}))
+        cloth = lambda look: (self.library.package("fixture").root / f"outfits/{look}/cloth.tex").read_bytes()
+        self.assertTrue(imported("Rain_v1.zip", b"Body 11", b"one")["ok"])
+        bare = self.zipped("renamed.zip", {"mod.ini": b"Body 11", "cloth.dds": b"one"})
+        self.assertEqual(self.run_tool("import", "--source", bare)["reason"], "duplicate_appearance")
+        newer = imported("Rain_v2.zip", b"Body 11", b"two")
+        self.assertEqual((newer["appearance"]["id"], newer["made"], newer["warnings"], self.worn(), cloth("mod_rain")), ("mod_rain", True, ["replaces_older"], ["mod_rain"], b"two"))
+        self.library.undo()
+        self.assertEqual((cloth("mod_rain"), (self.index.parent / "rain/cloth.dds").read_bytes()), (b"one", b"one"))
+        self.assertEqual(imported("Other.zip", b"Hair 22", b"other")["appearance"], dict(id="mod_rain-2", name="Rain 2"))
+        self.assertEqual((self.worn(), cloth("mod_rain")), (["mod_rain", "mod_rain-2"], b"one"))
+
+    def test_a_zip_that_cannot_be_unpacked_says_why(self):
+        files = {"M/mod.ini": b"", "M/cloth.dds": b"c" * 500}
+        def flagged(data):
+            for mark, at in ((b"PK\3\4", 6), (b"PK\1\2", 8)):
+                for part in range(len(files)): start = data.index(mark, start + 1 if part else 0); data[start + at] |= 1
+        def cut(data): del data[-200:]
+        def damaged(data): data[data.index(b"c" * 500) + 9] ^= 255
+        cases = [("encrypted", files, flagged), ("bad_zip", files, cut), ("bad_zip", files, damaged), ("bad_names", {**files, "M/a": b"", "M/a/b": b""}, None),
+                 ("bad_names", {**files, "M/a/b": b"", "M/a": b""}, None), ("bad_names", {**files, "M/CLOTH.dds": b""}, None), ("bad_names", {**files, "M/" + "n" * 300: b""}, None)]
+        if os.name == "nt": cases.append(("bad_names", {**files, "M/wh?t.dds": b""}, None))
+        for reason, held, edit in cases:
+            with self.subTest(reason, names=list(held)):
+                source = self.zipped("mod.zip", held); data = bytearray(source.read_bytes())
+                if edit: edit(data); source.write_bytes(data)
+                self.assertEqual(self.run_tool("import", "--source", source)["reason"], reason)
+                self.assertEqual(tree(self.library.root / ".outfit-stage"), [".lock"])
+
+
+    def test_a_zip_with_a_name_that_leads_out_of_it_is_refused_and_writes_nothing(self):
+        before = tree(self.root)
+        for name in ("../cloth.dds", "mod/../../cloth.dds", "/cloth.dds", "C:/cloth.dds", "mod/ /cloth.dds", "mod/a.ini:b"):
+            with self.subTest(name):
+                source = self.zipped("mod.zip", {"mod/mod.ini": b"", name: b"x"})
+                self.assertEqual(self.run_tool("import", "--source", source)["reason"], "unsafe_path"); source.unlink()
+                self.assertEqual([path for path in tree(self.root) if ".outfit-stage" not in path and not path.endswith(".lock")], [path for path in before if not path.endswith(".lock")])
 
     def test_a_copy_of_a_mod_that_a_stopped_import_left_does_not_stand_in_the_way(self):
         with outfit_tool.locked(self.library) as stages: left = stages / outfit_tool.SOURCE / "rain"; left.mkdir(parents=True)

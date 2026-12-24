@@ -84,13 +84,13 @@ def inventory(path):
         return found
     try:
         with zipfile.ZipFile(path) as archive: return {item.filename: item.file_size for item in archive.infolist() if not item.is_dir() and not source.hidden(item.filename)}
-    except zipfile.BadZipFile as error: fail("unsupported_archive", error)
+    except zipfile.BadZipFile as error: fail("unsupported_model:archive", error)
 
 
 def contained(path, names):
     suffixes, folder, mod = {PurePosixPath(name).suffix.lower() for name in names}, path.is_dir(), content_module("efmi_mod")
     package = folder and any("/" not in name and name.lower().endswith(SUFFIX) for name in names)
-    outfit = folder and any(mod.loaded_ini(PurePosixPath(name).name) and not any(map(mod.excluded, PurePosixPath(name).parts)) for name in names)
+    outfit = any(mod.loaded_ini(PurePosixPath(name).name) and not any(map(mod.excluded, PurePosixPath(name).parts)) for name in names)
     return [kind for kind, found in (("package", package), ("model", suffixes.intersection(MODELS)), ("dance", ".vmd" in suffixes), ("outfit", outfit)) if found]
 
 
@@ -101,9 +101,9 @@ def holds(path, member=None):
     if suffix in ARCHIVES: fail("unsupported_archive", path.name)
     if path.is_dir() or suffix == ".zip":
         names = inventory(path); kinds = contained(path, names)
-        kind = kinds[0] if kinds else None; also = [kind for kind in kinds[1:] if kind == "dance"]; single = False
+        kind = kinds[0] if kinds else None; also = [other for other in kinds[1:] if kind != "package" and other != "model"]; single = False
     else: kind, also, single = SINGLE.get(suffix), [], True
-    if kind != "model": return Held(kind)
+    if kind != "model": return Held(kind, also=also)
     files = opened(path)
     if member is not None and member not in files.models: fail("unsupported_model:member", member)
     motion = False
@@ -112,6 +112,7 @@ def holds(path, member=None):
         if body or member is not None: return Held(kind, files.models, name, also + ["motion"] * (moves and single), sum(names.values()) if path.is_dir() else path.stat().st_size)
         files.sizes.clear()
     if motion and single: return Held("motion")
+    if "outfit" in also: return Held(also[0], also=also[1:])
     fail("unsupported_model:" + ("motion" if motion else "no_mesh"), path.name)
 
 
@@ -224,8 +225,7 @@ def inspected(args, folder):
     try: held = holds(path, args.member)
     except (Failure, ValueError) as error: return dict(kind=None, error=dict(zip(("code", "detail"), failure(error))))
     if held.kind is None: return dict(kind=None, error=dict(code="unsupported_model:unknown_file", detail=path.name))
-    several = takes(path) if "motion" in (held.kind, *held.also) else {}
-    if held.kind != "model": return dict(kind=held.kind, also=held.also, **several)
+    if held.kind != "model": return dict(kind=held.kind, also=held.also)
     member = held.member
     out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), **several, format=PurePosixPath(member).suffix.lower()[1:],
                members=sorted({member, *held.models[:ITEMS - 1]}), member=member,

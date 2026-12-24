@@ -344,7 +344,7 @@ export function Operator(p: OperatorProps) {
           modsFailed={modTable.failed}
           ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
           outfit={outfit}
-          onImport={() => p.onImportPackage(!getBridge().capabilities.filesOrFolderPicker)}
+          onImport={p.onImportPackage}
           landed={newOutfit}
           onDismiss={() => onNewOutfit?.(null)}
           importing={importState}
