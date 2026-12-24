@@ -83,6 +83,9 @@
       "think": "考える",
       "wait": "待つ",
       "react": "反応する",
+      "guard": "武器を構えて警戒",
+      "fly": "飛行",
+      "welcome_small": "軽いお迎え",
       "welcome_back": "おかえりの出迎え",
       "seat": "座る"
     },

@@ -4437,6 +4437,9 @@ export interface Resources {
         "think": "思考",
         "wait": "等待",
         "react": "回应",
+        "guard": "持武器戒备",
+        "fly": "飞行",
+        "welcome_small": "轻声欢迎",
         "welcome_back": "欢迎回来",
         "seat": "坐窗"
       },

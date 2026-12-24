@@ -85,6 +85,9 @@
       "think": "Thinking",
       "wait": "Waiting",
       "react": "Reacting",
+      "guard": "On guard",
+      "fly": "Flying",
+      "welcome_small": "Quiet welcome",
       "welcome_back": "Welcoming you back",
       "seat": "Sitting down"
     },
