@@ -243,7 +243,7 @@ class SemanticTests(unittest.TestCase):
                 yield {'type':'result','success':True,'text':'{}'}
             return FakeSession(script)
         self.c.engine.session_factory_override=factory
-        run=self.c.semantic.run('observation_vision','读取图片',{},image=b'synthetic-pixel-private')
+        run=self.c.semantic.run('user_vision','读取图片',{},image=b'synthetic-pixel-private')
         kept=str([self.c.store.detail(run['run_id']),self.c.store.items(run['run_id'])])
         self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',kept)
 
@@ -262,14 +262,13 @@ class SemanticTests(unittest.TestCase):
                 self.assertEqual('follows this JSON Schema' in str(self.sessions[-1].calls), told)
 
     def test_a_background_run_has_no_limit_on_its_answer_or_its_tool_calls(self):
-        for purpose in ('user_vision','observation_vision'):
-            for calls, answer in ((1,'长'*70_000),(20,'短')):
-                with self.subTest(purpose=purpose,calls=calls):
-                    def factory(definitions):
-                        def script(session,prompt,options):
-                            self.assertIsNone(options['timeout'])
-                            for _ in range(calls): yield from session.use(options,'observation_image',{})
-                            yield {'type':'result','success':True,'text':json.dumps({'text':answer},ensure_ascii=False)}
-                        return FakeSession(script)
-                    self.c.engine.session_factory_override=factory
-                    self.assertEqual(self.c.semantic.run(purpose,'读取图片',{},image=b'synthetic-pixel-private')['value'],{'text':answer})
+        for calls, answer in ((1,'长'*70_000),(20,'短')):
+            with self.subTest(calls=calls):
+                def factory(definitions):
+                    def script(session,prompt,options):
+                        self.assertIsNone(options['timeout'])
+                        for _ in range(calls): yield from session.use(options,'observation_image',{})
+                        yield {'type':'result','success':True,'text':json.dumps({'text':answer},ensure_ascii=False)}
+                    return FakeSession(script)
+                self.c.engine.session_factory_override=factory
+                self.assertEqual(self.c.semantic.run('user_vision','读取图片',{},image=b'synthetic-pixel-private')['value'],{'text':answer})

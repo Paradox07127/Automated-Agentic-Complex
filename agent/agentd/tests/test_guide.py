@@ -3,6 +3,7 @@ from pathlib import Path
 import math
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.guide import Guide  # noqa: E402
@@ -157,10 +158,9 @@ class GuideTurnTest(test_server.FeedServerCase):
 
     def test_a_look_capture_refuses_for_privacy_reads_no_controls_and_one_over_its_image_budget_still_does(self):
         capture = self.server.capture
-        capture.budget.per_day = 0  # the look's image is over the daily cap
-        self.look()
+        with patch("observation.capture.PER_DAY", 0):  # the look's image is over the daily cap
+            self.look()
         self.assertEqual((self.server.character_agent.seen[0]["snapshot_id"], len(self.client.calls)), ("snap-1", 1))
-        capture.budget.per_day = 1500
         self.client = self.server.guide.client = FakeClient(observed(window_id=5))
         # Window text sharing is off: capture refuses its text, and turning screen reading on let her read its controls.
         self.look(look_window={"window_id": 5, "pid": 7})

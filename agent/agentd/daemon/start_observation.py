@@ -3,11 +3,10 @@ import logging
 from daemon.optional import start_optional
 from infra import paths, plugins
 from observation.blacklist import Blacklist
-from observation.capture import PER_DAY, CaptureManager
+from observation.capture import CaptureManager
 from observation.privacy import delete_stored
 
 LOG = logging.getLogger("daemon.main")
-AWARE_PER_DAY = 1500  # pictures in 24 hours with the background ones
 
 
 def build_capture(feed, attention, state_dir, share_window_text, budget_db, errors=None):
@@ -15,8 +14,7 @@ def build_capture(feed, attention, state_dir, share_window_text, budget_db, erro
         window = attention.focus() if attention is not None else None
         return None if window is None else {**window, "category": attention.app_category(window)}
     blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir), errors)
-    return CaptureManager(feed, blacklist, focus, budget_db,
-                          per_day=AWARE_PER_DAY if plugins.on("screen_awareness") else PER_DAY, share_text=share_window_text,
+    return CaptureManager(feed, blacklist, focus, budget_db, share_text=share_window_text,
                           app_category=attention.app_category if attention is not None else None)
 
 

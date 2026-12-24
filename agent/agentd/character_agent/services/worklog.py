@@ -285,8 +285,6 @@ class WorkLogService:
     def _call(self, purpose, system, material, schema, generation, automatic=True):
         """(None or an error code, model, value, reply language); generation: the log's, read before material was, so a
         delete since cancels the run."""
-        if cap := self.server.usage.refusal(purpose):
-            return cap, None, None, None
         knowledge = self.controller.knowledge()
         material = knowledge.sanitize(material, part="worklog_source")
         reply = self.controller.semantic.reply()

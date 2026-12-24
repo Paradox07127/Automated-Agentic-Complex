@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 
 import test_character_agent_semantic as fixtures
-from models.usage import PURPOSES, UsageMeter
+from models.usage import UsageMeter
 
 
 class SemanticAdmissionTests(unittest.TestCase):
@@ -27,14 +27,3 @@ class SemanticAdmissionTests(unittest.TestCase):
         [run] = self.c.store.list()
         self.assertEqual((run['purpose'],run['state']),('worklog_deep','failed'))
         self.assertNotIn('private-',str(self.c.store.detail(run['run_id'])))
-
-    def test_only_a_users_look_passes_the_spent_background_caps(self):
-        from character_agent.services.semantic import SemanticVision
-        meter = self.meter()
-        for _ in range(PURPOSES['observation_vision'].day): meter.record('m','observation_vision',SimpleNamespace())
-        self.reply = {'description':'一个终端窗口'}
-        with self.assertRaisesRegex(ValueError,'day_cap'):
-            SemanticVision(self.c.semantic).describe(b'png')
-        self.assertFalse(self.sessions)
-        self.assertEqual(SemanticVision(self.c.semantic).describe(b'png',user=True),'一个终端窗口')
-        self.assertEqual([run['purpose'] for run in self.c.store.list()],['user_vision'])

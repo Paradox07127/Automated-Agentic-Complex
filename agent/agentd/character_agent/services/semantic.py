@@ -176,7 +176,7 @@ class SemanticService:
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
             reply = c.reply_language.current(config['reply_language'])
             title = None if s.memory is None else s.memory.title()
-            system = thought_persona(called(localized(card, reply), title)) if purpose in ('thought', 'look') else \
+            system = thought_persona(called(localized(card, reply), title)) if purpose == 'thought' else \
                 'You run a background analysis; a program parses your output.'
             system += ('\n<semantic_task>\nPurpose: ' + purpose + '. The user message is a JSON object: evidence is the material '
                 'to work on. '
@@ -340,8 +340,8 @@ class SemanticVision:
         if not isinstance(value.get('description'),str) or not value['description'].strip():
             raise ValueError('invalid_observation')
 
-    def describe(self, png, user=False):
-        value = self.service.run('user_vision' if user else 'observation_vision',
+    def describe(self, png):
+        value = self.service.run('user_vision',
             '<vision>\nLook at the screenshot authorized for this run and write a scene record for later analysis; return '
             '{"description":"..."}. description covers, in order: the foreground app and what its window shows; the key text you can '
             'read clearly (titles, file names, error text verbatim, the page topic; the few lines that matter most); the task visible on '

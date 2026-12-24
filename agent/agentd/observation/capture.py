@@ -9,8 +9,7 @@ from character.behavior import category
 from observation.blacklist import HIDDEN
 
 MIN_INTERVAL = 5.0  # seconds between two background pictures
-PER_HOUR = 20  # background pictures stop here; a look the user asked for does not
-PER_DAY = 200  # looks and background pictures together
+PER_DAY = 1500  # looks and background pictures together, in 24 hours
 AX_MIN = 200  # characters; below it the shell is asked for a local OCR
 IMAGE_MIN = 200  # characters; an image needs both AX text and OCR below it
 # share of the window its text nodes cover; below it a canvas, image or video is what it shows, however long its text
@@ -56,8 +55,8 @@ def image_size(data):
 
 
 class Budget:
-    def __init__(self, db, clock=time.time, per_day=PER_DAY):
-        self.db, self.clock, self.per_day = db, clock, per_day
+    def __init__(self, db, clock=time.time):
+        self.db, self.clock = db, clock
         self._lock = db.lock
         now = clock()
         with self._lock:
@@ -69,20 +68,14 @@ class Budget:
                                         " ORDER BY reserved_at", (now - 86400,)))
 
     def check(self, look=False):
-        """None when one more upload fits, else the limit's name. look skips interval and hourly cap."""
+        """None when one more upload fits, else the limit's name. look skips the interval."""
         now = self.clock()
         with self._lock:
             self.held = {r: t for r, t in self.held.items() if t > now - 86400}
-            times = sorted(self.held.values())
-        if len(times) >= self.per_day:
+            held, last = len(self.held), max(self.held.values(), default=-math.inf)
+        if held >= PER_DAY:
             return "daily_cap"
-        if look:
-            return None
-        if times and now - times[-1] < MIN_INTERVAL:
-            return "min_interval"
-        if sum(1 for t in times if t > now - 3600) >= PER_HOUR:
-            return "hourly_cap"
-        return None
+        return "min_interval" if not look and now - last < MIN_INTERVAL else None
 
     def reserve(self, request_id, look=False, *, release_id=None):
         now = self.clock()
@@ -109,7 +102,7 @@ class Budget:
             counts = dict(self.db.execute("SELECT state, COUNT(*) FROM capture_budget WHERE reserved_at > ?"
                                           " GROUP BY state", (since,)))
         return {"used": counts.get("sent", 0), "reserved": counts.get("reserved", 0),
-                "released": counts.get("released", 0), "limit": self.per_day}
+                "released": counts.get("released", 0), "limit": PER_DAY}
 
     def _settle(self, request_id, state):
         with self._lock, self.db:
@@ -143,15 +136,15 @@ def _widened(old, new):
 
 
 class CaptureManager:
-    def __init__(self, feed, blacklist, focus, budget_db, clock=time.time, vision=None, per_day=PER_DAY,
-                 share_text=False, app_category=None):
+    def __init__(self, feed, blacklist, focus, budget_db, clock=time.time, vision=None, share_text=False,
+                 app_category=None):
         """focus() -> the scrubbed focus window or None; app_category(window) -> its declared category or None.
         vision: None for no image requests at all."""
         self.feed, self.blacklist, self.focus, self.clock = feed, blacklist, focus, clock
         self.app_category = app_category
         self.share_text = bool(share_text)
         self.vision = vision
-        self.budget = Budget(budget_db, clock, per_day)
+        self.budget = Budget(budget_db, clock)
         self.windows = {}
         self.open = {}
         self._failed_releases = set()
@@ -686,7 +679,7 @@ class CaptureManager:
                 return
             vision = self.vision  # POST /settings/changed may take it away under the lock
         try:
-            text = vision.describe(image, user=True)
+            text = vision.describe(image)
         except Exception:
             with self._lock:
                 self._settle(request_id, "failed", "vision_error")

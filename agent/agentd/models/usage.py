@@ -31,9 +31,7 @@ class Purpose(NamedTuple):
 PURPOSES = {
     "proactive_decide": Purpose("low", seconds=30, shown=False, priority=1, day=10),
     "thought": Purpose("low", seconds=30, priority=1, day=120),
-    "look": Purpose("low", seconds=30, priority=0),
     "repeat": Purpose("low", seconds=30, day=1),
-    "observation_vision": Purpose("low", day=20),
     "user_vision": Purpose("low", priority=0),
     "observation_summary": Purpose("low", tools=("observation_image",), day=144),
     "memory_extract": Purpose("medium", priority=2, day=40),

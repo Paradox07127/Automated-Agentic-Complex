@@ -85,7 +85,7 @@ This switch covers every time you ask her to look: the hotkeys, asking her in ch
 > [!WARNING]
 > Turning off “Attach Screenshots” asks you first. Once you confirm, the activity summaries and memories made from screenshots are deleted, and all screen observation records and the daily and weekly reports that used them are deleted too. This cannot be undone.
 
-A screenshot holds one window, not the whole screen. Read My Screen takes at most 200 screenshots in 24 hours. With Screen Awareness on the limit is 1500, counted together with its background screenshots. When text can be read, no screenshot is taken and nothing is counted. Screenshots for looking at a window in chat and for controlling the computer do not count.
+A screenshot holds one window, not the whole screen. The limit is 1500 screenshots in 24 hours. With Screen Awareness on, its background screenshots count too. When text can be read, no screenshot is taken and nothing is counted. Screenshots for looking at a window in chat and for controlling the computer do not count.
 
 The model you chose must be able to see pictures. With a compatible API, also turn on “Image Input” under “Model › More” in [Settings › AI Engine](app:settings/kernel).
 

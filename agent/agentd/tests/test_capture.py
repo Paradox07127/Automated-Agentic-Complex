@@ -8,6 +8,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -35,11 +36,10 @@ def text(window, body, source="ax", **extra):
 
 class FakeVision:
     def __init__(self):
-        self.images, self.users = [], []
+        self.images = []
 
-    def describe(self, png, user):
+    def describe(self, png):
         self.images.append(png)
-        self.users.append(user)
         return "用户在看代码"
 
 
@@ -49,7 +49,7 @@ class GatedVision:
     def __init__(self):
         self.gate = threading.Event()
 
-    def describe(self, png, user):
+    def describe(self, png):
         self.gate.wait(5)
         return "用户在看代码"
 
@@ -68,13 +68,21 @@ class BudgetStoreTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.now = T0
 
-    def budget(self, **limits):
+    def budget(self):
         db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
-        return Budget(db, lambda: self.now, **limits)
+        return Budget(db, lambda: self.now)
 
+    def test_an_hour_full_of_background_pictures_does_not_hold_the_next(self):
+        budget = self.budget()
+        for i in range(100):
+            self.assertIsNone(budget.check())
+            budget.reserve(str(i))
+            self.now += 10
+
+    @patch("observation.capture.PER_DAY", 3)
     def test_restart_keeps_the_day(self):
-        budget = self.budget(per_day=3)
+        budget = self.budget()
         for request_id in ("a", "b", "c", "d"):
             budget.reserve(request_id, True)
             self.now += 1
@@ -84,7 +92,7 @@ class BudgetStoreTest(unittest.TestCase):
         budget.sent("d")
         self.assertEqual((budget.check(), budget.check(look=True)), ("daily_cap", "daily_cap"))
         before = budget.today()
-        restarted = self.budget(per_day=3)
+        restarted = self.budget()
         self.assertEqual((restarted.check(), restarted.check(look=True)), ("daily_cap", "daily_cap"))
         self.assertEqual(restarted.today(), before)
         self.assertEqual(before, {"used": 3, "reserved": 0, "released": 1, "limit": 3})
