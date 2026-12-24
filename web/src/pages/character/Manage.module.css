@@ -76,6 +76,11 @@
   .rows {
     grid-template-columns: var(--pkg-cols) minmax(0, 150px) auto 76px;
   }
+
+  /* Its contents column is empty: the 重新导入 or 重做 key takes that width, inside the row. */
+  .rows > li[data-bad] {
+    grid-template-columns: var(--pkg-cols) 0 max-content 64px;
+  }
 }
 
 @container op (max-height: 560px) {
