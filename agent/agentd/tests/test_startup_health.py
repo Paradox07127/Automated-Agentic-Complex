@@ -19,7 +19,7 @@ sys.path.insert(0, str(AGENTD))
 from infra.store import open_store  # noqa: E402
 from support import home_env, saved_config  # noqa: E402
 
-# Runs main() with a task recovery that waits for a file and a memory pipeline that fails to start, as asked by env.
+# Runs main() with a task recovery that waits for a file, and a memory pipeline and a voice that fail to start, as asked by env.
 MAIN = """
 import os, sys, time
 sys.path.insert(0, os.environ["TEST_AGENTD"])
@@ -42,6 +42,11 @@ if os.environ.get("TEST_BREAK_MEMORY"):
     def broken(self):
         raise RuntimeError("memory start fixture")
     MemoryPipeline.start = broken
+if os.environ.get("TEST_BREAK_VOICE"):
+    import daemon.start_voice
+    def broken(*args, **kwargs):
+        raise RuntimeError("voice start fixture")
+    daemon.start_voice.make_provider = broken
 daemon.main.main()
 """
 
@@ -60,8 +65,8 @@ def request(port, method, path, token=None, body=None):
 
 
 class MainStartupTest(unittest.TestCase):
-    def start(self, stale=(), args=(), **env):
-        """stale: runtime file names a previous run left in the state directory."""
+    def start(self, stale=(), args=(), settings={}, **env):
+        """stale: runtime file names a previous run left in the state directory; settings: more of what config.json holds."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         home = Path(self.tmp.name)
@@ -78,7 +83,7 @@ class MainStartupTest(unittest.TestCase):
         self.process = subprocess.Popen(
             [sys.executable, "-I", "-c", MAIN, "--parent-pid", str(os.getpid()), "--port", str(self.port),
              "--state-dir", str(self.state),
-             *saved_config(home, proactive_speech=False, mute=True), "--plugin-on", "screen_awareness",
+             *saved_config(home, proactive_speech=False, mute=True, **settings), "--plugin-on", "screen_awareness",
              "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", *args],
             env=home_env(home, TEST_AGENTD=str(AGENTD), **env),
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
@@ -207,6 +212,15 @@ class MainStartupTest(unittest.TestCase):
         self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
         self.stop()
         self.assertIn("memory start fixture", self.output)
+
+    def test_a_voice_that_cannot_start_leaves_agentd_running_without_speech(self):
+        self.start(settings={"voice_provider": "gsv_api", "services": {"tts_api": {"mode": "url", "url": "http://127.0.0.1:9"}}},
+                   TEST_BREAK_VOICE="1")
+        self.assertEqual(self.ready()[1]["degraded"], ["speech"])
+        tts = request(self.port, "GET", "/diag/state", self.ui)[1]["connections"]["tts"]
+        self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]), (False, "none", "off", "start_failed"))
+        self.stop()
+        self.assertIn("voice start fixture", self.output)
 
 
 if __name__ == "__main__":

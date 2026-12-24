@@ -1,12 +1,7 @@
-"""A saved voice token stays private and goes only to its own service; agentd starts when its voice cannot."""
-import http.client
-import json
-import os
+"""A saved voice token stays private and goes only to its own service."""
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -18,34 +13,9 @@ from infra.secrets import MemorySecrets
 from voice.credential import TtsCredential
 from voice.speech import SpeechRelay  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
-from support import assert_private, fetch, home_env, saved_config  # noqa: E402
+from support import assert_private, fetch  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
-
-# Runs main() with a voice provider that cannot be built.
-MAIN = """
-import os, sys
-sys.path.insert(0, os.environ["TEST_AGENTD"])
-import server
-server.watch_parent()
-import daemon.main
-import daemon.start_voice
-def broken(*args, **kwargs):
-    raise RuntimeError("voice start fixture")
-daemon.start_voice.make_provider = broken
-from infra.secrets import MemorySecrets
-daemon.main.main(MemorySecrets())
-"""
-
-
-def request(port, method, path, token=None):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
-    try:
-        conn.request(method, path, None, {"Authorization": f"Bearer {token}"} if token else {})
-        response = conn.getresponse()
-        return response.status, json.loads(response.read())
-    finally:
-        conn.close()
 
 
 class VoiceSettingsTest(unittest.TestCase):
@@ -95,53 +65,6 @@ class VoiceSettingsTest(unittest.TestCase):
                          (200, {"ok": True}))
         self.assertEqual((credentials["tts_breeze"].get(), relay.token), ("next-breeze", "next-breeze"))
 
-
-class VoiceStartupTest(unittest.TestCase):
-    def start(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        home = Path(tmp.name)
-        (home / ".claude").mkdir()
-        self.state = home / "state"
-        self.process = subprocess.Popen(
-            [sys.executable, "-I", "-c", MAIN, "--parent-pid", str(os.getpid()), "--port", "0", "--state-dir", str(self.state),
-             *saved_config(home, proactive_speech=False, mute=True, voice_provider="gsv_api",
-                           services={"tts_api": {"mode": "url", "url": "http://127.0.0.1:9"}}), "--plugin-off", "screen_awareness"],
-            env=home_env(home, TEST_AGENTD=str(AGENTD)),
-            # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.addCleanup(self.stop)
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline and self.process.poll() is None:
-            try:
-                runtime = json.loads((self.state / "ui-runtime.json").read_text(encoding="utf-8"))
-                self.port, self.ui = int(runtime["base_url"].rsplit(":", 1)[1]), runtime["ui_token"]
-                status, body = request(self.port, "GET", "/health")
-                if body["status"] == "ok":
-                    return body["degraded"], request(self.port, "GET", "/diag/state", self.ui)[1]["connections"]["tts"]
-            except OSError:
-                pass
-            time.sleep(.02)
-        self.process.kill()
-        self.fail("agentd did not become ready:\n" + self.process.communicate()[0].decode(errors="replace"))
-
-    def stop(self):
-        if self.process.poll() is None:
-            if sys.platform == "win32": self.process.stdin.close()
-            else: self.process.terminate()
-        try:
-            self.output = self.process.communicate(timeout=10)[0].decode(errors="replace")
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.output = self.process.communicate()[0].decode(errors="replace")
-
-    def test_a_start_failure_is_degraded_and_text_only(self):
-        degraded, tts = self.start()
-        self.assertEqual(degraded, ["speech"])
-        self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]),
-                         (False, "none", "off", "start_failed"))
-        self.stop()
-        self.assertIn("voice start fixture", self.output)
 
 
 if __name__ == "__main__":
