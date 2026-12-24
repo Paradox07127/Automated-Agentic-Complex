@@ -441,15 +441,14 @@ class RestartTest(SpatialCase):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
         path = Path(tmp) / "spatial.json"
-        for saved in ('{"revision": 4, "lev', '[]', '{"revision": "4", "level": "normal", "base": null}',
-                      '{"revision": 4, "level": "normal", "base": {"pack": "demo", "clip": "relax_loop"}}'):
+        for saved in ('{"ba', '[]', '{}', '{"base": {"pack": "demo", "clip": "relax_loop"}}'):
             with self.subTest(saved=saved):
                 self.setUp()
                 path.write_text(saved, encoding="utf-8")
                 self.spatial.use_motion(MotionChooser(PACK))
                 with self.assertLogs("observation.spatial", "WARNING"):
                     self.spatial.keep(path)
-                self.assertEqual(self.spatial.stage_level(), {"level": "normal", "revision": 0})
+                self.assertEqual(path.read_text(encoding="utf-8").strip(), '{"base": null}')
 
 
 def whole_body(*clips):

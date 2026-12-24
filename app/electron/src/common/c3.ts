@@ -93,16 +93,13 @@ export function touchSettings(saved: Record<string, unknown>, platform: ShellPla
 
 /** Heartbeat watchdog thresholds in seconds; `silence`, before the first heartbeat too, is `startupScale` times as long for
  *  `startupGrace` after the renderer process started. */
-export const WATCHDOG = { silence: 10, stale: 0.3, renderStall: 4, startupGrace: 60, startupScale: 3 } as const;
-
-type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' } | { log: 'stale' } | null;
+export const WATCHDOG = { silence: 10, renderStall: 4, startupGrace: 60, startupScale: 3 } as const;
 
 /** Heartbeat watchdog for one connection. Use seconds from a single clock. */
 export class Watchdog {
   private helloAt: number;
   private readonly startedAt: number | null;
   private last: number | null = null;
-  private stale = false;
   private frames = 0;
   private active = false;
   private progressAt: number;
@@ -116,13 +113,10 @@ export class Watchdog {
 
   heartbeat(h: Heartbeat, now: number): void {
     this.last = now;
-    this.stale = false;
-    if (h.frames !== undefined && h.render !== undefined) {
-      const frames = h.frames, active = h.render === 'active';
-      if (frames > this.frames || (active && !this.active)) this.progressAt = now;
-      this.frames = Math.max(this.frames, frames);
-      this.active = active;
-    }
+    const active = h.render === 'active';
+    if (h.frames > this.frames || (active && !this.active)) this.progressAt = now;
+    this.frames = Math.max(this.frames, h.frames);
+    this.active = active;
   }
 
   /** Reset heartbeat and render-progress clocks after system sleep so wake latency is not treated as a hang. */
@@ -130,23 +124,19 @@ export class Watchdog {
     this.helloAt = now;
     if (this.last !== null) this.last = now;
     this.progressAt = now;
-    this.stale = false;
   }
 
-  check(now: number): WatchdogVerdict {
+  /** Seconds since its last sign of life. */
+  silence(now: number): number { return now - (this.last ?? this.helloAt); }
+
+  /** Why the renderer is to be ended; null while it is well. */
+  check(now: number): 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' | null {
     // A login launch shares a cold machine with everything else starting: a slow start is not a hang.
     const limit = WATCHDOG.silence * (this.startedAt !== null && now - this.startedAt < WATCHDOG.startupGrace ? WATCHDOG.startupScale : 1);
-    if (this.last === null) return now - this.helloAt > limit ? { kill: 'first_heartbeat_timeout' } : null;
-    const silent = now - this.last;
-    if (silent > limit) return { kill: 'heartbeat_timeout' };
-    if (silent > WATCHDOG.stale) {
-      if (this.stale) return null;
-      this.stale = true;
-      return { log: 'stale' };
-    }
+    if (this.last === null) return now - this.helloAt > limit ? 'first_heartbeat_timeout' : null;
+    if (now - this.last > limit) return 'heartbeat_timeout';
     // Not scaled: progress is counted from the hello, which comes after the first frame, so a stall is a hang, not a slow start.
-    if (this.active && now - this.progressAt > WATCHDOG.renderStall) return { kill: 'render_stall' };
-    return null;
+    return this.active && now - this.progressAt > WATCHDOG.renderStall ? 'render_stall' : null;
   }
 }
 
@@ -193,7 +183,7 @@ export function capsulesBox(capsules: Capsule[]): Box | null {
 }
 
 /** Cursor timing in seconds and distance in screen points. */
-export const CURSOR = { sample: 1 / 60, keepalive: 0.1, fresh: 0.5, near: 120, margin: 10, pointerInterval: 0.1, pointerSpeedStep: 50 } as const;
+export const CURSOR = { sample: 1 / 60, keepalive: 0.1, silent: 0.5, near: 120, margin: 10, pointerInterval: 0.1, pointerSpeedStep: 50 } as const;
 
 const within = (p: { x: number; y: number }, box: Box | null, distance: number) =>
   box !== null && Math.hypot(Math.max(box.x - p.x, 0, p.x - box.x - box.w), Math.max(box.y - p.y, 0, p.y - box.y - box.h)) <= distance;

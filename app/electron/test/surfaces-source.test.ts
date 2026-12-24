@@ -21,7 +21,7 @@ type Sent = { type: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { type
 /** agentd's reply to a scene: a partial decision over rest, or a status. */
 type Decide = (scene: WindowScene) => Partial<WindowDecision> | number;
 
-function setup(o: { capabilities?: string[]; helperY?: HelperY } = {}) {
+function setup(o: { helperY?: HelperY } = {}) {
   let clock = 1000;
   let fire: (() => void) | null = null;
   let windowList: W[] = [{ id: 640, x: 200, y: 120, w: 900, h: 600 }];
@@ -29,10 +29,8 @@ function setup(o: { capabilities?: string[]; helperY?: HelperY } = {}) {
   const requests: [string, Record<string, unknown>][] = [];
   const sent: Sent[] = [];
   const listeners = new Set<(e: LinkEvent) => void>();
-  let capabilities: string[] = [];
   let paused = false;
   const link: SurfaceLink & { hidden: boolean } = {
-    get capabilities() { return capabilities; },
     hidden: false,
     on: (l) => { listeners.add(l); return () => listeners.delete(l); },
     sendSurfaces: (seq, w) => { sent.push({ type: 'surfaces', seq, windows: w }); return true; },
@@ -73,10 +71,7 @@ function setup(o: { capabilities?: string[]; helperY?: HelperY } = {}) {
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
     log() {},
   });
-  const hello = (caps = o.capabilities ?? ['surfaces', 'opacity', 'layering', 'pass_through']) => {
-    capabilities = caps;
-    emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 4100, capabilities: caps } as never });
-  };
+  const hello = () => emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 4100, capabilities: [] } as never });
   const message = (m: Record<string, unknown>) => emit({ kind: 'message', message: { v: 1, ...m } as never });
   const step = async (ms: number) => { clock += ms; fire?.(); await settle(20); };
   const ops = () => requests.map(([op]) => op);
@@ -102,7 +97,7 @@ function playing(s: ReturnType<typeof setup>) {
 }
 
 test('a reply\'s mask ids follow the window\'s frame on later reads; a drag shows her at once', async () => {
-  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  const s = setup();
   s.decide(() => ({ mask: [640], why: 'behind' }));
   s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
   playing(s);
@@ -120,7 +115,7 @@ test('a reply\'s mask ids follow the window\'s frame on later reads; a drag show
 });
 
 test('a hung scene post: without a reply for 1 s she is shown unmasked, and the next reply applies again', async () => {
-  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  const s = setup();
   s.decide(() => ({ mask: [640], why: 'full_cover_wait', recheck_s: 0.1 }));
   s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
   playing(s);
@@ -137,7 +132,7 @@ test('a hung scene post: without a reply for 1 s she is shown unmasked, and the 
 });
 
 test('y-down helper (Windows): scene geometry stays in helper pixels and a push goes out 0.2 s after its reply', async () => {
-  const s = setup({ capabilities: ['surfaces', 'window_play'], helperY });
+  const s = setup({ helperY });
   s.setWindows([{ id: 640, x: 342, y: 120, w: 600, h: 600 }]);
   // agentd: the drop pushes once and she braces after it
   let braced = false;
@@ -177,7 +172,7 @@ test('Windows: with a helperY that keeps the y, the probe point and the pass_thr
 });
 
 test('Windows: she names the window she is on and follows it by herself; agentd still hears what covers her there', async () => {
-  const s = setup({ capabilities: ['surfaces', 'window_play'], helperY });
+  const s = setup({ helperY });
   s.setWindows([{ id: 641, x: 300, y: 450, w: 100, h: 140 }, { id: 640, x: 200, y: 730, w: 900, h: 100 }]);
   playing(s);
   await s.step(200);

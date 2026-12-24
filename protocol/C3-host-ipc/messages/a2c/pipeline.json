@@ -246,15 +246,10 @@
         "submitted": {
           "type": "integer",
           "minimum": 0
-        },
-        "completed": {
-          "type": "integer",
-          "minimum": 0
         }
       },
       "required": [
-        "submitted",
-        "completed"
+        "submitted"
       ]
     },
     "clip": {
@@ -313,8 +308,7 @@
         "allocated_mb": 812.4
       },
       "frames": {
-        "submitted": 1,
-        "completed": 0
+        "submitted": 1
       },
       "clip": "idle_loop",
       "error": null

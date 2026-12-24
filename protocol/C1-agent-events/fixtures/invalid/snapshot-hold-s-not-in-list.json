@@ -108,23 +108,7 @@
       "weight": 1,
       "layer": "base"
      }
-    ],
-    "attention_left": [
-     {
-      "clip": "look_left_start",
-      "weight": 1,
-      "layer": "overlay",
-      "chain": [
-       "look_left_loop",
-       "look_left_end"
-      ],
-      "hold": "look_left_loop"
-     }
     ]
-   },
-   "stage": {
-    "level": "normal",
-    "revision": 1
    }
   }
  ]

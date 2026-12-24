@@ -211,7 +211,6 @@
     "faceDesc": "Mirror the performer’s facial expressions and gaze direction",
     "previewAria": "Live shared screen preview",
     "stopLive": "Stop Following",
-    "noLivePose": "This version of the Operator view doesn’t support live follow. Update the app and try again",
     "startLive": "Start Live Follow",
     "statsAria": "Live motion capture status",
     "statsTitle": "{{fps}} FPS │ Latency {{ms}} ms",

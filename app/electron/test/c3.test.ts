@@ -39,14 +39,14 @@ test('a line of exactly 65536 bytes with its newline is read; one byte more is t
   assert.throws(() => encodeLine(JSON.parse(fill(MAX_LINE))), /over 65536/);
 });
 
-const beat = (clickThrough: boolean, extra: Partial<Heartbeat> = {}): Heartbeat => ({ v: 1, type: 'heartbeat', seq: 0, click_through: clickThrough, ...extra });
+const beat = (extra: Partial<Heartbeat> = {}): Heartbeat => ({ v: 1, type: 'heartbeat', frames: 0, render: 'idle', ...extra });
 
 /** The first kill of a renderer whose heartbeats come every 0.1 s until `until`, with the frames `at` says, checked until `end`. */
-function killed(w: Watchdog, from: number, until: number, end: number, at: (t: number) => Partial<Heartbeat>, clickThrough = true) {
+function killed(w: Watchdog, from: number, until: number, end: number, at: (t: number) => Partial<Heartbeat>) {
   for (let t = from; t < end; t += 0.1) {
-    if (t < until) w.heartbeat(beat(clickThrough, at(t)), t);
-    const v = w.check(t);
-    if (v !== null && 'kill' in v) return { kill: v.kill, after: Math.round(t - until) };
+    if (t < until) w.heartbeat(beat(at(t)), t);
+    const kill = w.check(t);
+    if (kill !== null) return { kill, after: Math.round(t - until) };
   }
   return null;
 }
@@ -55,10 +55,8 @@ test('a renderer that hangs is ended: no first heartbeat, silence, or frames tha
   const none = () => ({});
   assert.deepEqual(killed(new Watchdog(100, null), 100, 100, 200, none), { kill: 'first_heartbeat_timeout', after: 10 });
   assert.deepEqual(killed(new Watchdog(0, 0), 0, 0, 200, none), { kill: 'first_heartbeat_timeout', after: 30 }, 'a slow start');
-  for (const clickThrough of [false, true]) {
-    assert.deepEqual(killed(new Watchdog(0, 0), 0, 5, 100, none, clickThrough), { kill: 'heartbeat_timeout', after: 30 }, 'a machine still starting');
-    assert.deepEqual(killed(new Watchdog(0), 0, 5, 100, none, clickThrough), { kill: 'heartbeat_timeout', after: 10 });
-  }
+  assert.deepEqual(killed(new Watchdog(0, 0), 0, 5, 100, none), { kill: 'heartbeat_timeout', after: 30 }, 'a machine still starting');
+  assert.deepEqual(killed(new Watchdog(0), 0, 5, 100, none), { kill: 'heartbeat_timeout', after: 10 });
   const frozen = killed(new Watchdog(0), 0, 100, 100, (t) => ({ frames: Math.round(Math.min(t, 1) * 60), render: 'active' }));
   assert.equal(frozen?.kill, 'render_stall');
   assert.equal(killed(new Watchdog(0), 0, 100, 100, () => ({ frames: 5, render: 'idle' })), null);
@@ -66,8 +64,8 @@ test('a renderer that hangs is ended: no first heartbeat, silence, or frames tha
 
 test('system sleep is no hang: after Watchdog.reset the silence counts from the wake', () => {
   const w = new Watchdog(0);
-  w.heartbeat(beat(false, { frames: 10, render: 'active' }), 1);
+  w.heartbeat(beat({ frames: 10, render: 'active' }), 1);
   w.reset(3601);
   assert.equal(w.check(3601.1), null);
-  assert.deepEqual(w.check(3611.1), { kill: 'heartbeat_timeout' });
+  assert.equal(w.check(3611.1), 'heartbeat_timeout');
 });

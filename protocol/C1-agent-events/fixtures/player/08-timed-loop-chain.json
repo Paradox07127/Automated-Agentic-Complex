@@ -10,10 +10,6 @@
     "seq": 1,
     "turn_generation": 5,
     "behaviors": [],
-    "stage": {
-     "level": "normal",
-     "revision": 1
-    },
     "reactions": {
      "click_repeat": [
       {

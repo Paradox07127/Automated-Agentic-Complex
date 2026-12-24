@@ -219,7 +219,7 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 | `preview_failed` | shell：角色页实时预览失败 | `<角色> <code>`，`code` 同上 |
 | `import_failed` | shell：角色包没导入 | `<code>`，`code` 同上 |
 
-- 降噪：同一连接上的 `rejected type=… why=…` 和 `heartbeat stale` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`；只有记下的 stale 才记它的 `heartbeat resumed`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
+- 降噪：同一连接上的 `rejected type=… why=…` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
 - 「复制诊断信息」只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 和 `agentd-error.jsonl` 里每个错误码的次数和最近一次时间、崩溃转储的文件名；不含日志原文和错误 detail。
 - 崩溃转储（`src/main/crash.ts`）：Electron 的 crashReporter 把主进程、页面、GPU 和 utility 进程的转储写到 `logs/crashes`，不上传，只留最新 3 份；「删除所有本地数据」也删它们。
 

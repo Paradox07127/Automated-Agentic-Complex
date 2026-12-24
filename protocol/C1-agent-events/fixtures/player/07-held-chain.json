@@ -23,10 +23,6 @@
        "hold": "react_pat_loop"
       }
      ]
-    },
-    "stage": {
-     "level": "normal",
-     "revision": 1
     }
    }
   },

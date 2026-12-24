@@ -54,9 +54,8 @@ REST_TTL = 120.0  # seconds, C1's longest
 LOOP_RENEW = 10.0  # seconds of ttl_s left at which a held base loop is renewed
 HOLD_RETRY = 1.0  # seconds
 REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.cheek", "drag_lift": "drag.lift",
-                   "attention_left": "look.left", "attention_right": "look.right", "present": "present.snap",
-                   "hover": "user.hover", "click_repeat": "click.repeat", "pinch_annoyed": "pinch.annoyed",
-                   "drop": "drag.land"}
+                   "present": "present.snap", "hover": "user.hover", "click_repeat": "click.repeat",
+                   "pinch_annoyed": "pinch.annoyed", "drop": "drag.land"}
 REGION_TRIGGERS = {"click_head": "head_top", "click_cheek": "cheek_l", "click_hand": "hand_l"}
 BASE_REACTIONS = ("drag_lift", "drop")
 # the least fade_s of a loop within a sit: HostSeat's offLoopReturnBlend
@@ -166,7 +165,6 @@ class Spatial:
         self.lane = lane or MotionLane()
         self.stage = stage
         self._refused = {}
-        self._stage_revision = 0
         self._kept = None  # None keeps nothing over a restart
         self._kept_base = None  # {pack, clip, until_ms} of the base loop the renderer plays, or None
         self._unsaved = False
@@ -734,9 +732,7 @@ class Spatial:
                 self._return_over()
             if name == "stage.quiet":
                 self.motion({"kind": "quiet"})
-            self._stage_revision += 1
-            self._save()
-            self.publish("snapshot", self._snapshot())
+            self.publish("snapshot", self._snapshot())  # `consumed`: her face shows none of what ended meanwhile
         self.wake()
 
     def panel(self, kind, opened, side):
@@ -858,16 +854,14 @@ class Spatial:
         except (OSError, ValueError):
             saved = {}
         base = saved.get("base", "") if isinstance(saved, dict) else ""
-        whole = isinstance(saved, dict) and type(saved.get("revision")) is int and isinstance(saved.get("level"), str) \
-            and (base is None or isinstance(base, dict) and isinstance(base.get("pack"), str)
-                 and isinstance(base.get("clip"), str) and type(base.get("until_ms")) in (int, float))
+        whole = isinstance(saved, dict) and (base is None or isinstance(base, dict) and isinstance(base.get("pack"), str)
+                                             and isinstance(base.get("clip"), str) and type(base.get("until_ms")) in (int, float))
         if saved is not None and not whole:
             LOG.warning("spatial state unreadable; taken as absent")
             saved = None
         with self._lock:
             self._kept = path
             if saved is not None:
-                self._stage_revision = saved["revision"] + (saved["level"] != self.stage())
                 base = saved["base"]
                 if base is not None and self.chooser is not None and base["pack"] == self.chooser.pack.id \
                         and self.clock() * 1000 < base["until_ms"] and self.chooser.pack.loop(base["clip"]):
@@ -879,8 +873,7 @@ class Spatial:
         if self._kept is None:
             return
         try:
-            atomic_write_json(self._kept, {"revision": self._stage_revision, "level": self.stage(),
-                                           "base": self._kept_base})
+            atomic_write_json(self._kept, {"base": self._kept_base})
             self._unsaved = False
         except OSError as e:
             self._unsaved = True
@@ -908,7 +901,7 @@ class Spatial:
 
     def _snapshot(self, reactions=None):
         return {"behaviors": self.running(), **({} if reactions is None else {"reactions": reactions}),
-                "stage": self.stage_level(), "consumed": self.consumed.ids(), "turn_generation": self.generation()}
+                "consumed": self.consumed.ids(), "turn_generation": self.generation()}
 
     def snapshot(self, registry):
         """A fresh /events subscriber's first message. Takes the lock, then registry.cv, the order she publishes in."""
@@ -919,10 +912,6 @@ class Spatial:
 
     def _framing(self):
         return "bust" if self._blocked("framing_fixed") else "full"
-
-    def stage_level(self):
-        with self._lock:
-            return {"level": self.stage(), "revision": self._stage_revision}
 
     def motion_intent(self, intent, withheld):
         """Runs under registry.cv, so it only queues and wakes the motion clock."""

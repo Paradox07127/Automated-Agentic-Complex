@@ -149,7 +149,6 @@ function fakeDetails(): AvatarDetails {
       error: null,
     },
     placement: { x: 1520, y: 84, scale: 1 },
-    livePose: true,
   };
 }
 

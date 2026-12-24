@@ -202,7 +202,6 @@
     "faceDesc": "同步视频中人物的面部表情与视线方向",
     "previewAria": "实时共享画面预览",
     "stopLive": "停止跟跳",
-    "noLivePose": "当前版本的角色画面不支持实时跟跳，请更新应用后再试",
     "startLive": "开始实时跟跳",
     "statsAria": "实时动捕状态",
     "statsTitle": "{{fps}} FPS │ 延迟 {{ms}} ms",

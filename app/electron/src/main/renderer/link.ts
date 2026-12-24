@@ -194,7 +194,7 @@ class Connection {
   readonly socket: Socket;
   hello: AvatarHello | null = null;
   watchdog: Watchdog | null = null;
-  /** `heartbeat stale` and `rejected type=…` lines, at most one a minute each. */
+  /** `rejected type=…` lines, at most one a minute each. */
   readonly lines = new LineLimiter();
   /** Request ids are numbered per connection. */
   nextReq = 1;
@@ -202,7 +202,6 @@ class Connection {
   stats: Stats | null = null;
   readonly body = new AvatarBody();
   windowNumber: number | null = null;
-  capsulesAt = -Infinity;
   dragging = false;
   /** Between a `right_drag` `down` and its `up`. */
   rightHeld = false;
@@ -518,7 +517,6 @@ export class HostLink {
       case 'stats': c.stats = m; break;
       case 'pipeline': this.lastPipeline = m; break;
       case 'window_frame': c.windowNumber = m.window_number > 0 ? m.window_number : null; break;
-      case 'hit_capsules': c.capsulesAt = now(); break;
       case 'drag':
         if (m.phase !== 'move') c.dragging = m.phase === 'begin';
         if (m.phase === 'begin') o.onDragBegin?.();
@@ -745,18 +743,13 @@ export class HostLink {
       c.watchdog.reset(at);
       return this.options.log(`watchdog clock reset after a main-loop stall of ${gap.toFixed(1)} s`);
     }
-    const verdict = c.watchdog.check(at);
-    if (verdict === null) return;
-    if ('log' in verdict) {
-      const line = c.lines.pass('stale', 'heartbeat stale 300 ms', Date.now());
-      if (line !== null) this.options.log(line);
-      return;
-    }
+    const reason = c.watchdog.check(at);
+    if (reason === null) return;
     // One kill per connection.
     c.watchdog = null;
     const { pid } = c.hello!;
-    this.options.log(`watchdog kill pid=${pid} reason=${verdict.kill}`);
-    this.emit({ kind: 'watchdog', pid, reason: verdict.kill });
+    this.options.log(`watchdog kill pid=${pid} reason=${reason}`);
+    this.emit({ kind: 'watchdog', pid, reason });
   }
 
   /** Lines wait while the socket is backed up; a newer `cursor`, `pointer`, `surfaces`, `window_play` or `surface` of one track
@@ -888,7 +881,7 @@ export class HostLink {
     // While a button is held the hit only stays on, and a press held since a hit goes past the pass-through rects.
     const last = c.lastCursor, held = this.options.buttonsDown?.() ?? false, heldOnHer = held && last?.hit === true;
     const inRect = (b: Box) => boxContains(b, g);
-    const onCapsules = onBody && t - c.capsulesAt <= CURSOR.fresh && !c.above.some(inRect) && (held ? heldOnHer : !c.passThrough.some(inRect));
+    const onCapsules = onBody && c.watchdog !== null && c.watchdog.silence(t) <= CURSOR.silent && !c.above.some(inRect) && (held ? heldOnHer : !c.passThrough.some(inRect));
     const x = g.x - f.x, y = g.y - f.y, inside = x >= 0 && x < f.w && y >= 0 && y < f.h;
     // A drag holds it true, a character switch false.
     const hit = this.characterRequest === null && (c.dragging || c.rightHeld || (!this.clickThroughAll && !this.actingThrough && onCapsules));
@@ -915,20 +908,13 @@ export class HostLink {
     return this.conn !== null && this.write(this.conn, m);
   }
 
-  /** send() when she lists `capability`; false otherwise. */
-  private sendListed(capability: string, m: C2aMessage): boolean {
-    return this.listing(capability) !== null && this.send(m);
-  }
-
   /** False when no avatar has completed the handshake, so the caller stops it by signal. */
   sendQuit(reason: string): boolean {
     return this.send({ v: 1, type: 'quit', reason });
   }
 
-  /** `turnGeneration` goes on the line only when she lists `turn_generation`. */
   stopSpeech(turnGeneration?: number): boolean {
-    return this.send({ v: 1, type: 'stop_speech', reason: 'barge_in',
-      ...(turnGeneration !== undefined && this.conn?.lists('turn_generation') && { turn_generation: turnGeneration }) });
+    return this.send({ v: 1, type: 'stop_speech', reason: 'barge_in', turn_generation: turnGeneration });
   }
 
   /** Kept for the next connection; false when not sent. */
@@ -1230,7 +1216,7 @@ export class HostLink {
 
   /** The covering window, or null when she is no longer covered. */
   sendCovered(w: { window_id: number; generation: number; frame: Box } | null): boolean {
-    return this.sendListed('opacity', { v: 1, type: 'covered', ...(w ?? { window_id: null }) });
+    return this.send({ v: 1, type: 'covered', ...(w ?? { window_id: null }) });
   }
 
   sendWindowPlay(pose: WindowPose): boolean {
@@ -1240,7 +1226,7 @@ export class HostLink {
   /** All current rects in global points, `[]` to clear; every screen while she takes no clicks. */
   sendPassThrough(rects: Box[]): boolean {
     if (this.conn) this.conn.passThrough = rects;
-    return this.sendListed('pass_through', { v: 1, type: 'pass_through', rects: this.allThrough || this.acting ? EVERYWHERE : rects });
+    return this.send({ v: 1, type: 'pass_through', rects: this.allThrough || this.acting ? EVERYWHERE : rects });
   }
 
   /** `open` as a panel shows beside her, `close` with the same token as it goes. */
@@ -1249,13 +1235,13 @@ export class HostLink {
   }
 
   sendLivePose(pose: LivePosePayload): boolean {
-    return this.sendListed('live_pose', { v: 1, type: 'live_pose', ...pose });
+    return this.send({ v: 1, type: 'live_pose', ...pose });
   }
 
-  /** `soundOutput()` changed; sent to a renderer that lists `audio_output`, as at each hello. */
+  /** `soundOutput()` changed; sent again, as at each hello. */
   soundOutputChanged(): void {
     const device = this.options.soundOutput?.();
-    if (device !== undefined && this.conn?.lists('audio_output')) this.send({ v: 1, type: 'set_audio_output', device });
+    if (device !== undefined) this.send({ v: 1, type: 'set_audio_output', device });
   }
 
   /** `touchSettings()` changed; sent again, as at each hello. */

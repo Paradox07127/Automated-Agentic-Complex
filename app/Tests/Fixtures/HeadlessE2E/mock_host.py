@@ -71,10 +71,8 @@ class Host:
                 os._exit(0)
 
     def heartbeats(self):
-        seq = 0
         while True:
-            self.send({"type": "heartbeat", "seq": seq, "click_through": True})
-            seq += 1
+            self.send({"type": "heartbeat", "frames": 0, "render": "idle"})
             time.sleep(0.1)
 
     def run(self):

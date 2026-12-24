@@ -10,10 +10,6 @@
     "seq": 7,
     "turn_generation": 5,
     "behaviors": [],
-    "stage": {
-     "level": "normal",
-     "revision": 3
-    },
     "consumed": [
      "occ-claude-b-41"
     ]

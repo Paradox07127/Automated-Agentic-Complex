@@ -20,7 +20,7 @@ const TICK_MS = 1000 / 60;
 /** Points a side of the covering window moves before it is sent again. */
 const COVERED_MOVED = 16;
 
-export type SurfaceLink = Pick<HostLink, 'capabilities' | 'hidden' | 'on' | 'sendSurfaces' | 'sendSurface' | 'sendCovered' | 'sendPassThrough'
+export type SurfaceLink = Pick<HostLink, 'hidden' | 'on' | 'sendSurfaces' | 'sendSurface' | 'sendCovered' | 'sendPassThrough'
   | 'sendWindowPlay' | 'setHitExclusions'>;
 
 export interface SurfacePorts {
@@ -480,7 +480,7 @@ export class SurfaceSource {
       if (JSON.stringify(pose) === JSON.stringify(c.playPose)) c.playPose = pose;
       else if (link.sendWindowPlay(pose)) c.playPose = pose;
     }
-    if (link.capabilities.includes('opacity')) this.covered(c, d);
+    this.covered(c, d);
   }
 
   private late(now: number): boolean {
@@ -532,7 +532,7 @@ export class SurfaceSource {
 
   private sendPassThrough(c: Connection): void {
     const rects = c.passThrough.rects;
-    if (!this.ports.link.capabilities.includes('pass_through') || rects === c.passSent) return;
+    if (rects === c.passSent) return;
     const same = JSON.stringify(rects) === JSON.stringify(c.passSent);
     c.passSent = rects;
     if (!same) this.ports.link.sendPassThrough(rects);

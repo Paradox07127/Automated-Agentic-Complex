@@ -7,13 +7,6 @@
     "type": {
       "const": "heartbeat"
     },
-    "seq": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "click_through": {
-      "type": "boolean"
-    },
     "frames": {
       "type": "integer",
       "minimum": 0
@@ -28,15 +21,13 @@
   "required": [
     "v",
     "type",
-    "seq",
-    "click_through"
+    "frames",
+    "render"
   ],
   "examples": [
     {
       "v": 1,
       "type": "heartbeat",
-      "seq": 0,
-      "click_through": true,
       "frames": 0,
       "render": "idle"
     }

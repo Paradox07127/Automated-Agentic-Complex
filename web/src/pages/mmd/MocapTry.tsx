@@ -100,8 +100,6 @@ export function MocapTry(p: MocapTryProps) {
   const [liveActive, setLiveActive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
-  // Null until the renderer's hello is known: the button stays on.
-  const [livePose, setLivePose] = useState<boolean | null>(null);
   const asked = useRef(0);
   const [preview, setPreview] = useState('');
   // The stream id of the follow the shell was told of and not yet of its end; the loop of an ended one stops when it is another.
@@ -133,15 +131,6 @@ export function MocapTry(p: MocapTryProps) {
     // 应用内置 may have no version for this computer: 前往连接 cannot lead to an install.
     queryFn: () => readServiceSetup('mocap'),
   });
-  useEffect(() => {
-    if (!enabled || p.hidden) return;
-    getBridge()
-      .avatar.details()
-      .then(
-        (d) => setLivePose(d.livePose),
-        () => setLivePose(null),
-      );
-  }, [enabled, p.hidden]);
   const off = services.data?.off ?? null;
   const optionsRead = useQuery({ queryKey: OPTIONS_KEY, enabled: enabled && !p.hidden && off === false, gcTime: 0, queryFn: readMocap });
   const options = optionsRead.data;
@@ -417,7 +406,7 @@ export function MocapTry(p: MocapTryProps) {
                 {t('mocap.stopLive')}
               </Btn>
             ) : (
-              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || cut != null || livePose === false || loadingSources || !selectedSourceId} disabledReason={pluginOff ?? cut ?? (livePose === false ? t('mocap.noLivePose') : loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
+              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || cut != null || loadingSources || !selectedSourceId} disabledReason={pluginOff ?? cut ?? (loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
                 {t('mocap.startLive')}
               </Btn>
             )}

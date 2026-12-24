@@ -26,7 +26,7 @@ export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' 
   | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'lastPlacement' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
   | 'saveMotionEdits' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
 
-/** From the hello's build and capabilities and the last `pipeline` and `placement`. */
+/** From the hello's build and the last `pipeline` and `placement`. */
 function avatarDetails(host: AvatarHost): OpAnswer<'avatar.details'> {
   const { hello, lastPipeline: p, lastPlacement: place } = host;
   return { renderer: hello?.build?.renderer ?? null, build: hello?.build?.git ?? null,
@@ -34,8 +34,7 @@ function avatarDetails(host: AvatarHost): OpAnswer<'avatar.details'> {
       ssaa: p.render.ssaa, shadowResolution: p.render.shadow_resolution, outline: p.render.outline, unsupported: p.render.unsupported,
       fpsRequested: p.fps.requested, fpsTarget: p.fps.target, suspended: p.suspended, gpuAllocatedMB: p.gpu.allocated_mb,
       framesSubmitted: p.frames.submitted, clip: p.clip, error: p.error },
-    placement: place && { x: place.x, y: place.y, scale: place.scale },
-    livePose: hello && hello.capabilities.includes('live_pose') };
+    placement: place && { x: place.x, y: place.y, scale: place.scale } };
 }
 
 /** protocol.ts `AvatarStats`. */

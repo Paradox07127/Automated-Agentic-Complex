@@ -100,27 +100,25 @@ function fakeLink(dir: string, over: Partial<RendererLink> = {}) {
   return { link, failures };
 }
 
-test('a failed startup status shows its code at once, tells the link, and is the exit\'s cause without an error line', async () => {
-  const s = setup(`const path = process.argv[process.argv.indexOf('--agentic-complex-startup-status') + 1];
-writeFileSync(path + '.t', JSON.stringify({ character: 'aster', code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping', pid: process.pid, schema: 'endfield-startup/v1', stage: 'failed' }));
-renameSync(path + '.t', path);
-setTimeout(() => process.exit(78), 1500);`);
-  try {
-    const { link, failures } = fakeLink(s.dir);
-    const told: unknown[] = [];
+test('a renderer that cannot start says why in its error line: the user and the link are told once, whether or not it starts again', async () => {
+  const failure = { code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping' };
+  const reason = '角色包的表情设置与当前版本的应用不兼容';
+  for (const status of [78, 1]) {
+    const s = setup(`process.stderr.write('error: ${failure.code}: ${failure.detail}\\n', () => process.exit(${status}));`);
+    const { link, failures } = fakeLink(s.dir), told: unknown[] = [], states: ChildState[] = [];
     const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link,
-      captureDir: s.dir, prefix: s.prefix, onFailed: (why) => told.push(why) });
-    r.start();
-    const failure = { code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping' };
-    const reason = '角色包的表情设置与当前版本的应用不兼容';
-    assert.ok(await until(5, () => failures.length === 1), JSON.stringify(told));
-    assert.equal(r.state.kind, 'running', 'before it exits');
-    assert.deepEqual(told, [reason]);
-    assert.deepEqual(failures, [['aster', failure]]);
-    assert.ok(await until(5, () => r.state.kind === 'failed'));
-    assert.deepEqual(r.state, { kind: 'failed', reason, ...failure });
-  } finally {
-    s.done();
+      captureDir: s.dir, prefix: s.prefix, onFailed: (why) => told.push(why), onStatus: (x) => states.push(x) });
+    try {
+      r.start();
+      assert.ok(await until(5, () => failures.length > 0), `status ${status}`);
+      assert.deepEqual([told, failures], [[reason], [['aster', failure]]], `status ${status}`);
+      const last = states.at(-1)!;
+      assert.equal(last.kind, status === 78 ? 'failed' : 'backoff');
+      assert.deepEqual({ code: (last as Failure).code, detail: (last as Failure).detail }, failure);
+    } finally {
+      await r.stop();
+      s.done();
+    }
   }
 });
 
@@ -230,7 +228,7 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
     return backoff;
   };
   const exits: [number | null, string | null][] = [[0, null], [1, null], [2, null], [69, null], [71, null], [78, null], [null, 'SIGKILL'], [null, 'SIGSEGV']];
-  // What the exit handler passes: the run's own error line, its startup status's failure (startup_timeout the deadline's), a bare line, none.
+  // What the exit handler passes: the run's own error line, the deadline's startup_timeout, a bare line, none.
   const causes: Partial<Failure>[] = [{}, { code: 'pack_rejected', detail: 'bad keys' }, { code: 'new_code' }, { detail: 'Invalid(reason: "x")' },
     { code: 'startup_timeout', detail: 'no ready startup status within 180 s' }];
   const agentdCauses: Failure[] = [{ code: 'agentd_exit' }, { code: 'agentd_exit', detail: 'Traceback (most recent call last)' }];
@@ -322,7 +320,7 @@ test('a main-loop stall or a system sleep, a gap between two ticks, never makes 
   let skew = (WATCHDOG.startupGrace + 1) * 1000;
   const later = mock.method(performance, 'now', () => clock() + skew);
   let avatar: FakeAvatar | undefined;
-  const beat = () => avatar!.send({ type: 'heartbeat', seq: 1, click_through: false });
+  const beat = () => avatar!.send({ type: 'heartbeat', frames: 0, render: 'idle' });
   let heartbeats: ReturnType<typeof setInterval> | undefined;
   try {
     avatar = new FakeAvatar(link, { replies: true });
@@ -361,7 +359,7 @@ test('on Windows the link dials the renderer\'s pipe until it is there and after
     s.on('error', () => {}).resume();
     send({ type: 'hello', role: 'avatar', pid, protocol: 1, character: 'aster', capabilities: ['heartbeat'] });
   });
-  const beat = setInterval(() => send({ type: 'heartbeat', seq: 1, click_through: true, render: 'active', frames: 1 }), 100);
+  const beat = setInterval(() => send({ type: 'heartbeat', render: 'active', frames: 1 }), 100);
   const limits = WATCHDOG as { -readonly [K in keyof typeof WATCHDOG]: number }, saved = { ...WATCHDOG };
   Object.assign(limits, { silence: .6, startupGrace: 0 });
   try {
@@ -376,7 +374,7 @@ test('on Windows the link dials the renderer\'s pipe until it is there and after
     socket!.destroy();
     assert.ok(await until(3, () => link.hello?.pid === 701));
     clearInterval(beat);
-    send({ type: 'heartbeat', seq: 2, click_through: false, render: 'idle', frames: 0 });
+    send({ type: 'heartbeat', render: 'idle', frames: 0 });
     assert.ok(await until(10, () => kills.length > 0));
     assert.deepEqual(kills, [{ kind: 'watchdog', pid: 701, reason: 'heartbeat_timeout' }]);
   } finally {

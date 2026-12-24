@@ -22,8 +22,6 @@
           "pinch",
           "drag_lift",
           "drop",
-          "attention_left",
-          "attention_right",
           "point_at",
           "present",
           "hover",
@@ -102,26 +100,6 @@
           ]
         }
       }
-    },
-    "stage": {
-      "type": "object",
-      "properties": {
-        "level": {
-          "enum": [
-            "offstage",
-            "quiet",
-            "normal"
-          ]
-        },
-        "revision": {
-          "type": "integer",
-          "minimum": 0
-        }
-      },
-      "required": [
-        "level",
-        "revision"
-      ]
     },
     "consumed": {
       "type": "array",

@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { type ChildState, failedState, failureReason, sameState, rendererExit } from '../../common/agentd.ts';
-import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
+import { detailOf, type Failure } from '../../common/c3.ts';
 import { savedCamera } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
@@ -22,16 +22,15 @@ import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts'
 /** Seconds. */
 const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
 
-const STAGES = ['starting', 'loading_character', 'loading_animations', 'preparing_graphics', 'connecting', 'ready', 'failed'] as const;
+const STAGES = ['starting', 'loading_character', 'loading_animations', 'preparing_graphics', 'connecting', 'ready'] as const;
 type LoadingStage = typeof STAGES[number];
 
-/** Null when the file is missing, half written, not the schema or another pid's; `code` and `detail` the failure's
- *  (protocol/errors/README.md) when the file has them. */
-function readStartupStatus(path: string, pid: number): ({ character: string; stage: LoadingStage } & Partial<Failure>) | null {
+/** Null when the file is missing, half written, not the schema, another pid's or of no loading stage. */
+function readStartupStatus(path: string, pid: number): { character: string; stage: LoadingStage } | null {
   try {
     const v = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>, stage = STAGES.find((s) => s === v.stage);
     if (v.schema !== 'endfield-startup/v1' || v.pid !== pid || typeof v.character !== 'string' || stage === undefined) return null;
-    return { character: v.character, stage, ...failureOf({ reason: v.code, detail: v.detail }) };
+    return { character: v.character, stage };
   } catch {
     return null;
   }
@@ -185,8 +184,9 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   protected readonly name = 'avatar';
   protected readonly grace = RENDERER_TIMING.stop;
   private startupPath: string | null = null;
-  /** The character the running renderer was launched as, and the failure its startup status reported. */
+  /** The character the running renderer was launched as. */
   private launched = '';
+  /** `startup_timeout` once the deadline ended this run. */
   private startupFailure: Failure | null = null;
   private enabled = true;
   /** Set by start: start-up has her launch place, so a show, restart, retry or agentd coming up may launch her. */
@@ -279,13 +279,6 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     const link = this.options.link, character = this.launched;
     let stage = lastStage;
     const status = readStartupStatus(path, child.pid!);
-    if (status?.stage === 'failed') {
-      this.clearStartupStatus();
-      const failure = this.startupFailure = { code: status.code ?? 'load_failed', ...causeOf({ detail: status.detail }) };
-      this.log(`AVATAR_LOADING character=${character} stage=failed code=${failure.code}${failure.detail !== undefined ? ` detail=${failure.detail}` : ''}`);
-      link?.rendererFailed(character, failure);
-      return this.options.onFailed?.(failureReason(failure.code, 'load_failed'));
-    }
     if (status?.stage === 'ready' && (link === null || (link.connected && link.currentCharacter === status.character))) {
       return this.clearStartupStatus();
     }
@@ -313,15 +306,19 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   }
 
   protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
+    const starting = this.startupPath !== null;
     this.clearStartupStatus();
     const crash = this.run.asked === null && message !== 'status=0';
     if (crash) recordError(this.config.supportDir, { component: 'host', code: 'host_exit', message, ...(cause !== null && { detail: cause }) });
-    // Its own `error: <code>: <detail>`, else its startup status's failure, else the line as the detail of the status's code.
-    const failure: Partial<Failure> = (cause !== null ? errorLineFailure(cause) : null) ?? this.startupFailure
+    // Its own `error: <code>: <detail>`, else the deadline's failure, else the line as the detail of the status's code.
+    const told = cause !== null ? errorLineFailure(cause) : null;
+    const failure: Partial<Failure> = told ?? this.startupFailure
       ?? (cause !== null ? causeOf({ detail: detailOf(cause.replace(/^error:\s*/, '')) }) : {});
     const next = rendererExit(code, signal, this.backoff, failure);
     if (crash && (next.kind === 'failed' || next.kind === 'backoff')) {
       this.options.link?.rendererFailed(this.launched, { code: next.code ?? 'host_exit', ...causeOf({ detail: next.detail }) });
+      // A failed state tells the user itself.
+      if (starting && told !== null && next.kind === 'backoff') this.options.onFailed?.(failureReason(told.code, 'load_failed'));
     }
     return next;
   }

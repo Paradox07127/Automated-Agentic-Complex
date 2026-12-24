@@ -219,7 +219,7 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 | `preview_failed` | shell: the Operator page's live preview failed | `<character> <code>`, the `code` as above |
 | `import_failed` | shell: a character package was not imported | `<code>`, the `code` as above |
 
-- Noise: on one connection, `rejected type=… why=…` and `heartbeat stale` go out at most once a minute each, the skipped count riding on the next one as `(+N more)`; a `heartbeat resumed` only follows a logged stale. `desk: <panel> frame` at most once a minute per panel (the latest frame); the Operator page preview's frame-rate line after each load's first at most once a minute.
+- Noise: on one connection, each `rejected type=… why=…` goes out at most once a minute, the skipped count riding on the next one as `(+N more)`. `desk: <panel> frame` at most once a minute per panel (the latest frame); the Operator page preview's frame-rate line after each load's first at most once a minute.
 - **Copy Diagnostics** gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl` and `agentd-error.jsonl`, and the names of the crash dumps; no log text and no error detail.
 - Crash dumps (`src/main/crash.ts`): Electron's crashReporter writes the dumps of the main, page, GPU and utility processes to `logs/crashes`; nothing is uploaded, the newest 3 are kept, and **Delete All Local Data** deletes them too.
 

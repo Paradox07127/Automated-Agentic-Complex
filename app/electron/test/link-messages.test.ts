@@ -78,11 +78,11 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   });
 });
 
-test('the chosen sound output goes to each renderer that takes it, and again when it is changed', async () => {
+test('the chosen sound output goes to each renderer, and again when it is changed', async () => {
   let device = 'usb';
   await withLink({ soundOutput: () => device }, async (link) => {
     for (const pid of [99, 100]) {
-      const a = await attach(link, { pid, capabilities: ['audio_output'] });
+      const a = await attach(link, { pid });
       assert.ok(await until(1, () => a.last('set_audio_output')?.device === device));
       device = '';
       link.soundOutputChanged();
@@ -91,10 +91,6 @@ test('the chosen sound output goes to each renderer that takes it, and again whe
       a.close();
       assert.ok(await until(2, () => !link.connected));
     }
-    const old = await attach(link, {});
-    link.soundOutputChanged();
-    assert.equal(old.last('set_audio_output'), undefined);
-    old.close();
   });
 });
 
@@ -262,13 +258,34 @@ test('the pointer hits her only where no window covers her or lets it through, n
   });
 });
 
+test('a renderer whose heartbeats stop no longer takes the pointer, until they come again', async () => {
+  await withLink({ cursor: () => ({ x: 1150, y: 1200 }) }, async (link) => {
+    const a = await attach(link, {});
+    const beat = () => a.send({ type: 'heartbeat', frames: 1, render: 'idle' });
+    a.send(FRAME);
+    a.send(CAPSULES);
+    let beats = setInterval(beat, 50);
+    try {
+      await sleep(700);
+      assert.equal(a.last('cursor')?.hit, true, 'capsules sent once, heartbeats going on');
+      clearInterval(beats);
+      assert.ok(await until(2, () => a.last('cursor')?.hit === false), 'silent');
+      beats = setInterval(beat, 50);
+      assert.ok(await until(2, () => a.last('cursor')?.hit === true), 'heard again');
+    } finally {
+      clearInterval(beats);
+    }
+    a.close();
+  });
+});
+
 test('while she takes no clicks her renderer, which tests the pointer too, lets it through everywhere, one that connects then as well', async () => {
   await withLink({}, async (link) => {
     const near = [{ x: 1140, y: 1190, w: 20, h: 20 }];
     const passes = (a: FakeAvatar, x: number, y: number) => ((a.last('pass_through')?.rects ?? []) as typeof near)
       .some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
     for (const key of ['clickThroughAll', 'actingThrough'] as const) {
-      const a = await attach(link, { capabilities: ['pass_through'] });
+      const a = await attach(link, {});
       link[key] = true;
       assert.ok(await until(1, () => passes(a, -1920, 0) && passes(a, 5000, 3000)), key);
       link.sendPassThrough(near);
@@ -279,7 +296,7 @@ test('while she takes no clicks her renderer, which tests the pointer too, lets 
       link[key] = true;
       a.close();
       assert.ok(await until(2, () => !link.connected));
-      const next = await attach(link, { capabilities: ['pass_through'] });
+      const next = await attach(link, {});
       assert.ok(await until(1, () => passes(next, 5000, 3000)), `${key}, connected again`);
       link[key] = false;
       next.close();
@@ -311,9 +328,10 @@ test('a button held since off her never hits her; one held since a hit goes past
   await withLink({ cursor: () => ({ x: 1150, y: 1200 }), buttonsDown: () => down }, async (link) => {
     const a = await attach(link, {});
     a.send(FRAME);
-    // Fresh capsules, then the hit of a `cursor` three lines (CURSOR.keepalive apart) after the change.
+    a.send(CAPSULES);
+    // A heartbeat, then the hit of a `cursor` three lines (CURSOR.keepalive apart) after the change.
     const hit = async () => {
-      a.send(CAPSULES);
+      a.send({ type: 'heartbeat', frames: 1, render: 'idle' });
       const lines = () => a.got.filter((m) => m.type === 'cursor').length, n = lines();
       assert.ok(await until(1, () => lines() >= n + 3));
       return a.last('cursor')?.hit;
