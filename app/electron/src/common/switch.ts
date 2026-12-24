@@ -1,8 +1,10 @@
 // The character switch: the renderer shows her, then agentd speaks as her; one at a time, only the user's last choice kept.
+import { BridgeFailure } from './bridge.ts';
 import { detailOf, type Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
 import type { ErrorInput } from './error-record.ts';
 import { i18n } from './i18n.ts';
+import { ImportTracker } from './import-state.ts';
 import type { CharacterView } from './runtime.ts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -51,11 +53,6 @@ export interface SwitchFailure { target: string; stage: 'avatar' | 'commit'; rea
 export type SwitchOutcome = { kind: 'switched' } | { kind: 'failed'; stage: SwitchFailure['stage'] | null; reason: string; detail?: string } | { kind: 'superseded' }
   | { kind: 'noAvatar' };
 
-export interface CharacterHold {
-  switchOutcome(id: string): Promise<SwitchOutcome>;
-  release(): void;
-}
-
 const heldFailure = (): SwitchOutcome => ({ kind: 'failed', stage: null, reason: 'failed', detail: i18n.t('appCommon:switchHeld') });
 
 type Reply = { kind: 'changed' } | { kind: 'failed'; reason: string; detail?: string };
@@ -101,11 +98,10 @@ const AGENTD_RETRY = { first: 1000, max: 30_000 };
 export class CharacterSwitch {
   /** Seconds a renderer started for a switch from a text-only character has to say hello. */
   helloTimeout = 60;
-  private toolHold = false;
-  private packageHold: CharacterHold | null = null;
-  /** While true, external choices are dropped during a package change or motion import. */
-  get held(): boolean { return this.toolHold || this.packageHold !== null; }
-  set held(value: boolean) { this.toolHold = value; }
+  /** The import under way in any window. */
+  readonly imports = new ImportTracker();
+  private holding = false;
+  private reloading = false;
   /** Told `view` once after the sets of one tick. */
   onChange: (view: CharacterView) => void = () => {};
   private readonly ports: SwitchPorts;
@@ -150,40 +146,44 @@ export class CharacterSwitch {
     this.change({ current: null, shown: null, pending: null, failure: null });
   }
 
-  /** Reserves the current selection through a package operation and its own prerequisite switch. */
-  hold(): CharacterHold | null {
-    if (this.held || this.busy) return null;
-    const hold: CharacterHold = {
-      switchOutcome: (id) => this.ownsHold(hold) ? this.chooseOutcome(id) : Promise.resolve(heldFailure()),
-      release: () => { if (this.ownsHold(hold)) this.packageHold = null; },
-    };
-    this.packageHold = hold;
-    return hold;
+  /** Whether `hold` runs: no one else switches her then. */
+  get held(): boolean { return this.holding; }
+  /** Whether a `hold` that may not wait is refused. */
+  get taken(): boolean { return this.holding || this.busy && !this.reloading; }
+
+  /** `body` alone with her and the library, after a `reload` that runs; `switchTo` is its own switch. While a switch or another
+   *  hold runs it is refused as `busy`; with `wait` it runs after them, and is refused once that aborts. */
+  async hold<T>(body: (switchTo: (id: string) => Promise<SwitchOutcome>) => Promise<T>, wait?: AbortSignal): Promise<T> {
+    while (this.holding || this.busy) {
+      if (wait?.aborted || !wait && this.taken) throw new BridgeFailure('busy', i18n.t('appMain:shared.switchingOrImporting'));
+      await new Promise<void>((resolve) => {
+        this.idle.push(resolve);
+        wait?.addEventListener('abort', () => resolve(), { once: true });
+      });
+    }
+    this.holding = true;
+    try {
+      return await body((id) => this.choose(id));
+    } finally {
+      this.holding = false;
+      this.ended();
+    }
   }
 
-  ownsHold(hold: CharacterHold): boolean { return this.packageHold === hold; }
-
-  /** The user picked `id`. */
-  select(id: string): void {
-    if (this.current === null) return this.ports.log(`character switch to ${id} ignored: no avatar hello yet`);
-    if (this.held) return this.ports.log(`character switch to ${id} ignored: a motion import is running`);
-    this.choose(id);
-  }
-
-  private choose(id: string): void {
-    this.change({ pending: id });
-    this.next();
+  private ended(): void {
+    if (!this.busy) for (const resolve of this.idle.splice(0)) resolve();
   }
 
   /** `character.switchTo`: waits for the transaction; what became of `id`. */
   async switchOutcome(id: string): Promise<SwitchOutcome> {
     if (this.held) return heldFailure();
-    return this.chooseOutcome(id);
+    return this.choose(id);
   }
 
-  private async chooseOutcome(id: string): Promise<SwitchOutcome> {
+  private async choose(id: string): Promise<SwitchOutcome> {
     if (this.current === null) return this.unlinked(id);
-    this.choose(id);
+    this.change({ pending: id });
+    this.next();
     if (this.busy) await this.settled();
     if (this.current === id) return { kind: 'switched' };
     if (this.failure?.target !== id) return { kind: 'superseded' };
@@ -290,8 +290,9 @@ export class CharacterSwitch {
         await body();
       } finally {
         this.change({ switching: false });
+        this.reloading = false;
         this.next();
-        if (!this.busy) for (const resolve of this.idle.splice(0)) resolve();
+        this.ended();
       }
     })();
   }
@@ -301,6 +302,7 @@ export class CharacterSwitch {
     while (this.busy) await this.settled();
     const id = this.current;
     if (id === null || !this.ports.renderable(id)) return;
+    this.reloading = true;
     this.begin(async () => {
       const reply = await this.show(id, true);
       if (reply.kind === 'changed') return;

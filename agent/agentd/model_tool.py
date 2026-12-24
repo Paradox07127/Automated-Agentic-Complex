@@ -1,7 +1,7 @@
 """Turn a user's own 3D model into a character: inspect tells what a file holds and which characters can lend it their
 motions and light; build converts it into a package file and leaves the library alone; rebuild converts the source the
-library keeps of an installed one again; clean deletes the directories earlier runs left. The shell runs it by script
-path and installs the result with character_tool install --model.
+library keeps of an installed one again. The shell runs it by script path, installs the result with character_tool
+install --model, and deletes --scratch after the run, however it ended.
 
 On success stdout ends with one JSON result line, after build's and rebuild's progress lines; on failure the last stderr
 line is {"ok": false, "reason", "detail"}, reason a code of protocol/errors, with what exactly is wrong after a colon
@@ -14,8 +14,6 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
-import shutil
-import signal
 import stat
 import sys
 import tempfile
@@ -27,8 +25,8 @@ import zlib
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import ID, SUFFIX, VERSION, Library, Package, PackageError, _plain_entry, merged_entries, own_model, package_failure, read_json, version_key, write_json
-from character_tool import BAD_PACKAGE, MAX_PICTURE, WORK
-from infra.platform import lock_file, long_path, machine_memory, own_memory, plain_path
+from character_tool import BAD_PACKAGE, MAX_PICTURE
+from infra.platform import long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
 from motion_tool import Progress, content_module, motion_import, now
 
@@ -161,20 +159,14 @@ def bases(library, wanted, current):
     return rows, current if current in usable else max(usable, key=motions.get, default=None)
 
 
-MADE, ENDING = [], threading.Lock()
+ENDING = threading.Lock()
 
 
 @contextmanager
 def working(scratch):
     scratch = Path(long_path(scratch.resolve())); scratch.mkdir(parents=True, exist_ok=True)
-    folder, before = Path(tempfile.mkdtemp(prefix=WORK, dir=scratch)), tempfile.tempdir; MADE.append(folder)
-    try:
-        with (folder / ".lock").open("a", encoding="utf-8") as lock:
-            lock_file(lock, blocking=False); tempfile.tempdir = str(folder)
-            yield folder
-    except BaseException:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise
+    folder, before = Path(tempfile.mkdtemp(dir=scratch)), tempfile.tempdir; tempfile.tempdir = str(folder)
+    try: yield folder
     finally: tempfile.tempdir = before
 
 
@@ -193,8 +185,6 @@ def watch(seconds, done):
         else: continue
         with ENDING:
             if done.is_set(): return
-            for _ in range(5):
-                for folder in MADE: shutil.rmtree(folder, ignore_errors=True)
             told("unsupported_model:" + why[0], why[1])
             os._exit(2)
 
@@ -208,9 +198,7 @@ def listed(values):
 
 
 def run_inspect(args):
-    with working(args.scratch) as folder: out = inspected(args, folder)
-    if out.get("info", {}).get("thumbnail") is None: shutil.rmtree(folder, ignore_errors=True)
-    return out
+    with working(args.scratch) as folder: return inspected(args, folder)
 
 
 def takes(path):
@@ -225,7 +213,8 @@ def inspected(args, folder):
     try: held = holds(path, args.member)
     except (Failure, ValueError) as error: return dict(kind=None, error=dict(zip(("code", "detail"), failure(error))))
     if held.kind is None: return dict(kind=None, error=dict(code="unsupported_model:unknown_file", detail=path.name))
-    if held.kind != "model": return dict(kind=held.kind, also=held.also)
+    several = takes(path) if "motion" in (held.kind, *held.also) else {}
+    if held.kind != "model": return dict(kind=held.kind, also=held.also, **several)
     member = held.member
     out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), **several, format=PurePosixPath(member).suffix.lower()[1:],
                members=sorted({member, *held.models[:ITEMS - 1]}), member=member,
@@ -329,28 +318,14 @@ def run_rebuild(args):
                        package.id, "%d.%d.%d" % (major, minor, patch + 1), installed)
 
 
-def run_clean(args):
-    removed = 0
-    for folder in args.scratch.glob(WORK + "*"):
-        if not _plain_entry(folder, stat.S_ISDIR): continue
-        try:
-            with (folder / ".lock").open("a", encoding="utf-8") as lock: lock_file(lock, blocking=False)
-        except BlockingIOError: continue
-        shutil.rmtree(long_path(folder.resolve()), ignore_errors=True); removed += not folder.exists()
-    return dict(ok=True, removed=removed)
-
-
-def terminated(signum, frame): raise SystemExit(143)
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("inspect", "build", "rebuild", "clean"):
+    for command in ("inspect", "build", "rebuild"):
         sub = commands.add_parser(command)
         if command in ("inspect", "build"): sub.add_argument("source", type=Path); sub.add_argument("--member", help="the model file in source, where it holds several")
         if command == "rebuild": sub.add_argument("character")
-        if command != "clean": sub.add_argument("--library", type=Path, required=True)
+        sub.add_argument("--library", type=Path, required=True)
         sub.add_argument("--scratch", type=Path, required=True)
         if command == "inspect": sub.add_argument("--character", help="the current character, the base to start with; else the library's default")
         if command in ("build", "rebuild"):
@@ -358,9 +333,9 @@ def main(argv=None):
             sub.add_argument("--out", type=Path, required=True, help="the new package file, on the volume of --scratch")
         if command == "build": sub.add_argument("--name", required=True); sub.add_argument("--id"); sub.add_argument("--version", default="1.0.0")
     args = parser.parse_args(argv)
-    signal.signal(signal.SIGTERM, terminated); done, failed = threading.Event(), None
-    if args.command in SECONDS: threading.Thread(target=watch, args=(SECONDS[args.command], done), daemon=True).start()
-    try: result = dict(inspect=run_inspect, build=run_build, rebuild=run_rebuild, clean=run_clean)[args.command](args)
+    done, failed = threading.Event(), None
+    threading.Thread(target=watch, args=(SECONDS[args.command], done), daemon=True).start()
+    try: result = dict(inspect=run_inspect, build=run_build, rebuild=run_rebuild)[args.command](args)
     except Exception as error: failed = failure(error)
     finally:
         with ENDING: done.set()

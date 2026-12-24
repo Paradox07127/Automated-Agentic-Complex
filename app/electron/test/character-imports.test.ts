@@ -4,18 +4,19 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { handle, type Handler } from '../src/common/bridge.ts';
+import { BridgeFailure, handle, type Handler } from '../src/common/bridge.ts';
 import type { AvatarHello } from '../src/common/c3.ts';
-import type { ImportProgress } from '../src/common/import-state.ts';
+import { type ImportProgress, ImportTracker } from '../src/common/import-state.ts';
 import { MmdSync } from '../src/common/mmd-sync.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
 import { CharacterSwitch, type SwitchOutcome, type SwitchPorts } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import { i18n } from '../src/common/i18n.ts';
 import { flushLogs } from '../src/main/log.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
-import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
+import { characterOps, dropImportFiles, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
@@ -32,7 +33,7 @@ class Link {
   hiddenLayers = [];
 }
 
-type Switcher = NonNullable<OpsContext['switcher']> & { busy: boolean; current: string | null };
+type Switcher = NonNullable<OpsContext['switcher']> & { busy: boolean; held: boolean; current: string | null };
 type Tool = (script: string, args: string[], progress?: (p: ImportProgress) => void, signal?: AbortSignal) => ToolResult | Promise<ToolResult>;
 
 const done = (value: unknown): ToolResult => ({ last: JSON.stringify(value), status: 0, stderr: '' });
@@ -47,12 +48,21 @@ function fixture(extra: Partial<OpsContext> = {}) {
   const link = new Link();
   const switcher: Switcher = {
     busy: false, held: false, current: 'si',
+    get taken() { return this.busy || this.held; },
     switchOutcome: async (): Promise<SwitchOutcome> => { throw new Error('unused'); },
     reload: async () => { f.restarts.push(`reload held=${switcher.held}`); },
-    hold() {
-      if (this.busy || this.held) return null;
+    imports: new ImportTracker(),
+    async hold(body, wait) {
+      while (this.busy || this.held) {
+        if (!wait || wait.aborted) throw new BridgeFailure('busy', '');
+        await sleep(5);
+      }
       this.held = true;
-      return { switchOutcome: (id) => this.switchOutcome(id), release: () => { this.held = false; } };
+      try {
+        return await body((id) => this.switchOutcome(id));
+      } finally {
+        this.held = false;
+      }
     },
   };
   const f = { dir, library, link, switcher, tools: [] as string[][], picks: [] as (string[] | string | null)[], asked: [] as Record<string, unknown>[],
@@ -65,9 +75,9 @@ function fixture(extra: Partial<OpsContext> = {}) {
   const picker = { file: pick, folder: pick, filesOrFolder: async (o) => await pick(o) ?? [], saveAs: pick } as ImportPicker;
   const ctx = opsContext(dir, { avatar: link as unknown as AvatarHost, switcher,
     supervisor: supervisor({
-      restart: () => { f.restarts.push(`agentd held=${ctx.switcher!.held}`); },
+      restart: () => { f.restarts.push(`agentd held=${switcher.held}`); },
       restartAvatar: () => {
-        f.restarts.push(`avatar held=${ctx.switcher!.held}`);
+        f.restarts.push(`avatar held=${switcher.held}`);
         const hello = link.hello;
         link.hello = null;
         setTimeout(() => { link.hello = hello; }, 50);
@@ -173,7 +183,7 @@ over('at start and at quit the files unpacked for a dance import that never came
   f.tool = danceTool();
   await scan(f);
   assert.equal(readdirSync(SCANS(f)).length, 1);
-  dropMmdScans(f.dir);
+  dropImportFiles(f.dir);
   assert.equal(existsSync(SCANS(f)), false);
 });
 
@@ -326,7 +336,7 @@ over('character.list names the outfits of hers that her package lacks, and wheth
 function packages(f: Fixture) {
   catalog(f, ['si', 'birch']);
   const row = (id: string, installed: string | null, relation: string) => ({ source: `/${id}.acchar`, id, name: id, incoming_version: '2.0.0',
-    installed_version: installed, relation, installed_imports: { outfits: 0, motions: 0 }, outfits_left: [], own_model: false,
+    installed_version: installed, installed_package: installed && `packages/${id}/${installed}.acchar`, relation, installed_imports: { outfits: 0, motions: 0 }, outfits_left: [], own_model: false,
     profile: [], appearances: [], motions: 0, expressions: 0, voice_languages: [], bytes: 9 });
   const rows: Record<string, unknown>[] = [row('aster', null, 'new'), row('si', '1.0.0', 'newer'), row('birch', '1.0.0', 'older'),
     { source: '/notes.txt', error: 'unsupported_package_file' }];
@@ -351,8 +361,51 @@ over('character.import installs only the chosen packages, replaces only where as
   assert.deepEqual(reply.results[1]!.notCarriedOver, ['雨衣']);
   assert.deepEqual(f.ran('install').map((t) => [t[2], arg(t, '--expect'), t.includes('--replace')]),
     [['/aster.acchar', 'aster', false], ['/si.acchar', 'si', true]]);
+  assert.equal(arg(f.ran('install')[1]!, '--expect-installed'), 'packages/si/1.0.0.acchar', 'the package the window showed');
   assert.deepEqual([f.rosters, f.restarts, f.switcher.held], [1, ['reload held=true'], false], 'she shows the replaced package');
   assert.equal((await f.import(start)).reason, 'scan_gone', 'an inspection installs once');
+});
+
+test('a conversion that starts while an install waits for the dance sync to stop refuses it, and the inspection still stands', async () => {
+  const events = new PushSource('sync'), stopping = Promise.withResolvers<void>(), exited = Promise.withResolvers<null>();
+  const sync = new MmdSync({ run: (_character, _progress, signal) => { signal.addEventListener('abort', () => stopping.resolve()); return exited.promise; },
+    reload: async () => {}, current: () => 'si', send: (s) => events.send(s), log: () => {} });
+  const f = fixture({ mmdSync: { sync, events } });
+  try {
+    const { inspect } = packages(f), start = { step: 'start', task: await inspect(), items: [{ index: 0, replace: false }] };
+    void sync.follow('si');
+    await sleep(0);
+    const installing = f.import(start) as Promise<unknown> as Promise<{ detail?: string }>;
+    await stopping.promise;
+    await f.switcher.imports.run('package', 'Box', async () => {
+      exited.resolve(null);
+      assert.equal((await installing).detail, i18n.t('appMain:shared.switchingOrImporting'));
+    });
+    assert.deepEqual(outcomes(await f.import(start) as unknown as Installed)[0], ['aster', 'installed']);
+  } finally {
+    await flushLogs();
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test('the last character, removed and installed again, gets her dances again', async () => {
+  const synced: string[] = [], events = new PushSource('sync');
+  let current: string | null = 'si';
+  const sync = new MmdSync({ run: async (character) => { synced.push(character); return { character, version: '1.0.0', baked: [], music: [], removed: [], failed: [] }; },
+    reload: async () => {}, current: () => current, send: (s) => events.send(s), log: () => {} });
+  const f = fixture({ mmdSync: { sync, events } });
+  try {
+    await sync.follow('si');
+    const { inspect, rows } = packages(f);
+    Object.assign(rows[0]!, { source: '/si.acchar', id: 'si' });
+    f.switcher.current = current = null;
+    await f.import({ step: 'start', task: await inspect(), items: [{ index: 0, replace: false }] });
+    await sync.follow('si');
+    assert.deepEqual(synced, ['si', 'si']);
+  } finally {
+    await flushLogs();
+    rmSync(f.dir, { recursive: true, force: true });
+  }
 });
 
 over('the folder of an outfit an update would leave behind can be chosen before it, for a character not on the desktop too', async (f) => {
@@ -375,18 +428,37 @@ over('the folder of an outfit an update would leave behind can be chosen before 
   assert.equal((await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] })).ok, true, 'the check still stands');
 });
 
-test('character.import replaces nothing when the installed package or the picked file changed since the check showed what it costs', async () => {
-  for (const since of [{ own_model: true }, { incoming_version: '2.0.1' }, { outfits_left: [{ id: 'mod_1', name: '雨衣' }] }]) {
-    const f = fixture();
-    try {
-      const { rows, inspect } = packages(f), task = await inspect();
-      Object.assign(rows[1]!, since);
-      const reply = await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] });
-      assert.deepEqual([reply.ok, f.ran('install'), f.switcher.held], [false, [], false], JSON.stringify(since));
-    } finally {
-      await flushLogs();
-      rmSync(f.dir, { recursive: true, force: true });
-    }
+over('an install over a package that changed since the window opened is refused once, and says to look again', async (f) => {
+  const { install, inspect } = packages(f), task = await inspect();
+  install.si = refused('upgrade_base_changed\n');
+  const reply = await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] }) as unknown as Installed & { results: { detail?: string }[] };
+  assert.deepEqual([outcomes(reply)[1], reply.results[1]!.detail], [['si', 'failed', 'failed'], i18n.t('appMain:shared.staleScan')]);
+  assert.deepEqual([f.ran('install').length, f.ran('check').length, f.rosters, f.restarts, f.switcher.held], [1, 1, 0, [], false]);
+});
+
+test('two windows cannot install at once, and both show the one import that runs', async () => {
+  const sw = new CharacterSwitch({ renderable: () => true, log: () => {} } as unknown as SwitchPorts);
+  const a = fixture({ switcher: sw }), b = fixture({ switcher: sw });
+  try {
+    const first = packages(a), second = packages(b), { tool } = a, tasks = [await first.inspect(), await second.inspect()];
+    const start = (f: Fixture, task: string) => f.import({ step: 'start', task, items: [{ index: 0, replace: false }] }) as Promise<unknown> as Promise<Installed & { detail?: string }>;
+    let meanwhile: unknown[] = [];
+    a.tool = async (...run) => {
+      if (run[1][0] === 'install') {
+        const refusal = await start(b, tasks[1]!);
+        meanwhile = [refusal.ok, refusal.detail, (await b.call('character.importState') as { running: boolean }).running, (await sw.switchOutcome('birch')).kind];
+      }
+      return tool(...run);
+    };
+    assert.deepEqual(outcomes(await start(a, tasks[0]!))[0], ['aster', 'installed']);
+    assert.deepEqual([meanwhile, b.ran('install')], [[false, i18n.t('appMain:shared.switchingOrImporting'), true, 'failed'], []]);
+    await sw.imports.run('package', 'Box', async () => {
+      assert.equal((await start(b, tasks[1]!)).detail, i18n.t('appMain:shared.switchingOrImporting'), 'a conversion in the other window');
+    });
+    assert.deepEqual(outcomes(await start(b, tasks[1]!))[0], ['aster', 'installed'], 'its inspection still stands');
+  } finally {
+    await flushLogs();
+    for (const f of [a, b]) rmSync(f.dir, { recursive: true, force: true });
   }
 });
 
@@ -405,9 +477,47 @@ for (const stopped of [false, true]) {
     if (stopped) for (const child of ['state', 'avatar'] as const) f.ctx.supervisor![child] = () => ({ kind: 'failed' }) as never;
     const reply = await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] }) as unknown as Installed;
     assert.deepEqual([outcomes(reply)[1], f.restarts], [['si', 'installed'], stopped ? ['agentd held=true', 'avatar held=true'] : []]);
-    assert.deepEqual(f.ran('install').map((t) => t.slice(2)), [['/si.acchar', '--library', f.library, '--expect', 'si', '--replace']]);
+    assert.deepEqual(f.ran('install').map((t) => t.slice(2)), [['/si.acchar', '--library', f.library, '--expect', 'si', '--replace', '--expect-installed', 'packages/si/1.0.0.acchar']]);
   });
 }
+
+over('a new version of a character the renderer refused starts it again', async (f) => {
+  const { inspect } = packages(f);
+  f.ctx.agentd = { json: async () => ({ status: 200, body: { character: 'si' } }) } as unknown as OpsContext['agentd'];
+  f.switcher.current = null;
+  f.ctx.supervisor!.avatar = () => ({ kind: 'failed' }) as never;
+  await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] });
+  assert.deepEqual(f.restarts, ['avatar held=true']);
+});
+
+over('an edit that waited while another character came leaves both as they are', async (f) => {
+  catalog(f, ['si', 'birch']);
+  const hold = f.switcher.hold;
+  f.switcher.hold = function (this: Switcher, ...args: Parameters<typeof hold>) {
+    f.link.currentCharacter = 'birch';
+    return hold.apply(this, args);
+  } as typeof hold;
+  assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_a'), { error: 'character_changed' });
+  assert.deepEqual([f.tools, f.restarts], [[], []]);
+});
+
+test('a package installed over the current character gets her dances again', async () => {
+  const synced: string[] = [], events = new PushSource('sync');
+  const sync = new MmdSync({ run: async (character) => { synced.push(character); return { character, version: '1.0.0', baked: [], music: [], removed: [], failed: [] }; }, reload: async () => {}, current: () => 'si',
+    send: (s) => events.send(s), log: () => {} });
+  const f = fixture({ mmdSync: { sync, events } });
+  try {
+    await sync.follow('si');
+    const { inspect } = packages(f);
+    await f.import({ step: 'start', task: await inspect(), items: [{ index: 0, replace: false }] });
+    assert.deepEqual(synced, ['si'], 'another package leaves her as she is');
+    await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] });
+    assert.ok(await until(1, () => synced.length === 2));
+  } finally {
+    await flushLogs();
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
 
 test('a motion import stops the automatic dance sync, waits for its tool to exit, and the sync runs again after it, failed or not', async () => {
   for (const fails of [false, true]) {
@@ -695,7 +805,7 @@ over('cancelling a model\'s conversion ends every process and deletes every file
           { stdio: 'inherit' });
         writeFileSync(${JSON.stringify(join(f.dir, 'pid'))}, String(child.pid));
         setInterval(() => {}, 1000);
-      } else console.log(JSON.stringify({ ok: true, removed: 0 }));
+      }
     `);
     f.tool = (script, args, progress, signal) => runAgentdTool(process.execPath, [], tools, script.replace('.py', '.mjs'), args, progress, signal);
     f.switcher.switchOutcome = async () => ({ kind: 'switched' });

@@ -43,8 +43,8 @@ export class MmdSync {
   /** The character the last sync was started for. */
   private followed: string | null = null;
   private paused = false;
-  /** Her package was replaced while paused. */
-  private stale = false;
+  /** The sync is to run again after `without`. */
+  private again = false;
   /** The character with a bake the renderer has not loaded. */
   private unloaded: string | null = null;
 
@@ -63,8 +63,12 @@ export class MmdSync {
 
   /** The switch's current character, on every change of its view; the returned promise ends with the sync it started. */
   follow(current: string | null): Promise<void> {
-    if (this.paused || current === null || current === this.followed) return this.task;
+    if (current === null || current === this.followed) return this.task;
     this.followed = current;
+    if (this.paused) {
+      this.again = true;
+      return this.task;
+    }
     // A switch loads the package as it is now.
     if (this.unloaded !== current) this.unloaded = null;
     const previous = this.task;
@@ -102,15 +106,9 @@ export class MmdSync {
     return this.task;
   }
 
-  /** New packages in place of those of `ids`: the followed one's has none of her dances. */
-  replaced(ids: readonly string[]): void {
-    if (this.followed === null || !ids.includes(this.followed)) return;
-    if (this.paused) {
-      this.stale = true;
-      return;
-    }
-    this.followed = null;
-    void this.follow(this.ports.current());
+  /** New packages of `ids`, in a body of `without`: the followed one's has none of her dances. */
+  installed(ids: readonly string[]): void {
+    if (this.followed !== null && ids.includes(this.followed)) this.again = true;
   }
 
   /** 舞蹈 turned off: stops the running sync, idle once its tool has exited; the next follow starts again. */
@@ -129,9 +127,8 @@ export class MmdSync {
   /** The user's `body` with no sync running: a running one is stopped first and starts again after `body`, for the current
    *  character then. The caller holds the switch, so one `body` runs at a time. */
   async without<T>(body: () => Promise<T>): Promise<T> {
-    const stopped = this.abort !== null;
+    this.again = this.abort !== null;
     this.paused = true;
-    this.stale = false;
     try {
       await this.stop();
       return await body();
@@ -139,7 +136,7 @@ export class MmdSync {
       this.paused = false;
       // Null: 舞蹈 is off.
       if (this.followed !== null) {
-        if (stopped || this.stale) this.followed = null;
+        if (this.again) this.followed = null;
         void this.follow(this.ports.current());
       }
     }

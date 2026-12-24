@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, posix } from 'node:path';
-import { MMD_SYNC_IDLE, type MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
+import { IMPORT_IDLE, MMD_SYNC_IDLE, type MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
@@ -12,7 +12,7 @@ import {
   type ArtKind, characterEntry, type CharacterGender, characterGender, decodePlaylist, importCounts, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
-import { type ImportProgress, ImportTracker } from '../../common/import-state.ts';
+import { type ImportProgress, RELOADING } from '../../common/import-state.ts';
 import { isObject } from '../../common/json.ts';
 import { MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import type { PageSession } from '../../common/page.ts';
@@ -24,8 +24,7 @@ import {
 } from '../../common/imports.ts';
 import { PushSource, silentSource } from '../../common/push.ts';
 import { storedModSettings, withModSettings } from '../../common/looks.ts';
-import { sleep } from '../../common/sleep.ts';
-import type { CharacterHold } from '../../common/switch.ts';
+import type { SwitchOutcome } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { NotSentError } from '../agentd/client.ts';
 import { readState, saveLastAppearance } from '../placement/store.ts';
@@ -39,7 +38,7 @@ import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ImportedMotion, MmdDetail, MotionFileResult, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
 import { watch } from './events.ts';
-import { holdingMotions, idleCharacter, reloadAvatar } from './holding.ts';
+import { holding, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
 import { readJson, writeJson } from '../files.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -130,6 +129,17 @@ async function replying<T>(body: () => Promise<T>): Promise<T | { ok: false } & 
 /** A failure's fields, without an empty detail. */
 const said = ({ reason, detail }: MotionFailure) => ({ reason, ...(detail !== '' && { detail }) });
 
+/** `work`'s reply, or why its tool failed or it may not hold her, as `{ok: false}`; any other error stays one. */
+async function answered<T>(work: Promise<T>): Promise<T | { ok: false; reason: string; detail?: string }> {
+  try {
+    return await work;
+  } catch (e) {
+    if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
+    if (e instanceof BridgeFailure && e.code === 'busy') return refusal(e.detail);
+    throw e;
+  }
+}
+
 function cleanupReply(body: unknown): PackageCleanup | null {
   if (!isObject(body) || typeof body.id !== 'string' || typeof body.intent !== 'string' || !CLEANUP_STAGES.includes(body.stage)) return null;
   const { id, intent, stage } = body, detail = body.detail ?? body.error;
@@ -171,49 +181,45 @@ const electronPicker: ImportPicker = {
   },
 };
 
-interface Imports { tracker: ImportTracker; events: PushSource }
-const importsByContext = new WeakMap<OpsContext, Imports>();
-
-/** One per ops context, shared by `characterOps` and `mmdOps`. */
-function imports(ctx: OpsContext): Imports {
-  let found = importsByContext.get(ctx);
-  if (found === undefined) {
-    const events = new PushSource('import');
-    found = { tracker: new ImportTracker((state) => events.send(state)), events };
-    importsByContext.set(ctx, found);
-  }
-  return found;
-}
+const imports = (ctx: OpsContext) => ctx.switcher!.imports;
 
 /** Aborted at the app's quit: stops the import and export tools still running. */
 const quitting = new AbortController();
 export const stopTools = (): void => quitting.abort();
 
-/** `body` with the automatic dance sync out of its way; the caller holds the switch. */
-const withoutSync = <T>(ctx: OpsContext, body: () => Promise<T>): Promise<T> => ctx.mmdSync?.sync.without(body) ?? body();
-
 /** What an edit of the current character works on; `character_changed` when she is not `expected` (null: any). */
 function editable(ctx: OpsContext, expected: string | null) {
-  const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
+  const catalog = ctx.library?.catalog, link = ctx.avatar;
   if (!catalog) throw fail('failed', NO_LIBRARY());
-  if (!link || !sw) throw fail('failed', i18n.t('appMain:shared.noLink'));
-  const character = idleCharacter(link, sw);
+  if (!link) throw fail('failed', i18n.t('appMain:shared.noLink'));
+  const character = link.currentCharacter;
+  if (character === null) throw fail('failed', i18n.t('appMain:shared.notConnected'));
   if (expected !== null && character !== expected) throw fail('character_changed', CHANGED());
-  return { library: dirname(catalog), link, sw, character };
+  return { library: dirname(catalog), link, character };
 }
 
-/** `body` on the current character (`expected`: editable) while the switch is held and no dance is baked into her. */
+/** `body` on the current character (`expected`: editable) while she is held. */
 async function editing<T>(ctx: OpsContext, expected: string | null,
   body: (library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T> {
-  const { library, link, sw } = editable(ctx, expected);
-  return holdingMotions(link, sw, (character) => withoutSync(ctx, () => body(library, character, link)));
+  editable(ctx, expected);
+  return holding(ctx, () => {
+    const { library, character, link } = editable(ctx, expected); // the hold may have waited for a switch
+    return body(library, character, link);
+  });
+}
+
+/** Before a panel opens for what will hold her. */
+function needFree({ switcher: sw }: OpsContext): void {
+  if (sw?.taken) throw fail('busy', BUSY());
 }
 
 /** `editing` with what the panel of `choose` answers (null: cancelled). The switch is free while the panel is open; a character
  *  changed by then is refused. */
 async function choosing<C, T>(ctx: OpsContext, expected: string | null, choose: () => Promise<C | null>,
   body: (chosen: C, library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T | typeof CANCELLED> {
-  const { character } = editable(ctx, expected), chosen = await choose();
+  const { character } = editable(ctx, expected);
+  needFree(ctx);
+  const chosen = await choose();
   return chosen === null ? CANCELLED : editing(ctx, character, (...on) => body(chosen, ...on));
 }
 
@@ -246,7 +252,7 @@ export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: st
       : (await inScratch(ctx, (scratch) => run(ctx, 'model_tool', ['inspect', source, '--library', library, '--scratch', scratch], undefined, signal))).takes as Take[] | undefined;
     const parts = takes?.map((take) => ({ title: `${name} · ${take.name}`, args: [`--take=${take.index}`, `--title=${name} · ${take.name}`] })) ?? [{ title: name, args: [] }];
     const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
-    await imports(ctx).tracker.run('motion', name, async (progress) => {
+    await imports(ctx).run('motion', name, async (progress) => {
       for (const [i, { title, args }] of parts.entries()) {
         if (signal.aborted) break;
         try {
@@ -269,7 +275,7 @@ export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: st
 /** agentd's import of her library motion `motion` into the current character `expected`; `title` names it while it runs. */
 function addHerMotion(ctx: OpsContext, expected: string, motion: string, title: string): Promise<OpAnswer<'character.addHerMotion'>> {
   return replying(() => editing(ctx, expected, async (_library, character) => {
-    const action = await imports(ctx).tracker.run('motion', title, async () => {
+    const action = await imports(ctx).run('motion', title, async () => {
       const { status, body } = await ctx.agentd!.json('POST', `${LIBRARY}/${encodeURIComponent(motion)}/table`);
       if (status === 200) return newMotion(ctx, character, body!);
       throw fail(typeof body?.error === 'string' ? body.error : `http_${status}`, typeof body?.detail === 'string' ? body.detail : '');
@@ -288,11 +294,11 @@ async function onOutfit<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-/** `reload`: after an import that changed her package. */
-async function outfitFrom(ctx: OpsContext, library: string, character: string, source: string, more: string[], reload: () => Promise<void>): Promise<OpAnswer<'character.outfitFolder'>> {
+/** She loads her package again when it changed the one she shows. */
+async function outfitFrom(ctx: OpsContext, library: string, character: string, source: string, more: string[]): Promise<OpAnswer<'character.outfitFolder'>> {
   const name = basename(source);
   let made = false;
-  const line = await imports(ctx).tracker.run('outfit', name, async (progress) => {
+  const line = await imports(ctx).run('outfit', name, async (progress) => {
     try {
       const result = await run(ctx, 'outfit_tool', ['import', ...forHer(library, character), '--source', source, ...more], progress, quitting.signal);
       made = result.made === true;
@@ -302,15 +308,16 @@ async function outfitFrom(ctx: OpsContext, library: string, character: string, s
       const { reason, detail } = motionFailure(e);
       throw fail(reason, `${name}: ${detail}`);
     }
-  }, () => (made ? reload() : Promise.resolve()));
+  }, async () => {
+    if (made && ctx.avatar?.currentCharacter === character) await reloadAvatar(ctx);
+  });
   const appearance = line.appearance as { id: string; name: string };
   return { ok: true, appearance: { id: appearance.id, name: appearance.name }, warnings: (line.warnings ?? []) as string[] };
 }
 
 /** outfit_tool's import of the mod folder `choose` answers (null: cancelled) into the current character (`expected`: editing). */
 function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, expected: string, more: string[] = []): Promise<OpAnswer<'character.outfitFolder'>> {
-  return onOutfit(choosing(ctx, expected, choose, (source, library, character) =>
-    outfitFrom(ctx, library, character, source, more, () => reloadAvatar(ctx))));
+  return onOutfit(choosing(ctx, expected, choose, (source, library, character) => outfitFrom(ctx, library, character, source, more)));
 }
 
 /** agentd's character (`GET /state`); while agentd does not answer, the switch's current one. Null for none. */
@@ -511,14 +518,14 @@ async function make(ctx: OpsContext, path: string, body: Json, key: string, idle
 
 /** One package found by `character_tool check`; web/src/bridge/character.ts says what its fields mean. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
-  installedVersion: string | null; relation: 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
+  installedVersion: string | null; installedPackage: string | null; relation: 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
   installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean; damaged: boolean } | { error: string });
 
 function checkedPackages(rows: Json[]): PackageCandidate[] {
   return rows.map((row, index) => {
     const at = { index, source: row.source as string, file: basename(row.source as string) };
     return ('error' in row ? { ...at, error: row.error }
-      : { ...at, id: row.id, name: row.name, incomingVersion: row.incoming_version, installedVersion: row.installed_version, relation: row.relation,
+      : { ...at, id: row.id, name: row.name, incomingVersion: row.incoming_version, installedVersion: row.installed_version, installedPackage: row.installed_package, relation: row.relation,
         installedImports: row.installed_imports, outfitsLeft: row.outfits_left, ownModel: row.own_model, damaged: row.damaged }) as PackageCandidate;
   });
 }
@@ -529,40 +536,28 @@ function lostIn(line: Json): { notCarriedOver?: string[]; notKept?: string[] } {
   return { ...(names?.length ? { notCarriedOver: names } : {}), ...(gone?.length ? { notKept: gone } : {}) };
 }
 
-/** Where the app instance of `supportDir` keeps the files of its running inspections and conversions. */
-const modelScratch = (supportDir: string) => join(supportDir, 'tmp', 'model-import');
+/** Where the app instance of `supportDir` keeps the files of the inspections and conversions that run, and its unpacked MMD scans. */
+const importFiles = (supportDir: string, kind: 'model-import' | 'mmd-scan') => join(supportDir, 'tmp', kind);
 
-/** By scratch directory, the deletion of what a run the app did not end itself left there; once per launch. */
-const cleaned = new Map<string, Promise<void>>();
-
-async function cleanScratch(ctx: OpsContext, scratch: string): Promise<void> {
-  if (!ctx.library || !existsSync(scratch) || readdirSync(scratch).length === 0) return;
-  const { status, stderr } = await ctx.library.runTool('model_tool.py', ['clean', '--scratch', scratch], undefined, quitting.signal);
-  if (status !== 0) ctx.log(`model import files not deleted: ${stderr.trim()}`);
+/** Deletes them all: at start-up no import runs and no scan waits for its import, at quit none will be imported. */
+export function dropImportFiles(supportDir: string): void {
+  for (const kind of ['model-import', 'mmd-scan'] as const) rmSync(importFiles(supportDir, kind), { recursive: true, force: true });
 }
 
-function scratchCleaned(ctx: OpsContext, supportDir: string): Promise<void> {
-  const scratch = modelScratch(supportDir);
-  if (!cleaned.has(scratch)) {
-    cleaned.set(scratch, cleanScratch(ctx, scratch).catch((e: unknown) => ctx.log(`model import files not deleted: ${errorText(e)}`)));
-  }
-  return cleaned.get(scratch)!;
-}
-
-/** `body` with a directory of its own for the tools' files, deleted after it; its name is one `model_tool.py clean` deletes. */
+/** `body` with a directory of its own for the tools' files, deleted after it, when the tools have ended. */
 async function inScratch<T>(ctx: OpsContext, body: (scratch: string) => Promise<T>): Promise<T> {
   const { supportDir } = ctx.config;
   if (supportDir === null) throw fail('failed', i18n.t('appMain:shared.noSupportDir'));
-  await scratchCleaned(ctx, supportDir);
-  mkdirSync(modelScratch(supportDir), { recursive: true, mode: 0o700 });
-  const scratch = mkdtempSync(join(modelScratch(supportDir), 'character-import-'));
+  const root = importFiles(supportDir, 'model-import');
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  const scratch = mkdtempSync(join(root, 'import-'));
   try {
     return await body(scratch);
   } finally {
     try {
       rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch (e) {
-      ctx.log(`model import files not deleted: ${errorText(e)}`);
+      ctx.log(`import files not deleted: ${errorText(e)}`);
     }
   }
 }
@@ -683,20 +678,15 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     ctx.preview?.packagesChanged();
   }
 
-  /** `body` on `expected` while the switch is held; then the renderer restarts, unless `reload` is false. */
+  /** `body` on `expected` while she is held; then she loads the package again, unless `reload` is false. */
   function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>, reload = true) {
-    const hold = ctx.switcher?.hold();
-    return replying(async () => {
-      const library = libraryDir(ctx);
-      if (!hold) throw fail('busy', BUSY());
+    return replying(() => holding(ctx, async () => {
       // Read while held, so no switch can start between the read and the tool.
-      const character = await expectCurrent(ctx, expected);
-      return withoutSync(ctx, async () => {
-        const result = await body(forHer(library, character));
-        if (reload && ctx.avatar) await reloadAvatar(ctx);
-        return { ...result, ok: true as const };
-      });
-    }).finally(() => hold?.release());
+      const library = libraryDir(ctx), character = await expectCurrent(ctx, expected);
+      const result = await body(forHer(library, character));
+      if (reload && ctx.avatar) await reloadAvatar(ctx);
+      return { ...result, ok: true as const };
+    }));
   }
 
   /** Agentd finishes only the cleanup recorded by this removal, even if a retry outlives the package. */
@@ -727,9 +717,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** The library has new packages: the roster and the preview read them, and she loads again when what she shows was replaced. */
-  async function published(o: { installed: number; replaced: string[]; repaired?: boolean }): Promise<void> {
+  async function published(o: { installed: string[]; replaced: string[]; repaired?: boolean }): Promise<void> {
     rosterChanged();
-    if (o.installed === 0) return;
+    if (o.installed.length === 0) return;
+    ctx.mmdSync?.sync.installed(o.installed);
     const current = await currentCharacter(ctx), { supervisor } = ctx;
     // A renderer stopped for want of a character starts on the new roster; one showing a replaced package loads it again.
     if (current === null && supervisor) {
@@ -738,8 +729,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       supervisor.restartAvatar();
       return;
     }
-    if (o.repaired && startStopped()) return;
-    if (current !== null && o.replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx);
+    const hers = current !== null && o.replaced.includes(current);
+    // No renderer has shown anyone since the start: it may have refused the package that is replaced now.
+    if ((o.repaired || hers && ctx.switcher?.current === null) && startStopped()) return;
+    if (hers && ctx.avatar) await reloadAvatar(ctx);
   }
 
   /** Starts agentd and the renderer where they do not run: the damaged package that is gone now may be why. Whether the renderer was started. */
@@ -864,38 +857,33 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
-  /** Converts the model outside the switch, which a page may use meanwhile, then installs the package holding it. */
+  /** Converts the model while the page may still switch her, then holds her and installs the package made of it. */
   async function importModel(library: string, conversion: Conversion, name: string, base: string,
     from: { source: string; member: string } | { rebuild: string }): Promise<Json> {
     const signal = AbortSignal.any([conversion.stop.signal, quitting.signal]);
     const rebuilt = 'rebuild' in from ? [from.rebuild] : [];
-    let hold: CharacterHold | null = null, lost = {};
     try {
-      const made = await imports(ctx).tracker.run('package', name, (progress) => inScratch(ctx, async (scratch) => {
+      return await imports(ctx).run('package', name, (progress) => inScratch(ctx, async (scratch) => {
         const common = ['--library', library, '--scratch', scratch, '--out', join(scratch, 'made.acchar'), `--base=${base}`];
         const model = await run(ctx, 'model_tool', 'rebuild' in from ? ['rebuild', from.rebuild, ...common]
           : ['build', from.source, ...common, `--member=${from.member}`, `--name=${name}`],
-        (p) => progress({ ...p, fraction: p.fraction * 0.95 }), signal).catch(async (e: unknown) => {
-          if (!signal.aborted) throw e;
-          // Ended without a signal to its handler, the tool deleted nothing.
-          if (ctx.platform === 'windows') await cleanScratch(ctx, scratch);
-          throw fail('cancelled');
-        });
-        while (ctx.switcher && !signal.aborted && (hold = ctx.switcher.hold()) === null) await sleep(100, signal);
-        if (signal.aborted) throw fail('cancelled');
-        conversion.installing = true;
-        progress({ stage: 'publish', fraction: 0.95 });
-        lost = lostIn(await run(ctx, 'character_tool', ['install', model.package as string, '--library', library, '--model', model.model as string,
-          ...(rebuilt.length > 0 ? ['--replace'] : [])], (p) => progress({ stage: 'publish', fraction: 0.95 + 0.05 * p.fraction }), quitting.signal));
-        return model;
-      }), () => published({ installed: 1, replaced: rebuilt }));
-      return { ok: true, id: made.character, name: made.name, leftOut: made.left_out, ...lost };
+        (p) => progress({ ...p, fraction: p.fraction * 0.95 }), signal);
+        return holding(ctx, async () => {
+          signal.throwIfAborted();
+          conversion.installing = true;
+          progress({ stage: 'publish', fraction: 0.95 });
+          const lost = lostIn(await run(ctx, 'character_tool', ['install', model.package as string, '--library', library, '--model', model.model as string,
+            ...(rebuilt.length > 0 ? ['--replace'] : [])], (p) => progress({ stage: 'publish', fraction: 0.95 + 0.05 * p.fraction }), quitting.signal));
+          progress(RELOADING);
+          await published({ installed: [model.character as string], replaced: rebuilt });
+          return { ok: true, id: model.character, name: model.name, leftOut: model.left_out, ...lost };
+        }, signal);
+      }));
     } catch (e) {
+      if (signal.aborted && !conversion.installing) throw fail('cancelled');
       const failure = motionFailure(e);
-      if (failure.reason !== 'cancelled' && failure.reason !== 'busy') importFailed('rebuild' in from ? from.rebuild : from.source, failure);
+      if (failure.reason !== 'busy') importFailed('rebuild' in from ? from.rebuild : from.source, failure);
       throw e;
-    } finally {
-      (hold as CharacterHold | null)?.release();
     }
   }
 
@@ -947,24 +935,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return { ok: true };
   }
 
-  /** Whether the installed packages the candidates `todo` replace, and the packages replacing them, are still those their check
-   *  showed the cost of replacing. */
-  async function sameInstalled(library: string, todo: PackageCandidate[]): Promise<boolean> {
-    const replacing = todo.filter((c) => !('error' in c) && c.relation !== 'new');
-    if (replacing.length === 0) return true;
-    const now = checkedPackages(await run(ctx, 'character_tool', ['check', ...replacing.map((c) => c.source), '--library', library],
-      undefined, quitting.signal) as unknown as Json[]);
-    const shown = (c: PackageCandidate | undefined) => (c === undefined || 'error' in c ? null
-      : JSON.stringify([c.id, c.name, c.incomingVersion, c.relation, c.installedVersion, c.ownModel, c.damaged, c.installedImports.outfits,
-        c.installedImports.motions]));
-    const left = (c: PackageCandidate) => ('error' in c ? [] : c.outfitsLeft.map((o) => o.id));
-    return replacing.every((c) => {
-      const n = now.find((x) => x.source === c.source);
-      // The user may have chosen the folder of one the check named.
-      return n !== undefined && shown(n) === shown(c) && left(n).every((id) => left(c).includes(id));
-    });
-  }
-
   /** `asked`: whether to replace an installed package, by the chosen candidates' index. */
   async function installPackages(catalog: string, token: string, asked: ReadonlyMap<number, boolean>): Promise<unknown> {
     if (checked === null || checked.token !== token) return refusal(STALE_CHECK());
@@ -973,18 +943,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const plan = (c: PackageCandidate) => ('error' in c ? null : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : 'install');
     const todo = candidates.filter((c) => plan(c) === 'install');
-    const hold = ctx.switcher?.hold();
-    if (!hold) return refusal(BUSY());
-    checked = null;
-    const results: Json[] = [], replaced: string[] = [];
-    let installed = 0, repaired = false, finished = false;
-    const finish = async () => {
-      finished = true;
-      await published({ installed, replaced, repaired });
-    };
-    try {
-      // Another window may have installed over them since; the hold keeps every other install out from here on.
-      if (!(await sameInstalled(library, todo).catch(() => false))) return refusal(STALE_CHECK());
+    return answered(holding(ctx, async () => {
+      // A conversion, which holds no one, may have started while the hold waited for the dance sync to stop.
+      if (imports(ctx).state.running) return refusal(BUSY());
+      checked = null;
+      const results: Json[] = [], installed: string[] = [], replaced: string[] = [];
+      let repaired = false, finished = false;
+      const finish = async () => {
+        finished = true;
+        await published({ installed, replaced, repaired });
+      };
       for (const c of candidates) {
         const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
         const step = plan(c);
@@ -998,35 +966,32 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         }
         const i = todo.indexOf(c), replace = c.relation !== 'new';
         try {
-          const lost = await imports(ctx).tracker.run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
+          const lost = await imports(ctx).run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
             const wasDamaged = replace && await isDamaged(ctx, catalog, c.id);
             const line = await run(ctx, 'character_tool', ['install', c.source, '--library', library, '--expect', c.id,
-              ...(replace ? ['--replace'] : []), ...(installed > 0 ? ['--same-change'] : [])], progress, quitting.signal);
-            installed += 1;
+              ...(replace ? ['--replace', '--expect-installed', c.installedPackage!] : []), ...(installed.length > 0 ? ['--same-change'] : [])], progress, quitting.signal);
+            installed.push(c.id);
             if (replace) replaced.push(c.id);
             repaired ||= wasDamaged;
             return lostIn(line);
-          }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
+          }, i === todo.length - 1 ? finish : undefined);
           results.push({ ...base, outcome: 'installed', ...lost });
         } catch (e) {
-          if (!(e instanceof PackageToolError)) {
-            results.push({ ...base, outcome: 'failed', ...said(motionFailure(e)) });
-            continue;
-          }
-          importFailed(c.source, e.failure);
-          results.push({ ...base, outcome: 'failed', ...said(e.failure) });
+          const failure = motionFailure(e);
+          // Another package came in place of the one the window showed.
+          const stale = failure.reason === 'upgrade_base_changed';
+          if (e instanceof PackageToolError && !stale) importFailed(c.source, failure);
+          results.push({ ...base, outcome: 'failed', ...(stale ? { reason: 'failed', detail: STALE_CHECK() } : said(failure)) });
         }
       }
-      if (!finished && installed > 0) await finish();
-    } finally {
-      hold.release();
-    }
-    return { ok: true, results };
+      if (!finished && installed.length > 0) await finish();
+      return { ok: true, results };
+    }));
   }
 
   /** Before the characters `gone` leave the library: the current one, when she is among them, is switched to the default, or to the
    *  first other one. Who is current then, or the reply that refuses. */
-  async function leave(doc: ReturnType<typeof readCatalogDocument>, gone: string[], hold: CharacterHold): Promise<{ current: string | null } | { refused: ReturnType<typeof refusal> }> {
+  async function leave(doc: ReturnType<typeof readCatalogDocument>, gone: string[], switchTo: (id: string) => Promise<SwitchOutcome>): Promise<{ current: string | null } | { refused: ReturnType<typeof refusal> }> {
     const sw = ctx.switcher!, others = doc.entries.map((e) => e.id).filter((x) => !gone.includes(x)), read = await agentdState(ctx);
     const current = read ? read.character : sw.current, leaving = current !== null && gone.includes(current);
     if (gone.length === 0 || others.length === 0) return { current };
@@ -1035,7 +1000,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (sw.current === null && (leaving || (read === null && ctx.agentd))) return { refused: refusal(NOT_LINKED()) };
     if (!leaving) return { current };
     const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
-    const outcome = await hold.switchOutcome(target);
+    const outcome = await switchTo(target);
     if (outcome.kind === 'failed') return { refused: { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) } };
     if (outcome.kind !== 'switched') return { refused: refusal(outcome.kind === 'noAvatar' ? NOT_LINKED() : CHANGED()) };
     return { current: target };
@@ -1053,51 +1018,41 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** Takes the last change to the library back: packages, outfits, motions, dances and their switches. */
-  async function undoChange(catalog: string, change: string): Promise<OpAnswer<'character.undo'>> {
-    const hold = ctx.switcher?.hold(), library = ['--library', dirname(catalog)];
-    if (!hold) return refusal(BUSY());
-    try {
-      return await withoutSync(ctx, async () => {
-        // A deletion of memories the user asked for ends before she comes back.
-        await recoverUninstallCleanups();
-        const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
-        const changed = (last?.characters ?? []) as { id: string; kind: string }[];
-        const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), hold);
-        if ('refused' in left) return left.refused;
-        const had = asObject(readDoc(keptSwitches(dirname(catalog))));
-        const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change, ...(ctx.agentd ? ['--state-dir', dirname(ctx.agentd.runtimePath)] : [])]) as { ids: string[]; characters: string[] };
-        if (had) {
-          configStore.update(ctx.config.path, (config) => {
-            const all = { ...asObject(config.mod_settings) }, before = asObject(had.mod_settings);
-            for (const id of characters) {
-              if (before?.[id] === undefined) delete all[id];
-              else all[id] = before[id];
-            }
-            return { ...config, mod_settings: all };
-          });
+  function undoChange(catalog: string, change: string): Promise<OpAnswer<'character.undo'>> {
+    const library = ['--library', dirname(catalog)];
+    return answered(holding(ctx, async (switchTo) => {
+      // A deletion of memories the user asked for ends before she comes back.
+      await recoverUninstallCleanups();
+      const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
+      const changed = (last?.characters ?? []) as { id: string; kind: string }[];
+      const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), switchTo);
+      if ('refused' in left) return left.refused;
+      const had = asObject(readDoc(keptSwitches(dirname(catalog))));
+      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change, ...(ctx.agentd ? ['--state-dir', dirname(ctx.agentd.runtimePath)] : [])]) as { ids: string[]; characters: string[] };
+      if (had) {
+        configStore.update(ctx.config.path, (config) => {
+          const all = { ...asObject(config.mod_settings) }, before = asObject(had.mod_settings);
           for (const id of characters) {
-            const wore = asObject(had.last_appearance)?.[id];
-            if (typeof wore === 'string' && ctx.config.supportDir !== null) saveLastAppearance(ctx.config.supportDir, id, wore);
+            if (before?.[id] === undefined) delete all[id];
+            else all[id] = before[id];
           }
+          return { ...config, mod_settings: all };
+        });
+        for (const id of characters) {
+          const wore = asObject(had.last_appearance)?.[id];
+          if (typeof wore === 'string' && ctx.config.supportDir !== null) saveLastAppearance(ctx.config.supportDir, id, wore);
         }
-        if (restartedWithout(ids, left.current, 'change undone')) rosterChanged();
-        else await published({ installed: 1, replaced: characters });
-        return { ok: true };
-      });
-    } catch (e) {
-      if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
-      throw e;
-    } finally {
-      hold.release();
-    }
+      }
+      if (restartedWithout(ids, left.current, 'change undone')) rosterChanged();
+      else await published({ installed: characters, replaced: characters });
+      return { ok: true as const };
+    }));
   }
 
   /** Uninstalls `id`; `intent`: agentd's record under which it also deletes her memory; `more`: undo takes it back with the last change. */
-  async function removePackage(catalog: string, id: string, intent: string | null, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
-    const hold = ctx.switcher?.hold();
-    if (!hold) return refusal(BUSY());
-    const remove = async () => {
-      const wasDamaged = await isDamaged(ctx, catalog, id), left = await leave(readCatalogDocument(catalog), [id], hold);
+  function removePackage(catalog: string, id: string, intent: string | null, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
+    return answered(holding(ctx, async (switchTo) => {
+      const wasDamaged = await isDamaged(ctx, catalog, id), left = await leave(readCatalogDocument(catalog), [id], switchTo);
       // A damaged one may be current with no renderer up to switch with; the restart below takes her away.
       if ('refused' in left && !wasDamaged) return left.refused;
       const current = 'refused' in left ? await currentCharacter(ctx) : left.current;
@@ -1108,16 +1063,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       // Before the restart below, which takes agentd away.
       const cleanup = intent === null ? null : await forgetCharacter(id, intent);
       if (!restartedWithout(ids, current, `character ${id} removed`) && wasDamaged) startStopped();
-      return { ok: true, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
-    };
-    try {
-      return await withoutSync(ctx, remove);
-    } finally {
-      hold.release();
-    }
+      return { ok: true as const, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
+    }));
   }
-
-  if (ctx.surface === 'main' && ctx.config.supportDir !== null) void scratchCleaned(ctx, ctx.config.supportDir);
 
   return {
     'character.list': async () => {
@@ -1197,12 +1145,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (id === null || o) throw new BridgeFailure('bad_args', 'character.removePackage');
       const catalog = ctx.library?.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
-      try {
-        return await removePackage(catalog, id, forget === true ? randomUUID() : null, more === true);
-      } catch (e) {
-        if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
-        throw e;
-      }
+      return removePackage(catalog, id, forget === true ? randomUUID() : null, more === true);
     },
     'character.exportContents': ([of]) => {
       const id = motionID(of);
@@ -1225,26 +1168,22 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (picked === null) return CANCELLED;
       // Windows's panel keeps another suffix the user typed.
       const file = /\.acchar$/i.test(picked) ? picked : `${picked}.acchar`;
-      // An install over her package while the export reads it would delete files under it.
-      const hold = ctx.switcher?.hold();
-      if (!hold) return refusal(BUSY());
       // character_tool refuses an existing output, and a failed export must not cost the file already there.
       const partial = join(dirname(file), `.${randomUUID()}.acchar`);
-      try {
-        await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial, ...without as string[]], undefined, quitting.signal);
-        renameSync(partial, file);
-        return { ok: true, file };
-      } catch (e) {
-        if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
-        throw e;
-      } finally {
-        hold.release();
+      // An install over her package while the export reads it would delete files under it.
+      return answered(holding(ctx, async () => {
         try {
-          rmSync(partial, { force: true });
-        } catch (error) {
-          ctx.log(`character export temporary package cleanup failed: ${(error as NodeJS.ErrnoException).code}`);
+          await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial, ...without as string[]], undefined, quitting.signal);
+          renameSync(partial, file);
+          return { ok: true as const, file };
+        } finally {
+          try {
+            rmSync(partial, { force: true });
+          } catch (error) {
+            ctx.log(`character export temporary package cleanup failed: ${(error as NodeJS.ErrnoException).code}`);
+          }
         }
-      }
+      }));
     },
     'character.addHerMotion': ([of, id, title]) => {
       const expected = motionID(of), motion = motionID(id);
@@ -1257,18 +1196,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const choose = () => picker.folder({ title: i18n.t('appMain:character.outfitFolder'), message: i18n.t('appMain:character.importOutfitMessage') });
       const more = ['--appearance', appearance];
       if (ctx.avatar?.currentCharacter === character) return importOutfit(ctx, choose, character, more);
-      const hold = ctx.switcher?.hold();
-      if (!hold) throw new BridgeFailure('busy', BUSY());
-      try {
+      return onOutfit((async () => {
+        needFree(ctx);
         const source = await choose();
-        return source === null ? CANCELLED
-          : await outfitFrom(ctx, dirname(catalog), character, source, more, () => Promise.resolve());
-      } catch (e) {
-        const { reason, detail } = motionFailure(e);
-        throw new BridgeFailure(reason, detail);
-      } finally {
-        hold.release();
-      }
+        return source === null ? CANCELLED : holding(ctx, () => outfitFrom(ctx, dirname(catalog), character, source, more));
+      })());
     },
     'character.removeOutfit': ([of, id]) => {
       const expected = motionID(of), appearance = motionID(id);
@@ -1317,8 +1249,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { id: action };
       });
     },
-    'character.importState': () => imports(ctx).tracker.state,
-    'character.onImport': watch('character.onImport', imports(ctx).events),
+    'character.importState': () => ctx.switcher?.imports.state ?? IMPORT_IDLE,
+    'character.onImport': watch('character.onImport', ctx.switcher?.imports.events ?? silentSource),
     'character.onLooks': watch('character.onLooks', ctx.lookThumbs?.events ?? silentSource),
     'character.getPlaylist': async ([of]) => {
       const expected = motionID(of);
@@ -1442,14 +1374,6 @@ function mmdDetail(line: Json): MmdDetail {
   };
 }
 
-/** Where the app instance of `supportDir` unpacks its MMD scans, under its own private temp dir. */
-const mmdScanRoot = (supportDir: string): string => join(supportDir, 'tmp', 'mmd-scan');
-
-/** Deletes every scan of `supportDir`: at start-up none is waiting for its import, at quit none will be imported. */
-export function dropMmdScans(supportDir: string): void {
-  rmSync(mmdScanRoot(supportDir), { recursive: true, force: true });
-}
-
 /** The files of the last drop on her for one page, until its op takes them by their token. */
 type Dropped = WeakMap<OpsContext, { token: string; paths: string[] }>;
 const droppedDances: Dropped = new WeakMap();
@@ -1523,7 +1447,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
           extensions: MMD_SCAN_EXTENSIONS, folder: o.folder as boolean });
         needDance(ctx);
         if (paths.length === 0) return CANCELLED;
-        const token = randomUUID(), root = mmdScanRoot(supportDir), dir = join(root, token);
+        const token = randomUUID(), root = importFiles(supportDir, 'mmd-scan'), dir = join(root, token);
         mkdirSync(root, { recursive: true, mode: 0o700 });
         try {
           const scan = scannedMmd(await run(ctx, 'motion_tool', ['mmd-scan', '--source', paths[0]!, ...paths.slice(1).flatMap((p) => ['--extra', p]),
@@ -1571,7 +1495,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
               const body = scan.bodies[item.body]!;
               const reload = i === plan.items.length - 1 ? () => reloadAvatar(ctx) : async () => {};
               // `=` keeps a value that starts with `-` a value; the offset goes only with music.
-              done.push(await imports(ctx).tracker.run('mmd', item.title, async (progress) => newMotion(ctx, character, await run(ctx, 'motion_tool', ['import',
+              done.push(await imports(ctx).run('mmd', item.title, async (progress) => newMotion(ctx, character, await run(ctx, 'motion_tool', ['import',
                 ...forHer(library, character), '--source', body.path, ...chosen('--morph', scan.faces, plan.face), ...chosen('--camera', scan.cameras, plan.camera),
                 ...chosen('--bgm', scan.audio, plan.audio), ...(plan.audio === null || plan.bgmStartS === null ? [] : [`--bgm-start=${plan.bgmStartS}`]),
                 `--title=${item.title}`, `--project=${plan.project}`, `--role=${body.label}`, ...(i > 0 ? ['--same-change'] : [])], progress, quitting.signal)), reload));
@@ -1601,7 +1525,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
         };
         return choosing(ctx, null, choose, async ({ bgm }, library, character) => {
           needDance(ctx);
-          const changed = await imports(ctx).tracker.run('mmd', bgm === null ? '' : motionImportTitle(bgm), async (progress) => importedMotion(await run(ctx,
+          const changed = await imports(ctx).run('mmd', bgm === null ? '' : motionImportTitle(bgm), async (progress) => importedMotion(await run(ctx,
             'motion_tool', ['mmd-media', ...forHer(library, character), `--action=${action}`, ...(bgm === null ? ['--no-bgm'] : ['--bgm', bgm,
               ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])])], progress, quitting.signal)), () => reloadAvatar(ctx));
           return { ok: true as const, action: changed };

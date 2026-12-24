@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { ImportTracker } from '../src/common/import-state.ts';
 
 test('a second import is refused while one runs, and a failed one leaves the bar idle and her as she is', async () => {
-  const tracker = new ImportTracker(() => {});
+  const tracker = new ImportTracker();
   let ran = false;
   await assert.rejects(tracker.run('motion', 'dance', async (progress) => {
     await assert.rejects(tracker.run('mmd', 'si', async () => { ran = true; }, async () => {}));

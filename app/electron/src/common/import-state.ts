@@ -3,6 +3,7 @@ import { IMPORT_IDLE, type ImportKind, type ImportStage, type ImportState } from
 import { MotionFailureError } from './character.ts';
 import { i18n } from './i18n.ts';
 import { isObject, parseJson } from './json.ts';
+import { PushSource } from './push.ts';
 
 /** A tool's `{"event": "progress", ...}` stdout line, printed before the result line. */
 export interface ImportProgress {
@@ -13,6 +14,9 @@ export interface ImportProgress {
   total?: number;
   done?: number;
 }
+
+/** She loads what the tool made. */
+export const RELOADING: ImportProgress = { stage: 'reload', fraction: 1 };
 
 /** Null for any other line. */
 export function parseProgress(line: string): ImportProgress | null {
@@ -25,32 +29,30 @@ export function moves(p: ImportProgress, stage: string | null, fraction: number)
   return p.stage !== stage || Math.abs(p.fraction - fraction) >= 0.01;
 }
 
-/** The state of the import running now; `send` gets each change. */
+/** The state of the import running now; `events` sends each change. */
 export class ImportTracker {
   state: ImportState = IMPORT_IDLE;
-  private readonly send: (state: ImportState) => void;
-
-  constructor(send: (state: ImportState) => void) {
-    this.send = send;
-  }
+  readonly events = new PushSource('import');
 
   private set(state: ImportState): void {
     this.state = state;
-    this.send(state);
+    this.events.send(state);
   }
 
   /** Runs `tool` with its progress lines shown, then `reload` at stage `reload`; idle again once either ends. While another
-   *  import runs, throws `busy` and runs nothing. */
-  async run<T>(kind: ImportKind, title: string, tool: (progress: (p: ImportProgress) => void) => Promise<T>,
-    reload: () => Promise<void>): Promise<T> {
+   *  import runs, a model's conversion too, which holds no one, throws `busy` and runs nothing. */
+  async run<T>(kind: ImportKind, title: string, tool: (progress: (p: ImportProgress) => void) => Promise<T>, reload?: () => Promise<void>): Promise<T> {
     if (this.state.running) throw new MotionFailureError({ reason: 'busy', detail: i18n.t('appMain:shared.switchingOrImporting') });
     this.set({ running: true, kind, title, stage: null, fraction: 0 });
+    const progress = (p: ImportProgress) => {
+      if (moves(p, this.state.stage, this.state.fraction)) this.set({ running: true, kind, title, stage: p.stage, fraction: p.fraction });
+    };
     try {
-      const value = await tool((p) => {
-        if (moves(p, this.state.stage, this.state.fraction)) this.set({ running: true, kind, title, stage: p.stage, fraction: p.fraction });
-      });
-      this.set({ running: true, kind, title, stage: 'reload', fraction: 1 });
-      await reload();
+      const value = await tool(progress);
+      if (reload) {
+        progress(RELOADING);
+        await reload();
+      }
       return value;
     } finally {
       this.set(IMPORT_IDLE);

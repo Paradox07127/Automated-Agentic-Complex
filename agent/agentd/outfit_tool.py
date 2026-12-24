@@ -19,7 +19,7 @@ sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
 from character_library import Library, PackageError, PackagePath, file_manager_file, need_space, read_json, relative, write_json
 from fsutil import replace
-from infra.platform import lock_file, long_path, plain_path
+from infra.platform import long_path
 from motion.zip_import import Failure, fail
 from motion_tool import Progress, content_module, now, publishing, unexpected
 from package_format import file_names
@@ -27,7 +27,7 @@ from resource_store import clone_or_copy
 
 # What a malformed import or a file missing from it raises.
 IMPORT_ERRORS = (Failure, ValueError, LookupError, TypeError, FileNotFoundError)
-# The mod folder being imported, in the directory outfit changes are staged in.
+# The mod folder being imported, in Library.staging's directory.
 SOURCE = ".source"
 # What model_import/source.py refuses a ZIP with, as an import's reason.
 ZIP_REASONS = {**dict.fromkeys(("path_drive", "path_absolute", "path_parent", "link"), "unsafe_path"), **dict.fromkeys(("too_many_files", "too_large"), "mod_too_large"),
@@ -239,19 +239,6 @@ def carry(library, package, previous, record):
         raise
 
 
-@contextlib.contextmanager
-def locked(library):
-    """The directory to stage an outfit change of library in, for the one that runs."""
-    stages = library.root / ".outfit-stage"; stages.mkdir(exist_ok=True)
-    with (stages / ".lock").open("a", encoding="utf-8") as lock:
-        try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another outfit import is running in " + plain_path(library.root))
-        library.settle()
-        shutil.rmtree(stages / SOURCE, ignore_errors=True)  # of an import that was killed
-        try: yield stages
-        finally: shutil.rmtree(stages / SOURCE, ignore_errors=True)
-
-
 def refused(error):
     reason = str(error).split(":")[0]
     fail(reason if reason in (*IMPORT_REASONS, "disk_full") else "unsupported_mod", error)
@@ -307,7 +294,7 @@ def run_import(args):
     library = Library(args.library)
     package = find(library, args.character)
     module, present = content_module("import_outfit"), imported(package)
-    with locked(library) as stages:
+    with library.staging() as stages:
         zipped = args.source.is_file(); source = unpacked(args.source, stages) if zipped else Path(long_path(args.source.resolve()))
         try: mod = module.eff_mod.load_eff(source) if module.is_eff(source) else module.efmi_mod.load_mod(source)
         except ValueError as error: refused(error)
@@ -351,7 +338,7 @@ def run_import(args):
 def run_remove(args):
     library = Library(args.library)
     package = find(library, args.character)
-    with locked(library) as stages:
+    with library.staging() as stages:
         imports = library.read_imports(package.id, "outfit")
         kept = [entry for entry in imports["imports"] if entry["appearance"] != args.appearance]
         present = args.appearance in imported(package)

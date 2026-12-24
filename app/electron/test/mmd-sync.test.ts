@@ -45,20 +45,21 @@ test('an edit of hers while a bake waits for her to be idle does not lose the ba
   assert.deepEqual([reloads, sync.state.running], [1, false]);
 });
 
-test('a package of hers replaced while the sync is held gets her dances after it, whether a bake was under way or not', async () => {
-  for (const busy of [true, false]) {
-    const runs: string[] = [];
-    const sync = new MmdSync({ run: (character, _progress, signal) => new Promise((end) => {
-      runs.push(character);
-      if (!busy || runs.length > 1) return end(null);
-      signal.addEventListener('abort', () => end(null));
-    }), reload: async () => {}, current: () => 'si', send: () => {}, log: () => {} });
-    void sync.follow('si');
-    await settle();
-    await sync.without(async () => sync.replaced(['si']));
-    await settle();
-    assert.deepEqual(runs, ['si', 'si'], `busy ${busy}`);
-  }
+test('new packages for the followed character bake her dances again, those of others do not', async () => {
+  const runs: string[] = [];
+  const sync = new MmdSync({ run: async (character) => { runs.push(character); return { ...RESULT, baked: [] }; }, reload: async () => {}, current: () => 'si', send: () => {}, log: () => {} });
+  await sync.follow('si');
+  for (const id of ['cedar', 'si']) await sync.without(async () => sync.installed([id]));
+  await settle();
+  assert.deepEqual(runs, ['si', 'si']);
+});
+
+test('舞蹈 turned on while a change of hers runs starts the sync after it', async () => {
+  const runs: string[] = [];
+  const sync = new MmdSync({ run: async (character) => { runs.push(character); return { ...RESULT, baked: [] }; }, reload: async () => {}, current: () => 'si', send: () => {}, log: () => {} });
+  await sync.without(async () => { void sync.follow('si'); });
+  await settle();
+  assert.deepEqual(runs, ['si']);
 });
 
 test('舞蹈 turned off stops the bake under way, and an edit of hers does not start it again', async () => {

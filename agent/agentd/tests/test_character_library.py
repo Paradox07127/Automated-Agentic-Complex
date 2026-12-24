@@ -279,9 +279,23 @@ class CharacterLibraryTests(unittest.TestCase):
             stage = self.root / "motion"; (stage / "provenance").mkdir(parents=True)
             write_json(stage / "provenance/vmd-dance.json", {"action": "mmd_dance"})
             library.publish_overlay("fixture", stage, built_from=library.package("fixture").key_text)
-        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"), outfit_tool.locked(library) as stages, \
+        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"), library.staging() as stages, \
                 outfit_tool.publishing(library, library.package("fixture"), stages) as (staged, _): build(staged)
         self.assertTrue((library.package("fixture").root / "provenance/vmd-dance.json").is_file())
+
+    def test_an_install_replaces_only_the_package_its_check_showed(self):
+        library = Library(self.root / "library"); library.install(published(self.root / "base"))
+        newer = published(self.root / "newer", "1.0.2"); shown = library.check(newer)["installed_package"]
+        library.install(published(self.root / "meanwhile", "1.0.1"), replace=True)
+        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"): library.install(newer, replace=True, expect_installed=shown)
+        self.assertEqual(library.package("fixture").version, "1.0.1")
+        library.install(newer, replace=True, expect_installed=library.check(newer)["installed_package"])
+        self.assertEqual(library.package("fixture").version, "1.0.2")
+        # The name of a removed package's file is free again.
+        shown = library.check(newer)["installed_package"]; library.remove("fixture")
+        library.install(published(self.root / "namesake", "1.0.2", snapshot="another"))
+        self.assertEqual(library.package("fixture").path.name, "1.0.2.acchar")
+        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"): library.install(newer, replace=True, expect_installed=shown)
 
     def test_a_package_whose_card_makes_no_prompt_does_not_open(self):
         for change in ({"tone_rules": None}, {"user_title": ""}, {"knowledge": {}}, {"i18n": {"en": {"name": 1}}}):

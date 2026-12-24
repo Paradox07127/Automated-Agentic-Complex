@@ -92,7 +92,7 @@ import { SystemNotifier } from './notify/system.ts';
 import { onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
+import { catalogGender, characterArt, danceOn, dropImportFiles, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
@@ -1616,7 +1616,7 @@ app.on('will-quit', (e) => {
   const controlStopped = stop('computer control', () => control?.stop());
   looks.stop();
   stopCharacterTools();
-  const dropMmd = () => stop('mmd scans', async () => dropMmdScans(supportDir));
+  const dropFiles = () => stop('import files', async () => dropImportFiles(supportDir));
   e.preventDefault();
   stopping = true;
   // Stop active CLI tools in parallel with child shutdown, then clear scan files once no tool holds them open.
@@ -1626,7 +1626,7 @@ app.on('will-quit', (e) => {
     hostLink.stop();
     await stop('agentd', () => supervisor.stop());
     await toolsStopped;
-    await dropMmd();
+    await dropFiles();
     await Promise.all([...services].map(([id, s]) => stop(`service ${id}`, () => s.stop())));
     await controlStopped;
     await stop('helper', () => helper.stop());
@@ -1640,9 +1640,9 @@ void app.whenReady().then(async () => {
   dropOldPasted(supportDir);
   setInterval(() => dropOldPasted(supportDir), 24 * 3600_000);
   try {
-    dropMmdScans(supportDir);
+    dropImportFiles(supportDir);
   } catch (e) {
-    log(`mmd scans not deleted: ${errorText(e)}`);
+    log(`import files not deleted: ${errorText(e)}`);
   }
   setNotificationId(app);
   // Before the helper starts, which reads whether this id's notifications are allowed.

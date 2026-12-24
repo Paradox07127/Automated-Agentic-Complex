@@ -201,7 +201,7 @@ test('one switch runs at a time; of the choices made meanwhile only the last fol
     readAgentd: async () => ({ character: 'a' }), setCharacter: (id: string) => (sent.push(id), true), persist: () => true, remembered: () => null, renderable: () => true, known: () => true,
     log: () => {} } as unknown as SwitchPorts);
   sw.avatar({ kind: 'current', id: 'a' });
-  for (const id of ['b', 'c', 'd']) sw.select(id);
+  for (const id of ['b', 'c', 'd']) void sw.switchOutcome(id);
   assert.ok(await until(1, () => sent.length === 1));
   sw.avatar({ kind: 'changed', id: 'b' });
   assert.ok(await until(1, () => sent.length === 2));

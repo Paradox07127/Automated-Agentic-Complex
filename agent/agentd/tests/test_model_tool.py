@@ -4,7 +4,6 @@ import contextlib
 import io
 import json
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import tempfile
@@ -19,7 +18,6 @@ from test_motion_tool import motion_fixture, needs_numpy
 import character_library
 import model_tool
 from character_library import Library, read_json, write_json
-from infra.platform import lock_file
 from support import pack
 
 
@@ -66,10 +64,8 @@ class ModelToolTests(unittest.TestCase):
 
     def run_tool(self, *args):
         """(exit code, the last line of stdout or, on failure, of stderr, as JSON)."""
-        out, err = io.StringIO(), io.StringIO(); before = signal.getsignal(signal.SIGTERM)
-        try:
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err): code = model_tool.main(list(map(str, args)))
-        finally: signal.signal(signal.SIGTERM, before)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err): code = model_tool.main(list(map(str, args)))
         return code, json.loads((err if code else out).getvalue().splitlines()[-1])
 
     def built(self, command, *args, out="made.acchar"):
@@ -84,16 +80,15 @@ class ModelToolTests(unittest.TestCase):
         self.library.install(result["package"], model=result["model"])
         return self.library.import_index("box", "model")
 
-    def test_a_run_past_its_time_or_memory_ends_and_leaves_no_file(self):
+    def test_a_run_past_its_time_or_memory_ends(self):
         def ended(change, work):
-            code = "\n".join(("import sys, time; from pathlib import Path; sys.path.insert(0, sys.argv.pop(1)); import model_tool", change, "def run(args):",
-                              "    with model_tool.working(args.scratch) as folder:", "        (folder / 'half').write_bytes(b'half')", "        " + work,
+            code = "\n".join(("import sys, time; from pathlib import Path; sys.path.insert(0, sys.argv.pop(1)); import model_tool", change, "def run(args): " + work,
                               "model_tool.run_inspect = run; sys.exit(model_tool.main())"))
             done = subprocess.run([sys.executable, "-I", "-c", code, Path(model_tool.__file__).parent, "inspect", self.root / "a.vrm", "--library", self.library.root, "--scratch", self.scratch],
                                   capture_output=True, text=True, encoding="utf-8", timeout=60)
-            return done.returncode, json.loads(done.stderr.splitlines()[-1])["reason"], tree(self.scratch) if sys.platform != "win32" else []
-        self.assertEqual(ended("model_tool.SECONDS['inspect'] = 1", "sum(1 for _ in iter(int, 1))"), (2, "unsupported_model:timeout", []))
-        self.assertEqual(ended("model_tool.MAX_MEMORY = 300 * 1024**2", "held = b'1' * 400 * 1024**2; time.sleep(50)"), (2, "unsupported_model:too_large", []))
+            return done.returncode, json.loads(done.stderr.splitlines()[-1])["reason"]
+        self.assertEqual(ended("model_tool.SECONDS['inspect'] = 1", "sum(1 for _ in iter(int, 1))"), (2, "unsupported_model:timeout"))
+        self.assertEqual(ended("model_tool.MAX_MEMORY = 300 * 1024**2", "held = b'1' * 400 * 1024**2; time.sleep(50)"), (2, "unsupported_model:too_large"))
 
     def test_a_failed_install_leaves_neither_package_nor_source(self):
         index = self.installed(); before = tree(self.library.root)
@@ -172,13 +167,6 @@ class ModelToolTests(unittest.TestCase):
             path.write_bytes(struct.pack("<4s4I", b"glTF", 2, 20 + len(text) + len(data) - 20 - size, len(text), 0x4E4F534A) + text + data[20 + size:])
             code, told = self.run_tool("inspect", path, "--library", self.library.root, "--scratch", self.scratch)
             self.assertEqual((code, told.get("kind"), told.get("also")), (0, "model", ["motion"]))
-
-    def test_clean_deletes_only_what_an_ended_run_left(self):
-        for name in (model_tool.WORK + "ended", model_tool.WORK + "running", "of-the-user"): (self.scratch / name).mkdir(parents=True)
-        with (self.scratch / (model_tool.WORK + "running") / ".lock").open("a", encoding="utf-8") as lock:
-            lock_file(lock)
-            self.assertEqual(self.run_tool("clean", "--scratch", self.scratch), (0, dict(ok=True, removed=1)))
-        self.assertEqual(sorted(path.name for path in self.scratch.iterdir()), [model_tool.WORK + "running", "of-the-user"])
 
 
 if __name__ == "__main__": unittest.main()

@@ -6,8 +6,9 @@
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
   user/<id>/imports/<kind>/                       import records and kept sources of kind outfit, motion or model
   .undo/<revision>/                               what the change that made the catalog's revision started from
+  .stage/                                         the files of the outfit, motion or dance change that runs (staging)
 """
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 import errno
 import filecmp
 from importlib.resources.abc import Traversable
@@ -39,6 +40,7 @@ NEW, LAST = "new", "last"  # undo: a change of its own, or one with the last
 UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 CURRENT_CATALOG = "current.json"
+STAGE, STAGE_LOCK = ".stage", ".stage.lock"
 SCHEMA = "endfield-character-library/v2"
 SUFFIX = ".acchar"
 # Its version, and -2, -3 ... for a re-import of that version with other bytes.
@@ -484,12 +486,27 @@ class Library:
         self.catalog_name = catalog_name
 
     @contextmanager
-    def _locked(self, blocking=True):
+    def _locked(self, blocking=True, name=".lock"):
         self.root.mkdir(parents=True, exist_ok=True)
-        with os.fdopen(open_private_file(self.root / ".lock", os.O_RDWR | os.O_CREAT), "r+b") as lock:
+        with os.fdopen(open_private_file(self.root / name, os.O_RDWR | os.O_CREAT), "r+b") as lock:
             need(stat.S_ISREG(os.fstat(lock.fileno()).st_mode), "invalid_library_lock")
             lock_file(lock, blocking=blocking)
             yield
+
+    @contextmanager
+    def staging(self):
+        """An empty directory for the files of a change to a character's outfits, motions or dances, which take minutes to make: for
+        the one that runs, any other is busy. A prune deletes what a killed one left there, and of remembered."""
+        from motion.zip_import import fail
+        with ExitStack() as held:
+            try: held.enter_context(self._locked(blocking=False, name=STAGE_LOCK))
+            except BlockingIOError: fail("busy", "another import is running in " + plain_path(self.root))
+            self.settle()
+            stage = self.root / STAGE
+            shutil.rmtree(stage, ignore_errors=True); stage.mkdir(exist_ok=True)
+            # Of its own: Windows leaves what another process holds open.
+            try: yield Path(tempfile.mkdtemp(dir=stage))
+            finally: shutil.rmtree(stage, ignore_errors=True)
 
     def snapshot(self):
         path = self.root / self.catalog_name
@@ -588,18 +605,13 @@ class Library:
                 report(f"library prune deferred: a stopped undo is not settled: {plain_text(str(error))}")
                 return "skipped"
             for path in self.undo_dir.iterdir():
-                if path.name.startswith(".new-"): old = path.stat().st_mtime < time.time() - 86400  # of an import that may still run
-                else: old = path.name != str(current["revision"]) or (state := self._undo_state()) is not None and self._expired(state)
-                if old: remove(path)
-        for stages in (self.root / name for name in (".outfit-stage", ".vmd-stage")):
-            if not _plain_entry(stages, stat.S_ISDIR) or not _plain_entry(stages / ".lock", stat.S_ISREG): continue
-            with suppress(BlockingIOError), (stages / ".lock").open("a", encoding="utf-8") as lock:
-                lock_file(lock, blocking=False)
-                for path in stages.iterdir():
-                    if path.name != ".lock": remove(path)  # of an import that was killed
-                if stages.name == ".vmd-stage":
-                    import motion_tool
-                    motion_tool.sweep(self, report)
+                if path.name.startswith(".new-"): continue
+                if path.name != str(current["revision"]) or (state := self._undo_state()) is not None and self._expired(state): remove(path)
+        for old in (".outfit-stage", ".vmd-stage"): remove(self.root / old)  # where earlier releases staged
+        with suppress(BlockingIOError), self._locked(blocking=False, name=STAGE_LOCK):
+            import motion_tool
+            for left in (self.root / STAGE, *self.undo_dir.glob(".new-*")): remove(left)
+            motion_tool.sweep(self, report)
         waiting = []
         for cid, entry in installed.items():
             if all(_plain_entry(path, stat.S_ISDIR) for path in (self.root / "user", self.root / "user" / cid)):
@@ -668,7 +680,8 @@ class Library:
 
     @contextmanager
     def remembered(self, package):
-        """What a change to package's character starts from, for publish_overlay's undo; None when it cannot be kept."""
+        """What a change to package's character starts from, for publish_overlay's undo; None when it cannot be kept. The caller is
+        staging: without its lock a prune deletes this."""
         self.undo_dir.mkdir(exist_ok=True)
         folder = Path(tempfile.mkdtemp(prefix=".new-", dir=self.undo_dir))
         try:
@@ -871,7 +884,7 @@ class Library:
     def check(self, source):
         """What installing the package file at source would do, read from its character.json alone. relation is new,
         newer, older, same (never of a damaged one) or same_version_different_content to the installed package; outfits_left: the
-        outfits it could not take whose mod folder is not kept; damaged: the installed one is, and
+        outfits it could not take whose mod folder is not kept; installed_package: what install takes as expect_installed; damaged: the installed one is, and
         its imports are not counted; own_model: the installed character is of the user's own model
         or has its source kept."""
         source = Path(source)
@@ -894,8 +907,14 @@ class Library:
         outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
         left = self._outfits_left(source, installed) if installed is not None and outfits and relation != "same" else []
         return dict(id=character, name=name, incoming_version=incoming,
-                    installed_version=installed_version, relation=relation, damaged=entry is not None and installed is None, installed_imports=dict(outfits=outfits, motions=motions), outfits_left=left,
+                    installed_version=installed_version, installed_package=entry and self._package_mark(entry), relation=relation, damaged=entry is not None and installed is None, installed_imports=dict(outfits=outfits, motions=motions), outfits_left=left,
                     own_model=installed is not None and own_model(installed.document) or (self.imports_dir(character) / "model").exists())
+
+    def _package_mark(self, entry):
+        """What tells the package file of the catalog row entry from another one under its name, which a removed package frees."""
+        try: file = (self.root / entry["package"]).stat()
+        except FileNotFoundError: return entry["package"]
+        return f"{entry['package']}#{file.st_size}#{file.st_mtime_ns}"
 
     def _outfits_left(self, source, installed):
         """[{id, name}] of installed's outfits without a kept mod folder that the package file source refuses, each tried in a
@@ -928,12 +947,13 @@ class Library:
         return len({entry.get("appearance") for entry in outfits}), len(takes) + len(dances)
 
     def install(self, source, progress=lambda stage, fraction: None, replace=False, model=None,
-                expect=None, undo=None):
+                expect=None, expect_installed=None, undo=None):
         """progress(stage, fraction): the fraction of the whole import at which the stage is; replace: the installed
         package of the same ID gives way, whatever its version and damaged or not; model: the directory
         model_tool made with this package, kept as its imports/model, both or neither; expect: the ID the user
-        confirmed; undo: NEW keeps what this change starts from, LAST makes it one change with the last. Returns the catalog
-        snapshot and the names of the user's imports that were in the replaced package and not in this one, where they wait for the next."""
+        confirmed; expect_installed: check's installed_package, which the user agreed to replace; undo: NEW keeps what this change starts from,
+        LAST makes it one change with the last. Returns the catalog snapshot and the names of the user's imports that were in the replaced
+        package and not in this one, where they wait for the next."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         progress("read", 0.0)
@@ -945,6 +965,7 @@ class Library:
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
+            need(expect_installed is None or target is not None and self._package_mark(target) == expect_installed, "upgrade_base_changed")
             if kept is not None:
                 imports = self.imports_dir(package.id)
                 # _keep_model moves the kept source within user/<id>, which is not to happen in the target of a link.

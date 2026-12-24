@@ -15,7 +15,6 @@ import math
 import os
 from pathlib import Path
 import shutil
-import signal
 import stat
 import struct
 import sys
@@ -23,7 +22,7 @@ import sys
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import LAST, Library, PackageError, _plain_entry, package_failure, read_json, write_json
-from infra.platform import lock_file, plain_path
+from infra.platform import plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
 # The host refuses a character with more action rows, or more motion media tracks, than these.
@@ -144,16 +143,6 @@ def keep(path, folder):
     return name
 
 
-@contextlib.contextmanager
-def import_lock(library):
-    stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
-    with (stages / ".lock").open("a", encoding="utf-8") as lock:
-        try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
-        library.settle()
-        yield stages
-
-
 def unexpected(error):
     """(reason, detail) of an error that is no Failure."""
     code = package_failure(error)[0]
@@ -167,12 +156,10 @@ def on_stage(package, stage):
 
 @contextlib.contextmanager
 def publishing(library, package, stages, same_change=False):
-    stage, built_from = stages / package.id, package.key_text
+    stage, built_from = stages / "overlay", package.key_text
     with library.remembered(package) as undo:
-        try:
-            yield on_stage(package, stage), stage
-            library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if same_change else undo)
-        finally: shutil.rmtree(stage, ignore_errors=True)
+        yield on_stage(package, stage), stage
+        library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if same_change else undo)
 
 
 def music(path):
@@ -283,7 +270,7 @@ def entry_paths(library, entry):
 
 def mmd_list(args):
     library = Library(args.library)
-    # The library's own lock, held while an overlay is published, not the import lock: an import or sync takes minutes.
+    # The library's own lock, held while an overlay is published, not that of staging: an import or sync takes minutes.
     with library._locked():
         doc = load_mmd(library)
         packages = [(package, mmd_rows(package), vmd_reports(package))
@@ -360,79 +347,71 @@ def mmd_detail(args):
 
 def mmd_sync(args):
     library = Library(args.library)
-    with import_lock(library) as stages:
+    with library.staging() as stages:
         package = find(library, args.character)
         # key_text reads the live overlay, so it is taken before anything is staged.
         built_from = package.key_text
-        stage = stages / package.id
-        def terminated(signum, frame): raise SystemExit(143)
-        previous = signal.signal(signal.SIGTERM, terminated)
-        try:
-            shutil.rmtree(stage, ignore_errors=True); stage.mkdir()
-            doc = load_mmd(library)
-            original = json.dumps(doc, sort_keys=True)
-            current = package
-            rows = mmd_rows(package)
-            reports = vmd_reports(package)
-            result = dict(ok=True, character=package.id, version=package.version, baked=[], music=[], removed=[], failed=[])
-            live = {entry["id"] for entry in doc["entries"] if entry["removed_at"] is None}
-            named = {entry["id"] for entry in doc["entries"]}
-            work = [(entry["id"], entry) for entry in doc["entries"]] + [(action, None) for action in rows if action not in named and not doc["unread"]]
-            total = len(work)
-            bar = Progress(total=total, done=0); bar.show("read", 0)
-            for n, (action, entry) in enumerate(work, 1):
-                operations = []
-                if entry is None or entry["removed_at"] is not None:
-                    if action in rows and action not in live: operations = ["removed"]
-                elif action in rows:
-                    if music_changed(reports[action], entry): operations = ["music"]
-                else:
-                    failure = entry["failures"].get(package.id)
-                    if failure is None or failure["package_key"] != package.key_text: operations = ["baked"]
-                for operation in operations:
-                    output = stage / ("%d-%s" % (n, operation))
-                    try:
-                        staged = on_stage(current, output)
-                        if operation == "baked":
-                            paths = entry_paths(library, entry)
-                            precheck(staged, paths["source"])
-                            try:
-                                motion_import(".pipeline").import_file(staged, paths["source"], "vmd", output,
-                                    title=entry["title"], bgm=paths["bgm"], bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None,
-                                    foot_lock=entry["foot_lock"], camera=paths["camera"], morph=paths["morph"],
-                                    progress=bar.span(VMD_STAGES[1:4], SYNC_ENTRIES * (n - 1) / total, SYNC_ENTRIES * n / total),
-                                    identity=action[len("mmd_"):])
-                            except ValueError as error: source_failure(error)
-                        elif operation == "music":
-                            motion_import(".edit").edit_package(staged, output, action=action, music=dict(
-                                source=entry_paths(library, entry)["bgm"], start=entry["bgm"]["offset_s"] if entry["bgm"] else None))
-                        else:
-                            motion_import(".edit").edit_package(staged, output, action=action)
-                    except (Failure, PackageError) as error:
-                        reason = error.reason if isinstance(error, Failure) else str(error)
-                        if entry is not None:
-                            entry["failures"][package.id] = dict(reason=reason, detail=str(error), package_key=package.key_text)
-                        result["failed"].append(dict(id=action, reason=reason, detail=str(error)))
-                        shutil.rmtree(output, ignore_errors=True)
-                        break
-                    current = staged
-                    if entry is not None: entry["failures"].pop(package.id, None)
-                    result[operation].append(action)
-                bar.counts["done"] = n; bar.show(bar.printed["stage"] if "baked" in operations else "write", SYNC_ENTRIES * n / total)
-            if current is not package:
-                bar.show("publish", SYNC_ENTRIES)
-                published = library.publish_overlay(package.id, current.overlay, built_from=built_from, undo=LAST)
-                for entry in doc["entries"]:
-                    failure = entry["failures"].get(package.id)
-                    if failure is not None and failure["package_key"] == built_from and \
-                            not (result["removed"] and failure["reason"] in ("too_many_actions", "too_many_media")):
-                        failure["package_key"] = published.key_text
-            if json.dumps(doc, sort_keys=True) != original: save_mmd(library, doc)
-            bar.show("publish", 1)
-            return result
-        finally:
-            shutil.rmtree(stage, ignore_errors=True)
-            signal.signal(signal.SIGTERM, previous)
+        doc = load_mmd(library)
+        original = json.dumps(doc, sort_keys=True)
+        current = package
+        rows = mmd_rows(package)
+        reports = vmd_reports(package)
+        result = dict(ok=True, character=package.id, version=package.version, baked=[], music=[], removed=[], failed=[])
+        live = {entry["id"] for entry in doc["entries"] if entry["removed_at"] is None}
+        named = {entry["id"] for entry in doc["entries"]}
+        work = [(entry["id"], entry) for entry in doc["entries"]] + [(action, None) for action in rows if action not in named and not doc["unread"]]
+        total = len(work)
+        bar = Progress(total=total, done=0); bar.show("read", 0)
+        for n, (action, entry) in enumerate(work, 1):
+            operations = []
+            if entry is None or entry["removed_at"] is not None:
+                if action in rows and action not in live: operations = ["removed"]
+            elif action in rows:
+                if music_changed(reports[action], entry): operations = ["music"]
+            else:
+                failure = entry["failures"].get(package.id)
+                if failure is None or failure["package_key"] != package.key_text: operations = ["baked"]
+            for operation in operations:
+                output = stages / ("%d-%s" % (n, operation))
+                try:
+                    staged = on_stage(current, output)
+                    if operation == "baked":
+                        paths = entry_paths(library, entry)
+                        precheck(staged, paths["source"])
+                        try:
+                            motion_import(".pipeline").import_file(staged, paths["source"], "vmd", output,
+                                title=entry["title"], bgm=paths["bgm"], bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None,
+                                foot_lock=entry["foot_lock"], camera=paths["camera"], morph=paths["morph"],
+                                progress=bar.span(VMD_STAGES[1:4], SYNC_ENTRIES * (n - 1) / total, SYNC_ENTRIES * n / total),
+                                identity=action[len("mmd_"):])
+                        except ValueError as error: source_failure(error)
+                    elif operation == "music":
+                        motion_import(".edit").edit_package(staged, output, action=action, music=dict(
+                            source=entry_paths(library, entry)["bgm"], start=entry["bgm"]["offset_s"] if entry["bgm"] else None))
+                    else:
+                        motion_import(".edit").edit_package(staged, output, action=action)
+                except (Failure, PackageError) as error:
+                    reason = error.reason if isinstance(error, Failure) else str(error)
+                    if entry is not None:
+                        entry["failures"][package.id] = dict(reason=reason, detail=str(error), package_key=package.key_text)
+                    result["failed"].append(dict(id=action, reason=reason, detail=str(error)))
+                    shutil.rmtree(output, ignore_errors=True)
+                    break
+                current = staged
+                if entry is not None: entry["failures"].pop(package.id, None)
+                result[operation].append(action)
+            bar.counts["done"] = n; bar.show(bar.printed["stage"] if "baked" in operations else "write", SYNC_ENTRIES * n / total)
+        if current is not package:
+            bar.show("publish", SYNC_ENTRIES)
+            published = library.publish_overlay(package.id, current.overlay, built_from=built_from, undo=LAST)
+            for entry in doc["entries"]:
+                failure = entry["failures"].get(package.id)
+                if failure is not None and failure["package_key"] == built_from and \
+                        not (result["removed"] and failure["reason"] in ("too_many_actions", "too_many_media")):
+                    failure["package_key"] = published.key_text
+        if json.dumps(doc, sort_keys=True) != original: save_mmd(library, doc)
+        bar.show("publish", 1)
+        return result
 
 
 def run(args):
@@ -446,12 +425,9 @@ def run(args):
         fmt = precheck(package, body, args.take)
     title = args.title or args.source.stem
     take = motion_import(".take")
-    with import_lock(library) as stages, library.remembered(package) as undo:
+    with library.staging() as stages, library.remembered(package) as undo:
         built_from = package.key_text
-        stage = stages / package.id
-        unpacked = stages / (package.id + "-inputs")
-        glb = stages / (package.id + "-glb")
-        shutil.rmtree(unpacked, ignore_errors=True); shutil.rmtree(glb, ignore_errors=True)
+        stage, unpacked, glb = (stages / name for name in ("overlay", "inputs", "glb"))
         kept_music = None
         try:
             if zipped:
@@ -540,8 +516,6 @@ def run(args):
             kept_music = None
         finally:
             if kept_music is not None: kept_music.unlink(missing_ok=True)
-            shutil.rmtree(stage, ignore_errors=True)
-            shutil.rmtree(unpacked, ignore_errors=True); shutil.rmtree(glb, ignore_errors=True)
         if fmt != "vmd":
             # One of the same inputs waited for a package that can take it.
             imports["imports"] = [e for e in imports["imports"] if inputs_of(e, TAKE_INPUTS) != given] + [record]
@@ -570,7 +544,7 @@ def mmd_media(args):
     progress = Progress().span(MEDIA_STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
-    with import_lock(library) as stages:
+    with library.staging() as stages:
         shared = load_mmd(library)
         entry = live_entry(shared, args.action)
         if entry is None: fail("unknown_action", args.action + " is not in the MMD library")
@@ -602,7 +576,7 @@ def reclaim(sources, imports):
 
 
 def sweep(library, report):
-    """Delete the copies of motions and dances no record names, which a killed import leaves; the caller holds import_lock's lock."""
+    """Delete the copies of motions and dances no record names, which a killed import leaves; the caller holds the lock of Library.staging."""
     plain = lambda path: all(_plain_entry(p, stat.S_ISDIR) for p in (path, *path.parents) if p.is_relative_to(library.root))
     folders = [(library.root / "mmd-library/sources", lambda folder: reclaim_mmd(folder, load_mmd(library))),
                *((folder, lambda folder: reclaim(folder, library.read_imports(folder.parents[1].name, "motion"))) for folder in library.root.glob("user/*/imports/motion"))]
@@ -627,7 +601,7 @@ def rename(args):
     package = find(library, args.character)
     title = args.title.strip()
     if not 1 <= len(title) <= 64: fail("bad_title", "bad_title")
-    with import_lock(library):
+    with library.staging():
         kept = library.undo_dir / str(library.snapshot()["revision"])  # a new name is no change: undo leaves it
         dances = load_mmd(library)
         entry = live_entry(dances, args.action)
@@ -646,7 +620,7 @@ def remove(args):
     library = Library(args.library)
     package = find(library, args.character)
     result = dict(ok=True, character=package.id, version=package.version, id=args.action)
-    with import_lock(library) as stages:
+    with library.staging() as stages:
         shared = load_mmd(library)
         entry = live_entry(shared, args.action)
         if entry is not None and not any(row["id"] == args.action for row in animation_rows(package)):
@@ -671,9 +645,14 @@ def remove(args):
 
 def drop_chains(library, package, rewrote):
     """Drops the chain edits an earlier version kept in package's import records and, rewrote, wrote into its overlay."""
-    with import_lock(library) as stages:
+    with library.staging() as stages:
+        # Undoing a change of hers would bring them back.
+        undo = None if any(c["character"] == package.id for c in (library.last_change() or dict(changes=[]))["changes"]) else LAST
         if rewrote:
-            with publishing(library, package, stages, same_change=True) as (staged, stage): motion_import(".edit").drop_chains(staged, stage)
+            stage, built_from = stages / "overlay", package.key_text
+            motion_import(".edit").drop_chains(on_stage(package, stage), stage)
+            library.publish_overlay(package.id, stage, built_from=built_from, undo=undo)
+        elif undo is None: shutil.rmtree(library.undo_dir / str(library.snapshot()["revision"]), ignore_errors=True)
         records = library.read_imports(package.id, "motion")
         if records.pop("chain_edits", None) is not None: write_json(library.import_index(package.id, "motion"), records)
 

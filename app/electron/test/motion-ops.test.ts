@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { handle } from '../src/common/bridge.ts';
+import { ImportTracker } from '../src/common/import-state.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
@@ -19,8 +20,12 @@ async function shell(run: (f: { sent: [string, unknown][]; put: unknown[]; held:
   call(op: string, ...args: unknown[]): Promise<unknown> }) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'motion-')), held: boolean[] = [];
   const f = { sent: [] as [string, unknown][], put: [] as unknown[], held, played: [] as unknown[][], library: [] as Row[], asked: [] as unknown[][], answer: null as { status: number; body: Record<string, unknown> } | null };
-  const switcher = { busy: false, held: false, current: 'si', hold: () => ({ switchOutcome: async () => assert.fail('unused'), release: () => {} }), switchOutcome: async () => assert.fail('unused'),
-    reload: async () => void held.push(switcher.held) };
+  const switcher = { busy: false, held: false, current: 'si', imports: new ImportTracker(),
+    hold: async <T>(body: (switchTo: () => Promise<never>) => Promise<T>) => {
+      switcher.held = true;
+      try { return await body(async () => assert.fail('unused')); } finally { switcher.held = false; }
+    },
+    switchOutcome: async () => assert.fail('unused'), reload: async () => void held.push(switcher.held) };
   const link = { hello: { capabilities: ['actions', 'ack', 'motion_overrides'] }, currentCharacter: 'si', on: () => () => {},
     playAction: async (...args: unknown[]) => void f.played.push(args),
     saveMotionEdits: (character: string, edits: unknown) => f.sent.push([character, edits]) } as unknown as AvatarHost;

@@ -83,7 +83,7 @@ class CharacterUpdateTests(unittest.TestCase):
     def records(self): return [(e["appearance"], e["name"], e["removed_at"]) for e in read_json(self.index)["imports"]]
 
     def dress(self, appearance="mod_a", folder="Rain"):
-        with outfit_tool.locked(self.library) as stages, \
+        with self.library.staging() as stages, \
                 outfit_tool.publishing(self.library, self.library.package("fixture"), stages) as (staged, _): wear(staged, appearance)
         write_json(self.index, dict(imports=[dict(appearance=appearance, name="雨衣", folder=folder, created_at="2026-12-01", removed_at=None)]))
 
@@ -142,7 +142,7 @@ class CharacterUpdateTests(unittest.TestCase):
         deleted = {key: value for key, value in lost.items() if key != "migration_failure"}
         write_json(self.index, dict(imports=[lost, dict(deleted, appearance="mod_b")]))
         motions = self.library.import_index("fixture", "motion")
-        take = dict(format="bvh", action="walk", clip="walk", title="walk", created_at="2026-12-01", removed_at="2026-12-02")
+        take = dict(format="bvh", action="walk", clip="walk", title="walk", bgm=None, zip=None, created_at="2026-12-01", removed_at="2026-12-02")
         write_json(motions, dict(imports=[dict(take, source=dict(file="kept.bvh")), dict(take, source=dict(file="deleted.bvh"))]))
         (motions.parent / "kept.bvh").write_bytes(b"")
         self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
@@ -238,7 +238,7 @@ class CharacterUpdateTests(unittest.TestCase):
             package = self.library.package("fixture")
             self.assertEqual({name: (package.overlay / name).read_bytes() for name in tree(package.overlay) if (package.overlay / name).is_file()}, written)
             self.assertEqual(tree(self.index.parent), ["imports.json", "rain_coat", "rain_coat/cloth.dds", "rain_coat/mod.ini"])
-            self.assertEqual(tree(self.library.root / ".outfit-stage"), [".lock"])
+            self.assertFalse((self.library.root / ".stage").exists())
             self.assertTrue(self.run_tool("remove", "--appearance", "mod_rain_coat")["ok"])
 
     def test_a_mod_is_the_same_by_its_content_and_any_other_of_its_folders_name_stands_beside_it(self):
@@ -252,13 +252,42 @@ class CharacterUpdateTests(unittest.TestCase):
             self.assertEqual((other["appearance"], other["warnings"]), (dict(id="mod_rain-%d" % n, name="Rain %d" % n), ["beside:" + before]))
         self.assertEqual([(look, cloth(look)) for look in self.worn()], [("mod_rain", b"one"), ("mod_rain-2", b"2"), ("mod_rain-3", b"3")])
 
-    def test_the_next_start_deletes_what_a_killed_import_unpacked_and_leaves_that_of_one_that_runs(self):
-        left = self.library.root / ".outfit-stage" / outfit_tool.SOURCE / ".zip"
-        with outfit_tool.locked(self.library):
-            left.mkdir(parents=True)
-            Library.prune(self.library.root / "current.json", lambda line: None); self.assertTrue(left.is_dir())
-        left.mkdir(parents=True)
-        Library.prune(self.library.root / "current.json", lambda line: None); self.assertFalse(left.parent.exists())
+    def test_a_zip_that_cannot_be_unpacked_says_why(self):
+        files = {"M/mod.ini": b"", "M/cloth.dds": b"c" * 500}
+        def flagged(data):
+            for mark, at in ((b"PK\3\4", 6), (b"PK\1\2", 8)):
+                for part in range(len(files)): start = data.index(mark, start + 1 if part else 0); data[start + at] |= 1
+        def cut(data): del data[-200:]
+        def damaged(data): data[data.index(b"c" * 500) + 9] ^= 255
+        cases = [("encrypted", files, flagged), ("bad_zip", files, cut), ("bad_zip", files, damaged), ("bad_names", {**files, "M/a": b"", "M/a/b": b""}, None),
+                 ("bad_names", {**files, "M/a/b": b"", "M/a": b""}, None), ("bad_names", {**files, "M/CLOTH.dds": b""}, None), ("bad_names", {**files, "M/" + "n" * 300: b""}, None)]
+        if os.name == "nt": cases.append(("bad_names", {**files, "M/wh?t.dds": b""}, None))
+        for reason, held, edit in cases:
+            with self.subTest(reason, names=list(held)):
+                source = self.zipped("mod.zip", held); data = bytearray(source.read_bytes())
+                if edit: edit(data); source.write_bytes(data)
+                self.assertEqual(self.run_tool("import", "--source", source)["reason"], reason)
+                self.assertFalse((self.library.root / ".stage").exists())
+
+    def test_a_second_change_is_refused_while_one_runs_and_one_killed_leaves_her_whole_and_nothing_after_the_next_start(self):
+        self.dress(); catalog, before = self.library.root / "current.json", tree(self.library.root)
+        remove = lambda: tool_command("outfit_tool.py", "remove", "--library", self.library.root, "--character", "fixture", "--appearance", "mod_a")
+        running = subprocess.Popen([sys.executable, "-I", "-c", RUNNING, str(AGENTD), str(self.library.root)], stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        self.addCleanup(running.stdout.close); self.addCleanup(running.wait); self.addCleanup(running.kill)
+        self.assertEqual(running.stdout.readline(), "half\n")
+        self.assertEqual(json.loads(remove().stderr.splitlines()[-1])["reason"], "busy")
+        half = tree(self.library.root); self.assertTrue(any(name.startswith(".stage/") and name.endswith("/overlay/half") for name in half))
+        Library.prune(catalog, self.fail); self.assertEqual(tree(self.library.root), half)
+        running.kill(); running.wait()
+        Library.prune(catalog, self.fail); self.assertEqual((tree(self.library.root), self.worn()), (before, ["mod_a"]))
+        self.assertEqual(remove().returncode, 0); self.assertEqual(self.worn(), [])
+
+    def test_a_file_a_killed_import_left_open_stops_no_later_change(self):
+        left = self.library.root / ".stage" / "overlay" / "held"; left.parent.mkdir(parents=True)
+        with left.open("wb"), self.library.staging() as stages:
+            self.assertEqual(list(stages.iterdir()), [])
+            with outfit_tool.publishing(self.library, self.library.package("fixture"), stages): pass
+        with self.library.staging(): self.assertFalse(left.exists())
 
     def test_a_zip_with_a_name_that_leads_out_of_it_is_refused_and_writes_nothing(self):
         before = tree(self.root)
@@ -266,10 +295,10 @@ class CharacterUpdateTests(unittest.TestCase):
             with self.subTest(name):
                 source = self.zipped("mod.zip", {"mod/mod.ini": b"", name: b"x"})
                 self.assertEqual(self.run_tool("import", "--source", source)["reason"], "unsafe_path"); source.unlink()
-                self.assertEqual([path for path in tree(self.root) if ".outfit-stage" not in path and not path.endswith(".lock")], [path for path in before if not path.endswith(".lock")])
+                self.assertEqual([path for path in tree(self.root) if not path.endswith(".lock")], [path for path in before if not path.endswith(".lock")])
 
     def test_a_copy_of_a_mod_that_a_stopped_import_left_does_not_stand_in_the_way(self):
-        with outfit_tool.locked(self.library) as stages: left = stages / outfit_tool.SOURCE / "rain"; left.mkdir(parents=True)
+        with self.library.staging() as stages: left = stages / outfit_tool.SOURCE / "rain"; left.mkdir(parents=True)
         left.mkdir(parents=True, exist_ok=True)
         self.assertTrue(self.run_tool("import", "--source", self.mod("Rain"))["ok"])
 
@@ -551,6 +580,15 @@ class CharacterUpdateTests(unittest.TestCase):
             self.assertGreater(n, 2)
 
 
+# A change to her outfits that never ends.
+RUNNING = """
+import sys, time
+sys.path.insert(0, sys.argv[1])
+import outfit_tool
+library = outfit_tool.Library(sys.argv[2])
+with library.staging() as stages, outfit_tool.publishing(library, library.package("fixture"), stages) as (staged, stage):
+    (stage / "half").write_bytes(b"half"); print("half", flush=True); time.sleep(600)
+"""
 # Install argv[3] into the library argv[2], or undo its last change when it is empty, ending the process before the argv[4]th rename.
 STOPPED = """
 import os, sys

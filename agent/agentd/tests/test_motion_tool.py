@@ -108,13 +108,13 @@ class MotionToolTests(unittest.TestCase):
     def old_links(self, library, **fields):
         """idle's row as a chain edit of an earlier version left it in fixture's overlay."""
         import motion_tool
-        from character_library import MOTION_MAP, read_json, write_json
+        from character_library import LAST, MOTION_MAP, read_json, write_json
         package = library.package("fixture")
         stage = motion_tool.on_stage(package, self.root / "old").overlay
         mapping = read_json(package.root / MOTION_MAP)
         mapping["clips"]["idle"].update(fields)
         write_json(stage / MOTION_MAP, mapping)
-        library.publish_overlay("fixture", stage, built_from=package.key_text)
+        library.publish_overlay("fixture", stage, built_from=package.key_text, undo=LAST)
 
     def newer(self, **options):
         """The package file of fixture's version 9.0.0."""
@@ -456,6 +456,7 @@ class MotionToolTests(unittest.TestCase):
             edits.take_links(library, library.packages())
             self.assertEqual(edits.links("fixture"), links)
             self.assertEqual((documents(), read_json(index)), (imported, waiting))
+        self.assertIsNone(library.last_change(), "an undo would bring them back into the package")
         library.install(self.newer(rig=authored_rig()), replace=True)
         edits.take_links(library, library.packages())
         self.assertEqual(edits.links("fixture"), links)

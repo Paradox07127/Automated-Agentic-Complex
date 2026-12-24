@@ -87,8 +87,8 @@ export interface OpsContext {
   processHistory: ProcessHistory;
   /** Her appearance, weapon and mod settings. */
   looks?: Pick<AvatarLooks, 'setAppearance' | 'setWeapon' | 'modSettings' | 'saveModSettings'> | null;
-  /** The character switch and its package reservation. */
-  switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome' | 'reload'> &
+  /** The character switch, its hold and the import under way; one for every surface. */
+  switcher?: Pick<CharacterSwitch, 'taken' | 'current' | 'hold' | 'switchOutcome' | 'reload' | 'imports'> &
     Partial<Pick<CharacterSwitch, 'emptied'>> | null;
   /** The shared MMD library's bake into the current character and its `sync` events. */
   mmdSync?: { sync: MmdSync; events: EventSource } | null;

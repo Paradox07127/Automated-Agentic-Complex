@@ -13,7 +13,6 @@ from character import pack_rows
 from character_library import LAST, NEW, SUFFIX, UNDO_S, Library, Package, PackagePath, export_package, need, package_failure, read_json, version_key
 
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
-WORK = "character-import-"
 MAX_PICTURE = 8 * 1024**2  # bytes of a picture the import window shows; a larger one counts as none
 
 
@@ -31,7 +30,7 @@ def contents(package, scratch):
     art = {name: components["ui"][name] for name in ("head", "portrait") if name in components.get("ui", {})}
     pictures = dict(head=None, portrait=None)
     if art:
-        scratch.mkdir(parents=True, exist_ok=True); folder = Path(tempfile.mkdtemp(prefix=WORK, dir=scratch))
+        scratch.mkdir(parents=True, exist_ok=True); folder = Path(tempfile.mkdtemp(dir=scratch))
         for name, ref in art.items():
             try: data = package.resolve(ref).read_bytes()
             except (OSError, ValueError): continue
@@ -122,6 +121,7 @@ def main():
             sub.add_argument("--library", type=Path, required=True)
             sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version, damaged or not")
             sub.add_argument("--expect", metavar="ID", help="refuse a source that names another character than ID, the one the user confirmed")
+            sub.add_argument("--expect-installed", metavar="PACKAGE", help="refuse to replace another package file than this one, check's installed_package")
             sub.add_argument("--model", type=Path, help="the directory model_tool made with this package, kept in the library with it")
             sub.add_argument("--same-change", action="store_true", help="undo takes it back together with the last change")
     sub = commands.add_parser("export", help="write the installed character's package, with the user's changes, to a new file")
@@ -137,9 +137,9 @@ def main():
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
     sub.add_argument("--same-change", action="store_true", help="undo takes it back together with the last change")
-    sub = commands.add_parser("check", help="what install would do with each package among the sources, files or folders")
+    sub = commands.add_parser("check", help="what each package among the sources, files or folders, holds and install would do with it")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
-    sub.add_argument("--scratch", type=Path, help="also tell what each package holds, its pictures written here")
+    sub.add_argument("--scratch", type=Path, required=True, help="where the pictures of the packages are written")
     sub = commands.add_parser("compose")
     sub.add_argument("--package", type=Path, action="append", default=[])
     sub.add_argument("--default")
@@ -148,7 +148,7 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
-            doc, lost = library.install(args.source, replace=args.replace, model=args.model, expect=args.expect,
+            doc, lost = library.install(args.source, replace=args.replace, model=args.model, expect=args.expect, expect_installed=args.expect_installed,
                                         undo=LAST if args.same_change else NEW,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             import outfit_tool
@@ -180,7 +180,7 @@ def main():
                 except OSError as error: sources = []; result.append(dict(source=str(picked), error=reason(error, picked)))
                 for source in [s for s in sources if s not in seen]:
                     seen.add(source)
-                    try: result.append(dict(source=str(source), **library.check(source), **(contents(Package(source), args.scratch) if args.scratch else {})))
+                    try: result.append(dict(source=str(source), **library.check(source), **contents(Package(source), args.scratch)))
                     except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error, source)))
             highest = {}
             rank = lambda row: (version_key(row["incoming_version"]), row["relation"] != "same")

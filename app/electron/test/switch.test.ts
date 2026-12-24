@@ -68,18 +68,42 @@ test('a choice that fails while a stand-in shows leaves the remembered one', asy
 test('a package operation keeps every other choice out until it ends, and a character agentd does not load goes back to the one before', async () => {
   const { sw, now } = setup({ renderable: () => false, setAgentdCharacter: async (id) => id === 'b' ? { kind: 'rejected', status: 400, reason: 'invalid_persona_or_lore' } : { kind: 'changed', changed: false } });
   sw.agentdReported('a');
-  const hold = sw.hold()!;
-  assert.equal(sw.hold(), null);
-  assert.equal((await sw.switchOutcome('c')).kind, 'failed');
-  assert.deepEqual(await hold.switchOutcome('b'), { kind: 'failed', stage: 'commit', reason: 'invalid_persona_or_lore' });
-  assert.deepEqual([sw.current, now.saved], ['a', 'a']);
-  hold.release();
-  const next = sw.hold()!;
-  hold.release();
-  assert.equal((await hold.switchOutcome('c')).kind, 'failed');
-  assert.equal(sw.held, true);
-  next.release();
+  await sw.hold(async (switchTo) => {
+    await assert.rejects(sw.hold(async () => assert.fail('held')), { code: 'busy' });
+    assert.equal((await sw.switchOutcome('c')).kind, 'failed');
+    assert.deepEqual(await switchTo('b'), { kind: 'failed', stage: 'commit', reason: 'invalid_persona_or_lore' });
+    assert.deepEqual([sw.current, now.saved, sw.held], ['a', 'a', true]);
+  });
+  await assert.rejects(sw.hold(async () => { throw new Error('tool'); }), /tool/);
   assert.equal(sw.held, false);
+});
+
+test('a hold that may wait runs after the switch and the holds before it, one at a time, and one stopped meanwhile never runs', async () => {
+  const { sw } = setup({ setCharacter: () => true }), ran: string[] = [], stop = new AbortController(), wait = new AbortController().signal;
+  sw.avatar({ kind: 'current', id: 'a' });
+  const switching = sw.switchOutcome('b');
+  const step = (name: string, signal: AbortSignal) => sw.hold(async () => { ran.push(`${name} ${sw.current}`); await settle(3); ran.push(name); }, signal);
+  const waiting = [step('one', wait), step('two', wait)], stopped = assert.rejects(step('three', stop.signal), { code: 'busy' });
+  await settle(20);
+  assert.deepEqual(ran, []);
+  stop.abort();
+  await stopped;
+  sw.avatar({ kind: 'changed', id: 'b' });
+  assert.equal((await switching).kind, 'switched');
+  await Promise.all(waiting);
+  assert.deepEqual([ran, sw.held], [['one b', 'one', 'two b', 'two'], false]);
+});
+
+test('a hold that may not wait still runs, after she has loaded her changed package', async () => {
+  const { sw } = setup({ setCharacter: () => true });
+  sw.avatar({ kind: 'current', id: 'a' });
+  const loading = sw.reload(), ran: boolean[] = [];
+  const held = sw.hold(async () => { ran.push(sw.busy); });
+  await settle(20);
+  assert.deepEqual(ran, []);
+  sw.avatar({ kind: 'changed', id: 'a' });
+  await Promise.all([loading, held]);
+  assert.deepEqual(ran, [false]);
 });
 
 test('agentd keeps speaking as the old character until the new one stands, and one it refuses for the moment is asked again', async () => {
