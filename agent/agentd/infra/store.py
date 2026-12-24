@@ -266,51 +266,54 @@ def open_store(path, split=None, merge=None):
     os.close(os.open(path, os.O_CREAT, 0o600))  # created private before SQLite opens it
     left = _wal_left(path)
     db = sqlite3.connect(str(path), check_same_thread=False, factory=StoreConnection)
-    version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version > USER_VERSION:
-        db.close()
-        raise NewerStoreError(path, version)
-    loose = os.path.getsize(path) > 0 and not db.execute("PRAGMA auto_vacuum").fetchone()[0]
-    db.execute("PRAGMA auto_vacuum=INCREMENTAL")  # before the first write, or a file that exists keeps its own until a VACUUM
-    for pragma in PRIVATE_PRAGMAS:
-        db.execute(f"PRAGMA {pragma}")
-    # Reads go through the OS page cache instead of pread into SQLite's 2 MB heap cache; mapped pages are reclaimable.
-    db.execute("PRAGMA mmap_size=268435456")
-    with db:
-        db.execute("BEGIN IMMEDIATE")
-        # A build before user_version left version 1's tables at 0.
-        if version == 0 and db.execute("SELECT 1 FROM sqlite_master WHERE name = 'commitments'").fetchone():
-            version = 1
-        for step in range(version + 1, max(MIGRATIONS) + 1) if version else ():
-            for statement in MIGRATIONS[step]:
+    try:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version > USER_VERSION:
+            raise NewerStoreError(path, version)
+        loose = os.path.getsize(path) > 0 and not db.execute("PRAGMA auto_vacuum").fetchone()[0]
+        db.execute("PRAGMA auto_vacuum=INCREMENTAL")  # before the first write, or a file that exists keeps its own until a VACUUM
+        for pragma in PRIVATE_PRAGMAS:
+            db.execute(f"PRAGMA {pragma}")
+        # Reads go through the OS page cache instead of pread into SQLite's 2 MB heap cache; mapped pages are reclaimable.
+        db.execute("PRAGMA mmap_size=268435456")
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            # A build before user_version left version 1's tables at 0.
+            if version == 0 and db.execute("SELECT 1 FROM sqlite_master WHERE name = 'commitments'").fetchone():
+                version = 1
+            for step in range(version + 1, max(MIGRATIONS) + 1) if version else ():
+                for statement in MIGRATIONS[step]:
+                    db.execute(statement)
+            for statement in SCHEMA:
                 db.execute(statement)
-        for statement in SCHEMA:
-            db.execute(statement)
-        for table in ("character_state", "character_state_log"):  # her old energy and mood curves: nothing reads them
-            db.execute(f"DELETE FROM {table}")
-        if 0 < version < 3:
-            split(db, Path(path))
-        for index in sorted(FTS):  # a deleted row's words leave the index pages too, not only the row
-            db.execute(f"INSERT INTO {index}({index}, rank) VALUES('secure-delete', 1)")
+            for table in ("character_state", "character_state_log"):  # her old energy and mood curves: nothing reads them
+                db.execute(f"DELETE FROM {table}")
+            if 0 < version < 3:
+                split(db, Path(path))
+            for index in sorted(FTS):  # a deleted row's words leave the index pages too, not only the row
+                db.execute(f"INSERT INTO {index}({index}, rank) VALUES('secure-delete', 1)")
+            if 0 < version < 4:
+                db.execute("PRAGMA user_version = 3")
+        if loose:  # the VACUUM that takes the split tables' text out of the file is still due
+            try:
+                db.execute("VACUUM")
+            except sqlite3.OperationalError as error:
+                LOG.warning("agentd.sqlite not compacted, tried again at the next start: %s", error)
         if 0 < version < 4:
-            db.execute("PRAGMA user_version = 3")
-    if loose:  # the VACUUM that takes the split tables' text out of the file is still due
-        try:
-            db.execute("VACUUM")
-        except sqlite3.OperationalError as error:
-            LOG.warning("agentd.sqlite not compacted, tried again at the next start: %s", error)
-    if 0 < version < 4:
-        _back_up(db, paths.before_update(Path(path).parent))
-    with db:
-        db.execute("BEGIN IMMEDIATE")
-        for statement in TIMED:
-            db.execute(statement)
-        if 0 < version < 4:
-            merge(db)
-        db.execute(f"PRAGMA user_version = {USER_VERSION}")
-    if left or 0 < version < 4:
-        db.truncate_wal()
-    return db
+            _back_up(db, paths.before_update(Path(path).parent))
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            for statement in TIMED:
+                db.execute(statement)
+            if 0 < version < 4:
+                merge(db)
+            db.execute(f"PRAGMA user_version = {USER_VERSION}")
+        if left or 0 < version < 4:
+            db.truncate_wal()
+        return db
+    except BaseException:
+        db.close()
+        raise
 
 
 def _damaged(error):

@@ -307,11 +307,11 @@ class UserStoreMigrationsTest(unittest.TestCase):
     def test_a_merge_that_fails_at_any_statement_leaves_the_old_store_and_the_next_start_does_it_all(self):
         before, execute, failed = self.version_3(), store.StoreConnection.execute, 0
         while True:
-            left = failed + 1  # the statements that still run
+            left, opened = failed + 1, None  # the statements that still run
 
             def fails(db, statement, *args):
-                nonlocal left
-                left -= 1
+                nonlocal left, opened
+                left, opened = left - 1, db
                 if not left:
                     raise sqlite3.OperationalError("disk I/O error")
                 return execute(db, statement, *args)
@@ -320,6 +320,8 @@ class UserStoreMigrationsTest(unittest.TestCase):
                     open_store(self.path, move_out, merge).close()
             except sqlite3.OperationalError:
                 failed += 1
+                with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed"):  # Windows cannot delete a file that is open
+                    execute(opened, "SELECT 1")
                 if user_version(self.path) == 3:
                     self.assertEqual({name: found for name, found in rows(self.path).items() if name in before}, before)
                     continue
