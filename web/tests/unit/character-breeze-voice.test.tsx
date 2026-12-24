@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -9,8 +9,6 @@ import type { MockResponse, MockRoute } from '../../src/mock/types';
 import { BreezeVoice } from '../../src/pages/character/BreezeVoice';
 import { VoicePane } from '../../src/pages/character/VoicePane';
 import { FakeAudio } from './fakeAudio';
-
-configure({ asyncUtilTimeout: 3000 });
 
 const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null };
 type Clip = Omit<WireBreezeReference, 'default' | 'current'>;

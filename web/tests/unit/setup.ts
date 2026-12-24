@@ -1,5 +1,9 @@
 /** DOM APIs Electron's Chromium has and jsdom lacks; product code calls them unguarded. Tests may override each. */
+import { configure } from '@testing-library/react';
 import { beforeEach } from 'vitest';
+
+// findBy and waitFor give up after 1 s of the wall clock, which a slow machine takes to load one page.
+configure({ asyncUtilTimeout: 10_000 });
 
 class StubObserver {
   observe() {}

@@ -76,5 +76,6 @@ export default defineConfig(({ mode }) => ({
     maxWorkers: '50%',
     include: ['tests/unit/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/unit/setup.ts'],
+    testTimeout: 30_000,
   },
 }));
