@@ -42,7 +42,7 @@ function setup(body: string) {
   const count = () => (existsSync(launches) ? readFileSync(launches, 'utf8').split('\n').filter(Boolean).length : 0);
   const prefix = [script];
   const supervisor = (timeScale = 0.01, startupTimeScale = 1) => new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), platform: 'mac',
-    character: () => 'aster', link: null, captureDir: join(dir, 'captures'), timeScale, startupTimeScale, prefix,
+    character: () => 'aster', link: fakeLink(dir).link, captureDir: join(dir, 'captures'), timeScale, startupTimeScale, prefix,
     onStatus: (s: ChildState) => states.push(stateText(s)) });
   return { dir, config, states, count, supervisor, prefix, done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) };
 }
@@ -51,7 +51,7 @@ test('on Windows the renderer hides on a screen capture only where the setting s
   const s = setup('');
   try {
     const value = (settings: Record<string, unknown>) => {
-      const args = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x', socketPath: null, captureDir: '/p', settings,
+      const args = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, socketPath: '/x', captureDir: '/p', settings,
         state: {}, platform: 'windows' });
       return args[args.indexOf('--agentic-complex-hide-on-screen-capture') + 1];
     };
@@ -72,7 +72,7 @@ test('a restart starts her with the new config when she is hidden and shown agai
         return super.launch(...args);
       }
     }
-    const r = new Recorded({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link: null,
+    const r = new Recorded({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link: fakeLink(s.dir).link,
       captureDir: s.dir, prefix: s.prefix, reload: () => next });
     try {
       r.start();
@@ -91,13 +91,17 @@ test('a restart starts her with the new config when she is hidden and shown agai
   }
 });
 
-/** A RendererLink that is listening and never connects; `failures` gets each rendererFailed. */
+/** A RendererLink that is listening and hears no hello but `hello(pid)`; `failures` gets each rendererFailed. */
 function fakeLink(dir: string, over: Partial<RendererLink> = {}) {
-  const failures: [string, Failure][] = [];
-  const link: RendererLink = { listening: true, startFailure: null, path: join(dir, 'avatar.sock'), connected: false, currentCharacter: null,
+  const failures: [string, Failure][] = [], listeners = new Set<(e: LinkEvent) => void>();
+  const link: RendererLink = { listening: true, startFailure: null, path: join(dir, 'avatar.sock'),
+    on: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     sendQuit: () => false, rendererFailed: (character, failure) => { failures.push([character, failure]); }, rendererStarted: () => {},
     rendererStopped: () => {}, ...over };
-  return { link, failures };
+  const hello = (pid: number) => {
+    for (const l of listeners) l({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid, protocol: 3, capabilities: [] } });
+  };
+  return { link, failures, hello };
 }
 
 test('a renderer that cannot start says why in its error line: the user and the link are told once, whether or not it starts again', async () => {
@@ -188,7 +192,7 @@ test('starting a renderer that runs starts no second one', async () => {
   }
 });
 
-test('a renderer that writes no ready status within the startup deadline is killed, shown failed, and restarted as after a crash', async () => {
+test('a renderer that says no hello within the startup deadline is killed, shown failed, and restarted as after a crash', async () => {
   const s = setup(STAY), r = s.supervisor(0.01, 0.01);
   try {
     r.start();
@@ -197,6 +201,35 @@ test('a renderer that writes no ready status within the startup deadline is kill
     assert.ok(await until(10, () => s.count() >= 2), `count=${s.count()} ${s.states}`);
   } finally {
     await r.stop();
+    s.done();
+  }
+});
+
+test('a renderer that said its own hello outlives the startup deadline, and an error after it is no failed start', async () => {
+  const s = setup(`import { existsSync } from 'node:fs';
+setInterval(() => { if (existsSync(new URL('fail', import.meta.url))) process.stderr.write('error: load_failed: late\\n', () => process.exit(1)); }, 20);`);
+  const { link, failures, hello } = fakeLink(s.dir), told: unknown[] = [];
+  const launch = (startupTimeScale: number) => new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link,
+    captureDir: s.dir, prefix: s.prefix, startupTimeScale, onFailed: (why) => told.push(why) });
+  const r = launch(0.005), other = launch(0.005);
+  try {
+    r.start();
+    hello(r.pid!);
+    assert.ok(await until(5, () => s.count() === 1));
+    await sleep(1200);
+    assert.deepEqual([r.state.kind, failures, told], ['running', [], []]);
+    writeFileSync(join(s.dir, 'fail'), '');
+    assert.ok(await until(5, () => failures.length === 1));
+    assert.deepEqual([failures, told], [[['aster', { code: 'load_failed', detail: 'late' }]], []]);
+    await r.stop();
+    rmSync(join(s.dir, 'fail'));
+    other.start();
+    hello(other.pid! + 1);
+    assert.ok(await until(5, () => failures.length === 2), 'the hello of the renderer before it');
+    assert.equal(failures[1]![1].code, 'startup_timeout');
+  } finally {
+    await r.stop();
+    await other.stop();
     s.done();
   }
 });
@@ -230,7 +263,7 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
   const exits: [number | null, string | null][] = [[0, null], [1, null], [2, null], [69, null], [71, null], [78, null], [null, 'SIGKILL'], [null, 'SIGSEGV']];
   // What the exit handler passes: the run's own error line, the deadline's startup_timeout, a bare line, none.
   const causes: Partial<Failure>[] = [{}, { code: 'pack_rejected', detail: 'bad keys' }, { code: 'new_code' }, { detail: 'Invalid(reason: "x")' },
-    { code: 'startup_timeout', detail: 'no ready startup status within 180 s' }];
+    { code: 'startup_timeout', detail: 'no hello within 180 s' }];
   const agentdCauses: Failure[] = [{ code: 'agentd_exit' }, { code: 'agentd_exit', detail: 'Traceback (most recent call last)' }];
   for (let priors = 0; priors < 8; priors++) {
     for (const run of [1, 59, 61]) {
@@ -250,10 +283,10 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
   }
   const s = setup('process.exit(0);');
   try {
-    const starts: [string, Partial<Config>, RendererLink | null][] = [
+    const starts: [string, Partial<Config>, RendererLink][] = [
       ['link held by another', {}, fakeLink(s.dir, { listening: false, startFailure: { code: 'pipe_in_use', detail: 'EADDRINUSE' } }).link],
       ['link not listening', {}, fakeLink(s.dir, { listening: false }).link],
-      ['no executable', { avatarExecutable: null }, null],
+      ['no executable', { avatarExecutable: null }, fakeLink(s.dir).link],
     ];
     for (const [at, over, link] of starts) {
       const told: unknown[] = [], seen: ChildState[] = [];

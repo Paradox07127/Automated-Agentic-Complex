@@ -102,7 +102,8 @@ test('a renderer that is gone from the app fails with the path that was not foun
   const config = parseConfig(JSON.stringify({ agentd_port: 48999, support_dir: join(root, 's'), characters: [{ id: 'aster', name: '示例甲', avatar_app: '' }] }),
     { supportDir: root, agentdStateDir: root, catalog: () => null, platform: 'mac', paths });
   renameSync(paths.avatarExecutable!, join(root, 'moved'));
-  const renderer = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link: null, captureDir: root });
+  const renderer = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', captureDir: root,
+    link: { listening: true, startFailure: null, path: '', on: () => () => {}, sendQuit: () => false, rendererFailed: () => {}, rendererStarted: () => {}, rendererStopped: () => {} } });
   renderer.start();
   try {
     assert.ok(await until(5, () => renderer.state.kind === 'failed'), JSON.stringify(renderer.state));

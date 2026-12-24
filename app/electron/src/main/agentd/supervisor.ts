@@ -30,7 +30,7 @@ export function portAvailable(port: number): Promise<boolean> {
   });
 }
 
-export const seconds = () => Date.now() / 1000;
+const seconds = () => Date.now() / 1000;
 /** Seconds between two /health probes beyond which the gap was a sleep: a probe waits TIMING.probeInterval and its reply up to 2 s. */
 const PROBE_GAP = 5;
 

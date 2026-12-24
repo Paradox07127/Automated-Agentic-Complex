@@ -30,12 +30,6 @@ def watch_parent(pid):
     threading.Thread(target=lambda: (kq.control(None, 1, None), os._exit(0)), daemon=True).start()
 
 
-def write_status(path, character, stage):
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps({"schema": "endfield-startup/v1", "pid": os.getpid(), "character": character, "stage": stage}))
-    os.replace(tmp, path)
-
-
 def connect(path):
     # C3: retry every 0.5 s, give up after 10 s.
     deadline = time.monotonic() + 10
@@ -107,19 +101,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--agentic-complex-parent-pid", type=int)
     parser.add_argument("--agentic-complex-character", default="aster")
-    parser.add_argument("--agentic-complex-startup-status", required=True)
-    parser.add_argument("--agentic-complex-host-socket")
+    parser.add_argument("--agentic-complex-host-socket", required=True)
     args, _ = parser.parse_known_args()
     if args.agentic_complex_parent_pid is not None:
         watch_parent(args.agentic_complex_parent_pid)
-    status = Path(args.agentic_complex_startup_status)
-    run = status.parent
-    write_status(status, args.agentic_complex_character, "loading_character")
-    write_status(status, args.agentic_complex_character, "ready")
-    sock = connect(args.agentic_complex_host_socket) if args.agentic_complex_host_socket else None
+    sock = connect(args.agentic_complex_host_socket)
     if sock is None:
         threading.Event().wait()
-    Host(sock, args.agentic_complex_character, run / f"e2e-host-{os.getpid()}.jsonl").run()
+    Host(sock, args.agentic_complex_character, Path(args.agentic_complex_host_socket).parent / f"e2e-host-{os.getpid()}.jsonl").run()
 
 
 if __name__ == "__main__":

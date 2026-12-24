@@ -545,7 +545,6 @@ export interface Resources {
     "renderer": {
       "noComponent": "角色画面的组件缺失，请重新安装应用",
       "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
-      "runDirFailed": "无法创建角色启动目录",
       "failed": "角色加载失败"
     },
     "updater": {
