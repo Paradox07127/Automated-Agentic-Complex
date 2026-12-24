@@ -138,7 +138,7 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
             open_timeline(self, Path(self.tmp.name) / "timeline.sqlite", self.lists, self.server, clock=lambda: self.now)
         self.server.timeline.ingest([{**dict.fromkeys(("pid", "window_id", "url_host", "target", "keys", "text")),
                                       "ts": at, "kind": "screen_text", "app": app, "bundle_id": "x." + app,
-                                      "window_title": "网页", "tree": {"mode": "screen_text", "text": text}}])
+                                      "window_title": "网页", "tree": {"mode": "window_text", "text": text}}])
         self.assertTrue(self.server.timeline.add_summary(int(at // 600 * 600), text, self.server.timeline.revision))
 
     def write(self, *replies):

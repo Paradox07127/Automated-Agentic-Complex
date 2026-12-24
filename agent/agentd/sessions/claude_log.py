@@ -3,7 +3,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import PurePath
 
-from character_agent.services.observation import clip
+from sessions.coding_log import clip
 from sessions.events import _text
 from sessions.registry import remember
 from sessions.titles import INTERRUPTED

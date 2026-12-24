@@ -60,8 +60,8 @@ def probe():
     def stored():
         """{table: rows} of what the screen plug-ins keep, in the files that exist."""
         counts = {}
-        for path, tables in ((paths.activity_db(state), ("observation_frames", "observation_content")),
-                             (paths.attention_db(state), ("events", "events_raw")),
+        for path, tables in ((paths.activity_db(state), ("observation_frames", "coding_entries")),
+                             (paths.attention_db(state), ("events",)),
                              (paths.timeline_db(state), ("timeline",))):
             if path.is_file():
                 with closing(sqlite3.connect(path)) as db:
@@ -171,8 +171,9 @@ def probe():
                 assert agent.observations.ingest_image(7, "request", png, {"app": "Canvas"}, consent="background_screenshots")
                 with server.attention.lock:
                     server.attention.db.execute("INSERT INTO events (bucket, start, duration, data) VALUES ('window', ?, 1, '{}')", (time.time(),))
-                    server.attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (time.time(),))
                     server.attention.db.commit()
+                with server.activity_db as db:
+                    db.execute("INSERT INTO coding_entries (character_id, at, agent, session, role, text) VALUES ('birch', ?, 'claude', 's', 'stop', 'done')", (time.time(),))
                 with server.timeline.lock:
                     server.timeline.db.execute("INSERT INTO timeline (ts, kind) VALUES (?, 'key')", (time.time(),))
                     server.timeline.db.commit()
@@ -359,14 +360,14 @@ class PluginStartupTest(unittest.TestCase):
                                  "deleted, but left in the file or its -wal")
 
     def test_with_awareness_off_the_deletes_take_what_it_stored(self):
-        both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True}
-        stored = {"observation_frames": 1, "observation_content": 1, "events": 1, "events_raw": 1, "timeline": 1}
+        both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True, "share_agent_sessions": True}
+        stored = {"observation_frames": 1, "coding_entries": 1, "events": 1, "timeline": 1}
         with tempfile.TemporaryDirectory() as directory:
             run = lambda clear, *flags: self.snapshot(  # noqa: E731
                 *flags, directory=directory, settings=both, TEST_CLEAR=clear,
                 AGENTD_DEV_CATALOG=str(AGENTD / "tests/fixtures/characters/current.json"))
-            run("store", "--plugin-on", "screen_awareness")
-            state = run("off")
+            run("store", "--plugin-on", "screen_awareness", "--plugin-on", "coding_sessions")
+            state = run("off", "--plugin-on", "coding_sessions")
         self.assertEqual((state["before"], state["left"]), (stored, dict.fromkeys(stored, 0)))
 
     def claude_settings(self, text):

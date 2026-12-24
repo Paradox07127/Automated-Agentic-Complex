@@ -66,6 +66,7 @@ class ObservationMixin:
             events = attention.delete_since(cutoff) if attention is not None else 0
             if timeline is not None:
                 timeline.clear(since=cutoff)
+            server.coding.clear(cutoff)
             server.summaries.clear(since=cutoff)
             controller = server.character_agent
             continuous = getattr(controller, "observations", None)
@@ -124,7 +125,9 @@ class ObservationMixin:
             any([blacklist.remove(field, stored) for stored in _stored(blacklist.lists()[field], field, value)])
         self.json(200, {"removed": removed})
 
-    def _forget_hidden(self, hides, delete_existing=False, summaries=()):
+    def _forget_hidden(self, hides, delete_existing=False, summaries=(), changed=True):
+        if changed:
+            self.server.mark_forgotten()
         dropped = 0
         if self.server.capture is not None:
             dropped = self.server.capture.forget_hidden(hides, delete_existing)
@@ -152,8 +155,9 @@ class ObservationMixin:
                 segments = timeline.delete_hidden(hides) if timeline is not None else ()
                 deleted["events"] = attention.delete_hidden(hides) if attention is not None else 0
             summaries = [f"tl-{segment}" for segment in self.server.summaries.delete_hidden(hides, segments)]
-        deleted["observations"] = self._forget_hidden(hides, body["delete_existing"], summaries)
+        deleted["observations"] = self._forget_hidden(hides, body["delete_existing"], summaries, changed=added)
         if body["delete_existing"]:
+            self.server.coding.delete_hidden(hides)
             self.server.forget_user_state()
             self.server.memory.forget_prompts("observations_deleted")
             self.server.worklog.delete_matching(hides)

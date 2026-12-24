@@ -10,7 +10,7 @@ from models.usage import CAPS
 from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
-from observation.timeline import KEEP_S, READ, SEGMENT_S, made_hidden, summary_requires
+from observation.timeline import KEEP_S, MODES, READ, SEGMENT_S, made_hidden, summary_requires
 from personal.history import match_query, terms
 
 TASK_STATES = ("working", "blocked", "waiting", "result")
@@ -282,7 +282,7 @@ PLAIN = ("container ", "group ", "static text ", "text ")
 def _tree_lines(tree):
     if tree is None:
         return []
-    if tree["mode"] == READ:
+    if tree["mode"] in MODES:
         lines = (" ".join(line.split()) for line in tree["text"].split("\n"))
         return list(dict.fromkeys(line[:LINE] for line in lines if any(c.isalnum() for c in line)))
     out, kept = [], False

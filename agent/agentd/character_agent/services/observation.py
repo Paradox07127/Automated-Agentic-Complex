@@ -4,59 +4,39 @@ import hashlib
 import json
 import logging
 import math
-import re
 import threading
 import time
 import uuid
 
 from observation.capture import image_size
 from observation.summary import FIELD, MAX_TASKS
-from observation.timeline import SEGMENT_S
-from character_agent.services.worklog_digest import _content as hook_content, _line as hook_line
-from observation.privacy import PRUNE_BATCH, delete_stored, delete_stored_hidden, delete_stored_since, judged, same_scope, scope_signature, stored_grants
+from observation.timeline import KEEP_S, SEGMENT_S
+from observation.privacy import delete_stored, delete_stored_hidden, delete_stored_since, narrowed, scope_signature, stored_grants
 from infra.canonical_json import digest, dump
-from infra.loop_failures import LoopFailures
 from tool_gateway.registry import tool
 
 LOG = logging.getLogger(__name__)
-FAILURES = LoopFailures(LOG)
 
 IMAGE_KEEP_S = 2*3600
-TEXT_KEEP_S = 24*3600
-FRAME_KEEP_S = 30*86400
-# Metadata a frame keeps past TEXT_KEEP_S: what SQL, the worklog's grouping and the blacklist read.
-# id keeps two equal events in a row apart
-KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','doc','role','subrole','ts','id','prompt_origin')
-INPUT_COUNTS = ('value_len','shrink','edits','input_near')
-HOOK_CHARS = 4096
-HOOK_EDGE = 2048
-_CLIPPED = re.compile(r'…\[truncated \d+ chars\]…')
 TASK_KEEP = 8*3600  # seconds a task is shown after the last summary that worked on it
 REJECT_KEEP = 24*3600  # seconds a task the user rejected stays away, and a title of theirs stays without work on its task
 TASK_FRESH = 300  # seconds after its end a summary still tells what the user does now
 TASKS = 32  # kept at most
 PICTURES = 4  # of its ten minutes a summary may read
-IDENTITY = ('bundle_id','app','window_id','title','url_host','document_id','secure_input','incognito','source')
-TRANSPORT = ('request_id','snapshot_id','observed_at','captured_at','ts')
-ORIGINS = {'native_ax':('window_text',),'local_ocr':('window_text',),
-           'selection':('typed_text',),'input_event':('typed_text',),
-           'screen_keyframe':('screenshots',)}
-IMAGE_EXPIRY = "UPDATE observation_content SET image=NULL WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_image WHERE c.image IS NOT NULL AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
-TEXT_EXPIRY = "UPDATE observation_content SET text='' WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_text WHERE c.text!='' AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
-STORE_CONTENT = "INSERT INTO observation_content VALUES(?,?,?,?) ON CONFLICT(hash) DO UPDATE SET text=excluded.text,image=excluded.image WHERE text!=excluded.text OR image IS NOT excluded.image"
-
-
-def clip(value):
-    if isinstance(value,str): return value if len(value)<=HOOK_CHARS or _CLIPPED.fullmatch(value,HOOK_EDGE,len(value)-HOOK_EDGE) else value[:HOOK_EDGE]+f'…[truncated {len(value)-2*HOOK_EDGE} chars]…'+value[-HOOK_EDGE:]
-    if isinstance(value,list): return [clip(v) for v in value]
-    if isinstance(value,dict): return {k:clip(v) for k,v in value.items()}
-    return value
+TEXTS = {'window_text':'native_ax','ocr':'local_ocr'}  # a tree's mode -> its origin
+TYPED = {'text_input':'input_event','selection':'selection'}  # a record's kind -> its origin
 
 
 def task_id(key): return 'hyp-'+digest(key)[:32]
 
 
-def stable(meta): return {k:v for k,v in meta.items() if k not in TRANSPORT}
+def expire(db, now):
+    with db.lock:
+        with db:
+            db.execute('DELETE FROM observation_analyses WHERE at<?',(now-REJECT_KEEP,))
+            db.execute('DELETE FROM observation_frames WHERE at<?',(now-KEEP_S,))
+            db.execute('UPDATE observation_frames SET image=NULL WHERE image IS NOT NULL AND at<?',(now-IMAGE_KEEP_S,))
+        db.execute('PRAGMA incremental_vacuum(2000)').fetchall()
 
 
 class ObservationService:
@@ -66,11 +46,9 @@ class ObservationService:
         self.db = self.server.activity_db
         self.lock = self.db.lock  # never held into memory's
         self.stopped = threading.Event()
-        self.worker = None
         self.epoch = 0  # a deletion since takes what was read before it along
-        self.stripped = (0,0)
         self.on_tasks = None  # (the tasks before, those written) of a summary whose ten minutes ended just now
-        self.unverified=frozenset()
+        self.unread_before=-math.inf  # nothing stored before this may be read: the switches it was kept under are not known
         self._restore_permissions()
 
     @property
@@ -91,12 +69,13 @@ class ObservationService:
             held=[None]
         if not known:
             # The switches could not be read: what is stored stays, unread, for a start that reads them.
-            with self.lock:
-                self.unverified=frozenset(r[0] for r in self.db.execute('SELECT id FROM observation_frames UNION ALL SELECT id FROM observation_analyses'))
+            self.unread_before=self.clock()
             if old not in held: self.memory.set_setting('observation_held_signatures',dump([*held,old]))
             return
-        if not all(same_scope(signature,permissions,self.server.consent.level) for signature in [old,*held]):
-            delete_stored(self.db)
+        gone=[narrowed(signature,permissions,self.server.consent.level) for signature in [old,*held]]
+        if any(kinds!=set() for kinds in gone):
+            self.server.forget_stored()
+            self.server.mark_forgotten()
         else:
             granted,level=stored_grants(old)
             # These grants, not a later narrower capture's, cover what was held back.
@@ -113,119 +92,89 @@ class ObservationService:
     def allowed(self, requires=()):
         return not (self.stopped.is_set() or self.server.closing or self.server.observation_paused()) and self.consented(requires)
 
-    def ingest_text(self, body):
-        return self.ingest('local_ocr' if body['source']=='ocr' else 'native_ax',body['text'],
-            metadata={k:v for k,v in body.items() if k!='text'},
-            source_key=digest(['window',body.get('bundle_id'),body.get('pid'),body.get('window_id')]))
-
-    def ingest_inputs(self, events, capture_valid=lambda:True):
-        for event in events:
-            if event.get('value'):
-                self.ingest('selection' if event['kind']=='selection' else 'input_event',event['value'],
-                    metadata={k:v for k,v in event.items() if k!='value' and k not in INPUT_COUNTS},at=event['ts'],capture_valid=capture_valid,
-                    source_key=digest(['input',event.get('bundle_id'),event.get('doc') or event.get('window'),event.get('role')]))
-
-    def ingest_hook(self, event, body, *, origin=None, title=None):
-        attention=self.server.attention
-        if attention is None or not self.allowed(('agent_sessions',)): return None
-        metadata={'app':event.source,'window':title,'doc':event.cwd,'label':event.session_id,'kind':'live_hook',
-            'bundle_id':(event.origin or {}).get('bundle_id'),
-            'role':event.kind,'subrole':event.tool_name,**({'prompt_origin':origin} if origin else {}),
-            'id':digest([event.source,event.session_id,event.ts,event.seq]),'ts':event.ts}
-        fields=('prompt','tool_input','tool_response','tool_output','result','last_assistant_message')
-        content={key:clip(body[key]) if key in ('tool_response','tool_output','result') else body[key] for key in fields if key in body and body[key] is not None}
-        if event.kind=='prompt_submit' and origin not in ('human','unknown'): return None
-        if not content: return None
-        # Without attention's lock, which must not be held into memory's.
-        capture_valid=lambda:not attention._secure and not attention._raw_hidden(metadata)
-        return self.ingest('input_event',dump(content),metadata=metadata,at=event.ts,capture_valid=capture_valid,
-            source_key=digest(['live_hook',event.source,event.session_id,event.kind,event.tool_name]))
+    def _masked(self, value):
+        if isinstance(value,str): return self.server.egress.observed(value)
+        if isinstance(value,dict): return {k:self._masked(v) for k,v in value.items()}
+        return value
 
     def ingest_image(self, window_id, request_id, image, metadata, capture_valid=lambda:True, *, consent):
-        _,width,height=image_size(image)
-        return self.ingest('screen_keyframe',metadata=metadata|{'window_id':window_id,'request_id':request_id,
-            'pixel_width':width,'pixel_height':height},image=image,
-            source_key=digest(['image',metadata.get('bundle_id'),window_id]),capture_valid=capture_valid,
-            requires=(consent,))
-
-    def _allowed_row(self, row):
-        attention=self.server.attention
-        return row['character_id']==self.character and self.allowed(row['requires']) and not (attention and attention.blacklist.hides(judged(row['metadata'])))
-
-    def ingest(self, origin, text='', *, metadata=None, image=None, at=None, source_key, capture_valid=lambda:True,
-               requires=None):
-        requires = list(requires or ORIGINS[origin])
-        if origin=='input_event' and (metadata or {}).get('kind')=='live_hook':
-            requires=['agent_sessions']
-        if not self.allowed(requires) or not capture_valid(): return None
-        at = self.clock() if at is None else at
-        if not self.clock()-TEXT_KEEP_S<=at<=self.clock()+5: return None
-        epoch = self.server.consent.snapshot()[1]
-        generation=self.epoch
-        character = self.character
-        if character is None: return None
-        meta = dict(metadata or {})
-        if meta.get('secure_input') or meta.get('incognito'): return None
-        attention = self.server.attention
-        window = judged(meta)  # judged before sanitizing, which may rewrite what a rule matches
-        hidden = lambda: attention is not None and attention.blacklist.hides(window)  # noqa: E731
-        if hidden(): return None
-        egress=self.controller.knowledge().egress
-        def source_sanitize(value):
-            if isinstance(value,str): return egress.observed(value)
-            if isinstance(value,list): return [source_sanitize(v) for v in value]
-            if isinstance(value,dict): return {k:source_sanitize(v) for k,v in value.items()}
-            return value
-        text,meta=source_sanitize(text),source_sanitize(meta)
-        sha = hashlib.sha256(text.encode()+b'\0'+(image or b'')).hexdigest()
-        revision = digest([sha,stable(meta)] if origin in ('input_event','selection') else [sha,origin,{k:meta[k] for k in IDENTITY if k in meta}])
-        with self.memory.db.lock, self.server.consent.lock:  # before the frame, so no stored frame is wider than the stored scope
-            signature=scope_signature(self.server.consent.snapshot()[0],self.server.consent.level)
-            if self.memory.setting('observation_permission_signature')!=signature: self.memory.set_setting('observation_permission_signature',signature)
+        character,attention = self.character,self.server.attention
+        # judged before it is masked, which may rewrite what a rule matches
+        current=lambda:self.allowed((consent,)) and capture_valid() and not (attention is not None and attention.blacklist.hides(metadata))
+        if character is None or metadata.get('secure_input') or metadata.get('incognito') or not current(): return None
+        epoch,generation = self.server.consent.snapshot()[1],self.epoch
+        _,width,height = image_size(image)
+        meta = dump(self._masked({**metadata,'window_id':window_id,'request_id':request_id,'pixel_width':width,'pixel_height':height}))
+        sha,source = hashlib.sha256(image).hexdigest(),digest([metadata.get('bundle_id'),window_id,consent])
+        self.server.keep_scope()
         with self.lock:
-            # A blacklist entry added since the first check, whose deletion may already have run, keeps the frame out.
-            if not self.allowed(requires) or self.server.consent.snapshot()[1]!=epoch or self.epoch!=generation or self.character!=character or not capture_valid() or hidden(): return None
-            previous = self.db.execute('SELECT id,revision FROM observation_frames WHERE character_id=? AND source_key=? ORDER BY rowid DESC LIMIT 1',(character,source_key)).fetchone()
-            duplicate = previous and previous[1]==revision
+            # A blacklist entry added since the first check, whose deletion may already have run, keeps the picture out.
+            if not current() or self.server.consent.snapshot()[1]!=epoch or self.epoch!=generation or self.character!=character: return None
+            previous = self.db.execute('SELECT id,hash FROM observation_frames WHERE character_id=? AND source=? ORDER BY rowid DESC LIMIT 1',(character,source)).fetchone()
+            ident = previous[0] if previous and previous[1]==sha else 'obs-'+uuid.uuid4().hex
             with self.db:
-                self.db.execute(STORE_CONTENT,(sha,text,image,self.clock()))
-                if duplicate:
-                    ident = previous[0]
-                    self.db.execute('UPDATE observation_frames SET at=?,metadata=? WHERE id=?',(at,dump(meta),ident))
-                else:
-                    ident = 'obs-'+uuid.uuid4().hex
-                    self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                        (ident,character,at,origin,source_key,revision,0,dump(requires),dump(meta),sha,previous[0] if previous else None))
-            if duplicate: return ident
-        self.server.feed.publish('observation',{'id':ident,'state':'captured','origin':origin,'at':at})
+                self.db.execute('INSERT INTO observation_frames(id,character_id,at,requires,source,metadata,hash,image) VALUES(?,?,?,?,?,?,?,?)'
+                    ' ON CONFLICT(id) DO UPDATE SET at=excluded.at,metadata=excluded.metadata,image=excluded.image',
+                    (ident,character,self.clock(),dump([consent]),source,meta,sha,image))
         return ident
 
+    def coding(self, since):
+        """The entries of the user's coding sessions that may be read, oldest first."""
+        return self.server.coding.entries(self.character,max(since,self.unread_before)) if self.allowed(('agent_sessions',)) else []
+
     def get(self, ident, *, include_image=False):
-        if isinstance(ident, str) and ident.startswith('tl-'):
-            timeline = self.server.timeline
-            if timeline is None or not self.allowed() or self.character != self.server.character:
-                return None
-            try:
-                seg = int(ident[3:])
-            except ValueError:
-                return None
-            row = next(iter(self.server.summaries.between(seg, seg + 1)), None)
-            if row is None:
-                return None
-            text = row['text']
-            return {'id': ident, 'character_id': self.character, 'at': float(seg), 'origin': 'timeline_summary',
-                    'source_key': ident, 'revision': digest(text),
-                    'requires': [], 'metadata': {'authority': 'observed_analysis', 'segment': seg, 'app': ', '.join(dict.fromkeys(w[0] for w in row['windows'] if w[0]))},
-                    'content_hash': digest(text), 'previous_id': None, 'text': text}
-        if ident in self.unverified: return None
+        """The row of one id, or None while it is gone or may not be read."""
+        kind,_,rest = ident.partition('-')
+        if kind=='obs': return self._picture(ident,include_image)
+        if kind not in ('tl','rec','hook') or not rest.isdecimal() or self.character is None: return None
+        return getattr(self,'_'+kind)(ident,int(rest))
+
+    def _tl(self, ident, segment):
+        """A ten-minute summary."""
+        if self.server.timeline is None or not self.allowed(): return None
+        row = next(iter(self.server.summaries.between(segment,segment+1)),None)
+        return row and self._row(ident,float(segment),'timeline_summary',[],{'authority':'observed_analysis','segment':segment,
+            'app':', '.join(dict.fromkeys(w[0] for w in row['windows'] if w[0]))},row['text'])
+
+    def _rec(self, ident, rowid):
+        """What a window showed, or what the user typed or selected."""
+        timeline = self.server.timeline
+        record = timeline.record(rowid) if timeline is not None else None
+        if record is None or record['ts']<self._oldest() or not self.memory.was_there(self.character)(record['ts'],record['ts']): return None
+        tree,target = record['tree'],record['target'] or {}
+        origin,requires = (TEXTS[tree['mode']],'window_text') if tree else (TYPED[record['kind']],'typed_text')
+        if not self.allowed((requires,)): return None
+        shown = {**{k:record[k] for k in ('app','bundle_id','pid','window_id','url_host','doc')},'title':record['window_title'],
+                 'role':target.get('role'),'label':target.get('title')}
+        return self._row(ident,record['ts'],origin,[requires],self._masked({k:v for k,v in shown.items() if v is not None}),
+            self._masked(tree['text'] if tree else record['text']))
+
+    def _hook(self, ident, rowid):
+        """One step of a coding session, masked when it was stored."""
+        entry = self.server.coding.get(self.character,rowid) if self.allowed(('agent_sessions',)) else None
+        if entry is None or entry['at']<self._oldest(): return None
+        return self._row(ident,entry['at'],'hook',['agent_sessions'],{'app':entry['agent'],'title':entry['title'],'doc':entry['cwd'],
+            'label':entry['session'],'role':entry['role'],'subrole':entry['tool'],'summary':entry['text']},entry['text'])
+
+    def _oldest(self): return max(self.clock()-KEEP_S,self.unread_before)
+
+    def aged_out(self, dependency):
+        """Whether a record a run read, now gone, only reached the end of its time, and its switch is still on."""
+        forgotten = self.memory.setting('observations_forgotten_at')
+        return dependency['id'].startswith(('obs-','rec-','hook-')) and 'at' in dependency and dependency['at']<self.clock()-KEEP_S \
+            and (forgotten is None or float(forgotten)<dependency['at']) and self.allowed(dependency['requires'])
+
+    def _row(self, ident, at, origin, requires, metadata, text):
+        return {'id':ident,'at':at,'origin':origin,'revision':digest(text),'requires':requires,'metadata':metadata,'text':text}
+
+    def _picture(self, ident, include_image=False):
         with self.lock:
-            row = self.db.execute('SELECT f.id,f.character_id,f.at,f.origin,f.source_key,f.revision,f.requires,f.metadata,f.content_hash,f.previous_id,c.text'+(',c.image' if include_image else '')+' FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
-        if row is None: return None
-        keys = ('id','character_id','at','origin','source_key','revision','requires','metadata','content_hash','previous_id','text')+(('image',) if include_image else ())
-        result = dict(zip(keys,row))
-        result['requires'],result['metadata'] = json.loads(result['requires']),json.loads(result['metadata'])
-        if not self._allowed_row(result) or result['at']<self.clock()-FRAME_KEEP_S: return None
-        return result
+            row = self.db.execute(f"SELECT at,requires,metadata,hash,{'image' if include_image else 'NULL'} FROM observation_frames WHERE id=? AND character_id=?",
+                (ident,self.character)).fetchone()
+        if row is None or row[0]<self._oldest(): return None
+        attention,requires,meta = self.server.attention,json.loads(row[1]),json.loads(row[2])
+        if not self.allowed(requires) or attention is not None and attention.blacklist.hides(meta): return None
+        return {**self._row(ident,row[0],'screen_keyframe',requires,meta,''),'revision':row[3],'image':row[4]}
 
     def read(self, observation_id, offset=0, max_chars=16000, query=None, part='text'):
         if offset<0 or not 256<=max_chars<=64000 or part not in ('text','metadata'): raise ValueError('invalid_observation_range')
@@ -238,7 +187,7 @@ class ObservationService:
             offset = max(0,found-500)
         return {'observation_id':ident,'revision':row['revision'],'text':text[offset:offset+max_chars],
                 'offset':offset,'total_chars':len(text),'next_offset':offset+max_chars if offset+max_chars<len(text) else None,
-                'source_sha256':row['content_hash']}
+                'source_sha256':row['revision']}
 
     def search(self, query='', since=None, limit=12, cursor=None, kind='all'):
         if not 1<=limit<=30 or kind not in ('all','raw','summaries') or since is not None and not math.isfinite(since): raise ValueError('invalid_observation_query')
@@ -254,22 +203,24 @@ class ObservationService:
         coverage = 'retained_authorized_observations_and_summaries'
         if not self.allowed():
             return {'items': [], 'next_cursor': None, 'coverage': coverage}
-        now, character, epoch = self.clock(), self.character, self.server.consent.snapshot()[1]
+        character, epoch = self.character, self.server.consent.snapshot()[1]
+        oldest = max(self._oldest(), since or 0)
         batch_size = 64
         results = []
-        timeline = self.server.timeline if character == self.server.character else None
+        timeline = self.server.timeline
         while len(results) <= limit:
             candidates = []
-            with self.lock:
-                if kind in ('all', 'raw'):
-                    candidates.extend(self.db.execute(
-                        "SELECT f.id,f.at FROM observation_frames f JOIN observation_content c ON f.content_hash=c.hash "
-                        "WHERE f.character_id=? AND f.at>=? AND (f.at,f.id)<(?,?) "
-                        "AND (?='raw' OR COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt')) "
-                        "AND (?='' OR instr(lower(c.text),lower(?))>0 "
-                        "OR instr(lower(json_extract(f.metadata,'$.title')),lower(?))>0) "
-                        "ORDER BY f.at DESC,f.id DESC LIMIT ?",
-                        (character, max(now-TEXT_KEEP_S, since or 0), before, ident, kind, query, query, query, batch_size)))
+            if kind != 'summaries':
+                with self.lock:
+                    candidates += self.db.execute(
+                        "SELECT id,at FROM observation_frames WHERE character_id=?1 AND at>=?2 AND (at,id)<(?3,?4)"
+                        " AND (?5='' OR instr(lower(json_extract(metadata,'$.title')),lower(?5))) ORDER BY at DESC,id DESC LIMIT ?6",
+                        (character, oldest, before, ident, query, batch_size)).fetchall()
+                if timeline is not None:
+                    candidates += [(f'rec-{row}', at) for row, at in timeline.search(query, oldest, (before, ident), batch_size)]
+            if kind == 'raw':
+                candidates += [(f'hook-{row}', at) for row, at in
+                               self.server.coding.search(character, query, oldest, (before, ident), batch_size)]
             if timeline is not None and kind in ('all', 'summaries'):
                 rows = self.server.summaries.search(query, limit=batch_size) if query.strip() else self.server.summaries.latest(
                     since=since, before=None if before == float('inf') else before + 1, limit=batch_size)
@@ -284,11 +235,8 @@ class ObservationService:
                 if row is None:
                     continue
                 index = max(0, row['text'].lower().find(query.lower())-200) if query else 0
-                metadata = dict(row['metadata'])
-                if metadata.get('kind') == 'live_hook' and (line := hook_line(metadata.get('role'), metadata.get('subrole'), hook_content(row))):
-                    metadata['summary'] = line[1]
                 results.append({'id': ident, 'revision': row['revision'], 'origin': row['origin'], 'at': at,
-                    'metadata': metadata,
+                    'metadata': row['metadata'],
                     'total_chars': len(row['text']), 'excerpt': row['text'][index:index+1200]})
                 if len(results) > limit:
                     break
@@ -306,12 +254,18 @@ class ObservationService:
         if offset<0 or not 256<=max_chars<=64000: raise ValueError('invalid_observation_range')
         ident,row = observation_id,self.get(observation_id)
         if row is None: return {'error':{'code':'source_unavailable'}}
-        base = row['previous_id']
+        base = self._before(ident)
         previous = self.get(base) if base else None
         changed = ''.join(difflib.unified_diff((previous['text'] if previous else '').splitlines(True),row['text'].splitlines(True),n=3))
         return {'observation_id':ident,'previous_id':base,'text':changed[offset:offset+max_chars],
             'total_chars':len(changed),'next_offset':offset+max_chars if offset+max_chars<len(changed) else None,
             'previous_available':previous is not None}
+
+    def _before(self, ident):
+        """The id of the text read at the same place before, or None."""
+        record = self.server.timeline.record(int(ident[4:])) if ident.startswith('rec-') else None
+        base = record and self.server.timeline.before(record)
+        return base and f'rec-{base}'
 
     def image(self, ident):
         row = self.get(ident,include_image=True)
@@ -350,44 +304,6 @@ class ObservationService:
                 'unavailable when capture, permission or the window does not allow it; it never clicks, types, scrolls or activates an app.',
                  {'mode':{'type':'string','enum':['text','ocr','image']},'observation_id':ident})]
 
-    def start(self):
-        if self.worker: return
-        def loop():
-            last_prune=-math.inf
-            while not self.stopped.wait(1):
-                with FAILURES('observation.loop'):
-                    now=time.monotonic()
-                    if now-last_prune>=60: self.prune();last_prune=now
-        self.worker=threading.Thread(target=loop,name='continuous-observation',daemon=True);self.worker.start()
-
-    def prune(self):
-        now=self.clock()
-        with self.lock:
-            self.db.execute('DELETE FROM observation_analyses WHERE at<?',(now-REJECT_KEEP,))
-            self.db.commit()
-        # One transaction a batch, so other writers wait at most one batch.
-        for sql,cutoff in (('DELETE FROM observation_frames WHERE rowid IN (SELECT rowid FROM observation_frames WHERE at<?1 LIMIT ?2)',now-FRAME_KEEP_S),
-                (IMAGE_EXPIRY,now-IMAGE_KEEP_S),(TEXT_EXPIRY,now-TEXT_KEEP_S)):
-            while True:
-                with self.lock:
-                    count=self.db.execute(sql,(cutoff,PRUNE_BATCH)).rowcount;self.db.commit()
-                if count<PRUNE_BATCH: break
-        self._strip(now-TEXT_KEEP_S)
-        self.db.execute('PRAGMA incremental_vacuum(2000)').fetchall()
-
-    def _strip(self, cutoff):
-        while True:
-            with self.lock:
-                rows=self.db.execute('SELECT rowid,at,json(metadata) FROM observation_frames INDEXED BY observation_frame_expiry WHERE (at,rowid)>(?,?) AND at<? ORDER BY at,rowid LIMIT ?',
-                    (*self.stripped,cutoff,PRUNE_BATCH)).fetchall()
-                for rowid,_,raw in rows:
-                    meta=json.loads(raw)
-                    kept={k:meta[k] for k in KEPT_METADATA if k in meta}
-                    if kept!=meta: self.db.execute('UPDATE observation_frames SET metadata=? WHERE rowid=?',(dump(kept),rowid))
-                if rows: self.stripped=(rows[-1][1],rows[-1][0])
-                self.db.commit()
-            if len(rows)<PRUNE_BATCH: return
-
     def delete_since(self, cutoff):
         self.epoch += 1
         delete_stored_since(self.db, cutoff)
@@ -403,16 +319,16 @@ class ObservationService:
     def pictures(self, start, end):
         """The last PICTURES background pictures of the span, oldest first."""
         with self.lock:
-            ids=[r[0] for r in self.db.execute("SELECT f.id FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.character_id=? AND f.at>=? AND f.at<?"
-                " AND f.origin='screen_keyframe' AND f.requires=? AND c.image IS NOT NULL ORDER BY f.at DESC LIMIT ?",(self.character,start,end,dump(['background_screenshots']),PICTURES))]
+            ids=[r[0] for r in self.db.execute("SELECT id FROM observation_frames WHERE character_id=? AND at>=? AND at<? AND requires=? AND image IS NOT NULL"
+                " ORDER BY at DESC LIMIT ?",(self.character,start,end,dump(['background_screenshots']),PICTURES))]
         return [row for ident in reversed(ids) if (row:=self.get(ident)) is not None]
 
     def _task_state(self):
         """(row id, the tasks last worked on in TASK_KEEP whose summaries are all still there, newest first, corrections)."""
         now=self.clock()
         with self.lock:
-            row=self.db.execute('SELECT id,body FROM observation_analyses WHERE character_id=? ORDER BY at DESC,rowid DESC LIMIT 1',(self.character,)).fetchone()
-        if row is None or row[0] in self.unverified: return None,[],{}
+            row=self.db.execute('SELECT id,body FROM observation_analyses WHERE character_id=? AND at>=? ORDER BY at DESC,rowid DESC LIMIT 1',(self.character,self.unread_before)).fetchone()
+        if row is None: return None,[],{}
         body=json.loads(row[1])
         tasks=[t for t in body['tasks'] if t['at']+TASK_KEEP>now]
         first=min((s for t in tasks for s in t['segments']),default=now)
@@ -473,4 +389,3 @@ class ObservationService:
 
     def close(self):
         self.stopped.set();self.epoch+=1
-        if self.worker: self.worker.join(timeout=1)

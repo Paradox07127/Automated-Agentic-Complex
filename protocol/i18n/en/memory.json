@@ -232,7 +232,6 @@
     "origin": {
       "timeline_summary": "Organized Segment",
       "native_ax": "Window Text",
-      "native_ax_tree": "Window Controls",
       "input_event": "Interaction",
       "selection": "Selected Text",
       "screen_keyframe": "Screenshot"

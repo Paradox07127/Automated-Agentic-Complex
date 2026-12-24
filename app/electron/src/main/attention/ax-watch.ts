@@ -1,4 +1,4 @@
-// Shared `ax.watch` multiplexer so ActivityRecorder and ContextCapturer reuse a single helper AXObserver per PID.
+// Shared `ax.watch` multiplexer so TypingWatch and ContextCapturer reuse a single helper AXObserver per PID.
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 
 interface AxWatchSubscriber {

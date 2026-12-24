@@ -16,12 +16,12 @@ sys.path.insert(0, str(AGENTD))
 
 from support import saved_config  # noqa: E402
 
-# Runs main() with a task recovery that waits for a file and an observation service that fails to start, as asked by env.
+# Runs main() with a task recovery that waits for a file and a memory pipeline that fails to start, as asked by env.
 MAIN = """
 import os, sys, time
 sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
-from character_agent.services.observation import ObservationService
+from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.agentd_server import AgentdServer
 if os.environ.get("TEST_LOCK_WAIT"):
     import daemon.main
@@ -34,10 +34,10 @@ if release:
             time.sleep(.02)
         return recover(self)
     AgentdServer.recover_tasks = slow
-if os.environ.get("TEST_BREAK_OBSERVATIONS"):
+if os.environ.get("TEST_BREAK_MEMORY"):
     def broken(self):
-        raise RuntimeError("observation start fixture")
-    ObservationService.start = broken
+        raise RuntimeError("memory start fixture")
+    MemoryPipeline.start = broken
 server.main()
 """
 
@@ -171,14 +171,14 @@ class MainStartupTest(unittest.TestCase):
         self.assertEqual({path.name: path.read_bytes() for path in self.state.glob("*-runtime.json")}, files)
         self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
 
-    def test_observation_start_failure_leaves_agentd_running_and_named_in_health(self):
-        self.start(TEST_BREAK_OBSERVATIONS="1")
+    def test_memory_start_failure_leaves_agentd_running_and_named_in_health(self):
+        self.start(TEST_BREAK_MEMORY="1")
         status, body = self.ready()
         self.assertEqual(status, 200)
-        self.assertEqual(body["degraded"], ["observations"])
+        self.assertEqual(body["degraded"], ["memory_pipeline"])
         self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
         self.stop()
-        self.assertIn("observation start fixture", self.output)
+        self.assertIn("memory start fixture", self.output)
 
 
 if __name__ == "__main__":

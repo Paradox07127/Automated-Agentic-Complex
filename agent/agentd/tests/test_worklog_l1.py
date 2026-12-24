@@ -1,6 +1,5 @@
 """Work-memory L1: closed segments get one model call each, and none for what is paused, hidden or already read."""
 import datetime
-import json
 from pathlib import Path
 import sys
 import unittest
@@ -10,34 +9,7 @@ import worklog_case
 from worklog_case import Client
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
-MIN = 60
-
-
-class Observations(worklog_case.Observations):
-    """The part of ObservationService the work log reads: hook frames of the store that pass consent."""
-    count = 0
-
-    def add(self, at, role, content, session="s1", tool=None, cwd="/Users/u/Endfield"):
-        self.count += 1
-        ident = f"obs-{self.count:032x}"
-        metadata = {"app": "claude", "doc": cwd, "label": session, "kind": "live_hook", "role": role,
-                    "subrole": tool}
-        requires = ["agent_sessions"]
-        self.db.execute("INSERT OR IGNORE INTO observation_content VALUES(?,?,NULL,?)",
-                        (ident, json.dumps(content, ensure_ascii=False), at))
-        self.db.execute("INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,NULL)",
-                        (ident, "aster", at, "input_event", session, "r1", 0, json.dumps(requires),
-                         json.dumps(metadata), ident))
-        self.db.commit()
-        return ident
-
-    def get(self, ident):
-        row = self.db.execute("SELECT f.id,f.at,f.requires,f.metadata,c.text FROM observation_frames f"
-                              " JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?", (ident,)).fetchone()
-        if row is None:
-            return None
-        return {"id": row[0], "at": row[1], "requires": json.loads(row[2]), "metadata": json.loads(row[3]),
-                "text": row[4]}
+MIN, HOUR = 60, 3600
 
 
 def summary(**fields):
@@ -47,8 +19,6 @@ def summary(**fields):
 
 
 class WorkLogL1Test(worklog_case.WorkLogCase):
-    observations = Observations
-
     def session(self, start=T0, session="s1"):
         prompt = self.obs.add(start, "prompt_submit", {"prompt": "请修好 HostLink 断线重连，我喜欢先写测试"}, session)
         test = self.obs.add(start + 2 * MIN, "tool_end", {"tool_input": {"command": "swift test"},
@@ -102,10 +72,9 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.service.tick(self.now)
         before = self.rows()
         self.assertEqual([r["state"] for r in before], ["completed"])
-        # A restart forgets what was held; by then the frames' text has expired to blanks.
+        # A restart forgets what was held; by then the entries' text has expired to blanks.
         self.service.held = {}
-        self.obs.db.execute("UPDATE observation_content SET text=''")
-        self.db.commit()
+        self.obs.log.expire(T0 + 24 * 3600 + HOUR)
         self.service.client = Client([summary(title="空白")])
         self.now = T0 + 24 * 3600
         self.service.tick(self.now)
@@ -117,7 +86,7 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.service.log.blacklist = lists
         self.service.client = Client([summary()])
         self.now = T0 + 30 * MIN
-        # The frames' own windows pass; only the session's folder names what the user hides.
+        # The entries' own windows pass; only the session's folder names what the user hides.
         for rule, start, session in (("Endfield", T0, "s1"), ("/Users/u/Endfield", T0 + 30 * MIN, "s2")):
             with self.subTest(rule=rule):
                 lists.add("titles", rule)

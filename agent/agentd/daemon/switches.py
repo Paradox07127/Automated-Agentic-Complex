@@ -1,14 +1,16 @@
 from concurrent.futures import Future
 import contextlib
+from contextlib import ExitStack
 import datetime
 import math
 import secrets
 import threading
 
 from character.interactions import preset
+from daemon.lifecycle import derived_stores
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import forget_rescoped, read_consent, saved_plugins, saved_settings, stored_grants
+from observation.privacy import delete_stored, narrowed, read_consent, saved_plugins, saved_settings, scope_signature
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -54,7 +56,7 @@ class SwitchesMixin:
         else:
             logs.stop()
 
-    def forget_rescoped_observations(self, revoked=()):
+    def forget_rescoped_observations(self):
         if self.memory is None or plugins.on("screen_awareness"):
             return
         capabilities = {**dict.fromkeys(self.consent.capabilities(), True), "agent_sessions": plugins.on("coding_sessions")}
@@ -62,22 +64,50 @@ class SwitchesMixin:
             scope = self._stored_scope if self.consent.unread_at_start else read_consent(self.privacy_config, capabilities)
         except (OSError, ValueError, TypeError):
             scope = self._stored_scope
-        if revoked or scope != self._stored_scope:
+        if scope != self._stored_scope:
             self._forget_narrowed_thoughts()
-            forget_rescoped(self.memory, self.activity_db, None if revoked else scope)
+            stored = self.memory.setting("observation_permission_signature")
+            if stored is not None and narrowed(stored, *scope) != set():
+                self.forget_stored()
+                self.mark_forgotten()
             self._stored_scope = scope
+
+    def forget_stored(self):
+        """Every picture, text and step kept of what was seen, whichever kind was taken back, also of a feature that is off now."""
+        with ExitStack() as dormant:
+            timeline = self.timeline if self.state_dir is None else \
+                derived_stores(dormant, self.state_dir, self.errors, self.tally, self.timeline)[1]
+            if timeline is not None:
+                timeline.clear_typed_text()
+                timeline.clear_trees()
+        if self.coding is not None:
+            self.coding.clear()
+        if self.activity_db is not None:
+            delete_stored(self.activity_db)
+
+    def mark_forgotten(self):
+        """What was seen before now was excluded, or deleted without ending the runs that read it: a record of it that is
+        gone did not just age out."""
+        if self.memory is not None:
+            self.memory.set_setting("observations_forgotten_at", str(self.clock()))
 
     def narrowed_since_stored(self):
         """The kinds the switches no longer grant since the stored scope; None when config.json cannot be read."""
-        granted, kept_level = stored_grants(self.memory.setting("observation_permission_signature")) \
-            if self.memory is not None else (None, None)
-        if granted is None:
-            return set()
+        stored = self.memory.setting("observation_permission_signature") if self.memory is not None else None
         try:
             now, level = read_consent(self.privacy_config, dict.fromkeys(self.consent.capabilities(), True))
         except (OSError, ValueError, TypeError):
-            return None
-        return {kind for kind in granted if not now.get(kind)} | ({"window_text"} if kept_level == "window" != level else set())
+            return None if stored is not None else set()
+        return narrowed(stored, now, level) or set()
+
+    def keep_scope(self):
+        """Called before anything seen is stored, so nothing stored is wider than the stored scope."""
+        if self.memory is None or self.consent.startup_owed:  # the scope of the last run is still to be compared
+            return
+        with self.memory.db.lock, self.consent.lock:
+            scope = scope_signature(self.consent.snapshot()[0], self.consent.level)
+            if self.memory.setting("observation_permission_signature") != scope:
+                self.memory.set_setting("observation_permission_signature", scope)
 
     def _forget_narrowed_thoughts(self):
         """Her thoughts can quote what a switch now off let her see."""
@@ -89,21 +119,22 @@ class SwitchesMixin:
         self.forget_rescoped_observations()
         before = None if self.memory is None else self.memory.db.total_changes
         self._forget_narrowed_thoughts()
-        self._forget_kinds({kind for kind, on in permissions.items() if not on}, wait)
+        narrowed = self.narrowed_since_stored()
+        if narrowed:
+            self.forget_stored()
+            self.mark_forgotten()
+        self._forget_kinds({kind for kind, on in permissions.items() if not on} | (narrowed or set()), wait)
         if self.memory is not None and self.memory.db.total_changes != before:
             checkpoint(self.memory)
 
     def _forget_kinds(self, kinds, wait=False):
-        if self.attention is not None:
-            if "typed_text" in kinds:
-                self.attention.clear_typed_text()
-            if "agent_sessions" in kinds:
-                self.attention.clear_agent_sessions()
         if self.timeline is not None:
             if "typed_text" in kinds:
                 self.timeline.clear_typed_text()
             if "window_text" in kinds:
                 self.timeline.clear_trees()
+        if "agent_sessions" in kinds and self.coding is not None:
+            self.coding.clear()
         if kinds and self.memory is not None:
             self.summaries.delete_permissions(kinds)
             self.worklog.delete_permissions(kinds)
@@ -118,7 +149,7 @@ class SwitchesMixin:
         with self._turn_lock, self.consent.applying:
             revoked, read = self.consent.pending()
             self.sync_session_logs()  # stopped before the revoked rows go, so none comes back from a log
-            self.forget_rescoped_observations(revoked)
+            self.forget_rescoped_observations()
             if self.consent.startup_owed:
                 with self.consent.lock:
                     now, known = self.consent.snapshot()[0], self.consent.known()
@@ -145,6 +176,7 @@ class SwitchesMixin:
                     self.thoughts.forget()
                 if self.memory is not None:
                     self.proactive_log.forget_texts("thought")
+                self.forget_stored()
                 self._forget_kinds(revoked)
                 if self.memory is not None:
                     checkpoint(self.memory)
@@ -203,13 +235,13 @@ class SwitchesMixin:
         counts = dict.fromkeys(("task_understanding", "typed_values", "episodes", "facts"), 0)
         if not revoked:
             return counts
-        if "typed_text" in revoked and self.attention is not None:
-            counts["typed_values"] = self.attention.clear_typed_text(dry=True)
-        if "typed_text" in revoked and self.timeline is not None:
-            counts["typed_values"] += self.timeline.clear_typed_text(dry=True)
+        texts = 0
+        if self.timeline is not None:
+            counts["typed_values"], texts = self.timeline.clear_typed_text(dry=True), self.timeline.clear_trees(dry=True)
         gone = self.episodes.delete_permissions(revoked, dry=True)
         facts, more = self.memory.derived_preview(gone, gone, revoked)
-        counts["task_understanding"] = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
+        counts["task_understanding"] = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0] \
+            + self.coding.clear(dry=True) + texts
         counts["episodes"], counts["facts"] = len({str(ident) for ident in gone} | set(more)), len(facts)
         return counts
 

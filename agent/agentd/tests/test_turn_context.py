@@ -50,7 +50,7 @@ class TurnContextTests(unittest.TestCase):
         return timeline
 
     def test_what_was_done_since_the_last_summary_is_told_without_a_model_call_and_as_the_switches_allow(self):
-        tree = {'mode': 'screen_text', 'text': '回电 13812345678，周五交稿'}
+        tree = {'mode': 'window_text', 'text': '回电 13812345678，周五交稿'}
         timeline = self.timeline((1300, 'window', 'Old', '旧窗口', {}), (2, 'window', 'Mail', '收件箱', {}),
                                  (1, 'text_input', 'Mail', '收件箱', {'text': '写给 alice@example.com'}),
                                  (1, 'selection', 'Mail', '收件箱', {'text': '选中的字'}),

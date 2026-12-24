@@ -514,7 +514,6 @@
     ],
     "agentd": {
       "routes": [
-        "/context/events",
         "/context/timeline",
         "/context/activity",
         "/context/text",
@@ -529,7 +528,6 @@
     "shell": {
       "subsystems": [
         "attention",
-        "activity",
         "timeline",
         "context"
       ]

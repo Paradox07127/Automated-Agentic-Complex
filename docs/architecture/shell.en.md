@@ -115,7 +115,7 @@ Attention sampling (one tick per second; reads the front window, titles and inpu
 - In the background only Chrome (and Edge on Windows) is asked for its site and private state. A window that may be private carries no title: any other browser, and a Windows Store app whose program is unknown; a private front window is recorded as `<hidden>` as a whole; a browser whose private state is unknown sends only the app and bundle id.
 - Secure input sends no title. With `redact_sensitive` on, titles are redacted first, then cut to 256 code points.
 - When a hidden front window is under the mouse, the window under the mouse is hidden too.
-- Until agentd answers that its screen intake is on, and after it answers paused, the shell posts only the coarse beat: it reads no title, installs no AX watch and runs no activity or timeline recorder.
+- Until agentd answers that its screen intake is on, and after it answers paused, the shell posts only the coarse beat: it reads no title, installs no AX watch and runs no timeline recorder.
 
 Screen context (reading the front window's text, OCR, screenshots):
 

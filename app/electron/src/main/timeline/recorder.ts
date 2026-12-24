@@ -1,15 +1,20 @@
-// Each front window and user action as a `POST /context/timeline` record, the window with its tree and an action with what changed in it.
-import { type ActivityEvent, captureWindow } from '../../common/activity.ts';
+// Each front window, user action and typed text as a `POST /context/timeline` record, the window with its tree and an action with what changed in it.
 import type { AttentionSample, AttentionWindow, BlacklistRules, Rect } from '../../common/attention.ts';
 import { BoundedQueue } from '../../common/bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, readGate, type ReadRefusal } from '../../common/capture-rules.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
-  filterRecord, type TimelineKind, type TimelinePolicy, type TimelineRecord, type TimelineTree, toTarget,
+  filterRecord, isAction, type TimelinePolicy, timelineRecord, type TimelineRecord, type TimelineTree, toTarget,
 } from '../../common/timeline.ts';
+import { captureWindow } from '../../common/typing.ts';
+import type { AxWatchMux } from '../attention/ax-watch.ts';
+import type { WorkspaceWatch } from '../helper/workspace.ts';
+import { TypingWatch } from './typing-watch.ts';
 
 export interface TimelinePorts {
   helper: HelperPort;
+  axWatch: AxWatchMux;
+  workspace: WorkspaceWatch;
   /** `POST /context/timeline`; the HTTP status, 0 when agentd could not be reached. */
   post(body: { records: TimelineRecord[] }): Promise<number>;
   blacklist(): BlacklistRules;
@@ -65,13 +70,9 @@ function inWindow(data: Record<string, unknown>, f: AttentionWindow): boolean {
   return typeof own !== 'string' || own === f.title;
 }
 
-function base(kind: TimelineKind, ts: number, w: AttentionWindow): TimelineRecord {
-  return { ts, kind, app: w.app, bundle_id: w.bundleId, pid: w.pid, window_id: w.windowId, window_title: w.title, url_host: w.urlHost,
-    target: null, keys: null, text: null, tree: null };
-}
-
 export class TimelineRecorder {
   private readonly ports: TimelinePorts;
+  private readonly typing: TypingWatch;
   /** Records waiting to be posted; past `CAPACITY` the oldest are dropped. */
   private queue = new BoundedQueue<TimelineRecord>();
   private latestSample: AttentionSample | null = null;
@@ -114,6 +115,7 @@ export class TimelineRecorder {
 
   constructor(ports: TimelinePorts) {
     this.ports = ports;
+    this.typing = new TypingWatch({ ...ports, typedText: () => ports.policy().allowTypedText });
   }
 
   private get running(): boolean {
@@ -125,12 +127,19 @@ export class TimelineRecorder {
     this.lastPost = this.seconds();
     this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
     if (this.ports.policy().allowActions && this.on && !this.stopping) this.setActions(true);
+    this.typing.start();
+  }
+
+  /** The helper said hello (true) or went (false). */
+  helper(running: boolean): void {
+    this.typing.helper(running);
   }
 
   /** AttentionSampler's `onIntake`, also while stopped: a pause drops what was gathered before it. The next tick starts
    *  `input.actions` again. */
   intake(on: boolean): void {
     this.on = on;
+    this.typing.intake(on);
     if (on) return;
     // A new one, so a batch on its way is not put back into it.
     this.queue = new BoundedQueue();
@@ -144,6 +153,7 @@ export class TimelineRecorder {
     this.cancelTick?.();
     this.cancelTick = null;
     this.early = [];
+    this.typing.stop();
     if (this.actions) this.setActions(false);
   }
 
@@ -151,6 +161,7 @@ export class TimelineRecorder {
    *  actions of the app it shows in front. */
   update(sample: AttentionSample): void {
     this.latestSample = sample;
+    this.typing.update(sample);
     const reading = this.inflight.at(-1);
     if (reading && (!shows(sample, reading.window) || this.treeRefusal(sample, reading.window) !== null
       || !sameRect(sample.frontBounds, this.readBounds))) {
@@ -187,7 +198,7 @@ export class TimelineRecorder {
     const window = this.frontWindow(sample, f);
     const reason = captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids());
     if (reason !== null && reason !== 'secure_input') return;
-    const pending = { record: base('window', this.seconds(), f), window };
+    const pending = { record: timelineRecord('window', this.seconds(), f), window };
     if (reason === 'secure_input') {
       this.enqueue(pending);
       return;
@@ -215,25 +226,13 @@ export class TimelineRecorder {
     const window = this.frontWindow(s, f);
     const reason = captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids());
     if (reason !== null && reason !== 'secure_input') return;
-    const record = { ...base(kind, ts, f), target: toTarget(data.target), keys: str(data.keys) };
+    const record = { ...timelineRecord(kind, ts, f), target: toTarget(data.target), keys: str(data.keys) };
     if (!READ_KINDS.has(kind) || reason === 'secure_input') {
       this.enqueue({ record, window });
       return;
     }
     this.waiting.push({ record, window });
     this.scheduleRead();
-  }
-
-  /** ActivityRecorder's queued events: a value is the text typed, a selection the text selected. */
-  mirror(e: ActivityEvent): void {
-    if (!this.running || !this.actions || (e.kind !== 'value' && e.kind !== 'selection')) return;
-    const s = this.latestSample;
-    if (!s || s.locked || s.asleep) return;
-    const window = captureWindow(e, s.front, s.frontIncognito, s.secureInput);
-    const windowId = s.front !== null && s.front.pid === e.pid ? s.front.windowId : null;
-    this.enqueue({ window,
-      record: { ...base(e.kind === 'value' ? 'text_input' : 'selection', e.ts, { ...window.window, windowId }),
-        target: { role: e.role, subrole: e.subrole, title: e.label, description: null, identifier: null, value: null }, text: e.value } });
   }
 
   private seconds(): number {
@@ -381,9 +380,14 @@ export class TimelineRecorder {
     const on = policy.allowActions && this.on;
     // A restart's stop is answered before the start goes: a helper that runs requests side by side may take them out of order.
     if ((on !== this.actions && !(on && this.stopping)) || this.actionsFailed) this.setActions(on);
-    if (!policy.allowActions) this.queue.drain(BoundedQueue.CAPACITY);
+    if (!policy.allowActions) this.queue.retain((r) => !isAction(r));
+    const s = this.latestSample;
+    for (const r of s ? this.typing.tick() : []) {
+      const window = captureWindow(r, s!.front, s!.frontIncognito, s!.secureInput);
+      this.enqueue({ record: { ...r, window_id: window.window.windowId, window_title: window.window.title }, window });
+    }
     const now = this.seconds();
-    if (!this.actions || this.posting || this.queue.count === 0
+    if (this.posting || this.queue.count === 0
       || (this.queue.count < BoundedQueue.BATCH && now - this.lastPost < POST_SECONDS)) return;
     const queue = this.queue, batch = queue.drain();
     this.posting = true;

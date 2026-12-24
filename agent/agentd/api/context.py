@@ -12,21 +12,22 @@ from observation.blacklist import bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
 from observation import activity
-from observation.timeline import READ
+from observation.timeline import READ, TEXT_MAX, TREE_MAX
 from observation.user_now import ABSENT
-from daemon.constants import RAW_KINDS, RAW_PAST, RAW_TEXT
+from daemon.constants import RAW_PAST
 from infra.localtime import midnight
 from api.views import _window_id
 
-RAW_AHEAD = 5.0  # seconds past now a raw event's ts may be
+RAW_AHEAD = 5.0  # seconds past now a record's ts may be
 LOG = logging.getLogger(__name__)
 MAX_IMAGE_EDGE = 16384
 IMAGE_FIELDS = ("png_base64", "jpeg_base64")
-RAW_COUNTS = ("value_len", "shrink", "edits")
-TIMELINE_KINDS = ("window", "click", "context_menu", "shortcut", "submit", "text_input", "selection")
-TIMELINE_TEXT = {"app": None, "bundle_id": None, "window_title": 500, "keys": 64, "text": 2000}
-TARGET_TEXT = {"role": 200, "subrole": 200, "title": 200, "description": 200, "identifier": 200, "value": 2000}
-TREE_MAX = 32000
+INPUT_KINDS = ("focus", "text_input", "selection")  # recorded also with share_actions off
+TIMELINE_KINDS = ("window", "click", "context_menu", "shortcut", "submit", *INPUT_KINDS)
+WHOLE = 2_000_000  # characters of a typed or a read text; the search has all of it
+TIMELINE_TEXT = {"app": 128, "bundle_id": 256, "window_title": 500, "doc": 512, "keys": 64, "text": WHOLE}
+COUNTS = ("value_len", "shrink", "edits")
+TARGET_TEXT = {"role": 200, "subrole": 200, "title": 200, "description": 200, "identifier": 200, "value": TEXT_MAX}
 
 
 def _url_host(value):
@@ -42,27 +43,6 @@ def _in_window(ts, now):
     return isinstance(ts, (int, float)) and not isinstance(ts, bool) and now - RAW_PAST <= ts <= now + RAW_AHEAD
 
 
-def _raw_event(event, now):
-    """One POST /context/events entry as an events_raw row, or None for one that is dropped."""
-    if not isinstance(event, dict) or event.get("kind") not in RAW_KINDS or not isinstance(event.get("app"), str) \
-            or not _in_window(event.get("ts"), now) or event.get("pid") is not None and not _window_id(event["pid"]) \
-            or not isinstance(event.get("url_host"), (str, type(None))):
-        return None
-    row = {"ts": float(event["ts"]), "kind": event["kind"]}
-    for field, limit in RAW_TEXT.items():
-        value = event.get(field)
-        if not isinstance(value, (str, type(None))) or field == "value" and value is not None and len(value) > limit:
-            return None
-        row[field] = value and value[:limit]
-    for field in RAW_COUNTS:
-        value = event.get(field)
-        if value is not None and not (_window_id(value) and value >= 0):
-            return None
-        row[field] = value
-    row["url_host"] = _host_only(event.get("url_host"))
-    return row
-
-
 def _timeline_record(record, now):
     """One POST /context/timeline record with long strings cut, or None for one that is dropped."""
     optional_int = lambda v: v is None or (_window_id(v)  # noqa: E731
@@ -75,13 +55,13 @@ def _timeline_record(record, now):
     if not _in_window(ts, now):
         return None
     target, tree = record.get("target"), record.get("tree")
-    if not (all(optional_int(record.get(k)) for k in ("pid", "window_id"))
+    if not (all(optional_int(record.get(k)) for k in ("pid", "window_id", *COUNTS))
             and all(optional_str(record.get(k)) for k in (*TIMELINE_TEXT, "url_host"))
             and (target is None or isinstance(target, dict) and all(optional_str(target.get(k)) for k in TARGET_TEXT))
             and (tree is None or isinstance(tree, dict) and tree.get("mode") in ("full", "diff")
                  and isinstance(tree.get("text"), str))):
         return None
-    row = {"ts": float(ts), "kind": record["kind"], "pid": record.get("pid"), "window_id": record.get("window_id")}
+    row = {"ts": float(ts), **{k: record.get(k) for k in ("kind", "pid", "window_id", *COUNTS)}}
     row.update({k: cut(record.get(k), limit) for k, limit in TIMELINE_TEXT.items()})
     row["url_host"] = _host_only(record.get("url_host"))
     row["target"] = None if target is None else {k: cut(target.get(k), limit) for k, limit in TARGET_TEXT.items()}
@@ -89,19 +69,18 @@ def _timeline_record(record, now):
     return row
 
 
-def _read_record(ts, text, *, app, bundle_id, pid, window_id, title, url_host):
+def _read_record(kind, mode, ts, text, *, app, bundle_id, pid, window_id, title, url_host):
     """The timeline record of a window's text."""
-    return {"ts": ts, "kind": READ, "app": app or None, "bundle_id": bundle_id, "pid": pid, "window_id": window_id,
+    return {"ts": ts, "kind": kind, "app": app or None, "bundle_id": bundle_id, "pid": pid, "window_id": window_id,
             "window_title": title and title[:TIMELINE_TEXT["window_title"]], "url_host": url_host, "target": None,
-            "keys": None, "text": None, "tree": {"mode": READ, "text": text[:TREE_MAX]}}
+            "keys": None, "text": None, "tree": {"mode": mode, "text": text[:WHOLE]}}
 
 
-def _typed_record(row):
-    """The timeline record of a stored value or selection of POST /context/events."""
-    return {"ts": row["ts"], "kind": "selection" if row["kind"] == "selection" else "text_input", "app": row["app"],
-            "bundle_id": row["bundle_id"], "pid": None, "window_id": None, "window_title": row["window"],
-            "url_host": row["url_host"], "keys": None, "tree": None, "text": row["value"][:TIMELINE_TEXT["text"]],
-            "target": {**dict.fromkeys(TARGET_TEXT), "role": row["role"], "subrole": row["subrole"], "title": row["label"]}}
+def _input_only(row):
+    """What is recorded of a record while share_actions is off, or None."""
+    if row["kind"] not in INPUT_KINDS or row["kind"] == "selection" and row["text"] is None:
+        return None
+    return {**row, "tree": None, "kind": "focus" if row["kind"] == "text_input" and row["text"] is None else row["kind"]}
 
 
 def _without_input(server, body):
@@ -153,79 +132,63 @@ class ContextInputMixin:
         if self.server.capture is not None:
             self.server.capture.secure_input(beat.get("secure_input") is True)
 
-    def _attention_events(self, body):
-        store = self.server.attention
-        if store is None:
-            return self.json(503, {"error": "no_attention"})
-        # Before consent, so a revocation or a deletion in between drops the values.
-        generation, floor = store.typed_generation, store.raw_floor
-        now, typed = self.server.clock(), self.server.consent.snapshot()[0]["typed_text"]
-        kept = [row for row in (_raw_event(event, now) for event in body["events"])
-                if row is not None and not self.server.paused_at(row["ts"])]
-        if not typed:
-            for row in kept:
-                row["value"] = None
-        timeline = self.server.timeline
-        typed_generation = timeline and timeline.typed_generation
-        stored = store.ingest_events(kept, typed_generation=generation)
-        if timeline is not None and not self._actions_recorded():  # else the timeline's own records hold it
-            timeline.ingest([_typed_record(row) for row in stored if row["value"]], typed_generation, live=False)
-        agent = self.server.character_agent
-        observations = agent and agent.observations
-        if observations:
-            observations.ingest_inputs(stored, capture_valid=lambda: (store.typed_generation, store.raw_floor) == (generation, floor))
-        self.json(200, {"stored": len(stored), "dropped": len(body["events"]) - len(stored)})
-
     def _timeline_post(self, body):
-        timeline = self.server.timeline
+        timeline, server = self.server.timeline, self.server
         if timeline is None:
             return self.json(503, {"error": "no_timeline"})
-
-        def off():
-            return self.server.observation_paused() or not self._actions_recorded()
-        if off():
+        if server.observation_paused():
             return self.json(200, {"paused": True})
-        tree_generation = timeline.tree_generation
-        generation = timeline.typed_generation  # before consent, so a revocation in between drops the text
-        now, typed = self.server.clock(), self.server.consent.snapshot()[0]["typed_text"]
+        counts = server.consent.counts()  # before consent, so a revocation in between drops the text
+        now, actions = server.clock(), self._actions_recorded()
         kept = [row for row in (_timeline_record(record, now) for record in body["records"])
-                if row is not None and not self.server.paused_at(row["ts"])]
-        with self.server.consent.lock:
-            consent, level = self.server.consent.snapshot()[0], self.server.consent.level
-        secure = self.server.attention is not None and self.server.attention.secure_input()
+                if row is not None and not server.paused_at(row["ts"])]
+        with server.consent.lock:
+            consent, level = server.consent.snapshot()[0], server.consent.level
+        secure = server.attention is not None and server.attention.secure_input()
         for row in kept:
             if secure or not consent["window_text"] or level != "window":
                 row["tree"] = None
                 if row["target"] is not None and row["target"]["role"] == "AXStaticText":
                     row["target"]["title"] = None
-            if secure or not typed:
+            if secure or not consent["typed_text"]:
                 row["text"] = None
                 if row["target"] is not None:
                     row["target"]["value"] = None
-        if off():
+        if not actions:
+            kept = list(filter(None, map(_input_only, kept)))
+        if server.observation_paused() or actions and not self._actions_recorded():
             return self.json(200, {"paused": True})
-        stored = timeline.ingest(kept, typed_generation=generation, tree_generation=tree_generation)
+        server.keep_scope()
+        stored = timeline.ingest(kept, lambda: self._gone(counts), live=actions)
         self.json(200, {"stored": stored, "dropped": len(body["records"]) - stored})
 
     def _context_text(self, body):
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
-        paused = self.server.screen_paused()
-        timeline = self.server.timeline
-        generation = timeline and timeline.tree_generation  # before consent, so a revocation in between drops the text
-        result = self.server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
-        agent = self.server.character_agent
-        observations = agent and agent.observations
-        if result.get('accepted') and observations and not paused: observations.ingest_text(body)
-        with self.server.consent.lock:
-            consent, level = self.server.consent.snapshot()[0], self.server.consent.level
-        # At the level "window" recorded actions bring the text the window's controls give; other text only comes here.
-        if timeline is not None and result.get("accepted") and not paused and body["text"].strip() and consent["window_text"] \
-                and (body["source"] == "ocr" or level != "window" or not self._actions_recorded()):
-            timeline.ingest([_read_record(self.server.clock(), body["text"],
+        server = self.server
+        paused, timeline = server.screen_paused(), server.timeline
+        counts = server.consent.counts()  # before consent, so a revocation in between drops the text
+        result = server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
+        with server.consent.lock:
+            consent, level = server.consent.snapshot()[0], server.consent.level
+        if timeline is not None and result.get("accepted") and not paused and body["text"].strip() and consent["window_text"]:
+            # At the level "window" recorded actions bring the text the window's controls give; other text only comes here.
+            told = body["source"] != "ocr" and level == "window" and self._actions_recorded()
+            server.keep_scope()
+            timeline.ingest([_read_record("preview" if told else READ, "ocr" if body["source"] == "ocr" else "window_text",
+                                          server.clock(), self._masked(body["text"]),
                                           **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})],
-                            tree_generation=generation, live=False)
+                            lambda: self._gone(counts), live=False)
         self.json(202,result)
+
+    def _gone(self, counts):
+        """The kinds no longer stored: taken back since counts, or withheld by secure input that began meanwhile."""
+        attention = self.server.attention
+        withheld = {"typed_text", "window_text"} if attention is not None and attention.secure_input() else set()
+        return self.server.consent.revoked_since(counts) | withheld
+
+    def _masked(self, text):
+        return text if self.server.egress is None else self.server.egress.observed(text)
 
     def _context_image(self, body):
         if not _url_host(body.get("url_host")):

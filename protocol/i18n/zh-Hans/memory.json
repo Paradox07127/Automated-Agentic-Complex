@@ -225,7 +225,6 @@
     "origin": {
       "timeline_summary": "整理片段",
       "native_ax": "窗口文字",
-      "native_ax_tree": "窗口控件",
       "input_event": "交互",
       "selection": "选中文字",
       "screen_keyframe": "屏幕截图"

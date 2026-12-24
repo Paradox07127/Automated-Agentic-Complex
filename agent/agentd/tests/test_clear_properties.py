@@ -233,9 +233,9 @@ class Run:
         """A window, what was typed in it and its timeline record, as the shell sends them."""
         world, ts = self.world, time.time() - age
         beat = {"ts": ts, "idle_s": 0, "window": {"front": {"app": app, "window_id": 7, "title": f"窗口{title}"}}}
-        typed_body = {"events": [{"ts": ts, "kind": "value", "app": app, "value": f"输入{typed}"}]}
-        record_body = {"records": [{"ts": ts, "kind": "window", "app": app, "window_title": f"标题{record}"}]}
-        for path, body, token in (("/user/coarse", beat, UI), ("/context/events", typed_body, UI), ("/context/timeline", record_body, UI)):
+        record_body = {"records": [{"ts": ts, "kind": "window", "app": app, "window_title": f"标题{record}"},
+                                   {"ts": ts, "kind": "text_input", "app": app, "text": f"输入{typed}"}]}
+        for path, body, token in (("/user/coarse", beat, UI), ("/context/timeline", record_body, UI)):
             status, answer = world.request("POST", path, body, token)
             assert status == 200, (path, status, answer)
         for sub, mark in (("title", title), ("typed", typed), ("record", record)):

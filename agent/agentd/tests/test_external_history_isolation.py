@@ -7,14 +7,13 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from support import enable_plugins, link_dir, linked_file, request, serve_in_thread
+from support import enable_plugins, give_stores, link_dir, linked_file, request, serve_in_thread
 from daemon.agentd_server import AgentdServer
 from infra import plugins
-from observation.attention import AGENT_KINDS, AttentionStore
+from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from sessions import tail
 from sessions.approvals import ApprovalBroker
@@ -72,10 +71,8 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.addCleanup(self.close)
         self.server.share_agent_sessions = True
         self.server.share_typed_text = True
-        self.observed = []  # every body the observation store was given
-        self.server.character_agent = SimpleNamespace(
-            observations=SimpleNamespace(ingest_hook=lambda event, body, **kwargs: self.observed.append(body)),
-            cancel=lambda *args: None, close=lambda: None)
+        give_stores(self, self.server, self.base)
+        self.server.character = "aster"
         self.logged = []  # every body the session logs handed to the server
         self.now = 0.0
 
@@ -109,11 +106,14 @@ class SessionLogIsolationTest(unittest.TestCase):
         return self.request("POST", f"/hook/{source}", {"hook_event_name": name, "session_id": session,
                                                          "cwd": "/w", **extra}, token=HOOK)
 
-    def raw(self):
-        return self.attention.db.execute("SELECT * FROM events_raw ORDER BY id").fetchall()
+    def steps(self):
+        return self.server.activity_db.execute("SELECT * FROM coding_entries ORDER BY id").fetchall()
+
+    def texts(self, role):
+        return {r[0] for r in self.server.activity_db.execute("SELECT text FROM coding_entries WHERE role = ?", (role,))}
 
     def prompts(self):
-        return {r[0] for r in self.attention.db.execute("SELECT value FROM events_raw WHERE kind = 'prompt'")}
+        return self.texts("prompt_submit")
 
     def watch(self):
         """[(call, path)] of every stat, lstat, scandir and open until the returned stop() is called."""
@@ -227,8 +227,7 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.assertLessEqual({str(self.claude_dir / "inside.jsonl"), str(self.codex_dir / "rollout-inside.jsonl")},
                              opened)
         self.assertEqual(self.prompts(), {"INSIDE claude", "INSIDE codex"})
-        self.assertNotIn("OUTSIDE", json.dumps(self.raw()))
-        self.assertNotIn("OUTSIDE", json.dumps(self.observed))
+        self.assertNotIn("OUTSIDE", json.dumps(self.steps()))
 
     def test_only_hook_shaped_fields_leave_the_logs(self):
         """Rule (c): thinking, toolUseResult, attachments, base_instructions and reasoning never reach a store."""
@@ -241,12 +240,10 @@ class SessionLogIsolationTest(unittest.TestCase):
                          {(name, session) for session in ("fixture-claude", "fixture-codex")
                           for name in ("UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop")})
         self.assertEqual(self.prompts(), {"Run the fixture tests"})
-        self.assertIn("All fixture tests pass",
-                      {r[0] for r in self.attention.db.execute("SELECT value FROM events_raw")})
-        self.assertTrue(self.observed)
+        self.assertIn("All fixture tests pass", self.texts("stop"))
         sessions = [vars(s) for s in self.server.registry.sessions.values()]
         self.assertEqual({s["session_id"] for s in sessions}, {"fixture-claude", "fixture-codex"})
-        for where, stored in (("events_raw", self.raw()), ("observations", self.logged + self.observed),
+        for where, stored in (("the steps", self.steps()), ("the logs", self.logged),
                               ("registry", sessions)):
             self.assertNotIn(CANARY, json.dumps(stored, default=str), where)
 
@@ -262,9 +259,7 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.server.share_agent_sessions = False
         self.server.sync_privacy()
         self.assertFalse(self.logs.running)
-        kinds = ", ".join("?" * len(AGENT_KINDS))
-        self.assertEqual(self.attention.db.execute(f"SELECT COUNT(*) FROM events_raw WHERE kind IN ({kinds})",
-                                                   AGENT_KINDS).fetchone()[0], 0)
+        self.assertEqual(self.steps(), [])
 
     def test_lines_present_when_reading_starts_are_not_ingested(self):
         """Rule (e): a file there at the start is read from its end; one that appears later from its start."""

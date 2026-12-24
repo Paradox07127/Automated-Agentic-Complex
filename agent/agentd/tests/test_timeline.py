@@ -9,7 +9,7 @@ import types
 import unittest
 
 import support
-from support import UI
+from support import UI, typed
 from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -69,6 +69,18 @@ class TimelineTest(unittest.TestCase):
         self.timeline.clear(since=T0)
         self.assertEqual(self.timeline.ingest([row(self.now - 1), row(self.now + 1)]), 1)
 
+    def test_excluding_an_app_that_was_only_in_front_leaves_the_summary_made_from_a_page(self):
+        page = row(T0 + 2, kind="page", app=None, bundle_id=None, window_title="Spec", url_host="docs.test", target=None,
+                   tree={"mode": "page", "text": "the spec"})
+        self.timeline.ingest([row(T0 + 1, kind="focus", app="Mail", target=None, tree=None), page])
+        revision = self.timeline.revision
+        self.assertTrue(self.timeline.add_summary(int(T0), "# read the spec", revision))
+        for app, segments, kinds in (("Mail", set(), ["page"]), (None, {int(T0)}, [])):
+            with self.subTest(app=app):
+                self.assertEqual(self.timeline.delete_hidden(lambda window: window["app"] == app), segments)
+                self.assertEqual([kind for kind, in self.timeline.db.execute("SELECT kind FROM timeline")], kinds)
+                self.assertEqual(self.timeline.revision == revision, not segments)
+
     def test_a_summary_goes_after_30_days_or_with_the_shorter_history_retention(self):
         ages = {31: int(T0) - 31 * 86400, 8: int(T0) - 8 * 86400, 1: int(T0) - 86400}
         for retention, kept in ((None, {8, 1}), (30 * 86400, {8, 1}), (7 * 86400, {1})):
@@ -83,16 +95,24 @@ class TimelineTest(unittest.TestCase):
                 self.timeline.summaries.expire(T0)
                 self.assertEqual(self.timeline.revision, revision)
 
-    def test_clear_typed_text_and_a_stale_generation_drop_the_text(self):
-        generation = self.timeline.typed_generation
-        self.timeline.ingest([row(T0 + 1, text="你好")])
+    def test_what_was_judged_before_a_kind_was_taken_back_is_stored_without_that_kind(self):
+        text = {"target": {"role": "AXStaticText", "title": "账单", "value": "余额"}, "text": "再见"}
+        for gone, shown in ((set(), ("账单", "余额", "再见", "+ AXButton Run")), ({"typed_text"}, ("账单", None, None, "+ AXButton Run")),
+                            ({"window_text"}, (None, "余额", "再见", None)), ({"page_text"}, ("账单", "余额", "再见", "+ AXButton Run"))):
+            with self.subTest(gone=gone):
+                self.timeline.clear()
+                self.now += 1
+                self.assertEqual(self.timeline.ingest([row(self.now, **text)], lambda: gone), 1)
+                [r] = self.timeline.records(int(T0) + 3000 // 600 * 600)
+                self.assertEqual((r["target"]["title"], r["target"]["value"], r["text"], r["tree"] and r["tree"]["text"]), shown)
+
+    def test_clear_typed_text_leaves_the_rest_of_the_record(self):
+        self.timeline.ingest([row(T0 + 1, text="你好", value_len=2)])
         self.assertEqual(self.timeline.clear_typed_text(dry=True), 1)
         self.timeline.clear_typed_text()
-        self.timeline.ingest([row(T0 + 2, text="再见")], typed_generation=generation)
-        records = self.timeline.records(int(T0))
-        self.assertEqual([(r["text"], r["target"]["value"]) for r in records], [(None, None), (None, None)])
-        self.assertEqual(records[0]["target"]["title"], "Run")
-        self.assertEqual(records[0]["tree"], {"mode": "diff", "text": "+ AXButton Run"})
+        [r] = self.timeline.records(int(T0))
+        self.assertEqual((r["text"], r["value_len"], r["target"]["value"], r["target"]["title"]), (None, 2, None, "Run"))
+        self.assertEqual(r["tree"], {"mode": "diff", "text": "+ AXButton Run"})
 
     def test_what_a_clear_a_reader_blocked_removes_leaves_the_disk_once_the_reader_goes(self):
         marker = "TIMELINE-MARKER-" + "93b4e1" * 6
@@ -186,12 +206,39 @@ class TimelineServerTest(unittest.TestCase):
         self.now += 10
         self.assertEqual(self.post(self.record(15), self.record()), (200, {"stored": 1, "dropped": 1}))
 
-    def test_without_share_actions_nothing_is_stored(self):
+    def test_without_share_actions_only_the_input_is_stored_and_shown_to_nobody_as_an_action(self):
+        self.server.share_typed_text = True
+        shown = {"app": "Code", "tree": {"mode": "full", "text": "AXWindow server.py"}}
         for settings in ({"share_actions": False}, {}):
             with self.subTest(settings=settings):
-                self.save(share_window_text=True, screen_context_level="window", **settings)
-                self.assertEqual(self.post(self.record()), (200, {"paused": True}))
-                self.assertEqual(self.stored(), [])
+                self.save(share_window_text=True, share_typed_text=True, screen_context_level="window", **settings)
+                self.server.timeline.clear()
+                self.now += 1
+                self.assertEqual(self.post(self.record(kind="click", target={"role": "AXButton", "title": "Pay"}, **shown),
+                                           self.record(kind="window", **shown), self.record(kind="shortcut", keys="cmd+s"),
+                                           self.record(kind="focus", doc="/w/server.py", text=None), self.record(value_len=3)),
+                                 (200, {"stored": 2, "dropped": 3}))
+                rows = self.server.timeline.db.execute("SELECT kind, doc, text, tree_text, value_len FROM timeline ORDER BY id").fetchall()
+                self.assertEqual(rows, [("focus", "/w/server.py", None, None, None), ("text_input", None, "写一半", None, 3)])
+                self.assertIsNone(self.server.timeline.now()["app"])
+
+    def test_one_typed_sentence_is_stored_once_and_goes_with_the_last_fifteen_minutes_and_an_older_one_stays(self):
+        self.server.share_typed_text = True
+        sentence = "ONE-SENTENCE-" + "5b1e" * 6
+        self.save(share_typed_text=True, share_actions=True)
+        self.server.timeline.ingest([typed(self.now - 1800, "older")])
+        self.assertEqual(self.post(typed(self.now, sentence, target={"role": "AXTextArea", "value": None})), (200, {"stored": 1, "dropped": 0}))
+
+        def copies():
+            state = Path(self.tmp.name)
+            for path in state.glob("*.sqlite"):
+                db = sqlite3.connect(path)
+                db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                db.close()
+            return sum(path.read_bytes().count(sentence.encode()) for path in state.rglob("*") if path.is_file())
+        self.assertEqual(copies(), 1)
+        self.assertEqual(self.request("DELETE", "/observation?range=15m")[0], 200)
+        self.assertEqual((copies(), [r["text"] for r in self.stored()]), (0, ["older"]))
 
     def test_secure_input_keeps_no_text_value_or_tree(self):
         self.server.share_typed_text = True

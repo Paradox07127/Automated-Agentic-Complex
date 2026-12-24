@@ -515,7 +515,6 @@ export const PLUGINS = [
     ],
     "agentd": {
       "routes": [
-        "/context/events",
         "/context/timeline",
         "/context/activity",
         "/context/text",
@@ -530,7 +529,6 @@ export const PLUGINS = [
     "shell": {
       "subsystems": [
         "attention",
-        "activity",
         "timeline",
         "context"
       ]

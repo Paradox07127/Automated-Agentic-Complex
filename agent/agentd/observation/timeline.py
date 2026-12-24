@@ -6,17 +6,27 @@ from infra.store import open_derived
 from observation import now as now_rules
 from observation.blacklist import HIDDEN, judges
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 SEGMENT_S = 600
 KEEP_S = 24 * 3600
-READ = "screen_text"  # the kind whose tree is a window's text as lines, mode = the kind
+READ = "screen_text"  # the kind whose tree is a window's text as lines
+MODES = ("window_text", "ocr")  # tree modes of such a text: read from the window, from its picture
+# Kinds only search, reading one record and user_state see: where the input is, and a text the summary has in another form.
+ASIDE = ("focus", "preview")
+SHOWN = f"kind NOT IN {ASIDE}"
+TEXTS = f"(tree_mode IN {MODES} OR kind IN ('text_input', 'selection') AND text IS NOT NULL)"
+TEXT_MAX, TREE_MAX = 2000, 32000  # characters of a record's text and tree its other readers get
 SCREEN = ("tree_mode IS NOT NULL"
           " OR json_extract(target, '$.role') IS 'AXStaticText' AND json_extract(target, '$.title') IS NOT NULL")
 FROM_WINDOW, FROM_PAGE, FROM_PICTURE = 1, 2, 4  # bits of a summary's `screen`: what of the screen it was made from; only summaries of earlier versions have FROM_PAGE
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
-COLUMNS = ("ts", "segment", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "target",
-           "keys", "text", "tree_mode", "tree_text")
+COLUMNS = ("ts", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "doc", "target", "keys",
+           "text", "value_len", "shrink", "edits", "tree_mode", "tree_text")
+CUT = ", ".join({"text": f"substr(text, 1, {TEXT_MAX})", "tree_text": f"substr(tree_text, 1, {TREE_MAX})"}.get(c, c)
+                for c in COLUMNS)
+SEGMENT = f"CAST(ts / {SEGMENT_S} AS INTEGER) * {SEGMENT_S}"
 WINDOW = ("app", "bundle_id", "url_host", "window_title")
+INPUTS = 500
 
 
 class Timeline:
@@ -25,17 +35,18 @@ class Timeline:
         self.blacklist, self.summaries, self.clock = blacklist, summaries, clock
         self.lock = threading.Lock()
         self.db = open_derived(path, SCHEMA_VERSION)
-        self.db.execute("CREATE TABLE IF NOT EXISTS timeline (id INTEGER PRIMARY KEY, ts REAL, segment INTEGER,"
-                        " kind TEXT, app TEXT, bundle_id TEXT, pid INTEGER, window_id INTEGER, window_title TEXT,"
-                        " url_host TEXT, target TEXT, keys TEXT, text TEXT, tree_mode TEXT, tree_text TEXT)")
-        self.db.execute("CREATE INDEX IF NOT EXISTS timeline_segment_ts ON timeline (segment, ts)")
+        # AUTOINCREMENT: a model is given ids, and the id of a deleted record must not come to name another one
+        self.db.execute("CREATE TABLE IF NOT EXISTS timeline (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, kind TEXT,"
+                        " app TEXT, bundle_id TEXT, pid INTEGER, window_id INTEGER, window_title TEXT, url_host TEXT,"
+                        " doc TEXT, target TEXT, keys TEXT, text TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER,"
+                        " tree_mode TEXT, tree_text TEXT)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS timeline_ts ON timeline (ts)")
         self.db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
         row = self.db.execute("SELECT state FROM now").fetchone()
         self.state = json.loads(row[0]) if row else now_rules.EMPTY
-        self.tree_generation = 0
-        self.typed_generation = 0  # clear_typed_text() bumps it; a batch checked before that keeps no text
         self.floor = float("-inf")  # clock time of the last clear; nothing from before it is stored
         self._revision = 0
+        self.serial = 0  # +1 at each batch stored
         self._lists = blacklist.rules()
         self.expire(clock())
 
@@ -51,46 +62,53 @@ class Timeline:
         with self.lock:
             self.db.close()
 
-    def ingest(self, records, typed_generation=None, tree_generation=None, live=True):
-        """live False: records that do not follow the window in front, so the current window stays."""
+    def ingest(self, records, revoked=frozenset, live=True):
+        """revoked(): the kinds of consent taken back since the records were judged. live False: records that do not
+        follow the window in front, so the current window stays."""
         with self.lock:
             # Under the lock, so a clear() or a delete_hidden() meanwhile counts.
             hides, _ = judges(self.blacklist)
             kept = [r for r in records if r["ts"] > self.floor and not _hidden(hides, r)]
-            stale = typed_generation is not None and typed_generation != self.typed_generation
-            stale_tree = tree_generation is not None and tree_generation != self.tree_generation
-            latest = self.db.execute("SELECT ts FROM timeline ORDER BY segment DESC, ts DESC LIMIT 1").fetchone()
+            gone = revoked()
+            latest = self.db.execute(f"SELECT ts FROM timeline WHERE {SHOWN} ORDER BY ts DESC LIMIT 1").fetchone()
             stored = []
             with self.db:  # all rows and the state or, when one fails, none
                 for r in kept:
-                    target = r["target"] if r["target"] is None or not stale else {**r["target"], "value": None}
-                    if stale_tree and target and target["role"] == "AXStaticText":
+                    target, text, tree = r["target"], r["text"], r["tree"]
+                    if "window_text" in gone:
+                        tree = None
+                    if "typed_text" in gone:
+                        target, text = target and {**target, "value": None}, None
+                    if "window_text" in gone and target and target["role"] == "AXStaticText":
                         target = {**target, "title": None}
-                    tree = {} if stale_tree else r["tree"] or {}
-                    segment = int(r["ts"] // SEGMENT_S) * SEGMENT_S
-                    if r["kind"] == READ and (stale_tree or self.db.execute(
-                            "SELECT 1 FROM timeline WHERE segment = ? AND kind = ? AND app IS ? AND window_title IS ?"
-                            " AND url_host IS ? AND tree_text = ?", (segment, r["kind"], r["app"], r["window_title"],
-                                                                     r["url_host"], tree["text"])).fetchone()):
+                    if (r["tree"] or {}).get("mode") in MODES and (tree is None or self._read_before(r)):
                         continue
-                    row = (r["ts"], segment, r["kind"], r["app"], r["bundle_id"],
-                           r["pid"], r["window_id"], r["window_title"], r["url_host"],
-                           None if target is None else json.dumps(target, ensure_ascii=False), r["keys"],
-                           None if stale else r["text"], tree.get("mode"), tree.get("text"))
-                    ident = self.db.execute(f"INSERT INTO timeline ({', '.join(COLUMNS)}) VALUES"
-                                            f" ({', '.join('?' * len(COLUMNS))})", row).lastrowid
-                    stored.append({**r, "id": ident, "target": target})
+                    row = {**r, "target": target and json.dumps(target, ensure_ascii=False), "text": text,
+                           "tree_mode": tree and tree["mode"], "tree_text": tree and tree["text"]}
+                    ident = self.db.execute(f"INSERT INTO timeline ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
+                                            [row.get(column) for column in COLUMNS]).lastrowid
+                    if r["kind"] not in ASIDE:
+                        stored.append({**r, "id": ident, "target": target})
                 if stored and live:
                     latest_ts = latest[0] if latest and self.state["start_id"] is not None else None
                     self._save(now_rules.advance(self.state, stored, self.clock(), latest_ts))
+            self.serial += bool(kept)
         return len(kept)
+
+    def _read_before(self, r):
+        """Under the lock: the same text was read there in the same ten minutes."""
+        start = r["ts"] // SEGMENT_S * SEGMENT_S
+        return self.db.execute(
+            "SELECT 1 FROM timeline WHERE ts >= ? AND ts < ? AND kind = ? AND app IS ? AND window_title IS ? AND url_host IS ?"
+            " AND tree_text = ?", (start, start + SEGMENT_S, r["kind"], r["app"], r["window_title"], r["url_host"],
+                                   r["tree"]["text"])).fetchone() is not None
 
     def now(self):
         columns = ("id", "kind", *WINDOW, "target", "text")
         with self.lock:
             state = self.state
             ids = [i for i in (state["window_src"], *(a["id"] for a in state["actions"])) if i is not None]
-            rows = self.db.execute(f"SELECT {', '.join(columns)} FROM timeline WHERE id IN"
+            rows = self.db.execute(f"SELECT id, kind, {', '.join(WINDOW)}, target, substr(text, 1, {TEXT_MAX}) FROM timeline WHERE id IN"
                                    f" ({', '.join('?' * len(ids))})", ids).fetchall()
         live, (hides, _) = {}, judges(self.blacklist)
         for row in rows:
@@ -114,33 +132,69 @@ class Timeline:
             self._save(state)
 
     def segments(self, since=None):
-        sql, args = f"SELECT segment, COUNT(*), MIN(ts), MAX(ts), MAX(kind = '{READ}') FROM timeline", ()
-        if since is not None:
-            sql, args = sql + " WHERE segment > ?", (since - SEGMENT_S,)
+        first = float("-inf") if since is None else (since // SEGMENT_S) * SEGMENT_S
         with self.lock:
-            rows = self.db.execute(sql + " GROUP BY segment ORDER BY segment", args).fetchall()
+            rows = self.db.execute(f"SELECT {SEGMENT}, COUNT(*), MIN(ts), MAX(ts), MAX(kind = '{READ}') FROM timeline"
+                                   f" WHERE ts >= ? AND {SHOWN} GROUP BY 1 ORDER BY 1", (first,)).fetchall()
         return [{"segment": s, "records": n, "first_ts": first, "last_ts": last, "read": bool(read)}
                 for s, n, first, last, read in rows]
 
     def records(self, segment):
+        return self._read(f"SELECT id, {CUT} FROM timeline WHERE ts >= ? AND ts < ? AND {SHOWN} ORDER BY ts, id",
+                          (segment, segment + SEGMENT_S))
+
+    def inputs(self, since):
+        """The latest INPUTS records of where the input was and what was typed since then, whole, oldest first."""
+        return self._read(f"SELECT id, {', '.join(COLUMNS)} FROM timeline WHERE ts >= ? AND kind IN ('focus', 'text_input')"
+                          " ORDER BY ts DESC, id DESC LIMIT ?", (since, INPUTS))[::-1]
+
+    def record(self, ident):
+        """One stored text, whole; None when it is gone, hidden or no text."""
+        return next(iter(self._read(f"SELECT id, {', '.join(COLUMNS)} FROM timeline WHERE id = ? AND {TEXTS}", (ident,))), None)
+
+    def before(self, record):
+        """The id of the text read or typed at the same place just before the record, or None."""
+        where = {"COALESCE(tree_mode, kind)": record["tree"]["mode"] if record["tree"] else record["kind"],
+                 **{key: record[key] for key in ("bundle_id", "window_id", "doc")},
+                 "json_extract(target, '$.role')": (record["target"] or {}).get("role")}
+        if record["window_id"] is None and record["doc"] is None:
+            where.update({key: record[key] for key in ("url_host", "window_title")})
         with self.lock:
-            rows = self.db.execute(f"SELECT id, {', '.join(COLUMNS)} FROM timeline WHERE segment = ?"
-                                   " ORDER BY ts, id", (segment,)).fetchall()
+            row = self.db.execute(f"SELECT id FROM timeline WHERE (ts, id) < (?, ?) AND {TEXTS} AND"
+                                  f" {' AND '.join(f'{key} IS ?' for key in where)} ORDER BY ts DESC, id DESC LIMIT 1",
+                                  (record["ts"], record["id"], *where.values())).fetchone()
+        return row and row[0]
+
+    def search(self, query, since, before, limit):
+        """[(id, ts)] of the texts that hold query, or whose title does, older than before (ts, "rec-<id>"), newest first."""
+        with self.lock:
+            return self.db.execute(f"SELECT id, ts FROM timeline WHERE {TEXTS} AND ts >= ? AND (ts, 'rec-' || id) < (?, ?)"
+                                   " AND (?4 = '' OR instr(lower(COALESCE(tree_text, text)), lower(?4))"
+                                   " OR instr(lower(window_title), lower(?4))) ORDER BY ts DESC, 'rec-' || id DESC LIMIT ?5",
+                                   (since, *before, query, limit)).fetchall()
+
+    def _read(self, sql, args):
+        with self.lock:
+            rows = self.db.execute(sql, args).fetchall()
         records, (hides, _) = [], judges(self.blacklist)
         for row in rows:
             r = dict(zip(("id", *COLUMNS), row))
             if _hidden(hides, r):
                 continue
-            del r["segment"]
             r["target"] = None if r["target"] is None else json.loads(r["target"])
             mode, text = r.pop("tree_mode"), r.pop("tree_text")
             r["tree"] = None if mode is None else {"mode": mode, "text": text}
             records.append(r)
         return records
 
+    def oldest(self):
+        with self.lock:
+            return self.db.execute("SELECT MIN(ts) FROM timeline").fetchone()[0]
+
     def expire(self, now):
         with self.lock:
-            old = [segment for segment, in self.db.execute("SELECT DISTINCT segment FROM timeline WHERE ts < ?", (now - KEEP_S,))]
+            old = [segment for segment, in self.db.execute(f"SELECT DISTINCT {SEGMENT} FROM timeline WHERE ts < ? AND {SHOWN}",
+                                                           (now - KEEP_S,))]
             if old and self.summaries is not None and not self.summaries.summarized().issuperset(old):
                 self._revision += 1
             self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,))
@@ -161,25 +215,24 @@ class Timeline:
         return deleted
 
     def delete_hidden(self, hides):
-        """The segments that lost a record."""
+        """The segments that lost a record a summary is made from."""
         with self.lock:
-            rows = self.db.execute(f"SELECT id, segment, {', '.join(WINDOW)} FROM timeline").fetchall()
-            gone = [(rowid, segment) for rowid, segment, *window in rows
-                    if hides(_window(dict(zip(WINDOW, window))))]
-            self.db.executemany("DELETE FROM timeline WHERE id = ?", [(rowid,) for rowid, _ in gone])
-            ids = {rowid for rowid, _ in gone}
-            self._prune(lambda rowid, _: rowid in ids)
-            if gone:
+            rows = self.db.execute(f"SELECT id, {SEGMENT}, {SHOWN}, {', '.join(WINDOW)} FROM timeline").fetchall()
+            gone = {rowid: shown and segment for rowid, segment, shown, *window in rows
+                    if hides(_window(dict(zip(WINDOW, window))))}
+            self.db.executemany("DELETE FROM timeline WHERE id = ?", [(rowid,) for rowid in gone])
+            self._prune(lambda rowid, _: rowid in gone)
+            segments = {segment for segment in gone.values() if segment}
+            if segments:
                 self._revision += 1
             self.db.commit()
             self.db.truncate_wal()
-        return {segment for _, segment in gone}
+        return segments
 
     def clear_typed_text(self, dry=False):
         with self.lock:
             if dry:
                 return self.db.execute(f"SELECT COUNT(*) FROM timeline WHERE {TYPED}").fetchone()[0]
-            self.typed_generation += 1
             self.db.execute("UPDATE timeline SET text = NULL,"
                             " target = CASE WHEN target IS NULL THEN NULL ELSE json_set(target, '$.value', NULL) END"
                             f" WHERE {TYPED}")
@@ -187,10 +240,11 @@ class Timeline:
             self.db.commit()
             self.db.truncate_wal()  # the revoked text must leave the -wal too
 
-    def clear_trees(self):
+    def clear_trees(self, dry=False):
         with self.lock:
-            self.tree_generation += 1
-            self.db.execute("DELETE FROM timeline WHERE kind = 'screen_text'")
+            if dry:
+                return self.db.execute(f"SELECT COUNT(*) FROM timeline WHERE {SCREEN}").fetchone()[0]
+            self.db.execute("DELETE FROM timeline WHERE tree_mode IN ('window_text', 'ocr')")
             self.db.execute("UPDATE timeline SET tree_mode = NULL, tree_text = NULL, target = CASE"
                             " WHEN json_extract(target, '$.role') = 'AXStaticText' THEN json_set(target, '$.title', NULL)"
                             f" ELSE target END WHERE {SCREEN}")
@@ -201,12 +255,13 @@ class Timeline:
     def add_summary(self, segment, text, revision, sources=(), pictured=()):
         """sources: the segments, besides the last hour's, whose summaries were read for it; pictured: the WINDOW fields
         of each picture it was given."""
+        span = segment, segment + SEGMENT_S
         with self.lock:
             window, typed = self.db.execute(f"SELECT MAX({SCREEN}), MAX({TYPED}) FROM timeline"
-                                            " WHERE segment = ?", (segment,)).fetchone()
+                                            f" WHERE ts >= ? AND ts < ? AND {SHOWN}", span).fetchone()
             screen, typed = (window and FROM_WINDOW or 0) | (pictured and FROM_PICTURE or 0), typed or 0
             windows = {tuple(w) for w in self.db.execute(f"SELECT DISTINCT {', '.join(WINDOW)} FROM timeline"
-                                                         " WHERE segment = ?", (segment,))} | set(pictured)
+                                                         f" WHERE ts >= ? AND ts < ? AND {SHOWN}", span)} | set(pictured)
             return self.summaries.add(segment, text, screen, typed, windows, lambda: revision == self.revision, sources)
 
 

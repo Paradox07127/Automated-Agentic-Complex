@@ -141,18 +141,13 @@ SCHEMA = (
 )
 
 # What activity.sqlite holds: open_derived empties it when this number changes.
-ACTIVITY_VERSION = 1
+ACTIVITY_VERSION = 2
 
 ACTIVITY = (
-    'CREATE TABLE IF NOT EXISTS observation_content (hash TEXT PRIMARY KEY,text TEXT NOT NULL,image BLOB,created_at REAL NOT NULL)',
-    'CREATE INDEX IF NOT EXISTS observation_content_created ON observation_content(hash,created_at)',
-    'CREATE INDEX IF NOT EXISTS observation_content_image ON observation_content(created_at,hash) WHERE image IS NOT NULL',
-    "CREATE INDEX IF NOT EXISTS observation_content_text ON observation_content(created_at,hash) WHERE text!=''",
-    'CREATE TABLE IF NOT EXISTS observation_frames (id TEXT PRIMARY KEY,character_id TEXT NOT NULL,at REAL NOT NULL,origin TEXT NOT NULL,source_key TEXT NOT NULL,revision TEXT NOT NULL,consent_epoch INTEGER NOT NULL,requires TEXT NOT NULL,metadata TEXT NOT NULL,content_hash TEXT NOT NULL,previous_id TEXT)',
+    # the pictures her semantic runs may open; image: NULL past IMAGE_KEEP_S
+    "CREATE TABLE IF NOT EXISTS observation_frames (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, at REAL NOT NULL,"
+    " requires TEXT NOT NULL, source TEXT NOT NULL, metadata TEXT NOT NULL, hash TEXT NOT NULL, image BLOB)",
     'CREATE INDEX IF NOT EXISTS observation_frame_time ON observation_frames(character_id,at)',
-    'CREATE INDEX IF NOT EXISTS observation_frame_expiry ON observation_frames(at)',
-    'CREATE INDEX IF NOT EXISTS observation_frame_content ON observation_frames(content_hash)',
-    'CREATE INDEX IF NOT EXISTS observation_frame_latest_hash ON observation_frames(character_id,source_key,at,id,content_hash)',
     'CREATE TABLE IF NOT EXISTS observation_analyses (id TEXT PRIMARY KEY,character_id TEXT NOT NULL,at REAL NOT NULL,run_id TEXT NOT NULL,body TEXT NOT NULL,dependencies TEXT NOT NULL)',
     'CREATE INDEX IF NOT EXISTS observation_analyses_character ON observation_analyses(character_id,at)',
     'CREATE INDEX IF NOT EXISTS observation_analyses_expiry ON observation_analyses(at)',
@@ -167,10 +162,12 @@ ACTIVITY = (
     "CREATE INDEX IF NOT EXISTS trace_events_day_kind ON trace_events (day, kind)",
     "CREATE INDEX IF NOT EXISTS trace_events_inputs ON trace_events (kind, julianday(t_wall) DESC, id) WHERE kind='input.received'",
     "CREATE INDEX IF NOT EXISTS trace_events_input_turn ON trace_events (turn_id, id) WHERE kind='input.received'",
-    """CREATE TRIGGER IF NOT EXISTS observation_frame_cleanup AFTER DELETE ON observation_frames BEGIN
-        DELETE FROM observation_content WHERE hash=OLD.content_hash
-            AND NOT EXISTS (SELECT 1 FROM observation_frames WHERE content_hash=OLD.content_hash);
-    END""",
+    # one step of a coding agent's session as sessions.coding_log keeps it; tag: the kind of line the work record
+    # makes of it, NULL for none
+    "CREATE TABLE IF NOT EXISTS coding_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, character_id TEXT NOT NULL,"
+    " at REAL NOT NULL, agent TEXT NOT NULL, session TEXT NOT NULL, role TEXT NOT NULL, tool TEXT, cwd TEXT, title TEXT,"
+    " bundle_id TEXT, tag TEXT, text TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS coding_entries_at ON coding_entries (at)",
 )
 
 
@@ -407,7 +404,7 @@ USER_DATA = frozenset(("history_turns", "own_sessions", "trace_events", "facts",
                        "personal_goals", "personal_jobs", "personal_job_events", "personal_job_leases",
                        "agent_memory_processed", "memory_tombstones", "conversations", "conversation_turns",
                        "conversation_settings", "session_management", "personal_job_runs", "personal_deliveries",
-                       "personal_delivery_events", "observation_content", "observation_frames", "observation_analyses",
+                       "personal_delivery_events", "coding_entries", "observation_frames", "observation_analyses",
                        "session_summaries", "task_cards", "day_summaries", "proactive_log"))
 FTS = frozenset(("history_fts", "episodes_fts", "facts_fts", "screen_summaries_fts"))
 # Settings and spent budgets survive reset: deletion must not reset a user's opt-out or evade a cap.

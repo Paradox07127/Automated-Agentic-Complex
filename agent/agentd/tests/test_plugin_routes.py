@@ -126,13 +126,14 @@ class PluginRoutesTest(unittest.TestCase):
                 attention.ingest({"ts": ts, "front": bank, "mouse": None, "idle_s": 0})
         with server.activity_db as db:
             for ident, app in (("a", "Bank"), ("b", "Notes")):
-                db.execute("INSERT INTO observation_frames VALUES(?,'aster',1000,'native_ax','k','r',1,'[]',?,?,NULL)",
-                           (ident, json.dumps({"app": app}), ident))
+                db.execute("INSERT INTO observation_frames VALUES(?,'aster',1000,'[]','k',?,'h',NULL)", (ident, json.dumps({"app": app})))
+                db.execute("INSERT INTO coding_entries (character_id, at, agent, session, role, text) VALUES ('aster',1000,?,'s','stop','done')", (app,))
         self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))
         entry = {"field": "app_names", "value": "Bank"}
         status, body = request(server, "POST", "/blacklist", {**entry, "delete_existing": True})
         self.assertEqual((status, body["added"], body["deleted"]["events"] > 0), (200, True, True))
         self.assertEqual([app for (app,) in server.activity_db.execute("SELECT json_extract(metadata,'$.app') FROM observation_frames")], ["Notes"])
+        self.assertEqual(server.activity_db.execute("SELECT agent FROM coding_entries").fetchall(), [("Notes",)])
         with closing(AttentionStore(server.state_dir / "attention.sqlite", lists)) as attention:
             self.assertEqual(attention.db.execute("SELECT COUNT(*) FROM events WHERE data LIKE '%Bank%'").fetchone(), (0,))
         self.assertIn("Bank", request(server, "GET", "/blacklist")[1]["app_names"])

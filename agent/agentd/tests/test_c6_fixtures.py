@@ -41,6 +41,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import add_episode, give_stores, open_timeline  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
+from api.context import _read_record  # noqa: E402
 from route_registry import (CHARACTER_BINDING_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_PREVIEW_PATH, CHARACTER_VOICE_BREEZE_PATH,  # noqa: E402
                             CHARACTER_VOICE_PATH, CHARACTER_VOICE_REFERENCES_PATH, REGISTRY)
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -376,8 +377,8 @@ class C6SchemaTest(unittest.TestCase):
         lists and corrections are filled; the report's model call goes to a fake session."""
         server, now = self.server, time.time()
         controller, observations = server.character_agent, server.character_agent.observations
-        window = {"app": "Terminal", "title": "CI 运行"}
-        observations.ingest("native_ax", "构建失败：render_test 超时", metadata=window, at=now - 60, source_key="window:3", requires=["page_text"])
+        window = dict(app="Terminal", bundle_id=None, pid=None, window_id=3, title="CI 运行", url_host=None)
+        read = lambda text, at: _read_record("screen_text", "window_text", at, text, **window)  # noqa: E731
 
         def script(session, prompt, options):
             value = {"headline": "预算报告改到第二版", "projects": [{"project": "预算", "summary": "核对了来源"}],
@@ -387,12 +388,12 @@ class C6SchemaTest(unittest.TestCase):
         segment = int(now // SEGMENT_S - 1) * SEGMENT_S
         server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", Blacklist(Path(self.tmp.name) / "timeline-blacklist.json"))
         self.addCleanup(server.timeline.close)
+        server.timeline.ingest([read("构建失败：render_test 超时", now - 60), read("本地重跑通过", now)], live=False)
         observations.update_tasks(segment, {"character": server.character, "generation": observations.epoch, "segments": [], "current": [], "rejected": []},
                                   [{"key": key, "title": title, "state": "working", "progress": "查看失败日志", "next_step": "本地重跑"}
                                    for key, title in (("fix-render-test", "修复渲染测试"), ("other-task", "整理素材"))])
         rejected = next(t for t in observations.tasks() if t["title"] == "整理素材")
         observations.correct_task(rejected["id"], 1, action="reject")
-        self.assertTrue(observations.ingest("native_ax", "本地重跑通过", metadata=window, source_key="window:3", requires=["page_text"]))
         day = datetime.date.today() - datetime.timedelta(days=1)
         noon = datetime.datetime.combine(day, datetime.time(12)).timestamp()
         add_episode(server.episodes, noon, noon + 120, "预算报告.md", "预算报告 检查", run_id="c6-episode-run")

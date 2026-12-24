@@ -4,7 +4,6 @@ import logging
 import threading
 import time
 
-from character_agent.services.observation import judged
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
 from infra import canonical_json
@@ -190,7 +189,7 @@ class WorkLogService:
         runs = attention.afk_runs(since, now) if attention is not None else []
         # The stored away runs, not the live stage: a restart must cut the same segments.
         away_runs = [(start, end) for start, end, kind in runs if kind == "afk"]
-        for segment in segments(self._frames(observations, since), runs, now,
+        for segment in segments(observations.coding(since), runs, now,
                                 lambda at: any(start <= at <= end for start, end in away_runs)):
             if not segment["closed"] or segment["end"] < now - RECENT:
                 continue
@@ -199,35 +198,11 @@ class WorkLogService:
             if self.run_session(segment, now) in (*CAPS, "unavailable"):
                 break
 
-    def _frames(self, observations, since):
-        with observations.lock:
-            rows = observations.db.execute(
-                "SELECT id,character_id,at,requires,metadata FROM observation_frames"
-                " WHERE character_id=? AND at>=? AND json_extract(metadata,'$.kind')='live_hook' ORDER BY at,rowid",
-                (observations.character, since)).fetchall()
-        frames = [{"id": ident, "character_id": character, "at": at, "requires": json.loads(requires),
-                   "metadata": json.loads(metadata)}
-                  for ident, character, at, requires, metadata in rows]
-        consent, attention = observations.server.consent, observations.server.attention
-        before, verdicts, kept = consent.snapshot(), {}, []
-        for frame in frames:
-            if frame["character_id"] != observations.character \
-                    or attention and attention.blacklist.hides(judged(frame["metadata"])):
-                continue
-            requires = tuple(frame["requires"])
-            if requires not in verdicts:
-                verdicts[requires] = observations.allowed(frame["requires"])
-            if verdicts[requires]:
-                kept.append(frame)
-        if consent.snapshot() != before:
-            return [frame for frame in frames if observations._allowed_row(frame)]
-        return kept
-
     def run_session(self, segment, now):
         key = (segment["kind"], segment["session_key"], segment["start"])
         held = self.held.get(key)
         if held is None:
-            # After a restart: text past TEXT_KEEP_S is blank, so a new digest would differ.
+            # After a restart: text past the coding log's TEXT_KEEP_S is blank, so a new digest would differ.
             stored = next((row for row in self.log.sessions_on(datetime.date.fromtimestamp(segment["start"]).isoformat())
                            if (row["kind"], row["session_key"], row["start"]) == key), None)
             held = (stored["sources"], stored) if stored is not None else None
@@ -241,12 +216,13 @@ class WorkLogService:
             return cap
         generation = self.log.generation
         observations = self.controller.observations
-        frames = [row for frame in segment["frames"] if (row := observations.get(frame["id"])) is not None]
-        if not frames:
+        still = {entry["id"] for entry in observations.coding(segment["start"])}
+        entries = [entry for entry in segment["entries"] if entry["id"] in still]
+        if not entries:
             return "skipped"
         previous = self._previous(segment)
-        full = {**segment, "frames": frames, "sources": [f["id"] for f in frames],
-                "requires": sorted({r for row in frames + [previous or {"requires": []}] for r in row["requires"]})}
+        full = {**segment, "entries": entries, "sources": [entry["id"] for entry in entries],
+                "requires": sorted({"agent_sessions", *(previous["requires"] if previous else ())})}
         material = digest(full, previous)
         ident = self.log.add_segment(
             full["kind"], full["session_key"], full["start"], full["end"],

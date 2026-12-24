@@ -225,7 +225,6 @@
     "origin": {
       "timeline_summary": "整理済みセグメント",
       "native_ax": "ウィンドウの文字",
-      "native_ax_tree": "ウィンドウのコントロール",
       "input_event": "操作",
       "selection": "選択した文字",
       "screen_keyframe": "スクリーンショット"

@@ -13,7 +13,6 @@ from infra.settings_generated import SETTINGS
 SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
 SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))
-PRUNE_BATCH = 500  # rows one transaction deletes, so other writers wait at most one batch
 QUIET_MAX = 1440  # minutes do not disturb may last with an end
 SETTLED_NS = 3 * 10**9  # a write this long after the file's last one always moves its mtime, on FAT32 too (2 s)
 _PARSED = {}  # path -> (bytes, body, _stamp or None) of its last good read; callers only read the body
@@ -97,8 +96,7 @@ def read_consent(path, capabilities):
 
 def delete_stored(db):
     with db.lock, db:
-        # The frames last: their trigger then finds nothing left to clean up for any of them.
-        for table in ("observation_analyses", "observation_content", "observation_frames"):
+        for table in ("observation_analyses", "observation_frames"):
             db.execute("DELETE FROM " + table)
     db.truncate_wal()
 
@@ -110,21 +108,15 @@ def delete_stored_since(db, cutoff):
     db.truncate_wal()
 
 
-def judged(meta): return {**meta, "title": meta.get("title") or meta.get("window")}
-
-
 def delete_stored_hidden(db, hides, summaries):
     """The frames of windows hides() names, and the analyses that cite one of summaries."""
     with db.lock, db:
-        frames = {ident: sha for ident, meta, sha in db.execute("SELECT id,metadata,content_hash FROM observation_frames") if hides(judged(json.loads(meta)))}
+        frames = [ident for ident, meta in db.execute("SELECT id, metadata FROM observation_frames") if hides(json.loads(meta))]
         sources = set(summaries)
         analyses = [ident for ident, raw in db.execute("SELECT id,dependencies FROM observation_analyses")
                     if any(d["id"] in sources for d in json.loads(raw))]
-        among = " IN (SELECT value FROM json_each(?))"
-        for table, gone in (("observation_frames", list(frames)), ("observation_analyses", analyses)):
-            db.execute(f"DELETE FROM {table} WHERE id{among}", (dump(gone),))
-        db.execute(f"DELETE FROM observation_content WHERE hash{among} AND hash NOT IN (SELECT content_hash FROM observation_frames)",
-                   (dump(list(set(frames.values()))),))
+        for table, gone in (("observation_frames", frames), ("observation_analyses", analyses)):
+            db.execute(f"DELETE FROM {table} WHERE id IN (SELECT value FROM json_each(?))", (dump(gone),))
     db.truncate_wal()
 
 
@@ -153,17 +145,12 @@ def stored_grants(stored):
         return _signed_scopes().get(stored, (None, None)) if isinstance(stored, str) else (None, None)
 
 
-def same_scope(stored, permissions, level):
+def narrowed(stored, permissions, level):
+    """The kinds the scope `stored` granted and these switches do not; None for a damaged or missing record."""
     granted, kept_level = stored_grants(stored)
-    return granted is not None and all(permissions.get(kind) for kind in granted) \
-        and not (kept_level == "window" and level != "window")
-
-
-def forget_rescoped(memory, activity, scope):
-    """While no observation service runs. activity: the activity store; scope None deletes whatever the stored scope."""
-    stored = memory.setting("observation_permission_signature")
-    if scope is None or stored is not None and not same_scope(stored, *scope):
-        delete_stored(activity)
+    if granted is None:
+        return None
+    return {kind for kind in granted if not permissions.get(kind)} | ({"window_text"} if kept_level == "window" != level else set())
 
 
 class ConsentPolicy:
@@ -229,6 +216,16 @@ class ConsentPolicy:
             self.revoked -= {kind for kind in kinds if self.revoked_at.get(kind) == read.get(kind)}
             if self.mark is not None and not self.revoked:
                 self.mark.unlink(missing_ok=True)
+
+    def counts(self):
+        """What revoked_since() compares: read it before the consent a record is judged by."""
+        with self.lock:
+            return dict(self.revoked_at)
+
+    def revoked_since(self, counts):
+        """The kinds taken back since; a store asks under its own lock, as each count goes up before that store is cleared."""
+        with self.lock:
+            return {kind for kind, count in self.revoked_at.items() if count != counts.get(kind)}
 
     def revoke(self, kinds):
         with self.lock:

@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
-from support import give_stores, budget_store, enable_plugins, request, serve_in_thread, until  # noqa: E402
+from support import give_stores, budget_store, enable_plugins, open_timeline, request, serve_in_thread, until  # noqa: E402
 from observation.capture import Budget, CaptureManager
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -464,7 +464,8 @@ class CaptureServerTest(unittest.TestCase):
     def test_a_pause_still_reads_the_window_the_user_names_and_keeps_nothing_of_it(self):
         kept = []
         self.server.capture.on_image = lambda *args, **options: kept.append(args)
-        self.server.character_agent.observations = SimpleNamespace(ingest_text=kept.append)
+        timeline = open_timeline(self, Path(self.tmp.name) / "timeline.sqlite", self.server.capture.blacklist, self.server)
+        stored = lambda: timeline.db.execute("SELECT tree_text FROM timeline").fetchall()  # noqa: E731
         window = {"window_id": 9, "app": "Chrome", "bundle_id": "com.google.Chrome", "title": "Docs"}
         self.assertEqual(self.server.look(window=window, image=False)[0], 202)  # open when the pause begins
         self.server.set_quiet_until(time.time() + 600)
@@ -479,9 +480,12 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(self.post("/context/image", {**picture, "request_id": asked["request_id"]})[0], 202)
         until(self, lambda: self.server.capture.result(asked["request_id"]) == "ready", timeout=10)
         self.assertEqual(self.server.capture.observation(asked["request_id"])["text"], "用户在看代码")
-        self.assertEqual((kept, self.server.capture.view(), self.server.capture.window_text()), ([], None, None))
+        self.assertEqual((kept, stored(), self.server.capture.view(), self.server.capture.window_text()), ([], [], None, None))
         self.assertEqual(self.post("/context/image", {**picture, "request_id": "other"}), (200, {"paused": True}))
         self.assertEqual(self.server.look()[0], 409)
+        self.server.set_quiet_until(None)
+        self.assertEqual(self.post("/context/text", text), (202, {"accepted": True}))
+        self.assertEqual(stored(), [("窗口里的字",)])
 
     def test_a_jpeg_answers_an_image_request_and_is_checked_like_a_png(self):
         _, asked = self.server.look()

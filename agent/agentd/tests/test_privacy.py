@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import give_stores, add_episode, add_session, budget_store, enable_plugins, request
+from support import give_stores, add_episode, add_session, budget_store, enable_plugins, open_timeline, request, typed
 from observation.capture import CaptureManager
 from character.gate import Gate
 from observation.privacy import ConsentPolicy, delete_stored, saved_switch, scope_signature
@@ -118,16 +118,15 @@ class PrivacyRevocationTest(unittest.TestCase):
     def test_dry_run_counts_equal_the_rows_the_real_sync_then_deletes(self):
         self.server.share_typed_text=True;self.save(share_typed_text=True);self.server.sync_privacy();self.serve()
         now=time.time()
-        self.attention.ingest_events([{"ts":now,"kind":"value","app":"Fixture","value":"SYNTHETIC_TYPED"},
-                                      {"ts":now,"kind":"prompt","app":"claude","value":"SYNTHETIC_PROMPT"}])
+        open_timeline(self,self.root/'timeline.sqlite',self.attention.blacklist,self.server).ingest([typed(now,'SYNTHETIC_TYPED')])
         s=self.server;s.episodes,s.memory=(kind(open_store(self.root/'domain.sqlite')) for kind in (Episodes,Memory))
         self.addCleanup(s.episodes.db.close);self.addCleanup(s.memory.db.close)
-        typed=add_episode(s.episodes,1,2,"t","d",[{"subject":"x"}],requires=["page_text","typed_text"])
+        read=add_episode(s.episodes,1,2,"t","d",[{"subject":"x"}],requires=["page_text","typed_text"])
         linked,kept=(add_episode(s.episodes,3,4,"t","d",[{"subject":"x"}],requires=["window_text"]) for _ in range(2))
-        s.memory.add("observed one","observed_context",evidence=[f"episode:{typed}@d",f"episode:{linked}@d"])
+        s.memory.add("observed one","observed_context",evidence=[f"episode:{read}@d",f"episode:{linked}@d"])
         s.memory.add("told via linked","asserted_by_user",evidence=[f"episode:{linked}@d"])
         s.memory.add("observed kept","observed_context",evidence=[f"episode:{kept}@d"])
-        queries={"typed_values":(self.attention.db,"SELECT COUNT(*) FROM events_raw WHERE kind='value' AND value IS NOT NULL"),
+        queries={"typed_values":(self.server.timeline.db,"SELECT COUNT(*) FROM timeline WHERE text IS NOT NULL"),
                  "episodes":(s.episodes.db,"SELECT COUNT(*) FROM episodes"),
                  "facts":(s.memory.db,"SELECT COUNT(DISTINCT fact_id) FROM facts WHERE state IN ('active','candidate')")}
         rows=lambda:{k:conn.execute(sql).fetchone()[0] for k,(conn,sql) in queries.items()}
@@ -181,6 +180,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.server.capture=CaptureManager(self.server.feed,black,lambda:None,budget_store(self),share_text=False)
         db=in_memory(open_store(self.root/'domain.sqlite'));self.addCleanup(db.close)  # one connection, as main gives them
         self.server.episodes,self.server.memory=Episodes(db,lock=db.lock),Memory(db,lock=db.lock)
+        self.timeline=open_timeline(self,self.root/'timeline.sqlite',black,self.server)
         self.work=WorkLog(db,lambda:'c',lock=db.lock)
         # parse_args's character library is no part of these steps.
         repository=patch('daemon.arguments.characters.Repository',lambda catalog:NS(startup=lambda character:None,refusal=lambda character:None));repository.start()
@@ -198,16 +198,17 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
     def keep(self,signature):
         """Each row stored() looks for that is missing; the stored observation kept under signature."""
         s,now,there=self.server,time.time(),self.stored()
-        events=[event for entry,event in ((('typed_text','attention'),{'ts':now,'kind':'value','app':'Fixture','value':'SYNTHETIC_TYPED'}),
-                                          (('agent_sessions','attention'),{'ts':now,'kind':'agent','app':'Fixture'})) if not there[entry]]
-        if events: self.attention.ingest_events(events)
+        if not there['typed_text','timeline']: self.timeline.ingest([typed(now,'SYNTHETIC_TYPED')])
+        if not there['agent_sessions','activity']:
+            with s.activity_db as activity:
+                activity.execute("INSERT INTO coding_entries (character_id,at,agent,session,role,text) VALUES ('c',?,'claude','s','stop','done')",(now,))
         for kind in KINDS:
             if not there[kind,'episodes']: add_episode(s.episodes,1,2,kind,'d',[{'subject':kind}],requires=[kind])
             if not there[kind,'work']:
                 add_session(self.work,kind,[kind])
         if not there['observations','activity']:
             with s.activity_db as activity:
-                activity.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
+                activity.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?)',('frame','c',1.0,'[]','k','{}','h',None))
         s.memory.set_setting('observation_permission_signature',signature)
 
     def stored(self):
@@ -217,18 +218,20 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         episodes={json.loads(t)[0]['requires'][0] for (t,) in db.execute('SELECT threads FROM episodes')}
         records={json.loads(r)[0] for (r,) in db.execute('SELECT requires FROM session_summaries')}
         return {**{(kind,'episodes'):kind in episodes for kind in KINDS},**{(kind,'work'):kind in records for kind in KINDS},
-                ('typed_text','attention'):count(a,'SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL'),
-                ('agent_sessions','attention'):count(a,"SELECT COUNT(*) FROM events_raw WHERE kind='agent'"),
+                ('typed_text','timeline'):count(self.timeline.db,'SELECT COUNT(*) FROM timeline WHERE text IS NOT NULL'),
+                ('agent_sessions','activity'):count(self.server.activity_db,'SELECT COUNT(*) FROM coding_entries'),
                 ('observations','activity'):count(self.server.activity_db,'SELECT COUNT(*) FROM observation_frames')}
 
     def empty(self):
         s=self.server
         with self.attention.lock:
-            self.attention.db.execute('DELETE FROM events_raw');self.attention.db.commit()
+            self.attention.db.execute('DELETE FROM events');self.attention.db.commit()
         s.episodes.clear()
         with self.work.lock,self.work.db:
             self.work.db.execute('DELETE FROM session_summaries')
         delete_stored(s.activity_db)
+        with s.activity_db as activity: activity.execute('DELETE FROM coding_entries')
+        with self.timeline.lock,self.timeline.db: self.timeline.db.execute('DELETE FROM timeline')
 
     @staticmethod
     def scope(saved):
@@ -241,10 +244,10 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         """What each store of before holds once a start reads saved as the user's own switches."""
         scope=self.scope(saved)
         allowed={**scope[0],**{kind:awareness and scope[0][kind] for kind in AWARE}}
-        # what was kept under one scope stays under another unless a kind or the whole window goes
+        # what was seen under one scope stays under another unless a kind or the whole window goes
         narrows=lambda kept,now:any(kept[0][k] and not now[0][k] for k in KINDS) or kept[1]=='window'!=now[1]  # noqa: E731
-        keeps={'observations':not narrows(kept_under,scope)}
-        return {entry:there and keeps.get(entry[0],allowed.get(entry[0])) for entry,there in before.items()}
+        seen=not narrows(kept_under,scope)
+        return {(kind,store):there and allowed.get(kind,True) and (seen or store not in ('activity','timeline')) for (kind,store),there in before.items()}
 
     def start(self,awareness,brief,files,settings):
         """One agentd start as main runs its privacy steps, then the first sync: (what it shares, whether it logged that

@@ -1,10 +1,8 @@
 import logging
 
-from daemon.optional import start_optional
 from infra import paths, plugins
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
-from observation.privacy import delete_stored
 
 LOG = logging.getLogger("daemon.main")
 
@@ -21,7 +19,8 @@ def build_capture(feed, attention, state_dir, share_window_text, budget_db, erro
 def startup_privacy(server):
     owed = server.consent.owed()
     if owed:
-        delete_stored(server.activity_db)  # before a reader can start; the first sync deletes the rest
+        server.forget_stored()  # before a reader can start; the first sync deletes the rest
+        server.mark_forgotten()
         server.consent.revoke(owed)
     with server.consent.lock:
         permissions = server.consent.snapshot()[0]
@@ -53,4 +52,3 @@ def start_capture(server, args, store_db):
 def start(server):
     if plugins.on("screen_awareness"):
         server.capture.on_image = server.character_agent.observations.ingest_image
-        start_optional(server, "observations", server.character_agent.observations.start)

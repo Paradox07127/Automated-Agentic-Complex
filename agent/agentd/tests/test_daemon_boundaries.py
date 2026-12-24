@@ -45,7 +45,7 @@ class DaemonBoundariesTest(unittest.TestCase):
                 s._wait_for_closing_turns(time.monotonic() + 5)
                 self.assertGreater(sum(len(session.calls) for session in self.sessions), before)
                 request = self.sessions[-1].calls[-1]
-                values = s.attention.db.execute('SELECT value FROM events_raw').fetchall()
+                values = s.activity_db.execute('SELECT text FROM coding_entries').fetchall()
                 self.assertEqual((marker in str(request), (marker,) in values), (False, False))
 
     def test_window_revocation_before_insert(self):
@@ -58,11 +58,11 @@ class DaemonBoundariesTest(unittest.TestCase):
         s.privacy_config.write_text(json.dumps(policy), encoding='utf-8')
         insert = s.timeline.ingest
 
-        def revoke(rows, **generations):
+        def revoke(rows, *args, **options):
             self.assertEqual(rows[0]['tree']['text'], 'window marker')
             s.privacy_config.write_text(json.dumps({**policy, 'share_window_text': False}), encoding='utf-8')
             s.sync_privacy()
-            return insert(rows, **generations)
+            return insert(rows, *args, **options)
 
         with patch.object(s.timeline, 'ingest', revoke):
             self.handler('/context/timeline')._timeline_post({'records': [{'ts': time.time(), 'kind': 'click',
@@ -92,13 +92,3 @@ class DaemonBoundariesTest(unittest.TestCase):
         self.assertEqual(jobs.get(job['job_id']), job)
         self.assertIsNotNone(self.c.workspace.get_scope(scope))
         self.assertEqual(self.c.deliveries.get('result'), delivery)
-
-    def test_range_delete_keeps_older_frame_and_shared_content(self):
-        self.attention()
-        s, obs = self.server, self.c.observations
-        s.share_typed_text = True
-        old = obs.ingest('input_event', 'shared', source_key='old', at=time.time() - 3600)
-        recent = obs.ingest('input_event', 'shared', source_key='recent', at=time.time())
-        self.assertEqual(obs.get(old)['text'], obs.get(recent)['text'])
-        self.handler('/observation?range=15m')._observation_delete()
-        self.assertEqual((bool(obs.get(old)), bool(obs.get(recent))), (True, False))

@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.worklog import WorkLogService
 from infra.store import open_activity, open_store
+from sessions.coding_log import CodingLog
 from models.usage import UsageMeter
 from personal.episodes import Episodes
 from personal.memory import Memory
@@ -20,16 +21,22 @@ T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 
 
 class Observations:
-    """An observation service without frames."""
-    def __init__(self, db, lock):
-        self.db, self.lock, self.character = db, lock, "aster"
-        self.server = NS(consent=NS(snapshot=lambda: ({}, 0)), attention=None)
+    """The part of ObservationService the work log reads, on a real coding log."""
+    def __init__(self, db):
+        self.character = "aster"
+        self.log = CodingLog(db, lambda: NS(rules=lambda: None, hides=lambda window, rules=None: False,
+                                            hides_text=lambda text, rules=None: False))
 
     def allowed(self, requires=()):
         return True
 
-    def _allowed_row(self, row):
-        return True
+    def coding(self, since):
+        return self.log.entries(self.character, since)
+
+    def add(self, at, role, content, session="s1", tool=None, cwd="/Users/u/Endfield"):
+        """The id of the entry a hook of the session leaves."""
+        event = NS(ts=at, source="claude", session_id=session, kind=role, tool_name=tool, cwd=cwd)
+        return self.log.add(self.character, event, content, title=None, bundle_id=None, mask=str, current=lambda: True)
 
 
 class Client:
@@ -61,7 +68,7 @@ def summary(title, status="ongoing"):
 
 class WorkLogCase(unittest.TestCase):
     """A WorkLogService on its own store: no model call is answered until a test sets client (sessions) or deep (reports)."""
-    observations, start = Observations, T0
+    start = T0
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -72,7 +79,7 @@ class WorkLogCase(unittest.TestCase):
         self.now, self.paused, self.hidden = self.start, False, False
         activity = open_activity(Path(self.tmp.name) / "activity.sqlite")
         self.addCleanup(activity.close)
-        self.obs = self.observations(activity, activity.lock)
+        self.obs = Observations(activity)
         memory = Memory(self.db, lock=self.lock, clock=lambda: self.now)
         memory.paused = lambda: self.paused
         self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "page_text", "screenshots",

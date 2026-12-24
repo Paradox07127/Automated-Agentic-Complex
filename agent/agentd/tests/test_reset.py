@@ -42,7 +42,7 @@ import test_user_store_migrations as migrations  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"}
-ATTENTION = {"events", "events_raw"}
+ATTENTION = {"events"}
 LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
 
 
@@ -125,7 +125,6 @@ class ResetTest(unittest.TestCase):
         server.rituals.said(["morning"], "seed-ritual")
         server.memory.set_paused(False)
         server.attention.ingest({"ts": now, "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
-        server.attention.ingest_events([{"ts": now, "kind": "value", "app": "Xcode", "value": "写一半"}])
         server.capture.budget.reserve("budget-1")
         server.state.on_event("dispatch_done")
         server.state.flush()
@@ -214,9 +213,9 @@ class ResetLocalDataTest(unittest.TestCase):
 
     def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
         attention = AttentionStore(self.state / "attention.sqlite", Blacklist(self.state / "blacklist.json"))
-        attention.ingest_events([{"ts": time.time(), "kind": "value", "app": "Xcode", "value": "写一半"}])
+        attention.ingest({"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
         attention.close()
-        self.assertGreater(self.count("attention.sqlite", "events_raw"), 0)
+        self.assertGreater(self.count("attention.sqlite", "events"), 0)
         (self.state / "agentd.sqlite").write_bytes(b"not a database " * 512)
         (self.state / "agentd.sqlite-wal").write_bytes(b"junk")
         (self.state / "capture.jsonl").write_text('{"ts": 1}\n', encoding="utf-8")
@@ -230,11 +229,11 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)
         self.assertEqual((line["removed_corrupt"], line["rows"]),
-                         (["agentd.sqlite"], {"events": 0, "events_raw": 0}))
-        self.assertGreater(line["deleted"]["events_raw"], 0)
+                         (["agentd.sqlite"], {"events": 0}))
+        self.assertGreater(line["deleted"]["events"], 0)
         self.assertFalse((self.state / "agentd.sqlite").exists())
         self.assertFalse((self.state / "agentd.sqlite-wal").exists())
-        self.assertEqual(self.count("attention.sqlite", "events_raw"), 0)
+        self.assertEqual(self.count("attention.sqlite", "events"), 0)
         for gone in (self.state / "inbox.json", self.state / "capture.jsonl", self.state / "proactive-judge.jsonl", self.state / "trace-archive", paths.focus(self.state)):
             self.assertFalse(gone.exists(), gone)
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store

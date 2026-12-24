@@ -36,7 +36,7 @@ CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
 CANONICAL_TASK_DETAIL_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/detail$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
-OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:obs-[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
+OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:obs-[a-f0-9]{32}(?:/image)?|(?:tl|rec|hook)-[0-9]{1,18})$")
 TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/[A-Za-z0-9_-]{1,128}/correct$")
 STACK_COLLAPSE_PATH = re.compile(r"^/stack/cards/([^/]{1,256})/collapse$")
 PLUGIN_PATH = re.compile(r"^/plugins/([^/]{1,96})$")
@@ -372,8 +372,6 @@ REGISTRY = (
           response="character-set.json", needs_character=True),
     Route("POST", "/user/coarse", UI, (), action="_user_coarse", request="user-coarse-request.json",
           response="user-coarse.json", neutral=True),
-    Route("POST", "/context/events", UI, (), action="_attention_events",
-          request="context-events-request.json", response="context-batch.json", observes=True),
     Route("POST", "/context/panel", UI, (), action="_context_panel", request="context-panel-request.json",
           neutral=True),
     Route("POST", "/annotations/gone", UI, (), action="_annotations_gone",

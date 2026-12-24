@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from support import open_timeline, typed  # noqa: E402
 import test_server  # noqa: E402  (its classes by name here would run their tests in this file too)
 
 
@@ -25,23 +26,39 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"),
                                                clock=clock)
         self.addCleanup(self.server.attention.close)
+        self.timeline = open_timeline(self, state / "timeline.sqlite", self.server.attention.blacklist, self.server, clock=clock)
 
-    def event(self, ago=0.0, **extra):
-        return {"ts": self.now - ago, "kind": "value", "app": "Code", "bundle_id": "x.Code", "pid": 1,
-                "window": "server.py", "url_host": None, "doc": "/w/server.py", "role": "AXTextArea", "subrole": None,
-                "label": "编辑器", "value": "写一半", "value_len": 3, "shrink": 0, "edits": 1, **extra}
+    def post(self, *agos):
+        """What was typed so many seconds ago, sent now."""
+        return self.request("POST", "/context/timeline", {"records": [typed(self.now - ago) for ago in agos]}, test_server.UI)
 
-    def post(self, *events):
-        return self.request("POST", "/context/events", {"events": list(events)}, test_server.UI)
+    def rows(self, columns="ts"):
+        return self.timeline.db.execute(f"SELECT {columns} FROM timeline ORDER BY ts, id").fetchall()
 
     def stamps(self):
-        return [row[0] for row in self.server.attention.db.execute("SELECT ts FROM events_raw ORDER BY ts, id")]
+        return [ts for ts, in self.rows()]
+
+    def steps(self):
+        """(role, text) of each kept step of a coding session."""
+        return self.server.activity_db.execute("SELECT role, text FROM coding_entries ORDER BY id").fetchall()
+
+    def revoked_meanwhile(self, kind, clear):
+        """The switch of kind goes off and on again right after each look at it, its stored data with it."""
+        consent, look = self.server.consent, self.server.consent.snapshot
+
+        def snapshot():
+            answer = look()
+            consent.revoke({kind})
+            clear()
+            return answer
+        consent.snapshot = snapshot
+        self.addCleanup(setattr, consent, "snapshot", look)
 
     def test_events_from_before_delete_attention_are_not_stored(self):
         deleted = self.now
         self.assertEqual(self.request("DELETE", "/attention")[0], 200)
         self.now += 3
-        self.assertEqual(self.post(self.event(4), self.event(1)), (200, {"stored": 1, "dropped": 1}))
+        self.assertEqual(self.post(4, 1), (200, {"stored": 1, "dropped": 1}))
         self.assertEqual(self.stamps(), [deleted + 2])
 
     def test_events_from_a_cancelled_pause_are_not_stored(self):
@@ -50,49 +67,43 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.now += 20
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False})[0], 200)
         self.now += 5
-        self.assertEqual(self.post(self.event(30), self.event(15), self.event(10), self.event(1)),
+        self.assertEqual(self.post(30, 15, 10, 1),
                          (200, {"stored": 2, "dropped": 2}))
         self.assertEqual(self.stamps(), [start - 5, start + 24])
 
-    def test_a_prompt_checked_before_a_revocation_is_not_kept(self):
-        self.server.share_agent_sessions = True
-        snapshot = self.server.consent.snapshot
-
-        def revoked_after(*args, **kwargs):
-            answer = snapshot(*args, **kwargs)
-            self.server.attention.clear_agent_sessions()
-            return answer
-
-        self.server.consent.snapshot = revoked_after
+    def test_what_was_judged_before_a_revocation_is_kept_without_what_it_took_back(self):
+        self.server.share_typed_text = self.server.share_agent_sessions = True
+        self.revoked_meanwhile("typed_text", self.timeline.clear_typed_text)
+        self.assertEqual(self.post(1)[1]["stored"], 1)
+        self.assertEqual(self.rows("kind, text, value_len"), [("text_input", None, 3)])
+        self.revoked_meanwhile("agent_sessions", self.server.coding.clear)
         self.assertTrue(self.log("UserPromptSubmit", prompt="帮我看看"))
-        self.assertEqual(self.server.attention.db.execute("SELECT kind FROM events_raw").fetchall(), [])
+        self.assertEqual(self.steps(), [])
 
-    def test_revoking_agent_sessions_deletes_the_kept_agent_rows(self):
+    def test_revoking_one_kind_deletes_every_text_and_step_and_leaves_what_the_user_did(self):
         self.server.share_agent_sessions = self.server.share_typed_text = True
         self.server.sync_privacy()
-        self.post(self.event())
+        self.post(0)
         self.log("UserPromptSubmit", prompt="帮我看看")
         self.log("PostToolUse", tool_name="Bash", tool_input={"command": "echo x"})
-        kinds = lambda: sorted(e["kind"] for e in self.server.attention.recent_events(0))  # noqa: E731
-        self.assertEqual(kinds(), ["agent", "prompt", "value"])
+        self.assertEqual(self.steps(), [("prompt_submit", "帮我看看"), ("tool_end", "echo x")])
         self.server.share_agent_sessions = False
         self.server.sync_privacy()
-        self.assertEqual(kinds(), ["value"])
+        self.assertEqual((self.steps(), self.rows("kind, text")), ([], [("text_input", None)]))
 
     def test_session_rows_without_coding_session_sharing_keep_nothing(self):
         self.log("PostToolUse", tool_name="Bash", tool_input={"command": "rm secret"})
         self.log("Stop", last_assistant_message="the secret plan")
         self.log("SubagentStop", last_assistant_message="the secret plan")
-        self.assertEqual(self.server.attention.db.execute("SELECT * FROM events_raw").fetchall(), [])
+        self.assertEqual(self.steps(), [])
 
     def test_an_event_from_a_blacklisted_bundle_keeps_no_row(self):
         self.server.share_agent_sessions = True
         self.server.attention.blacklist.add("bundle_ids", "x.Term")
         self.log("Stop", last_assistant_message="done", agentd_origin={"kind": "terminal", "bundle_id": "x.Term"})
-        self.assertEqual(self.server.attention.db.execute("SELECT * FROM events_raw").fetchall(), [])
+        self.assertEqual(self.steps(), [])
         self.log("Stop", last_assistant_message="done")
-        self.assertEqual(self.server.attention.db.execute("SELECT kind, role FROM events_raw").fetchall(),
-                         [("agent", "stop")])
+        self.assertEqual(self.steps(), [("stop", "done")])
 
     def test_without_screen_awareness_the_context_names_the_sessions_and_cards_the_consent_pause_and_stored_lists_let(self):
         from test_registry import claude  # noqa: E402

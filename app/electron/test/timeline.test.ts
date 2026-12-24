@@ -1,12 +1,13 @@
-// The timeline rules (src/common/timeline.ts): the target read from an `ax_element`, the filter and the queue.
+// What the timeline recorder may queue of a record (src/common/timeline.ts), and the window a typed one is judged by (src/common/typing.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts';
 import type { CaptureWindow } from '../src/common/capture-rules.ts';
 import { filterRecord, type TimelinePolicy, type TimelineRecord } from '../src/common/timeline.ts';
+import { captureWindow } from '../src/common/typing.ts';
 
 const NO_RULES = parseBlacklist({});
-const ALL: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, redact: false };
+const ALL: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, senseCounts: true, redact: false };
 
 const front = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
   app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null, ...over,
@@ -15,8 +16,8 @@ const open = (over: Partial<CaptureWindow> = {}): CaptureWindow => ({ window: fr
 
 const record = (over: Partial<TimelineRecord> = {}): TimelineRecord => ({
   ts: 100, kind: 'click', app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, window_title: 'notes.txt',
-  url_host: null, target: { role: 'AXButton', subrole: null, title: 'Save', description: null, identifier: null, value: 'draft' },
-  keys: null, text: 'hello', tree: { mode: 'diff', text: '+ button "Saved"' }, ...over,
+  url_host: null, doc: '/Users/u/notes.txt', target: { role: 'AXButton', subrole: null, title: 'Save', description: null, identifier: null, value: 'draft' },
+  keys: null, text: 'hello', tree: { mode: 'diff', text: '+ button "Saved"' }, value_len: 5, shrink: 1, edits: 3, ...over,
 });
 
 test('filter: a window on the exclusion list is dropped, another one stays', () => {
@@ -70,4 +71,33 @@ test('filter: redact masks the text, the value, the tree and the window title', 
   assert.deepEqual([out.text, out.window_title, out.tree!.text, out.target!.value],
     ['mail me at [已遮蔽:邮箱]', 'Inbox mail me at [已遮蔽:邮箱]', 'row "mail me at [已遮蔽:邮箱]"', 'token=[已遮蔽:密钥]']);
   assert.deepEqual(filterRecord(r, open(), NO_RULES, [], ALL), r);
+});
+
+test('filter: without share_actions only where the input was, what was typed and what was selected pass', () => {
+  const kinds = ['focus', 'window', 'click', 'context_menu', 'shortcut', 'submit', 'text_input', 'selection'] as const;
+  const kept = kinds.filter((kind) => filterRecord(record({ kind }), open(), NO_RULES, [], { ...ALL, allowActions: false }));
+  assert.deepEqual(kept, ['focus', 'text_input', 'selection']);
+});
+
+test('filter: secure input, a password field and sense_input_counts off keep how much was typed out', () => {
+  const counts = (r: TimelineRecord | null) => [r!.value_len, r!.shrink, r!.edits];
+  const none = [null, null, null], password = { ...record().target!, role: 'AXSecureTextField' };
+  assert.deepEqual(counts(filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowTypedText: false })), [5, 1, 3]);
+  assert.deepEqual(counts(filterRecord(record(), open(), NO_RULES, [], { ...ALL, senseCounts: false })), none);
+  assert.deepEqual(counts(filterRecord(record(), open({ secureInput: true }), NO_RULES, [], ALL)), none);
+  assert.deepEqual(counts(filterRecord(record({ target: password }), open(), NO_RULES, [], ALL)), none);
+});
+
+test('captureWindow trusts the front sample only for the same pid and title; another browser or packaged window is of unknown private state', () => {
+  const tab = front({ app: 'Safari', bundleId: 'com.apple.Safari', title: 'Inbox', urlHost: 'mail.example.com' });
+  for (const [over, incognito, title, host, kept] of [
+    [{ window_title: 'Inbox' }, false, 'Inbox', 'mail.example.com', false],
+    [{ window_title: null }, true, 'Inbox', 'mail.example.com', true],
+    [{ window_title: 'Bank' }, false, 'Bank', null, null],
+    [{ window_title: 'x', pid: 9, bundle_id: 'Vendor.Browser_abc123!App' }, false, 'x', null, null],
+    [{ window_title: 'x', pid: 9, bundle_id: 'com.apple.TextEdit' }, null, 'x', null, false],
+  ] as const) {
+    const w = captureWindow(record({ bundle_id: 'com.apple.Safari', ...over }), tab, incognito, false);
+    assert.deepEqual([w.window.title, w.window.urlHost, w.incognito], [title, host, kept], JSON.stringify(over));
+  }
 });

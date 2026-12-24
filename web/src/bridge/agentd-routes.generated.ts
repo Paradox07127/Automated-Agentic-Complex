@@ -2369,9 +2369,6 @@ export interface UserCoarseResponse {
   paused: boolean;
 }
 
-/** protocol/C6-agentd-api/schemas/context-batch.json */
-export type ContextBatchResponse = { stored: number; dropped: number } | { paused: true };
-
 /** protocol/C6-agentd-api/schemas/annotation-gone.json */
 export interface AnnotationGoneResponse { removed: boolean }
 
@@ -2416,6 +2413,9 @@ export interface LiveInvalidateResponse { ok: boolean }
 
 /** protocol/C6-agentd-api/schemas/live-frame.json */
 export interface LiveFrameResponse { taken: boolean; reason: string | null }
+
+/** protocol/C6-agentd-api/schemas/context-batch.json */
+export type ContextBatchResponse = { stored: number; dropped: number } | { paused: true };
 
 /** protocol/C6-agentd-api/schemas/session-started.json */
 export interface SessionStartedResponse { session_id: string; state: 'accepted' }
@@ -2963,7 +2963,6 @@ export interface AgentdResponses {
   'POST /turn/cancel': TurnCancelResponse;
   'POST /character': CharacterSetResponse;
   'POST /user/coarse': UserCoarseResponse;
-  'POST /context/events': ContextBatchResponse;
   'POST /annotations/gone': AnnotationGoneResponse;
   'POST /annotations/pressed': AnnotationPressedResponse;
   'GET /live/key': LiveKeyResponse;
@@ -3281,9 +3280,6 @@ export interface UserCoarseRequestRequest {
     focus_window?: null | { role?: string | null; subrole?: string | null };
   };
 }
-
-/** protocol/C6-agentd-api/schemas/context-events-request.json */
-export interface ContextEventsRequestRequest { events: unknown[] }
 
 /** protocol/C6-agentd-api/schemas/context-panel-request.json */
 export interface ContextPanelRequestRequest { panel: string; open: boolean; side: 'left' | 'right' }
@@ -3872,7 +3868,6 @@ export interface AgentdRequests {
   'POST /turn/cancel': TurnCancelRequestRequest;
   'POST /character': CharacterRequestRequest;
   'POST /user/coarse': UserCoarseRequestRequest;
-  'POST /context/events': ContextEventsRequestRequest;
   'POST /context/panel': ContextPanelRequestRequest;
   'POST /annotations/gone': AnnotationGoneRequestRequest;
   'POST /annotations/pressed': AnnotationPressedRequestRequest;

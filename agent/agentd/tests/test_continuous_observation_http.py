@@ -18,7 +18,7 @@ from observation.capture import CaptureManager
 from observation.blacklist import Blacklist
 from observation.summary import Summarizer, summarize
 from models.usage import UsageMeter
-from support import open_timeline, give_stores, HANG, add_episode, budget_store, wait_for  # noqa: E402
+from support import open_timeline, give_stores, HANG, add_episode, budget_store, wait_for, typed  # noqa: E402
 from test_character_agent_runtime import FakeSession
 
 
@@ -51,11 +51,14 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.server.sync_privacy();return window
 
     def test_ui_token_only_a_long_text_is_stored_once_and_read_in_ranges(self):
-        window=self.ready();text='START '+ 'x'*200000+' LATE_ERROR: missing declaration'
+        window=self.ready();self.server.attention=AttentionStore(self.root/'attention.sqlite',self.server.capture.blacklist)
+        self.addCleanup(self.server.attention.close)
+        timeline=open_timeline(self,self.root/'timeline.sqlite',self.server.capture.blacklist,self.server)
+        text='START '+ 'x'*200000+' LATE_ERROR: missing declaration'
         for token in (test_server.HOOK,test_server.EVENTS,None):
             self.assertEqual(self.request('GET','/observation/sources',token=token)[0],401)
         for _ in range(2): self.assertEqual(self.request('POST','/context/text',{**window,'source':'ax','text':text})[0],202)
-        self.assertEqual(self.server.activity_db.execute('SELECT f.id,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash').fetchall(),
+        self.assertEqual(timeline.db.execute("SELECT 'rec-'||id,tree_text FROM timeline").fetchall(),
             [(self.request('GET','/observation/sources')[1]['items'][0]['id'],text)])
         row=self.request('GET','/observation/sources?query=LATE_ERROR')[1]['items'][0]
         path='/observation/sources/'+row['id']
@@ -85,8 +88,8 @@ class ObservationHTTPTests(test_server.FeedServerCase):
             self.request('POST','/context/text',{**window,'source':'ax','text':'x'})
             asked=[r['request_id'] for r in self.server.capture.observations_snapshot() if r['mode']=='ocr' and r['status']=='pending']
             for ident in asked: self.request('POST','/context/text',{**window,'source':'ocr','request_id':ident,'text':marks['window_text']+'\n第二行'})
-            self.request('POST','/context/events',{'events':[{'ts':time.time()+n/100,'kind':'value','app':'Fixture','window':'Long log','label':str(n),
-                                                              'value':marks['typed_text']+str(n)} for n in range(3)]})
+            self.request('POST','/context/timeline',{'records':[typed(time.time()+n/100,marks['typed_text']+str(n),app='Fixture',window_title='Long log')
+                                                                for n in range(3)]})
         for switch,mark in marks.items():
             with self.subTest(switch=switch):
                 timeline.clear();self.server.summaries.clear();self.server.capture.clear();self.server.capture.windows.clear()
@@ -113,8 +116,9 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.ready();o=self.c.observations;now=time.time()
         self.server.attention=AttentionStore(self.root/'attention.sqlite',self.server.capture.blacklist)
         self.addCleanup(self.server.attention.close)
-        frames={app:o.ingest('native_ax','notes of '+app,metadata={'app':app,'bundle_id':'x.'+app,'title':app},source_key='k-'+app,at=now-10)
-                for app in ('Xapp','Yapp')}
+        png=b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'+(16).to_bytes(4,'big')*2+b'pixels'
+        frames={app:o.ingest_image(n,'request',png+app.encode(),{'app':app,'bundle_id':'x.'+app,'title':app},consent='screenshots')
+                for n,app in enumerate(('Xapp','Yapp'))}
         rows=lambda:sorted(r[0] for r in self.server.activity_db.execute('SELECT id FROM observation_frames'))  # noqa: E731
         kept=rows();self.assertEqual(len(kept),2)
         exclude=lambda delete:self.request('POST','/blacklist',{'field':'app_names','value':'Xapp','delete_existing':delete})[0]  # noqa: E731

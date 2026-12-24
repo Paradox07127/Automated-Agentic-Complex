@@ -9,13 +9,35 @@
       "window_id": 7301,
       "window_title": "server.py — agentd",
       "url_host": null,
+      "doc": null,
       "target": null,
       "keys": null,
       "text": null,
       "tree": {
         "mode": "full",
         "text": "AXWindow \"server.py — agentd\"\n  AXTextArea \"编辑器\""
-      }
+      },
+      "value_len": null,
+      "shrink": null,
+      "edits": null
+    },
+    {
+      "ts": 1795000001.0,
+      "kind": "focus",
+      "app": "Visual Studio Code",
+      "bundle_id": "com.microsoft.VSCode",
+      "pid": 4242,
+      "window_id": 7301,
+      "window_title": "server.py — agentd",
+      "url_host": null,
+      "doc": "/Users/demo/work/agentd/server.py",
+      "target": null,
+      "keys": null,
+      "text": null,
+      "tree": null,
+      "value_len": null,
+      "shrink": null,
+      "edits": null
     },
     {
       "ts": 1795000001.5,
@@ -26,17 +48,21 @@
       "window_id": 7301,
       "window_title": "server.py — agentd",
       "url_host": null,
+      "doc": "/Users/demo/work/agentd/server.py",
       "target": {
         "role": "AXTextArea",
         "subrole": null,
         "title": "编辑器",
         "description": null,
         "identifier": "editor",
-        "value": "def main():"
+        "value": null
       },
       "keys": null,
       "text": "def main():",
-      "tree": null
+      "tree": null,
+      "value_len": 11,
+      "shrink": 0,
+      "edits": 4
     },
     {
       "ts": 1795000002.0,
@@ -47,13 +73,17 @@
       "window_id": 7301,
       "window_title": "server.py — agentd",
       "url_host": null,
+      "doc": null,
       "target": null,
       "keys": "cmd+s",
       "text": null,
       "tree": {
         "mode": "diff",
         "text": "~ AXWindow \"server.py — agentd\""
-      }
+      },
+      "value_len": null,
+      "shrink": null,
+      "edits": null
     },
     {
       "ts": 1795000004.0,
@@ -64,6 +94,7 @@
       "window_id": 8802,
       "window_title": "Pull request #12",
       "url_host": "github.com",
+      "doc": null,
       "target": {
         "role": "AXButton",
         "subrole": null,
@@ -74,7 +105,10 @@
       },
       "keys": null,
       "text": null,
-      "tree": null
+      "tree": null,
+      "value_len": null,
+      "shrink": null,
+      "edits": null
     }
   ]
 }

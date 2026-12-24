@@ -42,7 +42,7 @@ class HookTitleTest(unittest.TestCase):
         self.assertTrue(self.server.observe_agent_event(normalize_claude(payload), payload, logged=True))
 
     def prompts(self):
-        return self.attention.db.execute("SELECT value FROM events_raw WHERE kind = 'prompt'").fetchall()
+        return self.server.activity_db.execute("SELECT text FROM coding_entries").fetchall()
 
     def test_a_blacklisted_agent_app_keeps_no_prompt_title(self):
         self.attention.blacklist.add('app_names', 'claude')
@@ -54,7 +54,7 @@ class HookTitleTest(unittest.TestCase):
         self.attention.ingest({'ts': time.time(), 'idle_s': 0, 'front': {'app': 'Terminal', 'window_id': 7},
                                'secure_input': True})
         self.hook('my password is hunter2')
-        self.assertEqual(self.prompts(), [(None,)])
+        self.assertEqual(self.prompts(), [])
         self.assertEqual(self.server.registry.titles(), {})
 
 

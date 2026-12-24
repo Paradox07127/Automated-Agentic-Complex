@@ -496,7 +496,7 @@ test('the pause stops the whole ax.watch: another subscriber\'s value-reading wa
   const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p);
   t.sampler.agentd(true);
   await t.second();
-  await t.axWatch.set('activity', { pid: 702, notifications: ['value'], readValue: true, readSelectedText: true, onNotification: () => {} });
+  await t.axWatch.set('typing', { pid: 702, notifications: ['value'], readValue: true, readSelectedText: true, onNotification: () => {} });
   const before = watches().length;
   paused = true;
   await t.second();

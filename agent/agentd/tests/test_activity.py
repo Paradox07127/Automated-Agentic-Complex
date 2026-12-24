@@ -65,7 +65,7 @@ class _Handler(ContextInputMixin):
 class _Daemon(ContextMixin):
     """The server's activity() with typed_text and page_text consent granted, no judge or correction."""
 
-    timeline = None
+    timeline = coding = None
     character_agent = None
 
     def __init__(self, attention, registry, own, user_now, gate, consent, text):
@@ -84,7 +84,7 @@ class _Daemon(ContextMixin):
 
 def _repeat(event):
     """One file event as single events: with "every", the body at t, t + every, ... up to "until" (inclusive), each
-    "ramp" field (a dotted path, a list index as a number: "idle_s", "input.key_idle_s", "events.0.value_len")
+    "ramp" field (a dotted path: "idle_s", "input.key_idle_s")
     grown by its rate per second since t."""
     if "every" not in event:
         return [{k: event[k] for k in ("t", "kind", "body")}]
@@ -96,10 +96,9 @@ def _repeat(event):
             *outer, key = path.split(".")
             holder = body
             for name in outer:
-                holder = holder[int(name)] if isinstance(holder, list) else holder[name]
+                holder = holder[name]
             value = round(holder[key] + rate * (t - event["t"]), 6)
-            # an integer field stays an integer: /context/events rejects a float value_len
-            holder[key] = int(value) if type(holder[key]) is int and value == int(value) else value
+            holder[key] = value
         out.append({"t": t, "kind": event["kind"], "body": body})
     return out
 
@@ -112,8 +111,6 @@ def load(path):
 
 
 def _stamped(kind, body, ts):
-    if kind == "events":
-        return {**body, "events": [{**e, "ts": ts} for e in body["events"]]}
     if kind in ("sessions", "hook", "window_text"):
         return body
     return {**body, "ts": ts}
@@ -139,7 +136,7 @@ def replay(scenario):
                 clock=clock, consent=consent, timeline=None, paused_at=lambda ts: False))
             daemon = _Daemon(attention, registry, own, user_now, gate, consent, text)
             routes = {"coarse": handler._user_coarse, "attention": handler._window_beat,
-                      "events": handler._attention_events, "sessions": own.put,
+                      "sessions": own.put,
                       "hook": lambda body: registry.ingest(normalize_claude(body, now=clock.now)),
                       "window_text": text.update}
             events, checks = scenario["events"], scenario["checks"]
@@ -163,7 +160,7 @@ class ScenarioTest(unittest.TestCase):
     """Timed inputs through agentd's own handlers, to what she thinks the user is doing.
 
     A scenario is {"name", "platform", "why", "events", "checks"}. An event is {"t": seconds from the start, "kind",
-    "body"}, its body repeated by "every" and "until" (see _repeat): coarse, attention and events bodies are POST
+    "body"}, its body repeated by "every" and "until" (see _repeat): coarse and attention bodies are POST
     bodies whose "ts" the replay sets, a hook body is Claude Code's hook payload, a sessions body is one own coding session,
     a window_text body is the text read from the front window. A check is {"t"} with the scene's keys it expects."""
 

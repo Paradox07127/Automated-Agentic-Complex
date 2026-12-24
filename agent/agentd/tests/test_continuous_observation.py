@@ -1,6 +1,5 @@
-"""What is kept of the screen and of coding sessions, and how a revocation takes it away."""
+"""What is kept of the screen and of coding sessions, who reads it, and how a revocation takes it away."""
 import dataclasses
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -11,17 +10,23 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_character_agent_semantic as fixture
+from api.context import _read_record
 from observation.capture import CaptureManager
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
-from observation.timeline import SEGMENT_S
+from sessions.coding_log import KEEP_S as CODING_KEEP_S
+from observation.timeline import KEEP_S, SEGMENT_S
 from observation.privacy import ConsentPolicy
 from daemon.start_observation import startup_privacy
-from infra import plugins
+from infra import paths, plugins
 from support import budget_store, open_timeline  # noqa: E402
-from sessions.events import normalize_codex
+from sessions.events import normalize_claude, normalize_codex
 from infra.canonical_json import digest, dump
-from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
+from character_agent.services.observation import IMAGE_KEEP_S, ObservationService
+
+PNG=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
+SEEN=('window_text','typed_text','agent_sessions')  # the kinds with a text of their own
+KINDS=('page_text',*SEEN)
 
 
 class ObservationTests(unittest.TestCase):
@@ -30,28 +35,56 @@ class ObservationTests(unittest.TestCase):
 
     tearDown=fixture.SemanticTests.tearDown
 
-    def attend(self):
-        self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(self.root/'blacklist.json'))
-        self.addCleanup(self.server.attention.close)
-        return self.server.attention
-
     def ready(self):
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(self.root/'blacklist.json'),lambda:None,budget_store(self),share_text=True,vision=object())
-        self.server.share_typed_text=True;self.server.share_agent_sessions=True;self.server.share_page_text=False
-        self.server.sync_privacy()
+        """Every switch of KINDS on in config.json, which switches() writes."""
+        s=self.server;lists=Blacklist(self.root/'blacklist.json')
+        if s.attention is None:
+            s.attention=AttentionStore(self.root/'attention.sqlite',lists);self.addCleanup(s.attention.close)
+            open_timeline(self,self.root/'timeline.sqlite',s.attention.blacklist,s)
+        s.capture=CaptureManager(s.feed,s.attention.blacklist,lambda:None,budget_store(self),share_text=True,vision=object())
+        s.share_typed_text=s.share_agent_sessions=s.share_page_text=True
+        s.privacy_config=self.root/'privacy.json';self.switches();s.sync_privacy()
         self.o=self.c.observations
         return self.o
 
-    def source(self,text='Compile failed: missing RenderTarget declaration',key='editor',**extra):
-        return self.o.ingest('native_ax',text,source_key=key,metadata={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,
-            **extra})
+    def switches(self,**on):
+        self.server.privacy_config.write_text(dump({'share_'+kind:True for kind in (*KINDS,'screenshots')}|{'share_'+k:v for k,v in on.items()}),encoding='utf-8')
+
+    def record(self,text,mode='window_text',at=None,**window):
+        """The id of a window's stored text."""
+        self.server.keep_scope()
+        window={'app':'Xcode','bundle_id':'fixture.editor','pid':1,'window_id':7,'title':None,'url_host':None}|window
+        self.assertEqual(self.server.timeline.ingest([_read_record('screen_text',mode,at or time.time(),text,**window)],live=False),1)
+        return self.last()
+
+    def typed(self,text,kind='text_input',**fields):
+        self.server.timeline.ingest([dict.fromkeys(('pid','window_id','window_title','url_host','doc','keys','tree','target','app','bundle_id'))
+            |{'ts':time.time(),'kind':kind,'text':text}|fields],live=False)
+        return self.last()
+
+    def last(self): return 'rec-%d'%self.server.timeline.db.execute('SELECT MAX(id) FROM timeline').fetchone()
+
+    def picture(self,**metadata):
+        return self.o.ingest_image(7,'request-one',PNG,{'app':'Canvas','bundle_id':'fixture.canvas','title':'Board'}|metadata,consent='screenshots')
+
+    def hook(self,kind='PostToolUse',normalize=normalize_codex,ts=None,**body):
+        """The id of the entry a hook leaves, or None."""
+        body={'session_id':'s1','cwd':'/repo',**body}
+        event=normalize({**body,'hook_event_name':kind})
+        before=self.entries()
+        self.server.record_agent_event(dataclasses.replace(event,ts=ts or event.ts),body)
+        new=[ident for ident in self.entries() if ident not in before]
+        return f'hook-{new[0]}' if new else None
+
+    def entries(self): return [row[0] for row in self.server.activity_db.execute('SELECT id FROM coding_entries')]
 
     def tasked(self):
         """A task a ten-minute summary found."""
-        open_timeline(self,self.root/'timeline.sqlite',Blacklist(self.root/'blacklist.json'),self.server)
         self.o.update_tasks(int(time.time()//SEGMENT_S-1)*SEGMENT_S,{'character':'aster','generation':self.o.epoch,'segments':[],'current':[],'rejected':[]},
                             [{'key':'render','title':'修复渲染编译','state':'blocked','progress':'缺少声明','next_step':''}])
         self.assertEqual(len(self.o.tasks()),1)
+
+    def found(self,query='',kind='raw'): return [item['id'] for item in self.o.search(query,kind=kind)['items']]
 
     def test_nothing_waits_for_the_user_store_while_it_holds_the_consent_or_the_activity_store(self):
         """A chat turn reads the consent with the store's lock held, a summary's tasks take both files': the other way round, two threads
@@ -64,216 +97,213 @@ class ObservationTests(unittest.TestCase):
                 return store.__enter__()
             def __exit__(self,*args):return store.__exit__(*args)
         self.enterContext(patch.object(memory,'lock',Watched()));self.enterContext(patch.object(memory.db,'lock',Watched()))
-        way='a frame';self.assertIsNotNone(self.source())
+        way='a picture';self.assertIsNotNone(self.picture())
+        way='a coding entry';self.assertIsNotNone(self.hook(tool_name='exec_command',tool_input={'command':'ls'}))
         way='the tasks of a summary';self.tasked()
         task=self.o.tasks()[0];self.o.correct_task(task['id'],1,action='reject')
         way='the switches owed since the start';consent.startup_owed=True;self.server.sync_privacy()
         self.assertFalse(consent.startup_owed)
         self.assertEqual(wrong,[])
 
-    def test_a_domain_or_title_entry_added_after_the_metadata_strip_still_forgets_the_frame(self):
-        self.ready();start=time.time()
-        for now,field,value in ((start,'domains','secret.example'),(start+60,'titles','Quarterly')):
-            with self.subTest(field=field):
-                self.o.clock=lambda:now
-                ident=self.source(url_host='docs.secret.example',title='Quarterly plan')
-                self.o.clock=lambda:now+TEXT_KEEP_S+3600;self.o.prune()
-                self.o.forget_hidden(lambda window:entry_hides(field,value,window),True)
-                self.assertIsNone(self.o.get(ident))
-                self.o.clear()
+    def test_one_record_of_each_kind_is_found_and_read_as_its_switch_and_the_exclusions_allow(self):
+        self.ready();o=self.o
+        rows={'window_text':self.record('Compile failed: x',title='build.log'),
+              'typed_text':self.typed('Compile failed, why',app='Mail'),'agent_sessions':self.hook(tool_name='exec_command',tool_input={'command':'echo Compile failed'})}
+        selected=self.typed('Compile failed here','selection',app='Mail')
+        self.assertEqual(sorted(self.found('compile FAILED')),sorted([*rows.values(),selected]))
+        self.assertEqual({o.get(i)['origin']:o.get(i)['requires'] for i in (*rows.values(),selected)},{'native_ax':['window_text'],
+            'input_event':['typed_text'],'selection':['typed_text'],'hook':['agent_sessions']})
+        self.assertEqual(self.found('build.log'),[rows['window_text']])
+        self.assertNotIn(rows['agent_sessions'],self.found(kind='all'))
+        for kind,ident in rows.items():
+            with self.subTest(kind),patch.object(self.server.consent,'snapshot',lambda now=self.server.consent.snapshot():({**now[0],kind:False},now[1])):
+                self.assertEqual((o.get(ident),ident in self.found('compile')),(None,False))
+        self.assertIsNotNone(o.get(rows['typed_text']))
+        self.server.quiet_until=self.server.clock()+60;self.assertEqual((o.get(selected),self.found()),(None,[]));self.server.quiet_until=None
+        self.server.memory.set_setting('character_came',dump([[0,'birch'],[time.time()+1,'aster']]))
+        self.assertEqual((o.get(selected),self.found('compile')),(None,[rows['agent_sessions']]),'another character was there')
+        self.server.memory.set_setting('character_came',None)
+        self.server.attention.blacklist.add('app_names','Mail')
+        self.assertEqual((o.get(selected),o.get(rows['typed_text'])),(None,None))
+
+    def test_a_long_text_is_read_whole_in_pages_and_a_later_one_as_its_changes(self):
+        self.ready();text='first line\n'+('x'*99+'\n')*2000+'the end'
+        before=self.record(text);after=self.record(text+' of it')
+        self.assertEqual(self.o.read(after,offset=len(text),max_chars=256)['text'],' of it')
+        self.assertEqual(self.o.read(after,query='the END of')['offset'],len(text)-len('the end')-500)
+        told=self.o.changes(after)
+        self.assertEqual((told['previous_id'],told['previous_available'],told['text'].endswith('+the end of it')),(before,True,True))
+        self.assertEqual(self.o.changes(before)['previous_id'],None)
+        [segment]=self.server.timeline.segments()
+        self.assertEqual({len(r['tree']['text']) for r in self.server.timeline.records(segment['segment'])},{32000},'a summary reads the start')
+
+    def test_a_forgotten_app_takes_its_pictures(self):
+        self.ready();ident=self.picture(title='Quarterly plan',url_host='docs.secret.example')
+        for field,value in (('titles','Yearly'),('titles','Quarterly')):
+            self.assertIsNotNone(self.o.get(ident))
+            self.o.forget_hidden(lambda window:entry_hides(field,value,window),True)
+        self.assertIsNone(self.o.get(ident))
 
     def test_a_start_that_cannot_read_the_switches_reads_nothing_stored_before_it_and_deletes_none(self):
-        self.ready();ident=self.source();self.tasked();consent=self.server.consent
+        self.ready();kept=[self.record('Compile failed'),self.picture(),self.hook(tool_name='exec_command',tool_input={'command':'Compile'})]
+        self.tasked();consent=self.server.consent
         def restart(unread):
             consent.unread_at_start=unread
             self.c.observations=self.o=ObservationService(self.c)
         self.addCleanup(setattr,consent,'unread_at_start',False)
         restart(True)
-        self.assertEqual((self.o.get(ident),self.o.search('Compile')['items'],self.o.read(ident),self.o.tasks()),
-                         (None,[],{'error':{'code':'source_unavailable'}},[]))
+        self.assertEqual(([self.o.get(i) for i in kept],self.found(),self.o.read(kept[0]),self.o.tasks(),self.o.coding(0)),
+                         ([None]*3,[],{'error':{'code':'source_unavailable'}},[],[]))
         # What this start reads itself is read.
-        later=self.source('Linker warning: unused symbol',key='terminal')
-        self.assertEqual([i['id'] for i in self.o.search('Linker')['items']],[later])
-        self.assertEqual(self.server.activity_db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],2)
+        later=self.record('Linker warning: unused symbol')
+        self.assertEqual(self.found('Linker'),[later])
         restart(False)
-        self.assertEqual((self.o.get(ident)['id'],len(self.o.tasks())),(ident,1))
+        self.assertEqual(([self.o.get(i)['id'] for i in kept],len(self.o.tasks())),(kept,1))
 
     def test_a_background_screenshot_is_kept_only_while_background_screenshots_is_on(self):
-        self.ready();png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
-        ingest=lambda:self.o.ingest_image(7,'request-one',png,{'app':'Canvas'},consent='background_screenshots')
+        self.ready()
+        ingest=lambda:self.o.ingest_image(7,'request-one',PNG,{'app':'Canvas'},consent='background_screenshots')
         self.assertIsNone(ingest(),'attached screenshots alone keep none')
-        self.server.share_background_screenshots=True;self.server.sync_privacy()
+        self.server.share_background_screenshots=True;self.switches(background_screenshots=True);self.server.sync_privacy()
         ident=ingest()
         self.assertIsNotNone(self.o.get(ident))
-        self.server.share_background_screenshots=False;self.server.sync_privacy()
+        self.assertEqual(ingest(),ident,'the same picture again is the same one')
+        self.switches();self.server.sync_privacy()
         self.assertIsNone(self.o.get(ident))
 
-    def test_agent_sessions_alone_keeps_tools_and_what_the_user_typed_to_the_agent(self):
-        self.ready();self.attend()
-        self.server.share_agent_sessions=True;self.server.share_typed_text=False;self.server.sync_privacy()
-        body={'session_id':'consented-tools','tool_name':'exec_command',
-              'tool_input':{'command':'echo Compile failed'},'tool_output':'Compile failed: missing declaration'}
-        event=normalize_codex({**body,'hook_event_name':'PostToolUse'})
-        ident=self.o.ingest_hook(event,body)
-        self.assertIsNotNone(ident)
-        self.assertEqual(json.loads(self.o.get(ident)['text']),
-                         {k:body[k] for k in ('tool_input','tool_output')})
-        self.assertEqual(self.o.get(ident)['requires'],['agent_sessions'])
-        prompt={'session_id':'human-prompt','prompt':'Please fix the compile error'}
-        event=normalize_codex({**prompt,'hook_event_name':'UserPromptSubmit'})
-        ident=self.o.ingest_hook(event,prompt,origin='human')
-        self.assertEqual(self.o.get(ident)['requires'],['agent_sessions'])
+    def test_agent_sessions_alone_keeps_a_line_of_each_step_and_what_the_user_typed_to_the_agent(self):
+        self.ready();self.switches(typed_text=False);self.server.sync_privacy()
+        steps=[self.hook(tool_name='exec_command',tool_input={'command':'echo Compile failed'},tool_output='private output'),
+               self.hook('UserPromptSubmit',prompt='Please fix the compile error')]
+        self.assertEqual([(self.o.get(i)['requires'],self.o.get(i)['text']) for i in steps],
+                         [(['agent_sessions'],'echo Compile failed'),(['agent_sessions'],'Please fix the compile error')])
+        self.assertNotIn(b'private output',Path(self.root/'activity.sqlite-wal').read_bytes())
+        self.assertEqual([self.hook('UserPromptSubmit',prompt='<task-notification>'),self.hook('UserPromptSubmit',prompt='an order',agent_id='sub'),
+            self.hook('Notification',notification_type='idle_prompt')],[None]*3,'not what the user wrote, or nothing said')
 
-    def test_agent_sessions_off_keeps_no_live_hook_content_even_with_typed_text(self):
-        self.ready();self.attend()
-        self.server.share_agent_sessions=False;self.server.sync_privacy()
-        bodies=[('PostToolUse',{'tool_input':{'command':'echo private'},'tool_output':'private output'}),
-                ('Stop',{'result':'private result','last_assistant_message':'private answer'}),
-                ('UserPromptSubmit',{'prompt':'private prompt'})]
-        for kind,content in bodies:
-            body={'session_id':kind,**content}
-            event=normalize_codex({**body,'hook_event_name':kind})
-            self.assertIsNone(self.o.ingest_hook(event,body,origin='human'))
-            self.server.record_agent_event(event,body)
-        self.assertEqual(self.server.activity_db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
+    def test_a_secret_is_masked_before_a_line_is_cut_through_it(self):
+        self.ready();key='sk-ant-api03-'+'k'*80
+        for before in (0,100,150):
+            with self.subTest(before=before):
+                self.hook(tool_name='exec_command',tool_input={'command':'x'*before+' export KEY='+key})
+                self.assertNotIn('kkk',self.o.coding(0)[-1]['text'])
 
-    def test_revoking_agent_sessions_deletes_live_frames_and_the_tasks(self):
-        self.ready();self.attend()
-        config=self.root/'privacy.json';self.server.privacy_config=config
-        self.server.share_agent_sessions=True
-        config.write_text(dump({'share_typed_text':True,'share_agent_sessions':True}), encoding='utf-8')
-        self.server.sync_privacy()
-        body={'session_id':'revoke-tools','tool_input':{'command':'echo Compile failed'},'tool_output':'Compile failed'}
-        event=normalize_codex({**body,'hook_event_name':'PostToolUse'})
-        ident=self.o.ingest_hook(event,body)
-        self.assertIsNotNone(ident)
-        self.tasked()
-        config.write_text(dump({'share_typed_text':True,'share_agent_sessions':False}), encoding='utf-8')
-        self.server.sync_privacy()
-        for table in ('observation_frames','observation_content','observation_analyses'):
-            self.assertEqual(self.server.activity_db.execute('SELECT count(*) FROM '+table).fetchone()[0],0,table)
-        self.assertIsNone(self.o.ingest_hook(event,body))
+    def test_a_hidden_session_and_one_in_secure_input_leave_nothing(self):
+        self.ready();step=dict(tool_name='Bash',tool_input={'command':'pytest'},normalize=normalize_claude)
+        self.server.attention.blacklist.add('titles','工资')
+        self.assertIsNone(self.hook(session_title='工资表',**step))
+        self.assertIsNone(self.hook(cwd='/repo/工资',**step),'a rule also names a folder')
+        self.server.registry.ingest(normalize_claude({'session_id':'named','cwd':'/repo','hook_event_name':'SessionStart'}))
+        self.server.registry.set_title(('claude','named'),'工资核对',named=True,generation=self.server.registry.title_generation)
+        self.assertIsNone(self.hook(session_id='named',**step),'its title came earlier than this step')
+        self.server.attention._secure=True;self.assertIsNone(self.hook(**step));self.server.attention._secure=False
+        self.server.set_quiet_until(self.server.clock()+60);self.assertIsNone(self.hook(**step));self.server.set_quiet_until(None)
+        kept=[self.hook(session_title='发票',**step),self.hook(cwd='/repo/发票',**step)];self.assertNotIn(None,map(self.o.get,kept))
+        self.server.attention.blacklist.add('titles','发票')
+        self.assertEqual((list(map(self.o.get,kept)),self.o.coding(0),self.found()),([None,None],[],[]))
+        self.server.coding.delete_hidden(self.server.attention.blacklist.hides)
+        self.assertEqual(self.entries(),[])
 
-    def filled(self,frames=5000):
-        """Frames under three permissions and a task; config.json holds the switches."""
-        self.ready();self.attend();config=self.root/'privacy.json';self.server.privacy_config=config
-        def switches(**off):
-            config.write_text(dump({'share_'+kind:True for kind in ('page_text','window_text','typed_text','agent_sessions')}|off),encoding='utf-8')
-        self.switches=switches;self.server.share_page_text=True;switches();self.server.sync_privacy()
-        self.source();self.tasked();now=time.time()
-        kinds=(('browser','page_text','page'),('native_ax','window_text','window'),('input_event','agent_sessions','live_hook'))
-        with self.o.lock,self.server.activity_db:
-            for n in range(frames):
-                origin,requires,kind=kinds[n%3]
-                self.server.activity_db.execute('INSERT INTO observation_content VALUES(?,?,NULL,?)',(f'old-{n}',f'SYNTHETIC_OLD {n} '+'x'*400,now))
-                self.server.activity_db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,0,?,?,?,NULL)',(f'old-{n}','aster',now-n/1000,origin,f'k{n%50}',
-                    f'r{n}',dump([requires]),dump({'app':'codex','label':f's{n%50}','kind':kind,'role':'tool_end'}),f'old-{n}'))
+    def test_agent_sessions_off_keeps_nothing_even_with_typed_text(self):
+        self.ready();self.switches(agent_sessions=False);self.server.sync_privacy()
+        self.assertEqual([self.hook(tool_input={'command':'echo private'},tool_output='private output'),
+            self.hook('Stop',result='private result',last_assistant_message='private answer'),self.hook('UserPromptSubmit',prompt='private prompt')],[None]*3)
 
-    def shown(self):
-        """What each reader gives of the old rows."""
-        o,now=self.o,time.time()
-        old=lambda rows:[r['id'] for r in rows if r['id'].startswith('old-')]  # noqa: E731
-        return {'get':[i for i in ('old-0','old-1','old-2','old-4999') if o.get(i)],'read':'text' in o.read('old-0'),
-            'search':old(o.search('SYNTHETIC_OLD')['items']),'tasks':o.tasks(),'worklog':old(self.c.worklog._frames(o,now-3600))}
+    def filled(self):
+        """A marked record of each of SEEN, a picture and a task; ident by kind."""
+        self.ready()
+        rows={'window_text':self.record('OLD window_text'),
+              'typed_text':self.typed('OLD typed_text',app='Code'),
+              'agent_sessions':self.hook(tool_name='exec_command',tool_input={'command':'OLD agent_sessions'})}
+        self.image=self.picture();self.tasked()
+        return rows
 
-    def assert_gone(self,kept=()):
-        """No reader and neither file nor its log has an old row; the frames of kept are there."""
-        db=self.server.activity_db
-        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
-        self.assertEqual([i for (i,) in db.execute('SELECT id FROM observation_frames')],list(kept))
-        store=db.execute('PRAGMA database_list').fetchone()[2]
-        for path in (store,store+'-wal'):
-            with open(path,'rb') as file: self.assertNotIn(b'SYNTHETIC_OLD',file.read(),path)
+    def shown(self,rows):
+        """The kinds of rows any reader still gives."""
+        o,found=self.o,self.found('OLD')
+        return {kind for kind,ident in rows.items() if o.get(ident) or 'text' in o.read(ident) or ident in found
+                or kind=='agent_sessions' and o.coding(0)}
+
+    def on_disk(self):
+        data=b''.join(path.read_bytes() for path in self.root.glob('*.sqlite*'))
+        return {kind for kind in SEEN if f'OLD {kind}'.encode() in data}
 
     def test_a_kind_turned_off_and_on_again_leaves_nothing_from_before_in_a_reader_or_on_disk(self):
-        self.filled()
-        self.assertEqual([name for name,rows in self.shown().items() if not rows],[])
-        self.switches(share_page_text=False);self.server.consent.snapshot()  # any reader's look, before the next sync
-        self.switches()
-        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
-        self.server.sync_privacy()
-        self.assert_gone()
-        kept=self.source('new line, the old window',key='k1')
-        self.assertEqual([r['id'] for r in self.o.search()['items']],[kept])
-        self.assert_gone([kept])
+        for kind in KINDS:
+            with self.subTest(kind):
+                rows=self.filled()
+                self.assertEqual((self.shown(rows),self.on_disk()),(set(SEEN),set(SEEN)))
+                self.switches(**{kind:False});self.server.consent.snapshot()  # any reader's look, before the next sync
+                self.switches()
+                self.assertEqual((self.shown(rows),self.o.tasks()),(set(),[]))
+                self.server.sync_privacy()
+                self.assertEqual((self.shown(rows),self.on_disk()),(set(),set()))
+                self.assertEqual((self.o.get(self.image),self.o.tasks()),(None,[]))
+                new=self.record('new line');self.assertEqual(self.found('new line'),[new])
+                self.server.timeline.clear();self.server.coding.clear()
 
     def test_a_switch_turned_off_just_before_the_process_ends_still_deletes_after_it_is_on_again(self):
-        self.filled();consent=self.server.consent;consent.mark=self.root/'revoked.json'
-        self.switches(share_page_text=False);consent.snapshot()  # a reader's look, and the process ends before the next sync
+        rows=self.filled();consent=self.server.consent;consent.mark=self.root/'revoked.json'
+        self.switches(page_text=False);consent.snapshot()  # a reader's look, and the process ends before the next sync
         self.switches()
         self.server.consent=ConsentPolicy(consent.path,consent.capabilities);self.server.consent.mark=consent.mark
         startup_privacy(self.server)
         self.c.observations=self.o=ObservationService(self.c)
-        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
+        self.assertEqual(self.shown(rows),set())
         self.server.sync_privacy()
         self.assertFalse(consent.mark.exists())
-        self.assert_gone()
+        self.assertEqual((self.shown(rows),self.on_disk(),self.o.get(self.image)),(set(),set(),None))
 
     def test_a_start_under_a_narrower_scope_deletes_what_the_wider_one_kept_with_awareness_on_or_off(self):
         for awareness in (True,False):
             with self.subTest(awareness=awareness):
-                self.filled(300);self.switches(share_page_text=False)
+                rows=self.filled();self.switches(page_text=False)
                 self.server.consent.snapshot();self.server.consent.revoked.clear()  # a new process
                 if awareness: self.c.observations=self.o=ObservationService(self.c)
                 else:
+                    timeline,self.server.timeline=self.server.timeline,None  # the file it left stays
                     with patch.dict(plugins.resolved,{'screen_awareness':False}): self.server.forget_rescoped_observations()
-                self.assert_gone()
+                    self.server.timeline=timeline
+                self.assertEqual((self.shown(rows),self.on_disk()),(set(),set()))
 
     def test_a_scope_saved_as_a_digest_is_read_once_and_rewritten(self):
         self.ready();setting=self.server.memory.setting
         granted=sorted(kind for kind,on in self.server.consent.snapshot()[0].items() if on)
-        for extra,stays in (([],True),(['page_text'],False)):
+        for extra,stays in (([],True),(['background_screenshots'],False)):
             with self.subTest(extra=extra):
-                ident=self.source();self.server.memory.set_setting('observation_permission_signature',digest([sorted([*granted,*extra]),'focused']))
+                ident=self.picture();self.server.memory.set_setting('observation_permission_signature',digest([sorted([*granted,*extra]),'focused']))
                 self.c.observations=self.o=ObservationService(self.c)
                 self.assertEqual(self.o.get(ident) is not None,stays)
                 if stays: self.assertEqual(json.loads(setting('observation_permission_signature')),{'level':'focused','granted':granted})
 
-    def test_retention_drops_the_screenshot_then_the_text_and_metadata_then_the_frame(self):
-        self.ready();now=time.time();self.o.clock=lambda:now
-        png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
-        image=self.o.ingest_image(7,'request-one',png,{'app':'Canvas','bundle_id':'fixture.canvas','title':'Private board'},consent='screenshots')
-        body='Compile failed: private body'
-        text=self.source(body,title='Private title')
-        hook=self.o.ingest('input_event',dump({'tool_response':'ok'}),source_key='hook',metadata={'kind':'live_hook','app':'claude',
-            'label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash','ts':now,'id':'event-one','prompt_origin':'human','cwd_title':'Private'})
-        content_hash=self.o.get(text)['content_hash']
-        def stored(ident):
-            row=self.server.activity_db.execute('SELECT c.text,c.image,f.metadata FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
-            return row and (row[0],row[1],json.loads(row[2]))
-        def at(offset): self.o.clock=lambda:now+offset;self.o.prune()
-        at(IMAGE_KEEP_S-1);self.assertEqual(stored(image)[1],png)
-        at(IMAGE_KEEP_S+1)
-        self.assertIsNone(stored(image)[1]);self.assertEqual(self.o.image(image)['error']['code'],'image_unavailable')
-        self.assertEqual(stored(text)[0],body)
-        at(TEXT_KEEP_S-1);self.assertEqual(stored(text)[0],body)
-        at(TEXT_KEEP_S+1)
-        self.assertEqual(stored(text),('',None,{'app':'Xcode','bundle_id':'fixture.editor','title':'Private title'}))
-        self.assertEqual(stored(image)[2],{'app':'Canvas','bundle_id':'fixture.canvas','title':'Private board'})
-        self.assertEqual(stored(hook),('',None,{'kind':'live_hook','app':'claude','label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash',
-            'ts':now,'id':'event-one','prompt_origin':'human'}))
-        self.assertEqual((self.o.get(text)['text'],self.o.get(text)['content_hash']),('',content_hash))
-        # An unchanged recapture brings back the text the frame had lost.
-        self.assertEqual(self.source(body,title='Private title'),text)
-        self.assertEqual(stored(text)[0],body)
-        at(FRAME_KEEP_S-1);self.assertIsNotNone(stored(image))
-        at(FRAME_KEEP_S+1)
-        self.assertIsNone(stored(image));self.assertIsNone(stored(hook));self.assertEqual(stored(text)[0],'')
-        self.assertIsNone(self.server.activity_db.execute('SELECT 1 FROM observation_content WHERE hash=?',(hashlib.sha256(png).hexdigest(),)).fetchone())
+    def test_a_picture_is_kept_two_hours_what_she_read_a_day_and_the_steps_of_a_session_until_their_record_is_made(self):
+        self.ready();now=time.time();o,coding=self.o,self.server.coding
+        image,text=self.picture(),self.record('Compile failed');hook=self.hook(tool_name='exec_command',tool_input={'command':'pytest'},ts=now)
+        def at(offset):
+            o.clock=lambda:now+offset
+            self.server.expire_stored(now+offset)
+        at(IMAGE_KEEP_S-1);self.assertIn('content',o.image(image))
+        at(IMAGE_KEEP_S+9);self.assertEqual((o.image(image)['error']['code'],o.get(image)['metadata']['title']),('image_unavailable','Board'))
+        self.assertEqual(self.picture(),image,'an unchanged picture comes back');self.assertIn('content',o.image(image))
+        at(KEEP_S-9);self.assertEqual([o.get(i)['text'] for i in (text,hook)],['Compile failed','pytest'])
+        at(KEEP_S+9);self.assertEqual([o.get(i) for i in (text,hook)],[None,None])
+        self.assertEqual([(e['tool'],e['tag'],e['text']) for e in o.coding(0)],[('exec_command',None,'')])
+        at(CODING_KEEP_S+9);self.assertEqual(self.entries(),[])
 
-    def test_an_equal_event_gets_its_own_frame_whose_metadata_the_text_expiry_leaves_as_it_was(self):
-        self.ready();self.attend();now=time.time();self.o.clock=lambda:now
-        prompt={'session_id':'s1','prompt':'run the tests again'}
-        event=lambda n:dataclasses.replace(normalize_codex({**prompt,'hook_event_name':'UserPromptSubmit'}),seq=n)
-        hook=[self.o.ingest_hook(event(n),prompt,origin='human') for n in range(2)]
-        rows=[{'id':n,'ts':now,'kind':'value','app':'Code','bundle_id':'x.Code','window':'a.py','role':'AXTextArea','value':'same words',
-            'value_len':10,'shrink':0,'edits':1,'input_near':1} for n in range(2)]
-        self.o.ingest_inputs(rows)
-        stored=lambda:dict(self.server.activity_db.execute('SELECT id,metadata FROM observation_frames'))
-        before=stored()
-        self.assertEqual((len(set(hook)),len(before)),(2,4))
-        self.o.clock=lambda:now+TEXT_KEEP_S+9;self.o.prune()
-        self.assertEqual(stored(),before)
+    def test_what_is_kept_goes_at_its_time_limit_with_screen_awareness_off_too(self):
+        self.ready();s=self.server;now=time.time();self.picture();self.record('Compile failed');self.typed('my diary')
+        path=paths.timeline_db(s.state_dir);opened=[]
+        s.timeline.close();s.timeline=None
+        kept=lambda:s.activity_db.execute('SELECT image IS NOT NULL FROM observation_frames').fetchall()
+        on_disk=lambda:[word for word in ('Compile failed','my diary') for file in path.parent.glob(path.name+'*') if word.encode() in file.read_bytes()]
+        with patch('observation.timeline.Timeline.close',autospec=True,side_effect=lambda store:(opened.append(1),store.db.close())):
+            for offset,pictures,texts,opens in ((0,[(1,)],['Compile failed','my diary'],1),(IMAGE_KEEP_S+9,[(0,)],['Compile failed','my diary'],1),
+                                                (KEEP_S+9,[],[],2),(2*KEEP_S,[],[],2)):
+                with self.subTest(offset=offset):
+                    s.expire_stored(now+offset)
+                    self.assertEqual((kept(),on_disk(),len(opened)),(pictures,texts,opens),'its file is opened only once some of it is due')
+        path.unlink();s._timeline_due=0.0;s.expire_stored(now)
+        self.assertFalse(path.exists())
 
     def test_quiet_ending_between_check_and_commit_does_not_deadlock_memory_lock(self):
         self.ready()
@@ -281,8 +311,7 @@ class ObservationTests(unittest.TestCase):
         def quiet_ends():
             self.server.quiet_until=self.server.clock()-1;return True
         done=[]
-        worker=threading.Thread(target=lambda:done.append(self.o.ingest('native_ax','Compile failed',source_key='editor',
-            metadata={'app':'Xcode','bundle_id':'fixture.editor','window_id':7},capture_valid=quiet_ends)),daemon=True)
+        worker=threading.Thread(target=lambda:done.append(self.o.ingest_image(7,'one',PNG,{'app':'Xcode'},quiet_ends,consent='screenshots')),daemon=True)
         worker.start();worker.join(2)
         # Unstick a self-deadlocked worker so tearDown can close the store.
         if worker.is_alive(): lock.release();worker.join(2)

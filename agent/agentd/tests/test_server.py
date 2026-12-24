@@ -1164,30 +1164,29 @@ class ObservedCase(FeedServerCase):
         self.addCleanup(self.server.attention.close)
 
 
-class RawEventsServerTest(ObservedCase):
-    """POST /context/events and session prompts into events_raw."""
+class RecordServerTest(ObservedCase):
+    """POST /context/timeline and the steps of the user's coding sessions."""
     log = ServerTest.log
 
-    def event(self, ago=0.0, **extra):
-        return {"ts": self.now - ago, "kind": "value", "app": "Code", "bundle_id": "x.Code", "pid": 1,
-                "window": "server.py", "url_host": None, "doc": "/w/server.py", "role": "AXTextArea", "subrole": None,
-                "label": "编辑器", "value": "写一半", "value_len": 3, "shrink": 0, "edits": 1, **extra}
+    def setUp(self):
+        super().setUp()
+        support.open_timeline(self, self.state / "timeline.sqlite", self.server.attention.blacklist, self.server, clock=self.server.clock)
 
-    def post(self, *events, token=UI):
-        return self.request("POST", "/context/events", {"events": list(events)}, token)
+    def post(self, *agos):
+        """What was typed so many seconds ago, sent now."""
+        return self.request("POST", "/context/timeline", {"records": [support.typed(self.now - ago) for ago in agos]}, UI)
 
     def rows(self):
-        return self.server.attention.db.execute(
-            "SELECT kind, app, doc, url_host, value, value_len FROM events_raw ORDER BY ts, id").fetchall()
+        return self.server.timeline.db.execute("SELECT text, value_len FROM timeline ORDER BY ts, id").fetchall()
 
     def test_do_not_disturb_drops_events_sent_after_it_ends(self):
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         self.now += 10
-        self.assertEqual(self.post(self.event()), (200, {"paused": True}))
+        self.assertEqual(self.post(0), (200, {"paused": True}))
         self.now += 20
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False})[0], 200)
         self.now += 1
-        self.assertEqual(self.post(self.event(25), self.event(6), self.event()), (200, {"stored": 1, "dropped": 2}))
+        self.assertEqual(self.post(25, 6, 0), (200, {"stored": 1, "dropped": 2}))
         self.assertEqual(len(self.rows()), 1)
 
     def test_a_hidden_span_drops_events_sent_after_she_is_shown(self):
@@ -1199,23 +1198,22 @@ class RawEventsServerTest(ObservedCase):
         self.now += 10
         self.assertEqual(shown(True), 200)
         self.now += 10
-        self.assertEqual(self.post(self.event(25), self.event(5), self.event()), (200, {"stored": 2, "dropped": 1}))
+        self.assertEqual(self.post(25, 5, 0), (200, {"stored": 2, "dropped": 1}))
         self.assertEqual(len(self.rows()), 2)
 
-    def test_value_is_kept_only_with_typed_text(self):
-        self.assertEqual(self.post(self.event(1)), (200, {"stored": 1, "dropped": 0}))
+    def test_typed_text_is_kept_only_while_it_is_shared_and_its_length_always(self):
+        self.assertEqual(self.post(1), (200, {"stored": 1, "dropped": 0}))
         self.server.share_typed_text = True
-        self.assertEqual(self.post(self.event()), (200, {"stored": 1, "dropped": 0}))
-        self.assertEqual([r[4] for r in self.rows()], [None, "写一半"])
+        self.assertEqual(self.post(0), (200, {"stored": 1, "dropped": 0}))
+        self.assertEqual(self.rows(), [(None, 3), ("写一半", 3)])
 
-    def test_a_shared_session_prompt_is_kept_without_typed_text_and_stays_when_it_is_cleared(self):
+    def test_a_shared_session_prompt_is_kept_without_typed_text(self):
         self.server.share_agent_sessions = True
         self.assertTrue(self.log("UserPromptSubmit", prompt="帮我看看"))
-        self.server.attention.clear_typed_text()
-        self.assertTrue(self.log("UserPromptSubmit", session="B", prompt="长" * 600))
+        self.assertTrue(self.log("UserPromptSubmit", session="B", prompt="长" * 2600))
         self.assertTrue(self.log("UserPromptSubmit", session="C", prompt=""))
-        self.assertEqual(self.rows(), [("prompt", "claude", "/w", None, "帮我看看", 4),
-                                       ("prompt", "claude", "/w", None, "长" * 500, 600)])
+        self.assertEqual([(e["agent"], e["cwd"], e["text"]) for e in self.server.coding.prompts(0)],
+                         [("claude", "/w", "帮我看看"), ("claude", "/w", "长" * 1500 + "…" + "长" * 500)])
 
 
 class UserStateForgetTest(ObservedCase):
@@ -1252,12 +1250,12 @@ class HeldSceneTest(ObservedCase):
         s.timeline = support.open_timeline(self, self.state / "timeline.sqlite", s.attention.blacklist, clock=s.clock)
         s.share_page_text = s.share_typed_text = s.share_agent_sessions = True
         s.sync_privacy()
-        read, self.reads = s.attention.recent_events, 0
+        read, self.reads = s.timeline.inputs, 0
 
         def counted(*args, **kwargs):
             self.reads += 1
             return read(*args, **kwargs)
-        s.attention.recent_events = counted
+        s.timeline.inputs = counted
         self.beat()
 
     def beat(self, title="server.py"):
@@ -1271,7 +1269,7 @@ class HeldSceneTest(ObservedCase):
         for name, change in {
                 "a beat": lambda: self.beat("other.py"),
                 "a deletion": lambda: s.attention.delete_since(self.now - 60),
-                "typed text off": s.attention.clear_typed_text,
+                "typed text off": s.timeline.clear_typed_text,
                 "sessions off": lambda: setattr(s, "share_agent_sessions", False),
                 "an exclusion": lambda: s.attention.blacklist.add("app_names", "Mail"),
                 "a timeline deletion": s.timeline.clear,
@@ -1287,6 +1285,19 @@ class HeldSceneTest(ObservedCase):
                 for _ in range(10):
                     s.activity()
                 self.assertEqual(self.reads, 1)
+
+    def test_where_the_input_is_and_what_was_typed_tell_the_folder_and_what_is_on_the_users_mind_without_share_actions(self):
+        repo = self.state / "garden"
+        (repo / ".git").mkdir(parents=True)
+        self.server.privacy_config = config = self.state / "config.json"
+        config.write_text(json.dumps({"share_typed_text": True, "share_page_text": True, "share_agent_sessions": True, "share_actions": False}), encoding="utf-8")
+        where = {"bundle_id": "com.microsoft.VSCode", "doc": str(repo / "a.py")}
+        focus = {**support.typed(self.now, None, **where), "kind": "focus", "target": None, "value_len": None, "shrink": None, "edits": None}
+        said = support.typed(self.now, "先浇水。再剪枝", **where, target={"role": "AXTextField", "title": "Message"})
+        self.assertEqual(self.request("POST", "/context/timeline", {"records": [focus, said]}, UI), (200, {"stored": 2, "dropped": 0}))
+        scene = self.server.activity()
+        self.assertEqual((Path(scene["thread"]).name, scene["on_mind"]["text"], scene["on_mind"]["source"]), ("garden", "再剪枝", "field"))
+        self.assertIsNone(self.server.timeline.now()["app"])
 
     def test_a_correction_and_a_pause_show_at_once(self):
         self.assertEqual(self.server.activity()["activity"], "other")
@@ -1327,8 +1338,7 @@ class AwarenessOffDeleteTest(FeedServerCase):
         self.server.state_dir = state = Path(self.tmp.name)
         with contextlib.closing(AttentionStore(state / "attention.sqlite",
                                                Blacklist(state / "blacklist.json"))) as attention:
-            attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (time.time(),))
-            attention.db.commit()
+            attention.ingest({"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
         for path in ("/observation?range=15m", "/attention"):
             with self.subTest(path), unittest.mock.patch("api.observation.checkpoint", return_value=False):
                 self.assertEqual(self.request("DELETE", path), (500, {"error": "delete_incomplete"}))

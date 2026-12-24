@@ -26,7 +26,6 @@ from api.speech import SpeechMixin
 from api.voice_models import VoiceModelsMixin
 from api.voice_refs import VoiceRefsMixin
 from models import capabilities
-from observation.privacy import forget_rescoped
 from personal.commitments import TRANSITIONS
 from personal.memory import VersionConflict
 from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
@@ -520,6 +519,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             deleted = sum(attention.clear_tables().values()) if attention is not None else 0
             if timeline is not None:
                 timeline.clear()
+            self.server.forget_stored()
             self.server.summaries.clear()
             self.server.forget_user_state()
             self.server.episodes.clear()
@@ -527,8 +527,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             controller = self.server.character_agent
             if getattr(controller, "observations", None) is not None:
                 controller.observations.clear()
-            else:
-                forget_rescoped(self.server.memory, self.server.activity_db, None)
             self.server.worklog.forget_days(lambda source: True)
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)

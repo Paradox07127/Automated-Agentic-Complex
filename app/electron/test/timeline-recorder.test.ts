@@ -1,16 +1,17 @@
-// The timeline recorder (src/main/timeline/recorder.ts): its switch, the window and action records, the tree reads and the
+// The timeline recorder (src/main/timeline/): its switches, the window, action and typing records, the tree reads and the
 // batches, on a fake platform helper, a fake agentd and a fake clock. Nothing here watches the real system.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ActivityEvent } from '../src/common/activity.ts';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import { attentionSample, err, type FakeAnswer, ok } from './fake-helper.ts';
 import type { TimelinePolicy, TimelineRecord } from '../src/common/timeline.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recorder.ts';
 import { settle } from './wait.ts';
 
 const NO_RULES = parseBlacklist({});
-const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, redact: false };
+const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, senseCounts: true, redact: false };
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
@@ -20,9 +21,12 @@ const tree = (text: string, over: Record<string, unknown> = {}) => ok({ matched:
 /** The helper's `ax_element` of TextEdit's Save button. */
 const button = { role: 'AXButton', subrole: null, label: 'Save', value_length: null, window_title: 'notes.txt' };
 
-/** ActivityRecorder's event of typed text. */
-const TYPED: ActivityEvent = { ts: 1, kind: 'value', app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window: 'notes.txt', url_host: null,
-  doc: null, role: 'AXTextArea', subrole: null, label: 'Body', value: 'milk', value_len: 4, shrink: 0, edits: 1 };
+/** Its text area. */
+const area = (over: Record<string, unknown> = {}) => ({ role: 'AXTextArea', subrole: null, label: 'Body', value_length: 0,
+  window_title: 'notes.txt', doc: '/Users/u/notes.txt', ...over });
+const TEXTEDIT = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit' };
+const UNWATCH = { pid: null, notifications: [] };
+const frontOf = (front: Record<string, unknown> | null) => ok({ ts: 0, locked: false, front: front && { ...front, window: null } });
 const NOTES = { app: 'Notes', bundleId: 'com.apple.Notes', pid: 800, windowId: 900, title: 'Groceries', urlHost: null };
 
 function later<T>() {
@@ -38,16 +42,18 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   const requests: [string, Record<string, unknown>][] = [];
   const posts: TimelineRecord[][] = [];
   const logs: string[] = [];
-  const helper: Record<string, Answer> = { 'input.actions': (p) => ok({ watching: p.enabled }), 'ax.window_tree': tree(FULL), ...o.helper };
+  const helper: Record<string, Answer> = { 'input.actions': (p) => ok({ watching: p.enabled }), 'ax.window_tree': tree(FULL),
+    'attention.sample': frontOf(TEXTEDIT), 'workspace.watch': (p) => ok({ watching: p.enabled }),
+    'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }), ...o.helper };
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
+    requests.push([op, params]);
+    const a = helper[op];
+    if (a === undefined) return err('unsupported');
+    return typeof a === 'function' ? a(params) : a;
+  };
+  const workspace = new WorkspaceWatch({ request }), axWatch = new AxWatchMux({ request });
   const ports: TimelinePorts = {
-    helper: {
-      request: async (op, params = {}) => {
-        requests.push([op, params]);
-        const a = helper[op];
-        if (a === undefined) return err('unsupported');
-        return typeof a === 'function' ? a(params) : a;
-      },
-    },
+    helper: { request }, workspace, axWatch,
     post: async (body) => { posts.push(body.records); return o.post ? o.post() : 200; },
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => policy,
@@ -69,8 +75,17 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     current = s;
     recorder.update({ ...s, ts: clock / 1000 });
   };
+  const notify = (notification: string, el: unknown = area(), over: Record<string, unknown> = {}) => {
+    axWatch.event('ax.notification', { pid: 702, notification, element: el, ...over });
+  };
   return {
-    recorder, helper, requests, posts, logs,
+    recorder, helper, posts, logs, workspace, notify,
+    /** The text area gets the focus and then this text, and the text is selected. */
+    type(text: string) {
+      notify('focus');
+      notify('value', area({ value_length: text.length, value: text }));
+      notify('selection', area({ selected_text: text }));
+    },
     set policy(p: TimelinePolicy) { policy = p; },
     async start(s: AttentionSample | null = attentionSample()) { recorder.start(); await settle(20); if (s) show(s); await settle(20); },
     /** A sample of `s` now, and each second after. */
@@ -96,14 +111,88 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
 }
 
-test('allowActions off: no input.actions, no tree read, nothing posted', async () => {
+test('without share_actions only where the input is, what was typed and what was selected are recorded', async () => {
   const t = setup({ policy: { ...ON, allowActions: false } });
   await t.start();
   t.act('click');
-  t.recorder.mirror(TYPED);
+  t.type('milk');
   await t.run(6000);
-  assert.deepEqual(t.requests, []);
+  assert.deepEqual([t.ops('input.actions'), t.ops('ax.window_tree')], [[], []]);
+  const app = { app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, window_title: 'notes.txt', url_host: null,
+    doc: '/Users/u/notes.txt', keys: null, tree: null };
+  const target = { role: 'AXTextArea', subrole: null, title: 'Body', description: null, identifier: null, value: null };
+  assert.deepEqual(t.records().map(({ ts, ...r }) => r), [
+    { ...app, kind: 'focus', target: null, text: null, value_len: null, shrink: null, edits: null },
+    { ...app, kind: 'selection', target, text: 'milk', value_len: 4, shrink: null, edits: null },
+    { ...app, kind: 'text_input', target, text: 'milk', value_len: 4, shrink: 0, edits: 1 }]);
+});
+
+test('nothing typed is recorded while the sample is locked or asleep; a password field keeps neither its text nor its length', async () => {
+  const t = setup({ policy: { ...ON, allowActions: false } });
+  await t.start(null);
+  t.show(attentionSample({ locked: true }));
+  t.type('locked');
+  await t.run(6000);
+  t.show(attentionSample({ asleep: true }));
+  t.type('asleep');
+  await t.run(6000);
   assert.deepEqual(t.posts, []);
+  t.show(attentionSample());
+  t.type('just before the lock');
+  t.show(attentionSample({ locked: true }));
+  await t.run(6000);
+  assert.deepEqual(t.posts, []);
+  t.show(attentionSample());
+  await t.run(6000);
+  t.posts.length = 0;
+  t.notify('focus', area({ label: '支付密码' }));
+  t.notify('value', area({ label: '支付密码', value_length: 7, value: 'hunter2' }));
+  await t.run(6000);
+  assert.deepEqual(t.records().map((r) => [r.kind, r.text, r.value_len, r.edits]), [['text_input', null, null, null]]);
+});
+
+test('the typed and the selected text are read and sent only with share_typed_text on; a change of the switch watches again', async () => {
+  const t = setup({ policy: { ...ON, allowActions: false, allowTypedText: false } });
+  await t.start();
+  t.type('secret');
+  await t.run(6000);
+  assert.equal(t.ops('ax.watch').at(-1)!.read_value, undefined);
+  assert.ok(!JSON.stringify(t.posts).includes('secret'));
+  t.policy = { ...ON, allowActions: false };
+  await t.run(500);
+  assert.deepEqual([t.ops('ax.watch').at(-1)!.read_value, t.ops('ax.watch').at(-1)!.read_selected_text], [true, true]);
+  t.type('hello');
+  await t.run(6000);
+  assert.deepEqual(t.records().filter((r) => r.text !== null).map((r) => [r.kind, r.text]), [['selection', 'hello'], ['text_input', 'hello']]);
+});
+
+test('a value or selection change whose source_key is not the element last focused is dropped', async () => {
+  const t = setup({ policy: { ...ON, allowActions: false } });
+  await t.start();
+  const keyed = (over: Record<string, unknown> = {}) => area({ element_key: 'a81f3c', ...over });
+  t.notify('focus', keyed());
+  t.notify('value', keyed({ value_length: 29 }), { source_key: '5d02e1' });
+  t.notify('selection', keyed({ selected_text: 'milk' }), { source_key: '5d02e1' });
+  await t.run(6000);
+  assert.deepEqual(t.records().map((r) => r.kind), ['focus']);
+});
+
+test('our own process, an app excluded by its id or its program file name, or no front app is not watched for typing', async () => {
+  const packaged = { pid: 702, name: 'Notepad', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', exe: 'Notepad.exe' };
+  for (const [front, rules] of [[{ ...TEXTEDIT, pid: 4000 }, {}], [TEXTEDIT, { bundle_ids: ['com.apple.TextEdit'] }],
+    [packaged, { bundle_ids: ['notepad.exe'] }], [null, {}]] as const) {
+    const t = setup({ helper: { 'attention.sample': frontOf(front) }, blacklist: parseBlacklist(rules) });
+    await t.start();
+    t.type('milk');
+    await t.run(5000);
+    assert.deepEqual(t.ops('ax.watch').filter((w) => w.pid !== null), [], JSON.stringify(front));
+    assert.ok(!JSON.stringify(t.posts).includes('milk'));
+  }
+  const t = setup();
+  await t.start();
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: null });
+  await settle(20);
+  assert.deepEqual(t.ops('ax.watch').at(-1), UNWATCH);
 });
 
 test('while agentd\'s screen intake is paused input.actions is off, no tree is read and nothing is posted; they come back after', async () => {
@@ -116,8 +205,9 @@ test('while agentd\'s screen intake is paused input.actions is off, no tree is r
   const reads = t.ops('ax.window_tree').length;
   t.act('click');
   t.show(attentionSample({ front: NOTES }));
-  t.recorder.mirror(TYPED);
+  t.type('milk');
   await t.run(6000);
+  assert.deepEqual(t.ops('ax.watch').at(-1), UNWATCH);
   assert.equal(t.ops('ax.window_tree').length, reads);
   assert.equal(t.posts.length, 1);
   t.recorder.intake(true);
@@ -139,17 +229,18 @@ test('nothing caught before or during a pause, or before the helper stopped its 
       t.act('shortcut', { keys });
       t.act('click', { keys });
       t.act('shortcut', { keys, pid: 800 });
-      t.recorder.mirror({ ...TYPED, value: keys });
     };
     await t.start();
     await t.run(5000);
     t.posts.length = 0;
     if (how === 'post in flight') status = sent.promise;
     caught('before');
+    t.type('before');
     if (how === 'post in flight') await t.run(5000);
     if (how === 'stopped') t.recorder.stop();
     t.recorder.intake(false);
     caught('during');
+    t.type('during');
     if (how === 'ticked') await t.run(1000);
     t.recorder.intake(true);
     if (how === 'stopped') t.recorder.start();
@@ -258,15 +349,40 @@ test('secure input: the window and the click are recorded without a tree, and no
     ['click', null, null]]);
 });
 
-test('records queued while share_actions is on are dropped when it turns off', async () => {
+test('a failed batch goes back to the front and is sent again, one post at a time; a refused one is dropped', async () => {
+  const replies = [later<number>(), later<number>(), later<number>()];
+  let n = 0;
+  const t = setup({ post: () => replies[n++]!.promise });
+  await t.start();
+  t.act('shortcut', { keys: 'a' });
+  await t.run(5500);
+  t.act('shortcut', { keys: 'b' });
+  await t.run(10_000);
+  assert.equal(t.posts.length, 1);
+  replies[0]!.resolve(503);
+  await t.run(6000);
+  const keys = (post: TimelineRecord[]) => post.map((r) => r.keys).filter((k) => k !== null);
+  assert.deepEqual(keys(t.posts[1]!), ['a', 'b']);
+  replies[1]!.resolve(400);
+  await t.run(6000);
+  t.act('shortcut', { keys: 'c' });
+  await t.run(6000);
+  assert.deepEqual(keys(t.posts[2]!), ['c']);
+  assert.deepEqual(t.logs, ['TIMELINE post refused status=400']);
+});
+
+test('actions queued while share_actions is on are dropped when it turns off, what was typed is not', async () => {
   const t = setup();
   await t.start();
   t.act('shortcut', { keys: 'command+s', target: null });
+  t.type('milk');
+  await t.run(2000);
   t.policy = { ...ON, allowActions: false };
   await t.run(500);
   t.policy = ON;
   await t.run(5000);
-  assert.deepEqual(t.records().map((r) => r.kind), ['window'], 'only the window sampled again once share_actions is back');
+  assert.deepEqual(t.records().map((r) => r.kind), ['focus', 'selection', 'text_input', 'window'],
+    'of the windows only the one sampled again once share_actions is back');
 });
 
 test('a tree answer that comes after the window changed is dropped; its click goes without one', async () => {

@@ -5,11 +5,11 @@ import threading
 from character.character_state import VALENCE
 from character.thoughts import project, transition
 from infra import plugins
-from daemon.constants import RECEIPTS_KEPT, RAW_TEXT, RAW_PAST
+from daemon.constants import RECEIPTS_KEPT, RAW_PAST
 from sessions.titles import clean as clean_title
 
-PROMPT_MAX = 500  # characters of a hook prompt kept in events_raw
-AGENT_TEXT_MAX = 200  # characters of a tool summary or an agent's last message kept in an "agent" row
+SESSION_TITLE = 256  # characters of a session's title kept and judged
+RECORDED = ("prompt_submit", "tool_end", "stop", "subagent_stop", "awaiting_input")
 FOCUS_ENDS = {"done": "session_done", "error": "session_error"}
 
 
@@ -87,8 +87,7 @@ class IngestMixin:
                 kept = session and session.title
             named = clean_title(logs.title(source, session_id)) if logs is not None else None
             windows = [_session_window({**row, "title": title}) for title in {row.get("title"), named, kept}]
-            return any(lists.hides({"app": w["app"], "bundle_id": w["bundle_id"], "url_host": None, "title": w["window"]}, rules)
-                       for w in windows) or any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
+            return any(lists.hides(window, rules) for window in windows) or any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
         return hidden
 
     def observe_agent_event(self, event, body, logged=False):
@@ -157,45 +156,24 @@ class IngestMixin:
 
     def record_agent_event(self, event, body):
         """Nothing without coding-session sharing or while paused."""
-        attention = self.attention
-        generation = attention and attention.agent_generation  # before consent, so a revocation in between drops the text
-        if not (plugins.on("coding_sessions") and self.consent.snapshot()[0]["agent_sessions"]):
+        attention, consent = self.attention, self.consent
+        counts = consent.counts()  # before consent, so a revocation in between keeps the entry out
+        if not (plugins.on("coding_sessions") and consent.snapshot()[0]["agent_sessions"]):
             return
         title = body.get("session_title")
         session = {**event.to_dict(), "title": title if isinstance(title, str) and title else None}
         signals = self.signals
         if signals is not None and attention is not None and self._signals_allowed(session):
             signals.on_hook(event, body)
-        if attention is None or self.observation_paused() \
-                or event.kind not in ("prompt_submit", "tool_end", "stop", "subagent_stop", "awaiting_input"):
+        if attention is None or self.character is None or event.kind not in RECORDED or event.kind == "prompt_submit" and not _own_prompt(event, body) \
+                or self._session_hidden(session):
             return
-        prompt = body.get("prompt")
-        if event.kind == "prompt_submit" and not (isinstance(prompt, str) and prompt):
-            return
-        row = {"ts": event.ts, **_session_window(session)}
-        agent = lambda role, subrole=None, value=None: {**row, "kind": "agent", "role": role,  # noqa: E731
-                                                        "subrole": subrole and subrole[:RAW_TEXT["subrole"]],
-                                                        "value": value}
-        observations=getattr(self.character_agent,'observations',None)
-        if event.kind == "prompt_submit":
-            origin = "subagent" if event.source == "codex" and isinstance(body.get("agent_id"), str) and body["agent_id"] \
-                else "system" if prompt.lstrip().startswith("<") else "unknown"
-            attention.ingest_events(
-                [{**row, "kind": "prompt", "role": origin, "value": prompt[:PROMPT_MAX],
-                  "value_len": len(prompt)} if origin == "unknown" else agent("notification", origin)],
-                agent_generation=generation)
-            if observations: observations.ingest_hook(event,body,origin=origin,title=row["window"])
-            return
-        message = body.get("last_assistant_message")
-        message = message[:AGENT_TEXT_MAX] if isinstance(message, str) and message else None
-        if event.kind == "tool_end":
-            rows = [agent("tool", event.tool_name, (event.tool_summary or "")[:AGENT_TEXT_MAX] or None)]
-        elif event.kind == "awaiting_input":
-            rows = [agent("waiting")]
-        else:
-            rows = [agent("stop" if event.kind == "stop" else "subagent", value=message)]
-        attention.ingest_events(rows, agent_generation=generation)
-        if observations: observations.ingest_hook(event,body,title=row["window"])
+        window = _session_window(session)
+        self.keep_scope()
+        self.coding.add(
+            self.character, event, body, title=window["title"], bundle_id=window["bundle_id"],
+            mask=self.egress.observed if self.egress is not None else str,
+            current=lambda: not (self.observation_paused() or attention.secure_input() or "agent_sessions" in consent.revoked_since(counts)))
 
     def _spans(self, spans, until):
         now = self.clock()
@@ -215,8 +193,14 @@ class IngestMixin:
                 self._receipts[key] = {"request": request, "done": done, "answer": tuple(json.loads(answer))}
 
 
+def _own_prompt(event, body):
+    """What the user wrote themselves: not an orchestrator's order to its agent, nor a notice of the program's."""
+    prompt = body.get("prompt")
+    return isinstance(prompt, str) and prompt and not prompt.lstrip().startswith("<") \
+        and not (event.source == "codex" and isinstance(body.get("agent_id"), str) and body["agent_id"])
+
+
 def _session_window(row):
     title = row.get("title")
-    return {"app": row["source"], "bundle_id": (row.get("origin") or {}).get("bundle_id"),
-            "window": title and title[:RAW_TEXT["window"]], "doc": row.get("cwd") and row["cwd"][:RAW_TEXT["doc"]],
-            "label": row["session_id"][:RAW_TEXT["label"]]}
+    return {"app": row["source"], "bundle_id": (row.get("origin") or {}).get("bundle_id"), "url_host": None,
+            "title": title and title[:SESSION_TITLE]}

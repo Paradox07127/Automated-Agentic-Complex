@@ -1,29 +1,20 @@
-"""In a frame's metadata app is the agent, doc the cwd, label the session id, role the hook kind, subrole the tool."""
+"""The entries of sessions.coding_log cut into segments, and what the model is given of one."""
 import datetime
 import json
 import re
 
-from sessions.events import command_text, tool_category
-from sessions.check_result import COUNT, TEST_CMD
-
 IDLE = 15 * 60
 LONG = 90 * 60
-SMALL_SPAN, SMALL_FRAMES = 3 * 60, 10
+SMALL_SPAN, SMALL_ENTRIES = 3 * 60, 10
 WORKER_SPAN = 15 * 60
 WORKTREE = re.compile(r"/\.claude/worktrees/.*$")
 AGENT_WORKTREE = re.compile(r"/\.claude/worktrees/agent-[0-9a-f]+(?:/|$)")
 LIMIT = 24000  # characters of digest's input as JSON
-PROMPT_HEAD, PROMPT_TAIL = 1500, 500
-AGENT_TEXT = 1500
-COMMAND_TEXT = 160
-LINE_TEXT = 300
 PREVIOUS_TEXT = 200
 TOOLS_KEPT = 20
 LATEST = {"user": 6, "orchestrator": 6, "agent": 6, "check": 20, "edit": 20, "cmd": 20, "fail": 20}
 DROP_ORDER = ("cmd", "edit", "fail", "check", "agent", "orchestrator", "user")
 PROMPT_TAGS = ("user", "orchestrator")
-EXIT = re.compile(r"(?:Error: )?Exit code:? (\d+)")
-PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)
 
 
 def _dump(value):
@@ -32,10 +23,6 @@ def _dump(value):
 
 def _day(at):
     return datetime.date.fromtimestamp(at)
-
-
-def _role(frame):
-    return frame["metadata"].get("role")
 
 
 def _posix(cwd):
@@ -51,34 +38,34 @@ def project(cwd):
     return (_repo(cwd).rsplit("/", 1)[-1] or None) if cwd else None
 
 
-def _small(frames):
-    return (frames[-1]["at"] - frames[0]["at"] < SMALL_SPAN and len(frames) < SMALL_FRAMES
-            and not any(_role(f) == "prompt_submit" for f in frames))
+def _small(entries):
+    return (entries[-1]["at"] - entries[0]["at"] < SMALL_SPAN and len(entries) < SMALL_ENTRIES
+            and not any(e["role"] == "prompt_submit" for e in entries))
 
 
 def _pieces(rows, now, offstage):
     pieces, piece = [], []
-    for frame in rows:
+    for entry in rows:
         if piece:
             first, last = piece[0], piece[-1]
-            cut = ("end" if _role(last) == "session_end" else "idle" if frame["at"] - last["at"] >= IDLE
-                   else "midnight" if _day(frame["at"]) != _day(first["at"])
-                   else "length" if frame["at"] - first["at"] >= LONG and not offstage(frame["at"]) else None)
+            cut = ("end" if last["role"] == "session_end" else "idle" if entry["at"] - last["at"] >= IDLE
+                   else "midnight" if _day(entry["at"]) != _day(first["at"])
+                   else "length" if entry["at"] - first["at"] >= LONG and not offstage(entry["at"]) else None)
             if cut:
-                pieces.append({"frames": piece, "closed": True, "cut": cut})
+                pieces.append({"entries": piece, "closed": True, "cut": cut})
                 piece = []
-        piece.append(frame)
-    cut = "end" if _role(piece[-1]) == "session_end" else "idle" if now - piece[-1]["at"] >= IDLE else None
-    pieces.append({"frames": piece, "closed": cut is not None, "cut": cut})
+        piece.append(entry)
+    cut = "end" if piece[-1]["role"] == "session_end" else "idle" if now - piece[-1]["at"] >= IDLE else None
+    pieces.append({"entries": piece, "closed": cut is not None, "cut": cut})
     kept, carried = [], []
     for index, piece in enumerate(pieces):
-        frames = carried + piece["frames"]
+        entries = carried + piece["entries"]
         carried = []
-        if piece["closed"] and _small(frames):
+        if piece["closed"] and _small(entries):
             if piece["cut"] != "midnight" and index + 1 < len(pieces):
-                carried = frames
+                carried = entries
             continue
-        kept.append({**piece, "frames": frames})
+        kept.append({**piece, "entries": entries})
     return kept
 
 
@@ -87,95 +74,40 @@ def _away(start, end, runs):
     return end > start and afk * 2 > end - start
 
 
-def _segment(kind, agent, key, cwd, frames, closed, cut, runs, sessions=1):
-    start, end = frames[0]["at"], frames[-1]["at"]
-    prompts = sum(_role(f) == "prompt_submit" for f in frames)
+def _segment(kind, agent, key, cwd, entries, closed, cut, runs, sessions=1):
+    start, end = entries[0]["at"], entries[-1]["at"]
+    prompts = sum(e["role"] == "prompt_submit" for e in entries)
     return {"kind": kind, "agent": agent, "session_key": key, "project": project(cwd), "cwd": cwd, "start": start,
-            "end": end, "closed": closed, "cut": cut, "sessions": sessions, "frames": frames, "yours": prompts,
-            "agent_events": len(frames) - prompts, "away": _away(start, end, runs),
-            "requires": sorted({r for f in frames for r in f["requires"]}), "sources": [f["id"] for f in frames]}
+            "end": end, "closed": closed, "cut": cut, "sessions": sessions, "entries": entries, "yours": prompts,
+            "agent_events": len(entries) - prompts, "away": _away(start, end, runs),
+            "sources": [e["id"] for e in entries]}
 
 
-def segments(frames, attention_runs, now, offstage=lambda at: False):
+def segments(entries, attention_runs, now, offstage=lambda at: False):
     """offstage(at) must give the same answer for a time on every call, or stored segments are cut anew."""
     sessions = {}
-    for frame in sorted(frames, key=lambda f: (f["at"], f["id"])):
-        sessions.setdefault((frame["metadata"].get("app"), frame["metadata"].get("label")), []).append(frame)
+    for entry in sorted(entries, key=lambda e: (e["at"], e["id"])):
+        sessions.setdefault((entry["agent"], entry["session"]), []).append(entry)
     result, batches = [], {}
     for (agent, key), rows in sessions.items():
         pieces = _pieces(rows, now, offstage)
-        cwd = next((f["metadata"]["doc"] for f in reversed(rows) if f["metadata"].get("doc")), None)
-        finished = _role(rows[-1]) == "session_end" or now - rows[-1]["at"] >= IDLE
+        cwd = next((e["cwd"] for e in reversed(rows) if e["cwd"]), None)
+        finished = rows[-1]["role"] == "session_end" or now - rows[-1]["at"] >= IDLE
         if finished and rows[-1]["at"] - rows[0]["at"] < WORKER_SPAN \
-                and sum(_role(f) == "prompt_submit" for f in rows) == 1:
+                and sum(e["role"] == "prompt_submit" for e in rows) == 1:
             hour = datetime.datetime.fromtimestamp(rows[0]["at"]).replace(minute=0, second=0, microsecond=0)
             batches.setdefault((_repo(cwd) if cwd else "", hour), []).append((agent, cwd, rows))
             continue
-        result += [_segment("agent_session", agent, key, cwd, p["frames"], p["closed"], p["cut"], attention_runs)
+        result += [_segment("agent_session", agent, key, cwd, p["entries"], p["closed"], p["cut"], attention_runs)
                    for p in pieces]
     for (repo, hour), members in batches.items():
-        rows = sorted((f for _, _, frames in members for f in frames), key=lambda f: (f["at"], f["id"]))
+        rows = sorted((e for _, _, entries in members for e in entries), key=lambda e: (e["at"], e["id"]))
         agents = {agent for agent, *_ in members}
         closed = now >= (hour + datetime.timedelta(hours=1)).timestamp()
         result.append(_segment("worker_batch", agents.pop() if len(agents) == 1 else None,
                                f"{repo}@{hour:%Y-%m-%dT%H}", members[0][1], rows, closed, "end" if closed else None,
                                attention_runs, sessions=len(members)))
     return sorted(result, key=lambda s: (s["start"], s["session_key"]))
-
-
-def _content(frame):
-    try:
-        value = json.loads(frame.get("text") or "{}")
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
-
-
-def _output(value):
-    if isinstance(value, str):
-        return value
-    if isinstance(value, dict) and any(isinstance(value.get(k), str) for k in ("stdout", "stderr")):
-        return "\n".join(value[k] for k in ("stdout", "stderr") if isinstance(value.get(k), str))
-    return "" if value is None else _dump(value)
-
-
-def _paths(inputs, command):
-    if isinstance(inputs, dict):
-        path = next((inputs[k] for k in ("file_path", "notebook_path", "path") if isinstance(inputs.get(k), str)), None)
-        if path:
-            return [path]
-        inputs = inputs.get("input") if isinstance(inputs.get("input"), str) else command or ""
-    return PATCH_FILE.findall(inputs) if isinstance(inputs, str) else []
-
-
-def _line(role, tool, content):
-    """(tag, text) of one frame, or None."""
-    if role == "prompt_submit" and isinstance(content.get("prompt"), str):
-        prompt = content["prompt"]
-        return "user", prompt if len(prompt) <= PROMPT_HEAD + PROMPT_TAIL else (
-            prompt[:PROMPT_HEAD] + "…" + prompt[-PROMPT_TAIL:])
-    if role in ("stop", "subagent_stop"):
-        message = content.get("last_assistant_message") or content.get("result")
-        return ("agent", message[:AGENT_TEXT]) if isinstance(message, str) and message else None
-    if not tool:
-        return None
-    inputs = content.get("tool_input")
-    command = command_text(inputs)
-    output = _output(content.get("tool_response", content.get("tool_output")))
-    code = EXIT.match(output.lstrip())
-    failed = role == "tool_failure" or code is not None and code[1] != "0" or (
-        isinstance(content.get("tool_response"), dict) and content["tool_response"].get("is_error") is True)
-    if command and TEST_CMD.search(command):
-        counts = [line.strip()[:PREVIOUS_TEXT] for line in output.splitlines() if COUNT.search(line.strip())][-3:]
-        outcome = " | ".join(counts) if counts else f"exit {code[1]}" if code else "failed" if failed else ""
-        return "check", (command[:COMMAND_TEXT] + (" → " + outcome if outcome else ""))[:LINE_TEXT]
-    if failed:
-        target = command or ", ".join(_paths(inputs, None)) or tool
-        return "fail", f"{tool}: {target[:COMMAND_TEXT]} → {output.strip()[-COMMAND_TEXT:]}"[:LINE_TEXT]
-    paths = _paths(inputs, command) if tool_category(tool) == "write" or command and PATCH_FILE.search(command) else []
-    if paths:
-        return "edit", ", ".join(paths)[:LINE_TEXT]
-    return ("cmd", command[:COMMAND_TEXT]) if command else None
 
 
 def _kept(lines):
@@ -210,15 +142,13 @@ def _in_worktree(cwd):
 
 def digest(segment, previous):
     lines, tools, subagents = [], {}, 0
-    for frame in segment["frames"]:
-        role, tool = _role(frame), frame["metadata"].get("subrole")
-        if tool:
-            tools[tool] = tools.get(tool, 0) + 1
-        subagents += role == "subagent_stop"
-        line = _line(role, tool, _content(frame))
-        if line is not None:
-            tag = "orchestrator" if line[0] == "user" and _in_worktree(frame["metadata"].get("doc")) else line[0]
-            lines.append({"tag": tag, "text": line[1]})
+    for entry in segment["entries"]:
+        if entry["tool"]:
+            tools[entry["tool"]] = tools.get(entry["tool"], 0) + 1
+        subagents += entry["role"] == "subagent_stop"
+        if entry["tag"] is not None:
+            tag = "orchestrator" if entry["tag"] == "user" and _in_worktree(entry["cwd"]) else entry["tag"]
+            lines.append({"tag": tag, "text": entry["text"]})
     if previous is not None:
         previous = {"title": previous["title"][:PREVIOUS_TEXT], "status": previous["status"],
                     "next_steps": [text[:PREVIOUS_TEXT] for text in previous["next_steps"]]}

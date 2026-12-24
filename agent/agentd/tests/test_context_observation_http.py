@@ -9,9 +9,13 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import open_timeline, give_stores
+from observation.capture import CaptureManager
+from observation.privacy import scope_signature
+from support import budget_store, enable_plugins, open_timeline, give_stores, typed
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
+from character_agent.services.observation import ObservationService
+from daemon.start_observation import startup_privacy
 from personal.episodes import Episodes
 from sessions.events import normalize_claude
 from sessions.tasks import TaskLedger
@@ -36,40 +40,73 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         super().tearDown()
         self.server.attention.close();self.db.close()
 
-    def count(self,table):
-        return self.server.activity_db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]
+    def share(self,**on):
+        """config.json as the user left it: typed and page text on, everything else as on says."""
+        self.server.privacy_config=self.root/'config.json'
+        self.server.privacy_config.write_text(json.dumps({'share_page_text':True,'share_typed_text':True,'share_agent_sessions':True}
+            |{'share_'+kind:value for kind,value in on.items()}),encoding='utf-8')
 
-    def test_observation_delete_takes_the_screenshots_and_links_of_its_frames_alone_with_awareness_on_or_off(self):
-        tables={'observation_frames':'id','observation_content':'hash'}
+    def test_input_that_arrives_before_an_unreadable_config_is_read_again_does_not_save_a_picture_whose_switch_went_off(self):
+        enable_plugins(self,'screen_awareness')
+        server,db=self.server,self.server.activity_db
+        open_timeline(self,self.root/'timeline.sqlite',server.attention.blacklist,server)
+        self.share();server.privacy_config.unlink()
+        server.memory.set_setting('observation_permission_signature',scope_signature(dict.fromkeys(('typed_text','screenshots'),True),'focused'))
+        with db: db.execute("INSERT INTO observation_frames VALUES('f','birch',1,'[]','k','{}','h',x'89')")
+        startup_privacy(server)
+        self.assertEqual(self.request('POST','/context/timeline',{'records':[typed(time.time())]}),(200,{'stored':1,'dropped':0}))
+        self.share(screenshots=False);server.sync_privacy()
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM observation_frames').fetchone()[0],0)
+
+    def test_a_task_goes_on_after_what_it_read_aged_out_but_not_after_it_was_deleted_excluded_or_its_switch_went_off(self):
+        enable_plugins(self,'screen_awareness','coding_sessions')
+        server=self.server;server.share_agent_sessions=True;self.share()
+        timeline=open_timeline(self,self.root/'timeline.sqlite',server.attention.blacklist,server)
+        server.capture=CaptureManager(server.feed,server.attention.blacklist,lambda:None,budget_store(self),vision=object())
+        clock=lambda:now+self.later  # noqa: E731
+        self.controller.observations=ObservationService(self.controller,clock=clock)
+        exclude=lambda delete:lambda:self.assertEqual(self.request('POST','/blacklist',  # noqa: E731
+            {'field':'app_names','value':'Mail','delete_existing':delete})[0],200)
+        def cleared(): timeline.clear()
+        def switched_off(): self.share(typed_text=False);server.sync_privacy()
+        def off_and_on():  # each while agentd did not run
+            for on in (False,True):
+                self.share(typed_text=on);server.consent.snapshot();server.consent.revoked.clear();startup_privacy(server)
+        for name,happens,after,goes_on in (('aged out',None,72,True),('still there',None,23,True),('gone early',cleared,23,False),
+                ('excluded',exclude(False),72,False),('excluded and deleted',exclude(True),72,False),
+                ('switched off',switched_off,72,False),('off and on',off_and_on,72,False)):
+            with self.subTest(name):
+                now,self.later=time.time(),0;self.share();server.sync_privacy()
+                server.attention.blacklist.remove('app_names','Mail')
+                server.memory.set_setting('observations_forgotten_at',None)
+                timeline.ingest([typed(now,'dear all',app='Mail',bundle_id=None)],live=False)
+                body={'session_id':'s','hook_event_name':'UserPromptSubmit','prompt':'go'}
+                server.record_agent_event(normalize_claude(body),body)
+                knowledge=self.controller.knowledge()
+                for prefix,db,table in (('rec-',timeline.db,'timeline'),('hook-',server.activity_db,'coding_entries')):
+                    ident=prefix+str(db.execute('SELECT MAX(id) FROM '+table).fetchone()[0])
+                    self.assertNotIn('error',knowledge.call('knowledge_read',{'source':'observations','id':ident}))
+                waiting=json.loads(json.dumps(knowledge.dependencies()))  # as the checkpoint keeps them
+                self.later=3600
+                if happens: happens()
+                self.later=after*3600
+                timeline.expire(clock());server.coding.expire(clock())
+                self.assertEqual(self.controller.knowledge().valid(waiting),goes_on)
+
+    def test_observation_delete_takes_the_pictures_and_session_steps_of_that_time_alone_with_awareness_on_or_off(self):
         db=self.server.activity_db
         for awareness,controller in (('on',self.controller),('off',None)):
             with self.subTest(awareness=awareness):
                 self.server.character_agent=controller
                 now=self.server.clock()
                 with db:
-                    for table in tables:db.execute('DELETE FROM '+table)
-                    for sha in ('recent','older','shared'):
-                        db.execute("INSERT INTO observation_content VALUES(?,'text',x'89504e47',?)",(sha,now-3600))
-                    for ident,at,sha in (('f-recent',now-60,'recent'),('f-older',now-3600,'older'),
-                                         ('f-shared-recent',now-60,'shared'),('f-shared-older',now-3600,'shared')):
-                        db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'screen','k','r',0,'[]','{}',?,NULL)",(ident,at,sha))
+                    db.execute('DELETE FROM observation_frames');db.execute('DELETE FROM coding_entries')
+                    for ident,at in (('f-recent',now-60),('f-older',now-3600)):
+                        db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'[]','k','{}','h',x'89504e47')",(ident,at))
+                        db.execute("INSERT INTO coding_entries(character_id,at,agent,session,role,text) VALUES('birch',?,'claude','s','stop',?)",(at,ident))
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-                left={table:sorted(row[0] for row in db.execute('SELECT '+column+' FROM '+table)) for table,column in tables.items()}
-                self.assertEqual(left,{'observation_frames':['f-older','f-shared-older'],'observation_content':['older','shared']})
-                self.assertEqual(self.server.activity_db.execute("SELECT image FROM observation_content WHERE hash='shared'").fetchone()[0],b'\x89PNG')
-
-    def test_each_typed_event_and_each_hook_is_one_frame(self):
-        self.server.share_agent_sessions=True;self.server.sync_privacy()
-        typed=lambda text:{'ts':time.time(),'kind':'value','app':'Code','bundle_id':'x.Code','doc':'/w/a.py','role':'AXTextArea',
-                           'value':text}  # noqa: E731
-        post=lambda *texts:self.request('POST','/context/events',{'events':[typed(t) for t in texts]},token=test_server.UI)  # noqa: E731
-        post('first','second')
-        event=normalize_claude({'hook_event_name':'UserPromptSubmit','session_id':'s','cwd':'/w','prompt':'fix the build'})
-        self.server.record_agent_event(event,{'session_id':'s','prompt':'fix the build'})
-        self.assertEqual(post('third'),(200,{'stored':1,'dropped':0}))
-        self.assertEqual([row[0] for row in self.server.activity_db.execute('SELECT c.text FROM observation_frames f'
-                          ' JOIN observation_content c ON c.hash=f.content_hash ORDER BY f.rowid')],
-                         ['first','second','{"prompt": "fix the build"}','third'])
+                self.assertEqual(db.execute('SELECT id,image FROM observation_frames').fetchall(),[('f-older',b'\x89PNG')])
+                self.assertEqual(db.execute('SELECT text FROM coding_entries').fetchall(),[('f-older',)])
 
     def observed(self):
         """An hour-old and a minute-old frame, analysis and episode, each episode with its index row and a completed
@@ -77,8 +114,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         now=time.time()
         with self.db,self.server.activity_db:
             for name,at in (('old',now-3600),('recent',now-60)):
-                self.server.activity_db.execute("INSERT INTO observation_content VALUES(?,'text',NULL,?)",(name,at))
-                self.server.activity_db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'screen','k','r',0,'[]','{}',?,NULL)",('f-'+name,at,name))
+                self.server.activity_db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'[]','k','{}',?,x'89')",('f-'+name,at,name))
                 self.server.activity_db.execute("INSERT INTO observation_analyses VALUES(?,'birch',?,'run','{}','[]')",('a-'+name,at))
                 episode=self.db.execute("INSERT INTO episodes(start,end,title,description,threads,open_questions,apps,hosts,created_at,"
                     "titles,typed,presence,user_actions,agent_actions,version) VALUES(?,?,?,'d','[]','[]','[]','[]',?,'[]',0,NULL,'[]','[]',1)",

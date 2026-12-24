@@ -95,7 +95,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 - `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空。
 - `activity.sqlite`：追踪事件和屏幕记录。版本变了就清空重来。删除时先删这里并提交，再删 `agentd.sqlite`。
 - `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
-- `attention.sqlite` 和 `timeline.sqlite`：应用使用时间和操作时间线，用到它们的功能打开后才有。
+- `attention.sqlite` 和 `timeline.sqlite`：应用使用时间，和用户做过、读到、输入过什么的唯一一份记录（留 24 小时），用到它们的功能打开后才有。
 
 几把锁一起拿时的顺序：`runs.sqlite`、`agentd.sqlite`、`activity.sqlite`，最后是用户的授权（`observation/privacy.py`）。
 
@@ -224,7 +224,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ## 注意力时间线
 
-存储在 `<state-dir>/attention.sqlite`。时间线区间保留 7 天，原始事件表 `events_raw`（AX 事件和 hook 提示词）只保留 48 小时，按天汇总的表（`rollup`、`clips`）保留 30 天（设置 `history_retention` 更短时按它）。合并规则照 ActivityWatch：
+存储在 `<state-dir>/attention.sqlite`。时间线区间保留 7 天，按天汇总的表（`rollup`、`clips`）保留 30 天（设置 `history_retention` 更短时按它）。合并规则照 ActivityWatch：
 
 - 同一 bucket 里数据相同、时间落在上一段末尾 5 s 内的心跳并进上一段；超过 5 s 的空档算 unknown，不用上一个状态补。窗口变了时，上一段延到切换时刻。
 - AFK：`idle_s` ≥ 180、锁屏或睡眠。
@@ -241,11 +241,13 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
 - 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，画布、视频、远程桌面、游戏和图形设计类窗口不论文字多少都升级，每个窗口的每个文档先要一张；之后这个窗口仍在最前面、仍需要图像且用户在场时，每 5 分钟再要一张，留给那段时间的十分钟小结看。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
 - 截图上限：滚动 24 小时内用户要看的和后台的合计 ≤ 1500 张；后台的另外要求和上一张间隔 ≥ 5 s。
-- 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；每 10 分钟的一次小结（`observation/summary.py`，用途 `observation_summary`）读时间线的记录、这段时间最多 4 张截图和她手上的任务列表，写出小结，同时返回有变化的任务（标题、状态 `working|blocked|waiting|result`、进展、下一步）；不为任务另外调用模型。
+- 用户做过、读到和输入过的东西只存一份：`timeline.sqlite` 的 `timeline` 表（`observation/timeline.py`），整行留 24 小时。这里和下面两条的时限在功能关着时照样到点清（`daemon/announce.py` 的 `expire_stored`）。外壳的 `TimelineRecorder` 是唯一的记录者，经 `POST /context/timeline` 送来窗口、点击、快捷键、输入位置（`focus`）、输入的文字和选中的文字；`/context/text` 的窗口文字由 agentd 写进同一张表。`share_actions` 关着时只留 `focus`、`text_input` 和 `selection`，不带控件文字，也不改「现在在哪个窗口」。摘要、当前窗口、卡住的判断、搜索和回顾都读这张表。
+- 用户的编程会话每一步在 `activity.sqlite` 的 `coding_entries` 里记一行（`sessions/coding_log.py`）：谁说的、哪个工具、一行摘要。文字留 24 小时，行留 50 小时，工作记录从这些行写出。密钥先遮住再截短。
+- 截图存在 `activity.sqlite` 的 `observation_frames`：图片 2 小时，行 24 小时。每 10 分钟的一次小结（`observation/summary.py`，用途 `observation_summary`）读时间线的记录、这段时间最多 4 张截图和她手上的任务列表，写出小结，同时返回有变化的任务（标题、状态 `working|blocked|waiting|result`、进展、下一步）；不为任务另外调用模型。
 - 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改（任务停下 24 小时后不再记着），否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
 - 用户在做什么只有一份判断：`observation/user_now.py` 的 `judge()`，取值 `away`、`sharing`、`meeting`、`gaming`、`watching`、`coding`、`typing`、`reading`、`other`，并记下依据（`why`）。它由外壳每拍的 `/user/coarse`、最前面的窗口、浏览器当前页和用户的更正算出，不读自己上一次的结论；新结论持续 3 秒才生效，离开、共享屏幕、开会和用户的更正立即生效。被排除的窗口和密码框不给出种类，更正也不改变它们。更正针对最近一个可以读的窗口（用户在应用自己的页面上更正，那时最前面的是应用自己），只对那个窗口有效，不盖过离开、共享屏幕和开会。最前面的窗口不可读时，`GET /diag/state` 给出的是那个最近可读窗口的判断。
 - 会话在等批准、命令失败是附在判断旁边的事实，不是一种活动。`GET /diag/state` 的 `context.activity` 给出当前判断和依据。
-- `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。收回任一共享权限时，持续观察存下的内容全部删除；「屏幕感知」关着时改了共享范围也删，只关「屏幕感知」不删。
+- `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。收回任一共享权限时，存下的截图、任务、会话的每一步和时间线里的全部文字都删除；「屏幕感知」关着时缩小了共享范围也删，只关「屏幕感知」不删。
 
 ## 交互档位
 
@@ -321,7 +323,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 切换内核会取消前台执行、作废旧的内部语义任务并关闭旧主会话；已经开始的后台任务固定原内核继续跑。
 - 引擎进程空闲 15 分钟（`harness/transport.py` 的 `IDLE_SECONDS`）就结束；下一句起一个新进程，历史重新送给它。agentd 启动、改完 AI 设置、用户打开对话页或快速输入、开始打字、按下说话键时提前启动它（`POST /chat/prewarm`）；它已经在运行时，这个请求重新计时。
 - 前台忙时用户打字或说的话由旁路会话回答，它除了查阅还能设提醒、开始或结束专注、记下记忆；前台这一轮用了第一个工具后才为它备一个引擎进程，这一轮结束就关；用户接着说下一句时，已经开口的旁路回答被截断，还没开口的照常做完（按键说话打断的只出文字）；用户的话同时送进前台那一轮（`steer`），前台模型在当前工具调用之后看到它（Claude 只在工具执行中接受；被拒时只有旁路回答）。临时对话不送。
-- 从任务卡继续时，同一个任务 ID 得到新的 run ID；新内核读产品检查点，经 `artifact_read_previous` 读旧成果。知识依赖、角色或范围变了时拒绝续接。上一轮有没确认到结果的桌面动作时照常续接：账本把它记为已知会，提示里写明那一步可能已经做过，要先看屏幕；桌面动作从不自动重放。
+- 从任务卡继续时，同一个任务 ID 得到新的 run ID；新内核读产品检查点，经 `artifact_read_previous` 读旧成果。知识依赖、角色或范围变了时拒绝续接；读过的屏幕内容只是满 24 小时到期的，照常续接，除非之后排除过应用或关过共享开关。上一轮有没确认到结果的桌面动作时照常续接：账本把它记为已知会，提示里写明那一步可能已经做过，要先看屏幕；桌面动作从不自动重放。
 - 主动问候走所选内核，开放知识读取；礼物轮另外可以请求朝向和读回执，没有文件、桌面、记忆或后台工作权限。临时对话不开放写文件和桌面动作，不写长期历史。
 - `reminders_list`、`reminder_create`、`reminder_update` 让角色经提醒库按用户原话新建、取消、改时间、完成或延后提醒：单次、每天或工作日重复，或在会话结束、等待审批时触发；写入有持久幂等回执，修改检查 revision。提醒只在应用运行时生效。
 - `focus_start`、`focus_status`、`focus_stop` 按用户原话开始、查看、结束专注（「陪我专注 25 分钟」）：期间只放行紧急通知，结束时她建议休息并给出只含计数的小结。只在 `light_ai` 开着时提供，她自己开口的轮次不提供。

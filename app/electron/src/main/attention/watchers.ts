@@ -1,4 +1,3 @@
-import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import type { AttentionSample, ReflexState } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { ControlTargets, type KeepClearRect } from '../../common/keepclear.ts';
@@ -8,7 +7,6 @@ import type { HelperPort } from '../../common/push-to-talk.ts';
 import { captureMode } from '../../common/settings.ts';
 import { every } from '../../common/sleep.ts';
 import { DEFAULT_TIMELINE_POLICY, type TimelinePolicy } from '../../common/timeline.ts';
-import { ActivityRecorder } from '../activity/recorder.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import { GiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
@@ -249,70 +247,41 @@ interface ShellRecorders {
   event(name: string, data: Record<string, unknown>): void;
   sampled(s: AttentionSample): void;
   agentd(running: boolean): void;
-  /** AttentionPorts.onIntake: both recorders gather only while it is on. */
+  /** AttentionPorts.onIntake: it gathers only while it is on. */
   intake(on: boolean): void;
   stop(): void;
 }
 
 export function shellRecorders(o: RecorderOptions): ShellRecorders {
   const clock = o.clock ?? { every };
-  // The status, 0 when agentd could not be reached.
-  const postStatus = (path: string) => async (body: unknown) => {
-    try {
-      return (await o.agentd.request('POST', path, body)).status;
-    } catch {
-      return 0;
-    }
-  };
   const timeline = new TimelineRecorder({
-    helper: o.helper,
-    post: postStatus('/context/timeline'),
+    helper: o.helper, axWatch: o.axWatch, workspace: o.workspace,
+    post: async (body) => {
+      try {
+        return (await o.agentd.request('POST', '/context/timeline', body)).status;
+      } catch {
+        return 0;
+      }
+    },
     blacklist: () => o.blacklist.rules(),
     policy: (): TimelinePolicy => {
       const s = o.saved();
       if (s === null) return DEFAULT_TIMELINE_POLICY;
       // agentd drops the tree at any other level (api/context.py).
       return { allowActions: s.share_actions === true, allowWindowText: s.share_window_text === true && s.screen_context_level === 'window',
-        allowTypedText: s.share_typed_text === true, redact: s.redact_sensitive !== false };
+        allowTypedText: s.share_typed_text === true, senseCounts: s.sense_input_counts !== false, redact: s.redact_sensitive !== false };
     },
     ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
   });
-  const activity = new ActivityRecorder({
-    helper: o.helper,
-    axWatch: o.axWatch,
-    workspace: o.workspace,
-    post: postStatus('/context/events'),
-    blacklist: () => o.blacklist.rules(),
-      policy: (): ActivityPolicy => {
-      const s = o.saved();
-      if (s === null) return DEFAULT_POLICY;
-      return { allowTypedText: s.share_typed_text === true, senseCounts: s.sense_input_counts !== false, redact: s.redact_sensitive !== false };
-    },
-    ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log, timeline: (e) => timeline.mirror(e),
-  });
   return {
-    helper: (running) => activity.helper(running),
-    event(name, data) {
-      timeline.event(name, data);
-    },
-    sampled(s) {
-      activity.update(s);
-      timeline.update(s);
-    },
+    helper: (running) => timeline.helper(running),
+    event: (name, data) => timeline.event(name, data),
+    sampled: (s) => timeline.update(s),
     agentd(running) {
-      const plan = o.plan();
-      if (running && plan.has('activity')) activity.start();
-      else activity.stop();
-      if (running && plan.has('timeline')) timeline.start();
+      if (running && o.plan().has('timeline')) timeline.start();
       else timeline.stop();
     },
-    intake(on) {
-      activity.intake(on);
-      timeline.intake(on);
-    },
-    stop() {
-      activity.stop();
-      timeline.stop();
-    },
+    intake: (on) => timeline.intake(on),
+    stop: () => timeline.stop(),
   };
 }

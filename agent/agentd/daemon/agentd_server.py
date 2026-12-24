@@ -210,6 +210,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.attention = attention
         self.her_tally = None
         self.timeline = None
+        self.coding = None
         self.activity_db = None
         self.runs = None
         self.summaries = None

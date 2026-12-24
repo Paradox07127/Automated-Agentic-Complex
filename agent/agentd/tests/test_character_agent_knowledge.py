@@ -100,7 +100,7 @@ class KnowledgeTests(unittest.TestCase):
 
     def test_observation_results_follow_current_redaction_and_register_every_observation(self):
         frames = {f"obs-{n:032x}": {"id": f"obs-{n:032x}", "text": f"第{n}帧 联系 private@example.com", "origin": "accessibility",
-                                    "revision": f"r{n}", "at": self.now - n, "metadata": {"title": "邮件"},
+                                    "revision": f"r{n}", "at": self.now - n, "requires": ["window_text"], "metadata": {"title": "邮件"},
                                     "content_hash": f"{n:064x}", "previous_id": None} for n in (1, 2, 3)}
         old, current, _ = frames
         frames[current]["previous_id"] = old
@@ -108,6 +108,9 @@ class KnowledgeTests(unittest.TestCase):
         class Observations:
             def get(self, ident):
                 return frames.get(ident)
+
+            def aged_out(self, dependency):
+                return False
 
             def search(self, query):
                 return {"items": [{"id": r["id"], "excerpt": r["text"]} for r in frames.values() if query in r["text"]]}

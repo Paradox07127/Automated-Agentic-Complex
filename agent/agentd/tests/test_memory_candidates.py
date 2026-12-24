@@ -53,7 +53,7 @@ class DailyPassTests(unittest.TestCase):
         self.now = at + 600
         self.server.timeline.ingest([{**dict.fromkeys(('pid', 'window_id', 'url_host', 'target', 'keys', 'text')), 'ts': at,
                                       'kind': 'screen_text', 'app': app, 'bundle_id': 'x.' + app, 'window_title': title,
-                                      'tree': {'mode': 'screen_text', 'text': text}}])
+                                      'tree': {'mode': 'window_text', 'text': text}}])
         segment = int(at // 600 * 600)
         self.assertTrue(self.server.timeline.add_summary(segment, f'# {title}\nApps: {app}\n{text}', self.server.timeline.revision))
         return f'tl-{segment}'

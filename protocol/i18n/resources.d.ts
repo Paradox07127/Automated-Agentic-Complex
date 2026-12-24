@@ -4099,7 +4099,6 @@ export interface Resources {
       "origin": {
         "timeline_summary": "整理片段",
         "native_ax": "窗口文字",
-        "native_ax_tree": "窗口控件",
         "input_event": "交互",
         "selection": "选中文字",
         "screen_keyframe": "屏幕截图"
@@ -6497,7 +6496,7 @@ export interface Resources {
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",
-        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度，其中包括你对它们说的话，整理会话和写日报时会用到，与「允许读取当前输入文本」无关；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能，即从该文件中移除。关闭时还没批的请求按拒绝答复。会话详情在本机保留 48 小时；关闭时清除已存内容。"
+        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度，其中包括你对它们说的话，整理会话和写日报时会用到，与「允许读取当前输入文本」无关；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能，即从该文件中移除。关闭时还没批的请求按拒绝答复。会话文字在本机保留 24 小时，会话标题、项目文件夹和用到的工具名保留 50 小时；关闭时清除已存内容。"
       },
       "daily_brief": {
         "desc": "按设定时间写日报和周报。关闭时仍可查看「每日简报」页的统计。",

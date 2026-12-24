@@ -5,7 +5,7 @@ import time
 from observation import activity
 from character.thoughts import session_names
 from infra.localtime import local_time, midnight
-from daemon.constants import VIEW_FRESH, RAW_KINDS
+from daemon.constants import VIEW_FRESH
 from daemon.named_sessions import session_judge
 from observation import user_state
 from observation.privacy import saved_value
@@ -13,7 +13,6 @@ from observation.summary import digest
 from observation.timeline import READ, SEGMENT_S
 from api.views import _window_id
 
-USER_KINDS = RAW_KINDS + ("prompt",)
 APPROVAL_RECENT = 600.0  # seconds a decided or retired card stays in the mouth's context
 APPROVAL_SHOWN = 3
 APPROVAL_RESULTS = {"allow": "approved", "allow_session": "approved (and the same kind for this session)", "deny": "denied",
@@ -149,7 +148,7 @@ class ContextMixin:
         inputs = activity.snapshot(stored, now, self.registry, self.capture, self.sessions)
         scene = activity.assemble(inputs, user)
         with self._state_lock:  # a forget_user_state() meanwhile would be undone by update()
-            state = {"activity": user["doing"], **user_state.derive(stored["user_events"], inputs, scene, now)}
+            state = {"activity": user["doing"], **user_state.derive(stored["inputs"], stored["prompts"], inputs, scene, now)}
             before = self.before_away.update(state, now, user["absence"])
         return {**scene, **self._consented_state(state),
                 "before_away": before and {**self._consented_state(before), "ts": before["ts"]}, "now": self._now(stored["desktop"])}
@@ -158,12 +157,14 @@ class ContextMixin:
         """What the scene reads from the stores: read again once they, the exclusions or the switches change, and after
         HELD_S for what only grows old."""
         attention, timeline, now = self.attention, self.timeline, self.attention.clock()
-        kinds = USER_KINDS if self.external_session_activity_allowed() else RAW_KINDS
-        made_of = (attention.revision, attention.blacklist.rules(), kinds, timeline and (timeline.revision, timeline.state))
+        coding = self.coding if self.external_session_activity_allowed() else None
+        made_of = (attention.revision, attention.blacklist.rules(), coding and coding.revision,
+                   timeline and (timeline.revision, timeline.serial))
         held = self._held
         if held is None or held[0] != made_of or not 0 <= now - held[1] < HELD_S:
+            since = now - user_state.ERROR_WINDOW
             stored = {**activity.read(attention), "desktop": timeline and timeline.now(),
-                      "user_events": attention.recent_events(now - user_state.ERROR_WINDOW, kinds=kinds)}
+                      "inputs": timeline.inputs(since) if timeline else [], "prompts": coding.prompts(since) if coding else []}
             held = self._held = made_of, now, stored
         return held[2]
 

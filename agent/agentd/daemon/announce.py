@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import logging
 import secrets
 import threading
@@ -9,11 +10,14 @@ from infra.store import truncate_owed
 from brain.language import SUPPORTED, localized
 from character import work_report
 from character.moment import OWN, RESULT, TIMED
+from character_agent.services.observation import expire as expire_observations
 from character_agent.services.work import coding_session
 from daemon.error_record import WINDOW_S
+from daemon.lifecycle import derived_stores
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
 from observation.summary import Summarizer
+from observation.timeline import KEEP_S
 from observation.user_now import ABSENT
 from personal.commitments import awaited
 from sessions.dispatch import HEADLINES as NOT_STARTED
@@ -31,7 +35,7 @@ TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "session_failed", "tas
                       "task_interrupted", "reminder_set", "reminder_due", "reminder_missed"})
 ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
 REPORT_RETRY = 30.0  # seconds
-EXPIRE_EVERY = 60.0  # seconds; the timeline otherwise expires only when it opens
+EXPIRE_EVERY = 60.0  # seconds
 REPORTED = ("dispatch_done", "dispatch_failed", "task_interrupted")
 RESTARTED = ("shutdown", "process_restarted")  # why a job was cut off, which the user did not ask for
 HEADLINES = {
@@ -60,6 +64,7 @@ HEADLINES = {
 class AnnounceMixin:
     _schedules = None
     _reports_marker = None
+    _timeline_due = 0.0  # clock time when a record of the timeline no feature has open reaches its time limit; inf: it has none
     _reports_retry_at = 0.0  # time.monotonic() when what is still untold is tried again; inf: nothing is
 
     def reply_language_now(self):
@@ -90,6 +95,24 @@ class AnnounceMixin:
     def _headlines(self):
         return localized(HEADLINES, self.word_language())
 
+    def expire_stored(self, now):
+        """What was seen and typed goes at its time limit, whichever features are on now."""
+        for name in ("timeline", "coding", "summaries", "tally"):
+            store = getattr(self, name)
+            if store is not None:
+                with FAILURES(name + ".expire"):
+                    store.expire(now)
+        if self.activity_db is not None:
+            with FAILURES("observations.expire"):
+                expire_observations(self.activity_db, now)
+        if self.timeline is None and self.state_dir is not None and now >= self._timeline_due:
+            with FAILURES("timeline.expire"), ExitStack() as dormant:
+                timeline = derived_stores(dormant, self.state_dir, self.errors, self.tally)[1]
+                if timeline is not None:
+                    timeline.expire(now)
+                oldest = timeline and timeline.oldest()
+                self._timeline_due = float("inf") if oldest is None else oldest + KEEP_S
+
     def _tick_loop(self, interval):
         second = expiry = errors = 0.0  # time.monotonic() when each is due
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
@@ -118,12 +141,7 @@ class AnnounceMixin:
                 if now >= expiry:
                     expiry = now + EXPIRE_EVERY
                     truncate_owed()
-                    if self.timeline is not None:
-                        with FAILURES("timeline.expire"):
-                            self.timeline.expire(self.clock())
-                    if self.summaries is not None:
-                        with FAILURES("summaries.expire"):
-                            self.summaries.expire(self.clock())
+                    self.expire_stored(self.clock())
                 if now >= errors:
                     errors = now + WINDOW_S
                     with FAILURES("errors.flush"):

@@ -52,8 +52,7 @@ class WriteBodiesTest(unittest.TestCase):
         now = time.time()
         front = {"window_id": 101, "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "diagnostics.ts"}
         self.call("POST", "/user/coarse", {"ts": now, "idle_s": 0.0, "window": {"front": front, "mouse": None}})
-        self.call("POST", "/context/events", {"events": [{"ts": now, "kind": "focus", "app": "Code"}, {"kind": "key"}]})
-        self.call("POST", "/context/timeline", {"records": [{"ts": now, "kind": "window", "app": "Code"}]})
+        self.call("POST", "/context/timeline", {"records": [{"ts": now, "kind": "window", "app": "Code"}, {"kind": "key"}]})
         self.call("POST", "/context/text", {"window_id": 101, "app": "Code", "text": "export function diagnostics() {}",
                                             "source": "ax"}, status=202)
         request_id = self.server.capture._request(101, "image", "look")

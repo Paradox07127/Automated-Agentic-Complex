@@ -1,50 +1,39 @@
-// The front app's focus, value, selection and window changes as `POST /context/events` batches.
-import {
-  ActivityCoalescer, type ActivityElement, type ActivityEvent, type ActivityPolicy, appElement, captureWindow, decodeElement,
-  filterEvent,
-} from '../../common/activity.ts';
+// The front app's focused field as timeline records: the window and document the input is in, what was typed and what was selected.
 import { type AttentionSample, type BlacklistRules, hides } from '../../common/attention.ts';
-import { BoundedQueue } from '../../common/bounded-queue.ts';
 import { str } from '../../common/json.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
+import type { TimelineRecord } from '../../common/timeline.ts';
+import { decodeElement, type FocusedField, TypingCoalescer } from '../../common/typing.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
-export interface ActivityPorts {
+export interface TypingPorts {
   helper: HelperPort;
   axWatch: AxWatchMux;
   workspace: WorkspaceWatch;
-  /** `POST /context/events`; the HTTP status, 0 when agentd could not be reached. */
-  post(body: { events: ActivityEvent[] }): Promise<number>;
   blacklist(): BlacklistRules;
-  /** Read at each notification and tick: `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */
-  policy(): ActivityPolicy;
+  /** share_typed_text, read at each notification and tick. */
+  typedText(): boolean;
   ownPids(): readonly number[];
   /** Unix milliseconds. */
   now(): number;
-  every(ms: number, fn: () => void): () => void;
   log(line: string): void;
-  /** Each event as it is queued (TimelineRecorder.mirror). */
-  timeline?(e: ActivityEvent): void;
 }
 
 /** The AX notifications under the helper's names. */
 const NOTIFICATIONS = ['focus', 'window', 'title', 'value', 'selection'];
-/** The recorder's subscription on the shared `ax.watch`, beside the screen context's. */
-const WATCH_ID = 'activity';
-const TICK_MS = 500;
-const POST_SECONDS = 5;
+/** The subscription on the shared `ax.watch`, beside the screen context's. */
+const WATCH_ID = 'typing';
 
 interface Front { pid: number; name: string | null; app_id: string | null; exe?: string | null }
 
-export class ActivityRecorder {
-  private readonly ports: ActivityPorts;
-  private coalescer = new ActivityCoalescer();
-  private queue = new BoundedQueue<ActivityEvent>();
-  private latestSample: AttentionSample | null = null;
-  private cancelTick: (() => void) | null = null;
+export class TypingWatch {
+  private readonly ports: TypingPorts;
+  private coalescer = new TypingCoalescer();
   private stopWorkspace: (() => void) | null = null;
+  /** The screen is locked or asleep. */
+  private away = false;
   private target: Front | null = null;
   /** Whether the helper's watch sends the selected text and the value; null without a watch. */
   private watched: boolean | null = null;
@@ -52,38 +41,30 @@ export class ActivityRecorder {
   private workspaceWatched = false;
   /** agentd's screen intake is on; while it is not nothing is watched. */
   private on = false;
-  private focusedInfo: ActivityElement | null = null;
+  private focused: FocusedField | null = null;
   /** Bumped by each attach, stop and intake pause, so an older attach's answers are dropped. */
   private generation = 0;
-  private posting = false;
-  private lastPost = 0;
   private loggedFailure: string | null = null;
 
-  constructor(ports: ActivityPorts) {
+  constructor(ports: TypingPorts) {
     this.ports = ports;
   }
 
   private get running(): boolean {
-    return this.cancelTick !== null;
+    return this.stopWorkspace !== null;
   }
 
-  update(sample: AttentionSample): void {
-    this.latestSample = sample;
+  update(s: AttentionSample): void {
+    this.away = s.locked || s.asleep;
   }
 
   start(): void {
     if (this.running) return;
-    this.lastPost = this.seconds();
-    this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
     this.stopWorkspace = this.ports.workspace.subscribe((data) => this.workspaceChanged(data));
     void this.watchWorkspace();
   }
 
-  /** The queue is kept for the next start unless an intake pause comes between. */
   stop(): void {
-    if (!this.running) return;
-    this.cancelTick?.();
-    this.cancelTick = null;
     this.stopWorkspace?.();
     this.stopWorkspace = null;
     this.generation += 1;
@@ -91,7 +72,7 @@ export class ActivityRecorder {
     void this.unwatch();
   }
 
-  /** AttentionSampler's `onIntake`, also while stopped: a pause drops what was gathered before it. */
+  /** Also while stopped: a pause drops what was gathered before it. */
   intake(on: boolean): void {
     this.on = on;
     if (on) {
@@ -100,9 +81,7 @@ export class ActivityRecorder {
     }
     this.generation += 1;
     this.detach();
-    this.coalescer = new ActivityCoalescer();
-    // A new one, so a batch on its way is not put back into it.
-    this.queue = new BoundedQueue();
+    this.coalescer = new TypingCoalescer();
     void this.unwatch();
   }
 
@@ -114,8 +93,16 @@ export class ActivityRecorder {
     else if (this.watched === null) void this.attachFront();
   }
 
+  /** The records closed by now; none while the screen is locked or asleep. */
+  tick(): TimelineRecord[] {
+    const typed = this.ports.typedText();
+    // `ax.watch` reads the selected text and the value only when asked: a change of share_typed_text watches again.
+    if (this.target && this.watched !== null && this.watched !== typed) void this.rewatch(this.target, typed);
+    return this.away ? [] : this.coalescer.tick(this.seconds());
+  }
+
   private workspaceChanged(data: Record<string, unknown>): void {
-    if (!this.running || data.reason !== 'front_app') return;
+    if (data.reason !== 'front_app') return;
     if (typeof data.front_pid === 'number') void this.attachFront();
     else void this.attach(null);
   }
@@ -124,15 +111,10 @@ export class ActivityRecorder {
     return this.ports.now() / 1000;
   }
 
-  private paused(): boolean {
-    const s = this.latestSample;
-    return s !== null && (s.locked || s.asleep);
-  }
-
   private async watchWorkspace(): Promise<void> {
     const reply = await this.ports.workspace.ensure();
     if (reply.ok) this.workspaceWatched = true;
-    else this.ports.log(`ACTIVITY workspace.watch failed code=${reply.error.code}`);
+    else this.ports.log(`TIMELINE workspace.watch failed code=${reply.error.code}`);
     await this.attachFront();
   }
 
@@ -155,39 +137,40 @@ export class ActivityRecorder {
       await this.unwatch();
       return;
     }
-    const selected = this.ports.policy().allowTypedText;
+    const selected = this.ports.typedText();
     const reply = await this.requestWatch(front, selected);
     if (!this.running || generation !== this.generation) return;
     if (!reply.ok) {
       this.watched = null;
-      if (reply.error.code !== this.loggedFailure) this.ports.log(`ACTIVITY ax.watch failed pid=${front.pid} code=${reply.error.code}`);
+      if (reply.error.code !== this.loggedFailure) this.ports.log(`TIMELINE ax.watch failed pid=${front.pid} code=${reply.error.code}`);
       this.loggedFailure = reply.error.code;
       return;
     }
     this.loggedFailure = null;
     this.watched = selected;
     this.target = front;
-    if (this.paused()) return;
+    if (this.away) return;
     const now = this.seconds();
-    this.coalescer.app(appElement(front.pid, front.name, front.app_id), now);
     // The watch's answer carries the window and the focus once (not on Windows).
     const { window } = reply.result;
     if (window !== undefined) this.windowChanged(front, window?.title ?? null, window?.doc ?? null, now);
-    const element = decodeElement(reply.result.element, front.pid, front.name, front.app_id);
-    if (element) {
-      this.focusedInfo = element;
-      this.coalescer.focus(element, now);
-    }
+    this.focusChanged(decodeElement(reply.result.element, front.pid, front.name, front.app_id), now);
   }
 
   private windowChanged(target: Front, title: string | null, doc: string | null, now: number): void {
-    if (this.focusedInfo) this.focusedInfo = { ...this.focusedInfo, windowTitle: title, doc };
-    this.coalescer.window(appElement(target.pid, target.name, target.app_id, title, doc), now);
+    if (this.focused) this.focused = { ...this.focused, windowTitle: title, doc };
+    this.coalescer.place({ pid: target.pid, app: target.name, bundleId: target.app_id, windowTitle: title, doc }, now);
+  }
+
+  private focusChanged(element: FocusedField | null, now: number): void {
+    if (!element) return;
+    this.focused = element;
+    this.coalescer.focus(element, now);
   }
 
   private detach(): void {
     this.target = null;
-    this.focusedInfo = null;
+    this.focused = null;
   }
 
   private async unwatch(): Promise<void> {
@@ -200,18 +183,16 @@ export class ActivityRecorder {
    *  element stands in for the one notified. */
   private handle(data: Record<string, unknown>): void {
     const target = this.target;
-    if (!target || data.pid !== target.pid || this.paused()) return;
+    if (!target || data.pid !== target.pid || this.away) return;
     const now = this.seconds();
     const element = decodeElement(data.element, target.pid, target.name, target.app_id);
     const source = str(data.source_key);
-    const focused = this.focusedInfo;
+    const focused = this.focused;
     const fromFocused = focused !== null && element !== null
       && (source === null ? element.key === focused.key : source === focused.key && element.key === source);
     switch (data.notification) {
       case 'focus':
-        if (!element) return;
-        this.focusedInfo = element;
-        this.coalescer.focus(element, now);
+        this.focusChanged(element, now);
         return;
       case 'window':
       case 'title':
@@ -222,42 +203,14 @@ export class ActivityRecorder {
         return;
       case 'value':
         if (!fromFocused || !focused || !element) return;
-        this.focusedInfo = { ...focused, valueLength: element.valueLength, value: element.value };
-        this.coalescer.valueChanged(this.focusedInfo, now);
+        this.focused = { ...focused, valueLength: element.valueLength, value: element.value };
+        this.coalescer.valueChanged(this.focused, now);
         return;
       case 'selection':
         if (!fromFocused || !focused || !element) return;
-        this.coalescer.selectionChanged({ ...focused,
-          selectedText: this.ports.policy().allowTypedText ? element.selectedText : null }, now);
+        this.coalescer.selectionChanged({ ...focused, selectedText: this.ports.typedText() ? element.selectedText : null }, now);
         return;
     }
-  }
-
-  private tick(): void {
-    const now = this.seconds();
-    const policy = this.ports.policy();
-    // `ax.watch` reads the selected text and the value only when asked: a change of share_typed_text watches again.
-    if (this.target && this.watched !== null && this.watched !== policy.allowTypedText) void this.rewatch(this.target, policy.allowTypedText);
-    const sample = this.latestSample;
-    if (!sample || sample.locked || sample.asleep) return;
-    const rules = this.ports.blacklist(), ownPids = this.ports.ownPids();
-    for (const event of this.coalescer.tick(now)) {
-      const window = captureWindow(event, sample.front, sample.frontIncognito, sample.secureInput);
-      const kept = filterEvent(event, window, rules, ownPids, policy);
-      if (kept) {
-        this.queue.append([kept]);
-        this.ports.timeline?.(kept);
-      }
-    }
-    if (this.posting || this.queue.count === 0
-      || (this.queue.count < BoundedQueue.BATCH && now - this.lastPost < POST_SECONDS)) return;
-    const queue = this.queue, batch = queue.drain();
-    this.posting = true;
-    this.lastPost = now;
-    void this.ports.post({ events: batch }).then((status) => {
-      this.posting = false;
-      if (status < 200 || status >= 300) queue.putBack(batch);
-    });
   }
 
   /** `selected` is share_typed_text, which the selected text and the value are read for. */
@@ -274,6 +227,6 @@ export class ActivityRecorder {
   private async rewatch(front: Front, selected: boolean): Promise<void> {
     this.watched = selected;
     const reply = await this.requestWatch(front, selected);
-    if (!reply.ok) this.ports.log(`ACTIVITY ax.watch failed pid=${front.pid} code=${reply.error.code}`);
+    if (!reply.ok) this.ports.log(`TIMELINE ax.watch failed pid=${front.pid} code=${reply.error.code}`);
   }
 }

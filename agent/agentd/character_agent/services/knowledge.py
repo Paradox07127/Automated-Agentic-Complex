@@ -311,9 +311,9 @@ class KnowledgeService(ToolSource):
 
     def _observation(self, row):
         meta = row["metadata"]
-        return self._record("observations", row["id"], row["text"], version=row["revision"], at=row["at"],
-                            window=" — ".join(filter(None, (meta.get("app"), meta.get("title") or meta.get("window")))) or None,
-                            image=True if row["origin"] == "screen_keyframe" else None)
+        return {**self._record("observations", row["id"], row["text"], version=row["revision"], at=row["at"],
+                               window=" — ".join(filter(None, (meta.get("app"), meta.get("title") or meta.get("window")))) or None,
+                               image=True if row["origin"] == "screen_keyframe" else None), "requires": row["requires"]}
 
     def _raw_read(self, source, ident):
         if not self._allowed(source):
@@ -340,7 +340,8 @@ class KnowledgeService(ToolSource):
             if key not in self._dependencies and len(self._dependencies) >= MAX_DEPENDENCIES:
                 self._overflow = True
                 return
-            self._dependencies[key] = {"source": row["source"], "id": row["id"], "version": row["version"]}
+            self._dependencies[key] = {"source": row["source"], "id": row["id"], "version": row["version"],
+                                       **({"at": row["at"], "requires": row["requires"]} if row["source"] == "observations" else {})}
             (self._unmasked.discard if self.egress.masks else self._unmasked.add)(key)
 
     def dependencies(self):
@@ -365,7 +366,7 @@ class KnowledgeService(ToolSource):
             self._allowed(dep["source"]) for dep in (self.dependencies() if dependencies is None else dependencies))
 
     def valid(self, dependencies=None):
-        """readable, and nothing read is gone; a newer version is no reason."""
+        """readable, and nothing read was deleted; a newer version or its age is no reason."""
         dependencies = self.dependencies() if dependencies is None else dependencies
         if not self.readable(dependencies):
             return False
@@ -380,7 +381,7 @@ class KnowledgeService(ToolSource):
                 row = self._visible_fact(facts.get(dep["id"]))
             else:
                 row = self._raw_read(source, dep["id"])
-            if row is None:
+            if row is None and not (source == "observations" and self.observations is not None and self.observations.aged_out(dep)):
                 return False
         return True
 

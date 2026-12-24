@@ -36,7 +36,7 @@ const KINDS: ReadonlyArray<{ id: SourceKind; icon: 'history' | 'eye' }> = [
   { id: 'raw', icon: 'eye' },
 ];
 const ORIGIN = {
-  timeline_summary: 'memory:review.origin.timeline_summary', native_ax: 'memory:review.origin.native_ax', native_ax_tree: 'memory:review.origin.native_ax_tree',
+  timeline_summary: 'memory:review.origin.timeline_summary', native_ax: 'memory:review.origin.native_ax',
   input_event: 'memory:review.origin.input_event', selection: 'memory:review.origin.selection',
   screen_keyframe: 'memory:review.origin.screen_keyframe', local_ocr: 'plugins:screen_reading', hook: 'plugins:coding_sessions',
 } as const;

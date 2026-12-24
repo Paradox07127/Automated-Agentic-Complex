@@ -16,7 +16,7 @@ from observation.blacklist import Blacklist  # noqa: E402
 from sessions import tail  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
-from support import enable_plugins, serve_in_thread  # noqa: E402
+from support import enable_plugins, give_stores, serve_in_thread  # noqa: E402
 
 
 TURNS = itertools.count()
@@ -79,6 +79,8 @@ class SessionLogTitleTest(unittest.TestCase):
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", "ui-token",
                                    broker=ApprovalBroker(hook_timeout=5.0, margin=0.5), attention=self.attention,
                                    tick_interval=1000)
+        give_stores(self, self.server, self.base)
+        self.server.character = "aster"
         self.worker = serve_in_thread(self.server)
         self.addCleanup(self.close)
         self.server.share_agent_sessions = True
@@ -108,7 +110,7 @@ class SessionLogTitleTest(unittest.TestCase):
         return self.server.registry.titles()
 
     def rows(self, session):
-        return self.attention.db.execute("SELECT kind, value FROM events_raw WHERE label = ?", (session,)).fetchall()
+        return self.server.activity_db.execute("SELECT role, text FROM coding_entries WHERE session = ?", (session,)).fetchall()
 
     def test_a_session_whose_first_prompt_the_blacklist_hides_is_neither_titled_nor_recorded(self):
         self.attention.blacklist.add("titles", "Payroll")
@@ -118,7 +120,7 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(self.claude_dir / "o.jsonl", claude("o", "Fix the flaky upload test"))
         self.assertEqual(self.titles(), {"claude:o": "Fix the flaky upload test"})
         self.assertEqual(self.rows("p"), [])
-        self.assertEqual(self.rows("o"), [("prompt", "Fix the flaky upload test")])
+        self.assertEqual(self.rows("o"), [("prompt_submit", "Fix the flaky upload test")])
         self.assertEqual(self.server.registry.sessions[("claude", "p")].state, "done")
 
     def test_a_blacklisted_name_keeps_the_session_out(self):

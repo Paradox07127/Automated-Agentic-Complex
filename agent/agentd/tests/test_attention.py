@@ -1,3 +1,4 @@
+import contextlib
 from datetime import datetime
 import json
 from pathlib import Path
@@ -29,12 +30,6 @@ CODE = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11, "window_i
 def beat(ts, front, idle=0.0, mouse=None, **extra):
     return {"ts": ts, "front": front, "mouse": mouse, "idle_s": idle, "locked": False, "asleep": False,
             "secure_input": False, **extra}
-
-
-def raw(ts, kind="value", **extra):
-    return {"ts": ts, "kind": kind, "app": "Code", "bundle_id": "com.microsoft.VSCode", "window": "server.py",
-            "url_host": None, "doc": "/w/server.py", "role": "AXTextArea", "subrole": None, "label": "编辑器",
-            "value": "写一半的句子", "value_len": 6, "shrink": 0, "edits": 1, **extra}
 
 
 class AttentionTest(unittest.TestCase):
@@ -104,15 +99,11 @@ class AttentionTest(unittest.TestCase):
         self.store.ingest(beat(self.now, CODE))
         self.assertIsNone(self.store.front_window_id())
 
-    def test_secure_input_drops_the_title_and_the_typed_text(self):
+    def test_secure_input_drops_the_title(self):
         self.feed(T0, 3, SAFARI, secure_input=True)
-        self.store.ingest_events([raw(T0 + 3)])
         [event] = self.store.events("window")
         self.assertNotIn("title", event["data"])
         self.assertEqual(event["data"]["app"], "Safari")
-        self.store.ingest(beat(T0 + 4, CODE))
-        self.store.ingest_events([raw(T0 + 4)])
-        self.assertEqual([e["value"] for e in self.store.recent_events(T0)], [None, "写一半的句子"])
 
     def test_url_host_never_keeps_a_path(self):
         self.feed(T0, 3, {**SAFARI, "url_host": "github.com/me/secret"})
@@ -124,7 +115,6 @@ class AttentionTest(unittest.TestCase):
                 self.now = T0 + 10
                 delete()
                 self.store.ingest(beat(T0 + 9, SAFARI))
-                self.assertEqual([e["ts"] for e in self.store.ingest_events([raw(T0 + 9), raw(T0 + 11)])], [T0 + 11])
                 self.assertEqual(self.store.events("window"), [])
 
     def test_input_never_reaches_sqlite(self):
@@ -143,22 +133,19 @@ class AttentionTest(unittest.TestCase):
     def test_what_a_delete_a_reader_blocked_removes_leaves_the_disk_once_the_reader_goes(self):
         marker = "mc7-marker-" + "7c41d2" * 8
 
-        def fill(kind="value"):
-            self.store.ingest_events([raw(T0 + i, kind=kind, value=marker) for i in range(20)])
-
-        deletes = {"delete_since": (fill, lambda s: s.delete_since(T0)),
-                   "delete_hidden": (fill, lambda s: s.delete_hidden(lambda data: True)),
-                   "clear_tables": (fill, lambda s: s.clear_tables()),
-                   "clear_typed_text": (fill, lambda s: s.clear_typed_text()),
-                   "clear_agent_sessions": (lambda: fill("agent"), lambda s: s.clear_agent_sessions())}
-        for name, (write, delete) in deletes.items():
+        deletes = {"delete_since": lambda s: s.delete_since(T0),
+                   "delete_hidden": lambda s: s.delete_hidden(lambda data: True),
+                   "clear_tables": lambda s: s.clear_tables()}
+        for name, delete in deletes.items():
             with self.subTest(name):
                 self.store = self.open(f"{name}.sqlite")
                 self.store.db.execute("PRAGMA busy_timeout=50")
-                write()
+                self.store.db.execute("INSERT INTO events (bucket, start, duration, data) VALUES ('window', ?, 1, ?)",
+                                      (T0, json.dumps({"app": "Safari", "title": marker})))
+                self.store.db.commit()
                 reader = sqlite3.connect(self.path)
                 reader.execute("BEGIN")
-                reader.execute("SELECT COUNT(*) FROM events_raw").fetchone()  # its snapshot holds the marker
+                reader.execute("SELECT COUNT(*) FROM events").fetchone()  # its snapshot holds the marker
                 delete(self.store)
                 wal = Path(f"{self.path}-wal")
                 self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
@@ -179,6 +166,28 @@ class AttentionTest(unittest.TestCase):
             self.now = T0 + 31 * 86400
             self.store.her(self.now, "sit")
             self.assertEqual(self.store.db.execute("SELECT (SELECT COUNT(*) FROM rollup), (SELECT COUNT(*) FROM clips)").fetchone(), (0, 0))
+
+    def test_a_store_of_the_version_before_keeps_its_statistics_and_loses_the_typed_text(self):
+        self.feed(T0, 10, CODE)
+        self.store.her(T0, "sit")
+        self.store.her(T0 + 10, "sit")
+        self.store.clip(T0, "wave", 1.0)
+        self.store.close()
+        kept = lambda db: [db.execute(f"SELECT * FROM {table} ORDER BY 1, 2, 3").fetchall() for table in ("rollup", "clips", "events")]  # noqa: E731
+        diary = [f"my diary {i} " + "x" * (i * 40) for i in range(200)]
+        with contextlib.closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (5,))
+            db.execute("CREATE TABLE events_raw (id INTEGER PRIMARY KEY, ts REAL, kind TEXT, value TEXT)")
+            db.execute("CREATE INDEX events_raw_ts ON events_raw (ts)")
+            db.executemany("INSERT INTO events_raw (ts, kind, value) VALUES (?, 'text_input', ?)", [(T0 + i, text) for i, text in enumerate(diary)])
+            db.commit()
+            before = kept(db)
+        self.assertTrue(all(before))
+        self.assertIn(b"my diary", self.path.read_bytes())
+        store = self.open("attention.sqlite")
+        self.assertEqual(kept(store.db), before)
+        for file in self.path.parent.glob(self.path.name + "*"):
+            self.assertNotIn(b"my diary", file.read_bytes(), file.name)
 
 
 MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what test_clear_properties.marker makes
@@ -301,17 +310,14 @@ class ListsRun:
         for _ in range(7):
             world.now += 1
             self.post("/user/coarse", {"ts": world.now, "idle_s": 0, "window": {"front": self.front(window)}})
-        typed, said, shown = (marker(world.rng) for _ in range(3))
-        self.post("/context/events", {"events": [{"ts": ts, "kind": "value", "app": window["app"],
-                                                  "window": window["title"], "url_host": window["url_host"],
-                                                  "value": f"输入{typed}"}]})
+        said, shown = (marker(world.rng) for _ in range(2))
         self.post("/context/timeline", {"records": [
             {"ts": ts, "kind": "window", "app": window["app"], "window_title": window["title"],
              "url_host": window["url_host"]},
             {"ts": ts + 0.5, "kind": "text_input", "app": window["app"], "window_title": window["title"],
              "url_host": window["url_host"], "text": f"写了{said}"}]})
         self.post("/context/text", self.text(window, f"正文{shown}"))
-        for mark in (typed, said, shown):
+        for mark in (said, shown):
             self.item(mark, window)
         if not self.lists.hides(window):
             return self.shown(window)
@@ -463,7 +469,7 @@ class ListsRun:
         places["current window"] = dump([attention.focus(), attention.focus_snapshot(), attention.dwell(),
                                          [attention.front_window(window["app"]) for _, window in self.items
                                           if window.get("app")]])
-        places["typed"] = dump(attention.recent_events(0))
+        places["typed"] = dump(timeline.inputs(0))
         places["timeline"] = dump([timeline.now(), [timeline.records(s["segment"]) for s in timeline.segments()],
                                    server.summaries.latest()])
         # A request's own record is matched to the focus window before it is read; the diagnostics page reads it alone.

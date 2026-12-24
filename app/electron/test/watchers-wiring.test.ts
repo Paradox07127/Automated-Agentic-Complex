@@ -1,4 +1,4 @@
-// The activity and timeline recorders wired as index.ts wires them (src/main/attention/watchers.ts), on a fake helper and a fake agentd.
+// The timeline recorder wired as index.ts wires them (src/main/attention/watchers.ts), on a fake helper and a fake agentd.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ import { shellRecorders } from '../src/main/attention/watchers.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
-test('no recorder watches without screen awareness, before agentd first answers or while it says paused; its answer that intake is on starts both', async () => {
+test('nothing is watched without screen awareness, before agentd first answers or while it says paused; its answer that intake is on starts the recorder', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'recorders-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({}));
   const requests: [string, Record<string, unknown>][] = [], timers = new Set<() => void>();

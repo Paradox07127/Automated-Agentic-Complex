@@ -1,7 +1,6 @@
 from bisect import bisect_right
 import collections
 from datetime import datetime
-import itertools
 import json
 import math
 import threading
@@ -18,7 +17,6 @@ GAZE_MIN = 5.0  # seconds
 GAZE_INPUT = 5.0  # seconds since a scroll or click that makes the window under the mouse the gaze
 WINDOW_KEYS = ("bundle_id", "pid", "window_id", "app", "own")
 RETENTION = 7 * 86400
-RAW_RETENTION = 48 * 3600
 ROLLUP_RETENTION = 30 * 86400
 HER_GAP = 120.0  # seconds between two samples of her stance past which the time between them is unknown
 PRUNE_EVERY = 3600
@@ -28,9 +26,6 @@ BUCKETS = {"app": "window", "title": "window", "domain": "window"}
 KEYS = {"app": "app", "title": "title", "domain": "url_host"}
 # Spans of a bucket never overlap: of those that start before :since only the last can reach it.
 REACHES = "AND start >= COALESCE((SELECT MAX(start) FROM events WHERE bucket = :bucket AND start < :since), :since)"
-RAW_COLUMNS = ("ts", "kind", "app", "bundle_id", "window", "url_host", "doc", "role", "subrole", "label", "value",
-               "value_len", "shrink", "edits")
-AGENT_KINDS = ("agent", "prompt")
 
 
 class AttentionStore:
@@ -43,10 +38,9 @@ class AttentionStore:
         self.db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, bucket TEXT NOT NULL,"
                         " start REAL NOT NULL, duration REAL NOT NULL, data TEXT NOT NULL)")
         self.db.execute("CREATE INDEX IF NOT EXISTS events_bucket_start ON events (bucket, start)")
-        self.db.execute("CREATE TABLE IF NOT EXISTS events_raw (id INTEGER PRIMARY KEY, ts REAL, kind TEXT, app TEXT,"
-                        " bundle_id TEXT, window TEXT, url_host TEXT, doc TEXT, role TEXT, subrole TEXT, label TEXT,"
-                        " value TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER, input_near INTEGER)")
-        self.db.execute("CREATE INDEX IF NOT EXISTS events_raw_ts ON events_raw (ts)")
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE name = 'events_raw'").fetchone():
+            self.db.execute("DROP TABLE events_raw")  # an earlier version kept typed text here
+            self.db.truncate_wal()
         # the statistics' rollup by local day and hour: seconds of "active", "app:<category>" and "her:<stance>"
         self.db.execute("CREATE TABLE IF NOT EXISTS rollup (day TEXT NOT NULL, hour INTEGER NOT NULL, key TEXT NOT NULL,"
                         " seconds REAL NOT NULL, PRIMARY KEY (day, hour, key)) WITHOUT ROWID")
@@ -63,8 +57,6 @@ class AttentionStore:
         self._declared = None  # (bundle id, category) the latest beat gave its front app
         self._hidden_front_wid = None
         self.revision = 0  # +1 at each change of what the reads below give
-        self.typed_generation = 0  # +1 at each clear: a batch checked before it keeps no typed text
-        self.agent_generation = 0  # the same for agent and prompt rows
         self.raw_floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
         self._beat_ts = float("-inf")
         self._beat_kind, self._beat_afk = None, True
@@ -236,40 +228,6 @@ class AttentionStore:
         if self.db.in_transaction:
             self.db.commit()
 
-    def ingest_events(self, events, typed_generation=None, agent_generation=None):
-        """The rows it kept, each with its events_raw id and its value as stored."""
-        with self.lock:
-            self._prune()
-            stale = typed_generation is not None and typed_generation != self.typed_generation
-            revoked = agent_generation is not None and agent_generation != self.agent_generation
-            hides, _ = judges(self.blacklist)
-            self.revision += 1
-            kept = [{**event, "value": None if self._secure or stale else event.get("value")}
-                    for event in events if event["ts"] > self.raw_floor and not self._raw_hidden(event, hides)
-                    and not (revoked and event["kind"] in AGENT_KINDS)]
-            for event in kept:
-                event["id"] = self.db.execute(
-                    f"INSERT INTO events_raw ({', '.join(RAW_COLUMNS)}) VALUES ({', '.join('?' * len(RAW_COLUMNS))})",
-                    [event.get(column) for column in RAW_COLUMNS]).lastrowid
-            self.db.commit()
-        return kept
-
-    def recent_events(self, since, kinds=None, limit=500):
-        sql = f"SELECT id, {', '.join(RAW_COLUMNS)} FROM events_raw WHERE ts >= ?"
-        args = [since]
-        if kinds is not None:
-            sql += f" AND kind IN ({', '.join('?' * len(kinds))})"
-            args += list(kinds)
-        with self.lock:
-            rows = self.db.execute(sql + " ORDER BY ts DESC, id DESC", args).fetchall()
-        events = (dict(zip(("id", *RAW_COLUMNS), row)) for row in rows)
-        hides, _ = judges(self.blacklist)
-        kept = list(itertools.islice((event for event in events if not self._raw_hidden(event, hides)), limit))
-        return kept[::-1]
-
-    def _raw_hidden(self, event, hides=None):
-        return event.get("app") == HIDDEN["app"] or (hides or self.blacklist.hides)(_raw_window(event))
-
     def _now_hidden(self, data):
         return data.get("app") != HIDDEN["app"] and self.blacklist.hides(data)
 
@@ -322,13 +280,17 @@ class AttentionStore:
                               (bucket, start, duration, json.dumps(data, ensure_ascii=False, sort_keys=True)))
         self._open[bucket] = [cur.lastrowid, start, duration, data, False]
 
+    def expire(self, now):
+        with self.lock:
+            self._prune()
+            self.db.commit()
+
     def _prune(self):
         now = self.clock()
         if self._pruned is None or now - self._pruned >= PRUNE_EVERY:
             self._flush_open()
             cutoff = now - RETENTION
             self.db.execute("DELETE FROM events WHERE start + duration < ?", (cutoff,))
-            self.db.execute("DELETE FROM events_raw WHERE ts < ?", (now - RAW_RETENTION,))
             first = datetime.fromtimestamp(now - min(ROLLUP_RETENTION, self.retention() or ROLLUP_RETENTION)).date().isoformat()
             self.db.execute("DELETE FROM rollup WHERE day < ?", (first,))
             self.db.execute("DELETE FROM clips WHERE day < ?", (first,))
@@ -447,7 +409,6 @@ class AttentionStore:
             self.raw_floor = self.clock()
             events = self.db.execute("DELETE FROM events WHERE start >= ?", (cutoff,)).rowcount
             self.db.execute("UPDATE events SET duration = ? - start WHERE start + duration > ?", (cutoff, cutoff))
-            self.db.execute("DELETE FROM events_raw WHERE ts >= ?", (cutoff,))
             self.db.commit()
             self.db.truncate_wal()
             self._open.clear()
@@ -460,11 +421,7 @@ class AttentionStore:
             self._flush_open()
             rows = self.db.execute("SELECT id, data FROM events WHERE bucket IN ('window', 'focus')")
             events = [(rowid,) for rowid, data in rows.fetchall() if hides(json.loads(data))]
-            rows = self.db.execute("SELECT id, app, bundle_id, url_host, window FROM events_raw")
-            raw = [(row[0],) for row in rows.fetchall()
-                   if hides(_raw_window(dict(zip(("app", "bundle_id", "url_host", "window"), row[1:]))))]
             self.db.executemany("DELETE FROM events WHERE id = ?", events)
-            self.db.executemany("DELETE FROM events_raw WHERE id = ?", raw)
             self.db.commit()
             self.db.truncate_wal()
             self._open.clear()
@@ -476,8 +433,7 @@ class AttentionStore:
             self.revision += 1
             self._flush_open()
             self.raw_floor = self.clock()
-            deleted = {"events": self.db.execute("DELETE FROM events").rowcount,
-                       "events_raw": self.db.execute("DELETE FROM events_raw").rowcount}
+            deleted = {"events": self.db.execute("DELETE FROM events").rowcount}
             self.db.execute("DELETE FROM rollup")
             self.db.execute("DELETE FROM clips")
             self._tally.clear()
@@ -489,25 +445,6 @@ class AttentionStore:
             self._open_flush_ts = float("-inf")
             self._declared = None
         return deleted
-
-    def clear_typed_text(self, dry=False):
-        with self.lock:
-            typed = f"value IS NOT NULL AND kind NOT IN ({', '.join('?' * len(AGENT_KINDS))})"
-            if dry:
-                return self.db.execute(f"SELECT COUNT(*) FROM events_raw WHERE {typed}", AGENT_KINDS).fetchone()[0]
-            self.typed_generation += 1
-            self.revision += 1
-            self.db.execute(f"UPDATE events_raw SET value = NULL WHERE {typed}", AGENT_KINDS)
-            self.db.commit()
-            self.db.truncate_wal()
-
-    def clear_agent_sessions(self):
-        with self.lock:
-            self.agent_generation += 1
-            self.revision += 1
-            self.db.execute(f"DELETE FROM events_raw WHERE kind IN ({', '.join('?' * len(AGENT_KINDS))})", AGENT_KINDS)
-            self.db.commit()
-            self.db.truncate_wal()
 
 
 def _union(spans):
@@ -522,8 +459,3 @@ def _union(spans):
 
 def _window(data):
     return tuple(data.get(k) for k in WINDOW_KEYS)
-
-
-def _raw_window(event):
-    return {"app": event.get("app"), "bundle_id": event.get("bundle_id"), "url_host": event.get("url_host"),
-            "title": event.get("window")}
