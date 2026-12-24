@@ -1054,6 +1054,7 @@ class StepLoop(unittest.TestCase):
             self.end()
             self.assertTrue(support.wait_for(lambda: len(self.resumed) == n), results)
         s.provider.emit(Command("check", ("Step 60 of 60",), self.seq, s.revision))
+        s.provider.emit(Command("click", ("Next",), self.seq, s.revision))  # one too many: the end shows
         self.end()
         self.assertTrue(support.wait_for(lambda: results))
         self.assertEqual((len(s.dispatches), results), (59, ["verified"]))
