@@ -180,7 +180,7 @@ class Engine:
         return found["path"] if found else None
 
     def _auto_select(self, refresh=False, *, wait=True):
-        """refresh False on a turn: discovery probes take seconds."""
+        """Whether the engine is not the user's own pick. refresh False on a turn: discovery probes take seconds."""
         if self.settings.saved or self.settings.error or self.session_factory_override is not None:
             return False
         if self._auto_chosen and not refresh:
@@ -195,7 +195,7 @@ class Engine:
         # Another service the user picked stays, though its key is gone: Codex would send the words to another company.
         if not pi and self.server.models.snapshot()["provider"] == "chatgpt":
             rows = self.installed_runtimes(wait=wait)
-            if not rows and not wait: return False
+            if not rows and not wait: return True
             if any(r["backend"] == "codex" and r["entry_supported"] and r["auth_method"] in PLANS for r in rows):
                 choice = {"backend": "codex", "runtime_source": "local", "auth_source": "existing_login"}
         self.settings.apply_default(choice)

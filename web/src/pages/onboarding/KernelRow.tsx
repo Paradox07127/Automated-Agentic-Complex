@@ -55,7 +55,7 @@ export function KernelRow({ g }: { g: GuideSettings }) {
     <>
       <div className={styles.choices} role="radiogroup" aria-label={labelOf('kernel')}>
         {options.map((o) => (
-          <button key={o.value} type="button" role="radio" aria-checked={o.value === kernel} disabled={off || o.disabled} className={styles.choice} onClick={() => o.value !== kernel && pickKernel(o.value)}>
+          <button key={o.value} type="button" role="radio" aria-checked={o.value === kernel} disabled={off || o.disabled} className={styles.choice} onClick={() => pickKernel(o.value)}>
             <b>{o.label}</b>
             {o.state && <StatusLamp size="sm" wrap state={o.state.tone} label={o.state.text} />}
           </button>

@@ -14,6 +14,7 @@ import { failure, MODELS_QUERY, readAcpAgents, readLocalKernels, readProviders, 
 import { runtimeView, type SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { KERNEL_LABEL, SVC, targetOf, type Target } from '../settings/fields';
+import { usingText } from '../settings/groups/KernelSteps';
 import { useSettingsModel } from '../settings/model';
 import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';
@@ -107,7 +108,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   // Discovery and a sign-in settle on their own: read again until they do.
   const runtimeQ = useQuery({
     ...RUNTIME_QUERY, enabled, staleTime: 0, refetchOnWindowFocus: false,
-    refetchInterval: ({ state: { data } }) => (data && data.backend !== 'pi' && (SETTLING.has(data.error) || data.product_login.pending) ? PENDING_POLL_MS : false), refetchIntervalInBackground: true,
+    refetchInterval: ({ state: { data } }) => (data && (data.installed_runtimes_pending || (data.backend !== 'pi' && (SETTLING.has(data.error) || data.product_login.pending))) ? PENDING_POLL_MS : false), refetchIntervalInBackground: true,
   });
   const runtime = runtimeQ.data ?? null;
   const kernelsQ = useQuery({ queryKey: ['settings', 'local-kernels'], queryFn: readLocalKernels, enabled, ...ONCE });
@@ -202,6 +203,8 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const pickAgain = useRef<(id: string) => void>(() => {});
   const pickKernel = useCallback(
     (id: string) => {
+      // One agentd picked by itself is saved only by this click.
+      if (id === kernel && runtime && !runtime.auto_selected) return;
       const was = kernel;
       const k = kernels?.find((x) => kernelId(x) === id);
       const body: Partial<WireRuntimeSettings> = k
@@ -217,16 +220,17 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
           (r) => {
             merge('runtime', r);
             touched();
+            const { using } = r.routes.chat;
             notify({
-              message: i18next.t('onboarding:kernel.switched', { name: k ? k.name : i18next.t('onboarding:kernel.pi') }),
-              action: { label: i18next.t('common:actions.undo'), onClick: () => pickAgain.current(was) },
+              message: using ? usingText(runtimeView(r), r, using) : i18next.t('onboarding:kernel.switched', { name: k ? k.name : i18next.t('onboarding:kernel.pi') }),
+              ...(!runtime?.auto_selected && { action: { label: i18next.t('common:actions.undo'), onClick: () => pickAgain.current(was) } }),
             });
           },
           (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger' }),
         )
         .finally(() => setPicking(false));
     },
-    [kernel, kernels, merge, touched, notify],
+    [kernel, kernels, runtime, merge, touched, notify],
   );
   pickAgain.current = pickKernel;
 
@@ -252,13 +256,15 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const blocker: Blocker = !connected ? 'missing_key' : !local && !chosen ? 'missing_model' : test.state === 'bad' ? 'test_failed' : null;
   const configured = blocker === null && usable;
 
+  // An engine of this machine that agentd picked by itself runs on an account the user has not chosen.
+  const unasked = local && runtime!.auto_selected;
   useEffect(() => {
-    if (change === autoTested.current || !talks || !reachable || !configured) return;
+    if (unasked || change === autoTested.current || !talks || !reachable || !configured) return;
     const t = window.setTimeout(() => {
       if (autoTested.current !== change) runTest();
     }, AUTO_TEST_MS);
     return () => window.clearTimeout(t);
-  }, [change, talks, reachable, configured, runTest]);
+  }, [unasked, change, talks, reachable, configured, runTest]);
   // A voice agentd is still checking settles within seconds: read the diagnostics again until it does, for as long as agentd lets an engine start;
   // after that the window's focus reads them.
   const voiceChecking = view.voice?.state === 'probing' || view.voice?.state === 'unknown';

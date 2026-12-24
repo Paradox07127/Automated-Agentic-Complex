@@ -181,9 +181,11 @@ function KernelPick({ acp }: { acp: AcpState }) {
   };
   const pick = (id: string) => {
     const r = list.find((x) => x.id === id);
-    if (ro || saving || !r || id === selected) return;
+    // One agentd picked by itself is saved only by this click.
+    const auto = runtime!.wire.auto_selected;
+    if (ro || saving || !r || (id === selected && !auto)) return;
     if (!usable(r)) return;
-    if (id === model.vals.kernel) setHeld(null);
+    if (id === model.vals.kernel && !auto) setHeld(null);
     // agentd takes ACP only with an agent.
     else if (id === 'acp' && !model.vals.acpAgent) {
       setHeld(id);

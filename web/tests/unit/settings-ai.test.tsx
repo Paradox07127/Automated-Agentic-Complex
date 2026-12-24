@@ -115,6 +115,12 @@ describe('another engine', () => {
     expect(writes[1]![2]).toMatchObject({ backend: 'pi', ...OWN });
   });
 
+  it('is saved by a click on the one agentd picked by itself', async () => {
+    draw(<KernelGroup />, { ...PI, auto_selected: true });
+    await pick('Pi');
+    expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'pi' }]]);
+  });
+
   it('ACP waits for its agent and is saved with it', async () => {
     draw(<KernelGroup />, { ...PI, available_backends: [...PI.available_backends, { id: 'acp', title: 'ACP', available: true, reason: null }] } as WireRuntimePublic);
     await pick('ACP 智能体');
@@ -154,7 +160,7 @@ it('offers the background work no agent whose own tools stay on, and says why', 
 
 it('says that Pi does the background work when the main engine is an agent whose own tools stay on', async () => {
   draw(<BackgroundRow agents={ACP_AGENTS.agents as AcpAgent[]} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
-    { ...PI, backend: 'acp', acp_agent: 'goose', background: null, routes: { ...PI.routes, background: { backend: 'pi', ready: true, error: null, using: { backend: 'pi', auth_source: 'existing_login', email: null } } } } as WireRuntimePublic);
+    { ...PI, backend: 'acp', acp_agent: 'goose', background: null, routes: { ...PI.routes, background: { backend: 'pi', ready: true, error: null, using: null } } } as WireRuntimePublic);
   expect(document.querySelector('[data-row="background"]')!.textContent).toContain('后台工作改由内置引擎 Pi');
 });
 
@@ -185,6 +191,15 @@ it('takes the address of a model on this computer without a key, and one elsewhe
   expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'local_no_auth' }]]);
   await go('http://10.0.0.5:8000/v1');
   expect(writes.at(-1)).toEqual(['PUT', '/character/runtime', { auth_source: 'api_key' }]);
+});
+
+it('saves Pi with the address of a model on this computer while no engine was picked by the user', async () => {
+  models = { ...models, provider: 'compatible' };
+  draw(<PiSections />, { ...PI, provider: '', auth_source: 'existing_login', auto_selected: true });
+  await waitFor(() => expect(inRow('svc_llm').getByRole('textbox')).toHaveProperty('disabled', false));
+  fireEvent.change(inRow('svc_llm').getByRole('textbox'), { target: { value: 'http://127.0.0.1:1234/v1' } });
+  await click(inRow('svc_llm').getByRole('button', { name: '保存' }));
+  expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'pi', auth_source: 'local_no_auth' }]]);
 });
 
 it('turns the model of the user off with an emptied address, one a command of this computer starts too', async () => {

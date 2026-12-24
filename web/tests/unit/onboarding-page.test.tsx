@@ -267,6 +267,69 @@ describe('首次设置', () => {
     ]);
   });
 
+  it('shows the Codex that agentd picked by itself once it has, uses it for nothing before it is picked here, and saves that pick', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let found = false;
+    const auto = () => ({ status: 200, body: { ...runtime('pi'), provider: '', auth_source: 'existing_login', auto_selected: true, ...(found ? { backend: 'codex', ready: true, error: null } : { ready: false, error: 'pi_connection_missing', installed_runtimes_pending: true }) } });
+    open({
+      'GET /character/runtime': auto,
+      'GET /character/local-kernels': () => ({ status: 200, body: { kernels: [{ backend: 'codex', acp_agent: null, name: 'Codex', version: null, state: 'ready' }] } }),
+      'GET /model/settings': () => ({ status: 200, body: { ...MODELS, provider: 'chatgpt', chatgpt: { active: null, pending: false, error: null, profiles: [] } } }),
+    });
+    await toStep(2);
+    expect((await screen.findByRole('radio', { name: /^Pi/ })).getAttribute('aria-checked')).toBe('true');
+    await pick('模型提供方', '兼容 API');
+    await waitFor(() => expect(bodies('POST /model/settings')).toHaveLength(1));
+    found = true;
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Codex/ }).getAttribute('aria-checked')).toBe('true'));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(bodies('POST /model/test')).toEqual([]);
+    fireEvent.click(screen.getByRole('tab', { name: /^04/ }));
+    await waitFor(() => expect(guide().textContent).toContain('已配置 │ Codex'));
+    fireEvent.click(screen.getByRole('tab', { name: /^02/ }));
+    await choose(/^Codex/);
+    await waitFor(() => expect(bodies('PUT /character/runtime')).toEqual([{ backend: 'codex', auth_source: 'existing_login' }]));
+  });
+
+  it('offers no undo to an engine the user did not pick', async () => {
+    let saved: Record<string, unknown> | null = null;
+    const codex = { ...runtime('pi'), provider: '', auth_source: 'existing_login', backend: 'codex', ready: true, error: null };
+    open({
+      'GET /character/runtime': () => ({ status: 200, body: { ...codex, auto_selected: saved === null, ...saved } }),
+      'PUT /character/runtime': (body: unknown) => {
+        saved = body as Record<string, unknown>;
+        return { status: 200, body: { ...codex, auto_selected: false, ...saved } };
+      },
+      'GET /character/local-kernels': () => ({ status: 200, body: { kernels: [{ backend: 'codex', acp_agent: null, name: 'Codex', version: null, state: 'ready' }] } }),
+    });
+    await toStep(2);
+    await screen.findByRole('radio', { name: /^Codex/ });
+    await choose(/^Pi/);
+    await waitFor(() => expect(bodies('PUT /character/runtime')).toHaveLength(1));
+    await screen.findAllByText(/^已将 AI 引擎切换为/);
+    expect(screen.queryByRole('button', { name: '撤销' })).toBeNull();
+  });
+
+  it('says which engine answers while the one just picked is signed out', async () => {
+    const pi = runtime('pi');
+    open({
+      ...localKernels,
+      'GET /character/runtime': () => ({ status: 200, body: { ...pi, backend: 'codex', auto_selected: true } }),
+      'PUT /character/runtime': () => ({ status: 200, body: { ...pi, routes: { ...pi.routes, chat: { ...pi.routes.chat, using: { backend: 'codex', auth_source: 'existing_login' } } } } }),
+    });
+    await toStep(2);
+    await choose(/^Pi/);
+    await screen.findAllByText(/没有登录，现在自动改用/);
+  });
+
+  it('saves a click on the Pi that is on screen while agentd has only picked it by itself', async () => {
+    open({ 'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), auth_source: 'existing_login', auto_selected: true } }) });
+    await toStep(2);
+    await choose(/^Pi/);
+    await waitFor(() => expect(bodies('PUT /character/runtime')).toEqual([PI]));
+  });
+
   it('names a saved ACP agent the guide does not offer, never by its id', async () => {
     open({ ...localKernels, 'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), backend: 'acp', acp_agent: 'gemini' } }) });
     await toStep(2);

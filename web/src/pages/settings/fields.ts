@@ -240,6 +240,8 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
     if (key && key !== 'background') patch[key] = key === 'effort' ? v || null : (handles[id] ?? v);
   }
   if ('background' in changes || 'backgroundModel' in changes) patch.background = backgroundBody({ ...runtimeVals(w), ...changes });
+  // agentd may have picked another engine by itself since this read: a pick or an account is saved with the engine on screen.
+  if (w.auto_selected && ('backend' in patch || 'auth_source' in patch)) return { backend: w.backend, ...patch } as Partial<WireRuntimeSettings>;
   // On a switch agentd fills what is left out for the picked engine, so even a value equal to the old one's is sent.
   const switched = ('backend' in patch && patch.backend !== w.backend) || ('acp_agent' in patch && patch.acp_agent !== w.acp_agent);
   return switched ? (patch as Partial<WireRuntimeSettings>) : runtimeSettings(w, patch as Partial<WireRuntimeSettings>);
