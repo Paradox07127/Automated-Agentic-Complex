@@ -1,12 +1,12 @@
 @echo off
 rem Builds one of native_library's targets to %2 with the Visual Studio x64 C tools, the CRT linked in: the tools fbx and
-rem music (an .exe path), the libraries lzfse and image (a .dll path). Its objects go to a scratch directory under %TEMP%.
+rem music (an .exe path), the library image (a .dll path). Its objects go to a scratch directory under %TEMP%.
 setlocal
 if "%~2"=="" goto usage
 if not "%~3"=="" goto usage
-for %%T in (fbx music lzfse image) do if "%~1"=="%%T" goto known
+for %%T in (fbx music image) do if "%~1"=="%%T" goto known
 :usage
-echo usage: build.bat fbx^|music^|lzfse^|image ^<output^>
+echo usage: build.bat fbx^|music^|image ^<output^>
 exit /b 1
 :known
 set "HERE=%~dp0"
@@ -59,11 +59,6 @@ rem loader failure.
 cl /nologo /O2 /MT /W3 /EHsc /utf-8 /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE "%HERE%music_decode.cpp" /Fe:%BUILT% ^
     /link mfplat.lib mfreadwrite.lib mfuuid.lib wmcodecdspuuid.lib ole32.lib delayimp.lib ^
     /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll
-goto compiled
-
-:lzfse
-cl /nologo /LD /O2 /MT /W0 /DLZFSE_DLL /DLZFSE_DLL_EXPORTS "%HERE%lzfse\lzfse_decode.c" "%HERE%lzfse\lzfse_decode_base.c" ^
-    "%HERE%lzfse\lzfse_fse.c" "%HERE%lzfse\lzvn_decode_base.c" /Fe:%BUILT%
 goto compiled
 
 :image

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SKIP = re.compile(r'(^|/)(node_modules|third_party|ufbx|bc7enc|lzfse|volk|vulkan-headers)(/|\.[ch])|stb_image|generated')
+SKIP = re.compile(r'(^|/)(node_modules|third_party|ufbx|bc7enc|volk|vulkan-headers)(/|\.[ch])|stb_image|generated')
 CODE = re.compile(r'\.(ts|tsx|js|jsx|mjs|cjs|mts|py|swift|c|cc|cpp|cxx|h|hpp|hh|m|mm|metal|hlsl|glsl|cs|ps1|sh|bat)$')
 STYLE = re.compile(r'\.(css|scss|less)$')
 TEST = re.compile(r'(^|/)(tests?|Tests|__tests__|e2e|fixtures|[^/]*-tests)/|(^|/)test_[^/]*\.py$|_test\.(py|cpp|cc)$'

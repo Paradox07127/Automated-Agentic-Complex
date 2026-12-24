@@ -72,8 +72,7 @@ class SingleAppStageTests(unittest.TestCase):
         self.args = SimpleNamespace(output=self.root / 'out',
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
-            fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_library(binaries, 'liblzfse-decode.dylib'),
-            image_lib=synthetic_library(binaries, 'libimage-decode.dylib'),
+            fbx_tool=synthetic_fbx_tool(binaries), image_lib=synthetic_library(binaries, 'libimage-decode.dylib'),
             game_ui=None, props=None,
             **electron_fields(self, binaries))
         self.contents = self.args.output / 'Agentic Complex.app/Contents'
@@ -153,7 +152,7 @@ for name in names:
     if not Path(module.__file__).resolve().is_relative_to(root):
         raise RuntimeError(module.__file__)
 sys.modules['motion_tool'].importer()
-for name in ('AAC_FBX_TOOL', 'AAC_LZFSE_LIB', 'AAC_IMAGE_LIB'):
+for name in ('AAC_FBX_TOOL', 'AAC_IMAGE_LIB'):
     tool = Path(os.environ[name]).resolve()
     if not tool.is_file() or not tool.is_relative_to(root):
         raise RuntimeError(name + '=' + str(tool))

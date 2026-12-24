@@ -113,7 +113,7 @@ def stage(args):
         components, downloads = build_components.stage_components(component_stage, python=args.python,
             harness_runtime=args.harness_runtime, web_dist=args.web_dist,
             ui_art=args.ui_art, build_version=args.build_version,
-            fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib, image_lib=args.image_lib,
+            fbx_tool=args.fbx_tool, image_lib=args.image_lib,
             game_ui=args.game_ui, props=args.props)
         slim_binaries(component_stage)
         stage_electron_host(contents, args.electron_app, args.electron_dir, args.helper, identity, product_name, app_version)
@@ -147,7 +147,7 @@ def stage(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ['python', 'harness-runtime', 'web-dist', 'output', 'fbx-tool', 'lzfse-lib', 'image-lib']:
+    for key in ['python', 'harness-runtime', 'web-dist', 'output', 'fbx-tool', 'image-lib']:
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--host', type=Path, help='The built metal-avatar-host; without it the app has no renderer component')
     parser.add_argument('--electron-app', type=Path, required=True, help='The locked Electron.app')

@@ -273,8 +273,8 @@ def build(args,root=ROOT):
     for package in [helper]+([renderer] if renderer.is_dir() else []):
         subprocess.run(['swift','build','-c','release','--package-path',str(package)],check=True)
     tools=tempfile.TemporaryDirectory(prefix='aac-fbx-')
-    fbx_tool,lzfse_lib,image_lib=(Path(tools.name)/name for name in ('fbx-tool','liblzfse-decode.dylib','libimage-decode.dylib'))
-    for target,built in (('fbx',fbx_tool),('lzfse',lzfse_lib),('image',image_lib)):
+    fbx_tool,image_lib=(Path(tools.name)/name for name in ('fbx-tool','libimage-decode.dylib'))
+    for target,built in (('fbx',fbx_tool),('image',image_lib)):
         subprocess.run(['bash',str(root/'characters/agentic_complex_build/motion_import/native/build.sh'),target,str(built)],check=True)
     def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True, encoding='utf-8', errors='replace').strip())
     import electron_runtime
@@ -287,7 +287,7 @@ def build(args,root=ROOT):
     command=[str(python),'-I',str(root/'tools/release/package_app.py'),
         '--output',str(output),*shell,
         *(['--host',str(binary_path(renderer)/'metal-avatar-host')] if renderer.is_dir() else []),
-        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),
+        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),
         '--image-lib',str(image_lib),*(['--ui-art',str(art)] if art else []),
         *(['--game-ui',str(game_ui)] if game_ui else []),*(['--props',str(props)] if props else []),'--build-version',build_version]
     subprocess.run(command,check=True,env=signing)

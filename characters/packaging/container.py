@@ -3,11 +3,13 @@
 Readers map or seek the file and take an entry by its offset; nothing is extracted. This module writes packages and reads them
 for Python.
 """
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import shutil
 import struct
 import zipfile
+import zlib
 
 ALIGN = 16
 # Android zipalign's extra field id; its payload is the alignment (u16) and zero padding.
@@ -37,12 +39,24 @@ def segment(value):
     return text or 'unnamed'
 
 
+def compressed_keys(data):
+    """The clip keys `data` (agentic_complex_build/keys_v2.py) with their payload packed by codec 1; other data as it is."""
+    if not isinstance(data, (bytes, bytearray, memoryview)): data = Path(data).read_bytes()
+    if data[:12] != b'EFKEY002' + bytes(4): return data
+    start = 40 + 16*int.from_bytes(data[24:28], 'little'); payload = data[start:]; whole = len(payload)//4*4
+    if not payload: return data
+    planes = b''.join(payload[k:whole:4] for k in range(4)) + payload[whole:]
+    return b'EFKEY002' + (1).to_bytes(4, 'little') + data[12:start] + zlib.compress(planes, 6)
+
+
 def write(path, entries):
-    """Write `entries` (name -> bytes or a Path to copy) to `path` in name order. The caller places the file atomically."""
+    """Write `entries` (name -> bytes or a Path to copy) to `path` in name order, clip keys compressed. The caller places the file atomically."""
     folded = {}
     for name in entries:
         if not name_ok(name): raise BadPackage('entry name not allowed: %r' % name)
         if folded.setdefault(name.casefold(), name) != name: raise BadPackage('entry names differ only in case: %r, %r' % (folded[name.casefold()], name))
+    keys = [name for name in entries if name.endswith('.keys')]
+    with ThreadPoolExecutor() as pool: entries = {**entries, **dict(zip(keys, pool.map(compressed_keys, [entries[name] for name in keys])))}
     with open(path, 'wb') as out, zipfile.ZipFile(out, 'w', zipfile.ZIP_STORED, allowZip64=False) as z:
         for name in sorted(entries):
             data = entries[name]

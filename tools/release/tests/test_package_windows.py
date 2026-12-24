@@ -114,7 +114,6 @@ class PackageWindowsTests(unittest.TestCase):
             (self.renderer / name).write_text('renderer ' + name, encoding='utf-8')
         self.fbx_tool = self.root / 'fbx-tool.exe'; self.fbx_tool.write_text('fbx', encoding='utf-8')
         self.music_tool = self.root / 'music-decode.exe'; self.music_tool.write_text('music', encoding='utf-8')
-        self.lzfse_lib = self.root / 'lzfse-decode.dll'; self.lzfse_lib.write_text('lzfse', encoding='utf-8')
         self.image_lib = self.root / 'image-decode.dll'; self.image_lib.write_text('image', encoding='utf-8')
         self.renderer_licenses = {name: self.root / name for name in package_windows.RENDERER_LICENSES}
         for name, path in self.renderer_licenses.items(): path.write_text('license ' + name, encoding='utf-8')
@@ -127,7 +126,7 @@ class PackageWindowsTests(unittest.TestCase):
         args = dict(python=self.python, harness_runtime=self.prepared,
                     web_dist=self.web, electron_runtime=self.electron_runtime, electron_dir=self.electron_dir,
                     helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool,
-                    lzfse_lib=self.lzfse_lib, image_lib=self.image_lib, output=self.output,
+                    image_lib=self.image_lib, output=self.output,
                     build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe', profile=self.profile,
                     product_name=None, app_version=None, commit='c' * 40)
         args.update(changes)

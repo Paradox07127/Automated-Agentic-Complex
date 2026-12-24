@@ -155,7 +155,6 @@ This project builds on, integrates, or takes inspiration from the following open
 - **[ufbx](https://github.com/ufbx/ufbx)**: FBX parser used for external motion import.
 - **[VRM Add-on for Blender](https://github.com/saturday06/VRM-Addon-for-Blender)**: Bone name tables and scoring method for importing the user's own models.
 - **[stb_image](https://github.com/nothings/stb)** & **[bc7enc](https://github.com/richgel999/bc7enc)**: Reading and compressing the textures of imported models.
-- **[LZFSE](https://github.com/lzfse/lzfse)**: Decompression of character motion data.
 - **[saba](https://github.com/benikabocha/saba)**, **[three.js](https://github.com/mrdoob/three.js)** & **[babylon-mmd](https://github.com/noname0310/babylon-mmd)**: References for MMD knee IK limits, IK solving, camera interpolation, and camera orientation.
 - **[EFMI Tools](https://github.com/SpectrumQT/EFMI-Tools)** & **[EFMI](https://github.com/SpectrumQT/EFMI-Package)**: The mod format that appearance import supports.
 

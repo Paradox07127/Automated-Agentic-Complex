@@ -11,10 +11,8 @@ NEAR, FAR = .1, .3
 
 
 def curves(raw):
-    header = keys_v2.HEADER.unpack_from(raw); start, count = keys_v2.HEADER.size, header[5]
-    if header[0] != keys_v2.MAGIC2:raise ValueError('clip_not_efkey002')
-    body = raw[start+keys_v2.ENTRY.size*count:]
-    return header, np.frombuffer(raw, keys_v2.ENTRY_DTYPE, count, start), body if header[1] == keys_v2.RAW else keys_v2._lzfse_decode(body, header[6])
+    header, table, payload = keys_v2.parts(raw)
+    return header, np.frombuffer(table, keys_v2.ENTRY_DTYPE), payload
 
 
 def frames(header):
@@ -117,7 +115,7 @@ def grounded(raw, moved, fit, base_soles, soles, wrap):
 def written(header, rows, pieces):
     payload = b''.join(pieces); rows = rows.copy(); rows['offset'] = np.cumsum([0]+[len(p) for p in pieces])[:-1]
     _, _, frames, rate, length, _, _, *weights = header
-    return keys_v2.pack(frames, rate, length, rows.tobytes(), payload, weights, keys_v2.lzfse_available())
+    return keys_v2.pack(frames, rate, length, rows.tobytes(), payload, weights)
 
 
 def moved(raw, fit, keep, base_soles, soles, wrap=(0, 0)):

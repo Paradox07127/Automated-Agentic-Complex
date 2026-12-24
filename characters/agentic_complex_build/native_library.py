@@ -1,4 +1,4 @@
-"""The importers' tools and C libraries: a checkout builds each from its vendored sources the first time it is needed; the app
+"""The importers' tools and C library: a checkout builds each from its vendored sources the first time it is needed; the app
 ships its own builds, which the variables name."""
 import functools
 import hashlib
@@ -17,7 +17,6 @@ TARGETS = {
     'fbx': ('AAC_FBX_TOOL', 'fbx-tool.exe' if WINDOWS else 'fbx-tool', 'motion_import/native/*fbx*.[ch]'),
     # Windows only: macOS has its own afconvert.
     'music': ('AAC_MUSIC_TOOL', 'music-decode.exe', 'motion_import/native/music_decode.cpp'),
-    'lzfse': ('AAC_LZFSE_LIB', 'lzfse-decode.dll' if WINDOWS else 'liblzfse-decode.dylib', 'motion_import/native/lzfse/*.[ch]'),
     'image': ('AAC_IMAGE_LIB', 'image-decode.dll' if WINDOWS else 'libimage-decode.dylib', 'model_import/native/*.[ch]'),
 }
 

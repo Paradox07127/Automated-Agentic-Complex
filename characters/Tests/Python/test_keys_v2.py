@@ -1,31 +1,14 @@
-"""keys_v2 reads codec 1 (LZFSE) EFKEY002 through native_library's decoder."""
-import base64
+"""A package file carries clip keys that keys_v2 decodes to the ones written."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
-from unittest.mock import patch
 
 import numpy as np
 CHARACTERS = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(CHARACTERS))
+sys.path[:0] = [str(CHARACTERS), str(CHARACTERS / 'packaging')]
 from agentic_complex_build import keys_v2
-
-# keys_v2.encode(*clip(curves, frames), lzfse=True) through macOS libcompression: the small one is an LZVN block, the
-# large one an LZFSE (bvx2) block.
-VECTORS = {
-    (2, 10): (
-        'RUZLRVkwMDIBAAAACgAAAAAA8EGamZk+AgAAAFAAAACrqqo+q6qqPgAAAQABAAAACgAAAAAAAAABAAEBAQAAAAoAAAAoAAAAYnZ4blAA'
-        'AABHAAAA6wAAAMAAAMi/AACQAARGMO2AvgAAQD4AACA/AACI80bARvhAHJhABEBAIKBGAEYQRoBGuOrwPwAA2L8AAKC/BgAAAAAAAABi'
-        'dngk'),
-    (8, 200): (
-        'RUZLRVkwMDIBAAAAyAAAAAAA8EFERNRACAAAAAAZAACrqqo+q6qqPgAAAQABAAAAyAAAAAAAAAABAAEBAQAAAMgAAAAgAwAAAgABAgEA'
-        'AADIAAAAQAYAAAMAAQMBAAAAyAAAAGAJAAAEAAEAAQAAAMgAAACADAAABQABAQEAAADIAAAAoA8AAAYAAQIBAAAAyAAAAMASAAAHAAED'
-        'AQAAAMgAAADgFQAAYnZ4MgAZAADQABAFAB0AAPcM6N3wRgBgowAAAD9UoAEfATACCWwgJAF+gAAAAFc55RQAAF6AU4CLi9PTC74FuOA7'
-        'AAAAAAAAAACAlw8AAAA4AQAAAE4AAACAEwAAgPUGfBB3AAAAwAkAAABwAgAAAJwAAAAAxwDACQBwAgCcAADHAMAJAHACAJwArDfglTgG'
-        'AE4AgAUALADgDgBYAMACABYAAAD2duUZ0rlhocov9BzzIxiR4I7azovRrRBmnciZNG9EgRNs9imUNfgdzqPJ+9VWknSw4s7eIz6EXfZ9'
-        '4LuVxjB/zh77sdip3Wto9+saiuPYAQAAAAAAAAAAAIDQiD9vJKKEH28gpoQXbyCmhBdvIKanccWLCOnhwxuIKeHFG4jVQRyoNMN4pdU0'
-        'CGTy+SX+xZgP22RETnRidngk'),
-}
+import container
 
 
 def clip(curves, frames):
@@ -45,15 +28,17 @@ def clip(curves, frames):
     return keys_v2.MAGIC1 + b''.join(keys), dict(frame_rate=rate, length=float(t[-1]), curves=table)
 
 
-class Codec1Tests(unittest.TestCase):
-    def setUp(self):
-        # No libcompression, as on Windows.
-        context = patch.object(keys_v2, '_LIB', None); context.start(); self.addCleanup(context.stop)
-
-    def test_codec_1_decodes_to_the_efkey001_keys(self):
-        for shape, text in VECTORS.items():
-            packed = base64.b64decode(text)
-            self.assertEqual(keys_v2.decode(packed), clip(*shape)[0], shape)
+class PackedKeysTests(unittest.TestCase):
+    def test_a_package_packs_the_keys_and_reads_back_the_same(self):
+        raw, document = clip(8, 201); written = keys_v2.encode(raw, document)
+        # A curve of chosen frames leaves the payload two bytes past a whole word.
+        few = np.frombuffer(raw, keys_v2.KEY, 3, 8).copy(); few['t'] = np.float32(np.array([0, 2, 5])/30); few['i'] = few['o'] = 0
+        few['i'][1:] = few['o'][:-1] = keys_v2._slopes(few['t'], few['v'])
+        odd = keys_v2.MAGIC1 + few.tobytes(); sparse = keys_v2.encode(odd, dict(document, curves=[dict(document['curves'][0], count=3)]))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'x.acchar'; container.write(path, {'a.keys': written, 'b.keys': sparse}); package = container.Package(path)
+            self.assertLess(len(package.read('a.keys')), len(written) // 2)
+            self.assertEqual([keys_v2.decode(package.read(n)) for n in ('a.keys', 'b.keys')], [raw, odd])
 
 
 if __name__ == '__main__':

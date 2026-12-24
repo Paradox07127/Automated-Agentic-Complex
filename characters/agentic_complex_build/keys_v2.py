@@ -1,7 +1,7 @@
 """Lossless EFKEY001 <-> EFKEY002 conversion for baked actor clip keys.
 
 EFKEY002, little endian:
-  header 40 B: magic 'EFKEY002', codec u32 (0 raw, 1 LZFSE), frame_count u32, frame_rate f32, length f32, curve_count u32,
+  header 40 B: magic 'EFKEY002', codec u32 (0 raw, 1 zlib), frame_count u32, frame_rate f32, length f32, curve_count u32,
     payload bytes u32 (decoded), in_weight f32, out_weight f32
   curve table 16 B each, in the clip JSON's curve order: node u16, attribute u8 (0 position, 1 rotation, 2 scale),
     component u8, kind u8, 3 zero bytes, count u32, payload offset u32
@@ -9,16 +9,13 @@ EFKEY002, little endian:
     sparse -> u16 frame[count] + f32[count]; explicit -> f32 time[count] + f32[count]; kinds 4-6 are kinds 1-3 followed by
     f32 tangent[count-1], the EFKEY001 tangents of each segment, which else are its slope
 
-Codec 1 is written with macOS libcompression and read on every platform with the vendored LZFSE decoder
-(motion_import/native/lzfse) as a shared library: the one AAC_LZFSE_LIB names (the app's), else native_library's build.
+The bytes of a codec 1 payload stand by their place in a 4-byte word, all first bytes before all second ones; container.write makes it.
 """
-import ctypes
-import functools
 import struct
+import zlib
 
 import numpy as np
 
-from . import native_library
 from .common import need
 
 MAGIC1, MAGIC2 = b'EFKEY001', b'EFKEY002'
@@ -29,51 +26,6 @@ ENTRY_DTYPE = np.dtype([('node', '<u2'), ('attribute', 'u1'), ('component', 'u1'
 ATTRIBUTES = ('position', 'rotation', 'scale')
 CONST, UNIFORM, SPARSE, EXPLICIT = range(4)
 TANGENTS = 3
-RAW, LZFSE = 0, 1
-_LZFSE_ALGORITHM = 0x801
-
-
-def _libcompression():
-    """macOS libcompression, the LZFSE encoder; None elsewhere."""
-    try:
-        lib = ctypes.CDLL('/usr/lib/libcompression.dylib')
-    except OSError:
-        return None
-    lib.compression_encode_buffer.restype = ctypes.c_size_t
-    lib.compression_encode_buffer.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t,
-                                              ctypes.c_void_p, ctypes.c_int]
-    return lib
-
-
-_LIB = _libcompression()
-
-
-def lzfse_available():
-    """Whether encode can write codec 1."""
-    return _LIB is not None
-
-
-def _lzfse(function, data, capacity):
-    source = ctypes.create_string_buffer(bytes(data), len(data))
-    target = ctypes.create_string_buffer(capacity)
-    size = function(target, capacity, source, len(data), None, _LZFSE_ALGORITHM)
-    return target.raw[:size]
-
-
-@functools.cache
-def _lzfse_decoder(path):
-    """lzfse_decode_buffer of the library; OSError, which no caller takes for a bad payload, when it does not load."""
-    function = ctypes.CDLL(path).lzfse_decode_buffer
-    function.restype = ctypes.c_size_t
-    function.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
-    return function
-
-
-def _lzfse_decode(data, capacity):
-    source = ctypes.create_string_buffer(bytes(data), len(data))
-    target = ctypes.create_string_buffer(capacity)
-    size = _lzfse_decoder(native_library.path('lzfse'))(target, capacity, source, len(data), None)
-    return target.raw[:size]
 
 
 def _slopes(t, v):
@@ -92,7 +44,7 @@ def _ordered(values):
     return np.where(bits < 0, -(bits & 0x7fffffff), bits)
 
 
-def encode(efkey001, clip, lzfse=False):
+def encode(efkey001, clip):
     """`clip` is the clip JSON (frame_rate, length and the curve table)."""
     need(efkey001[:8] == MAGIC1 and (len(efkey001)-8) % 28 == 0, 'not an EFKEY001 payload')
     keys = np.frombuffer(efkey001, KEY, offset=8)
@@ -147,32 +99,34 @@ def encode(efkey001, clip, lzfse=False):
         payload += data
         size += sum(len(d) for d in data)
     payload = b''.join(payload)
-    return pack(frame_count, rate, np.float32(clip['length']), b''.join(table), payload, weights, lzfse)
+    return pack(frame_count, rate, np.float32(clip['length']), b''.join(table), payload, weights)
 
 
-def pack(frame_count, rate, length, table, payload, weights=(1/3, 1/3), lzfse=False):
+def pack(frame_count, rate, length, table, payload, weights=(1/3, 1/3)):
     """The EFKEY002 file of a packed curve table and its payload."""
-    codec, stored = RAW, payload
-    if lzfse and payload:
-        need(lzfse_available(), 'LZFSE is unavailable')
-        stored = _lzfse(_LIB.compression_encode_buffer, payload, len(payload)+len(payload)//4+65536)
-        need(stored, 'LZFSE compression failed')
-        codec = LZFSE
-    return HEADER.pack(MAGIC2, codec, frame_count, rate, length, len(table)//ENTRY.size, len(payload), *weights)+table+stored
+    return HEADER.pack(MAGIC2, 0, frame_count, rate, length, len(table)//ENTRY.size, len(payload), *weights)+table+payload
+
+
+def parts(efkey002):
+    """(header fields, curve table, payload) of an EFKEY002 file."""
+    need(len(efkey002) >= HEADER.size and efkey002[:8] == MAGIC2, 'not an EFKEY002 payload')
+    header = HEADER.unpack_from(efkey002); _, codec, _, _, _, count, size, _, _ = header
+    end = HEADER.size+ENTRY.size*count
+    need(codec in (0, 1) and len(efkey002) >= end, 'invalid EFKEY002 header')
+    payload = efkey002[end:]
+    if codec:
+        try: planes = np.frombuffer(zlib.decompressobj().decompress(payload, size+1), np.uint8)
+        except zlib.error as error: raise ValueError('payload does not decode') from error
+        words = len(planes)//4
+        payload = planes[:4*words].reshape(4, words).T.tobytes()+planes[4*words:].tobytes()
+    need(len(payload) == size, 'payload size disagrees with the header')
+    return header, efkey002[HEADER.size:end], payload
 
 
 def decode(efkey002, nodes=None):
     """Rebuild the EFKEY001 bytes the clip JSON's curve offsets refer to; with nodes, those of curve_table(…, nodes)."""
-    need(len(efkey002) >= HEADER.size and efkey002[:8] == MAGIC2, 'not an EFKEY002 payload')
-    _, codec, frame_count, rate, _, count, raw_bytes, in_weight, out_weight = HEADER.unpack_from(efkey002)
-    end = HEADER.size+ENTRY.size*count
-    need(codec in (RAW, LZFSE) and len(efkey002) >= end, 'invalid EFKEY002 header')
-    if codec == RAW:
-        payload = efkey002[end:]
-    else:
-        payload = _lzfse_decode(efkey002[end:], raw_bytes+1)
-    need(len(payload) == raw_bytes, 'payload size disagrees with the header')
-    table = np.frombuffer(efkey002, ENTRY_DTYPE, count, HEADER.size)
+    (_, _, frame_count, rate, _, count, raw_bytes, in_weight, out_weight), table, payload = parts(efkey002)
+    table = np.frombuffer(table, ENTRY_DTYPE)
     kind, n, offset = table['kind'].astype(np.int64), table['count'].astype(np.int64), table['offset'].astype(np.int64)
     layout = np.where(kind > EXPLICIT, kind-TANGENTS, kind)
     tangents = offset+np.choose(np.minimum(layout, EXPLICIT), [np.full_like(n, 4), 4*n, 6*n, 8*n])

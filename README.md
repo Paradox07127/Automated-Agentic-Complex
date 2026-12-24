@@ -155,7 +155,6 @@ flowchart LR
 - **[ufbx](https://github.com/ufbx/ufbx)**：外部 FBX 动作导入解析库。
 - **[VRM Add-on for Blender](https://github.com/saturday06/VRM-Addon-for-Blender)**：导入自制模型时的骨骼名称识别表与计分方法。
 - **[stb_image](https://github.com/nothings/stb)** & **[bc7enc](https://github.com/richgel999/bc7enc)**：自制模型的贴图读取与压缩。
-- **[LZFSE](https://github.com/lzfse/lzfse)**：角色动作数据解压。
 - **[saba](https://github.com/benikabocha/saba)**、**[three.js](https://github.com/mrdoob/three.js)** & **[babylon-mmd](https://github.com/noname0310/babylon-mmd)**：MMD 动作的膝盖 IK 限制、IK 求解、镜头插值与镜头朝向的实现参考。
 - **[EFMI Tools](https://github.com/SpectrumQT/EFMI-Tools)** & **[EFMI](https://github.com/SpectrumQT/EFMI-Package)**：外观模组导入所支持的模组格式。
 
