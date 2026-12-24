@@ -202,7 +202,9 @@ class OldRowsTest(WorkListCase):
         topic, at = self.server.history.conversations.active, time.time()
         asked = {'kind': 'agent', 'run_id': 'chat-run', 'character_id': self.server.character, 'conversation_id': topic,
                  'added': [{'run_id': 'said', 'text': '标题改成蓝色'}]}
-        for ident in ('told', 'untold'):
+        topics = {'gone': None, 'told': topic, 'untold': topic}  # the user deleted the conversation of one
+        for ident in topics:
+            asked['conversation_id'] = topics[ident] or 'deleted'
             session = self.session(origin=ident)
             self.server.sessions.add_line(session, 'user', '修断线'); self.server.sessions.add_line(session, 'agent', '改好了。')
             with self.db.lock:
@@ -213,10 +215,10 @@ class OldRowsTest(WorkListCase):
                 if ident == 'told': self.db.execute("INSERT INTO personal_delivery_events VALUES(?,0,'told',1,'role')", (told_id(f'told-{round(at * 1000)}'),))
                 self.db.commit()
         for _ in range(2): make_coding_tasks_jobs(self.db)  # at every start
-        self.assertEqual([self.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0] for table in ('tasks', 'task_events', 'personal_jobs')], [0, 0, 2])
+        self.assertEqual([self.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0] for table in ('tasks', 'task_events', 'personal_jobs')], [0, 0, 3])
         self.assertEqual([(row['id'], row['state'], row['engine'], row['session_id'], row['summary'], row['conversation_id'], row['started_at'])
-                          for row in self.works()], [(ident, 'done', 'codex', self.server.sessions.of_job(ident).session_id, '改好了。', topic, at)
-                                                     for ident in ('told', 'untold')])
+                          for row in self.works()], [(ident, 'done', 'codex', self.server.sessions.of_job(ident).session_id, '改好了。', topics[ident], at)
+                                                     for ident in topics])
         self.assertEqual([work['job_id'] for work in self.server._ended_work()], ['untold'])
         self.manage('send', said='再测一次', work_id='told')
         session = self.server.sessions.of_job('told')
@@ -529,6 +531,40 @@ class WorkWordsTest(WorkListCase):
         self.start(engine='codex', folder=str(self.project))
         self.delete_topic(topic)
         self.assertEqual((self.server.broker.pending(), self.works()), ([], []))
+
+    def test_a_coding_session_whose_conversation_is_gone_works_only_where_the_user_still_lets_it(self):
+        _, session = self.coding()
+        self.ends(session)
+        self.delete_topic(self.server.history.conversations.active)
+        shown = lambda: [(row['id'], row['title'], row['state'], row['summary'], row['withdrawn']) for row in self.works()]  # noqa: E731
+        self.assertEqual(shown(), [(session.session_id, '修断线', 'done', '改好了，测试通过。', False)])
+        self.assertEqual(self.send(session.session_id, '再跑一次测试')['sent'], 'resumed')
+        self.call('POST', f"/agent/scopes/{self.controller.workspace.folder_scope(str(self.project))['scope_id']}/revoke", status=200)
+        self.assertEqual(session.backend.interrupted, 1)
+        self.server.sessions.turn_ended(session, 'interrupted', None, run=session.run)
+        self.assertEqual(shown(), [(session.session_id, '修断线', 'done', '', True)])
+        self.assertEqual(self.send(session.session_id, 'x', status=409, reply=None), {'error': 'scope_revoked'})
+        self.assertEqual(len(session.backend.sent), 2)
+
+    def test_a_permission_taken_back_ends_only_the_coding_work_made_from_what_she_saw(self):
+        (self.root / 'other').mkdir()
+        self.controller.store.begin('saw', self.server.history.conversations.active, self.server.character, 2)
+        self.controller.store.finish('saw', 'completed', dependencies=[{'source': 'observations', 'id': 'window'}])
+        (runs, session), waits = self.coding(), self.start(engine='codex', folder=str(self.root / 'other'))['work_id']
+        made = self.start(engine='codex', folder=str(self.project), run='saw')['work_id']
+        seen = self.worker(made)
+        self.server.consent.revoke(('window_text',)); self.server.sync_privacy()
+        self.assertEqual([self.controller.jobs.store.get(ident)['state'] for ident in (runs, waits, made)], ['running', 'waiting_user', 'cancelled'])
+        self.assertEqual((session.backend.interrupted, seen.backend.interrupted, [card['request_id'] for card in self.server.broker.pending()]),
+                         (0, 1, [waits]))
+
+    def test_what_a_coding_engine_does_is_neither_a_memory_source_nor_counted_as_her_own_work(self):
+        ident, session = self.coding()
+        self.assertEqual(self.call('GET', '/running'), {'running': ['coding']})
+        self.assertFalse(self.server.situation()['own_job'])
+        self.ends(session)
+        until(self, lambda: self.work(ident)['state'] == 'done', HANG)
+        self.assertEqual(MemoryPipeline(self.controller).candidates()[0], [])
 
     def test_a_coding_session_takes_words_and_the_stop(self):
         ident, session = self.coding()

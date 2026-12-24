@@ -93,7 +93,7 @@ def rows(server, *, after=None, ids=None, conversation_id=None, sessions=True, h
 
 
 def _own_sessions(server, ids):
-    """Those without a job."""
+    """Those without a job: the user began them, or their job went with its conversation."""
     if server.sessions is None: return []
     idents = _read(server.memory, 'SELECT session_id FROM own_sessions WHERE (origin IS NULL OR origin NOT IN (SELECT job_id FROM personal_jobs))'
                    + (' AND session_id' + AMONG if ids is not None else ''), *([ids] if ids is not None else []))
@@ -103,14 +103,16 @@ def _own_sessions(server, ids):
         closed = state not in OPEN
         found.append(_piece((int(closed), -(session.updated_at if closed else session.started_at), session.session_id), 'session',
                             title=session.title, stored=session.state, state=state, created_at=session.started_at, at=session.updated_at,
-                            started_at=session.started_at, engine=session.target, session_id=session.session_id, cwd=session.cwd))
+                            started_at=session.started_at, engine=session.target, session_id=session.session_id, cwd=session.cwd,
+                            once=session.origin is None))
     return found
 
 
 def _piece(key, kind, **values):
-    """runs: those of its run_id, oldest first; attempts: all of its runs, the last first, then the chat turn a job took over from; run: the row of its last one."""
+    """runs: those of its run_id, oldest first; attempts: all of its runs, the last first, then the chat turn a job took over from; run: the row of its last one.
+    once: a coding engine works without a lasting yes to its folder, by the user's own hand or their yes to this work alone."""
     return {'key': key, 'id': key[2], 'kind': kind, 'engine': None, 'session_id': None, 'cwd': None, 'conversation_id': None,
-            'character_id': None, 'scope_id': None, 'result': {}, 'runs': [], 'attempts': [], 'run': None, 'started_at': None, **values}
+            'character_id': None, 'scope_id': None, 'result': {}, 'runs': [], 'attempts': [], 'run': None, 'started_at': None, 'once': None, **values}
 
 
 def _pieces(server, keys):
@@ -304,7 +306,7 @@ def _revoked_scopes(server):
 
 def _folder_revoked(server, row, revoked):
     """Whether a coding engine worked by the user's yes to its folder, which they took back; a yes to the work alone stays."""
-    return row['kind'] == 'job' and row['engine'] and not row['once'] \
+    return row['engine'] and not row['once'] \
         and any(Path(row['cwd']).is_relative_to(root) for roots in revoked.values() for root in roots) \
         and server.character_agent.workspace.folder_scope(row['cwd'], moded=True) is None
 
@@ -353,6 +355,7 @@ def send(controller, work, said, meant='', *, said_in=None, shown=None, use_curr
     if work['kind'] == 'job':
         return c.job_runner.send(work['id'], said, meant, said_in=said_in, shown=shown, use_current_backend=use_current_backend), work['id']
     if work['kind'] == 'session':
+        if not work['once']: c.job_runner.may_work_in(work['cwd'], server.sessions.sessions[work['session_id']].mode)
         with server._announce_lock:  # before the turn starts, so its own end is not forgotten
             server._ended.pop(work['session_id'], None)
         sent = server.sessions.message(work['session_id'], server.egress.without_keys('\n'.join(filter(None, (said, meant)))))

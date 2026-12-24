@@ -1796,6 +1796,18 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: again.backend and again.backend.sent)
         self.assertEqual((again.session_id, again.backend.sent), (session.session_id, ['继续']))
 
+    def test_a_coding_session_whose_conversation_is_gone_tells_what_it_does(self):
+        folder, _ = self.coding_work()
+        ident, session = self.coding_session(folder)
+        self.server.sessions.turn_ended(session, 'completed', 'done', run=session.run)
+        self.wait(lambda: self.stored(ident)['state'] == 'succeeded')
+        self.fixture.db.execute('DELETE FROM personal_jobs'); self.fixture.db.commit()
+        before = self.server.feed.since(0)[-1]['seq']
+        self.assertEqual(self.request(f'/work/{session.session_id}/send', {'text': 'go on'})[0], 202)
+        self.server.sessions.turn_ended(session, 'completed', 'done', run=session.run)
+        self.assertEqual([(item['data']['id'], item['data']['state']) for item in self.server.feed.since(before) if item['event'] == 'work'],
+                         [(session.session_id, state) for state in ('running', 'done')])
+
     def test_a_stop_as_the_turn_before_ends_keeps_the_words_that_waited_for_it_from_beginning(self):
         folder, _ = self.coding_work()
         ident, session = self.coding_session(folder)

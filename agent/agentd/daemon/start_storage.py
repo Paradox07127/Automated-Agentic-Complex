@@ -79,7 +79,7 @@ def make_coding_tasks_jobs(db):
                 state, result = "interrupted", {"reason": "process_restarted"}
             if last:
                 result["reply"] = last[0]
-            if told_id(f"{ident}-{round(updated * 1000)}") in told:
+            if told_id(f"{ident}-{round(updated * 1000)}") in told or asked.get("conversation_id") and not conversation:
                 result["told_at"] = updated
             payload = {"engine": engine, "folder": folder, "mode": mode if allowed else None, "once": bool(allowed and allowed[0] != 0),
                        "instruction": first[0] if first else title, "user_request": first[0] if first else title, "shown": "",

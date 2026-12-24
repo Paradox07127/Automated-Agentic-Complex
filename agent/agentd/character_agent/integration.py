@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime
+from itertools import takewhile
 import json
 import logging
 import os
@@ -959,6 +960,9 @@ class CharacterAgentController:
             if {job['run_id'], job['previous_run_id']} & affected or payload.get('scope_id') == scope_id or coding:
                 affected.add(job['run_id'])
                 self.jobs.cancel(job['job_id'], reason, run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
+        for work in takewhile(lambda work: work['state'] in work_list.OPEN, work_list.rows(self.server)):
+            if work['kind'] == 'session' and not work['once'] and any(map(Path(work['cwd']).is_relative_to, roots)):
+                self.server.sessions.interrupt(work['session_id'])
         self._end_runs(affected, reason)
 
     def _forget_seen(self, reason, fact_ids, kind, since):
@@ -1000,9 +1004,10 @@ class CharacterAgentController:
         self.server.memory.forget_prompts(reason)
 
     def _stop(self, reason):
+        gone = ()
         if reason == 'context_changed':
             if self.observations: self.observations.clear()
-            blank_runs(self.server, self.store.readers(DERIVED), reason, jobs=self.jobs, screen=True)
+            gone = blank_runs(self.server, self.store.readers(DERIVED), reason, jobs=self.jobs, screen=True)
             work_list.many_changed(self.server)
         if reason == "shutdown":
             with self._lock:
@@ -1020,7 +1025,7 @@ class CharacterAgentController:
         for side in self._line_runtimes().difference(foreground):
             side.cancel(reason)
         if self.jobs and reason not in ('turn_cancelled', 'runtime_changed'):
-            self.jobs.cancel_all(reason)
+            self.jobs.cancel_all(reason, gone)
         if reason in ("history_cleared", "context_changed"):
             self._drop_cards()
 

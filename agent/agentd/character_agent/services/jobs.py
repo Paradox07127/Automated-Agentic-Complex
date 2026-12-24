@@ -142,8 +142,10 @@ class JobStore:
                                   'WHERE r.run_id=? AND j.run_id=r.run_id', (run_id,)).fetchone()
         return job_record(row, private)
 
-    def list(self, *, conversation_id=None, states=None, limit=100, private=False):
+    def list(self, *, conversation_id=None, states=None, limit=100, private=False, coding=True):
+        """coding: with what the user's own Claude Code or Codex does."""
         clauses, args = [], []
+        if not coding: clauses.append("json_extract(payload,'$.engine') IS NULL")
         if conversation_id is not None:
             clauses.append('conversation_id=?'); args.append(conversation_id)
         if states is not None:
@@ -417,9 +419,12 @@ class JobCoordinator:
         self.publish(); self.store.notify()
         return changed
 
-    def cancel_all(self, reason):
-        for job in self.store.list(states=('queued', 'running', 'interrupted', 'waiting_user'), limit=None):
-            if reason in PAUSES and job['state'] in ('queued', 'waiting_user'): continue
+    def cancel_all(self, reason, made_from=()):
+        """made_from: runs whose words go; unless it is a pause, a coding engine's work ends only when its run is among them."""
+        for job in self.store.list(states=('queued', 'running', 'interrupted', 'waiting_user'), limit=None, private=True):
+            if reason in PAUSES:
+                if job['state'] in ('queued', 'waiting_user'): continue
+            elif (job['payload'] or {}).get('engine') and job['run_id'] not in made_from: continue
             self.cancel(job['job_id'], reason, interrupted=reason in PAUSES)
 
     def close(self, reason='shutdown'):

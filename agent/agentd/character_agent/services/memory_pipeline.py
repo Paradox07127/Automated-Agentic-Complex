@@ -180,7 +180,7 @@ class MemoryPipeline:
             s.memory.set_setting('agent_memory_history_cursor', str(reach))
         if c.jobs:
             for job in reversed(c.jobs.store.results_since(cutoff)):
-                if not job['payload']: continue
+                if not job['payload'] or job['payload'].get('engine'): continue  # what a coding session said is no source
                 scope = job['payload'].get('scope_id')
                 if scope:
                     try: c.workspace.validate_scope(scope)

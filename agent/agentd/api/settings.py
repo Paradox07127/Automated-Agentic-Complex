@@ -152,7 +152,7 @@ class SettingsMixin:
         running = {
             "reply": server.busy() or bool(server._live_lines),
             "live": server.live.active(),
-            "task": agent is not None and agent.jobs is not None and bool(agent.jobs.store.list(states=("running",), limit=1)),
+            "task": agent is not None and agent.jobs is not None and bool(agent.jobs.store.list(states=("running",), limit=1, coding=False)),
             "coding": sessions is not None and any(session.busy for session in list(sessions.sessions.values())),
         }
         self.json(200, {"running": [name for name, on in running.items() if on]})

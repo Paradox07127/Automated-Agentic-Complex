@@ -158,7 +158,7 @@ class JobRunner:
         words = self.server.egress.without_keys(words or language.localized(GO_ON, self.server.word_language()))
         run = SessionRun(job['run_id'], cancel, lambda: self.controller.jobs.store.sent(ident, {word['id'] for word in added}))
         if session is None:
-            sessions.create(p['engine'], p['folder'], words, origin=ident, mode=p['mode'], run=run)
+            sessions.create(p['engine'], p['folder'], words, title=job['title'], origin=ident, mode=p['mode'], run=run)
         elif (refused := sessions.message(session.session_id, words, run)) in ('unknown', 'archived'):
             raise RuntimeError(refused)
 
@@ -171,8 +171,13 @@ class JobRunner:
         p, session = job['payload'], self.server.sessions.of_job(job['job_id'])
         if not self._allowed(job): raise ValueError('not_started')
         if session is not None and session.archived: raise ValueError('archived')
-        scope = self.controller.workspace.folder_scope(p['folder'], moded=True)
-        if not p.get('once') and (scope and scope['mode']) not in (p['mode'], 'workspace_write'): raise ValueError('scope_revoked')
+        if not p.get('once'): self.may_work_in(p['folder'], p['mode'])
+
+    def may_work_in(self, folder, mode):
+        """Raises when a coding engine she handed work to may not go on in folder."""
+        if not self.controller.takes_work: raise ValueError('plugin_off')
+        scope = self.controller.workspace.folder_scope(folder, moded=True)
+        if (scope and scope['mode']) not in (mode, 'workspace_write'): raise ValueError('scope_revoked')
 
     def _execute_job(self, job, cancel):
         if job['payload'].get('engine'): return self._begin_coding(job, cancel)
