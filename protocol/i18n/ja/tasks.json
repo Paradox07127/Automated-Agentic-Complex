@@ -67,7 +67,6 @@
     "approved": "承認しました │ {{session}}",
     "denied": "拒否しました │ {{session}}",
     "answered": "回答しました：{{answer}}",
-    "resumed": "タスクの実行を再開しました",
     "questionCanceled": "この質問をキャンセルしました",
     "reverted": "版を戻しました：{{name}} は v{{next}} になり、内容は v{{prev}} と同じです",
     "jumped": "ターミナルに切り替えました：{{agent}} │ {{title}}"

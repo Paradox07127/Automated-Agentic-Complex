@@ -15,14 +15,23 @@ import unittest
 from unittest.mock import patch
 
 from support import serve_in_thread, until
+from brain.egress import EgressPolicy
 from character_agent.engine import Engine
 from character_agent.harness import pi_transport, registry, transport
 from character_agent.harness.pi_config import PiConfig, pi_runner_environment, resolve_pi_runtime
 from character_agent.harness.pi_transport import RUNNER, ManagedPiSession
 from character_agent.harness.transport import HarnessError, join_reapers
+from character_agent.runtime import PersonalAgentRuntime
+from character_agent.services.interactions import InteractionService, QuestionTurn
+from character_agent.services.knowledge import KnowledgeService
 from character_agent.services.settings import RuntimeSettings
+from character_agent.services.store import RunStore
 from infra.secrets import MemorySecrets
+from infra.store import open_store
 from models.model_backends import ModelSettings
+from personal.history import History
+from personal.memory import Memory
+from tool_gateway.gateway import ToolGateway
 
 
 class PiConfigTests(unittest.TestCase):
@@ -598,6 +607,32 @@ class PiSDKTests(unittest.TestCase):
         events = self.run_session(self.session(model, tool('receipt_check'), lambda *_, **__: {'receipt': 'canned'}))
         self.assertTrue(events[-1]['success'], events)
         self.assertIn('canned', json.dumps(model.requests[1]['messages']))
+
+    def test_a_question_sends_nothing_more_to_the_model_until_its_answer_goes_on_with_the_run(self):
+        model = self.model([{'name': 'ask_user', 'args': {'questions': [{'id': 'q', 'question': 'Which colour?'}]}}, 'Blue it is.'])
+        db, store = open_store(self.root / 'domain.sqlite'), RunStore(self.root / 'runs.sqlite')
+        questions = InteractionService(store)
+        # The app is still telling its pages about the question while the runner is open.
+        runtime = PersonalAgentRuntime(self.root / 'runtime', lambda definitions, _: self.session(model, definitions), None,
+                                       run_store=store, tools=ToolGateway(store), egress=EgressPolicy(), backend='pi',
+                                       event_sink=lambda event: time.sleep(.3 * (event.get('phase') == 'waiting_user')))
+        self.resources += [db, store, questions, runtime]
+        def run(run_id, **options):
+            knowledge = KnowledgeService(memory=Memory(db), history=History(db, character_id='one'), egress=EgressPolicy(),
+                                         permitted=lambda *_: True)
+            reply = runtime.run(run_id=run_id, text='Paint it.', system_prompt='You are Mira.', history=[], character_id='one',
+                                generation=1, knowledge=knowledge, offer=runtime.offer('actions', knowledge, QuestionTurn(
+                                    questions, True, run_id, 'one', 'Paint it.', None)), **options)
+            join_reapers()  # a request the runner still sends is in by then
+            return reply
+        self.assertEqual(run('asked').result, {'state': 'waiting_user'})
+        self.assertEqual(len(model.requests), 1, model.requests[-1]['messages'][-1])
+        checkpoint = store.load_checkpoint(run_id='asked')
+        checkpoint['pending_tool']['result'] = {'answers': {'q': ['Blue']}}
+        store.checkpoint('asked', None, checkpoint)
+        self.assertEqual(run('answered', resume_run_id='asked').text, 'Blue it is.')
+        [result] = [item for item in model.requests[1]['messages'] if item['role'] == 'tool']
+        self.assertEqual((result['tool_call_id'], json.loads(result['content'])), ('call-0-0', {'answers': {'q': ['Blue']}}))
 
     def test_a_turn_without_a_network_goes_on_when_it_is_back(self):
         model = self.model([None] * 6 + ['Back again.'])

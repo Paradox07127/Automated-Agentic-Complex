@@ -30,18 +30,21 @@ class InteractionCase(unittest.TestCase):
 
 
 class QuestionTest(InteractionCase):
-    def test_an_answer_being_resumed_when_agentd_stops_is_there_after_the_restart(self):
+    def test_an_answer_being_resumed_when_agentd_stops_comes_back_with_its_question_after_the_restart(self):
         service = InteractionService(self.store, wait_seconds=0)
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
             service.ask('run', [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
         row = service.list()[0]
-        answered = service.resume_answer(service.record_answer(row['request_id'], row['revision'], {'q': ['核查']}))
-        service.claim(row['request_id'], answered['revision'])
+        service.resume_answer(service.record_answer(row['request_id'], row['revision'], {'q': ['核查']}))
+        self.assertTrue(service.claim(row['request_id']))
+        self.assertIsNone(service.claim(row['request_id']))
+        service.give_back(row['request_id'], 'answered', 'internal_error')  # by a caller that did not claim it
+        self.assertEqual(service.get(row['request_id'])['state'], 'resuming')
         self.store.close()
         restarted = InteractionService(self.open_store())
         recovered = restarted.get(row['request_id'])
-        self.assertEqual((recovered['state'], recovered['answer']), ('answered', {'answers': {'q': ['核查']}}))
-        self.assertEqual(restarted.claim(row['request_id'], recovered['revision'])['answer'], recovered['answer'])
+        self.assertEqual((recovered['state'], recovered['answer']), ('pending', {'answers': {'q': ['核查']}, 'error': 'interrupted'}))
+        self.assertIsNone(restarted.claim(row['request_id']))
 
 
 class PermissionCase(InteractionCase):

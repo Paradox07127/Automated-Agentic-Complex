@@ -179,7 +179,6 @@
     "decideFailed": "审批决定没有送出：{{reason}}。卡片还在，可以再点一次",
     "stopRequested": "已请求停止「{{title}}」",
     "resumeFailed": "未能继续执行",
-    "resumed": "已继续执行",
     "queueFailed": "未能派发任务",
     "queued": "已派发任务：{{title}}",
     "newFailed": "未能新建对话",

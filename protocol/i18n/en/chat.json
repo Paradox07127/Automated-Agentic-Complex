@@ -188,7 +188,6 @@
     "decideFailed": "Your decision wasn’t sent: {{reason}}. The card is still here, so you can press it again",
     "stopRequested": "Asked to stop “{{title}}”",
     "resumeFailed": "Couldn’t continue",
-    "resumed": "Continued",
     "queueFailed": "Couldn’t assign the task",
     "queued": "Task assigned: {{title}}",
     "newFailed": "Couldn’t start a new chat",

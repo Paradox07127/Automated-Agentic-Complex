@@ -26,15 +26,14 @@ export function useQuickInput() {
   const [open, setOpen] = useState<OpenInput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const opens = useRef(0);
-  /** A card's field has the panel's key, with no input: `asked` until native's `open` for it came. */
-  const lent = useRef<'asked' | 'held' | null>(null);
+  /** A card's field has the panel's key, with no input. */
+  const lent = useRef(false);
 
   useEffect(
     () =>
       getBridge().desktop.onCommand((c) => {
         if (c.kind !== 'open' || c.mode !== 'input') return;
-        if (lent.current === 'asked') return void (lent.current = 'held');
-        lent.current = null;
+        lent.current = false;
         const n = (opens.current += 1);
         setError(null);
         setOpen((o) => ({ n, prefill: c.prefill, quote: o?.quote, replyTo: o?.replyTo }));
@@ -44,18 +43,14 @@ export function useQuickInput() {
 
   return {
     open,
-    /** Native gives the panel the key for a card's field; `takeBack` once the card is done with it. */
+    /** Native gives the panel the key for a card's field; `takeBack` once the card is done with it. Beside the open input the key stays with the panel. */
     lend: () => {
-      if (open || lent.current === 'asked') return;
-      lent.current = 'asked';
-      void getBridge().desktop.action('quickInput').catch((failure: unknown) => {
-        lent.current = null;
-        setError(reasonOrOff(failure));
-      });
+      lent.current = !open;
+      getBridge().window.takeKey();
     },
     takeBack: () => {
       if (lent.current) getBridge().window.releaseKey();
-      lent.current = null;
+      lent.current = false;
     },
     error,
     attachment: attachment === dropped ? null : attachment,
@@ -63,6 +58,7 @@ export function useQuickInput() {
     /** Unfolds it here at once and asks native for the key; the next line sent answers `replyTo`, whose words are `quote`. */
     unfold: (o: Omit<OpenInput, 'n'> = {}) => {
       const n = (opens.current += 1);
+      lent.current = false;
       setError(null);
       setOpen({ n, ...o });
       void getBridge().desktop.action('quickInput').catch((failure: unknown) => {

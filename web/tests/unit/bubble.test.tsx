@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse, DropItem, StackPayload } from '../../src/bridge/protocol';
-import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
 import i18n from '../../src/i18n';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
@@ -11,6 +10,7 @@ import { stubMatchMedia } from './mediaStub';
 // Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
 import '../../src/locales/en';
 import { pressKey } from './pressKey';
+import { settled } from './settled';
 
 stubMatchMedia();
 afterEach(() => {
@@ -64,6 +64,8 @@ function approval(dangerous = false): Card {
 }
 const asking = () => screen.queryByRole('alertdialog', { name: /^待批准：/ });
 const DECISION = '/approvals/a1/decision';
+/** An approval as agentd's stack lists it. */
+const listed = (id: string, at: number) => ({ id, kind: 'approval', at, fetched_at: Date.now(), approval: { ...WIRE_APPROVALS[0], request_id: id, source: 'codex', cwd: '~/work/app' } });
 
 describe('an approval', () => {
   it('decides on 批准, and one that did not go out keeps the card and says so', async () => {
@@ -71,6 +73,7 @@ describe('an approval', () => {
     await h.push.cards(approval());
     expect(asking()!.textContent).toContain('rm -rf build');
     expect(h.posted(DECISION)).toEqual([]);
+    await settled();
     await click('批准', asking()!);
     expect(h.posted(DECISION)).toEqual([{ decision: 'allow', generation: 1 }]);
     within(asking()!).getByRole('alert');
@@ -80,11 +83,25 @@ describe('an approval', () => {
   it('goes once agentd took the decision, so it cannot be decided twice', async () => {
     const h = mount();
     await h.push.cards();
-    await h.push.event('stack', { cards: [{ id: 'a1', kind: 'approval', at: 1, fetched_at: Date.now(), approval: { ...WIRE_APPROVALS[0], request_id: 'a1', source: 'codex', cwd: '~/work/app' } }] });
+    await h.push.event('stack', { cards: [listed('a1', 1)] });
     expect(asking()!.textContent).toContain('Codex │ app');
+    await settled();
     await click('批准', asking()!);
     expect(h.posted(DECISION)).toHaveLength(1);
     expect(asking()).toBeNull();
+  });
+
+  it('that takes the place of the one just approved is not approved by the rest of the double click', async () => {
+    const h = mount();
+    await h.push.cards();
+    await h.push.event('stack', { cards: [listed('a1', 1), listed('a2', 2)] });
+    await settled();
+    await click('批准', asking()!);
+    await click('批准', asking()!);
+    expect([h.posted(DECISION).length, h.posted('/approvals/a2/decision').length]).toEqual([1, 0]);
+    await settled();
+    await click('批准', asking()!);
+    expect(h.posted('/approvals/a2/decision')).toHaveLength(1);
   });
 
   it.each(['click', 'Enter', ' '])('a dangerous one takes two separate presses (%s), and a held key is one press', async (how) => {
@@ -94,7 +111,7 @@ describe('an approval', () => {
     const press = () => act(async () => (how === 'click' ? void fireEvent.click(approve()) : pressKey(approve(), how)));
     await press();
     await press();
-    await act(() => new Promise((r) => setTimeout(r, DOUBLE_CLICK_MS)));
+    await settled();
     await act(async () => pressKey(approve(), 'Enter', true));
     expect(h.posted(DECISION)).toEqual([]);
     await press();
@@ -145,6 +162,7 @@ describe('an approval', () => {
     expect(h.posted(DECISION)).toEqual([]);
     // A press on the card leaves the keyboard with the input.
     expect(fireEvent.mouseDown(within(asking()!).getByRole('button', { name: '批准' }))).toBe(false);
+    await settled();
     await click('批准', asking()!);
     expect(h.posted(DECISION)).toHaveLength(1);
   });
@@ -166,26 +184,110 @@ describe('a question of hers', () => {
     expect(question()).toBeNull();
   });
 
-  it('takes a written answer: its field gets the keyboard without opening the input, and gives it back', async () => {
+  it('comes back with the answer agentd kept, not with older words', async () => {
     const h = mount();
-    const keyed = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue(null as never);
+    await h.push.cards();
+    await h.push.event('stack', stack);
+    await act(async () => void fireEvent.change(within(question()!).getByRole('textbox'), { target: { value: '只要标题' } }));
+    await act(async () => void fireEvent.click(within(question()!).getByRole('radio', { name: '不包含' })));
+    await h.push.event('stack', { cards: [] });
+    const back = { ...WIRE_INTERACTIONS[0]!, revision: 3, generation: 3, answer: { answers: { scope: ['不包含', '只要标题'] }, error: 'product_login_required' } };
+    await h.push.event('stack', { cards: [{ ...stack.cards[0], request: back }] });
+    await click('继续');
+    expect(h.posted(ANSWER).at(-1)).toEqual({ expected_version: 3, answers: { scope: ['不包含', '只要标题'] } });
+  });
+
+  it('keeps the keyboard while an answer is written beside an empty input, which else closes by itself', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.cards();
+    await h.push.event('stack', stack);
+    const release = vi.spyOn(h.bridge.window, 'releaseKey');
+    const field = within(question()!).getByRole('textbox');
+    field.focus();
+    await run(60_000);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it('left for another app holds up neither an approval nor the end of an empty input, and keeps its words', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.cards();
+    await h.push.event('stack', stack);
+    const field = () => within(question()!).getByRole<HTMLTextAreaElement>('textbox');
+    field().focus();
+    await act(async () => void fireEvent.change(field(), { target: { value: '只要标题' } }));
+    // The page keeps its focused element while the window has no focus.
+    const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await act(async () => void fireEvent.blur(field()));
+    await h.push.event('stack', { cards: [...stack.cards, listed('a1', 2)] });
+    expect(asking()).not.toBeNull();
+    await h.push.event('stack', stack);
+    expect(field().value).toBe('只要标题');
+    field().focus();
+    await run(60_000);
+    expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
+    away.mockRestore();
+  });
+
+  it('takes a written answer: its field gets the keyboard without opening the input, and Escape or the answer gives it back', async () => {
+    const h = mount();
+    const opened = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue(null as never);
+    const keyed = vi.spyOn(h.bridge.window, 'takeKey');
     const released = vi.spyOn(h.bridge.window, 'releaseKey');
     await h.push.cards();
     await h.push.event('stack', stack);
     const field = within(question()!).getByRole('textbox');
-    field.focus();
-    // Pressed again after another app took the keyboard, it asks again.
-    for (const times of [1, 2]) {
-      await act(async () => void fireEvent.mouseDown(field));
-      expect(keyed.mock.calls).toEqual(Array(times).fill(['quickInput']));
-      await h.push.command({ kind: 'open', mode: 'input' });
-    }
-    expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
-    expect(document.activeElement).toBe(field);
+    const press = () => act(async () => {
+      fireEvent.mouseDown(field);
+      field.focus();
+    });
+    await press();
+    await act(async () => void fireEvent.keyDown(field, { key: 'Escape' }));
+    expect([opened, keyed, released].map((f) => f.mock.calls.length)).toEqual([0, 1, 1]);
+    await press();
     await act(async () => void fireEvent.change(field, { target: { value: '只要标题' } }));
     await act(async () => void fireEvent.keyDown(field, { key: 'Enter' }));
     expect(h.posted(ANSWER)).toEqual([{ expected_version: 1, answers: { scope: ['只要标题'] } }]);
-    expect(released).toHaveBeenCalledTimes(1);
+    expect([opened, keyed, released].map((f) => f.mock.calls.length)).toEqual([0, 2, 2]);
+  });
+
+  it('gets the keyboard for its field beside the open input too, which another app may have taken', async () => {
+    const h = mount();
+    const keyed = vi.spyOn(h.bridge.window, 'takeKey');
+    await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.cards();
+    await h.push.event('stack', stack);
+    await act(async () => void fireEvent.mouseDown(within(question()!).getByRole('textbox')));
+    expect(keyed).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps its place and its words when an approval comes, and its words when a drop takes its place', async () => {
+    const h = mount();
+    const released = vi.spyOn(h.bridge.window, 'releaseKey');
+    const field = () => within(question()!).getByRole<HTMLTextAreaElement>('textbox');
+    await h.push.cards();
+    await h.push.event('stack', stack);
+    await act(async () => {
+      fireEvent.mouseDown(field());
+      field().focus();
+      fireEvent.change(field(), { target: { value: '写到一半' } });
+    });
+    await h.push.event('stack', { cards: [...stack.cards, listed('a1', 2)] });
+    expect([asking(), field().value, released.mock.calls.length]).toEqual([null, '写到一半', 0]);
+    screen.getByText(/另有 1 项/);
+    await h.push.event('stack', stack);
+    await h.push.cards({ id: 'drop-1', kind: 'notice', variant: 'drop', at: 3, title: '拖给角色', truncated: false, items: [{ kind: 'file', path: '/a/a.pdf', name: 'a.pdf', handle: 'H1' }] });
+    expect(question()).toBeNull();
+    await click('关闭');
+    expect(field().value).toBe('写到一半');
+    await act(async () => field().focus());
+    await h.push.event('stack', { cards: [...stack.cards, listed('a1', 2)] });
+    await act(async () => void fireEvent.keyDown(field(), { key: 'Enter' }));
+    expect(h.posted(ANSWER)).toEqual([{ expected_version: 1, answers: { scope: ['写到一半'] } }]);
+    expect(asking()).not.toBeNull();
   });
 });
 

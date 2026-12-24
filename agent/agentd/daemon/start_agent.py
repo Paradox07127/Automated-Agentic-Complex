@@ -46,6 +46,7 @@ def start(server, args, store_db, secret_store, enter):
     server.character_agent = CharacterAgentController(server, server.state_dir, harness_sites=args.harness_sites,
                                                       secrets=secret_store, enter=enter)
     server.runs.expire()  # the retention setting can be read from here on
+    server.stack_view.refresh()  # its first read was before there were questions to read
     server.usage.limits = server.character_agent.settings.snapshot
     from character_agent.services.runtime_notice import RuntimeNotice
     server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)

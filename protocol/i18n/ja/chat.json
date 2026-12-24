@@ -179,7 +179,6 @@
     "decideFailed": "承認の判断を送れませんでした：{{reason}}。カードは残っているので、もう一度押せます",
     "stopRequested": "「{{title}}」の停止を依頼しました",
     "resumeFailed": "続行できませんでした",
-    "resumed": "続行しました",
     "queueFailed": "タスクを依頼できませんでした",
     "queued": "タスクを依頼しました：{{title}}",
     "newFailed": "新しい会話を作成できませんでした",

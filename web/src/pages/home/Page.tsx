@@ -11,7 +11,7 @@ import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMa
 import { useRoster } from '../../data/roster';
 import { useSavedSettings } from '../../data/settings';
 import { gameClips } from '../../design/gameClips.generated';
-import { localMidnight, sortPending, unhidden, type WireDiagState } from '../../domain';
+import { localMidnight, sortPending, unhidden, versionOf, type WireDiagState } from '../../domain';
 import { DAY, isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { doingWord, stateWord } from '../../features/character/labels';
@@ -154,7 +154,7 @@ export function HomePage() {
   // 记忆's red dot, 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
   const facts = useMemory({ enabled: plugins.light_ai });
   const pending = useMemo(
-    () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[p.id])).filter((p) => !isExpired(p, now, snap.now)),
+    () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[versionOf(p)])).filter((p) => !isExpired(p, now, snap.now)),
     [snap, now, act.decided],
   );
   const shell = useRuntimeSnapshot();

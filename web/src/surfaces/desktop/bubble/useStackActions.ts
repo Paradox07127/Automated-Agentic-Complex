@@ -5,7 +5,6 @@ import { AgentdCallError, post, seg } from '../../../bridge/agentd';
 import { collapseCard, settleCard } from '../../../bridge/stackWatch';
 import { snoozeReminder } from '../../../data/reminders';
 import type { CardAction } from '../../../domain/cardAction';
-import { explain } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import { navRoute } from '../../../shell/nav';
 import { reasonOrOff } from '../reason';
@@ -26,10 +25,7 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
       case 'decide':
         return decide(a.id, post(`/approvals/${seg(a.id)}/decision`, { decision: a.decision, generation: a.generation }));
       case 'answer':
-        return decide(a.id, post<{ resume_reason?: string }>(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }).then((r) => {
-          // Kept, but a turn of hers is running: she does not go on with it.
-          if (r?.resume_reason) ui.toast({ text: t('chat:actions.failed', { what: t('chat:actions.resumeFailed'), reason: explain({ status: 409, code: r.resume_reason }).text }), danger: true });
-        }));
+        return decide(a.id, post(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }));
       case 'collapse':
       case 'archive':
         return void collapseCard(a.id).catch(notSent);

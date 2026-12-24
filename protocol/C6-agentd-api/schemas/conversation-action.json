@@ -107,12 +107,6 @@
         },
         "generation": {
           "type": "number"
-        },
-        "resume_required": {
-          "type": "boolean"
-        },
-        "resume_reason": {
-          "type": "string"
         }
       },
       "required": [

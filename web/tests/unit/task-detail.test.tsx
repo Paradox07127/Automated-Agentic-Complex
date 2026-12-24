@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APPROVALS, DELIVERIES, NOW, pick, QUESTIONS, TASKS } from '../../src/mock/fixtures';
 import { DLV_T1_V2, Q1, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 import { AskPaper } from '../../src/pages/tasks/Papers';
+import { settled } from './settled';
 import { mountTaskDetail } from './taskDetailMount';
 import { installBridge } from './tasksPageMount';
 
@@ -23,6 +24,7 @@ it('one ⏎ approves a role call, never a dangerous one', async () => {
   expect(onDecide).not.toHaveBeenCalled();
   rerender(<AskPaper item={ask} onDecide={onDecide} />);
   expect(screen.getByText('path：plan.md')).toBeTruthy();
+  await settled();
   await enter();
   expect(onDecide).toHaveBeenCalledTimes(1);
 });

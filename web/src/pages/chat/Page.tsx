@@ -189,7 +189,7 @@ export function ChatPage() {
   // A turn further back than the pages read: read on until it is there. A failed read ends it; the banner's retry, or asking for the
   // turn again, goes on. The bubble's link names no topic: its turn is a new one.
   const readFrom = useRef<typeof aim>(null);
-  const answering = aim != null && replies.some((r) => r.line_id === aim.turn);
+  const answering = aim != null && (replies.some((r) => r.line_id === aim.turn) || turns.running.some((r) => r.turn_id === aim.turn));
   useEffect(() => {
     if (!aim || isFetching || answering || !turns.query.data || aim.conv !== conv || turns.turnIds.has(aim.turn)) return;
     if (hasNextPage && !(isFetchNextPageError && readFrom.current === aim)) {

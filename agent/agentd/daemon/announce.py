@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 
 from infra import plugins
@@ -25,6 +26,7 @@ CARD_TELLS = ("dnd", "meeting", "fullscreen")  # the user is there and sees the 
 TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "dispatch_closed",
                       "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
                       "reminder_missed"})
+ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
 RITUAL_EVERY = 30.0  # seconds; pending rituals can change by the clock alone
 EXPIRE_EVERY = 60.0  # seconds; the timeline otherwise expires only when it opens
 JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that she still tells its result
@@ -78,6 +80,8 @@ class AnnounceMixin:
             if now >= second:
                 second = now + 1.0
                 self.quiet_tick()
+                with FAILURES("answer_due"):
+                    self._answer_due(now)
                 self.sync_privacy()  # each second: a lost notification would leave a revoked permission in force
                 if self.sessions is not None:
                     self.sessions.reap()
@@ -334,6 +338,21 @@ class AnnounceMixin:
     def _announces_aloud(self, level=RESULT):
         return self.speech is not None and not self._text_only("announce") and not self.closing \
             and self.gate.moment(level).voice
+
+    def between_lines(self):
+        """Nothing of hers runs or is still heard, no collaboration or dance is on, and the user does not speak."""
+        return not (self.closing or self._occupied() or self.spatial.dancing()
+                    or self.user_now.snapshot()["flags"]["user_speaking"])
+
+    def _answer_due(self, now):
+        agent = self.character_agent
+        if agent is None or not self.between_lines():
+            self._free_since = None
+        elif self._free_since is None:
+            self._free_since = now
+        elif now - self._free_since >= ANSWER_AFTER and agent.interactions.held():
+            self._free_since = now
+            threading.Thread(target=agent.continue_waiting, daemon=True).start()
 
     def _announce_due(self):
         with self._announce_lock:

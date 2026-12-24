@@ -78,7 +78,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
               </Btn>
             )}
           </>
-        ) : item.kind === 'question' && one && one.options.length > 0 && one.options.length <= QUICK ? (
+        ) : item.kind === 'question' && one && !item.stuck && one.options.length > 0 && one.options.length <= QUICK ? (
           one.options.map((o) => (
             <Btn key={o.label} size="sm" variant="secondary" loading={busy} onClick={() => send(() => act.onReply(item, { [one.id]: [o.label] }))}>{o.label}</Btn>
           ))

@@ -111,6 +111,10 @@ class SpeechMixin:
         result = relay.cancel_speech(speech_id, reason)
         if result == "unknown":
             return self.json(404, {"error": "unknown_speech"})
+        # The renderer's word for a stop pressed there. After her run her voice was all there was to stop.
+        agent = self.server.character_agent
+        if reason == "client_cancel" and not barge_in and agent is not None and not agent.busy() and not self.server._live_lines:
+            agent.drop_waiting()
         if result == "ended":
             return self.json(409, {"error": "already_ended"})
         self.server._speech_cancelled(speech_id, reason)

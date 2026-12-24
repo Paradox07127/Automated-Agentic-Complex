@@ -212,6 +212,8 @@ class SpeechControlMixin:
             result = self.cancel_turn(kind, generation, line_id)
             if result[0] == "stale_line" and line_id in ending and self._harness_runs({line_id}):
                 result = "cancelled", self.turn_generation, {"line": False, "speech": False, "observation": False}
+            if result[0] == "cancelled" and kind in ("client_cancel", "stop") and self.character_agent is not None:
+                self.character_agent.drop_waiting()
         deadline = time.monotonic() + STOP_WAIT
         while result[0] == "cancelled" and self._harness_runs(ending):
             if time.monotonic() >= deadline:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { failMessage } from '../../src/pages/tasks/actions';
-import { stoppable } from '../../src/domain';
+import { stoppable, versionOf } from '../../src/domain';
 import { indexActiveRuns } from '../../src/domain/adapt';
 import { APPROVALS, DELIVERIES, NOW, QUESTIONS, SESSIONS, TASKS, WIRE_RUNS } from '../../src/mock/fixtures';
 import type { TasksBase } from '../../src/data/tasksBase';
@@ -45,6 +45,13 @@ describe('task page model', () => {
     const view = deriveView({ ...base, questions: [...QUESTIONS, asked] }, emptyLocal());
     expect(pendingOf(view, T3).map((p) => p.id)).toContain('q-foreground');
     expect(view.effective[T3]).toBe('waiting');
+  });
+
+  it('a question answered here shows again once it comes back at a new version', () => {
+    const q = QUESTIONS[0]!;
+    const local = { ...emptyLocal(), resolved: { [versionOf(q)]: true as const } };
+    const shown = (generation: number) => deriveView({ ...base, questions: [{ ...q, generation }] }, local).pending.some((p) => p.id === q.id);
+    expect([shown(q.generation), shown(q.generation + 1)]).toEqual([false, true]);
   });
 
   it('stop is offered only where agentd can stop: not on a finished role job, not on an idle own session', () => {

@@ -26,6 +26,9 @@ APPROVAL_OPTIONS = {
     'ja': {'allow': '許可', 'deny': '拒否'},
 }
 
+GIVE_BACK = ("UPDATE character_interactions SET state='pending',answer=json_set(answer,'$.error',?),revision=revision+1,"
+             "generation=generation+1 WHERE kind='question'")
+
 
 class InteractionService:
     def __init__(self, store, emit=lambda value:None, clock=time.time, wait_seconds=WINDOWS['exact_call'], resume=None, waiting=None):
@@ -35,7 +38,7 @@ class InteractionService:
         self.live={};self.stopped=threading.Event()
         with self.lock:
             self.db.execute("UPDATE character_interactions SET state='expired',data=NULL WHERE kind='approval' AND state='pending'")
-            self.db.execute("UPDATE character_interactions SET state='answered',revision=revision+1,generation=generation+1 WHERE state='resuming'")
+            self.db.execute(GIVE_BACK + " AND state IN ('answered','resuming')", ('interrupted',))
             self.db.commit()
 
     def _get(self, ident):
@@ -64,7 +67,7 @@ class InteractionService:
     def pending_questions(self, conversation_id):
         with self.lock:
             rows=self.db.execute("SELECT data FROM character_interactions WHERE kind='question' AND state='pending' "
-                "AND conversation_id=? "
+                "AND answer IS NULL AND conversation_id=? "
                 "ORDER BY created_at",(conversation_id,)).fetchall()
         return [q['question'] for row in rows for q in json.loads(row[0])['questions']]
 
@@ -156,34 +159,48 @@ class InteractionService:
         if not changed:raise ValueError('interaction_version_changed')
         if live:live[0].set()
         self.emit({'request_id':ident,'kind':row['kind'],'state':'answered'})
-        return {**receipt,'resume_required':not bool(live)}
+        return receipt
 
     def resume_answer(self, receipt):
-        ident, busy = receipt['request_id'], {}
         if receipt['kind']!='question' or not self.resume: return receipt
-        try:
-            self.resume(ident, receipt['revision'])
-        except ValueError as error:
-            if str(error) != 'character_busy':
-                raise
-            busy = {'resume_required':True, 'resume_reason':'character_busy'}
-        result = self.get(ident) or receipt
-        return {**result, 'answer':receipt['answer'], 'resume_required':result['state']=='answered', **busy}
+        self.resume(receipt['request_id'])
+        return {**(self.get(receipt['request_id']) or receipt), 'answer':receipt['answer']}
 
-    def claim(self, ident, revision):
+    def claim(self, ident):
+        """The answered question, for the one caller that goes on with it; None once it waits no more."""
         with self.lock:
-            row = self._get(ident)
-            if not row or row['kind'] != 'question' or row['state'] != 'answered' or row['revision'] != revision:
-                raise ValueError('interaction_version_changed')
-            if ident in self.live: raise ValueError('interaction_still_running')
-            self.db.execute("UPDATE character_interactions SET state='resuming',revision=revision+1,generation=generation+1 WHERE request_id=?", (ident,))
+            changed = self.db.execute("UPDATE character_interactions SET state='resuming' WHERE request_id=? "
+                                      "AND kind='question' AND state='answered'", (ident,)).rowcount
             self.db.commit()
-            return row
+            return self._get(ident) if changed else None
 
-    def settle(self, ident, dispatched):
+    def settle(self, run_id):
+        """She has begun on the answer to run_id's question."""
         with self.lock:
-            self.db.execute("UPDATE character_interactions SET state=?,revision=revision+1,generation=generation+1 WHERE request_id=? AND state='resuming'",
-                            ('resumed' if dispatched else 'answered', ident)); self.db.commit()
+            row = self.db.execute("UPDATE character_interactions SET state='resumed',revision=revision+1,generation=generation+1 "
+                                  "WHERE run_id=? AND kind='question' AND state='resuming' RETURNING request_id", (run_id,)).fetchone()
+            self.db.commit()
+        if row: self.emit({'request_id':row[0],'kind':'question','state':'resumed'})
+
+    def hold(self, ident):
+        """Gives a claim back: its answer waits until she is free."""
+        with self.lock:
+            self.db.execute("UPDATE character_interactions SET state='answered' WHERE request_id=? AND state='resuming'", (ident,))
+            self.db.commit()
+
+    def give_back(self, ident, state, error):
+        """She could not go on with it, in `state`, for `error`: the user has the question again, with its answer. Nothing but
+        the user goes on with it from here."""
+        with self.lock:
+            changed = self.db.execute(GIVE_BACK + " AND request_id=? AND state=?", (error, ident, state)).rowcount; self.db.commit()
+        if changed: self.emit({'request_id':ident,'kind':'question','state':'pending'})
+
+    def held(self, *, resuming=False):
+        """The answers that wait until she is free, oldest question first; with resuming, also those she has not begun on."""
+        with self.lock:
+            return [self._get(row[0]) for row in self.db.execute("SELECT request_id FROM character_interactions "
+                "WHERE kind='question' AND (state='answered' OR ? AND state='resuming') AND json_extract(data,'$.job_id') IS NULL "
+                "ORDER BY created_at,rowid", (resuming,)).fetchall()]
 
     def dismiss(self,ident,revision):
         with self.lock:

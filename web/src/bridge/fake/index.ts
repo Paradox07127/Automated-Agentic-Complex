@@ -565,6 +565,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     window: {
       setInteractiveRegions: (r, glass) => sent('window.setInteractiveRegions', r, glass),
       setContentSize: (s) => sent('window.setContentSize', s),
+      takeKey: () => {},
       releaseKey: () => {},
       logInfo: () => {},
       close: () => {},

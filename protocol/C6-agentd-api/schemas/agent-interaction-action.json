@@ -17,23 +17,8 @@
       "properties": {
         "state": {
           "type": "string"
-        },
-        "resume_required": {
-          "type": "boolean"
-        },
-        "resume_reason": {
-          "const": "character_busy"
         }
-      },
-      "required": [
-        "resume_required"
-      ]
-    },
-    {
-      "$ref": "agent-job.json"
-    },
-    {
-      "$ref": "say.json"
+      }
     }
   ],
   "examples": [

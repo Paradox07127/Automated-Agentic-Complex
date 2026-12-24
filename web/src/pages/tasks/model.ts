@@ -2,6 +2,7 @@
 import {
   effectiveState,
   sortPending,
+  versionOf,
   type ActiveRun,
   type Approval,
   type Delivery,
@@ -16,7 +17,7 @@ import { type RunTools, toolOf } from '../../data/runTools';
 import type { TasksBase } from '../../data/tasksBase';
 
 export interface TasksLocal {
-  /** Approvals and questions already decided here. */
+  /** Approvals and questions already decided here, by `versionOf`. */
   resolved: Record<string, true>;
   /** Stop time per task; it holds while the snapshot still shows `mark`, what the stop ended. */
   stopped: Record<string, { at: number; mark: string }>;
@@ -57,7 +58,7 @@ export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
   // A foreground run asks with no job, so with no task id: it belongs to the task whose live run it is.
   const runTask = new Map(Object.entries(base.activeRuns).map(([id, r]) => [r.run_id, id]));
   const questions = base.questions.map((q) => (q.task_id == null ? { ...q, task_id: runTask.get(q.run_id) ?? null } : q));
-  const pending = sortPending([...questions, ...base.approvals].filter((p) => !p.resolved && !local.resolved[p.id] && (p.task_id == null || stopped[p.task_id] == null)));
+  const pending = sortPending([...questions, ...base.approvals].filter((p) => !p.resolved && !local.resolved[versionOf(p)] && (p.task_id == null || stopped[p.task_id] == null)));
   const activeRuns = Object.fromEntries(Object.entries(base.activeRuns).filter(([id]) => stopped[id] == null));
   const sessions = base.sessions.filter((s) => s.task_id == null || stopped[s.task_id] == null);
   const effective = Object.fromEntries(tasks.map((t) => [t.id, effectiveState(t, { activeRuns, sessions, pending })]));

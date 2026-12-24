@@ -89,6 +89,14 @@ describe('home disc', () => {
     expect(act.onApprove).toHaveBeenCalledTimes(1);
   });
 
+  it('sends a question she could not go on with to its page, where its answer and the reason are', () => {
+    const back = { ...pick(QUESTIONS, Q1), stuck: { answers: { scope: ['包含'] }, error: 'product_login_required' } };
+    const act = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
+    render(<Disc title="圆盘" her={null} urgent={[back]} act={act} go={vi.fn()} onRetry={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: '包含' })).toBeNull();
+    screen.getByRole('button', { name: '前往回答' });
+  });
+
   it('denies an approval on Esc from any of its buttons, as every approval surface does', () => {
     const a = { ...pick(APPROVALS, A2), dangerous: false };
     const act = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };

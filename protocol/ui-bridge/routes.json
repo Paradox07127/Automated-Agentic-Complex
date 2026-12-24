@@ -223,7 +223,7 @@
   {"method": "POST", "path": "/character/login/start", "surfaces": ["main", "onboarding"], "response": "character-login.json"},
   {"method": "POST", "path": "/character/login/cancel", "surfaces": ["main", "onboarding"], "response": "character-login.json"},
   {"method": "POST", "path": "/character/login/logout", "surfaces": ["main", "onboarding"], "response": "character-login.json"},
-  {"method": "POST", "path": "^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$", "surfaces": ["main", "stack"], "plugin": "light_ai", "templates": ["/agent/interactions/:interaction_id/answer", "/agent/interactions/:interaction_id/dismiss", "/agent/interactions/:interaction_id/continue"], "response": "agent-interaction-action.json"},
+  {"method": "POST", "path": "^/agent/interactions/([a-f0-9]{32})/(answer|dismiss)$", "surfaces": ["main", "stack"], "plugin": "light_ai", "templates": ["/agent/interactions/:interaction_id/answer", "/agent/interactions/:interaction_id/dismiss"], "response": "agent-interaction-action.json"},
   {"method": "POST", "path": "/agent/jobs", "surfaces": ["main", "stack"], "plugin": "personal_agent", "response": "agent-job.json"},
   {"method": "POST", "path": "^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$", "surfaces": ["main", "stack"], "plugin": "personal_agent", "templates": ["/agent/jobs/:job_id/cancel", "/agent/jobs/:job_id/resume"], "response": "agent-job-action.json"},
   {"method": "POST", "path": "/mocap/capture", "surfaces": [], "plugin": "motion_capture"},

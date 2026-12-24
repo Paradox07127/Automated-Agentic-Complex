@@ -5,7 +5,7 @@ export type * from './system';
 export type * from './stack';
 export type * from './cardAction';
 export { effectiveState, stateVisual, stoppable } from './status';
-export { sortPending } from './pending';
+export { sortPending, versionOf } from './pending';
 export { dayKey, formatDuration, formatElapsed, formatMs, formatRemaining, isUrgent, localMidnight, nextMorning } from './time';
 export { fpsReadout, formatTokens } from './num';
 export { ellipsize } from './text';

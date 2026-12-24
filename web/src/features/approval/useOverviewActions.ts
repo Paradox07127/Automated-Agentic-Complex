@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { Approval, PendingItem, Question } from '../../domain';
+import { versionOf, type Approval, type PendingItem, type Question } from '../../domain';
 import { answer, decide } from './decide';
 import { roleView } from './approvalView';
 import i18next from '../../i18n';
@@ -25,28 +25,12 @@ export function useOverviewActions(refetch: () => void) {
     [refetch],
   );
 
-  const carryOn = useCallback(
-    (resume: () => Promise<void>) =>
-      resume()
-        .then(() => {
-          toast(i18next.t('chat:actions.resumed'));
-          refetch();
-        })
-        .catch((e: unknown) => {
-          toast(i18next.t('chat:actions.failed', { what: i18next.t('chat:actions.resumeFailed'), reason: explain(e).text }), { severity: 'danger' });
-          if (isConflict(e)) refetch();
-        }),
-    [refetch],
-  );
-
-  /** `resume`: the answer waits for 继续, offered on the line. */
   const settle = useCallback(
-    (item: PendingItem, text: string, resume?: () => Promise<void>) => {
-      setDecided((d) => ({ ...d, [item.id]: true }));
-      const action = resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void carryOn(resume) } } : {};
-      toast(i18next.t('overview:act.line', { text, title: item.title }), { severity: 'success', ...action });
+    (item: PendingItem, text: string) => {
+      setDecided((d) => ({ ...d, [versionOf(item)]: true }));
+      toast(i18next.t('overview:act.line', { text, title: item.title }), { severity: 'success' });
     },
-    [carryOn],
+    [],
   );
 
   // Requests with a decision out: a second press on one sends nothing until agentd has answered the first.
@@ -69,7 +53,7 @@ export function useOverviewActions(refetch: () => void) {
 
   const reply = useCallback(
     (item: Question, answers: Record<string, string[]>, said: string, what: 'decide' | 'answer') =>
-      once(item.id, () => answer(item, answers).then(({ resume }) => settle(item, said, resume)).catch(fail(what))),
+      once(item.id, () => answer(item, answers).then(() => settle(item, said)).catch(fail(what))),
     [once, settle, fail],
   );
   const onAnswer = useCallback(

@@ -29,7 +29,7 @@ export interface ApprovalCardProps {
 /** How long a dangerous 批准 stays 确认批准 waiting for the second press. */
 export const CONFIRM_MS = 4000;
 
-/** A second press sooner than this after the first is the rest of a double press, not a confirmation. */
+/** A second press sooner than this after the first is the rest of a double press: no confirmation, and no 批准 of a card that just took the place of another. */
 export const DOUBLE_CLICK_MS = 400;
 
 /** 「（n 秒）」 after 确认批准, left out of the button's name. */
@@ -46,9 +46,13 @@ export function useApprove(dangerous: boolean, decide: () => void) {
   const [confirming, setConfirming] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const armedAt = useRef(0);
+  const shownAt = useRef(performance.now());
   useEffect(() => () => clearTimeout(timer.current), []);
   const press = () => {
-    if (!dangerous) return decide();
+    if (!dangerous) {
+      if (performance.now() - shownAt.current >= DOUBLE_CLICK_MS) decide();
+      return;
+    }
     if (!confirming) {
       armedAt.current = performance.now();
       setConfirming(true);

@@ -1,4 +1,4 @@
-import { defaultScheduler, notifyManager } from '@tanstack/react-query';
+import { defaultScheduler, notifyManager, type QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge';
@@ -52,8 +52,8 @@ export function chatBridge(routes: MockRoute[] = [], over: (base: AgenticComplex
   };
 }
 
-export async function mountChat(search = '', ready: string | RegExp = '按项目分组，不要按日期。') {
-  mountPage(ChatPage, `/?still=1${search}`, { toasts: true });
+export async function mountChat(search = '', ready: string | RegExp = '按项目分组，不要按日期。', client?: QueryClient) {
+  mountPage(ChatPage, `/?still=1${search}`, { toasts: true, client });
   const thread = await screen.findByRole('region', { name: '消息' });
   await screen.findAllByText(ready);
   return thread;

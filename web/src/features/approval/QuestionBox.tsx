@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatDuration, type Question } from '../../domain';
+import { explain } from '../../domain/errorText';
 import { MINUTE } from '../../domain/units';
 import { Btn, Icon, TextArea } from '../../ui';
 import { RadioPill } from '../../ui/game';
@@ -19,11 +20,24 @@ export interface QuestionBoxProps {
   onCancel?: () => void;
   /** Under a task's step: the options as small capsules and the wait in words. */
   compact?: boolean;
+  /** What was picked and written here before. */
+  draft?: Drafts | undefined;
+  onDraft?: (drafts: Drafts) => void;
 }
 
 type Draft = { selected: string | null; text: string };
+/** Per question id. */
+export type Drafts = Record<string, Draft>;
 
 const answerOf = (d: Draft | undefined): string[] => [d?.selected, d?.text.trim()].filter((x): x is string => !!x);
+
+/** The answers agentd keeps, as they were picked and written. */
+const keptDrafts = ({ questions, stuck }: Question): Drafts =>
+  Object.fromEntries(!stuck ? [] : questions.map((q) => {
+    const given = stuck.answers[q.id] ?? [];
+    const selected = q.options.find((o) => o.label === given[0])?.label ?? null;
+    return [q.id, { selected, text: given.slice(selected == null ? 0 : 1).join('\n') }];
+  }));
 
 const OPTION = '[role="option"], [role="radio"]';
 
@@ -41,10 +55,12 @@ function onOptionKey(e: KeyboardEvent<HTMLDivElement>) {
 }
 
 /** 提问卡，1–3 题：一道题点选项就回答，文字用回车提交；多道题选完点「提交回答」。 */
-export function QuestionBox({ question, now, onAnswer, onCancel, compact }: QuestionBoxProps) {
-  const { t } = useTranslation(['features', 'common']);
+export function QuestionBox({ question, now, onAnswer, onCancel, compact, draft, onDraft }: QuestionBoxProps) {
+  const { t } = useTranslation(['features', 'common', 'chat']);
   const items = question.questions;
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [changed, setDrafts] = useState<Drafts>(draft ?? {});
+  const { stuck } = question;
+  const drafts = { ...keptDrafts(question), ...changed };
   const canSubmit = items.every((q) => answerOf(drafts[q.id]).length > 0);
   const oneTap = items.length === 1;
   const typed = !!drafts[items[0]?.id ?? '']?.text.trim();
@@ -59,7 +75,11 @@ export function QuestionBox({ question, now, onAnswer, onCancel, compact }: Ques
     void Promise.resolve(onAnswer(a)).finally(() => setSending(false));
   };
 
-  const update = (qid: string, next: Draft) => setDrafts((d) => ({ ...d, [qid]: next }));
+  const update = (qid: string, next: Draft) => {
+    const all = { ...drafts, [qid]: next };
+    setDrafts(all);
+    onDraft?.(all);
+  };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (canSubmit) answer(Object.fromEntries(items.map((q) => [q.id, answerOf(drafts[q.id])])));
@@ -76,7 +96,7 @@ export function QuestionBox({ question, now, onAnswer, onCancel, compact }: Ques
       <div className={styles.head}>
         <h3 className={styles.title}>{question.title}</h3>
         <span className={styles.time}>
-          {compact ? (
+          {waited < MINUTE ? null : compact ? (
             t('approval.question.waited', { time: duration })
           ) : (
             <span data-stub="WaitMeter" className={wait.root} role="img" aria-label={t('approval.wait.label', { duration, level })}>
@@ -123,16 +143,21 @@ export function QuestionBox({ question, now, onAnswer, onCancel, compact }: Ques
               </div>
             );
           })}
-          {(onCancel || !oneTap || typed) && (
+          {stuck && (
+            <p className={styles.failed} role="alert">
+              {t('chat:actions.failed', { what: t('chat:actions.resumeFailed'), reason: explain({ status: 500, code: stuck.error }).text })}
+            </p>
+          )}
+          {(onCancel || !oneTap || typed || stuck) && (
             <div className={styles.acts}>
               {onCancel && (
                 <Btn variant="secondary" onClick={onCancel}>
                   {t('approval.question.cancel')}
                 </Btn>
               )}
-              {(!oneTap || typed) && (
+              {(!oneTap || typed || stuck) && (
                 <Btn variant="primary" loading={sending} disabled={!canSubmit} disabledReason={t('approval.question.needAnswer')} onClick={() => submit()}>
-                  {t('approval.question.submit')}
+                  {t(stuck ? 'common:actions.continue' : 'approval.question.submit')}
                 </Btn>
               )}
             </div>

@@ -3,7 +3,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, post, seg, stopWork } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import { AGENT_NAME, interactionDismiss, type Approval, type Artifact, type Delivery, type Question, type Session, type Task } from '../../domain';
+import { AGENT_NAME, interactionDismiss, type Approval, type Artifact, type Delivery, type PendingItem, type Question, type Session, type Task, versionOf } from '../../domain';
 import { roleView } from '../../features/approval/approvalView';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
 import { notStopped } from '../../features/task';
@@ -73,7 +73,7 @@ export function createTasksActions(d: ActionDeps) {
    *  message typed there would go to another one. */
   const leave = (itemId: string) =>
     d.select((!d.order.includes(itemId) && d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id) || nextAfter(d.order, itemId));
-  const resolve = (id: string) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [id]: true } }));
+  const resolve = (p: PendingItem) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [versionOf(p)]: true } }));
   const copyDiagnostics = {
     action: {
       label: i18next.t('tasks:actions.copyCode'),
@@ -136,7 +136,7 @@ export function createTasksActions(d: ActionDeps) {
       fail(e);
       return;
     }
-    resolve(a.id);
+    resolve(a);
     leave(a.id);
     const session = d.view.sessions.find((s) => s.id === a.session_id || s.id === a.display_session)?.title || (AGENT_NAME[a.agent] ?? a.agent);
     toast(i18next.t(decision === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session }));
@@ -145,21 +145,17 @@ export function createTasksActions(d: ActionDeps) {
 
   /** `done`: the notice. */
   const answer = async (q: Question, answers: Record<string, string[]>, done: string = i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' })) => {
-    let resume: (() => Promise<void>) | undefined;
     const from = d.selected();
     try {
-      ({ resume } = await sendAnswer(q, answers));
+      await sendAnswer(q, answers);
     } catch (e) {
       fail(e);
       return;
     }
-    resolve(q.id);
+    resolve(q);
     // The user may have opened another task while the answer was on its way.
     if (d.selected() === from) leave(q.id);
-    toast(
-      done,
-      resume && { action: { label: i18next.t('common:actions.continue'), onClick: () => void send(resume, i18next.t('tasks:actions.resumed')) } },
-    );
+    toast(done);
     void d.reload();
   };
 
@@ -173,7 +169,7 @@ export function createTasksActions(d: ActionDeps) {
     },
     cancelQuestion: async (q: Question) => {
       if (!(await send(() => post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q)), i18next.t('tasks:actions.questionCanceled')))) return;
-      resolve(q.id);
+      resolve(q);
       leave(q.id);
     },
     note: (task: Task, text: string, useCurrentKernel: boolean) => send(() => sendNote(task, text, useCurrentKernel, d.view.sessions), i18next.t('tasks:actions.noteSent')),

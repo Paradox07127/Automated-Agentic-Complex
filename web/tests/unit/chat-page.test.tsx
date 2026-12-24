@@ -8,6 +8,7 @@ import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
 import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from './chatPage';
 import { pluginsReset } from './plugins';
+import { settled } from './settled';
 
 it.each([
   ['an empty roster', async () => [], '尚无可用角色', '前往角色页导入', () => expect(window.location.hash).toMatch(/\/character\?.*pane=manage/)],
@@ -50,6 +51,7 @@ it('a role approval is answered in the chat only by the user, also with 派发�
   expect(card.textContent).toContain('内容：青色');
   const path = `/agent/interactions/${ask.request_id}/answer`;
   expect(b.of('POST', path)).toEqual([]);
+  await settled();
   fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
   await waitFor(() => expect(b.of('POST', path)).toEqual([{ expected_version: ask.revision, answers: { decision: ['allow'] } }]));
   await waitFor(() => expect(within(thread).queryByRole('article', { name: /忘记记忆/ })).toBeNull());

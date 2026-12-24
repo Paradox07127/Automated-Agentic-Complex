@@ -99,6 +99,7 @@ export function OverviewPage() {
             side={side}
             onSide={setSide}
             go={go}
+            partial={isToday && !q.data}
             onErrors={() => setErrs(true)}
             onCost={dev ? () => go({ page: 'diag', item: 'usage' }) : undefined}
           />

@@ -58,9 +58,14 @@
   border-top: var(--ef-lw-hair) solid var(--ef-line-subtle);
 }
 
-.done {
+.done,
+.failed {
   color: var(--ef-success-text);
   font-size: var(--ef-fs-caption);
+}
+
+.failed {
+  color: var(--ef-danger-text);
 }
 
 /* Under a task's step (.t-ask): the options 5 apart, the wait in small grey words. */

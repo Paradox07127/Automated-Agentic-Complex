@@ -67,6 +67,29 @@ class ConsentAndEffects(unittest.TestCase):
         for value in ("绝密样稿", "只在界面显示", "unexpected-secret", "hidden"):
             self.assertNotIn(value, str(events))
 
+    def test_a_code_editor_setting_is_changed_by_ordinary_steps_that_ask_as_any_other_does(self):
+        for goal in ("把 VS Code 的字号改成 14", "把 VS Code 设置里的字号改成 14", "Change the font size in VS Code settings to 14"):
+            with self.subTest(goal=goal):
+                s = stream(self)
+                s.form(buttons=("Review", "删除"))
+                plain = s.client.call
+
+                def code(method, args, **kw):
+                    view = plain(method, args, **kw)
+                    return dict(view, target=dict(view["target"], bundle_id="com.microsoft.VSCode"))
+                s.client.call = code
+                results = s.results()
+                s.request(goal, "auto")
+                self.assertTrue(support.wait_for(lambda: s.provider.texts == [goal] or results))
+                self.assertEqual((s.provider.texts, results), ([goal], []))
+                s.emit("fill", "14")
+                s.emit("click", "删除")
+                review = s.notice("review")
+                self.assertEqual((s.dispatches, s.field), (["1"], "14"))
+                self.assertEqual(s.live.input(dict(mode="auto", session_id=s.session, token=review["token"], phase="decline"), None)[0], 200)
+                self.assertTrue(support.wait_for(lambda: results))
+                self.assertEqual((s.dispatches, results), (["1"], ["declined"]))
+
     def test_approval_does_not_carry_input_authority_after_takeover(self):
         s = stream(self)
         s.request("回一下这封邮件", "auto")

@@ -27,7 +27,7 @@ OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
 BRIEF_PATH = re.compile(r"^/observation/briefs/(daily|weekly)-(\d{4}-\d{2}-\d{2})$")
 CHARACTER_TASK_PATH = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
 SCOPE_REVOKE_PATH = re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$")
-INTERACTION_PATH = re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$")
+INTERACTION_PATH = re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss)$")
 JOB_ACTION_PATH = re.compile(r"^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$")
 RUN_CANCEL_PATH = re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/cancel$")
 RUN_ITEMS_PATH = re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/items$")
@@ -517,8 +517,7 @@ REGISTRY = (
     Route("POST", "/character/login/logout", UI, ("main", "onboarding"), owner=AGENT_HTTP,
           request="empty-request.json", response="character-login.json"),
     Route("POST", INTERACTION_PATH, UI, ("main", "stack"),
-          templates=("/agent/interactions/:interaction_id/answer", "/agent/interactions/:interaction_id/dismiss",
-                     "/agent/interactions/:interaction_id/continue"),
+          templates=("/agent/interactions/:interaction_id/answer", "/agent/interactions/:interaction_id/dismiss"),
           owner=AGENT_HTTP, request="agent-interaction-request.json", response="agent-interaction-action.json"),
     Route("POST", "/agent/jobs", UI, ("main", "stack"), owner=AGENT_HTTP, request="agent-job-request.json",
           response="agent-job.json"),

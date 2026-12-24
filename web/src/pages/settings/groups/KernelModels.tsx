@@ -71,7 +71,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
   const stuck = error === UNLOCKABLE ? runtimeProblem(error, model.vals).label
     : saved && !ready && error !== 'plugin_off' ? (breakLabel(cur ? kernelBreak(cur) : -1) ?? runtimeProblem(error ?? '', model.vals).label) : null;
   const standsIn = !saved && rt.wire.backend === 'acp' && backend === 'pi';
-  const moved = !ready || !using ? null : saved ? usingText(rt, saved, using) : standsIn ? t('background.standIn') : null;
+  const moved = !ready ? null : standsIn ? t('background.standIn') : saved && using ? usingText(rt, saved, using) : null;
   const chain = useChainFix(stuck && error !== UNLOCKABLE ? cur : undefined);
   const kernel = String(model.value('background') ?? '');
   const picked = String(model.value('backgroundModel') ?? '');

@@ -9,7 +9,7 @@ import { runtimeProblem } from './runtimeProblem';
 const NODE = ['installed', 'entry', 'signedIn'] as const;
 
 export function useKernelActions() {
-  const { model, recheckRuntime } = useSettings();
+  const { model, runtime, recheckRuntime } = useSettings();
   const bridge = getBridge();
   const failed = (action: string) => (e: unknown) =>
     model.notify({ message: i18next.t('settings:overlays.failed', { action, reason: bridgeReason(e) }), severity: 'danger' });
@@ -24,9 +24,10 @@ export function useKernelActions() {
     /** Saves the engine with what `agent` picks for it; agentd brings back its own last model. */
     onSwitch: async (id: string, name: string, agent?: { acpAgent: string; acpLauncher: string }) => {
       const what = i18next.t('settings:kernelActions.switchTo', { name });
+      const auto = runtime?.wire.auto_selected;
       const was = Object.fromEntries(['kernel', 'provider', 'mainModel', 'mainEffort', 'acct', 'runsrc', ...Object.keys(agent ?? {})].map((k) => [k, model.vals[k] ?? null]));
       if (!(await model.save({ kernel: id, ...agent }, what))) return;
-      model.notify({ message: i18next.t('settings:kernelActions.switched', { name }), action: { label: i18next.t('common:actions.undo'), onClick: () => void model.save(was, what) } });
+      model.notify({ message: i18next.t('settings:kernelActions.switched', { name }), ...(!auto && { action: { label: i18next.t('common:actions.undo'), onClick: () => void model.save(was, what) } }) });
     },
     recheck: async (name: string, id: string) => {
       const snap = await recheckRuntime();

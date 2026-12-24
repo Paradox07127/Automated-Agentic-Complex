@@ -1,5 +1,6 @@
 import type { PendingKind } from './states';
 import { isUrgent } from './time';
+import type { PendingItem } from './work';
 
 /** Fields `sortPending` reads; `seconds_left` null or absent means no deadline. */
 export interface PendingSortable {
@@ -42,3 +43,6 @@ export function sortPending<T extends PendingSortable>(items: readonly T[]): T[]
       a.since - b.since,
   );
 }
+
+/** Names an item as it stands: a question she could not go on with comes back under its id. */
+export const versionOf = (p: PendingItem): string => `${p.id}:${p.generation}`;

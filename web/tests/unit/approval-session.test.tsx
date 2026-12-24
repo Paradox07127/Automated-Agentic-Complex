@@ -5,6 +5,7 @@ import { ApprovalCard } from '../../src/features/approval';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A1, A2 } from '../../src/mock/fixtures/ids';
 import { useCountdown } from '../../src/ui/useCountdown';
+import { settled } from './settled';
 
 afterEach(cleanup);
 
@@ -12,7 +13,7 @@ it.each([
   ['offered', false, true],
   ['not offered', false, false],
   ['for a dangerous call', true, false],
-])('本对话都允许 %s', (offer, dangerous, given) => {
+])('本对话都允许 %s', async (offer, dangerous, given) => {
   const approval = { ...pick(APPROVALS, A2), dangerous, scope_ok: offer !== 'not offered' };
   const decide = vi.fn();
   render(<ApprovalCard approval={approval} onDecide={decide} />);
@@ -20,6 +21,7 @@ it.each([
   expect(box != null).toBe(given);
   if (!box) return;
   fireEvent.click(box);
+  await settled();
   fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
   expect(decide.mock.calls[0]![0]).toBe('allow_session');
 });

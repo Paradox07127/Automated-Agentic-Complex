@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1_TURNS, HANDOVER } from '../../src/mock/fixtures/chatDemo';
+import { createQueryClient } from '../../src/data/queryClient';
 import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
 import { openTaskChat } from '../../src/shell/chatInput';
 import { box, chatBridge, live, mountChat, press, sendLive, tab, takesLines, type } from './chatPage';
@@ -255,5 +256,94 @@ describe('the turn agentd is answering', () => {
     running = [answering('', 0), { ...answering('', 0), turn_id: 'line-8', user_text: '快速输入说的' }];
     b.emit('turn_accepted', { line_id: 'line-8', conversation_id: C1 });
     expect(await within(thread).findByText('快速输入说的')).toBeTruthy();
+  });
+
+  it('is over when it ended while the topic was first read', async () => {
+    const reads: Array<(r: MockResponse) => void> = [];
+    const b = chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: () => new Promise<MockResponse>((r) => reads.push(r)) }]);
+    const thread = await mountChat('', '周报整理');
+    b.emit('line', { seq: 13, line_id: 'line-7', text_delta: '', final: true, conversation_id: C1 });
+    await act(async () => reads[0]!({ status: 200, body: { turns: C1_TURNS, before: null, running: [answering('第一句。', 11)] } }));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => reads[1]!({ status: 200, body: { turns: C1_TURNS, before: null, running: [] } }));
+    await within(thread).findAllByText('按项目分组，不要按日期。');
+    expect(live(thread)).toHaveLength(0);
+  });
+
+  it('shows when the read that an earlier visit began comes through after the return', async () => {
+    const reads: Array<(r: MockResponse) => void> = [];
+    chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: () => new Promise<MockResponse>((r) => reads.push(r)) }]);
+    const client = createQueryClient();
+    await mountChat('', '周报整理', client);
+    cleanup();
+    const thread = await mountChat('', '周报整理', client);
+    await act(async () => reads.forEach((r) => r({ status: 200, body: { turns: C1_TURNS, before: null, running: [answering('第一句。', 11)] } })));
+    await waitFor(() => expect(live(thread)).toHaveLength(1));
+  });
+
+  it('shows after a return while a read of two pages, whose newest came before it, is still out', async () => {
+    const older = C1_TURNS.map((t, i) => ({ ...t, id: i - 100, turn_id: `old-${i}`, user_text: `旧话${i}` }));
+    const held: Array<() => void> = [];
+    let hold = false;
+    chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: ({ query }) => {
+      if (!query.has('before')) return { status: 200, body: { turns: C1_TURNS, before: 5, running: [answering('第一句。', 11)] } };
+      const page = { status: 200, body: { turns: older, before: null, running: [] } };
+      return hold ? new Promise<MockResponse>((resolve) => held.push(() => resolve(page))) : page;
+    } }]);
+    const client = createQueryClient();
+    let thread = await mountChat('', undefined, client);
+    fireEvent.click(within(thread).getByRole('button', { name: '加载更早的消息' }));
+    await waitFor(() => expect(thread.textContent).toContain('旧话0'));
+    cleanup();
+    hold = true;
+    await mountChat('', undefined, client);
+    await waitFor(() => expect(held).toHaveLength(1));
+    cleanup();
+    thread = await mountChat('', undefined, client);
+    hold = false;
+    await act(async () => held.forEach((give) => give()));
+    await waitFor(() => expect(live(thread)).toHaveLength(1));
+  });
+
+  it.each(['an older page', 'every page'])('with two pages kept and a read on return that fails for %s, shows what the newest page last said', async (failing) => {
+    const older = C1_TURNS.map((t, i) => ({ ...t, id: i - 100, turn_id: `old-${i}`, user_text: `旧话${i}` }));
+    const ended = failing === 'an older page';
+    let back = false, up = true;
+    const b = chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: ({ query }) => !up && (!ended || query.has('before')) ? { status: 503, body: { error: 'unavailable' } }
+      : query.has('before') ? { status: 200, body: { turns: older, before: null, running: [] } }
+      : { status: 200, body: { turns: C1_TURNS, before: 5, running: back && ended ? [] : [answering('第一句。', 11)] } } }]);
+    const client = createQueryClient();
+    let thread = await mountChat('', undefined, client);
+    fireEvent.click(within(thread).getByRole('button', { name: '加载更早的消息' }));
+    await waitFor(() => expect(thread.textContent).toContain('旧话0'));
+    cleanup();
+    back = true;
+    up = false;
+    const read = b.calls.length;
+    thread = await mountChat('', undefined, client);
+    await waitFor(() => expect(b.calls.slice(read).filter((c) => c.path === `/conversations/${C1}/turns${ended ? '?before=5' : ''}`)).not.toHaveLength(0));
+    await waitFor(() => expect(live(thread)).toHaveLength(0));
+    if (ended) return;
+    up = true;
+    b.emit('turn_accepted', { line_id: 'line-7', conversation_id: C1 });
+    await waitFor(() => expect(live(thread)).toHaveLength(1));
+  });
+
+  it('is not taken from the copy of an earlier visit when the read on return fails, also once an older page came', async () => {
+    let up = true;
+    const older = C1_TURNS.map((t, i) => ({ ...t, id: i - 100, turn_id: `old-${i}`, user_text: `旧话${i}` }));
+    const b = chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: ({ query }) => query.has('before') ? { status: 200, body: { turns: older, before: null, running: [] } }
+      : up ? { status: 200, body: { turns: C1_TURNS, before: 5, running: [answering('第一句。', 11)] } } : { status: 503, body: { error: 'unavailable' } } }]);
+    const client = createQueryClient();
+    expect(live(await mountChat('', undefined, client))).toHaveLength(1);
+    cleanup();
+    up = false;
+    const read = b.calls.length;
+    const thread = await mountChat('', undefined, client);
+    await waitFor(() => expect(b.calls.slice(read).some((c) => c.path === `/conversations/${C1}/turns`)).toBe(true));
+    await waitFor(() => expect(live(thread)).toHaveLength(0));
+    fireEvent.click(within(thread).getByRole('button', { name: '加载更早的消息' }));
+    await waitFor(() => expect(thread.textContent).toContain('旧话0'));
+    expect(live(thread)).toHaveLength(0);
   });
 });

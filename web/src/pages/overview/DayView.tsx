@@ -36,6 +36,8 @@ export interface DayViewProps {
   go: Go;
   onErrors: () => void;
   onCost?: (() => void) | undefined;
+  /** `events` lacks what waits for the user: it is not read. */
+  partial?: boolean;
 }
 
 const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:stats.${key}`, opts);
@@ -346,7 +348,7 @@ export function DayView(p: DayViewProps) {
       />
       <StatPanel title={t('events.title')} nav="timeline" right={<span className={s.note}>{t('events.note')}</span>}>
         {events.length === 0 ? (
-          <p className={s.empty}>{t(isToday ? 'events.emptyToday' : 'events.emptyDay')}</p>
+          !p.partial && <p className={s.empty}>{t(isToday ? 'events.emptyToday' : 'events.emptyDay')}</p>
         ) : (
           <div className={s.events}>
             {[events.slice(0, half), events.slice(half)].map((col, i) => (

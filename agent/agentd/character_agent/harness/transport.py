@@ -417,9 +417,9 @@ class ManagedRunnerSession:
                 fields.update(item_id=fields['item_id'] + ':result', kind='tool_result', status='completed',
                               parent_item_id=fields['item_id'])
             self._queue({"type": "tool_finished", **event, "result": result, **fields}, events)
-            if not self._current(active, generation) or cancelled_now(active["cancel_signal"]):
-                result, failed = {"error": "run_cancelled"}, True
-            self._reply(proc, {**reply, "result": result, "is_error": failed})
+            # A run that stops or waits for the user gets none: the engine would send it to the model before the interrupt.
+            if self._current(active, generation) and not cancelled_now(active["cancel_signal"]):
+                self._reply(proc, {**reply, "result": result, "is_error": failed})
 
         self._serve(active, work)
 

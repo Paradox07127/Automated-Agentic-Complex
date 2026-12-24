@@ -181,7 +181,9 @@ export function Talk(p: TalkProps) {
     restart.current = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const busy = ref.current?.querySelector('textarea')?.value || ref.current?.querySelector('[data-icon="mic"][aria-pressed="true"]');
+        // A card beside it is being written on: closing gives the keyboard to another app.
+        const beside = document.hasFocus() && document.activeElement instanceof HTMLTextAreaElement && !ref.current?.contains(document.activeElement);
+        const busy = beside || ref.current?.querySelector('textarea')?.value || ref.current?.querySelector('[data-icon="mic"][aria-pressed="true"]');
         if (!busy) close.current?.();
       }, IDLE_MS);
     };

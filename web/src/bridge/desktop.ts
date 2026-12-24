@@ -153,6 +153,8 @@ export type SayResult = { ok: true; line?: string } | { ok: false; reason: 'agen
 export interface DesktopWindowOps {
   /** The content size in CSS px, which the native panel takes as its own. */
   setContentSize(s: { width: number; height: number }): void;
+  /** Gives the page's own panel the keyboard, without opening 快速输入. */
+  takeKey(): void;
   /** Hands the keyboard back to the app that had it. */
   releaseKey(): void;
   /** Subscribing also tells the native panel the page is alive. */

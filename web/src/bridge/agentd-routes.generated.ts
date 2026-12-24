@@ -2645,8 +2645,6 @@ export type ConversationActionResponse = {
   expires_at: number;
   conversation_id: string | null;
   generation: number;
-  resume_required?: boolean;
-  resume_reason?: string;
 };
 
 /** protocol/C6-agentd-api/schemas/agent-scope.json */
@@ -2744,30 +2742,7 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   expires_at: number;
   conversation_id: string | null;
   generation: number;
-  resume_required: boolean;
-  resume_reason?: 'character_busy';
-} | {
-  job_id: string;
-  title: string;
-  state: string;
-  run_id: string;
-  previous_run_id: string | null;
-  result: unknown;
-  created_at: number;
-  updated_at: number;
-  conversation_id: string | null;
-  source_turn_id: string | null;
-  generation: number;
-} | {
-  line_id: string;
-  generation: number;
-  trace_id: string;
-  scope_warning?: string;
-  command?: 'look';
-  run_id: string;
-  runtime: string | null;
-  side: boolean;
-} | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
+};
 
 /** protocol/C6-agentd-api/schemas/agent-job.json */
 export interface AgentJobResponse {
@@ -3159,7 +3134,6 @@ export interface AgentdResponses {
   'POST /character/login/logout': CharacterLoginResponse;
   'POST /agent/interactions/:interaction_id/answer': AgentInteractionActionResponse;
   'POST /agent/interactions/:interaction_id/dismiss': AgentInteractionActionResponse;
-  'POST /agent/interactions/:interaction_id/continue': AgentInteractionActionResponse;
   'POST /agent/jobs': AgentJobResponse;
   'POST /agent/jobs/:job_id/cancel': AgentJobActionResponse;
   'POST /agent/jobs/:job_id/resume': AgentJobActionResponse;
@@ -4098,7 +4072,6 @@ export interface AgentdRequests {
   'POST /character/login/logout': EmptyRequestRequest;
   'POST /agent/interactions/:interaction_id/answer': AgentInteractionRequestRequest;
   'POST /agent/interactions/:interaction_id/dismiss': AgentInteractionRequestRequest;
-  'POST /agent/interactions/:interaction_id/continue': AgentInteractionRequestRequest;
   'POST /agent/jobs': AgentJobRequestRequest;
   'POST /agent/jobs/:job_id/cancel': AgentJobActionRequestRequest;
   'POST /agent/jobs/:job_id/resume': AgentJobActionRequestRequest;

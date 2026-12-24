@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import type { TasksListPage } from '../../src/data/tasksBase';
-import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
+import { settled } from './settled';
 import { APPROVALS, NOW, pick, QUESTIONS, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
 import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
@@ -112,7 +112,7 @@ describe('approvals and questions', () => {
     });
     fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
     expect(writes()).toEqual([]);
-    await act(() => new Promise((r) => setTimeout(r, DOUBLE_CLICK_MS)));
+    await settled();
     fireEvent.click(within(card).getByRole('button', { name: /^确认批准/ }));
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/approvals/${A1}/decision`, body: { generation: pick(APPROVALS, A1).generation, decision: 'allow' } }]));
   });
@@ -128,6 +128,7 @@ describe('approvals and questions', () => {
       mountTasksPage(`&sel=${T3}`);
       const button = await screen.findByRole('button', { name: i === 2 ? /^拒绝/ : /^批准/ });
       if (i === 1) fireEvent.click(screen.getByRole('checkbox'));
+      await settled();
       fireEvent.click(button);
       await waitFor(() => expect(writes()).toMatchObject([{ path: `/agent/interactions/${ask.request_id}/answer`, body: { answers: { decision: [verdict] } } }]));
       await waitFor(() => expect([...document.querySelectorAll('[data-stub="Toast"]')].at(-1)?.textContent).toBe(i === 2 ? '已拒绝 │ 角色' : '已批准 │ 角色'));

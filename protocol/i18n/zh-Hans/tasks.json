@@ -67,7 +67,6 @@
     "approved": "已批准 │ {{session}}",
     "denied": "已拒绝 │ {{session}}",
     "answered": "已回答：{{answer}}",
-    "resumed": "任务已继续执行",
     "questionCanceled": "已取消本次提问",
     "reverted": "已恢复版本：{{name}} 现为 v{{next}}，内容与 v{{prev}} 一致",
     "jumped": "已切换至终端：{{agent}} │ {{title}}"

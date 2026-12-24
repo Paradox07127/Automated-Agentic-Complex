@@ -439,12 +439,15 @@ class KernelLines:
             public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}})
         self.reply_language = ReplyLanguage()
         self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
-        self.interactions = SimpleNamespace(list=lambda: [])
+        self.interactions = SimpleNamespace(list=lambda: [], held=lambda: [])
         from tool_gateway.desktop import DesktopLeases
         self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
 
     def restart_lines(self):
         pass  # no spare runtime
+
+    def drop_waiting(self):
+        pass  # it asks no question
 
     def refresh_presentation(self):
         pass

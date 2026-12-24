@@ -379,6 +379,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._write_lock = threading.Lock()  # a turn's history_generation check and its write are one step
         self._connections = threading.BoundedSemaphore(self.max_connections)
         self._ticker = None
+        self._free_since = None  # time.monotonic() since when nothing keeps a waiting answer; None while something does
         self._served = False
         super().__init__(address, Handler)
         self._ticker = threading.Thread(target=self._tick_loop, args=(tick_interval,), daemon=True)

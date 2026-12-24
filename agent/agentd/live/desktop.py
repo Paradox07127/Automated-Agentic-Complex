@@ -423,9 +423,8 @@ def same_document_after_edit(before, now):
     return fields[0] == fields[1]
 
 
-VSCODE_APPS = frozenset(("com.microsoft.vscode", "com.microsoft.vscodeinsiders", "code.exe", "code - insiders.exe",
-                         "com.vscodium", "vscodium.exe"))
-_CODE_EDITORS = VSCODE_APPS | {"com.todesktop.230313mzl4w4u92", "cursor.exe"}
+_CODE_EDITORS = frozenset(("com.microsoft.vscode", "com.microsoft.vscodeinsiders", "code.exe", "code - insiders.exe",
+                           "com.vscodium", "vscodium.exe", "com.todesktop.230313mzl4w4u92", "cursor.exe"))
 
 
 def projected_editor(view, text):

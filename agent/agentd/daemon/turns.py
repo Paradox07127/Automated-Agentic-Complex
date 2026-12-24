@@ -468,6 +468,8 @@ class TurnsMixin:
                 self._settle_line_trace(trace, state, started, trace.get("line_error"), trace.get("outcome"),
                                         trace.get("line_message"))
                 trace["done"] = True
+                if resume_run_id:
+                    self.character_agent.answer_over(resume_run_id, state, trace.get("line_error"))
                 self._unvoiced(trace, line_id, on_voiced)
             finally:
                 self._line_over(cancel, trace)

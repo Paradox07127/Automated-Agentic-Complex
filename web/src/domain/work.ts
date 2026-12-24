@@ -174,6 +174,8 @@ export interface Question extends PendingBase {
   conversation_id: string | null;
   /** Null means no deadline ("不限时"). */
   seconds_left: number | null;
+  /** The answers agentd keeps while she cannot go on with them, and the code of why. */
+  stuck?: { answers: Record<string, string[]>; error: string };
 }
 
 export type PendingItem = Approval | Question;

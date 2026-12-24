@@ -6,14 +6,14 @@ import type { CharacterRuntimeResponse, TurnCancelResponse } from '../../bridge/
 import { collapseCard } from '../../bridge/stackWatch';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import type { CardAction } from '../../domain';
+import { versionOf, type CardAction } from '../../domain';
 import { canRetry } from '../../domain/replyFailure';
 import { formatAgo } from '../../domain/time';
 import { ttsText } from '../../domain/voiceState';
 import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { isApprovalCard } from '../../features/approval';
+import { isApprovalCard, type Drafts } from '../../features/approval';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
 import type { KitGlyphName } from '../../ui/game/KitGlyph';
@@ -191,8 +191,12 @@ export function BubbleRoot() {
   useEffect(() => {
     if (unfold > 0) setUnfolded(true);
   }, [unfold]);
-  const ask = cards.asks[0] ?? (unfolded ? cards.folded[0] : undefined) ?? null;
-  useEffect(() => input.takeBack, [ask?.id]);
+  const asks = unfolded ? [...cards.asks, ...cards.folded] : cards.asks;
+  // The question the user is answering stays, whatever comes; its words outlive its card.
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const drafts = useRef(new Map<string, Drafts>());
+  const ask = asks.find((c) => c.id === heldId) ?? asks[0] ?? null;
+  useEffect(() => input.takeBack, [ask?.id, cards.drop == null]);
   const waiting = cards.asks.length + cards.folded.length - (ask ? 1 : 0);
   // A note belongs to the card it was said on: such a card coming or going drops it.
   const [noteOn, setNoteOn] = useState(ask?.id ?? null);
@@ -585,7 +589,10 @@ export function BubbleRoot() {
     if (isApprovalCard(ask)) asked = <ConfirmCard key={ask.id} card={ask} {...own} />;
     else {
       askH = ASK_MAX_H.question;
-      asked = <QuestionCard key={ask.id} question={ask.item} {...own} onWrite={input.lend} />;
+      asked = (
+        <QuestionCard key={versionOf(ask.item)} question={ask.item} {...own} onWrite={input.lend} onLeave={input.takeBack} onHold={(held) => setHeldId(held ? ask.id : null)}
+          draft={drafts.current.get(versionOf(ask.item))} onDraft={(d) => drafts.current.set(versionOf(ask.item), d)} />
+      );
     }
   }
   if (!typing && asked) {

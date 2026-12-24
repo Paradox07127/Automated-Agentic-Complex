@@ -74,6 +74,7 @@ export function fromInteraction(w: WireInteraction, nowMs: number): Question {
   }));
   const first = questions[0];
   const jobId = w.data?.job_id ?? null;
+  const kept = w.answer as { answers: Record<string, string[]>; error?: string | null } | null;
   return {
     id: w.request_id,
     kind: 'question',
@@ -93,6 +94,7 @@ export function fromInteraction(w: WireInteraction, nowMs: number): Question {
     ...(w.data?.preview ? { preview: w.data.preview } : {}),
     ...(w.data?.dangerous != null ? { dangerous: w.data.dangerous, danger_rule: w.data.danger_rule ?? null } : {}),
     ...(w.data?.approval_answers != null ? { approval_answers: w.data.approval_answers } : {}),
+    ...(kept?.error ? { stuck: { answers: kept.answers, error: kept.error } } : {}),
     conversation_id: w.conversation_id,
     seconds_left: w.expires_at === 0 ? null : Math.max(0, Math.ceil(w.expires_at - nowMs / 1000)),
   };

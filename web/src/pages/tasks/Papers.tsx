@@ -1,7 +1,7 @@
 // White decision papers inside a task's detail: approve a call, answer a question; and what a task waits on, which the detail
 // and the foot bar both read.
 import { useState } from 'react';
-import { type Question, type Task } from '../../domain';
+import { type Question, type Task, versionOf } from '../../domain';
 import { ApprovalCard, QuestionBox, roleView } from '../../features/approval';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
@@ -62,7 +62,7 @@ export function QuestionPaper({ question, now, onAnswer, onCancel }: { question:
   const compact = !onCancel && question.questions.length === 1 && question.questions[0]!.options.length > 0;
   return (
     <div className={styles.paper} data-theme="light" data-ask={compact || undefined} tabIndex={-1}>
-      <QuestionBox question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} compact={compact} />
+      <QuestionBox key={versionOf(question)} question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} compact={compact} />
     </div>
   );
 }

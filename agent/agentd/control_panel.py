@@ -160,7 +160,7 @@ def route(h, method, path):
         code = str(error) if isinstance(error, ValueError) else 'invalid_payload'
         status = 404 if code in ('unknown_conversation', 'unknown_character') else 409 if code in (
             'version_conflict', 'archived', 'busy', 'conversation_not_active', 'interaction_version_changed',
-            'interaction_cancelled', 'interaction_character_changed', 'character_busy') else 400
+            'interaction_cancelled', 'interaction_character_changed') else 400
         return reply(status, {'error': code})
 
 

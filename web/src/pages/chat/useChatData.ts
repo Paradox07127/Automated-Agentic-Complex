@@ -6,6 +6,7 @@ import { get, seg } from '../../bridge/agentd';
 import type { ConversationsResponse, ConversationsTurnsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
+import { reread } from '../../data/queryClient';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
 import { refreshRuntime, RUNTIME_QUERY, useRuntimePublic } from '../../data/runtime';
 import { usePlugins } from '../../shell/plugins';
@@ -58,16 +59,21 @@ export function useConversations(character: string | null) {
   });
 }
 
-type TurnsPage = ConversationsTurnsResponse;
+/** `at`: when it was read (performance.now). */
+type TurnsPage = ConversationsTurnsResponse & { at: number };
+const readPage = async (id: string, before: number | null = null): Promise<TurnsPage> => ({
+  ...(await get<ConversationsTurnsResponse>(`/conversations/${seg(id)}/turns${before != null ? `?before=${before}` : ''}`)), at: performance.now(),
+});
 /** A line of the user's that agentd is answering, with the reply up to feed number `seq`. */
 export type RunningTurn = TurnsPage['running'][number];
 
 /** `GET /conversations/{id}/turns`, newest page first; `fetchNextPage` reads the page before the oldest one. */
 export function useTurns(id: string | null) {
   const qc = useQueryClient();
+  const opened = useMemo(() => performance.now(), [id]);
   const q = useInfiniteQuery({
     queryKey: ['chat-turns', id],
-    queryFn: ({ pageParam }) => get<TurnsPage>(`/conversations/${seg(id ?? '')}/turns${pageParam != null ? `?before=${pageParam}` : ''}`),
+    queryFn: ({ pageParam }) => readPage(id ?? '', pageParam),
     initialPageParam: null as number | null,
     getNextPageParam: (last: TurnsPage) => last.before,
     enabled: id != null,
@@ -76,18 +82,24 @@ export function useTurns(id: string | null) {
   const read = useMemo(() => {
     const wire = [...(q.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
     const turnIds = new Set(wire.map((t) => t.turn_id));
+    const newest = q.data?.pages[0];
     // A page kept from an earlier visit names lines that may have ended since.
-    const running = (q.isFetchedAfterMount && q.data?.pages[0]?.running || []).filter((r) => !turnIds.has(r.turn_id));
+    const running = (newest && newest.at >= opened && newest.running || []).filter((r) => !turnIds.has(r.turn_id));
     return { wire, messages: turnsToMessages(wire), turnIds, running };
-  }, [q.data, q.isFetchedAfterMount]);
+  }, [q.data, opened]);
+  const newestAt = q.data?.pages[0]?.at ?? opened;
+  // A read begun on an earlier visit can bring a newest page from before this one.
+  useEffect(() => {
+    if (q.status === 'success' && !q.isFetching && newestAt < opened) void q.refetch();
+  }, [q.status, q.isFetching, newestAt, opened]);
   // A query's own refetch reads even while disabled; with no topic there is nothing to read.
-  const refetch = () => void (id != null && q.refetch());
+  const refetch = () => void (id != null && reread(qc, { queryKey: ['chat-turns', id], exact: true }));
   const newest = useRef(0);
   /** Reads the newest page again and puts its turns over the loaded ones, older pages kept; every page when they would leave a gap. */
   const refetchNewest = () => {
     if (id == null || (q.data?.pages.length ?? 0) < 2) return refetch();
     const n = ++newest.current;
-    void get<TurnsPage>(`/conversations/${seg(id)}/turns`).then((fresh) => {
+    void readPage(id).then((fresh) => {
       // Replies can come back out of order; only the latest read may write.
       if (n !== newest.current) return;
       const old = qc.getQueryData<InfiniteData<TurnsPage, number | null>>(['chat-turns', id]);
@@ -97,7 +109,7 @@ export function useTurns(id: string | null) {
       if (qc.isFetching({ queryKey: ['chat-turns', id], exact: true }) > 0) return refetch();
       if (!old || !head || !first || first.id > (head.turns.at(-1)?.id ?? Number.POSITIVE_INFINITY)) return refetch();
       if (fresh.turns.at(-1)!.id < (head.turns.at(-1)?.id ?? 0)) return;
-      qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before, running: fresh.running }, ...old.pages.slice(1)] });
+      qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before, running: fresh.running, at: fresh.at }, ...old.pages.slice(1)] });
     }, refetch);
   };
   return { query: q, ...read, refetch, refetchNewest };

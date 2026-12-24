@@ -68,7 +68,6 @@
     "approved": "Approved │ {{session}}",
     "denied": "Denied │ {{session}}",
     "answered": "Answered: {{answer}}",
-    "resumed": "The task is continuing",
     "questionCanceled": "Question canceled",
     "reverted": "Version restored: {{name}} is now v{{next}}, the same as v{{prev}}",
     "jumped": "Switched to the terminal: {{agent}} │ {{title}}"

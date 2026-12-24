@@ -18,7 +18,9 @@ from character_agent.services.jobs import JobStore
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.settings import RuntimeSettings
 from components.index import Index
-from daemon import start_sessions
+from api.character import CharacterMixin
+from api.speech import SpeechMixin
+from daemon import announce, start_agent, start_sessions
 from infra import plugins
 from models.usage import NO_LIMITS
 from personal.history import PAGE_MAX
@@ -945,6 +947,28 @@ class IntegrationTests(IntegrationFixture):
             status = self.controller.engine.public()
         self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']), ('pi', 'bundled', False))
 
+    def test_an_engine_picked_by_itself_says_so_from_the_first_read_and_gives_way_to_the_users(self):
+        found = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/codex', 'version': 'test',
+                 'entry_supported': True, 'authenticated': True, 'auth_method': 'chatgpt'}
+        scan = {'runtimes': [], 'scanned_at': None}
+        engine = self.controller.engine
+        engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: scan)
+        engine.session_factory_override = None
+        engine.settings = self.controller.settings = RuntimeSettings(self.root / 'fresh', lambda provider: None)
+        def state():
+            row = engine.runtime_snapshot()
+            return row['backend'], row['auto_selected'], row['installed_runtimes_pending']
+        with patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(str(self.root / 'node'), str(self.root / 'pi'))):
+            self.assertEqual(state(), ('pi', True, True))
+            scan = {'runtimes': [found], 'scanned_at': 0}
+            self.assertEqual(state(), ('codex', True, False))
+            self.controller.configure({'backend': 'pi', 'auth_source': 'local_no_auth'})
+            self.assertEqual(state(), ('pi', False, False))
+            self.controller.configure({'backend': 'codex'})
+            with self.assertRaisesRegex(ValueError, 'local_no_auth_requires_pi'):
+                self.controller.configure({'auth_source': 'local_no_auth'})
+            self.assertEqual(state(), ('codex', False, False))
+
     def expired_default_scope(self):
         scope = self.controller.workspace.create_scope(output_root=str(self.root / 'out'), files=[str(self.inputs)])
         self.controller.settings.save({**self.controller.settings.snapshot(), 'scope_id': scope['scope_id']})
@@ -979,6 +1003,11 @@ class ScopedCancelTests(unittest.TestCase):
         self.b = self.server.history.conversations.create()['id']
         self.release = threading.Event(); self.sessions = {}
         self.addCleanup(self.release.set)
+        self.enterContext(patch.object(announce, 'ANSWER_AFTER', .05))
+        over = threading.Event(); self.addCleanup(over.set)
+        def ticks():
+            while not over.wait(.01): self.server._answer_due(time.monotonic())
+        threading.Thread(target=ticks, daemon=True).start()
         self.c.engine.session_factory_override = self.factory
 
     def factory(self, definitions):
@@ -1277,8 +1306,7 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: ident in self.sessions)
         return runtime
 
-    def waiting_question(self):
-        ident = 'waiting-foreground'
+    def waiting_question(self, ident='waiting-foreground'):
         self.c.store.begin(ident, self.server.history.conversations.active, self.server.character, 0)
         self.c.store.checkpoint(ident, None, {'task_id': None, 'goal': 'original-goal', 'scope_id': None,
             'dependencies': [], 'pending_tool': {'name': 'ask_user', 'tool_call_id': 'original-call',
@@ -1286,7 +1314,81 @@ class ScopedCancelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
             self.c.interactions.ask(ident, [{'id': 'q', 'question': '用途？'}],
                 valid=lambda: True, character_id=self.server.character)
-        return self.c.interactions.list()[0]
+        return next(card for card in self.c.interactions.list() if card['run_id'] == ident)
+
+    def answered_while_busy(self, *cards):
+        """The run she is busy with; cards are answered in this order meanwhile."""
+        busy = self.server.say('另一件事')[1]
+        self.wait(lambda: busy['run_id'] in self.sessions)
+        for card in cards:
+            status, reply = self.request('/agent/interactions/' + card['request_id'] + '/answer',
+                                         {'expected_version': card['revision'], 'answers': {'q': ['核查']}})
+            self.assertEqual((status, reply['state']), (200, 'answered'), reply)
+        self.assertEqual(set(self.sessions), {busy['run_id']})
+        return busy
+
+    def test_answers_given_while_she_is_busy_go_on_by_themselves_once_each_in_the_order_they_were_asked(self):
+        first, second = self.waiting_question('asked-first'), self.waiting_question('asked-second')
+        self.answered_while_busy(second, first)
+        self.release.set()
+        self.wait(lambda: len(self.sessions) == 3 and not self.server._live_lines)
+        time.sleep(.2)
+        self.assertEqual(list(self.sessions)[1:], [self.c.store.get(ident)['result']['continuation']['run_id']
+                                                   for ident in ('asked-first', 'asked-second')])
+        self.assertEqual(self.c.interactions.list(), [])
+
+    def test_an_answer_that_waits_does_not_cut_what_she_still_says_aloud(self):
+        voice = self.server.speech = Mock(engine=SimpleNamespace(provider='gsv_api'), language='zh')
+        self.addCleanup(setattr, self.server, 'speech', None)
+        voice.busy.return_value, voice.receipt.return_value = True, (True, None)
+        voice.clause_ref.return_value = voice.utterance_of.return_value = None
+        self.answered_while_busy(self.waiting_question())
+        self.release.set()
+        self.wait(lambda: not self.server._live_lines)
+        time.sleep(.2)
+        self.assertEqual(len(self.sessions), 1)
+        voice.busy.return_value = False
+        self.server.playback('speech', 'ended', 0, 24000, None)
+        self.wait(lambda: len(self.sessions) == 2 and not self.server._live_lines)
+
+    def test_an_answer_agentd_ended_before_comes_back_as_its_question_after_the_restart(self):
+        for state in ('waiting', 'being taken up'):
+            with self.subTest(state):
+                self.release.clear(); self.sessions.clear()
+                card = self.waiting_question('asked-' + state)
+                self.answered_while_busy(card)
+                if state == 'being taken up': self.assertTrue(self.c.interactions.claim(card['request_id']))
+                self.release.set()
+                with patch.object(self.server, 'between_lines', return_value=False):
+                    self.wait(lambda: not self.server._live_lines)
+                restarted = CharacterAgentController(self.server, self.fixture.root, session_factory=self.factory)
+                self.addCleanup(restarted.close)
+                [row] = restarted.interactions.list()
+                self.assertEqual((row['state'], row['answer']), ('pending', {'answers': {'q': ['核查']}, 'error': 'interrupted'}))
+                time.sleep(.2)
+                self.assertEqual(len(self.sessions), 1)
+                restarted.interactions.dismiss(row['request_id'], row['revision'])
+
+    def test_an_answer_that_waits_does_not_go_on_after_a_stop_or_a_dismissal(self):
+        def dismiss(busy, card):
+            now = self.c.interactions.get(card['request_id'])
+            return self.request('/agent/interactions/' + card['request_id'] + '/dismiss', {'expected_version': now['revision']})
+        ways = {'word': lambda busy, card: self.server.say('停下'),
+                'bubble': lambda busy, card: self.server.stop_turn('client_cancel', line_id=busy['line_id']),
+                'chat': lambda busy, card: self.request('/conversations/' + card['conversation_id'] + '/cancel',
+                                                        {'run_id': busy['run_id'], 'generation': busy['generation']}),
+                'dismissal': dismiss}
+        for name, end in ways.items():
+            with self.subTest(name):
+                self.release.clear(); self.sessions.clear()
+                card = self.waiting_question('asked-' + name)
+                busy = self.answered_while_busy(card)
+                self.assertIn((got := end(busy, card))[0], (200, 202, 'cancelled'), got)
+                self.release.set()
+                self.wait(lambda: not self.server._live_lines)
+                time.sleep(.2)
+                self.assertEqual(set(self.sessions), {busy['run_id']})
+                self.assertEqual(self.c.interactions.list(), [])
 
     def test_an_answered_question_and_a_message_that_wait_for_a_switch_both_end_and_a_stop_is_answered(self):
         card, answers = self.waiting_question(), []
@@ -1306,6 +1408,235 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(dict(answers)['message'], 409)
         self.assertNotEqual(self.c.interactions.get(card['request_id'])['state'], 'resuming')
         self.assertFalse([run for run in self.sessions if run != card['run_id']], "the new character does not answer the old one's card")
+
+    def her_voice(self):
+        """She is still heard after her run."""
+        voice = self.server.speech = Mock(engine=SimpleNamespace(provider='gsv_api'), language='zh')
+        self.addCleanup(setattr, self.server, 'speech', None)
+        self.server.muted = True  # what goes on after it has no use for this voice
+        voice.busy.return_value, voice.receipt.return_value = True, (True, None)
+        voice.clause_ref.return_value, voice.utterance.return_value = None, ()
+        voice.utterance_of.return_value, voice.heard_utterance.return_value = 'u', ''
+        voice.turn_of.return_value, voice.was_cut.return_value = 'announce-x', False
+        voice.cancel.return_value = None
+        return voice
+
+    def test_a_question_she_cannot_go_on_with_comes_back_with_its_answer_and_waits_for_the_user_alone(self):
+        public = self.c.engine.public
+        def signed_out(*args, **kwargs):
+            value = public(*args, **kwargs)
+            chat = {**value['routes']['chat'], 'ready': False, 'error': 'native_login_required'}
+            return {**value, 'ready': False, 'error': chat['error'], 'routes': {**value['routes'], 'chat': chat}}
+        def unread(*args, **kwargs):
+            raise OSError(13, 'settings')
+        for name, why, fails in (('signed out', 'native_login_required', signed_out), ('unread', 'internal_error', unread)):
+            with self.subTest(name):
+                self.release.clear(); self.sessions.clear()
+                card = self.waiting_question('asked-' + name)
+                self.answered_while_busy(card)
+                with patch.object(self.c.engine, 'public', fails):
+                    self.release.set()
+                    self.wait(lambda: self.c.interactions.get(card['request_id'])['state'] == 'pending')
+                [row] = self.request('/agent/interactions', None, 'GET')[1]['requests']
+                self.assertEqual(row['answer'], {'answers': {'q': ['核查']}, 'error': why})
+                self.release.clear()
+                line = self.server.say('先说别的')[1]
+                self.wait(lambda: line['run_id'] in self.sessions)
+                self.server.stop_turn('client_cancel', line_id=line['line_id'])
+                self.release.set()
+                self.wait(lambda: not self.server._live_lines)
+                time.sleep(.2)
+                self.assertEqual((len(self.sessions), self.c.interactions.list()), (2, [row]))
+                self.assertEqual(self.request('/agent/interactions/' + row['request_id'] + '/answer',
+                                              {'expected_version': row['revision'], 'answers': row['answer']['answers']})[0], 200)
+                self.wait(lambda: len(self.sessions) == 3 and not self.server._live_lines)
+                self.assertEqual(self.c.interactions.list(), [])
+
+    def test_a_stop_in_the_chat_after_her_run_takes_the_waiting_answer_with_her_voice(self):
+        voice, card = self.her_voice(), self.waiting_question()
+        busy = self.answered_while_busy(card)
+        self.release.set()
+        self.wait(lambda: not self.server._live_lines)
+        self.server._voiced = (busy['run_id'], 'u', None)
+        self.assertEqual(self.request('/conversations/' + card['conversation_id'] + '/cancel',
+                                      {'run_id': busy['run_id'], 'generation': busy['generation']})[0], 202)
+        voice.busy.return_value = False
+        time.sleep(.2)
+        self.assertEqual((len(self.sessions), self.c.interactions.list()), (1, []))
+
+    def test_a_stop_leaves_the_answer_a_job_is_about_to_take_up(self):
+        job = self.job(self.a)
+        with self.assertRaisesRegex(ValueError, 'interaction_pending'):
+            self.c.interactions.ask(job['run_id'], [{'id': 'q', 'question': '用途？'}], valid=lambda: True,
+                                    character_id=self.server.character, job_id=job['job_id'])
+        [card] = self.c.interactions.list()
+        self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']})
+        self.server.stop_turn('client_cancel')
+        self.assertEqual(self.c.interactions.get(card['request_id'])['state'], 'answered')
+
+    def test_an_answer_does_not_cut_off_a_line_she_has_only_begun_to_prepare(self):
+        card, prepare = self.waiting_question(), self.c._prepare
+        begun, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+        def slow(*args, **kwargs):
+            begun.set(); go.wait(3)
+            return prepare(*args, **kwargs)
+        self.release.set()
+        with patch.object(self.c, '_prepare', slow):
+            line = self.server.say('帮我查天气')[1]
+            self.assertTrue(begun.wait(2))
+            self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))
+            go.set()
+            self.wait(lambda: len(self.sessions) == 2 and not self.server._live_lines)
+        self.assertEqual(list(self.sessions)[0], line['run_id'])
+
+    def test_a_question_comes_back_when_the_line_that_took_its_answer_ends_before_she_begins_and_a_stop_takes_it(self):
+        prepare = self.c._prepare
+        ways = {'typed': lambda: self.server.say('先说别的'), 'spoken': lambda: self.server.cancel_turn(self.server._keeping('barge_in')),
+                'agentd ends': None, 'stop': lambda: self.server.stop_turn('client_cancel')}
+        for name, end in ways.items():
+            with self.subTest(name):
+                self.release.set()
+                card, begun, go = self.waiting_question('asked-' + name), threading.Event(), threading.Event()
+                self.addCleanup(go.set)
+                def slow(*args, **kwargs):
+                    begun.set(); go.wait(3)
+                    return prepare(*args, **kwargs)
+                with patch.object(self.c, '_prepare', slow):
+                    self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))
+                    self.assertTrue(begun.wait(2))
+                    if name == 'agentd ends':
+                        from character_agent.services.interactions import InteractionService
+                        InteractionService(self.c.store)  # what the next start does with the rows
+                    else: end()
+                    rows = self.c.interactions.list() if name == 'agentd ends' else None
+                    go.set()
+                    self.wait(lambda: not self.server._live_lines)
+                rows = rows or self.c.interactions.list()
+                self.assertEqual([(row['state'], row['answer']) for row in rows],
+                                 [] if name == 'stop' else [('pending', {'answers': {'q': ['核查']}, 'error': 'interrupted'})])
+                for row in self.c.interactions.list(): self.c.interactions.dismiss(row['request_id'], row['revision'])
+
+    def test_an_answer_she_began_on_does_not_come_back_when_she_fails(self):
+        card = self.waiting_question()
+        def factory(definitions):
+            def work(session, prompt, options):
+                for event in chat(session, prompt, options):
+                    if event['type'] == 'result': raise RuntimeError('network')
+                    yield event
+            return FakeSession(work)
+        self.c.engine.session_factory_override = factory
+        self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))
+        self.wait(lambda: 'continuation' in (self.c.store.get(card['run_id'])['result'] or {}) and not self.server._live_lines)
+        run = self.c.store.get(self.c.store.get(card['run_id'])['result']['continuation']['run_id'])
+        self.assertEqual((run['state'], self.c.interactions.list()), ('failed', []))
+
+    def test_a_question_whose_answer_fails_before_she_begins_comes_back_also_after_days(self):
+        card = self.waiting_question()
+        self.c.interactions.db.execute('UPDATE character_interactions SET created_at=created_at-3*86400')
+        def broken(definitions):
+            def work(session, prompt, options):
+                self.c.interactions.list()  # a page reads them again meanwhile
+                raise RuntimeError('network')
+            return FakeSession(work)
+        self.c.engine.session_factory_override = broken
+        self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))
+        self.wait(lambda: self.c.interactions.get(card['request_id'])['state'] == 'pending' and not self.server._live_lines)
+        [row] = self.c.interactions.list()
+        self.assertEqual(row['answer']['answers'], {'q': ['核查']})
+        self.assertRegex(row['answer']['error'], r'^\w+$')
+        self.c.engine.session_factory_override = self.factory
+        self.c.restart_lines(); self.release.set()
+        self.c.interactions.resume_answer(self.c.interactions.record_answer(row['request_id'], row['revision'], row['answer']['answers']))
+        self.wait(lambda: len(self.sessions) == 1 and not self.server._live_lines)
+        self.assertEqual(self.c.interactions.list(), [])
+
+    def test_a_change_of_topics_takes_away_only_the_answers_of_a_deleted_one(self):
+        topics = self.server.history.conversations
+        def change(ident, activate=False):
+            path, version = '/conversations/' + ident, {'expected_version': topics.get(ident)['revision']}
+            self.assertEqual(self.request(path + '/activate' if activate else path, version, 'POST' if activate else 'DELETE')[0], 200)
+        for name in ('another opened', 'another deleted', 'its own deleted'):
+            with self.subTest(name):
+                self.release.clear(); self.sessions.clear()
+                other, own = topics.active, topics.create()['id']  # a new topic is the open one
+                voice, card = self.her_voice(), self.waiting_question('asked-' + name)
+                voice.busy.return_value = False
+                self.answered_while_busy(card)
+                voice.busy.return_value = True
+                self.release.set()
+                self.wait(lambda: not self.server._live_lines)
+                change(own if name == 'its own deleted' else other, name == 'another opened')
+                voice.busy.return_value = False
+                self.server.playback('speech', 'ended', 0, 24000, None)
+                if name == 'another opened':
+                    self.wait(lambda: (self.c.interactions.get(card['request_id'])['answer'] or {}).get('error') == 'conversation_not_active')
+                    change(own, True)
+                    [row] = self.c.interactions.list()
+                    self.c.interactions.resume_answer(self.c.interactions.record_answer(row['request_id'], row['revision'], row['answer']['answers']))
+                if name == 'its own deleted':
+                    time.sleep(.2)
+                self.wait(lambda: len(self.sessions) == (1 if name == 'its own deleted' else 2) and not self.server._live_lines)
+                self.assertEqual(self.c.interactions.list(), [])
+
+    def test_a_question_of_another_character_says_so_whichever_topic_is_open(self):
+        card = self.waiting_question()
+        self.server.history.conversations.create()
+        self.server.character = 'birch'
+        self.request('/agent/interactions/' + card['request_id'] + '/answer', {'expected_version': card['revision'], 'answers': {'q': ['核查']}})
+        self.assertEqual(self.c.interactions.get(card['request_id'])['answer']['error'], 'interaction_character_changed')
+
+    def test_an_answer_waits_for_the_end_of_a_screen_collaboration_or_a_dance(self):
+        for name in ('collaboration', 'dance'):
+            with self.subTest(name):
+                self.release.clear(); self.sessions.clear()
+                self.answered_while_busy(self.waiting_question('asked-' + name))
+                on = [True]
+                target = (self.server.live, 'active') if name == 'collaboration' else (self.server.spatial, 'dancing')
+                with patch.object(*target, side_effect=lambda: on[0]), patch.object(self.server.guide, 'clear') as clear:
+                    self.release.set()
+                    self.wait(lambda: not self.server._live_lines)
+                    time.sleep(.2)
+                    self.assertEqual(len(self.sessions), 1)
+                    clear.assert_not_called()
+                    on[0] = False
+                    if name == 'collaboration':
+                        self.server.live._announced = None
+                        self.server.live._announce()
+                    else:
+                        CharacterMixin._behavior_user_play(SimpleNamespace(server=self.server, _no_content=lambda: None), {'playing': False})
+                    self.wait(lambda: len(self.sessions) == 2 and not self.server._live_lines)
+
+    def test_a_stop_of_her_voice_after_her_run_takes_the_waiting_answer_and_a_cut_of_agentd_s_does_not(self):
+        for by_user in (True, False):
+            with self.subTest(by_user=by_user):
+                self.release.clear(); self.sessions.clear()
+                voice, card = self.her_voice(), self.waiting_question('asked-' + str(by_user))
+                self.answered_while_busy(card)
+                self.release.set()
+                self.wait(lambda: not self.server._live_lines)
+                voice.busy.return_value, voice.was_cut.return_value = False, not by_user
+                self.server.playback('speech', 'interrupted', 0, 24000, 'client_cancel')
+                if by_user:  # the renderer's own word for a stop pressed there; agentd's cut has none
+                    voice.cancel_speech.return_value = 'ended'
+                    SpeechMixin._speech_cancel(SimpleNamespace(server=self.server, json=lambda *reply: None),
+                                               {'speech_id': 'speech', 'reason': 'client_cancel'})
+                time.sleep(.2)
+                self.wait(lambda: len(self.sessions) == (1 if by_user else 2) and not self.server._live_lines)
+                self.assertEqual(self.c.interactions.list(), [])
+
+    def test_the_words_after_push_to_talk_come_before_an_answer_that_waits(self):
+        voice = self.her_voice()
+        self.answered_while_busy(self.waiting_question())
+        self.release.set()
+        self.wait(lambda: not self.server._live_lines)
+        voice.busy.return_value = False
+        self.server.cancel_turn('barge_in')
+        time.sleep(.02)
+        said = self.server.say('先帮我看看天气', source='voice')[1]
+        self.assertFalse(said['side'])
+        self.wait(lambda: len(self.sessions) == 3 and not self.server._live_lines)
+        self.assertEqual(list(self.sessions)[1], said['run_id'])
 
     def test_cancel_old_question_covers_dispatch_before_new_worker_begins(self):
         card = self.waiting_question()

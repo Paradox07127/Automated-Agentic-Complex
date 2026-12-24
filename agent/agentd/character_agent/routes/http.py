@@ -168,12 +168,6 @@ def route(handler, method, path):
             if action == 'answer':
                 answered = controller.interactions.record_answer(ident, body['expected_version'], body['answers'])
                 return reply(200, controller.interactions.resume_answer(answered))
-            if action == 'continue':
-                try:
-                    status, value = controller.continue_interaction(ident, body['expected_version'])
-                except KernelNotReady as error:
-                    return reply(503, {'error': error.code, 'runtime': error.runtime})
-                return reply(status, value)
             card = controller.interactions.get(ident)
             controller.interactions.dismiss(ident, body['expected_version'])
             run = controller.store.get(card['run_id'])
@@ -256,7 +250,7 @@ def route(handler, method, path):
     except (ValueError, WorkspaceError) as error:
         code = getattr(error, "code", str(error))
         code = code if code and all(c.isalnum() or c == "_" for c in code) else "invalid_payload"
-        status = 409 if code in ("interaction_version_changed", "interaction_cancelled", "interaction_character_changed", "conversation_not_active", "character_busy") else 400
+        status = 409 if code in ("interaction_version_changed", "interaction_cancelled", "interaction_character_changed", "conversation_not_active") else 400
         return reply(status, {"error": code})
     except OSError:
         return reply(503, {"error": "runtime_storage_unavailable"})

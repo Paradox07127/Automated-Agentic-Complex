@@ -150,6 +150,7 @@
     "window.onVisibility": {"on": ["stack"], "kind": "watch"},
     "window.onPointer": {"on": ["stack"], "kind": "watch"},
     "window.setContentSize": {"on": ["stack"], "kind": "sync"},
+    "window.takeKey": {"on": ["stack"], "kind": "sync"},
     "window.releaseKey": {"on": ["stack"], "kind": "sync"},
     "window.onAnchor": {"on": ["stack"], "kind": "watch"},
     "window.logInfo": {"on": ["stack"], "kind": "sync"},
