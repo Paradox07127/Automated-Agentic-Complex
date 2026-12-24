@@ -64,7 +64,7 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
       // The second was launched with the arguments of a character it could not load.
       const a = await attach(link, { pid, capabilities: ['touch', 'mod_settings', 'actions'],
         ...(pid === 100 && { fallback: { requested: 'birch', code: 'load_failed' } }) });
-      a.send({ type: 'actions', character: 'aster', actions: [], switches: { wave: true }, behavior_capabilities: { short_walk: null } });
+      a.send({ type: 'actions', character: 'aster', actions: [], switches: { wave: true }, behavior_capabilities: { short_walk: true } });
       assert.ok(await until(2, () => a.last('set_action_switches') !== undefined), `${a.types()}`);
       assert.equal(a.last('set_visible')!.visible, false);
       assert.equal(a.last('fps_tier')!.tier, 'paused');

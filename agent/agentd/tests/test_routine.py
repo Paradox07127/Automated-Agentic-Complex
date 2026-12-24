@@ -81,7 +81,7 @@ class DayTest(unittest.TestCase):
         for barrier in (None, "typing", "fullscreen", "user_speaking", "closed", "disabled"):
             with self.subTest(barrier=barrier):
                 sp = self.spatial(random.Random(3))
-                sp.capabilities = {"sit": None}
+                sp.capabilities = {"sit": True}
                 sp.body_state.update({**test_spatial.BODY, "places": {**test_spatial.BODY["places"], "window_tops": tops}})
                 sp.window_rim({"window_id": 202, "generation": 1})
                 self.now += 2

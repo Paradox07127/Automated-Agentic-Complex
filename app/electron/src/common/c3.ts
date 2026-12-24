@@ -244,9 +244,9 @@ export type BodyAction = Body<A2c['body_action']>;
 /** The largest coordinate either side accepts. */
 export const MAX_COORDINATE = 100000;
 
-/** The `behavior_capabilities` of an `actions` list without `error`, behavior ids to null or an unavailable reason;
+/** The `behavior_capabilities` of an `actions` list without `error`, behavior ids to whether she does them;
  *  null when the list has none. */
-export const behaviorCapabilities = (m: Actions): Record<string, string | null> | null =>
+export const behaviorCapabilities = (m: Actions): Record<string, boolean> | null =>
   m.error === undefined ? m.behavior_capabilities ?? null : null;
 
 /** `speech_cancelled.reason` as agentd's `/speech/cancel` reason. */

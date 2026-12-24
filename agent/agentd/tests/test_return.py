@@ -44,7 +44,7 @@ class RowTest(test_spatial.SpatialCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
-        self.connect("aster", {"face": None})
+        self.connect("aster", {"face": True})
         self.returning = Return(self.spatial, lambda: self.greet, clock=lambda: self.now)
         self.spatial.consumed.seen = self.returning.ended
         self.run_clock(1)

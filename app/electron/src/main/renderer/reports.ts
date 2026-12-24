@@ -82,7 +82,7 @@ export function rendererReports(o: ReportPorts) {
     };
   };
 
-  let capabilities: { character_id: string; capabilities: Record<string, string | null> } | null = null;
+  let capabilities: { character_id: string; capabilities: Record<string, boolean> } | null = null;
   let dispatchesUnit = false;
   const deliver = putter('/behavior/capabilities', () => capabilities, (a) => a.status === 409, undefined,
     (sent) => o.withBodyState((body_state) => request('PUT', '/behavior/capabilities', { ...sent, body_state })));
@@ -166,7 +166,7 @@ export function rendererReports(o: ReportPorts) {
       const table = behaviorCapabilities(e.message);
       if (table === null) return;
       // C3's table is the renderer's; that it flies a unit is in its hello.
-      capabilities = { character_id: e.message.character, capabilities: dispatchesUnit ? { ...table, dispatch_unit: null } : table };
+      capabilities = { character_id: e.message.character, capabilities: dispatchesUnit ? { ...table, dispatch_unit: true } : table };
       deliver();
     },
     visibility: (hidden: boolean, reason: string) => {

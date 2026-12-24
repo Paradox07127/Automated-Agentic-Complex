@@ -102,7 +102,7 @@ export const DIAG_STATE: WireDiagState = {
     switches: { stay_in_place: false, sit_window_top: true, hold_window_edge: true },
     last_receipt: { behavior_id: 'bh-1', phase: 'running', reason: null, detail: null, at: isoAt(14, 2) },
     capability_character: CHARACTER,
-    capabilities: { sit: null, idle: null, observe: null, hold_window_edge: 'motion_missing' },
+    capabilities: { sit: true, idle: true, observe: true, hold_window_edge: false },
     unsupported: { hold_window_edge: 840 },
     body_state: { rev: 12, holder: 'agent', blocks: [], floor_seat: true, window_tops: { usable: 1, total: 2 }, edges: { usable: 2, total: 2 } },
   }, isoAt(14, 2)),

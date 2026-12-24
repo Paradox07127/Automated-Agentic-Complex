@@ -839,8 +839,7 @@ class Director:
         capabilities, chooser = self.port.capabilities, self.port.chooser
         if self._no_unit or chooser is not None and not chooser.pack.unit:
             return False
-        if chooser is None or capabilities is None \
-                or "dispatch_unit" not in capabilities or capabilities["dispatch_unit"] is not None:
+        if chooser is None or capabilities is None or not capabilities.get("dispatch_unit", False):
             return None
         place = self._guiding["place"]
         press = bool(place.get("act"))

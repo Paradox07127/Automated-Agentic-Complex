@@ -244,13 +244,19 @@ class SwitchTest(SpatialCase):
 
 
 class ReceiptTest(SpatialCase):
+    def test_a_character_without_a_seat_is_not_asked_to_sit(self):
+        stage = {"kind": "stage", "side": "left"}
+        for table, sits, walks in ({"sit": False, "short_walk@stage": True}, False, True), ({"sit": True}, True, False), ({}, True, False):
+            self.connect("aster", table)
+            self.assertEqual((self.spatial.unsupported("sit", None), self.spatial.unsupported("short_walk", stage)), (not sits, not walks), table)
+
     def test_a_behavior_no_renderer_answered_ends_when_one_connects_and_her_routine_goes_on(self):
         answer, self.flush = self.flush, lambda: None  # no renderer yet, or it died: what goes out reaches none
         self.do("walk")
         [walk] = self.spatial.active
         self.step(30)
         self.assertIn(walk, self.spatial.active)  # its lifetime is minutes
-        self.connect("aster", {"short_walk": None})  # a renderer connects
+        self.connect("aster", {"short_walk": True})  # a renderer connects
         self.assertNotIn(walk, self.spatial.active)
         unheard = [m for m in self.registry.intents_since(self.seen) if "event" in m]
         self.assertEqual([(m["event"], m["behavior_id"], m.get("reason")) for m in unheard],
@@ -347,7 +353,7 @@ class SwitchServerTest(ServerCase):
         self.assertEqual(self.request("GET", "/diag/state")[1]["behavior"]["switches"], changed)
 
     def test_her_body_is_known_right_after_her_capabilities_and_unknown_when_the_renderer_has_not_said(self):
-        body = {"character_id": self.server.character, "capabilities": {"sit": None}}
+        body = {"character_id": self.server.character, "capabilities": {"sit": True}}
         for state, holder in ({**BODY, "holder": "seat"}, "seat"), (None, None):
             self.assertEqual(self.request("PUT", "/behavior/capabilities", {**body, "body_state": state})[0], 200)
             self.assertEqual((self.server.spatial.body_state.known, self.server.spatial.body_state.holder), (state is not None, holder))
@@ -596,7 +602,7 @@ class HandoverTest(SpatialCase):
         """Her session thinking on the think pack; the perform of the chain's start."""
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        self.connect("think", {"perform": None})
+        self.connect("think", {"perform": True})
         self.spatial.use_motion(MotionChooser(think_pack(root)))
         self.run_clock(1)
         self.registry.set_role_focus(role("thinking"), generation=self.generation)
@@ -668,7 +674,7 @@ class BodyHolderTest(SpatialCase):
                                         "blocks": list(blocks), "places": self.PLACES})
 
     def test_a_renderer_whose_body_state_has_not_come_yet_is_sent_no_clip(self):
-        self.spatial.set_capabilities("demo", {"perform": None})
+        self.spatial.set_capabilities("demo", {"perform": True})
         self.run_clock(5)
         self.assertEqual(self.performs(), [])
         self.spatial.body_report(BODY)

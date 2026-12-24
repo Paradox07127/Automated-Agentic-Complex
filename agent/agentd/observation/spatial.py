@@ -378,7 +378,7 @@ class Spatial:
 
     def facing_available(self):
         with self._lock:
-            return self.capabilities is not None and 'face' in self.capabilities and self.capabilities['face'] is None
+            return self.capabilities is not None and self.capabilities.get('face', False)
 
     def glance_turn(self, s, yaw):
         """The id of the behavior that turns her body for a glance, or None when it was refused."""
@@ -429,11 +429,11 @@ class Spatial:
         if self.capabilities is None:
             return target is None or target["kind"] != "stage"
         if target is not None and target["kind"] == "stage":
-            return self.capabilities.get(_unsupported_key(kind, target), "unreported") is None
+            return self.capabilities.get(_unsupported_key(kind, target), False)
         key = "sit@window" if kind == "sit" and target is not None and target.get("kind") == "window" else kind
         if kind == 'attend_session' and target is not None and target.get('window_id') is None:
             key = 'attend_session@user'
-        return self.capabilities.get(key) is None
+        return self.capabilities.get(key, True)
 
     def set_interaction(self, interaction):
         with self._lock:

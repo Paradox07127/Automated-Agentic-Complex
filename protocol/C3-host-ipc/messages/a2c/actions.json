@@ -14,19 +14,14 @@
     },
     "behavior_capabilities": {
       "type": "object",
-      "maxProperties": 17,
+      "maxProperties": 10,
       "propertyNames": {
         "type": "string",
         "minLength": 1,
         "maxBytes": 64
       },
       "additionalProperties": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "minLength": 1,
-        "maxBytes": 512
+        "type": "boolean"
       }
     },
     "actions": {
@@ -155,8 +150,8 @@
       "actions": [],
       "switches": {},
       "behavior_capabilities": {
-        "short_walk": null,
-        "sit@window": "当前角色未配置 window_top 坐姿与接触点"
+        "short_walk": true,
+        "sit@window": false
       }
     }
   ]

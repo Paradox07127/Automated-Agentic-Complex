@@ -886,7 +886,7 @@ export interface DiagStateResponse {
     };
     last_receipt: { behavior_id: string; phase: string; reason: string | null; detail: string | null; at: string } | null;
     capability_character: string | null;
-    capabilities: Record<string, string | null> | null;
+    capabilities: Record<string, boolean> | null;
     unsupported: Record<string, number>;
     body_state: {
       rev: number;
@@ -2629,23 +2629,21 @@ export interface ContextActivityResponse { activity: string | null; until: strin
 export interface BehaviorCapabilitiesResponse {
   character_id: string;
   capabilities: {
-    idle?: string | null;
-    observe?: string | null;
-    short_walk?: string | null;
-    'short_walk@stage'?: string | null;
-    sit?: string | null;
-    hold_window_edge?: string | null;
-    attend_session?: string | null;
-    accompany?: string | null;
-    listen?: string | null;
-    think?: string | null;
-    face?: string | null;
-    perform?: string | null;
-    dispatch_unit?: string | null;
-    'sit@window'?: string | null;
-    'attend_session@user'?: string | null;
-    auto_facing?: string | null;
-    fullscreen_give_way?: string | null;
+    idle?: boolean;
+    observe?: boolean;
+    short_walk?: boolean;
+    'short_walk@stage'?: boolean;
+    sit?: boolean;
+    hold_window_edge?: boolean;
+    attend_session?: boolean;
+    accompany?: boolean;
+    listen?: boolean;
+    think?: boolean;
+    face?: boolean;
+    perform?: boolean;
+    dispatch_unit?: boolean;
+    'sit@window'?: boolean;
+    'attend_session@user'?: boolean;
   };
 }
 
@@ -3564,23 +3562,21 @@ export type ContextActivityRequestRequest = { activity: null } | {
 export interface BehaviorCapabilitiesRequestRequest {
   character_id: string;
   capabilities: {
-    idle?: string | null;
-    observe?: string | null;
-    short_walk?: string | null;
-    'short_walk@stage'?: string | null;
-    sit?: string | null;
-    hold_window_edge?: string | null;
-    attend_session?: string | null;
-    accompany?: string | null;
-    listen?: string | null;
-    think?: string | null;
-    face?: string | null;
-    perform?: string | null;
-    dispatch_unit?: string | null;
-    'sit@window'?: string | null;
-    'attend_session@user'?: string | null;
-    auto_facing?: string | null;
-    fullscreen_give_way?: string | null;
+    idle?: boolean;
+    observe?: boolean;
+    short_walk?: boolean;
+    'short_walk@stage'?: boolean;
+    sit?: boolean;
+    hold_window_edge?: boolean;
+    attend_session?: boolean;
+    accompany?: boolean;
+    listen?: boolean;
+    think?: boolean;
+    face?: boolean;
+    perform?: boolean;
+    dispatch_unit?: boolean;
+    'sit@window'?: boolean;
+    'attend_session@user'?: boolean;
   };
   body_state: {
     rev: number;

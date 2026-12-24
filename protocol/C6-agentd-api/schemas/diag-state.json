@@ -1123,10 +1123,7 @@
             "null"
           ],
           "additionalProperties": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "boolean"
           }
         },
         "unsupported": {
@@ -1650,7 +1647,7 @@
         },
         "capability_character": "birch",
         "capabilities": {
-          "sit": null
+          "sit": true
         },
         "unsupported": {},
         "body_state": {

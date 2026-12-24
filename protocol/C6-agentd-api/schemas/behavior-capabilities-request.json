@@ -9,140 +9,49 @@
       "type": "object",
       "properties": {
         "idle": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "observe": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "short_walk": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "short_walk@stage": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "sit": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "hold_window_edge": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "attend_session": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "accompany": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "listen": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "think": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "face": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "perform": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "dispatch_unit": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "sit@window": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         },
         "attend_session@user": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
-        },
-        "auto_facing": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
-        },
-        "fullscreen_give_way": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -164,7 +73,7 @@
     {
       "character_id": "birch",
       "capabilities": {
-        "sit": null
+        "sit": true
       },
       "body_state": null
     }

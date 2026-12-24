@@ -13,7 +13,7 @@ from test_spatial import BODY, PACK, SpatialCase  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
 DANCE = "imported_vmd_demo"  # an imported MMD dance's clip
-CAPS = {"perform": None}
+CAPS = {"perform": True}
 
 
 def start_play(sp, clip):

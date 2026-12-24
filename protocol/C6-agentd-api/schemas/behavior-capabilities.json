@@ -8,106 +8,49 @@
       "type": "object",
       "properties": {
         "idle": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "observe": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "short_walk": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "short_walk@stage": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "sit": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "hold_window_edge": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "attend_session": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "accompany": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "listen": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "think": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "face": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "perform": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "dispatch_unit": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "sit@window": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         },
         "attend_session@user": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "auto_facing": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "fullscreen_give_way": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -122,7 +65,7 @@
     {
       "character_id": "birch",
       "capabilities": {
-        "sit": null
+        "sit": true
       }
     }
   ]
