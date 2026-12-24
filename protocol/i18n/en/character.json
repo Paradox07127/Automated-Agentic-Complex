@@ -59,11 +59,7 @@
       "pitch": "Vertical"
     },
     "adjustView": "Adjust Camera",
-    "offWhy": "Turn on “{{name}}” first",
-    "touch": {
-      "title": "Touch Interaction",
-      "desc": "The Operator reacts to clicks on different parts and to a rub on the head"
-    }
+    "offWhy": "Turn on “{{name}}” first"
   },
   "sections": {
     "behavior": {
@@ -94,7 +90,8 @@
       "steps": "Plays the sounds of shoes, clothes and accessories when walking and turning",
       "stepsVolume": "100% is the volume in the game",
       "stepsGround": "The kind of floor the shoes sound on",
-      "mood": "Moves more slowly when Energy is low"
+      "mood": "Moves more slowly when Energy is low",
+      "touch": "The Operator reacts to clicks on different parts and to a rub on the head"
     },
     "avatar_click": "Operator Interaction: head pats, greetings and more; Quick Input: click the Operator to type",
     "rnd": {

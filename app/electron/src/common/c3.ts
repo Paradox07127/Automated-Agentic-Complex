@@ -87,7 +87,8 @@ export function fpsTier(o: { paused: boolean; userFps: UserFps; batteryLow: bool
 export function touchSettings(saved: Record<string, unknown>, platform: ShellPlatform): { regions: boolean; pat: boolean; pinch: boolean; greet: boolean } {
   const defaults = current({}, null, platform).values;
   const bool = (key: string) => (saved[key] === undefined ? defaults[key] as boolean : saved[key] === true);
-  return { regions: bool('touch_regions'), pat: bool('head_pat'), pinch: bool('cheek_pinch'), greet: bool('greet_on_resume') };
+  const touch = bool('touch_regions');
+  return { regions: touch, pat: touch, pinch: bool('cheek_pinch'), greet: bool('greet_on_resume') };
 }
 
 /** Heartbeat watchdog thresholds in seconds; `silence`, before the first heartbeat too, is `startupScale` times as long for

@@ -200,6 +200,11 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   for (const key of EARLIER_PATHS) delete config[key];
   // An earlier version's pace named quiet: she spoke only when asked.
   if (config.interaction_preset === 'quiet') Object.assign(config, { interaction_preset: 'balanced', proactive_speech: false });
+  // An earlier version kept the rub on her head apart; its page showed both as one switch, on while either was.
+  if (Object.hasOwn(config, 'head_pat')) {
+    config.touch_regions = config.touch_regions !== false || config.head_pat === true;
+    delete config.head_pat;
+  }
   if (!Object.hasOwn(config, 'support_dir')) config.support_dir = support;
   if (!Object.hasOwn(config, 'agentd_state_dir')) config.agentd_state_dir = agentdStateDir;
   const text = configText(config);

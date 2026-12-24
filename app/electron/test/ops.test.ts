@@ -170,7 +170,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
   const save = ((call) => (changes: unknown) => call('settings.save', changes))(caller(opsContext(dir, {
     saved: saved({ hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } }),
     loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } }, installs: { chosen: (keys: string[]) => { chosen.push(keys); } } as unknown as Installs })));
-  assert.equal(await save({ 'beh.pat': false }), 'op_failed');
+  assert.equal(await save({ 'beh.touch': false }), 'op_failed');
   assert.deepEqual(await save({ mute: true, login: true, 'plugins.screen_awareness': true, hk_quick: '⌃⌥K' }),
     { restart: 'backend', values: { login: true, mute: true, 'plugins.screen_awareness': true, hk_quick: '⌃⌥K' }, notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);

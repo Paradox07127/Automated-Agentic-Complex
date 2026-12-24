@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { current, ROWS, settingValues } from '../src/common/settings.ts';
+import { touchSettings } from '../src/common/c3.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { nodePorts, packagedConfigPath, type PackagedPorts, preparePackaged, settingsDefaulted } from '../src/main/packaged.ts';
 import { packagedApp, temp } from './packaged-app.ts';
@@ -112,6 +113,24 @@ test('an update keeps the user\'s settings and folders, and carries over what an
   writeFileSync(configPath, JSON.stringify({ ...first, ...own, interaction_preset: 'quiet', python: '/old/python', avatar_app: '/Old.app', missing_components: { renderer: 'componentMissing' }, character_catalog: join(root, 'Deleted.app/current.json') }));
   await preparePackaged(app.options, NO_TOOL);
   assert.deepEqual(readJSON(configPath), { ...first, ...own, interaction_preset: 'balanced', proactive_speech: false });
+});
+
+test('the rub on her head follows the touch switch, which is on where an earlier version had either on', async (t) => {
+  const root = temp(t), app = packagedApp(root);
+  const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, first = readJSON(configPath);
+  const saved = async (was: object) => {
+    writeFileSync(configPath, JSON.stringify({ ...first, ...was }));
+    await preparePackaged(app.options, NO_TOOL);
+    const { touch_regions, head_pat } = readJSON(configPath);
+    const { regions, pat } = touchSettings(readJSON(configPath), 'mac');
+    assert.equal(regions, pat);
+    return [touch_regions, head_pat];
+  };
+  assert.deepEqual(await saved({ touch_regions: false, head_pat: true }), [true, undefined]);
+  assert.deepEqual(await saved({ touch_regions: true, head_pat: false }), [true, undefined]);
+  assert.deepEqual(await saved({ touch_regions: false, head_pat: false }), [false, undefined]);
+  assert.deepEqual(await saved({ head_pat: false }), [true, undefined]);
+  assert.deepEqual(await saved({ touch_regions: false }), [false, undefined]);
 });
 
 test('a library tool that hangs past its limit is ended, so the launch goes on', { timeout: 10_000 }, async () => {

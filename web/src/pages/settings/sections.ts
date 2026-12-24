@@ -25,7 +25,7 @@ type SectionKey = Dotted<SectionId>;
 export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'avatar_click']),
   section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia'], 'behavior/windowInteraction'),
-  section('behavior', 'behavior/touch', ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse']),
+  section('behavior', 'behavior/touch', ['beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face', 'beh.mood'], 'behavior/expression'),
   section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint'], 'behavior/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
@@ -58,9 +58,6 @@ export const MORE_ROWS: ReadonlySet<string> = new Set(['beh.importedPhysics', 'b
 export interface Pad { yaw: string; pitch: string; sub?: string; text: 'light' | 'camera' }
 const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch', sub: 'rnd.lightStrength', text: 'light' } as const satisfies Pad;
 export const PADS: readonly Pad[] = [LIGHT_PAD, { yaw: 'rnd.yaw', pitch: 'rnd.pitch', text: 'camera' }, { yaw: 'rnd.bustYaw', pitch: 'rnd.bustPitch', text: 'camera' }];
-
-/** 触碰互动: one switch for these two rows, on while either is; each works without the other (a click's region, a rub on her head). */
-export const TOUCH_PAIR = { regions: 'beh.touch', pat: 'beh.pat' } as const;
 
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);

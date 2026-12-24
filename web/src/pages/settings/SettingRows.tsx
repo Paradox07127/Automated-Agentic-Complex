@@ -5,13 +5,13 @@ import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { Btn, DevMark, Fold, OrbitPad, Pill, SRow, Switch, type OrbitAxis } from '../../ui';
+import { Btn, DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from './native';
 import { SettingsCtx } from './ctx';
 import { DEV_ROWS, rowOf, useRowShown } from './registry';
 import { SavedMark } from './SetRow';
 import { SetSection } from './SetSection';
-import { CHAR_SECTIONS, CUSTOM_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
+import { CHAR_SECTIONS, CUSTOM_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, type CharTab } from './sections';
 import { RowControl, valueText } from './controls';
 import rowStyles from './rows.module.css';
 import styles from './SettingRows.module.css';
@@ -144,25 +144,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     );
   };
 
-  const touch = () => {
-    const ids = [TOUCH_PAIR.regions, TOUCH_PAIR.pat];
-    const title = t('rows.touch.title');
-    const write = (on: boolean) => setMany(TOUCH_PAIR.regions, Object.fromEntries(ids.map((id) => [id, on])), title);
-    return (
-      <SRow
-        key="touch"
-        id={TOUCH_PAIR.regions}
-        title={title}
-        className={hl && rowOf(hl) === TOUCH_PAIR.regions ? rowStyles.hl : undefined}
-        marks={<SavedMark id={TOUCH_PAIR.regions} />}
-        data-row={TOUCH_PAIR.regions}
-        data-nav-target={`set-${TOUCH_PAIR.regions}`}
-        desc={t('rows.touch.desc')}
-        control={<Switch checked={ids.some((id) => n.saved[id] === true)} label={title} onChange={(on) => void write(on)} />}
-      />
-    );
-  };
-
   const adjustCamera = () =>
     getBridge().app.action('adjust_camera').catch((e: unknown) => toast(t('scene.failed', { what: t('rows.adjustView'), reason: shellReason(e) }), { severity: 'danger' }));
 
@@ -172,11 +153,9 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     if (ids.length === 0 && !first && !camera) return null;
     const pads = PADS.filter((p) => ids.includes(p.yaw) && ids.includes(p.pitch));
     const inPad = new Set(pads.flatMap((p) => [p.pitch, p.sub ?? '']));
-    const pair = ids.includes(TOUCH_PAIR.regions) && ids.includes(TOUCH_PAIR.pat);
     const draw = (list: string[]) =>
       list.map((id) =>
         pads.some((p) => p.yaw === id) ? pad(pads.find((p) => p.yaw === id)!, ids) : inPad.has(id) ? null
-          : pair && id === TOUCH_PAIR.regions ? touch() : pair && id === TOUCH_PAIR.pat ? null
           : id === CUSTOM_ROWS.tier && load ? [row(id), <Fragment key="load">{load}</Fragment>] : row(id),
       );
     const customRows = key === CUSTOM_ROWS.section ? ids.filter((id) => id in CUSTOM_ROWS.rows) : [];

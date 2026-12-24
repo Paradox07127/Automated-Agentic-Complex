@@ -697,11 +697,7 @@ export interface Resources {
         "pitch": "俯仰"
       },
       "adjustView": "调整镜头",
-      "offWhy": "请先开启「{{name}}」",
-      "touch": {
-        "title": "触碰互动",
-        "desc": "点击{{ta}}不同部位或在头顶来回抚摸时，{{ta}}会作出互动反应"
-      }
+      "offWhy": "请先开启「{{name}}」"
     },
     "sections": {
       "behavior": {
@@ -731,7 +727,8 @@ export interface Resources {
         "steps": "走路、转身时播放鞋子、衣物和挂件的声音",
         "stepsVolume": "100% 为游戏里的音量",
         "stepsGround": "决定鞋子踩在什么地面上的声音",
-        "mood": "精力较低时移动速度降低"
+        "mood": "精力较低时移动速度降低",
+        "touch": "点击{{ta}}不同部位或在头顶来回抚摸时，{{ta}}会作出互动反应"
       },
       "avatar_click": "角色互动：触发摸头、问候等交互；快速输入：点击{{ta}}即可输入文本",
       "rnd": {
@@ -7900,8 +7897,7 @@ export interface Resources {
       "step_sounds_volume": "走动音量",
       "step_sounds_ground": "地面材质",
       "speech_expressions": "语音同步表情",
-      "touch_regions": "分区域触碰响应",
-      "head_pat": "头部抚摸互动",
+      "touch_regions": "触碰互动",
       "cheek_pinch": "捏脸互动",
       "greet_on_resume": "唤醒或解锁时问候",
       "state_affects_behavior": "角色状态影响行为表现",

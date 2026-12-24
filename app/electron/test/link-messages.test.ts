@@ -55,7 +55,7 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   const reports = rendererReports({ agentd: { request: async (_m, path, json) => {
     if (path === '/behavior/capabilities') puts.push(json);
     return { status: 200, body: Buffer.from('{"switches":{},"links":{},"motion_overrides":{"blend_in":{}}}') };
-  } }, agentdRunning: () => true, withBodyState: (put) => put(null), weaponHidden: () => false, settings: () => ({ head_pat: false }), log: () => {}, companionLog: () => {}, motionEdits: () => {} });
+  } }, agentdRunning: () => true, withBodyState: (put) => put(null), weaponHidden: () => false, settings: () => ({ touch_regions: false }), log: () => {}, companionLog: () => {}, motionEdits: () => {} });
   const remembered = { hiddenLayers: () => null, modSettings: () => ({ default: { tail: 1 } }), switches: () => ({ wave: false }) };
   await withLink({ ...reports.options, remembered }, async (link) => {
     link.on(reports.linkEvent);

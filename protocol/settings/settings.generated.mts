@@ -642,15 +642,6 @@ const TABLE = [
     "key": "touch_regions",
     "id": "beh.touch",
     "page": "behavior/touch",
-    "title": "character:rows.touch.title",
-    "kind": "toggle",
-    "default": true,
-    "restart": "none",
-    "keep": true
-  },
-  {
-    "key": "head_pat",
-    "id": "beh.pat",
     "kind": "toggle",
     "default": true,
     "restart": "none",

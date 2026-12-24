@@ -359,7 +359,7 @@ type SaveEffect =
   | { kind: 'language' }
   /** The changed rows with `live: 'agentd'`: agentd rereads them all from config.json (`POST /settings/changed`). */
   | { kind: 'agentdLive'; keys: string[] }
-  /** `touch_regions`, `head_pat`, `cheek_pinch` or `greet_on_resume` changed. */
+  /** `touch_regions`, `cheek_pinch` or `greet_on_resume` changed. */
   | { kind: 'touch' }
   /** A row with `live: 'appearance'` changed. */
   | { kind: 'appearance' }
@@ -439,7 +439,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (live.length > 0 && !restartAvatar) effects.push({ kind: 'renderLive', keys: live });
   const agentdLive = changedLive('agentd');
   if (agentdLive.length > 0) effects.push({ kind: 'agentdLive', keys: agentdLive });
-  if (['touch_regions', 'head_pat', 'cheek_pinch', 'greet_on_resume'].some((k) => changed.includes(k))) effects.push({ kind: 'touch' });
+  if (['touch_regions', 'cheek_pinch', 'greet_on_resume'].some((k) => changed.includes(k))) effects.push({ kind: 'touch' });
   if (changedLive('appearance').length > 0) effects.push({ kind: 'appearance' });
   if (changed.includes('ui_language')) effects.push({ kind: 'language' });
   if (changed.includes('render_weather')) effects.push({ kind: 'weather' });

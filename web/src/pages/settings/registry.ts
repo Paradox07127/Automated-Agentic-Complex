@@ -264,7 +264,6 @@ const WRITTEN_BY: Readonly<Record<string, string>> = {
   proactive: 'speakWhen',
   speakUp: 'speakWhen',
   backgroundModel: 'background',
-  'beh.pat': 'beh.touch',
   'rnd.lightPitch': 'rnd.lightYaw',
 };
 

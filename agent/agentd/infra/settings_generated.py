@@ -162,7 +162,6 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
  {'key': 'allow_window_push', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'look_at_cursor', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'touch_regions', 'kind': 'toggle', 'default': True, 'restart': 'none'},
- {'key': 'head_pat', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'cheek_pinch', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'greet_on_resume', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'drag_inertia', 'kind': 'toggle', 'default': True, 'restart': 'none'},
