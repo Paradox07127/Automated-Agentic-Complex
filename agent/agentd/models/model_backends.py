@@ -165,6 +165,12 @@ class ModelSettings:
         value = self.secrets.get(ref) if ref else None
         return value.decode() if value else ""
 
+    def openai_key(self):
+        """The key saved for OpenAI's own address, "" when there is none."""
+        with self.lock:
+            config = self.data["backends"]["openai"]
+            return self._key("openai", config) if config["base_url"] == RESOURCE else ""
+
     def user_key(self, name):
         """Whether Pi's provider name runs with the key in the user's own Pi config: the app has none for it."""
         return bool(name) and name not in self.data["backends"]["pi_catalog"].get("key_refs", {}) and name in user_providers()

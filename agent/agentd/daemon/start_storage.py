@@ -82,7 +82,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     server.mouth_factory = mouth_factory
     server.models = models
     from live.credential import LiveCredential
-    server.live_key = LiveCredential(state_dir, secret_store)
+    server.live_key = LiveCredential(state_dir, secret_store, models.openai_key)
     server.privacy_config = args.privacy_config
     server.consent.unread_at_start = args.settings_unread
     server.consent.mark = paths.revoked(state_dir)

@@ -143,36 +143,57 @@ class LiveRoutesTest(unittest.TestCase):
         support.settle(self, "live-view", "live-route")
         self.assertFalse(self.opened[0].texts)
 
-    def test_live_key_is_independent_persistent_and_never_returned(self):
+    def test_a_session_uses_the_ai_engines_openai_key_until_it_has_its_own(self):
         self.server.avatar["visible"] = True
-        self.server.models = ModelSettings(self.config.parent, self.secrets)
+        models = self.server.models = ModelSettings(self.config.parent, self.secrets)
+        self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
         self.provide(provider.REALTIME)
-        self.assertEqual(self.request("POST", "/model/settings", {"provider": "openai", "api_key": "chat-only"})[0], 200)
-        before = self.server.models.snapshot()
-        self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": False}))
-        self.assertEqual(self.request("POST", "/live/test"), (409, {"error": "missing_api_key"}))
+        none, shared = {"has_key": False, "shared": False}, {"has_key": False, "shared": True}
+        self.assertEqual(self.request("GET", "/live/key"), (200, none))
         self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "missing_api_key"}))
-        self.assertEqual(self.request("POST", "/live/key", {"api_key": " live-only "}), (200, {"has_key": True}))
-        self.assertEqual(self.server.models.snapshot(), before)
-        self.server.live_key = LiveCredential(self.config.parent, self.secrets)
-        self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True}))
-        for path in self.config.parent.iterdir():
-            if path.is_file():
-                self.assertNotIn(b"live-only", path.read_bytes())
-        self.assertFalse(self.opened)
+
+        def openai(**fields):
+            self.assertEqual(self.request("POST", "/model/settings", {"provider": "openai", **fields})[0], 200)
+
+        def own(body, answer):
+            self.assertEqual(self.request("POST", "/live/key", body), (200, answer))
+
+        def started():
+            self.assertEqual(self.request("POST", "/live/start")[0], 200)
+            return self.opened[-1]
+
+        # A key for a relay is not OpenAI's.
+        openai(api_key="relay-key", base_url="https://relay.example.com/v1")
+        self.assertEqual(self.request("GET", "/live/key"), (200, none))
+        openai(api_key="chat-key", base_url="https://api.openai.com/v1")
+        self.assertEqual(self.request("GET", "/live/key"), (200, shared))
         with patch.dict(provider.PROVIDERS, {provider.REALTIME: self.open}):
-            self.assertEqual(self.request("POST", "/live/start")[0], 200)
-            self.assertEqual(self.opened[0].config.api_key, "live-only")
-            self.assertNotIn("live-only", repr(self.opened[0].config))
-            self.assertEqual(self.request("POST", "/model/settings", {"provider": "openai", "clear_key": True})[0], 200)
-            self.assertFalse(self.opened[0].closed.is_set())
-            self.assertEqual(self.request("POST", "/live/key", {"api_key": "new-live-key"}), (200, {"has_key": True}))
-            self.assertTrue(self.opened[0].closed.is_set())
-            self.assertEqual(self.request("POST", "/live/start")[0], 200)
-            self.assertEqual(self.opened[-1].config.api_key, "new-live-key")
-            self.assertEqual(self.request("POST", "/live/key", {"clear_key": True}), (200, {"has_key": False}))
+            session = started()
+            self.assertEqual(session.config.api_key, "chat-key")
+            openai(model="gpt-5")
+            self.assertFalse(session.closed.is_set(), "the key is the same")
+            openai(api_key="chat-key-2")
+            self.assertTrue(session.closed.is_set())
+            before = models.snapshot()
+            own({"api_key": " live-only "}, {"has_key": True, "shared": True})
+            self.assertEqual(models.snapshot(), before)
+            session = started()
+            self.assertEqual(session.config.api_key, "live-only")
+            self.assertNotIn("live-only", repr(session.config))
+            openai(clear_key=True)
+            self.assertFalse(session.closed.is_set(), "it uses its own key")
+            openai(api_key="chat-key-3")
+            self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
+            self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True, "shared": True}))
+            for path in self.config.parent.iterdir():
+                if path.is_file():
+                    self.assertNotIn(b"live-only", path.read_bytes())
+            own({"clear_key": True}, shared)
+            self.assertTrue(session.closed.is_set())
+            self.assertEqual(started().config.api_key, "chat-key-3")
+            openai(clear_key=True)
             self.assertTrue(self.opened[-1].closed.is_set())
-            self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": False}))
+            self.assertEqual(self.request("GET", "/live/key"), (200, none))
             self.assertFalse(self.secrets._values)
 
     def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):

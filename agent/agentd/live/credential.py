@@ -6,7 +6,9 @@ from infra.tokens import read_token, write_secret
 
 
 class LiveCredential:
-    def __init__(self, directory, secrets):
+    def __init__(self, directory, secrets, shared=lambda: ""):
+        """shared: the AI engine's OpenAI key, used while collaboration has none of its own."""
+        self.shared = shared
         self.path = Path(directory) / "live-openai.ref"
         self.secrets = secrets
         self.lock = threading.Lock()
@@ -18,6 +20,9 @@ class LiveCredential:
             return None
 
     def read(self):
+        return self.own() or self.shared()
+
+    def own(self):
         with self.lock:
             ref = self._reference()
             value = self.secrets.get(ref) if ref else None

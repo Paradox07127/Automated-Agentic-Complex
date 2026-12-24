@@ -7,17 +7,21 @@ from live.tables import valid_lines
 from live.provider import ProviderError
 from observation.capture import image_size
 
+def _keys(credential):
+    return {"has_key": bool(credential.own()), "shared": bool(credential.shared())}
+
+
 def _key(server, method, body):
     credential = server.live_key
     if method == "GET":
-        return 200, {"has_key": bool(credential.read())}
+        return 200, _keys(credential)
     key = body["api_key"].strip() if "api_key" in body else ""
     if "api_key" in body and (not 8 <= len(key) <= 8192 or not key.isascii() or not key.isprintable() or " " in key):
         return 400, {"error": "invalid_api_key"}
     credential.save(key)
     # Revoke the session and any outstanding handshake only after successful persistence.
     server.live.stop("key_changed")
-    return 200, {"has_key": bool(key)}
+    return 200, _keys(credential)
 
 
 def route(h, method, path):

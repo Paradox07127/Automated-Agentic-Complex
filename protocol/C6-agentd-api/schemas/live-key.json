@@ -2,16 +2,23 @@
   "type": "object",
   "properties": {
     "has_key": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Collaboration has a key of its own."
+    },
+    "shared": {
+      "type": "boolean",
+      "description": "The AI engine has an OpenAI key, which a session without its own uses."
     }
   },
   "required": [
-    "has_key"
+    "has_key",
+    "shared"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "has_key": false
+      "has_key": false,
+      "shared": true
     }
   ]
 }

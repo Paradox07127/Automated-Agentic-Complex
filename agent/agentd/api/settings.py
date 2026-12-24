@@ -34,8 +34,11 @@ class SettingsMixin:
         path = urlparse(self.path).path
         try:
             if path == "/model/settings":
-                before = models.snapshot()
+                before, live = models.snapshot(), self.server.live_key
+                key = live and live.read()
                 result = models.save(body)
+                if live and live.read() != key:
+                    self.server.live.stop("key_changed")
                 agent = self.server.character_agent
                 if agent is not None:
                     after = models.snapshot()

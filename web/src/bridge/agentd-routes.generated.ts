@@ -2421,7 +2421,7 @@ export interface AnnotationGoneResponse { removed: boolean }
 export interface AnnotationPressedResponse { waited: boolean }
 
 /** protocol/C6-agentd-api/schemas/live-key.json */
-export interface LiveKeyResponse { has_key: boolean }
+export interface LiveKeyResponse { has_key: boolean; shared: boolean }
 
 /** protocol/C6-agentd-api/schemas/live-test.json */
 export interface LiveTestResponse { ok: boolean }

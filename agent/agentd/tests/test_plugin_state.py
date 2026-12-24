@@ -51,7 +51,7 @@ class PluginStateTest(unittest.TestCase):
         with running("screen_reading", "light_ai"):
             self.assertEqual(collect(server())["screen_reading"]["state"], "usable")
 
-    def test_live_uses_its_own_key_instead_of_the_chat_account(self):
+    def test_live_needs_a_key_whatever_the_chat_account(self):
         with running("screen_live"):
             absent = collect(server(live_key=NS(read=lambda: "")))["screen_live"]
             self.assertEqual(absent["state"], "missing_account")

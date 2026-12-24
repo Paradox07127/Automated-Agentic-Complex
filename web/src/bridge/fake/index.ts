@@ -223,10 +223,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   let liveOn = false;
   const liveState = () => ({ on: liveOn, wanted: liveOn, reason: liveOn ? null : 'no_session', ended: null, frame_side: 1280, receiving: false, phase: liveOn ? 'waiting' : 'idle', pending: 0 });
   const liveRoutes: MockRoute[] = [
-    { method: 'GET', path: '/live/key', handler: () => ({ status: 200, body: { has_key: liveKey } }) },
+    { method: 'GET', path: '/live/key', handler: () => ({ status: 200, body: { has_key: liveKey, shared: false } }) },
     { method: 'POST', path: '/live/key', handler: ({ body }) => {
       liveKey = typeof (body as { api_key?: string })?.api_key === 'string';
-      return { status: 200, body: { has_key: liveKey } };
+      return { status: 200, body: { has_key: liveKey, shared: false } };
     } },
     { method: 'GET', path: '/live/state', handler: () => ({ status: 200, body: liveState() }) },
     { method: 'POST', path: '/live/test', handler: () => ({ status: 200, body: { ok: liveKey } }) },
