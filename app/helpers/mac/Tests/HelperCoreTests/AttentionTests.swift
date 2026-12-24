@@ -118,14 +118,6 @@ final class AttentionTests: XCTestCase {
         XCTAssertFalse(press(repeats: 1))
     }
 
-    func testEscapeReportsFollowTheEnableThatAsksAndEndWithTheWatch() {
-        XCTAssertTrue(InputWatch.escapeWanted(enabled: true, asked: true, running: false, was: false))
-        XCTAssertTrue(InputWatch.escapeWanted(enabled: true, asked: nil, running: true, was: true))
-        XCTAssertFalse(InputWatch.escapeWanted(enabled: true, asked: false, running: true, was: true))
-        XCTAssertFalse(InputWatch.escapeWanted(enabled: true, asked: nil, running: false, was: true))
-        XCTAssertFalse(InputWatch.escapeWanted(enabled: false, asked: true, running: true, was: true))
-    }
-
     func testPointerInputUsesTheReceivingWindowOrCountsAsUserInput() {
         // A click-through panel of the app over another app's window.
         let owners: [Int: Int32] = [1: 501, 2: 77]

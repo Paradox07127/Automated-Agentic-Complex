@@ -86,6 +86,8 @@ class GateDaemonTest(unittest.TestCase):
         self.write('private/release/release.json', json.dumps(dict(character_catalog='.local/output/rel-1/library/current.json',
             ui_art='.local/output/ui-art-1/art')))
         self.write('agent/.venv/bin/python', 'stub')
+        for path in gate_daemon.WIN_DESKTOP_SOURCES:
+            self.write(path + '/source', '1\n')
         for name in ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock'):
             self.write(name, 'pkg==1 --hash=sha256:' + '0' * 64 + '\n')
         self.write('agent/agentd/character_agent/pi-runtime/package-lock.json', '{"pi": 1}\n')
@@ -236,11 +238,12 @@ class GateDaemonTest(unittest.TestCase):
     WIN_DOC = {'suites': {}, 'profiles': {'win-ci': {'phases': [
         {'lanes': [['win-sync', 'protocol-win'], ['helper-win']]}, {'lanes': [[{'suites': ['electron-e2e-win']}]]}]}}}
 
-    def win_run(self, sync=0, tests=(), gpu=0, ends=lambda: None):
+    def win_run(self, sync=0, tests=(), gpu=0, ends=lambda: None, desktop=(), tick=False):
         """win_run on c0 with a stub Windows host whose GPU is gpu percent busy: sync exits sync; each test leaves a receipt
-        whose red suites are the next of tests, or exits the next of tests without a receipt when that is a code. ends runs while a test does."""
+        whose red suites are the next of tests, or exits the next of tests without a receipt when that is a code. ends runs while a test
+        does. The desktop scenarios exit the next of desktop, 75 (the host is in use) after the last. tick: win_tick, not win_run."""
         import gate
-        tests, self.uncached = list(tests), []
+        tests, self.uncached, desktop, self.desktops = list(tests), [], list(desktop), 0
         store = self.daemon.gw / '.local/gate-receipts/win'
 
         def winhost(log, timeout, *args):
@@ -248,6 +251,9 @@ class GateDaemonTest(unittest.TestCase):
                 return sync
             if args[0] != 'test':
                 return 0
+            if '--when-idle' in args:
+                self.desktops += 1
+                return desktop.pop(0) if desktop else 75
             self.uncached.append('--no-cache' in args)
             ends()
             red = tests.pop(0)
@@ -261,7 +267,12 @@ class GateDaemonTest(unittest.TestCase):
         with mock.patch.object(self.daemon, 'winhost', winhost), \
                 mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: gpu), \
                 mock.patch.object(gate, 'load_suites', return_value=self.WIN_DOC):
-            self.daemon.win_run(self.c0, threading.Event())
+            if tick:
+                self.write('private/remote/winhost.py', '')
+                self.daemon.win_retry_at = 0
+                self.daemon.win_tick(threading.Event())
+            else:
+                self.daemon.win_run(self.c0, threading.Event())
         return gate_daemon.rev(self.repo, 'refs/endfield/green-win')
 
     def test_only_a_passing_windows_run_moves_green_win(self):
@@ -271,6 +282,32 @@ class GateDaemonTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertIsNone(self.win_run(**how))
         self.assertEqual(self.win_run(tests=[[]]), self.c0)
+
+    def test_the_desktop_scenarios_run_when_the_windows_host_is_idle_and_say_so_when_they_did_not(self):
+        self.git('update-ref', gate_daemon.GREEN, self.c0)
+        shown = lambda: next(line for line in self.status().splitlines() if line.startswith(gate_daemon.WIN_DESKTOP))
+        # In use: the tier passes without them, and says that nobody has checked them.
+        self.assertEqual(self.win_run(tests=[[]]), self.c0)
+        receipt = json.loads(Path(self.daemon.load()['win']['receipt']).read_text(encoding='utf-8'))
+        self.assertEqual(shown(), receipt['desktop'])
+        self.assertEqual(shown(), 'helper-win desktop scenarios: not checked since the start')
+        # Idle later, on the same commit: red twice takes the verdict back.
+        self.assertIsNone(self.win_run(tick=True, desktop=[1, 1]))
+        self.assertEqual((self.daemon.load()['win']['result'], self.daemon.load()['win']['red'], self.desktops),
+                         ('FAIL', [gate_daemon.WIN_DESKTOP], 2))
+        self.assertIn(' FAIL at ', shown())
+        # A new commit runs them again; still in use, the same sources stay red.
+        self.c0 = passed = self.commit_file('one', '1', 'Change one')
+        self.assertIsNone(self.win_run(tests=[[]]))
+        self.assertEqual(self.win_run(tests=[[]], desktop=[1, 0]), passed)
+        # Their result holds until the helper or its protocol changes.
+        self.c0 = self.commit_file('two', '2', 'Change two')
+        self.assertEqual((self.win_run(tests=[[]]), self.desktops), (self.c0, 0))
+        self.c0 = self.commit_file('app/helpers/windows/source', '2', 'Change the helper')
+        self.assertEqual((self.win_run(tests=[[]]), self.desktops), (self.c0, 1))
+        self.assertEqual(shown(), f'helper-win desktop scenarios: not checked since {passed[:12]}')
+        self.git('update-ref', gate_daemon.GREEN, self.c0)
+        self.assertEqual(self.win_run(tick=True, desktop=[1, 1]), passed)
 
     def electron_pack(self):
         """A main whose sources the fingerprint reads, with npm and build_app stubs."""

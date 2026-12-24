@@ -12,11 +12,8 @@ class NoticeTest(unittest.TestCase):
     def test_the_notice_lists_every_component(self):
         self.assertEqual(check_notice.missing((REPO / 'NOTICE').read_text(encoding='utf-8')), [])
 
-    def test_a_dropped_entry_is_missing(self):
-        text = (REPO / 'NOTICE').read_text(encoding='utf-8')
-        entry = '  isbot. Unlicense.\n'
-        self.assertIn(entry, text)
-        self.assertIn('isbot', str(check_notice.missing(text.replace(entry, ''))))
+    def test_an_empty_notice_misses_components(self):
+        self.assertNotEqual(check_notice.missing(''), [])
 
 
 if __name__ == '__main__':

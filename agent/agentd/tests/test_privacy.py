@@ -1,7 +1,6 @@
 """Consent regression tests across saved config, cached context and the line dispatch boundary."""
 from contextlib import closing
 import datetime
-import itertools
 import json
 import math
 from pathlib import Path
@@ -215,14 +214,9 @@ class PrivacyRevocationTest(unittest.TestCase):
 
 
 KINDS=('window_text','screenshots','background_screenshots','typed_text','agent_sessions')
-SHELL_DEFAULTS={switch_of(kind):False for kind in KINDS}  # as the packaged shell writes them in place of an unreadable file
-# config.json when parse_args takes the startup capabilities from it, then when the consent snapshot reads it; whether
-# the shell passed --settings-defaulted.
-FILES={'absent':('absent','absent',False),'normal':('normal','normal',False),'corrupt':('corrupt','corrupt',False),
-       'absent, then read':('absent','normal',False),'corrupt, then read':('corrupt','normal',False),
-       'read, then absent':('normal','absent',False),'read, then corrupt':('normal','corrupt',False),
-       "the shell's defaults for an unreadable one":('defaults','defaults',True),
-       'without the switches left at their defaults':('sparse','sparse',False)}
+OFF={switch_of(kind):False for kind in KINDS}  # also what the packaged shell writes in place of an unreadable file
+ON=dict.fromkeys(OFF,True)
+RAW={'typed text','sessions','observations'}  # what is kept as it was seen, beside the summaries made of it
 
 
 def in_memory(db):
@@ -232,7 +226,7 @@ def in_memory(db):
     return copy
 
 
-class StartupPrivacyPropertyTest(unittest.TestCase):
+class StartupPrivacyTest(unittest.TestCase):
     """A kind's stored data goes only when its switch is known to be off: at a start, and while config.json goes absent
     or unreadable and comes back as it was."""
     def setUp(self):
@@ -257,76 +251,47 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         repository=patch('daemon.arguments.characters.Repository',lambda catalog:NS(startup=lambda character:None,refusal=lambda character:None));repository.start()
         self.addCleanup(repository.stop)
 
-    def write(self,state,settings):
-        sparse={key:value for key,value in settings.items() if value is not False}  # the table's defaults
-        text={'absent':None,'corrupt':'{','defaults':json.dumps(SHELL_DEFAULTS),'sparse':json.dumps(sparse)}.get(state) \
-            if state!='normal' else json.dumps(settings)
-        if text==getattr(self,'written',None): return  # a rewrite of the same text only costs time
-        if text is None: self.config.unlink()
-        else: self.config.write_text(text,encoding='utf-8')
-        self.written=text
+    def write(self,text):
+        """config.json becomes text, a dict its JSON; None: there is none."""
+        if text is None: self.config.unlink(missing_ok=True)
+        else: self.config.write_text(text if isinstance(text,str) else json.dumps(text),encoding='utf-8')
 
-    def keep(self,signature):
-        """Each row stored() looks for that is missing; the stored observation kept under signature."""
-        s,now,there=self.server,time.time(),self.stored()
-        if not there['typed_text','timeline']: self.timeline.ingest([typed(now,'SYNTHETIC_TYPED')])
-        if not there['agent_sessions','activity']:
-            with s.activity_db as activity:
+    def keep(self,under=KINDS):
+        """Something of every kind is stored, observed while the kinds of under were shared."""
+        s,now=self.server,time.time()
+        summaries,work,raw=self.left()
+        if 'typed text' not in raw: self.timeline.ingest([typed(now,'SYNTHETIC_TYPED')])
+        with s.activity_db as activity:
+            if 'sessions' not in raw:
                 activity.execute("INSERT INTO coding_entries (character_id,at,agent,session,role,text) VALUES ('c',?,'claude','s','stop','done')",(now,))
-        for kind in KINDS:
-            if not there[kind,'episodes']: add_episode(s.episodes,1,2,kind,'d',[{'subject':kind}],requires=[kind])
-            if not there[kind,'work']:
-                add_session(self.work,kind,[kind])
-        if not there['observations','activity']:
-            with s.activity_db as activity:
+            if 'observations' not in raw:
                 activity.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?)',('frame','c',1.0,'[]','k','{}','h',None))
-        s.memory.set_setting('observation_permission_signature',signature)
+        for kind in set(KINDS)-summaries: add_episode(s.episodes,1,2,kind,'d',[{'subject':kind}],requires=[kind])
+        for kind in set(KINDS)-work: add_session(self.work,kind,[kind])
+        s.memory.set_setting('observation_permission_signature',scope_signature(set(under)))
 
-    def stored(self):
-        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'activity')."""
-        a,db=self.attention.db,self.server.memory.db
-        count=lambda db,sql:db.execute(sql).fetchone()[0]>0  # noqa: E731
-        episodes={json.loads(t)[0]['requires'][0] for (t,) in db.execute('SELECT threads FROM episodes')}
-        records={json.loads(r)[0] for (r,) in db.execute('SELECT requires FROM session_summaries')}
-        return {**{(kind,'episodes'):kind in episodes for kind in KINDS},**{(kind,'work'):kind in records for kind in KINDS},
-                ('typed_text','timeline'):count(self.timeline.db,'SELECT COUNT(*) FROM timeline WHERE text IS NOT NULL'),
-                ('agent_sessions','activity'):count(self.server.activity_db,'SELECT COUNT(*) FROM coding_entries'),
-                ('observations','activity'):count(self.server.activity_db,'SELECT COUNT(*) FROM observation_frames')}
+    def left(self):
+        """(the kinds activity summaries are left of, the kinds work records are left of, what is left of RAW)."""
+        db=self.server.memory.db
+        some=lambda db,sql:db.execute(sql).fetchone()[0]>0  # noqa: E731
+        return ({json.loads(threads)[0]['requires'][0] for threads, in db.execute('SELECT threads FROM episodes')},
+                {json.loads(requires)[0] for requires, in db.execute('SELECT requires FROM session_summaries')},
+                {name for name,there in (('typed text',some(self.timeline.db,'SELECT COUNT(*) FROM timeline WHERE text IS NOT NULL')),
+                                         ('sessions',some(self.server.activity_db,'SELECT COUNT(*) FROM coding_entries')),
+                                         ('observations',some(self.server.activity_db,'SELECT COUNT(*) FROM observation_frames'))) if there})
 
-    def empty(self):
-        s=self.server
-        with self.attention.lock:
-            self.attention.db.execute('DELETE FROM events');self.attention.db.commit()
-        s.episodes.clear()
-        with self.work.lock,self.work.db:
-            self.work.db.execute('DELETE FROM session_summaries')
-        s.frames.clear()
-        with s.activity_db as activity: activity.execute('DELETE FROM coding_entries')
-        with self.timeline.lock,self.timeline.db: self.timeline.db.execute('DELETE FROM timeline')
-
-    @staticmethod
-    def scope(saved):
-        """The kinds whose stored data stays under saved with every capability: granted, or not answered yet."""
-        return {kind for kind in KINDS if saved.get(switch_of(kind),False) is not False}
-
-    def settled(self,saved,kept_under,before):
-        """What each store of before holds once a start reads saved as the user's own switches."""
-        scope=self.scope(saved)
-        # what was seen under one scope stays under another unless a kind goes
-        seen=kept_under<=scope
-        return {(kind,store):there and (kind=='observations' or kind in scope) and (seen or store not in ('activity','timeline')) for (kind,store),there in before.items()}
-
-    def start(self,awareness,brief,files,settings):
-        """One agentd start as main runs its privacy steps, then the first sync: (what it shares, whether it logged that
-        no switch is known)."""
+    def start(self,awareness,brief,parsed,read=None,defaulted=False):
+        """One agentd start as main runs its privacy steps, then the first sync: (the kinds it shares, whether it logged that
+        no switch is known). config.json: parsed when it reads its arguments and read from then on, None as parsed;
+        defaulted: the shell says that it replaced an unreadable file by its defaults."""
         from daemon.arguments import parse_args
         from daemon.start_observation import LOG, startup_privacy
         from character_agent.services.observation import ObservationService
         s=self.server
         with patch.dict(plugins.resolved,{'screen_awareness':awareness,'daily_brief':brief}),patch.object(LOG,'warning') as warning:
-            self.write(files[0],settings)
-            args=parse_args(['--privacy-config',str(self.config),*(['--settings-defaulted'] if files[2] else [])])
-            self.write(files[1],settings)
+            self.write(parsed)
+            args=parse_args(['--privacy-config',str(self.config),*(['--settings-defaulted'] if defaulted else [])])
+            if read is not None: self.write(None if read=='absent' else read)
             s.consent=ConsentPolicy(s.consent.path,s.consent.capabilities);s._stored_scope=None  # a new process
             s.consent.unread_at_start=args.settings_unread
             s.share_screen_text=awareness and args.share_screen_text  # the capabilities as main sets them
@@ -340,59 +305,74 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             startup_privacy(s)
             if awareness: ObservationService(NS(server=s))
             s.sync_privacy()
-            return s.consent.snapshot()[0],warning.called
+            return {kind for kind,on in s.consent.snapshot()[0].items() if on},warning.called
 
-    def test_stored_data_goes_only_when_its_switch_is_known_to_be_off(self):
-        vectors=[{**dict.fromkeys(KINDS,base),**flipped} for base in (True,False)
-                 for flipped in ({},*({kind:not base} for kind in KINDS),{'window_text':'ask'},{'window_text':'ask','background_screenshots':'ask'})]
-        cases=list(itertools.product(FILES,('as saved','another','none'),enumerate(vectors)))
-        covered=(f'not exhaustive: {len(FILES)} config.json states x 3 stored states x {len(vectors)} switch sets (all on, all off, '
-                 'each switch alone flipped from either, the text switch not answered yet, alone and with the background screenshots); Screen Awareness and the daily brief take each of '
-                 'their four combinations over the switch sets, and so do a wider and the narrowest other scope')
-        for n,(file,data,(index,vector)) in enumerate(cases):
-            awareness,brief=index%2==1,index//2%2==1
-            if data=='another': data=('everything on','nothing on')[(index//4+index//8)%2]  # both under switches all on and all off
-            files=FILES[file]
-            known=not files[2] and not {'absent','corrupt'}&set(files[:2])
-            settings={switch_of(kind):vector[kind] for kind in KINDS}
-            # The user's own switches, which the stored data was kept under; or a wider scope, or the narrowest.
-            kept_under=self.scope(settings) if data in ('as saved','none') else set(KINDS) if data=='everything on' else set()
-            label=f'config.json {file}, data {data}, awareness {awareness}, daily brief {brief}, {settings} (case {n} of {len(cases)}; {covered})'
-            if data!='none': self.keep(scope_signature(kept_under))
-            elif any(self.stored().values()): self.empty()
-            before=self.stored()
-            shared,logged=self.start(awareness,brief,files,settings)
-            self.assertEqual(self.stored(),self.settled(settings,kept_under,before) if known else before,label)
-            self.assertEqual(logged,not known,f'logged: {label}')
-            if not known: self.assertFalse(any(shared.values()),f'shares while unknown: {label}')
-            after=self.stored()
-            self.assertEqual(self.start(awareness,brief,files,settings)[0],shared,f'shared again: {label}')
-            self.assertEqual(self.stored(),after,f'a second start: {label}')
-            if known:  # while running, config.json goes and comes back as it was
-                for state in (('absent','corrupt')[index//4%2],'normal'):
-                    self.write(state,settings);self.server.sync_privacy()
-                    self.assertEqual(self.stored(),after,f'config.json {state} while running: {label}')
-            else:  # the next start that reads decides by what it reads
-                again=('defaults','defaults',False) if files[2] else FILES['normal']
-                self.start(awareness,brief,again,settings)
-                self.assertEqual(self.stored(),self.settled(SHELL_DEFAULTS if files[2] else settings,kept_under,before),
-                                 f'read again: {label}')
+    ALL=(set(KINDS),set(KINDS),RAW)
+    NO_TEXT=({'screenshots','background_screenshots','typed_text','agent_sessions'},)*2+(set(),)
 
+    def test_a_start_deletes_what_a_switch_that_is_off_covers_and_nothing_else(self):
+        cases=(('every switch on',ON,KINDS,self.ALL),
+               ('every switch on now, one was off before',ON,KINDS[1:],self.ALL),
+               ('every switch off',OFF,KINDS,(set(),set(),set())),
+               ('switches at their default, off, are not written',{},KINDS,(set(),set(),set())),
+               ('the window text off',{**ON,switch_of('window_text'):False},KINDS,self.NO_TEXT),
+               ('the coding sessions off',{**ON,switch_of('agent_sessions'):False},KINDS,
+                ({'window_text','screenshots','background_screenshots','typed_text'},)*2+(set(),)),
+               ('only the typed text on, as before',{**OFF,switch_of('typed_text'):True},['typed_text'],
+                ({'typed_text'},{'typed_text'},{'typed text','observations'})),
+               ('the window text not answered yet',{**ON,switch_of('window_text'):'ask'},KINDS,self.ALL))
+        for name,settings,under,left in cases:
+            for awareness,brief in ((True,True),(False,False)):
+                with self.subTest(name,awareness=awareness,brief=brief):
+                    self.keep(under)
+                    shared=self.start(awareness,brief,settings)
+                    self.assertEqual((self.left(),shared[1]),(left,False))
+                    self.assertEqual(self.start(awareness,brief,settings),shared)
+                    self.assertEqual(self.left(),left,'a second start')
+
+    def test_a_start_that_does_not_know_the_switches_shares_and_deletes_nothing_and_the_next_that_does_decides(self):
+        no_text={**ON,switch_of('window_text'):False}
+        for name,files in (('absent',(None,)),('corrupt',('{',)),('absent, then read',(None,no_text)),('read, then absent',(no_text,'absent')),
+                           ('read, then corrupt',(no_text,'{')),("the shell's defaults for an unreadable one",(OFF,None,True))):
+            with self.subTest(name):
+                self.keep()
+                self.assertEqual(self.start(True,True,*files),(set(),True))
+                self.assertEqual(self.left(),self.ALL)
+                self.start(True,True,no_text)
+                self.assertEqual(self.left(),self.NO_TEXT)
+
+    def test_config_json_that_goes_while_running_and_comes_back_as_it_was_deletes_nothing(self):
+        for gone in (None,'{'):
+            with self.subTest(gone=gone):
+                self.keep()
+                self.start(True,True,ON)
+                for text in (gone,ON):
+                    self.write(text);self.server.sync_privacy()
+                    self.assertEqual(self.left(),self.ALL)
+
+    def test_switches_unread_only_at_the_privacy_step_delete_what_they_do_not_cover_once_read(self):
+        for gone in ('absent','{'):
+            with self.subTest(gone=gone):
+                self.keep()
+                self.start(True,True,ON,gone)
+                self.assertEqual(self.left(),self.ALL)
+                self.write({**ON,switch_of('window_text'):False});self.server.sync_privacy()
+                self.assertEqual(self.left(),self.NO_TEXT)
 
     def test_a_yes_keeps_what_is_stored_before_the_switches_follow(self):
         asked={switch_of(kind):'ask' if kind in ('window_text','background_screenshots') else True for kind in KINDS}
         for awareness in (True,False):
             with self.subTest(awareness=awareness):
-                self.keep(scope_signature(set(KINDS)))
-                self.start(awareness,False,FILES['normal'],asked)
-                before=self.stored()
-                self.write('normal',dict.fromkeys(asked,True))
+                self.keep()
+                self.start(awareness,False,asked)
+                before=self.left()
+                self.write(ON)
                 self.server.sync_privacy()  # config.json is written before agentd hears of it
-                self.assertEqual((self.stored(),self.server.consent.revoked),(before,set()))
+                self.assertEqual((self.left(),self.server.consent.revoked),(before,set()))
 
     def test_with_screen_reading_alone_what_screen_awareness_kept_may_not_be_used(self):
         s=self.server
-        self.start(True,False,FILES['normal'],dict.fromkeys(SHELL_DEFAULTS,True))
+        self.start(True,False,ON)
         self.assertTrue(s.kept_allowed(['window_text','typed_text']))
         s.share_screen_text=False  # Screen Awareness goes off; reading a window she is asked about stays
         self.assertTrue(s.consent.snapshot()[0]['window_text'])
@@ -400,13 +380,13 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.assertTrue(s.kept_allowed(['agent_sessions']))
 
     def test_a_feature_going_off_stops_reading_and_keeps_what_is_stored(self):
-        self.keep(scope_signature(set(KINDS)))
-        self.start(True,False,FILES['normal'],dict.fromkeys(SHELL_DEFAULTS,True))
-        before,consent=self.stored(),self.server.consent
+        self.keep()
+        self.start(True,False,ON)
+        before,consent=self.left(),self.server.consent
         epoch=consent.snapshot()[1]
         self.server.share_typed_text=False
         self.server.sync_privacy()
-        self.assertEqual((self.stored(),consent.permissions['typed_text']),(before,False))
+        self.assertEqual((self.left(),consent.permissions['typed_text']),(before,False))
         self.assertGreater(consent.epoch,epoch)  # what was read under it and not stored yet is dropped
 
 

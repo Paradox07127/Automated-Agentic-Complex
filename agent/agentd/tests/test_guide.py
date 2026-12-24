@@ -2,6 +2,7 @@
 from pathlib import Path
 import math
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -120,6 +121,29 @@ class GuideTurnTest(test_server.FeedServerCase):
 
     def clause_ids(self):
         return sorted(self.server.speech.clauses, key=lambda s: self.server.speech.clauses[s][1])
+
+    def test_a_stop_that_lands_while_an_asked_look_is_requested_withdraws_it(self):
+        server, capture, asked, stops = self.server, self.server.capture, [], []
+        server._controls_target = lambda window: None
+        real = capture.look
+
+        def look(*args, **options):
+            status, looked = real(*args, **options)
+            stop = threading.Thread(target=server.cancel_turn, args=("stop",))
+            stop.start()
+            stops.append(stop)
+            stop.join(0.05)  # the stop waits for the turn lock the request is made under
+            asked.append(looked.get("request_id"))
+            return status, looked
+
+        with patch.object(capture, "look", look):
+            self.assertEqual(self.request("POST", "/say", {"text": "这个怎么弄", "look": True})[0], 202)
+            self.assertTrue(wait_for(lambda: asked, 5))
+            for stop in stops:
+                stop.join(5)
+            self.assertTrue(wait_for(lambda: not server._live_lines, 5))
+        window = capture.observation(asked[0])["window_id"]
+        self.assertEqual(capture.image(asked[0], window, test_capture.png())[0], 404)
 
     def test_a_look_reads_the_windows_controls_into_the_turn_and_frames_a_line_when_its_clause_starts_playing(self):
         said, _ = self.look()

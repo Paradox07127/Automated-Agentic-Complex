@@ -554,6 +554,18 @@ test('BlacklistFile: a saved change applies at the next read; no file, invalid J
   }
 });
 
+test('the title goes out as it is, and the exclusions are read at each beat', async () => {
+  const front = sampleResult().front as { window: object };
+  const o = { blacklist: NO_RULES, helper: { 'attention.sample': ok(sampleResult({ front: { ...front, window: { ...front.window, title: 'From a.b@example.com' } } })) } };
+  const t = setup(o);
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'From a.b@example.com');
+  o.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] });
+  for (let s = 0; s < 5; s++) await t.second();
+  assert.deepEqual(t.posts.at(-1)!.front, { app: '<hidden>' });
+});
+
 test('incognito: an exclusion list with nothing on it still hides an incognito window in the beat', async () => {
   for (const incognito of [true, false]) {
     const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',

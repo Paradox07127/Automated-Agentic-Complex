@@ -7,8 +7,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.check_result import parse  # noqa: E402
 from sessions.codex_log import CodexLog, _code_call  # noqa: E402
-from support import A6  # noqa: E402
 
+# Research A6: the only body keys a payload derived from an agent's session log may carry.
+A6 = {"hook_event_name", "session_id", "tool_name", "prompt", "tool_input", "tool_response", "tool_output", "result",
+      "last_assistant_message", "error_type", "error", "permission_suggestions", "session_title", "transcript_path",
+      "agent_id", "turn_id", "prompt_id", "cwd", "notification_type", "agentd_origin", "agentd_started_at"}
 SHELL_ARGS = {"cmd": "ls -la", "workdir": "/work", "yield_time_ms": 1000}
 PATCH = "*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch\n"
 

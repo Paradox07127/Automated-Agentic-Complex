@@ -117,16 +117,16 @@ class StackViewTest(unittest.TestCase):
         self.feed = CountedFeed()
         self.view = StackView(self.feed, self.sources, lambda: self.settings, self.inbox)
         self.sources.rows["approvals"] = [approval()]
-        with patch("daemon.stack_view.BRIEF_LIFE", 1.5):
+        with patch("daemon.stack_view.BRIEF_LIFE", 0.4):
             self.follow()
             self.feed.publish("announce", announce(1))
             support.until(self, lambda: "announce-1" in self.cards())
-            ends = time.time() + 1.5
+            ends = time.time() + 0.4
         support.until(self, lambda: "announce-1" not in self.cards())
         self.assertLess(time.time() - ends, 0.2)
         time.sleep(0.1)
         waits = self.feed.waits
-        time.sleep(1.2)
+        time.sleep(0.6)
         self.assertEqual((list(self.cards()), self.feed.waits), (["a1"], waits), "an approval alone waits for an event or the 30 s read")
 
     def test_an_approval_stays_through_a_failed_read_and_goes_once_it_is_no_longer_listed(self):

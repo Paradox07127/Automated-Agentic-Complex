@@ -179,9 +179,6 @@ enum InputWatch {
         return data
     }
 
-    /// Escape reports after an input.watch request: an enable's `escape`, else kept while the watch runs; off with a stop.
-    static func escapeWanted(enabled: Bool, asked: Bool?, running: Bool, was: Bool) -> Bool { enabled && (asked ?? (running && was)) }
-
     static func escapePress(asked: Bool, type: CGEventType, key: () -> (code: Int64, autorepeat: Int64)) -> Bool {
         guard asked, type == .keyDown else { return false }
         let key = key()
@@ -196,7 +193,8 @@ enum InputWatch {
     static func watch(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let enabled = flag(params, "enabled")
         if enabled { own = params["own_pids"].map(pidsParam) }
-        escape = escapeWanted(enabled: enabled, asked: JSON.bool(params["escape"]), running: state.on, was: escape)
+        // An enable that does not say keeps the Escape reports of the watch that runs.
+        escape = enabled && (JSON.bool(params["escape"]) ?? (state.on && escape))
         let presses = flag(params, "presses_only")
         guard enabled != state.on || enabled && presses != pressesOnly else { return .success(["watching": enabled]) }
         state.stop()

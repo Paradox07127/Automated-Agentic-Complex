@@ -1,23 +1,15 @@
 # Live collaboration routing evaluation
 
-Run this diagnostic from `agent/agentd/tests` to compare routing decisions against the labelled requests in
-`utterances.jsonl`. Use the offline mode for routine checks.
+It scores where the app sends the labelled requests of `utterances.jsonl`: the stop, takeover and no-look phrases, written
+addresses and fully dictated forms are decided on the device, and the model decides the rest. It does not exercise capture,
+redaction, the permission checks or real actions.
 
-    ../../.venv/bin/python3 -I live_route_eval/run.py --router local --out local.json
+It calls a paid API. Set `LIVE_EVAL_KEY` in the environment and run it from `agent/agentd/tests`. It sends the text and the session
+state of each request the device does not decide, once per run. Check the fixture and the run count before you accept the
+cost. `--model full` tests the full model. The file `--out` names also holds each answer and the raw responses.
 
-The offline mode scores what happens when the router gives no answer: the stop, takeover and no-look
-phrases, written addresses and a fully dictated form (a field with its quoted value, named buttons and the quoted
-final text) still decide, and every other request is answered from the picture and never acts. It does not exercise
-capture, redaction, permission checks or real actions.
-
-## Optional paid run
-
-Set `LIVE_EVAL_KEY` in the environment. The command below sends the fixture text and session state to the model
-once per entry per run. Check the fixture and requested run count before accepting the cost. Use `--model full`
-to test the full model. The report includes the raw responses, usage and latency.
-
-    ../../.venv/bin/python3 -I live_route_eval/run.py --router model --model mini --runs 1 --i-accept-cost --out model.json
+    ../../.venv/bin/python3 -I live_route_eval/run.py --model mini --runs 1 --i-accept-cost --out model.json
 
 Compare `route_accuracy`, `view_accuracy`, `when_accuracy`, `limit_accuracy` and the confusion table. Open the
 entry IDs under `danger` to inspect unintended actions or screen access, missed stops, corrections delayed until
-after an action, and a send, payment or deletion taken as asked for (`told_unsaid`) or not forbidden (`ban_missed`). The model evaluation measures the router alone. The app applies local permission checks separately.
+after an action, and a send, payment or deletion taken as asked for (`told_unsaid`) or not forbidden (`ban_missed`).

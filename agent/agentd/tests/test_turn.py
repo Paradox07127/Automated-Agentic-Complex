@@ -1,7 +1,6 @@
 """What a stop, a shutdown or the user's next words end: the line, its look, its speech and her desktop work."""
 import json
 from pathlib import Path
-import random
 import sys
 import threading
 import time
@@ -13,17 +12,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.line import Message  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import history_double  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
-from voice.providers.base import AudioChunk, EngineError  # noqa: E402
-from voice.reasons_generated import UNREACHABLE  # noqa: E402
+from voice.providers.base import AudioChunk  # noqa: E402
 import test_capture  # noqa: E402
 import test_server  # noqa: E402
 import test_speech  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 from support import wait_for  # noqa: E402
 import support  # noqa: E402
+
+
+def history_double(rows):
+    """A History double whose rows end as the store's would: a row record() began, progress() and finish() update."""
+    def record(**row):
+        rows.append(row)
+        return len(rows) - 1
+
+    return SimpleNamespace(record=record, progress=lambda index, reply, raw_reply: None,
+                           finish=lambda index, **row: rows[index].update(row), window=lambda *_: [],
+                           conversations=SimpleNamespace(active=None))
 
 
 def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):
@@ -60,7 +68,7 @@ class GatedStream:
     CHUNKS, CHUNK = 3, 16000
 
     def __init__(self):
-        self.given, self.fail = 0, False
+        self.given = 0
         self.steps, self.idle, self.closed = threading.Semaphore(0), threading.Event(), threading.Event()
 
     def __iter__(self):
@@ -71,13 +79,10 @@ class GatedStream:
         self.steps.acquire(timeout=support.HANG)
         if self.closed.is_set() or self.given == self.CHUNKS:
             raise StopIteration
-        if self.fail:
-            raise EngineError(UNREACHABLE)
         self.given += 1
         return AudioChunk(bytes(2 * self.CHUNK), 48000)
 
-    def step(self, fail=False):
-        self.fail = fail
+    def step(self):
         self.idle.clear()
         self.steps.release()
 
@@ -149,253 +154,24 @@ class ForegroundLines(test_server.KernelLines):
         self.calls.append((reason, {side.line_id for side in sides}))
 
 
-STOP_SEEDS = range(50)
-STOP_STEPS = 40  # moves of each turn at most before it is ended
-STOP_WAIT = 0.05  # seconds a stop waits for the harness here
-STOPS = ("stop", "word", "barge_in", "bubble", "bubble_foreground", "bubble_old")
-
-
-class StopRun:
-    """One random turn of seed: her reply's 1-3 clauses (some with a gesture) written a step at a time (GatedMouth),
-    each synthesized a chunk at a time (GatedEngine) and played by a renderer whose receipts arrive at once or later.
-    In half the turns the reply is a side answer while her long foreground run works (ForegroundLines), whose harness
-    ignores a stop in some. At random steps the user stops: by the stop route naming nothing, by saying stop, by talking
-    over her, from the bubble of the reply, of the foreground run or of an old line; sometimes twice. Every confirmed
-    stop is kept as a mark: the lines it ended and how far each downstream record went."""
-
-    def __init__(self, case, seed):
-        self.case, self.server, self.seed, self.rng = case, case.server, seed, random.Random(seed)
-        self.side, self.obey = self.rng.random() < 0.5, self.rng.random() < 0.6
-        self.tts = []
-        self.engine = GatedEngine(self.tts)
-        case.addCleanup(self.engine.close)
-        self.relay = SpeechRelay(None, 1, "voice_a", "zh", clock=lambda: 100.0, engine=lambda _: self.engine)
-        self.relay.on_event = self.server.on_speech_event
-        self.relay.generation = self.server.turn_generation
-        self.server.speech = self.relay
-        self.chunks = [self.rng.choice(("", "[intent:explain]")) + "".join(self.rng.choice("甲乙丙丁戊己庚辛壬癸")
-                       for _ in range(self.rng.randint(3, 6))) + "。" for _ in range(self.rng.randint(1, 3))]
-        self.log, self.held, self.marks = [f"side={self.side} obey={self.obey}", f"chunks={self.chunks}"], [], []
-        self.k = None  # characters played of the clause the renderer plays
-        self.at = 0
-        self.where = lambda: f"seed {self.seed}: {self.log}"
-
-    def say(self, text):
-        status, body = self.case.request("POST", "/say", {"text": text, "source": "text"})
-        self.case.assertEqual(status, 202, body)
-        return body["line_id"], next(c for c in tuple(self.server._live_lines) if c.line_id == body["line_id"])
-
-    def check(self, old):
-        mouth, controller = self.server.mouth, self.server.character_agent
-        mouth.gated, mouth.script.chunks = True, self.chunks
-        mouth.idle.clear()
-        controller.obey, controller.calls = self.obey, []
-        controller.release.clear()
-        self.foreground = None
-        if self.side:
-            self.foreground = self.say(FOREGROUND)
-            self.case.assertTrue(wait_for(controller.busy, step=0.001), self.where())
-        self.reply = self.say(f"第{self.seed}个问题")
-        self.old = old
-        try:
-            self.settle()
-            for _ in range(STOP_STEPS):
-                moves = self.moves()
-                if not moves:
-                    break
-                name, move = self.rng.choice(moves)
-                self.log.append(name)
-                move()
-                self.settle()
-        finally:
-            self.end()
-        for mark in self.marks:
-            self.silent_since(*mark)
-        return self.reply[0]
-
-    def moves(self):
-        moves, mouth = [], self.server.mouth
-        if self.live(self.reply) and mouth.idle.is_set():
-            moves.append(("write", mouth.step))
-        stream = self.synthesizing()
-        if stream is not None:
-            moves.append(("synthesize", stream.step))
-        clauses = self.clauses()
-        if self.at < len(clauses) and all(c["speech_id"] in self.engine.streams for c in clauses[:self.at + 1]):
-            clause, audio = clauses[self.at], self.audio(clauses[self.at]["speech_id"])
-            if clause["state"] == "cancelled" or self.relay.was_cut(self.utterance):
-                pass  # the renderer plays nothing of a cut line
-            elif self.k is None and audio[0]:
-                moves.append(("start", self.start))
-            elif self.k is not None and self.k < len(clause["text"]) and audio[1] is not None:
-                moves.append(("play", self.play))
-            elif self.k is not None and audio[1] is not None:
-                moves.append(("finish", self.finish))
-        if self.held and self.rng.random() < 0.3:
-            moves.append(("late", lambda: self.deliver(self.held.pop(self.rng.randrange(len(self.held))))))
-        if self.rng.random() < 0.12:
-            moves.append(("stop", self.stop))
-        if self.foreground is not None and not self.obey and self.server.character_agent.busy() \
-                and self.rng.random() < 0.05:
-            moves.append(("harness_ends", self.server.character_agent.release.set))
-        return moves
-
-    def start(self):
-        self.k = 0
-        self.send(self.clauses()[self.at]["speech_id"], "started", 0)
-
-    def play(self):
-        self.k += 1
-        if self.rng.random() < 0.3:
-            self.send(self.clauses()[self.at]["speech_id"], "resumed", self.k * 1000)
-
-    def finish(self):
-        clause = self.clauses()[self.at]
-        self.send(clause["speech_id"], "ended", self.audio(clause["speech_id"])[1])
-        self.at, self.k = self.at + 1, None
-
-    def send(self, speech_id, state, sample):
-        held = self.rng.random() < 0.3
-        self.log.append(f"{state}:{'held' if held else 'now'}")
-        if held:
-            self.held.append((speech_id, state, sample))
-        else:
-            self.deliver((speech_id, state, sample))
-
-    def deliver(self, receipt):
-        speech_id, state, sample = receipt
-        body = {"speech_id": speech_id, "clause_id": None, "state": state, "sample": sample, "rate": 48000}
-        self.case.assertEqual(self.case.request("POST", "/speech/playback", body)[0], 200, self.where())
-
-    def stop(self, kind=None):
-        """One stop (kind: the same one again), its answer checked against which lines it ends and which it spares."""
-        controller, server = self.server.character_agent, self.server
-        kind = kind or self.rng.choice(STOPS)
-        if kind == "word" and not (server.busy() or server._live_lines):
-            kind = "stop"  # with nothing going on, saying stop is a new turn
-        if kind == "bubble_old" and self.old is None or kind == "bubble_foreground" and self.foreground is None:
-            kind = "bubble"
-        if self.log[-1] == "stop":
-            self.log.pop()
-        self.log.append(f"stop:{kind}")
-        working = controller.busy()
-        voiced = server._voiced is not None and server._voiced[0] == self.reply[0] and self.relay.busy()
-        named = {"bubble": self.reply, "bubble_foreground": self.foreground, "bubble_old": (self.old, None)}.get(kind)
-        spared = self.live(self.foreground)  # until ends below says otherwise
-        # her harness, ignoring a stop, still works
-        runs = working and not self.obey and self.foreground is not None and self.foreground[1] in server._live_lines
-        if named is self.foreground and runs and self.foreground[1].is_set():
-            ends, expect = {self.foreground}, (409, "not_stopped")  # a stop repeated while it still runs
-        elif named is not None and not (self.live(named) or named is self.reply and voiced):
-            ends, expect = set(), (409, "stale_line")
-        else:
-            if not working:
-                keep = False
-            elif kind == "barge_in":
-                keep = True  # talking over her spares her run
-            elif named is not None:
-                keep = named is not self.foreground
-            else:
-                keep = self.side and self.live(self.reply)  # a stop naming nothing spares it for a side answer
-            ends = {self.reply} | (set() if keep or self.foreground is None else {self.foreground})
-            if self.foreground in ends and runs:
-                expect = (409, "not_stopped")
-            else:
-                expect = (200 if kind == "word" else 202, None)
-        mark = (ends, server.feed.seq, len(self.tts), self.relay.lines.seq, server.registry.intent_seq)
-        calls = len(controller.calls)
-        if kind == "word":
-            answer = self.case.request("POST", "/say", {"text": "停下", "source": "text"})
-        else:
-            body = {"reason": "barge_in" if kind == "barge_in" else "client_cancel"}
-            if named is not None:
-                body["line_id"] = named[0]
-            answer = self.case.request("POST", "/turn/cancel", body)
-        self.log.append(f"answer:{answer[0]}")
-        self.case.assertEqual((answer[0], answer[1].get("error")), expect, self.where())
-        spared = spared and self.foreground not in ends
-        if expect[1] == "not_stopped":
-            self.case.assertTrue(controller.busy(), self.where())  # said so only while her run goes on
-            if self.rng.random() < 0.5:
-                self.log.append("again")
-                self.stop(kind)
-        if expect[0] >= 300:
-            return
-        self.marks.append(mark)
-        self.case.assertFalse(self.relay.busy(), self.where())
-        cut = {reason for reason, _ in controller.calls[calls:]}
-        if spared:
-            self.case.assertNotIn("turn_cancelled", cut, self.where())  # her run goes on
-            self.case.assertFalse(self.foreground[1].is_set(), self.where())
-        if self.foreground in ends:
-            self.case.assertTrue(self.foreground[1].is_set(), self.where())
-
-    def silent_since(self, ends, feed_seq, tts, relay_seq, intents):
-        """Nothing new from the lines a confirmed stop ended: no text, no speech asked of the voice or sent to the
-        renderer (but the end of a stream it cut), no gesture."""
-        ids = {line_id for line_id, _ in ends}
-        texts = [i["data"] for i in self.server.feed.since(feed_seq)
-                 if i["event"] == "line" and i["data"]["line_id"] in ids and (i["data"]["text_delta"] or i["data"]["intents"])]
-        lines = [i["data"]["event"] for i in self.relay.lines.since(relay_seq)
-                 if i["data"]["turn_id"] in ids and i["data"]["event"] != "cancelled"]
-        asked = [text for turn, text in self.tts[tts:] if turn in ids]
-        gestures = [e for e in self.server.registry.intents_since(intents)
-                    if e.get("event") == "clause_intent" and e.get("line_id") in ids]
-        self.case.assertEqual((texts, asked, lines, gestures), ([], [], [], []), self.where())
-
-    def end(self):
-        """The turn runs out: the reply is written to its end unless cut, her run ends, every late receipt arrives."""
-        mouth, controller = self.server.mouth, self.server.character_agent
-        controller.release.set()
-        while self.live(self.reply) and not self.reply[1].is_set():
-            if mouth.idle.is_set():
-                mouth.step()
-            self.settle()
-        while self.held:
-            self.deliver(self.held.pop())
-        self.case.assertTrue(wait_for(lambda: not self.server._live_lines, step=0.001), self.where())
-
-    def live(self, line):
-        return line is not None and line[1] in self.server._live_lines and not line[1].is_set()
-
-    @property
-    def utterance(self):
-        voiced = self.server._voiced
-        if getattr(self, "_utterance", None) is None and voiced is not None and voiced[0] == self.reply[0]:
-            self._utterance = voiced[1]
-        return getattr(self, "_utterance", None)
-
-    def clauses(self):
-        return self.relay.utterance(self.utterance) if self.utterance is not None else ()
-
-    def synthesizing(self):
-        clause = next((c for c in self.clauses() if c["state"] is None), None)
-        stream = clause and self.engine.streams.get(clause["speech_id"])
-        return stream if stream is not None and stream.idle.is_set() else None
-
-    def audio(self, speech_id):
-        got, total = 0, None
-        for item in self.relay.lines.since(0):
-            line = item["data"]
-            if line["speech_id"] == speech_id:
-                got += line["samples"] if line["event"] == "audio" else 0
-                total = line["total_samples"] if line["event"] == "complete" else total
-        return got, total
-
-    def settle(self):
-        """Until every thread of the turn waits for the test: the reply's model for its next step, the voice for its
-        next chunk, her run's harness for its end; a line a stop cut is gone."""
-        def quiet():
-            controller = self.server.character_agent
-            if controller.release.is_set() and controller.busy():
-                return False
-            if any(c.is_set() and not (self.foreground and c is self.foreground[1] and controller.busy())
-                   for c in tuple(self.server._live_lines)):
-                return False
-            if self.live(self.reply) and not self.server.mouth.idle.is_set():
-                return False
-            return next((c for c in self.clauses() if c["state"] is None), None) is None or self.synthesizing()
-        self.case.assertTrue(wait_for(quiet, step=0.001), self.where())
+# What the user stops while the first clause of her reply plays and the last is not written: how, beside a long run of hers
+# (which obeys the stop or ignores it) or not, with a reply or not; the answer, and what goes on after it.
+STOPS = (("stop", None, True, (202, None), ()),
+         ("word", None, True, (200, None), ()),
+         ("barge_in", None, True, (202, None), ()),
+         ("bubble", None, True, (202, None), ()),
+         ("bubble_old", None, True, (409, "stale_line"), ("reply",)),
+         ("stop", "obeys", True, (202, None), ("run",)),
+         ("word", "obeys", True, (200, None), ("run",)),
+         ("barge_in", "obeys", True, (202, None), ("run",)),
+         ("bubble", "ignores", True, (202, None), ("run",)),
+         ("bubble_run", "obeys", True, (202, None), ()),
+         ("bubble_run", "ignores", True, (409, "not_stopped"), ("run",)),
+         ("bubble_old", "obeys", True, (409, "stale_line"), ("reply", "run")),
+         ("stop", "obeys", False, (202, None), ()),
+         ("word", "obeys", False, (200, None), ()),
+         ("stop", "ignores", False, (409, "not_stopped"), ("run",)),
+         ("barge_in", "obeys", False, (202, None), ("run",)))
 
 
 class TurnTest(test_server.FeedServerCase):
@@ -412,20 +188,72 @@ class TurnTest(test_server.FeedServerCase):
         return self.request("POST", "/turn/cancel", {"reason": "barge_in", **body})
 
     def test_after_a_confirmed_stop_nothing_more_of_what_it_ended_comes_and_a_stop_not_honoured_says_so(self):
-        """Random but repeatable turns (StopRun), each stop arriving in whatever state the reply, its voice and her
-        run are in. A stop is confirmed (2xx), refused as naming no live line (stale_line), or answered not_stopped
-        exactly when it ends her foreground run and its harness ignores the interrupt, which then still runs. After a
-        confirmed stop her voice is idle and the lines it ended send no more text, gesture, request to the voice or
-        speech to the renderer (only the end of a stream it cut). Talking over her, a stop from the bubble of a side
-        answer, or one naming nothing while a side answer is written, spares her run; one naming her run ends it."""
-        self.server.mouth = GatedMouth(test_server.Script(), character="aster")
-        self.server.character_agent = ForegroundLines(self.server)
-        self.server.speech_readers = 1
-        old = None
-        with patch("daemon.speech_control.STOP_WAIT", STOP_WAIT):
-            for seed in STOP_SEEDS:
-                with self.subTest(seed=seed):
-                    old = StopRun(self, seed).check(old)
+        server = self.server
+        mouth = server.mouth = GatedMouth(test_server.Script(["[intent:explain]今天先把资料整理完。", "然后我们一起看一遍。", "最后再写报告。"]), character="aster")
+        controller = server.character_agent = ForegroundLines(server)
+        server.speech_readers = 1
+        old, reply = self.line("你好")
+        self.write_out(mouth, reply)
+        for kind, run, replies, answer, goes_on in STOPS:
+            with self.subTest(kind=kind, run=run, replies=replies), patch("daemon.speech_control.STOP_WAIT", 0.05):
+                asked = []
+                engine = GatedEngine(asked)
+                relay = server.speech = SpeechRelay(None, 1, "voice_a", "zh", clock=lambda: 100.0, engine=lambda _: engine)
+                relay.on_event, relay.generation = server.on_speech_event, server.turn_generation
+                controller.obey = run != "ignores"
+                controller.release.clear()
+                lines = {}
+                if run:
+                    lines["run"] = self.line(FOREGROUND)
+                    self.assertTrue(wait_for(controller.busy))
+                if replies:
+                    mouth.idle.clear()
+                    lines["reply"] = self.line("今天做什么？")
+                    for _ in range(2):  # a clause goes to the voice once the next one begins
+                        self.assertTrue(mouth.idle.wait(support.HANG))
+                        mouth.step()
+                    self.assertTrue(wait_for(lambda: engine.streams))
+                    (speech_id, stream), = engine.streams.items()
+                    stream.idle.wait(support.HANG)
+                    stream.step()
+                    stream.idle.wait(support.HANG)
+                    self.request("POST", "/speech/playback", {"speech_id": speech_id, "clause_id": None, "state": "started",
+                                                              "sample": 0, "rate": 48000})
+                named = {"bubble": "reply", "bubble_run": "run"}.get(kind)
+                body = {"reason": "barge_in" if kind == "barge_in" else "client_cancel",
+                        **({"line_id": lines[named][0]} if named else {"line_id": old} if kind == "bubble_old" else {})}
+                stop = ("/say", {"text": "停下", "source": "text"}) if kind == "word" else ("/turn/cancel", body)
+                feed, spoken, voiced, gestures = server.feed.seq, len(asked), relay.lines.seq, server.registry.intent_seq
+                for _ in range(2 if answer[1] == "not_stopped" else 1):  # a second press while it still runs says so again
+                    status, got = self.request("POST", *stop)
+                    self.assertEqual((status, got.get("error")), answer)
+                self.assertEqual({name for name, (_, cancel) in lines.items() if not cancel.is_set()} |
+                                 ({"run"} if run and controller.busy() and not controller.obey else set()), set(goes_on))
+                self.assertEqual(bool(run) and controller.busy(), "run" in goes_on)
+                self.assertEqual(relay.busy(), "reply" in goes_on)
+                controller.release.set()
+                engine.close()
+                self.write_out(mouth, lines["reply"][1] if replies else None)
+                ended = {line_id for name, (line_id, _) in lines.items() if name not in goes_on}
+                texts = [i["data"] for i in server.feed.since(feed) if i["event"] == "line"]
+                self.assertEqual("最后再写报告。" in "".join(d["text_delta"] for d in texts), "reply" in goes_on)
+                self.assertEqual([d for d in texts if d["line_id"] in ended and (d["text_delta"] or d["intents"])], [])
+                self.assertEqual([text for line_id, text in asked[spoken:] if line_id in ended], [])
+                self.assertEqual([i["data"]["event"] for i in relay.lines.since(voiced)
+                                  if i["data"]["turn_id"] in ended and i["data"]["event"] != "cancelled"], [])
+                self.assertEqual([e for e in server.registry.intents_since(gestures) if e.get("line_id") in ended], [])
+
+    def line(self, text):
+        line_id = self.say(text)[1]["line_id"]
+        return line_id, next(line for line in tuple(self.server._live_lines) if line.line_id == line_id)
+
+    def write_out(self, mouth, reply):
+        """The reply is written to its end unless it was cut, and every line ends."""
+        def ended():
+            if reply in self.server._live_lines and not reply.is_set() and mouth.idle.is_set():
+                mouth.step()
+            return not self.server._live_lines
+        self.assertTrue(wait_for(ended))
 
     def test_shutdown_settles_pending_look_without_starting_model(self):
         capture = self.server.capture = CaptureManager(

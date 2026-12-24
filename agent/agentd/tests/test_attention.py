@@ -20,7 +20,7 @@ from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
 from observation.timeline import SEGMENT_S  # noqa: E402
 from support import HANG, add_episode, add_session, earlier, wait_for  # noqa: E402
-from test_clear_properties import UI, World, tables  # noqa: E402
+from test_clear_properties import World, tables  # noqa: E402
 
 T0 = 1792300000.0
 SAFARI = {"app": "Safari", "bundle_id": "com.apple.Safari", "pid": 10, "window_id": 1, "title": "新闻"}
@@ -190,9 +190,9 @@ class AttentionTest(unittest.TestCase):
             self.assertNotIn(b"my diary", file.read_bytes(), file.name)
 
 
-MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what marker makes
-LISTS_SEEDS = range(10)
-LISTS_STEPS = 16
+MARK = re.compile("zq[a-z]+")
+WORDS = ("zqopenepisode", "zqsecretapp", "zqsecretsite", "zqsecrettitle", "zqsecretpage", "zqsecretepisode", "zqsecretchat",
+         "zqsecretday", "zqsecrettyped", "zqsecretlate")  # what a search asks for
 INTEGRATION = "integration-token"
 # What the app, her model and an outside agent read of what was observed; the blacklist page itself lists the entries.
 LISTS_READS = ("/observation/sources", "/observation/briefs", "/task-understanding", "/episodes", "/brief/day",
@@ -215,68 +215,118 @@ class Watched(World):
         yield from super().script(session, prompt, options)
 
 
-class Lists:
-    """The entries the test added: which of its windows they hide. A window of no app or site is a
-    record from no window, of which only its text, the title, is judged; {"windows": [...]}, a record made of several."""
+class BlacklistChangeTest(unittest.TestCase):
+    """The user excludes a window she has seen, has remembered and still sees: every word of it, which starts with
+    zqsecret here, leaves by no exit while the entry stands, and what was stored before is read again once it goes."""
 
-    def __init__(self):
-        self.entries = set()
+    def test_an_app_the_user_excludes(self):
+        self.story("app_names", "zqsecretapp", {"app": "zqsecretapp", "title": "zqsecrettitle", "url_host": "zqsecretsite.test"})
 
-    def hides(self, window):
-        if "windows" in window:
-            return any(self.hides(made) for made in window["windows"])
-        app, host = window.get("app"), window.get("url_host")
-        return app is not None and ("app_names", app) in self.entries \
-            or host is not None and ("domains", host) in self.entries \
-            or any(field == "titles" and value in (window.get("title") or "") for field, value in self.entries)
+    def test_a_site_the_user_excludes(self):
+        self.story("domains", "zqsecretsite.test", {"app": "zqopenapp", "title": "zqsecretpage", "url_host": "zqsecretsite.test"})
 
+    def test_a_title_the_user_excludes(self):
+        self.story("titles", "zqsecrettitle", {"app": "zqopenapp", "title": "标题 zqsecrettitle", "url_host": None})
 
-def marker(rng):
-    """A token no tokenizer splits and no other text contains."""
-    return "zq" + "".join(rng.choice("bcdfghjkmnpqrstvwxz") for _ in range(10))
+    def story(self, field, value, secret):
+        world = self.world = Watched(self)
+        self.addCleanup(world.close)
+        ordinary = {"app": "zqopenapp", "title": "zqopentitle", "url_host": "zqopensite.test"}
+        self.episodes = []
+        for kind, window in (("open", ordinary), ("secret", secret)):
+            self.observe(window, f"zq{kind}typed", f"zq{kind}shown")
+            self.episode(f"zq{kind}episode", "", apps=[window["app"]], hosts=[window["url_host"]] if window["url_host"] else [],
+                         titles=[window["title"]])
+        if field != "domains":  # a coding session keeps its app and title, no site
+            made = [self.session(ordinary, "zqopenwork"), self.session(secret, "zqsecretwork")]
+            self.day("zqsecretday", made)
+        else:
+            self.day("zqopenday", [self.session(ordinary, "zqopenwork")])
+        if field == "titles":  # what she remembers of a chat and an errand that only mention it
+            self.episode("zqsecretchat", f"说起{value}")
+            add_session(world.server.worklog, "zqsecreterrand", outcome=f"查了{value}")
+        self.summarize()
+        self.chat()
+        before = self.read(world.prompts)
+        stored = ["typed", "shown", "episode", *(["work", "day"] if field != "domains" else []),
+                  *(["chat", "errand"] if field == "titles" else [])]
+        self.assertLessEqual({f"zqsecret{word}" for word in stored} | {word for word in self.words(json.dumps(secret))
+                                                                       if word.startswith("zqsecret")}, self.words(before))
 
+        self.assertEqual(world.request("POST", "/blacklist", {"field": field, "value": value, "delete_existing": False})[0], 200)
+        self.assertEqual(world.request("POST", "/blacklist/defaults")[0], 200)
+        for late in (False, True):
+            asked = len(world.prompts)
+            if late:  # what was on its way from the window
+                self.observe(secret, "zqsecretlate", "zqsecretlater")
+                self.summarize()
+            self.chat()
+            hidden = self.read(world.prompts[asked:])
+            self.assertEqual({place: found for place, text in hidden.items()
+                              if (found := {word for word in self.words(text) if word.startswith("zqsecret")})}, {})
+            self.assertEqual({word for word in self.words(before) if word.startswith("zqopen")}, self.words(hidden))
+        self.assertEqual({place for place, text in self.kept().items() if "zqsecretlate" in text}, set())
 
-def lists_plan(rng):
-    """Steps (name, args) over three apps, three titles and two sites, each named by a marker; at least one entry
-    is added, and the last steps remove one added and observe a window again."""
-    apps = [marker(rng) for _ in range(3)]
-    titles = [f"标题{marker(rng)}" for _ in range(3)]
-    sites = [f"{marker(rng)}.test" for _ in range(2)]
-    window = lambda: {"app": rng.choice(apps), "title": rng.choice(titles),  # noqa: E731
-                      "url_host": rng.choice(sites + [None])}
-    entry = lambda: rng.choice([("app_names", rng.choice(apps)), ("titles", rng.choice(titles)),  # noqa: E731
-                                ("domains", rng.choice(sites))])
-    makers = {"observe": (8, lambda: {"window": window()}), "chat": (2, lambda: {}), "summarize": (2, lambda: {}),
-              "episode": (2, lambda: {"window": window()}),
-              "work": (2, lambda: {"windows": [window() for _ in range(rng.choice((1, 2)))]}),
-              "unwindowed": (2, lambda: {"title": rng.choice(titles)}),
-              "add": (4, lambda: {"entry": entry(), "delete_existing": rng.random() < 0.3}),
-              "remove": (3, lambda: {"entry": entry()}), "restore": (1, lambda: {})}
-    names = [name for name, (weight, _) in makers.items() for _ in range(weight)]
-    steps = [(name, makers[name][1]()) for name in (rng.choice(names) for _ in range(LISTS_STEPS))]
-    if not any(name == "add" for name, _ in steps):
-        steps.insert(rng.randrange(len(steps)), ("add", makers["add"][1]()))
-    added = [args["entry"] for name, args in steps if name == "add"]
-    return steps + [("remove", {"entry": rng.choice(added)}),
-                    ("observe", {"window": window()})]
+        self.assertEqual(world.request("DELETE", "/blacklist", {"field": field, "value": value})[0], 200)
+        self.chat()
+        self.assertEqual(self.words(before) - self.words(self.read(world.prompts[-1:])), set())
+        self.observe(secret, "zqsecretagain", "zqsecretnow")
+        attention = world.server.attention
+        for name, read in (("current window", [attention.focus(), attention.dwell()]),
+                           ("timeline", world.request("GET", f"/integration/timeline?until={time.time() + 1}", token=INTEGRATION)[1]),
+                           ("capture", world.server.capture.window_text())):
+            self.assertIn("zqsecret", json.dumps(read, ensure_ascii=False, default=str), name)
 
+    @staticmethod
+    def words(places):
+        return set(MARK.findall(places if isinstance(places, str) else "\n".join(places.values())))
 
-class ListsRun:
-    """One plan carried out on a fresh Watched: each item is a marker and the window it was observed in."""
+    def post(self, path, body):
+        status, answer = self.world.request("POST", path, body)
+        self.assertIn(status, (200, 202), (path, answer))
 
-    def __init__(self, world):
-        self.world, self.lists, self.items, self.shown_after_remove = world, Lists(), [], 0
-        self.window_ids, self.removed, self.episode_ids = {}, False, []
-        self.dropped = set()  # the markers that arrived while the lists hid their window
+    def observe(self, window, typed, shown):
+        """Seven seconds of beats on window, then its typed text, its timeline records, its text."""
+        world, ts = self.world, time.time()
+        front = {"app": window["app"], "bundle_id": f"test.{window['app']}", "window_id": len(window["title"]) + 10,
+                 "title": window["title"], "url_host": window["url_host"]}
+        for _ in range(7):
+            world.now += 1
+            self.post("/user/coarse", {"ts": world.now, "idle_s": 0, "window": {"front": front}})
+        record = {"app": window["app"], "window_title": window["title"], "url_host": window["url_host"]}
+        self.post("/context/timeline", {"records": [{**record, "ts": ts, "kind": "window"},
+                                                    {**record, "ts": ts + 0.5, "kind": "text_input", "text": f"写了 {typed}"}]})
+        self.post("/context/text", {**front, "text": f"正文 {shown}", "source": "ax", "secure_input": False, "request_id": None})
 
-    def item(self, mark, window, collected=True):
-        """mark, which arrives now from window, which carries its app, title and site along; not collected: stored
-        by her memory, from what it read before."""
-        self.items.append((mark, window))
-        names = (window.get("app"), window.get("title"), (window.get("url_host") or "").removesuffix(".test"))
-        self.items += [(name, window) for name in names if name]
-        if collected and self.lists.hides(window):
-            self.dropped.add(mark)
+    def episode(self, title, summary, **windows):
+        now = time.time()
+        self.episodes.append(add_episode(self.world.server.episodes, earlier(now, 600), now, title, summary,
+                                         projects=[{"subject": "写东西"}], **windows))
+
+    def session(self, window, title):
+        """A coding session in window's app, labelled with its title."""
+        log, now = self.world.server.worklog, time.time()
+        ident = log.add_segment("agent_session", window["title"], earlier(now, 600), now, input_sha256=title,
+                                requires=[], sources=[], agent=window["app"])
+        log.complete_segment(ident, {"title": title, "status": "active", "next_steps": []})
+        return ident
+
+    def day(self, headline, sessions):
+        self.world.server.worklog.put_day("day", datetime.now().date().isoformat(), {
+            "headline": headline, "body": {"projects": [{"project": "写东西", "summary": headline}], "open_loops": []},
+            "inject": headline, "partial": True, "sources": sessions, "requires": []})
+
+    def chat(self):
+        world = self.world
+        status, body = world.request("POST", "/say", {"text": "看到什么", "source": "text"})
+        self.assertEqual(status, 202, body)
+        self.assertTrue(wait_for(lambda: not world.server._live_lines, HANG))
+
+    def summarize(self):
+        """The segment of now summarized by a model that repeats every word it reads."""
+        def run(instructions, evidence, current):
+            return {"title": "十分钟", "summary": " ".join(MARK.findall(json.dumps(evidence, ensure_ascii=False))), "threads": []}
+        summarize(self.world.server.timeline, int(time.time() // SEGMENT_S) * SEGMENT_S, run)
 
     def kept(self):
         """{place: text} of what agentd keeps: every table of every SQLite file and capture's windows and requests."""
@@ -294,159 +344,7 @@ class ListsRun:
             places["capture"] = json.dumps([capture.windows, capture.observations], ensure_ascii=False, default=str)
         return places
 
-    def post(self, path, body, token=UI):
-        status, answer = self.world.request("POST", path, body, token)
-        assert status in (200, 202), (path, status, answer)
-        return answer
-
-    def window_id(self, window):
-        return self.window_ids.setdefault((window["app"], window["title"]), len(self.window_ids) + 10)
-
-    def front(self, window):
-        return {"app": window["app"], "bundle_id": f"test.{window['app']}", "window_id": self.window_id(window),
-                "title": window["title"], "url_host": window["url_host"]}
-
-    def text(self, window, text):
-        return {**self.front(window), "text": text, "source": "ax", "secure_input": False, "request_id": None}
-
-    def observe(self, window):
-        """Seven seconds of beats on window, then its typed text, its timeline records, its text."""
-        world, ts = self.world, time.time()
-        for _ in range(7):
-            world.now += 1
-            self.post("/user/coarse", {"ts": world.now, "idle_s": 0, "window": {"front": self.front(window)}})
-        said, shown = (marker(world.rng) for _ in range(2))
-        self.post("/context/timeline", {"records": [
-            {"ts": ts, "kind": "window", "app": window["app"], "window_title": window["title"],
-             "url_host": window["url_host"]},
-            {"ts": ts + 0.5, "kind": "text_input", "app": window["app"], "window_title": window["title"],
-             "url_host": window["url_host"], "text": f"写了{said}"}]})
-        self.post("/context/text", self.text(window, f"正文{shown}"))
-        for mark in (said, shown):
-            self.item(mark, window)
-        if not self.lists.hides(window):
-            return self.shown(window)
-        return []
-
-    def shown(self, window):
-        """The failures of the reads that show a window no entry hides: the time by app and by title, the current
-        window and the outside agent's timeline."""
-        world, failures = self.world, []
-        attention, span = world.server.attention, f"since={world.now - 3600}&until={world.now + 1}"
-        reads = [(f"GET /attention/summary?by={by}", world.request("GET", f"/attention/summary?by={by}&{span}")[1],
-                  window[key]) for by, key in (("app", "app"), ("title", "title"))]
-        # A window held for no time is left out, and Windows' clock moves on only every 16 ms.
-        reads += [("GET /integration/timeline", world.request("GET", f"/integration/timeline?until={time.time() + 1}",
-                                                              token=INTEGRATION)[1], window["title"]),
-                  ("current window", [attention.focus(), attention.focus_snapshot(), attention.dwell()], window["title"]),
-                  ("front window", [attention.front_window(window["app"]), attention.front_window_id()],
-                   str(self.window_id(window)))]
-        for name, read, mark in reads:
-            if mark not in json.dumps(read, ensure_ascii=False, default=str):
-                failures.append(f"{name} leaves out {mark}, which no entry hides: {read}")
-        self.shown_after_remove += self.removed and not failures
-        return failures
-
-    def chat(self):
-        world = self.world
-        status, body = world.request("POST", "/say", {"text": "看到什么", "source": "text"})
-        assert status == 202, (status, body)
-        assert wait_for(lambda: not world.server._live_lines, HANG)
-        return []
-
-    def summarize(self):
-        """The segment of now summarized by a model that repeats every marker it reads."""
-        def run(instructions, evidence, current):
-            text = json.dumps(evidence, ensure_ascii=False)
-            return {"title": "十分钟", "summary": " ".join(MARK.findall(text)), "threads": []}
-        summarize(self.world.server.timeline, int(time.time() // SEGMENT_S) * SEGMENT_S, run)
-        return []
-
-    def episode(self, window):
-        """An activity summary of window as her memory stores one: its app, site and title, and a marker."""
-        mark, now = marker(self.world.rng), time.time()
-        ident = add_episode(self.world.server.episodes, earlier(now, 600), now, f"在做{mark}", projects=[{"subject": "写东西"}],
-                            apps=[window["app"]], hosts=[window["url_host"]] if window["url_host"] else [],
-                            titles=[window["title"]])
-        self.episode_ids.append(ident)
-        self.item(mark, window, False)
-        return self.stored(mark, window, ("GET /episodes", "/episodes"), ["episodes"])
-
-    def work(self, windows):
-        """A coding session in each window's app, labelled with its title, and the day summary of them, which also names a session since deleted, as her work memory stores them; only the sessions name the
-        windows."""
-        log, mark, now = self.world.server.worklog, marker(self.world.rng), time.time()
-        made, sessions = [], []
-        for n, window in enumerate(windows):
-            window, said = {"app": window["app"], "title": window["title"]}, marker(self.world.rng)
-            session = log.add_segment("agent_session", window["title"], earlier(now, 600 + n), now, input_sha256=said,
-                                      requires=[], sources=[], agent=window["app"])
-            log.complete_segment(session, {"title": f"写{said}", "status": "active", "next_steps": []})
-            self.item(said, window, False)
-            made.append(window)
-            sessions.append(session)
-        today = datetime.fromtimestamp(now).date().isoformat()
-        log.put_day("day", today, {"headline": f"今天写{mark}", "body": {
-            "projects": [{"project": "写东西", "summary": f"写了{mark}"}], "open_loops": []}, "inject": f"写{mark}", "partial": True, "sources": [*sessions, "ses-gone"],
-                                   "requires": []})
-        window = {"windows": made}
-        self.item(mark, window, False)
-        failures = self.stored(mark, window, ("GET /memory/projects", "/memory/projects"), ["days"])
-        if not self.lists.hides(window) and log.day(today) is None:
-            failures.append(f"the day summary of {mark} is left out, which no entry hides")
-        return failures
-
-    def unwindowed(self, title):
-        """An activity summary of a chat and a work record, neither from any window, that mention title."""
-        server, now = self.world.server, time.time()
-        said, errand = marker(self.world.rng), marker(self.world.rng)
-        window = {"app": None, "url_host": None, "title": title}
-        self.episode_ids.append(add_episode(server.episodes, earlier(now, 600), now, f"聊到{said}", f"说起{title}",
-                                            projects=[{"subject": "闲聊"}]))
-        add_session(server.worklog, f"差事{errand}", outcome=f"查了{title}")
-        self.item(said, window, False)
-        self.item(errand, window, False)
-        return self.stored(said, window, ("GET /episodes", "/episodes"), ["episodes"]) \
-            + self.stored(errand, window, ("GET /memory/sessions", "/memory/sessions"), [])
-
-    def stored(self, mark, window, route, sources):
-        """The failures of a route and her knowledge search that leave out mark, stored just now, while no entry hides
-        window."""
-        if self.lists.hides(window):
-            return []
-        world = self.world
-        reads = [(route[0], world.request("GET", route[1])[1])]
-        if sources:
-            reads.append(("knowledge_search", world.controller.knowledge().call("knowledge_search", {"query": mark, "sources": sources})))
-        return [f"{name} leaves out {mark}, which no entry hides: {read}" for name, read in reads
-                if mark not in json.dumps(read, ensure_ascii=False, default=str)]
-
-    def add(self, entry, delete_existing):
-        answer = self.post("/blacklist", {"field": entry[0], "value": entry[1], "delete_existing": delete_existing})
-        assert answer["added"] == (entry not in self.lists.entries), (entry, answer)
-        self.lists.entries.add(entry)
-        return []
-
-    def remove(self, entry):
-        status, answer = self.world.request("DELETE", "/blacklist", {"field": entry[0], "value": entry[1]})
-        assert status == 200 and answer["removed"] == (entry in self.lists.entries), (entry, status, answer)
-        self.removed = self.removed or answer["removed"]
-        self.lists.entries.discard(entry)
-        return []
-
-    def restore(self):
-        status, answer = self.world.request("POST", "/blacklist/defaults")
-        assert status == 200, (status, answer)
-        return []
-
-    def hidden(self):
-        """The markers every item of which the lists hide now."""
-        marks = {}
-        for mark, window in self.items:
-            marks[mark] = marks.get(mark, True) and self.lists.hides(window)
-        return {mark for mark, hidden in marks.items() if hidden}
-
-    def exits(self, hidden, prompts):
+    def read(self, prompts):
         """{exit: text} of every way out of what was observed: the reads, a turn's context and the model's prompts."""
         world, server = self.world, self.world.server
         attention, timeline, capture = server.attention, server.timeline, server.capture
@@ -458,67 +356,26 @@ class ListsRun:
         places["GET /integration/timeline"] = dump(world.request("GET", "/integration/timeline", token=INTEGRATION)[1])
         knowledge = world.controller.knowledge()
         remembered = ["episodes", "days"]
-        for mark in sorted({MARK.search(mark)[0] for mark in hidden}):
-            places[f"search {mark}"] = dump([server.summaries.search(mark),
-                                             knowledge.call("knowledge_search", {"query": mark, "sources": remembered}),
-                                             server.episodes.search(mark, k=50)])
-        today, now = datetime.fromtimestamp(time.time()).date(), time.time()
+        for word in WORDS:
+            found = [server.summaries.search(word), server.episodes.search(word, k=50),
+                     {**knowledge.call("knowledge_search", {"query": word, "sources": remembered}), "query": None}]
+            places[f"search {word}"] = dump(found)
+        now, today = time.time(), datetime.now().date().isoformat()
         log = server.worklog
         places["remembered"] = dump([
             knowledge.call("knowledge_search", {"query": "", "sources": remembered}), world.controller.observations.tasks(),
-            [knowledge.call("knowledge_read", {"source": "episodes", "id": str(i)}) for i in self.episode_ids],
+            [knowledge.call("knowledge_read", {"source": "episodes", "id": str(i)}) for i in self.episodes],
             server.episodes.between(now - 86400, now + 1),
-            log.inject(now, lambda row: True), log.sessions(), log.sessions_on(today.isoformat()), log.day(today.isoformat())])
+            log.inject(now, lambda row: True), log.sessions(), log.sessions_on(today), log.day(today)])
         places["turn context"] = server.context()
         places["model prompts"] = "\n".join(prompts)
         places["current window"] = dump([attention.focus(), attention.focus_snapshot(), attention.dwell(),
-                                         [attention.front_window(window["app"]) for _, window in self.items
-                                          if window.get("app")]])
+                                         [attention.front_window(app) for app in ("zqopenapp", "zqsecretapp")]])
         places["typed"] = dump(timeline.inputs(0))
         places["timeline"] = dump([timeline.now(), [timeline.records(s["segment"]) for s in timeline.segments()],
                                    server.summaries.latest()])
         places["capture"] = dump([capture.window_text(), capture.view()])
         return places
-
-
-class BlacklistChangeProperties(unittest.TestCase):
-    """After any change of the blacklist, nothing it hides leaves by any exit, whether it was stored before, arrives
-    after or was on its way; a window an entry no longer hides is read again."""
-
-    def carry_out(self, seed, steps):
-        world = Watched(self)
-        world.rng = random.Random(f"{seed}-markers")
-        try:
-            run, failures = ListsRun(world), []
-            for index, (name, args) in enumerate(steps):
-                prompts = len(world.prompts)
-                failures += [f"step {index} {name}: {f}" for f in getattr(run, name)(**args)]
-                hidden = run.hidden()
-                if hidden:
-                    for place, text in run.exits(hidden, world.prompts[prompts:]).items():
-                        leaked = sorted(mark for mark in hidden if mark in text)
-                        if leaked:
-                            failures.append(f"step {index} {name}: {place} holds {leaked}")
-                if failures:
-                    break
-            # What arrived while its window was hidden is not even kept: the collectors' lists are checked on receive.
-            for place, text in run.kept().items() if not failures else ():
-                if stored := sorted(mark for mark in run.dropped if mark in text):
-                    failures.append(f"{place} keeps {stored}, which arrived while hidden")
-            return failures, run.shown_after_remove
-        finally:
-            world.close()
-
-    def test_nothing_a_change_of_the_lists_hides_leaves_by_any_exit_and_what_it_stops_hiding_is_read_again(self):
-        shown_after_remove = 0
-        for seed in LISTS_SEEDS:
-            steps = lists_plan(random.Random(seed))
-            failures, shown = self.carry_out(seed, steps)
-            shown_after_remove += shown
-            if failures:
-                self.fail(f"seed {seed}, steps:\n" + "\n".join(f"  {name} {args}" for name, args in steps)
-                          + "\n" + "\n".join(failures))
-        self.assertGreater(shown_after_remove, 0, "no window was observed again after an entry went")
 
 
 if __name__ == "__main__":

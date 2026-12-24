@@ -10,7 +10,8 @@ serve   runs three tiers on three threads, each in a worktree and under a lock o
         mac     once a night after that, while this Mac has had no input for IDLE_S: the mac profile on green, --changed since
                 refs/endfield/green-mac. Input stops it; the suites that passed stay in the cache and it goes on that night.
         win     while the Windows host's GPU is free, the win-ci profile on a green, the first run of a night without the result
-                cache; PASS moves refs/endfield/green-win.
+                cache; PASS moves refs/endfield/green-win. The Windows helper's desktop scenarios join it while a user is
+                logged on there and nobody uses the computer; input stops them, and they are tried again later.
         When main's gate_daemon.py changes, serve stops the mac tier, lets the Windows one finish and runs the new one.
 link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks.
 pack    builds main in .claude/worktrees/pk. For publishing, the commit must be in refs/endfield/green-win; pack runs the
@@ -63,6 +64,10 @@ PROBE_S, SYNC_S, TEST_S, WIN_SUITES_S = 20, 30 * 60, 90 * 60, 60 * 60
 # Percent. quser reports no idle time for a console session, so input cannot tell whether somebody uses the host.
 WIN_BUSY_GPU = 20
 WIN_RETRY_S = 30 * 60
+# The Windows helper's scenarios that need a visible desktop, what their result depends on, and the seconds they may take.
+WIN_DESKTOP = 'helper-win desktop scenarios'
+WIN_DESKTOP_SOURCES = ('app/helpers/windows', 'protocol/C12-platform-helper')
+WIN_DESKTOP_S = 30 * 60
 # Caches a release build fills for every checkout; link makes them in the main checkout first.
 SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local/cache/breeze-server',
                  '.local/cache/voice-frontend-wheels']
@@ -525,9 +530,13 @@ class Daemon:
                     if done[0]:
                         self.record_flaky(sha, red)
                     passed, red, receipt = done
+                if passed and self.win_desktop(sha, logs) == 'FAIL':
+                    passed, red = False, [WIN_DESKTOP]
+                written = json.loads(Path(receipt).read_text(encoding='utf-8'))
+                Path(receipt).write_text(json.dumps(dict(written, desktop=self.win_desktop_note(sha)), indent=1) + '\n', encoding='utf-8')
                 if passed:
                     git(self.root, 'update-ref', GREEN_WIN, sha)
-                else:
+                elif red != [WIN_DESKTOP]:
                     self.winhost(logs / 'fetch.log', SYNC_S, 'fetch', '--task', WIN_TASK, '--out', str(logs / 'host'),
                                  '--checkout', str(self.gw))
                 self.finish('win', sha, passed, red, receipt, logs / 'host/out/gate')
@@ -536,11 +545,56 @@ class Daemon:
             self.update(current_win=None)
             prune(self.logs, set(self.busy))
 
+    def win_desktop(self, sha, logs):
+        """PASS or FAIL of WIN_DESKTOP on the sources of sha, from a run now unless they passed before; None when nobody has
+        judged them, because the host had no idle desktop."""
+        sources = git(self.root, 'rev-parse', *(f'{sha}:{path}' for path in WIN_DESKTOP_SOURCES)).split()
+        was = self.load().get('win_desktop') or {}
+        known = was.get('result') if was.get('sources') == sources else None
+        if known == 'PASS':
+            return known
+        for _ in range(2):  # a FAIL reruns once
+            with fifo_lock.held('win-gate', f'gate-daemon win {sha[:12]}', self.locks):
+                code = self.winhost(logs / 'desktop.log', WIN_DESKTOP_S, 'test', '--checkout', str(self.gw), '--task', WIN_TASK,
+                                    '--interactive', '--when-idle', 'helper-win')
+            if code not in (0, 1):
+                self.event('win-desktop-not-run', sha=sha, exit=code, log=str(logs / 'desktop.log'))
+                return known
+            if code == 0:
+                break
+        known = 'FAIL' if code else 'PASS'
+        self.update(win_desktop=dict(sha=sha, sources=sources, result=known, at=utc(), log=str(logs / 'desktop.log'),
+                                     passed=was.get('passed') if code else sha))
+        return known
+
+    def win_desktop_note(self, sha):
+        """What is known of WIN_DESKTOP on the sources of sha."""
+        done = self.load().get('win_desktop') or {}
+        if done and done['sources'] == git(self.root, 'rev-parse', *(f'{sha}:{path}' for path in WIN_DESKTOP_SOURCES)).split():
+            return f'{WIN_DESKTOP}: {done["result"]} at {done["at"]} on {done["sha"][:12]}; log {done["log"]}'
+        return f'{WIN_DESKTOP}: not checked since {done["sha"][:12] if done else "the start"}'
+
+    def win_desktop_late(self, win):
+        """The scenarios the last verdict of the Windows tier left unchecked; a red one takes that verdict back."""
+        sha = win['sha']
+        if self.win_desktop_note(sha).startswith(f'{WIN_DESKTOP}: not') and win['result'] == 'PASS':
+            logs = self.logs / f'{sha[:12]}-win'
+            logs.mkdir(parents=True, exist_ok=True)
+            with fifo_lock.held('runner-win', f'gate-daemon win {sha[:12]}', self.locks):
+                known = self.win_desktop(sha, logs)
+            if known == 'FAIL':
+                passed = self.load()['win_desktop']['passed']
+                git(self.root, 'update-ref', *([GREEN_WIN, passed] if passed else ['-d', GREEN_WIN]))
+                self.finish('win', sha, False, [WIN_DESKTOP], win['receipt'])
+            elif known is None:
+                self.win_retry_at = time.monotonic() + WIN_RETRY_S
+
     def win_tick(self, reloading):
-        green = rev(self.root, GREEN)
-        if (not green or (self.load().get('win') or {}).get('sha') == green or not (self.root / WINHOST).is_file()
-                or time.monotonic() < self.win_retry_at):
+        green, win = rev(self.root, GREEN), self.load().get('win')
+        if not green or not (self.root / WINHOST).is_file() or time.monotonic() < self.win_retry_at:
             return
+        if win and win['sha'] == green:
+            return self.win_desktop_late(win)
         busy = win_gpu_busy(self.root)
         if busy is None and self.win_online:
             self.event('win-offline', sha=green)
@@ -680,6 +734,8 @@ def status(daemon, as_json):
     for tier in TIERS:
         for line in daemon.tier_note(tier):
             print(line)
+    if st.get('win'):
+        print(daemon.win_desktop_note(st['win']['sha']))
     since = utc(datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14))
     counts = {}
     for record in flaky:

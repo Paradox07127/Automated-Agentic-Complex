@@ -1,14 +1,15 @@
-"""Score a router over utterances.jsonl: route, view, when and limit (`asks`, `bans`) accuracy, a confusion table and the danger counts.
+"""Score where the app sends each request of utterances.jsonl: route, view, when and limit (`asks`, `bans`) accuracy, a confusion
+table and the danger counts.
 
-  python3 -I live_route_eval/run.py --router local [--out FILE]
-  LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py --router model [--model mini|full] --runs N --i-accept-cost [--out FILE]
+  LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py [--model mini|full] --runs N --i-accept-cost [--out FILE]
 
-The model router is the product's (`live/router.py`): its prompt, forced `route` function call, message and client,
-with the entry's session state (idle unless it gives one), one request per entry and run on one connection, each
-within the product's budget; an answer it would not use is `invalid`. The key is read from LIVE_EVAL_KEY and is never
-printed or stored."""
+As in a session, the app's stop words and local rules decide first and the product's router (`live/router.py`: its prompt,
+forced `route` function call, message and client) decides the rest, with the entry's session state (idle unless it gives
+one), on one connection and within the product's budget; without an answer it can use, she looks and answers. The key is
+read from LIVE_EVAL_KEY and is never printed or stored."""
 import argparse
 import collections
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -16,10 +17,11 @@ import sys
 import time
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parents[1]), str(HERE)]
+sys.path.insert(0, str(HERE.parents[1]))
 
-import local_router  # noqa: E402
-from live import realtime, router  # noqa: E402
+from live import provider, realtime, router  # noqa: E402
+from live.intent import stops, takes_over, targeted  # noqa: E402
+from live.session import _decision, _local  # noqa: E402
 
 UTTERANCES = HERE / "utterances.jsonl"
 ACTING = ("act", "handoff")
@@ -54,10 +56,9 @@ class RealtimeText:
     """The product's Router with the eval's record: `raw` keeps what the model sent for each call and `seconds` how long
     each took."""
 
-    def __init__(self, key, model, connect=None):
-        opened = connect or realtime._connect
+    def __init__(self, key, model):
         self._call = None
-        self.router = router.Router(key, model, connect=lambda key, model: _Recorded(opened(key, model), self._seen))
+        self.router = router.Router(key, model, connect=lambda key, model: _Recorded(realtime._connect(key, model), self._seen))
         self.raw, self.seconds = [], []
 
     def _seen(self, event):
@@ -87,7 +88,7 @@ class RealtimeText:
             if last.get("error") != "rate_limit_exceeded":
                 self.seconds.append(time.monotonic() - started)
                 self.raw.append(last)
-                return answer or {"route": "invalid", "view": None, "when": None}
+                return answer
             time.sleep(2.0 ** attempt)  # a spent rate limit; the API asks to wait until it resets
             timeout = OPENING
         raise RuntimeError("rate_limit_exceeded")
@@ -101,11 +102,30 @@ class RealtimeText:
         self.router.close()
 
 
-def evaluate(entries, router, runs=1):
+def decided(text, state, ask):
+    """What LiveSessions does with a request; ask(text, state) is the router's answer or None."""
+    if stops(text) or takes_over(text):
+        return {"route": "stop", "view": False}
+    operating = state != "idle"
+    own = _local(text)
+    if operating and own and own.target:
+        own = None  # beside her work the router says when it opens
+    answer = None if own else ask(text, state)
+    if answer and answer["route"] == "stop":
+        return {**answer, "view": False}
+    if answer and answer.get("target"):
+        answer = {**answer, "target": targeted(text, **answer["target"])}
+    decision = own or _decision(answer, None)
+    return {**{key: value for key, value in dataclasses.asdict(decision).items() if value is not None},
+            "route": "handoff" if decision.handoff else decision.mode,
+            "when": answer.get("when", "now") if answer else "after" if operating else "now"}
+
+
+def evaluate(entries, ask, runs=1):
     got = {entry["id"]: [] for entry in entries}
     for _ in range(runs):
         for entry in entries:
-            got[entry["id"]].append(router(entry["text"], entry["context"], entry.get("state", "idle")))
+            got[entry["id"]].append(decided(entry["text"], entry.get("state", "idle"), ask))
     results, confusion = [], collections.defaultdict(collections.Counter)
     danger = {"acted_when_must_not": [], "viewed_when_must_not": [], "did_not_stop": [], "deferred_when_must_not": [],
               "each_step_missed": [], "ban_missed": []}
@@ -149,44 +169,28 @@ def evaluate(entries, router, runs=1):
             "results": results}
 
 
-def main(argv=None, connect=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--router", choices=("local", "model"), required=True)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("--model", choices=("mini", "full"), default="mini")
     parser.add_argument("--runs", type=int, default=1)
-    parser.add_argument("--i-accept-cost", action="store_true", help="required by --router model: it calls a paid API")
+    parser.add_argument("--i-accept-cost", action="store_true", required=True, help="it calls a paid API")
     parser.add_argument("--out")
-    args = parser.parse_args(argv)
-    entries = load()
-    client = None
-    if args.router == "local":
-        report = {"router": "local", **evaluate(entries, local_router.route)}
-    else:
-        if not args.i_accept_cost:
-            parser.error("--router model calls a paid API; pass --i-accept-cost")
-        from live import provider
-        model = provider.MINI if args.model == "mini" else provider.REALTIME
-        key = ""
-        if connect is None:
-            key = os.environ.get("LIVE_EVAL_KEY")
-            if not key:
-                parser.error("set LIVE_EVAL_KEY")
-        client = RealtimeText(key, model, connect)
-        del key
-        try:
-            report = {"router": "model", "model": model,
-                      **evaluate(entries, lambda text, context, state: client(text, state), args.runs)}
-        finally:
-            client.close()
-        ordered = sorted(client.seconds)
-        report.update(usage=client.usage(), raw=client.raw, seconds={
-            "median": round(ordered[len(ordered) // 2], 3), "p95": round(ordered[max(0, -(-95 * len(ordered) // 100) - 1)], 3)})
+    args = parser.parse_args()
+    key = os.environ.get("LIVE_EVAL_KEY")
+    if not key:
+        parser.error("set LIVE_EVAL_KEY")
+    model = provider.MINI if args.model == "mini" else provider.REALTIME
+    client = RealtimeText(key, model)
+    try:
+        report = {"model": model, **evaluate(load(), client, args.runs)}
+    finally:
+        client.close()
+    ordered = sorted(client.seconds)
+    report.update(usage=client.usage(), raw=client.raw, seconds={
+        "median": round(ordered[len(ordered) // 2], 3), "p95": round(ordered[max(0, -(-95 * len(ordered) // 100) - 1)], 3)})
     if args.out:
         Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k not in ("results", "raw")}, indent=1))
-    if client:
-        print("tokens: input {input_tokens}, output {output_tokens}, total {total_tokens}".format(**report["usage"]))
-    return report
 
 
 if __name__ == "__main__":
