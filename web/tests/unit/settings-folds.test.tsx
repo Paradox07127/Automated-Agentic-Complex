@@ -3,9 +3,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { MORE_ROWS } from '../../src/pages/settings/sections';
 import { runtimeView } from '../../src/pages/settings/ctx';
-import { BehaviorGroup, RenderGroup } from '../../src/pages/settings/groups/Character';
+import { RenderGroup } from '../../src/pages/settings/groups/Character';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { setDevMode } from '../../src/shell/devMode';
@@ -25,7 +24,6 @@ afterEach(() => {
 });
 
 it.each([
-  [BehaviorGroup, 'beh.steps', [...MORE_ROWS].filter((id) => id.startsWith('beh.'))],
   [KeysGroup, 'hk_quick', ['hk_main', 'hk_cmdk']],
 ])('keeps the rows few change shut, and opens them for a search hit or a link: %o', async (Group, always, folded) => {
   const native = await demoNative();

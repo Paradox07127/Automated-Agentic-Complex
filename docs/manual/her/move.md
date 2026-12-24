@@ -33,7 +33,7 @@ related: wheel, window-play, hide
 
 ## 走动的声音
 
-她走路和转身时会发出鞋子、衣物和挂件的声音。打开[设置 › 角色 › 走动声音](app:settings/behavior/beh.steps)，可以关掉它。[音量](app:settings/behavior/beh.stepsVolume)和[地面](app:settings/behavior/beh.stepsGround)在下面的「更多」里，地面可以从木地板换成混凝土。
+她走路和转身时会发出鞋子、衣物和挂件的声音。打开[设置 › 角色 › 走动声音](app:settings/behavior/beh.steps)，可以关掉它。[音量](app:settings/behavior/beh.stepsVolume)和[地面](app:settings/behavior/beh.stepsGround)在它下面，地面可以从木地板换成混凝土。
 
 ## 变大、变小
 
