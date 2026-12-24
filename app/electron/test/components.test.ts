@@ -58,6 +58,12 @@ test('a store copy is used without a bundled one or when it is newer, and one th
     assert.equal(paths.gsvSidecarScript, join(used ? payload : own, sidecar), name);
     assert.deepEqual([inUse.at(-1), lines.length], [{ id: 'voice.gsv', version: used ? version : '1.0.9', bytes: 4096, source: used ? 'store' : 'bundle' }, used ? 0 : 1], name);
   }
+  rmSync(join(app.bundle, 'voice.gsv'), { recursive: true });
+  for (const [version, used] of [['0.1.5', 0], ['0.1.6', 1]] as const) {
+    const store = join(root, 'needed', version), lines: string[] = [];
+    storeCopy(store, 'voice.gsv', version);
+    assert.equal(composed(app.resources, store, (line) => lines.push(line)).inUse.filter((c) => c.id === 'voice.gsv').length, used, lines.join());
+  }
   const store = join(root, 'table'), payload = storeCopy(store, 'props.cardtable');
   assert.equal(composed(app.resources, store).cardTable, join(payload, 'cardtable.acchar'));
 });

@@ -4,7 +4,7 @@
 import type { AgentdApi } from './c6.ts';
 import { idsOfKeys, type SettingValue } from './settings.ts';
 import { isObject, parseJson } from './json.ts';
-import { CARD_TABLE, MOCAP_SERVICE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { CARD_TABLE, compareVersions, MOCAP_SERVICE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 
 const POLL_MS = 1000;
 /** Between two tries of an index that could not be read. */
@@ -96,10 +96,13 @@ export function startInstalls(o: {
     const mine = turn = {};
     for (;;) {
       let body = (await ask('GET', '/components').catch(() => null))?.body;
-      // A stored copy the app does not launch with does not fit it: the same one would come again.
-      for (const id of needed) if (!(id in wishes) && !begun.has(id) && body?.store.installed.some((c) => c.id === id && !c.broken)) ended.set(id, null);
       if (body?.index.url_set && wanted().some((id) => !begun.has(id) && !offerOf(body!, id))) {
         body = (await ask('POST', '/components/refresh').catch(() => null))?.body;
+      }
+      // A stored copy the app does not launch with does not fit it: only a newer one is worth a download.
+      for (const id of needed) {
+        const copy = body?.store.installed.find((c) => c.id === id && !c.broken), offer = copy && offerOf(body!, id);
+        if (copy && !(id in wishes) && !begun.has(id) && !(offer && compareVersions(offer.version, copy.version) > 0)) ended.set(id, body!.index.state === 'failed' ? body!.index : null);
       }
       if (!alive() || turn !== mine) return;
       if (body) {

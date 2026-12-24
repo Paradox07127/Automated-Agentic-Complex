@@ -65,11 +65,13 @@ test('a restart of the backend under a download begins it again; a canceled one 
   assert.deepEqual(t.state.shown, {});
 });
 
-test('a stored copy the app cannot launch with is not downloaded over and over', async () => {
-  const t = app([offer('voice.gsv', '1.0.0')], () => {});
-  t.body.store.installed.push(...['voice.gsv', 'props.cardtable'].map((id) => ({ id, version: '1.0.0', bytes: 1, files: 1, platform: 'macos-arm64', broken: null })));
-  await t.run();
-  assert.deepEqual(t.sent, []);
+test('a stored copy the app cannot launch with is downloaded again only as a newer version', async () => {
+  for (const [version, sent] of [['1.0.0', []], ['1.0.1', ['install voice.gsv 1.0.1', 'restart voice.gsv']]] as const) {
+    const t = app([offer('voice.gsv', version), offer('props.cardtable', '1.0.0')], () => t.job('voice.gsv', { state: 'done' }));
+    t.body.store.installed.push(...['voice.gsv', 'props.cardtable'].map((id) => ({ id, version: '1.0.0', bytes: 1, files: 1, platform: 'macos-arm64', broken: null })));
+    await t.run();
+    assert.deepEqual(t.sent, sent);
+  }
 });
 
 const BREEZE = { 'plugins.voice': true, voice_provider: 'breeze_cpp' };

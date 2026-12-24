@@ -10,6 +10,9 @@ import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 /** The ids agentd's store may hold, in place of the app's own copy or without one. */
 const STORE_IDS = ['harness.pi', 'voice.breeze', 'voice.gsv', 'props.cardtable'] as const;
 
+/** The oldest copies this app's agentd runs with: from 0.1.6 on gsv_server cuts the reply of a line it failed to speak. */
+const OLDEST: Partial<Record<typeof STORE_IDS[number], string>> = { 'voice.gsv': '0.1.6' };
+
 /** The renderer in `Contents`, on Windows the portable directory, and Python in its component's payload, as tools/release lays them out. */
 const PLACES = {
   mac: { renderer: 'MacOS/AgenticComplexMetalAvatar', python: 'bin/agentic-complex-python' },
@@ -54,10 +57,11 @@ export function compose({ resources, platform, store, log }: { resources: string
     const own = component(bundled(id), id, platform), version = installed[id];
     let copy: Component | null = null;
     if (typeof version === 'string') {
-      const newer = own === null || compareVersions(version, own.version) > 0;
-      if (newer) copy = component(join(store, id, version), id, platform);
+      const newer = own === null || compareVersions(version, own.version) > 0, oldest = OLDEST[id] ?? version;
+      const fits = compareVersions(version, oldest) >= 0;
+      if (newer && fits) copy = component(join(store, id, version), id, platform);
       if (copy?.version !== version) copy = null;
-      if (copy === null) log(`component ${id} ${version} in ${store} not used: ${newer ? 'its manifest or an entrypoint does not hold' : `the app carries ${own.version}`}`);
+      if (copy === null) log(`component ${id} ${version} in ${store} not used: ${!fits ? `this app needs ${oldest}` : newer ? 'its manifest or an entrypoint does not hold' : `the app carries ${own.version}`}`);
     }
     const c = copy ?? own;
     if (c === null) continue;

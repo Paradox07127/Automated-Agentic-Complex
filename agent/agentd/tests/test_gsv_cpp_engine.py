@@ -144,8 +144,7 @@ class Server:
                     owner.events.append(("switch", name))
                 if self.path == "/health":
                     self.wait()
-                self.answer(200, {"errors": 0} if self.path == "/metrics" else
-                            {"ok": True, "engine": "ready", "sidecar": True})
+                self.answer(200, {"ok": True, "engine": "ready", "sidecar": True})
 
             def do_POST(self):
                 owner.requests.append(("POST", self.path))
@@ -335,7 +334,8 @@ class EngineTest(Case):
         lines = collect(relay, 60)
         self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
         self.assertIn("audio", [line["event"] for line in lines])
-        self.assertEqual((lines[-1]["event"], lines[-1].get("reason")), ("cancelled", "error"),
+        self.assertEqual((lines[-1]["event"], lines[-1].get("reason"), voice.state().reason),
+                         ("cancelled", "error", "bad_stream"),
                          "the first segment's audio is not the whole clause")
 
 
@@ -388,7 +388,7 @@ class ServerRequestsTest(Case):
         self.assertEqual(b"".join(chunk.pcm for chunk in stream), bytes(4800))
         stream.close()
 
-    def test_a_line_after_the_server_closed_the_kept_connections_is_voiced(self):
+    def test_a_line_after_the_server_closed_its_connections_is_voiced(self):
         self.speak()
         for sock in self.server.sockets:
             try:

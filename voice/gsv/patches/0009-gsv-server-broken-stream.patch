@@ -1,0 +1,15 @@
+When the synthesis of a streaming /tts fails, the server drops the connection without the chunked response's last chunk:
+it counted the error, logged it and ended the stream as a normal success, so a client could not tell a cut-off sentence
+from a complete one. A client that stops reading still ends it as before.
+
+--- a/tools/gsv_server.cpp
++++ b/tools/gsv_server.cpp
+@@ -1163,6 +1163,8 @@
+                     st.n_errors++;
+                     std::printf("[tts-stream %s] error: %s (after %.0f ms)\n", rid.c_str(),
+                                 err.c_str(), total_ms);
++                    // drops the connection without the last chunk, so the cut-off audio does not look complete
++                    return false;
+                 }
+                 sink.done();
+                 return true;

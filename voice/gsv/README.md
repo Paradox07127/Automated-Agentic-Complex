@@ -6,8 +6,6 @@
 
 `../engine_build.py` holds what this script and `../breeze/build.py` share. `tools/release/build_components.py` runs both and caches the results by the sha256 of `lock.json`, the two scripts and the patches.
 
-`lock.json` pins and DLLs Windows has. Needs git, Visual Studio's x64 C++ tools (found by vswhere; their CMake and Ninja build) and a Vulkan SDK (headers, `vulkan-1.lib`, `glslc`, SPIRV-Headers) at `VULKAN_SDK`, else at `vulkan-sdk-<vulkan_sdk>` beside the running Python's directory. `tools/release/build_components.py` runs it on the Windows build host and caches the result by the sha256 of `lock.json`, the script and the patches.
-
 `lock.json` pins gsv.cpp v0.1.3 (5737e83f), llama.cpp f0c41e01, the sha256 of every patch, the Vulkan SDK version the Windows build expects and the VC++ runtime the Windows package ships.
 
 Patches, applied after gsv.cpp's own ggml patch:
@@ -22,6 +20,7 @@ Patches, applied after gsv.cpp's own ggml patch:
 - `0005` (gsv.cpp): the BERT, AR and ref_enc destructors free their packed LN weights, the AR KV cache and ref_enc's per-head attention weights; ggml-metal aborts at exit (`GGML_ASSERT([rsets->data count] == 0)`) while any buffer is still allocated, which killed gsv_server with SIGABRT instead of exit code 1 when the default voice failed to load. `tests/test_server_exit.py` (gate suite `gsv-frontend`) runs gsv_server on a base copy without the DiT file and expects exit code 1.
 - `0006` (gsv.cpp): `tools/gsv_server.cpp`'s job janitor waits on a condition variable that shutdown signals instead of sleeping 30 s, and is joined on the listen failure too; `/control?command=exit` waited up to 30 s for it, and a taken port destroyed the joinable thread, so `std::terminate` killed gsv_server with SIGABRT instead of exit code 1. `tests/test_server_exit.py` (gate suite `gsv-frontend`) runs gsv_server on the CPU device with its port taken (expects exit code 1) and asks a running one to exit (expects exit code 0 within 5 s).
 - `0007` (gsv.cpp): `tools/svc_core.h` gives the text upstream GPT-SoVITS's punctuation before G2P (TTS.py, TextPreprocessor.py): the reference text and every segment end in a sentence mark (`。`, `.` for `en`), and a text whose first clause is under 4 characters starts with one; upstream's changelog has this stop the AR swallowing words at a segment's start. `tests/test_server_exit.py` checks the texts gsv_server sends a recording sidecar.
+- `0009` (gsv.cpp): a streaming `/tts` whose synthesis fails drops the connection without the last chunk, so agentd reports the line as failed instead of taking the cut-off sound for all of it. agentd relies on it: `protocol/ui-bridge/components.mts` admits no `voice.gsv` older than 0.1.6.
 
 `stage_frontend.py` applies `patches/frontend/` to the text sidecar, which takes its own Python packages from `site/` beside `frontend/` when the app ships them there (`0007-site.patch`); `0006-zh-english.patch` makes `zh` and `all_zh` with Latin letters split as upstream's `zh` and `all_zh` do: English segments read as English, all others as Chinese (the segmenter alone reads a short Chinese run such as `下载完成，` with Japanese G2P). `0008-mapped-weights.patch` lets ONNX Runtime map the G2PW weights from the model file instead of holding a second copy.
 

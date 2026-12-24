@@ -1,6 +1,6 @@
 {
-  "version": "0.1.5",
-  "inputs": "f10baafd30daeb9eb3d683b4b9aaedb6e3038590c08025df6e94b303ffc6a58e",
+  "version": "0.1.6",
+  "inputs": "5d45211019f34eb3d21bbb13b589c9bb433a486d85af963273e543f9aeb9b003",
   "gsv.cpp": {
     "url": "https://github.com/KakaruHayate/gsv.cpp",
     "tag": "v0.1.3",
@@ -26,7 +26,8 @@
       {"file": "patches/0004-gsv-stream-defaults.patch", "sha256": "7a902b855b68615593d493d874c097abe8944df6cf27e6ab58320ab6e21f5ade"},
       {"file": "patches/0005-gsv-free-buffers.patch", "sha256": "9db0ad632521e43ad6313e901ea5e9d5c98195727366125cee635dc7d791f0f2"},
       {"file": "patches/0006-gsv-server-exit.patch", "sha256": "17b80d30e29f53d1fd7d590994c4c55c26d08fee186ca8ff3eb45e9f04ff1f2c"},
-      {"file": "patches/0007-gsv-upstream-marks.patch", "sha256": "5ee5b9159e490b6987e452a99b93a390a44e6eef68b00a96bc923b05d2b0bd5d"}
+      {"file": "patches/0007-gsv-upstream-marks.patch", "sha256": "5ee5b9159e490b6987e452a99b93a390a44e6eef68b00a96bc923b05d2b0bd5d"},
+      {"file": "patches/0009-gsv-server-broken-stream.patch", "sha256": "4992e547c8825701d248a3427b6870e48709a295b62ba366dcbf307bbec05857"}
     ]
   },
   "vc_runtime": {

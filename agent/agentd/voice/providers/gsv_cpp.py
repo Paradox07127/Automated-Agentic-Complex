@@ -1,25 +1,20 @@
 """The local gsv.cpp engine: gsv_server asked by POST /tts with stream: true for each clause. Every character speaks
 through the base model's one voice, <base>/voices/v5turbo/manifest.json, prompted by a reference clip of her package."""
 from collections import deque
-import http.client
 import json
 from pathlib import PurePosixPath
 import struct
-import time
 import wave
 
 from fsutil import atomic_write_json
 from infra.platform import plain_path
 from voice.providers.base import AudioChunk, EngineError
 from voice.providers.gsv_cpp_proc import server_ready
-from voice.providers.local_engine import CHUNK, REASON_CHARS, STREAM_S, LocalEngine, LocalStream, refused
+from voice.providers.local_engine import CHUNK, REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_REFERENCE
-from voice.speech import CONNECT_S, auth_headers, connect, endpoint, get
+from voice.speech import auth_headers, endpoint, get
 from voice.tuning import INFERENCE
 
-# Seconds after a whole stream for which its /metrics count stands in for the next stream's own ask: gsv_server's
-# idle keep-alive (cpp-httplib's CPPHTTPLIB_KEEPALIVE_TIMEOUT_SECOND), so the kept connection is still open then.
-KEEP_S = 5.0
 WAV_HEADER = 44  # bytes a stream sends before its PCM (api.md:74-75)
 SAMPLE_RATE = 48000  # the stream's PCM is 48 kHz mono s16le (api.md:68)
 # The header's fmt chunk: its size, PCM, mono, the rate, byte rate, block align, 16 bits (gsv_server.cpp:1077-1084).
@@ -99,13 +94,10 @@ class GsvCppEngine(LocalEngine):
     def __init__(self, base, processes, repository):
         super().__init__(processes)
         self.base, self.repository = base, repository
-        # _serial makes voice_test and the relay take turns, so a change of the server's error count is the
-        # stream's own.
         self._loaded = False  # whether the server switched to VOICE
-        self._counted = None  # (its /metrics errors after this engine's last whole stream, time.monotonic() then)
 
     def _forget(self):
-        self._loaded, self._counted = False, None
+        self._loaded = False
 
     @staticmethod
     def _answers(body):
@@ -128,9 +120,6 @@ class _Stream(LocalStream):
         self._part = bytearray()  # the HTTP chunk being read
         self._held = None  # the last text segment read whole, until the next chunk or the end tells whether it is last
         self._out = deque()  # post-processed PCM not yet returned, at most CHUNK bytes each
-        self._server = None  # the ready gsv_server's Endpoint once known
-        self._errors = None  # its count of failed syntheses before this stream's /tts
-        self._counted = None  # the engine's _counted once the stream ended whole
 
     def _read(self):
         while self._response is not None:
@@ -154,12 +143,6 @@ class _Stream(LocalStream):
                     self._received(bytes(self._part))
                 self._post(last=True)
                 continue
-            if not self._closed:
-                errors = self._server_errors()
-                if errors is not None and errors != self._errors:
-                    raise EngineError("synthesis_failed")
-                if errors is not None:
-                    self._counted = (errors, time.monotonic())
             self._response = None
         raise StopIteration
 
@@ -184,7 +167,6 @@ class _Stream(LocalStream):
         self._out.extend(pcm[i:i + CHUNK] for i in range(0, len(pcm), CHUNK))
 
     def _unserialized(self, failed):
-        self.engine._counted = self._counted
         if failed:
             self.engine._loaded = False
 
@@ -201,31 +183,27 @@ class _Stream(LocalStream):
         status = self._ready()
         if status is None:
             return None
-        self._url, self._server = status.url, endpoint(status.url, status.token)
+        self._url, server = status.url, endpoint(status.url, status.token)
         if not self._serialize():
             return None
         engine._attach(status)
+        if not self._connect(server):
+            return None
         if not engine._loaded:
             register(engine.base.root)
             # An unknown name makes gsv_server scan voices/ again (gsv_server.cpp:987-1006); /tts would not.
-            if self._small(f"/set_gpt_weights?weights_path={VOICE}") is None:
-                return None
+            path = f"/set_gpt_weights?weights_path={VOICE}"
+            response = get(self._conn, server, path)
+            answer = response.read()
+            if response.status != 200:
+                raise refused("gsv_server", "GET", path, response.status, answer)
             engine._loaded = True
-        counted = engine._counted
-        if counted is not None and time.monotonic() - counted[1] < KEEP_S:
-            self._errors = counted[0]
-        else:
-            self._errors = self._server_errors()
-            if self._errors is None:
-                return None
         # Request fields: gsv_server.cpp:213-218 (parse_params), stream at :1166.
         # Steps and cfg stay the model's own; a character's saved ones are for a GPT-SoVITS service.
         overrides = {name: value for name, value in request.tuning.get("inference_overrides", {}).items() if name in SAMPLER_DEFAULTS}
         body = json.dumps({"text": request.text, "text_lang": request.text_language or request.language,
                            "voice": VOICE, "ref_audio_path": plain_path(clip), "prompt_text": clip_text,
                            "prompt_lang": request.language, "stream": True, **overrides}).encode()
-        if not self._connect(self._server):
-            return None
         self._conn.request("POST", "/tts", body,
                            {**auth_headers(status.token), "Content-Type": "application/json"})
         response = self._conn.getresponse()
@@ -234,45 +212,3 @@ class _Stream(LocalStream):
         if read_wav_header(response) != WAV_FMT:
             raise EngineError(BAD_STREAM)
         return response
-
-    def _server_errors(self):
-        """gsv_server's count of failed syntheses (GET /metrics), None when closed first. A stream whose synthesis
-        fails counts it and then ends as a whole one does (gsv_server.cpp:1150-1157)."""
-        body = self._small("/metrics")
-        if body is None:
-            return None
-        try:
-            errors = json.loads(body).get("errors")
-        except (ValueError, AttributeError) as e:
-            raise EngineError(BAD_STREAM) from e
-        if type(errors) is not int:
-            raise EngineError(BAD_STREAM)
-        return errors
-
-    def _small(self, path):
-        """The body of the 200 response to GET path on the engine's kept connection, on a new one once when the kept
-        one fails; None when closed first; EngineError http_<status> for any other status."""
-        engine = self.engine
-        reused = engine._kept is not None
-        while True:
-            if engine._kept is None:
-                conn = connect(self._server, CONNECT_S)
-                conn.connect()
-                conn.sock.settimeout(STREAM_S)
-                engine._kept = conn
-            if not self._attach(engine._kept.sock):
-                return None
-            try:
-                response = get(engine._kept, self._server, path)
-                body = response.read()
-            except (OSError, http.client.HTTPException) as e:
-                engine._drop()
-                if self._closed or not reused or isinstance(e, TimeoutError):
-                    raise
-                reused = False
-                continue
-            finally:
-                self._attach(None)
-            if response.status != 200:
-                raise refused("gsv_server", "GET", path, response.status, body)
-            return body
