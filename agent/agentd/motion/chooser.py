@@ -1315,7 +1315,7 @@ class MotionChooser:
         total = left(out)
         if total == 0:
             return None
-        r = (self._step(stream) >> 8) % total
+        r = (self._step(stream) >> 8) / 16777216 * total
         for c, w in zip(clips, weights):
             if p.family(c) in out:
                 continue

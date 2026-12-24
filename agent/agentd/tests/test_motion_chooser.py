@@ -17,6 +17,17 @@ class ChooserTest(unittest.TestCase):
     def test_a_clip_the_manifest_lacks_is_never_drawn(self):
         self.assertNotIn("ghost", Show(MotionChooser(PACK)).run(240))
 
+    def test_clips_of_a_small_weight_all_come_up(self):
+        clips = [f"small{i}" for i in range(18)]
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = Path(tmp) / "pack"
+            shutil.copytree(PACK, pack)
+            add_clips(pack, {c: (1.0, False, "stand", "stand", {"interruptible": True}) for c in clips})
+            edit(pack, "animation/pose-families.json", lambda d: d["clips"].update({c: d["clips"]["nod"] for c in clips}))
+            edit(pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"][0].update(
+                pool=[{"clip": c, "weight": .25} for c in clips]))
+            self.assertEqual(set(clips) - set(Show(MotionChooser(pack)).run(9000)), set())
+
     def test_an_optional_file_that_does_not_read_costs_only_its_own_feature(self):
         for name in ("composites", "locomotion", "directional-locomotion", "affordance-uses"):
             for text in ("{", "[]", None):
