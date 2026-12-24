@@ -546,7 +546,7 @@ class CharacterAgentController:
         if source in ('sessions', 'tasks', 'days'):
             return not server.observation_paused() and server.kept_allowed(row['requires'] if row else ())
         if source == "memory":
-            needed = server.memory.requires(row["evidence"]) if row and row["source"] not in TRUSTED else ()
+            needed = server.memory.requires(row) if row else ()
             return not needed or not server.observation_paused() and server.kept_allowed(needed)
         if source == 'episodes' and row:
             return server.kept_allowed({r for t in row.get('threads',[]) for r in t.get('requires',[])}) and self.episode_shown(row)

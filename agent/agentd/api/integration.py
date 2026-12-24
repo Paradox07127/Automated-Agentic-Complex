@@ -184,7 +184,8 @@ def _memory_search(h, query):
         return h.json(503, {"error": "no_memory"})
     if h.server.observation_paused():
         return h.json(200, {"paused": True, "facts": []})
-    facts = [f for f in memory.active(owner="shared") if h.server.kept_allowed(memory.requires(f["evidence"]))]
+    facts = [f for f in memory.active(owner="shared")
+             if h.server.kept_allowed(memory.requires(f))]
     grams = bigrams(q)
     scored = sorted(((overlap(grams, bigrams(f["text"])), f) for f in facts),
                     key=lambda p: (-p[0], -p[1]["recorded_at"]))

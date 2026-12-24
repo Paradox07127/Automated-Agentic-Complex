@@ -149,14 +149,17 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual((memory.active(), self.request("GET", "/approvals")[1]["approvals"]), ([], []))
 
     def test_a_memory_made_from_the_screen_is_found_only_while_the_screen_may_be_read(self):
-        for text, evidence in (("用户在看季度预算", ["requires:window_text"]), ("用户在聊季度预算", [])):
-            self.server.memory.add(text, "inferred_hypothesis", evidence=evidence)
+        for text, source, evidence in (("用户在看季度预算", "inferred_hypothesis", ["requires:window_text"]),
+                                       ("用户在聊季度预算", "inferred_hypothesis", []),
+                                       ("用户在改季度预算", "observed_context", []),  # as an earlier version kept what it saw
+                                       ("用户要交季度预算", "asserted_by_user", ["requires:window_text"])):
+            self.server.memory.add(text, source, evidence=evidence)
         found = lambda: {f["text"] for f in self.call("GET", "/integration/memory?q=" + quote("季度预算"))[1]["facts"]}  # noqa: E731
         self.server.share_screen_text = True
-        self.assertEqual(found(), {"用户在看季度预算", "用户在聊季度预算"})
+        self.assertEqual(found(), {"用户在看季度预算", "用户在聊季度预算", "用户在改季度预算", "用户要交季度预算"})
         self.server.share_screen_text = False
         self.server.capture = SimpleNamespace(share_text=True, vision=None, clear=lambda: None)  # Screen Reading alone
-        self.assertEqual(found(), {"用户在聊季度预算"})
+        self.assertEqual(found(), {"用户在聊季度预算", "用户要交季度预算"})
 
     def test_nothing_can_be_looked_up_during_do_not_disturb(self):
         self.server.memory.add("用户用 fish", "asserted_by_user")

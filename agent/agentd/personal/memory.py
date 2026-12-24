@@ -300,11 +300,15 @@ class Memory:
                 learned.setdefault(source_id, []).append({"id": fact_id, "text": text})
         return learned
 
-    def requires(self, evidence):
-        """The permissions what a fact was read from needs; window_text for an episode that is gone and names none."""
+    def requires(self, fact):
+        """The permissions a fact needs, none for the user's own word; window_text for an episode that is gone and names none, and
+        for one an earlier version read from the screen."""
+        if fact["source"] in TRUSTED:
+            return set()
+        evidence = fact["evidence"]
         kinds, cited = {ref[len("requires:"):] for ref in evidence if ref.startswith("requires:")}, _episodes(evidence)
         if kinds or not cited:
-            return kinds
+            return kinds or ({"window_text"} if fact["source"] == "observed_context" else set())
         with self.lock:
             rows = self.db.execute("SELECT threads FROM episodes WHERE id IN (SELECT value FROM json_each(?))",
                                    (json.dumps(list(cited)),)).fetchall()
