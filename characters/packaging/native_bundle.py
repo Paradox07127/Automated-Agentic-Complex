@@ -88,7 +88,7 @@ def references(doc,kind):
     elif kind=='hdri':
         for key in ['source_manifest','probe_evidence']:yield (key,),doc[key],'opaque'
         yield ('reflection_cube',),doc['reflection_cube'],'blob'
-    elif kind not in ['blob','optional_blob','opaque','scene_objects']:raise BundleError('unknown component kind: '+kind)
+    elif kind not in ['blob','optional_blob','opaque']:raise BundleError('unknown component kind: '+kind)
 
 def check_coverage(root,entry,package):
     """The frame graph prepares every draw of the default clip in the default appearance; package: root is an extracted package."""
@@ -188,7 +188,6 @@ def bundle_reached(root,manifest,indexed):
             visit(e[VULKAN[0]],'opaque');folder=pathlib.PurePosixPath(e[VULKAN[0]]['file']).parent.parent
             for name in blob_names((root/e[VULKAN[0]]['file']).read_bytes()):
                 path=str(folder/name);require(path in indexed,'vulkan blob is not in the bundle: '+path);runtime.add(path)
-    if 'scene' in manifest:visit(manifest['scene']['objects'],'scene_objects')
     # The readers of the documents references() leaves opaque open the files they name by a "file" key, relative to the
     # document's folder or a folder above it.
     queue=[path for path in runtime if path.endswith('.json')];scanned=set()

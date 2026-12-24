@@ -424,15 +424,10 @@ class CharacterUpdateTests(unittest.TestCase):
                 self.library.undo()
                 self.assertEqual(self.content(), start)
 
-    def test_a_package_another_process_holds_does_not_stop_the_install_of_one_with_a_scene(self):
-        other, new = self.root / "other", self.root / "new"
-        fixture(other, "other"); self.library.install(pack(other)); fixture(new, "new", scene=b"[]")
-        load = Library.load_entry
-        def held(library, entry):
-            if entry["id"] == "other": raise PermissionError(13, "held")
-            return load(library, entry)
-        with mock.patch.object(Library, "load_entry", held): self.library.install(pack(new))
-        self.assertEqual(self.library.package("new").id, "new")
+    def test_packages_with_different_scene_objects_install_side_by_side(self):
+        for name in ("other", "new"):
+            fixture(self.root / name, name, scene=name.encode()); self.library.install(pack(self.root / name))
+        self.assertEqual([self.library.package(name).id for name in ("other", "new")], ["other", "new"])
 
     def test_a_damaged_package_is_removed_and_replaced_like_any_other_and_undo_puts_back_what_was_there(self):
         other = self.root / "other"; fixture(other, "other"); self.library.install(pack(other)); self.dress()

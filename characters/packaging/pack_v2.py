@@ -143,7 +143,6 @@ class Conversion:
     def flat(self, name):
         if name.startswith(self.C): return name[len(self.C):]
         if name == 'runtime/bundle.json': return 'bundle.json'
-        if name.startswith('runtime/scene/'): return name[len('runtime/'):]
         require(not name.startswith('runtime/'), '%s: no v2 place for %s' % (self.path.name, name))
         return name
 

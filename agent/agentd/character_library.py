@@ -302,14 +302,6 @@ class PackagePath(Traversable):
         return data if mode == "rb" else io.TextIOWrapper(data, encoding=encoding, errors=errors)
 
 
-def _scene_bytes(package):
-    """The shared scene objects file package's native bundle names, or None."""
-    scene = package.native.get("scene") if package.render_enabled else None
-    if scene is None: return None
-    folder = PurePosixPath(package.native_ref["file"]).parent
-    return referenced(package.root, dict(file=str(folder / scene["objects"]["file"]))).read_bytes()
-
-
 def _identity(d):
     """(id, version, display name: the zh-Hans one, else the first) of the character.json document d, checked."""
     need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
@@ -907,14 +899,6 @@ class Library:
         for path in sorted(package.overlay.rglob("*.json")): read_json(path)
         return package
 
-    def _check_scene(self, package, others):
-        """The published bundle carries one scene for every character."""
-        scene = _scene_bytes(package)
-        for entry in others if scene is not None else ():
-            try: theirs = _scene_bytes(self.load_entry(entry))
-            except (*DAMAGE, OSError): continue  # damaged, or held by another process
-            need(theirs in (None, scene), "shared_scene_identity_mismatch")
-
     def check(self, source):
         """What installing the package file at source would do, read from its character.json alone. relation is new,
         newer, older, same (never of a damaged one) or same_version_different_content to the installed package; outfits_left: the
@@ -1008,7 +992,6 @@ class Library:
                 need(kept["replaces"] is None or target is not None and target["package"] == kept["replaces"], "upgrade_base_changed")
             current, damaged = self.load_or_damage(target) if target is not None else (None, None)
             others = [entry for entry in before["characters"] if entry is not target]
-            self._check_scene(package, others)
             if current is not None and not replace:
                 if filecmp.cmp(current.path, source, shallow=False): return before, []
                 need(current.version != package.version, "same_version_different_content")
