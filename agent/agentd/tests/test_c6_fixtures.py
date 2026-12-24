@@ -326,6 +326,7 @@ class C6SchemaTest(unittest.TestCase):
                                         valid=lambda: True, character_id=server.character)
         self.assertIsNotNone(controller.deliveries.produce("run-1"))
         server.broker.open("claude", "session", tool_name="Read", tool_summary="file")
+        server.broker.open("claude", "session", tool_name="Edit", tool_summary="/work/orbit/notes.md", cwd="/work/orbit")
         self.params = {"conversation_id": conversation}
         self.seed_day(state, lock)
         self.seed_observation()
