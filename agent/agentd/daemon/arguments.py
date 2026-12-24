@@ -20,27 +20,25 @@ DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONT
             "c9_contract": "v1"}
 
 LOG = logging.getLogger(__name__)
-VOICES = SERVICES.values()  # of them only the one the voice's engine speaks through is in use
 
 
-def services(saved, voice_provider):
-    """{argument: value} of config.json's `services`: <id>_url, None while agentd does not use that service, and <id>_app,
-    whether the one installed in the app is it."""
-    found = {}
-    for default in SERVICE_DEFAULTS:
-        service, record = default["id"], saved.get(default["id"])
-        texts = {k: v for k, v in record.items() if isinstance(v, str)} if isinstance(record, dict) else {}
-        mode, url = texts.get("mode"), texts.get("url", default["url"])
-        if mode not in ("off", "url", "local", "ssh", default["mode"]):
-            mode = default["mode"]
-        if service in VOICES and service != SERVICES.get(voice_provider):
-            mode = "off"
-        problem = api_url_problem(url) if mode not in ("off", "app") else None
-        if problem is not None:  # over http:// a token or the words themselves would travel in the clear
-            LOG.warning("service %s is off: its address in config.json is %s", service, problem)
-        found[f"{service}_url"] = None if problem or mode in ("off", "app") else url.rstrip("/")
-        found[f"{service}_app"] = mode == "app"
-    return found
+def service(saved, default):
+    """(mode, url) of one service in config.json's `services`: url None while it has no address to use, mode "app" for the
+    one installed in the app."""
+    record = saved.get(default["id"])
+    texts = {k: v for k, v in record.items() if isinstance(v, str)} if isinstance(record, dict) else {}
+    mode, url = texts.get("mode"), texts.get("url", default["url"])
+    if mode not in ("off", "url", "local", "ssh", default["mode"]):
+        mode = default["mode"]
+    problem = api_url_problem(url) if mode not in ("off", "app") else None
+    if problem is not None:  # over http:// a token or the words themselves would travel in the clear
+        LOG.warning("service %s is off: its address in config.json is %s", default["id"], problem)
+    return mode, None if problem or mode in ("off", "app") else url.rstrip("/")
+
+
+def voice_url(saved, provider):
+    """The address the voice engine provider speaks through; None without one and for an engine on this computer."""
+    return next((service(saved, default)[1] for default in SERVICE_DEFAULTS if default["id"] == SERVICES.get(provider)), None)
 
 
 def carried_silence(db):
@@ -63,7 +61,7 @@ def parse_args(argv=None):
                         help="holds hook.token and ui-runtime.json (both 0600)")
     parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
     parser.add_argument("--privacy-config", help="the shell's config.json: the saved settings, plug-in switches and services, read at start and, but for "
-                        "the services, on POST /settings/changed; the defaults without it")
+                        "the services other than the voice's, on POST /settings/changed; the defaults without it")
     parser.add_argument("--settings-defaulted", action="store_true",
                         help="the shell put its defaults in place of an unreadable config.json at this launch: no switch "
                              "in it is the user's, and startup deletes nothing")
@@ -74,9 +72,9 @@ def parse_args(argv=None):
                         "none for a library without characters")
     parser.add_argument("--harness-site", dest="harness_sites", action="append", default=[], metavar="ID=DIR",
                         help="component site directory for harness.pi (node/bin/node and pi-runtime/)")
-    for service in SERVICES.values():
-        parser.add_argument(f"--{service}-token-file",
-                            help=f"credential reference basename; default {service}-token in the app support directory")
+    for voice in SERVICES.values():
+        parser.add_argument(f"--{voice}-token-file",
+                            help=f"credential reference basename; default {voice}-token in the app support directory")
     parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
                         "--gsv-sidecar-python and --gsv-sidecar-script")
     parser.add_argument("--breeze-server", help="Breeze-TTS-2.cpp's breeze-server program, the local Breeze engine")
@@ -121,14 +119,21 @@ def parse_args(argv=None):
         parser.error(f"--component-index: {problem}: expected an https:// URL, or http:// to a local address, without user information")
     args.settings_unread, config = args.settings_defaulted, args.privacy_config
     try:
-        saved = saved_settings(config, (*SAVED_LIVE, "voice_provider"))
+        saved = saved_settings(config, SAVED_LIVE)
     except (OSError, ValueError):
         # no switch is known: this run shares nothing and startup_privacy deletes nothing
         args.settings_unread, config = True, None
-        saved = saved_settings(None, (*SAVED_LIVE, "voice_provider"))
+        saved = saved_settings(None, SAVED_LIVE)
     switches = {**saved_table(config, "plugins"), **dict.fromkeys(args.plugin_on, True), **dict.fromkeys(args.plugin_off, False)}
     args.plugin_on, args.plugin_off = ({key for key, on in switches.items() if on is way} for way in (True, False))
-    for key, value in (services(saved_table(config, "services"), saved["voice_provider"]) | saved).items():
+    services = saved_table(config, "services")
+    for default in SERVICE_DEFAULTS:
+        if default["id"] not in SERVICES.values():
+            mode, url = service(services, default)
+            setattr(args, f"{default['id']}_url", url)
+            setattr(args, f"{default['id']}_app", mode == "app")
+    args.voice_url = voice_url(services, saved["voice_provider"])
+    for key, value in saved.items():
         setattr(args, {"proactive_speech": "proactive", "redact_sensitive": "redact"}.get(key, key), value)
     if args.describe:
         print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))

@@ -182,6 +182,8 @@ test('<support>/bin holds the hook script only with coding sessions on, and the 
     supervisor.takeSwitches({ external_access: true, coding_sessions: true, screen_awareness: true });
     assert.deepEqual([readdirSync(bin).sort(), supervisor.pid], [['native-host', hook, cli].sort(), pid]);
     assert.deepEqual([supervisor.plugins.external_access, supervisor.plugins.screen_awareness], [true, false]);
+    supervisor.takeVoice({ ...supervisor.running, voiceProvider: 'openai_speech', plugins: { ...supervisor.plugins, external_access: false } });
+    assert.deepEqual([supervisor.running.voiceProvider, supervisor.plugins.external_access, supervisor.pid], ['openai_speech', true, pid]);
     // One that crashes reads config.json again, and the shell with it.
     save({ voice_provider: 'gsv_api', plugins: { screen_awareness: true } });
     supervisor.kill('test');

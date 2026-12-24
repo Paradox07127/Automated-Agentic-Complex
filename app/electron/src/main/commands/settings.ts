@@ -4,18 +4,19 @@ import { idsOfKeys, rowById, type SettingValue } from '../../common/settings.ts'
 import { sleep } from '../../common/sleep.ts';
 import { RUN_ENDS } from '../control/host.ts';
 import type { OpsContext } from '../ops/context.ts';
-import { settingsOps } from '../ops/settings.ts';
+import { settingsOps, tellAgentd } from '../ops/settings.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-/** A plug-in's switch that agentd takes over without a restart. */
-const isLiveSwitch = (key: string) => key.startsWith('plugins.') && rowById(key)?.restart === 'none';
+/** What can cut her off though agentd takes it without a restart: a plug-in's switch and her voice engine. */
+const cutsHer = (key: string) => key === 'voice_provider' || key.startsWith('plugins.') && rowById(key)?.restart === 'none';
 
 /** agentd's `/feed` `settings_save`: config.json values by key that she changed in her turn `run_id`, saved as a settings page
- *  saves them; `POST /shell/receipts` answers. A plug-in switched off and a restart can cut her off: agentd takes either only when
- *  that turn has ended (`run_id` null: the user's undo, no turn) and she is silent. */
+ *  saves them; `POST /shell/receipts` answers. A plug-in switched off, another voice engine and a restart can cut her off: agentd
+ *  takes them only when that turn has ended (`run_id` null: the user's undo, no turn) and she is silent. */
 export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post(path: string, body: unknown): Promise<unknown>; log(line: string): void }):
 (e: StreamEvent) => void {
-  const told = { ...ctx, supervisor: { ...ctx.supervisor, restartSoon: () => {} } };
+  // A restart that cannot wait goes through; the others follow() asks for.
+  const told: OpsContext = { ...ctx, supervisor: { ...ctx.supervisor, restartSoon: (what, now) => { if (now) ctx.supervisor.restartSoon(what, now); } } };
   const save = settingsOps(told)['settings.save']!;
   /** A save that agentd and the shell follow later. */
   const write = settingsOps({ ...told, settingsChanged: () => {} }, false)['settings.save']!;
@@ -25,14 +26,14 @@ export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post
   const follow = async (after: After) => {
     while (o.speaking()) await sleep(500);
     if (after.keys.length > 0) {
-      await o.post('/settings/changed', { ui_language: ctx.uiLanguage() });
+      await tellAgentd(ctx, after.keys);
       ctx.settingsChanged(after.keys);
     }
     if (after.rows.length > 0) ctx.supervisor.restartSoon(after.rows);
   };
   const run = async (c: { request_id: string; run_id: string | null; values: Record<string, SettingValue> }) => {
     const changes = Object.fromEntries(Object.entries(c.values).map(([key, value]) => [idsOfKeys([key])[0] ?? key, value]));
-    const keys = Object.keys(c.values), later = c.run_id !== null && keys.some(isLiveSwitch);
+    const keys = Object.keys(c.values), later = c.run_id !== null && keys.some(cutsHer);
     const saved = await Promise.resolve((later ? write : save)([changes], new PageSession(() => {}))).catch((e: unknown) => ({ restart: 'none', error: errorText(e), message: undefined }));
     const rows = saved.restart === 'backend' ? Object.keys(changes).filter((id) => rowById(id)?.restart === 'backend') : [];
     if (c.run_id !== null && saved.error === undefined && (later || rows.length > 0)) {

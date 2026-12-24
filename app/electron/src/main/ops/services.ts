@@ -1,10 +1,10 @@
 // `services.*`: config.json's `services` records, and starting and stopping the processes the shell runs for them. A save
-// writes the record whole and restarts the service and agentd, whose arguments carry it.
+// writes the record whole and restarts the service; agentd takes a voice's at once and restarts for another.
 import { existsSync, renameSync } from 'node:fs';
 import { i18n } from '../../common/i18n.ts';
 import { serviceTokenFile } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { isServiceId, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, storedServiceRecord }
+import { isServiceId, isVoice, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, storedServiceRecord }
   from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
@@ -15,8 +15,6 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
-
-const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts_${string}`> => id.startsWith('tts_');
 
 export function servicesOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, guide = ctx.surface === 'onboarding';
@@ -83,7 +81,7 @@ export function servicesOps(ctx: OpsContext): PageOps {
       return { ok: false, error: 'write_failed', message: errorText(e) };
     }
     ctx.log(`services save ${id} mode=${record.mode}`);
-    ctx.services.saved(id);
+    await ctx.services.saved(id);
     return { ok: true, ...(ttsTokenCleared && { ttsTokenCleared }) };
   };
   return {

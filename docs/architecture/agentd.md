@@ -126,7 +126,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 ## 语音
 
-- config.json 的 `voice_provider` 选引擎。外部服务的地址是同一文件里的 `services.<id>`（`tts_api`、`tts_openai`、`tts_breeze`），agentd 启动时读；地址不能用的服务算没开，只记一行日志。没有存过的服务用 `protocol/settings/services.json` 的默认值。
+- config.json 的 `voice_provider` 选引擎。外部服务的地址是同一文件里的 `services.<id>`（`tts_api`、`tts_openai`、`tts_breeze`）。两者 agentd 启动时读，收到 `POST /settings/changed` 时再读；引擎或它的地址变了就换掉她的声音：正在说的那句停下，回复的文字继续，下一句用新引擎。地址不能用的服务算没开，只记一行日志。没有存过的服务用 `protocol/settings/services.json` 的默认值。
 - 存了令牌时请求带 `Authorization: Bearer <令牌>`。令牌存在系统凭据里，状态目录的 `<服务 id>-token.ref`（或 `--<服务 id>-token-file` 给的路径旁边）记录凭据标识（C10）。
 - TTS 地址收 `http` 和 `https`。HTTPS 默认 443 端口，初次连接和重连都校验证书和主机名；URL 里的用户信息和其他协议拒收。明文 HTTP 对任何主机都收，令牌和文本不加密。
 - agentd 把引擎的音频逐句写成 C2 行，发到 `GET /speech`（没有声音时连接也开着，有了声音就接着发）；截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。

@@ -78,7 +78,7 @@ Choose in [Features › Voice › Voice interface](app:features/voiceProvider). 
 | **GPT-SoVITS API** | Hearing Japanese, or a voice you trained yourself | Built-In: Chinese, English, Japanese; hosted yourself: Chinese, Japanese |
 | **OpenAI-Compatible API** | Using an online voice service, or one you already have | Depends on the service |
 
-The first two can use “Built-In”, with nothing to host yourself. When you change the interface, the background service restarts by itself after about a second, and the new interface is ready.
+The first two can use “Built-In”, with nothing to host yourself. A new interface takes effect at once: the line she is speaking stops, its text still shows, and her next line uses the new interface.
 
 ### Use an online voice service
 
@@ -106,7 +106,7 @@ To hear Japanese, choose the GPT-SoVITS API with “Built-In”. The voice engin
 | [Free the Voice Model When Idle](app:features/voiceUnload) | How long without speech until the memory of the voice model is freed; you can also keep it loaded | After 5 minutes |
 | [Emotion Strength, Loudness Adjustment](app:character/voice) | In “Voice Style”, set for each Operator | 1.5, 0 |
 
-When you change the main “Voice” switch or the interface, the background service restarts by itself. Wait a few seconds. Other changes take effect at once.
+When you change the main “Voice” switch, the background service restarts by itself. Wait a few seconds. Other changes take effect at once.
 
 ## Things to know
 
@@ -197,7 +197,7 @@ Check with `curl http://127.0.0.1:8880/v1/models`. Do not remove the `127.0.0.1:
 ### Step 2: Connect in the app
 
 1. In [Voice interface](app:features/voiceProvider), choose the matching option.
-2. If there is a “Run Mode”, choose “Address”. Fill it in and click “Save”. The background service restarts by itself.
+2. If there is a “Run Mode”, choose “Address”. Fill it in and click “Save”. It takes effect at once.
 
 | How to connect | When to use it | What to fill in |
 | --- | --- | --- |

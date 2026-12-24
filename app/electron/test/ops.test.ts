@@ -248,6 +248,7 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     const { notApplied } = await save(now);
     // One save is one message, though a sharing switch turned off has agentd delete what it kept.
     if (heard.some((h) => h.startsWith('/'))) assert.deepEqual([notApplied, heard.filter((h) => h.startsWith('/'))], [[row.id], ['/settings/changed']]);
+    if (row.id === 'voiceProvider') assert.ok(heard.includes('agentd'), 'her words do not go on to the engine left');
   }
 });
 

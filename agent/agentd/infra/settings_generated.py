@@ -91,7 +91,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'kind': 'choice',
   'options': ['gsv_cpp', 'breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech'],
   'default': 'breeze_cpp',
-  'restart': 'backend'},
+  'restart': 'none'},
  {'key': 'voice_model_source',
   'kind': 'choice',
   'options': ['auto', 'huggingface', 'hf_mirror'],

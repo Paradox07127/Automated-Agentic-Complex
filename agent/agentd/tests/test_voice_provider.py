@@ -62,11 +62,20 @@ class HandedOffTest(unittest.TestCase):
         self.assertEqual(calls, ["generate"], "a service on another computer needs no room here")
 
     def test_the_service_the_app_installed_shares_the_card_as_one_at_an_address_of_this_computer_does(self):
-        args = dict(voice_provider="breeze_cpp", breeze_server="breeze-server", state_dir="state")
+        args = dict(breeze_server="breeze-server", state_dir="state")
         with patch.object(start_motion, "MODEL_MEMORY", "win_vram_gib"):
             for app, url, shares in ((True, None, True), (False, "http://127.0.0.1:9", True), (False, "https://far.example", False)):
                 client = start_motion.vram_handoff(None, SimpleNamespace(motion_app=app, motion_url=url, **args), "client")
                 self.assertEqual(isinstance(client, HandedOff), shares, (app, url))
+
+    def test_the_motion_model_is_loaded_ahead_only_while_her_engine_leaves_the_card_free(self):
+        loaded = []
+        server = SimpleNamespace(bindings=SimpleNamespace(voice_provider="breeze_cpp"))
+        handed = HandedOff(SimpleNamespace(warm=loaded.append), server, list)
+        handed.warm("while Breeze speaks")
+        server.bindings.voice_provider = "openai_speech"
+        handed.warm("after another engine took over")
+        self.assertEqual(loaded, ["after another engine took over"])
 
     def test_a_voice_rebuilt_while_a_motion_is_made_waits_for_it_too(self):
         engine = lambda: self.voice(server)  # noqa: E731

@@ -26,6 +26,9 @@ export const SERVICE_DEFAULTS = Object.fromEntries(SERVICES.map(({ id, mode, url
 
 export const isServiceId = (v: unknown): v is ServiceId => SERVICE_IDS.includes(v as ServiceId);
 
+/** A service a voice engine speaks through; agentd reads its record again without a restart. */
+export const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts_${string}`> => id.startsWith('tts_');
+
 /** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */
 export const serviceInUse = (id: ServiceId, provider: string): boolean =>
   Object.values(VOICES).every((v) => v.service !== id || v.provider === provider);

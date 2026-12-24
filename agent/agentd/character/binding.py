@@ -104,9 +104,11 @@ def forget_user_titles(state_dir):
 
 
 class Bindings:
-    def __init__(self, state_dir, repository, motion_backend, voice_provider="breeze_cpp"):
+    def __init__(self, state_dir, repository, motion_backend, voice_provider="breeze_cpp", voice_url=None):
+        """voice_url: the address voice_provider speaks through, None without one (daemon/arguments.py)."""
         self.path = Path(state_dir) / FILE
-        self.repository, self.motion_backend, self.voice_provider = repository, motion_backend, voice_provider
+        self.repository, self.motion_backend = repository, motion_backend
+        self.voice_provider, self.voice_url = voice_provider, voice_url
         self._lock = threading.RLock()
         self._load()
 

@@ -62,6 +62,18 @@ async function audioDevices(ctx: OpsContext, op: 'mic.devices' | 'audio.outputs'
 /** A settings.save that wrote nothing: `error` a code of protocol/errors/errors.json, or `refused` with the sentence the page shows. */
 const refusal = (error: string, message?: string): OpAnswer<'settings.save'> => ({ restart: 'none', values: {}, notApplied: [], error, ...(message !== undefined && { message }) });
 
+/** Tells agentd to read config.json's saved `keys` again: those it did not take. */
+export async function tellAgentd(ctx: OpsContext, keys: string[]): Promise<string[]> {
+  const runs = ctx.supervisor.state().kind === 'running';
+  const status = await ctx.agentd.request('POST', '/settings/changed', { ui_language: ctx.uiLanguage() }).then((r) => r.status, () => 0);
+  // One that does not run yet reads them once it is ready.
+  if (status === 200 || !runs) return [];
+  ctx.log(`settings save not taken by agentd status=${status}`);
+  // Her words would go on to the engine left.
+  if (keys.includes('voice_provider')) ctx.supervisor.restartSoon(['voiceProvider'], true);
+  return keys;
+}
+
 /** Without `tells` the running agentd does not hear of a save. */
 export function settingsOps(ctx: OpsContext, tells = true): PageOps {
   const path = ctx.config.path, platform = ctx.platform;
@@ -78,15 +90,7 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
   /** The config keys whose effect failed. */
   const run = async (effect: ReturnType<typeof planSave>['effects'][number]): Promise<string[]> => {
     switch (effect.kind) {
-      case 'agentdLive': {
-        if (!tells) return [];
-        const runs = ctx.supervisor.state().kind === 'running';
-        const status = await ctx.agentd.request('POST', '/settings/changed', { ui_language: ctx.uiLanguage() }).then((r) => r.status, () => 0);
-        // One that does not run yet reads them once it is ready.
-        if (status === 200 || !runs) return [];
-        ctx.log(`settings save not taken by agentd status=${status}`);
-        return effect.keys;
-      }
+      case 'agentdLive': return tells ? tellAgentd(ctx, effect.keys) : [];
       case 'loginItem':
         if (ctx.loginItem.enabled() === null) return [];
         ctx.loginItem.set(effect.on);

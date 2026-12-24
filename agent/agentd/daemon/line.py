@@ -322,23 +322,28 @@ class Line(threading.Event):
                     start, end = end, clause.end  # marks are offsets in the shown text, code and all
                     if last and n == len(clauses) - 1:
                         end = float("inf")
+                    pointed = [element for at, element in markers.elements if start <= at < end] if trace.get("snapshot_id") \
+                        and ("look_window" in trace or not daemon.screen_paused()) else []
                     if daemon.speech is None or relay is not None and relay is not daemon.speech or self.held \
                             or daemon._text_only(source) or self.stale():
-                        return
+                        if relay is not None and relay is not daemon.speech and not self.stale():
+                            for element in pointed:  # another voice took over: the rest is only written
+                                daemon.guide.show(trace["snapshot_id"], element)
+                        continue
                     if self.utterance_id is None:
                         if self.recheck is not None and not asked and not self.recheck():
                             self.set()
                             return
                         self._heard_of(unsounded("".join(spoken)).strip())
-                        relay = daemon.speech
-                        self.utterance_id = daemon._begin_utterance(line_id, generation, trace["trace_id"], policy)
+                        relay, self.utterance_id = daemon._begin_utterance(line_id, generation, trace["trace_id"], policy)
+                        if relay is None:
+                            return
                     intent, emotion = cue(start, end)
                     speech_id = relay.add_clause(self.utterance_id, clause, emotion=emotion)
                     if speech_id is not None:
-                        pointed = [element for at, element in markers.elements if start <= at < end]
-                        if pointed and trace.get("snapshot_id") and ("look_window" in trace or not daemon.screen_paused()):
+                        if pointed:
                             daemon.guide.cue(speech_id, trace["snapshot_id"], pointed, self)
-                        daemon._speech_requested(trace, speech_id, line_id, clause)  # after the cue: see its failure
+                        daemon._speech_requested(trace, relay, speech_id, line_id, clause)  # after the cue: see its failure
                         last_clause = (speech_id, intent is not None)
                         if intent is not None:
                             intend(intent, emotion, relay.clause_ref(speech_id))
@@ -457,7 +462,8 @@ class Line(threading.Event):
             if state == "cancelled" and self.context_cut:
                 error = "context_cleared"
             user_cut = state == "cancelled" and not error and self.user_cut
-            cut = user_cut and utterance is not None and daemon.speech_readers
+            # once another voice took over, the rest was only written
+            cut = user_cut and utterance is not None and relay is daemon.speech and daemon.speech_readers
             kept = daemon._heard.get(line_id) if cut else words if user_cut else None
             if cut and kept is None \
                     and not any(clause["played"] in PLAYING for clause in relay.utterance(utterance)):

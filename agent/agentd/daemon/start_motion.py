@@ -67,16 +67,16 @@ class HandedOff:
         return self._small
 
     def warm(self, *args, **kwargs):
-        return None
+        return None if self.server.bindings.voice_provider == "breeze_cpp" else self.client.warm(*args, **kwargs)
 
     def __getattr__(self, name):
         return getattr(self.client, name)
 
 
 def vram_handoff(server, args, client):
-    """client, handed off for local motion generation beside breeze_cpp with its speech model in graphics memory (Windows)."""
-    if not ((args.motion_app or args.motion_url and is_loopback(args.motion_url)) and args.voice_provider == "breeze_cpp"
-            and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
+    """client, handed off for local motion generation where Breeze's speech model takes graphics memory (Windows)."""
+    if not ((args.motion_app or args.motion_url and is_loopback(args.motion_url)) and args.breeze_server
+            and MODEL_MEMORY == "win_vram_gib"):
         return client
     devices = lambda: list_devices(args.breeze_server, args.state_dir)  # noqa: E731
     if args.motion_app:

@@ -214,9 +214,7 @@ class SpeechMixin:
 
     def _voice_test(self, body):
         relay, voice = self.server.speech, self.server.voice
-        url = self.server.tts_urls.get("tts_openai")
-        if relay is None and url is not None and isinstance(voice, NoVoice) \
-                and voice.reason == UNSUPPORTED_NO_OPENAI_VOICE:
+        if relay is None and isinstance(voice, NoVoice) and voice.reason == UNSUPPORTED_NO_OPENAI_VOICE:
             if "token" in body:
                 token = body["token"]
             else:
@@ -226,7 +224,7 @@ class SpeechMixin:
                     return self.json(200, failed(str(error)))
             if not header_token(token):
                 return self.json(200, failed("invalid_token"))
-            reached, reason = OpenAiSpeechEngine(endpoint(url, token), None).health()
+            reached, reason = OpenAiSpeechEngine(endpoint(self.server.bindings.voice_url, token), None).health()
             return self.json(200, failed(UNSUPPORTED_NO_OPENAI_VOICE if reached else reason))
         if relay is None:
             return self.json(503, {"error": "no_tts"})
@@ -296,8 +294,8 @@ class SpeechMixin:
         relay = self.server.speech
         if relay is not None:
             return voices(relay)
-        url = self.server.tts_urls.get("tts_openai")
-        if url is None:
+        url = self.server.bindings.voice_url
+        if url is None or not plugins.on("voice"):
             return []
         try:
             token = self.server.tts_credentials["tts_openai"].get()

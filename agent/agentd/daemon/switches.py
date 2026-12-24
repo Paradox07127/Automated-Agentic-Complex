@@ -10,13 +10,14 @@ from observation.privacy import read_consent, same_scope, saved_settings, saved_
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
-SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_screen_text",
+SAVED_LIVE = ("mute", "voice_provider", "proactive_speech", "interaction_preset", "redact_sensitive", "share_screen_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume",
               "stay_mode", "framing", "sit_on_windows", "lean_on_edges", "allow_window_push")
 SAVE_WAIT_S = 10.0
 
 
 class SwitchesMixin:
+    follow_voice_settings = staticmethod(lambda provider: None)  # start_voice's: takes her voice engine and its service's address
     _quiet_by_hours = False  # the quiet hours turned the present do not disturb on
     _hours_skipped = 0.0  # clock time before which the quiet hours do not turn do not disturb on
     _quiet_lock = threading.RLock()
@@ -179,6 +180,7 @@ class SwitchesMixin:
             saved = saved_settings(self.privacy_config, SAVED_LIVE)
             changed = plugins.follow(saved_table(self.privacy_config, "plugins"))
             self.apply_live_settings({**saved, "ui_language": ui_language})
+            self.follow_voice_settings(saved["voice_provider"])
             for plugin, on in changed.items():
                 if (switched := self.on_switch.get(plugin)) is not None:
                     switched(on)

@@ -188,7 +188,7 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 - 端口已被占用时状态是「端口 <端口> 被占用」。`cwd` 不存在时状态是「工作目录不存在 <cwd>」。
 - 崩溃后按 agentd 的退避重启。停止时先 SIGTERM，4 s 后 SIGKILL。
 - 外壳管理的服务（`local`）的输出写进 `logs/services.log`；`app` 模式由 agentd 运行，输出追加到状态目录的 `motion-run/logs/server.out`、`mocap-run/logs/server.out`。
-- bridge op（`protocol/ui-bridge/ops.json`，实现在 `src/main/ops/services.ts`）：`services.read` 读 config.json 里的各个记录，没写的取默认值；`services.save` 存一个记录，并重启这个服务和 agentd；`services.start`、`services.stop`、`services.restart` 启停一个服务。`app.runtime` 的 `services` 给出各服务的状态。
+- bridge op（`protocol/ui-bridge/ops.json`，实现在 `src/main/ops/services.ts`）：`services.read` 读 config.json 里的各个记录，没写的取默认值；`services.save` 存一个记录，并重启这个服务；语音服务的记录由运行中的 agentd 重读，其他的重启 agentd；`services.start`、`services.stop`、`services.restart` 启停一个服务。`app.runtime` 的 `services` 给出各服务的状态。
 - agentd 自己从 config.json 读服务、插件开关和 `voice_provider`，外壳不作为参数传（C9）。
 
 ## 单实例与页面守卫

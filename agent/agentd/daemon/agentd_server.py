@@ -307,7 +307,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.ui_language = "zh-Hans"
         self.voice = NoVoice()
         self.tts_credentials = {}
-        self.tts_urls = {}
         self.voice_speed = None
         self.mocap = None
         self.card_table = None

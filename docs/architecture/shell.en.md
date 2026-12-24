@@ -188,7 +188,7 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 - When the port is taken, the state is `Port <port> is in use`. A missing `cwd` gives the state `Working folder doesn’t exist: <cwd>`.
 - After a crash it restarts with agentd's backoff. Stopping sends SIGTERM, then SIGKILL after 4 s.
 - The output of the services the shell runs (`local`) goes to `logs/services.log`; under `app`, agentd runs the service and appends its output to `motion-run/logs/server.out` or `mocap-run/logs/server.out` in the state directory.
-- Bridge ops (`protocol/ui-bridge/ops.json`, implemented in `src/main/ops/services.ts`): `services.read` reads each record in config.json, a missing one at its default; `services.save` stores one record and restarts that service and agentd; `services.start`, `services.stop` and `services.restart` control one service. `services` in `app.runtime` reports each service's state.
+- Bridge ops (`protocol/ui-bridge/ops.json`, implemented in `src/main/ops/services.ts`): `services.read` reads each record in config.json, a missing one at its default; `services.save` stores one record and restarts that service; the running agentd reads a speech service's record again, for another it restarts; `services.start`, `services.stop` and `services.restart` control one service. `services` in `app.runtime` reports each service's state.
 - agentd reads the services, the plug-in switches and `voice_provider` in config.json itself; the shell passes none of them as arguments (C9).
 
 ## Single instance and page guard

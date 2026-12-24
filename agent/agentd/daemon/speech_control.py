@@ -124,22 +124,27 @@ class SpeechControlMixin:
             self._settle(turn_id, self.speech.heard_utterance(utterance_id))
 
     def _begin_utterance(self, turn_id, generation, trace_id, policy):
+        """(the relay that speaks it, its utterance_id); the relay None once she has no voice."""
         with self._voiced_lock:
-            before = self._voiced
-            utterance_id = self.speech.begin_utterance(turn_id, generation, trace_id, policy)
+            before, relay = self._voiced, self.speech
+            if relay is None:
+                return None, None
+            utterance_id = relay.begin_utterance(turn_id, generation, trace_id, policy)
             self._voiced = (turn_id, utterance_id, policy)
             self._dropped(before)
-        return utterance_id
+        return relay, utterance_id
 
     def _cancel_speech(self, reason, immediate=False):
         return self.speech is not None and self.speech.cancel(reason, immediate)
 
-    def _speech_cancelled(self, speech_id, reason):
+    def _speech_cancelled(self, speech_id, reason, relay=None):
+        """relay: the one that spoke it, None for the one she speaks through."""
+        relay = relay or self.speech
         speech_id = speech_id if isinstance(speech_id, str) else None
         self.registry.publish_event("speech_cancelled", {
-            "session_epoch": self.speech.epoch if self.speech is not None else None,
+            "session_epoch": relay.epoch if relay is not None else None,
             "turn_generation": self.turn_generation, "speech_id": speech_id,
-            "utterance_id": self.speech.utterance_of(speech_id) if speech_id is not None else None,
+            "utterance_id": relay.utterance_of(speech_id) if speech_id is not None else None,
             "reason": reason})
 
     def _clause_intent(self, line_id, intent, emotion, generation, trace_id, clause):
@@ -329,21 +334,20 @@ class SpeechControlMixin:
         self._step(trace, "cancel.acked", span, attrs={"target": "turn"},
                    duration_ms=0 if at is None else ms_since(at))
 
-    def _speech_requested(self, trace, speech_id, line_id, text):
-        span = new_span_id()
+    def _speech_requested(self, trace, relay, speech_id, line_id, text):
+        span, clause_id = new_span_id(), relay.clause_of(speech_id)
         with self._speech_trace_lock:
             event_id = self._step(trace, "speech.requested", span, texts={"text": text},
-                                  attrs={"speech_id": speech_id, "clause_id": self.speech.clause_of(speech_id),
-                                         "line_id": line_id})
+                                  attrs={"speech_id": speech_id, "clause_id": clause_id, "line_id": line_id})
             self._speaking = speech_id
-            speech = {"trace": trace, "span": span, "at": time.monotonic(), "last": event_id}
+            speech = {"trace": trace, "clause_id": clause_id, "span": span, "at": time.monotonic(), "last": event_id}
             remember(self._speech_traces, speech_id, speech, SPEECH_TRACES)
             early = self._early_speech.pop(speech_id, [])
             for kind, attrs, at in early:
                 self._tts_event(speech, kind, speech_id, attrs, at)
-        if any(attrs.get("failed") for _, attrs, _ in early):
+        if relay is not self.speech or any(attrs.get("failed") for _, attrs, _ in early):
             self.guide.reached(speech_id)
-        self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
+        self.spatial.motion({"kind": "voice", "on": relay.busy()})
 
     def on_speech_event(self, kind, speech_id, attrs):
         at, now = time.monotonic(), wall(time.time())
@@ -390,7 +394,7 @@ class SpeechControlMixin:
             over = state in ("ended", "interrupted", "failed")
             if over:
                 plays[speech_id] = None
-            attrs = {"speech_id": speech_id, "clause_id": self.speech.clause_of(speech_id)}
+            attrs = {"speech_id": speech_id, "clause_id": speech["clause_id"]}
             if state in ("interrupted", "degraded"):
                 attrs["reason"] = reason or "unknown"
             if state == "interrupted":
@@ -414,7 +418,6 @@ class SpeechControlMixin:
                                    parent_span_id=trace["span"], causation_id=speech["last"],
                                    status="failed" if attrs.get("failed") else "cancelled" if attrs.get("cancelled")
                                    else "ok",
-                                   attrs={"speech_id": speech_id, "clause_id": self.speech.clause_of(speech_id),
-                                          **attrs},
+                                   attrs={"speech_id": speech_id, "clause_id": speech["clause_id"], **attrs},
                                    duration_ms=max(0, round((at - speech["at"]) * 1000)) if end else None)
         speech["last"] = event_id or speech["last"]

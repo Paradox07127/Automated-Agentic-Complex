@@ -26,6 +26,7 @@ if os.name == "nt":
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_library import SUFFIX, container  # noqa: E402
+from fsutil import atomic_write_json  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from trace_checks import validate_event  # noqa: E402
 from traces.trace_store import EVENT, _event  # noqa: E402
@@ -182,7 +183,7 @@ def component_python(payload):
 def saved_config(directory, **settings):
     """The agentd arguments of a config.json in directory that holds these settings (protocol/settings keys)."""
     path = Path(directory) / "config.json"
-    path.write_text(json.dumps(settings), encoding="utf-8")
+    atomic_write_json(path, settings)  # as the shell does: a running server never reads half of it
     return ["--privacy-config", str(path)]
 
 

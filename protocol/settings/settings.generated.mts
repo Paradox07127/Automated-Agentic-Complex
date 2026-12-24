@@ -407,7 +407,8 @@ const TABLE = [
       "openai_speech"
     ],
     "default": "breeze_cpp",
-    "restart": "backend"
+    "restart": "none",
+    "live": "agentd"
   },
   {
     "key": "voice_model_source",

@@ -497,9 +497,9 @@ def apply_config_changes(server, changes, run_id=None):
     if own := [key for key in changes if key not in ("plugins", *SHELL_SETTINGS)]:
         server.feed.publish("settings_changed", {"keys": own})
     switched, note = changes.get("plugins", {}).keys(), {}
-    if "voice_provider" in changes or switched - set(plugins.LIVE):
+    if switched - set(plugins.LIVE):
         note = {"note": "It takes effect when the app restarts its background service by itself after this reply."}
-    elif switched:
+    elif switched or "voice_provider" in changes:
         note = {"note": "It takes effect right after this reply."}
     return {"applied": True, "changed": changes, **note}
 

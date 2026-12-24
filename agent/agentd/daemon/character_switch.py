@@ -201,19 +201,17 @@ class CharacterSwitchMixin:
                 LOG.error("character switch to %s: %s failed: %s", cid, name, exception_detail(error))
 
     def _follow_voice(self):
-        """Outside the switch and mouth locks. Whether the voice stayed."""
+        """Outside the switch and mouth locks."""
         if self.rebuild_voice is None:
-            return True
+            return
         with self._voice_lock:
             with self._switch_lock:
-                self.character_voice_enabled = self.bindings.voice(self.character) is not None
+                self.character_voice_enabled = self.character is not None and self.bindings.voice(self.character) is not None
             voice = self.voice
             held = voice.reason if isinstance(voice, NoVoice) and voice.reason.startswith("unsupported:") else None
-            if self.bindings.voice_provider == self.voice_kind \
-                    and unsupported(self.bindings, self.character) == held:
-                return True
-            self._rebuild_voice_locked()
-        return False
+            if self.bindings.voice_provider != self.voice_kind \
+                    or unsupported(self.bindings, self.character) != held:
+                self._rebuild_voice_locked()
 
     def renew_voice(self):
         with self._voice_lock:
@@ -223,7 +221,14 @@ class CharacterSwitchMixin:
         old = self.voice
         self.rebuild_voice(self.character)
         # closed once replaced, so no new line starts the old engine again
-        old.close()
+        cut = old.close() or ()
+        for clauses in cut:
+            self._speech_cancelled(clauses[0], "voice_closed", old.relay())  # the renderer still plays what it holds of it
+            for speech_id in map(old.relay().added_as, clauses):  # no receipt comes for it: what it points at shows now
+                self.live.reached(speech_id, started=False)
+                self.guide.reached(speech_id)
+        if cut:
+            self.spatial.motion({"kind": "voice", "on": False})
 
     def set_avatar(self, visible, reason):
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())

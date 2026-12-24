@@ -72,8 +72,9 @@ export interface OpsContext {
     start(id: ServiceId): Promise<ServiceActionResult>;
     stop(id: ServiceId): Promise<ServiceActionResult>;
     restart(id: ServiceId): Promise<ServiceActionResult>;
-    /** config.json has a new record for `id`: its process and agentd restart with config.json read again. */
-    saved(id: ServiceId): void;
+    /** config.json has a new record for `id`: its process restarts with config.json read again, and agentd takes a voice's,
+     *  which the answer waits for, or restarts. */
+    saved(id: ServiceId): Promise<void> | void;
   };
   /** The renderer over C3. */
   avatar: AvatarHost;

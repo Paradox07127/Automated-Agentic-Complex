@@ -230,7 +230,7 @@ it('asks before another service drops the saved key, and keeps the service when 
 });
 
 it('stores a voice token once, tests without sending it again, and removes it only after a confirm', async () => {
-  render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts_api" /></Harness>);
+  render(<Harness d={d}><TtsSecretRows pending={false} service="tts_api" /></Harness>);
   const field = () => screen.queryByLabelText('令牌', { selector: 'input' }) as HTMLInputElement | null;
   await click(screen.getByRole('button', { name: '替换' }));
   expect([field()!.type, field()!.value]).toEqual(['password', '']);
@@ -337,7 +337,7 @@ it('creates a scope from two picked folders and revokes by scope_id', async () =
 });
 
 it.each([
-  ['voiceProvider', ['openai_speech'], '正在重启后台服务以更改「语音接口」'],
+  ['svc_motion', [], '正在重启后台服务以更改「动作生成服务」'],
   ['plugins.card_game', [true, false], '正在重启后台服务以关闭「和角色打牌」'],
 ] as const)('says the backend restarts for a saved %s until a newer one runs, and leads to 诊断 when it does not come back', async (id, picks, line) => {
   const app = window.agenticComplex!.app;

@@ -520,6 +520,14 @@ class SpeechRelay:
             speech.interrupted = True  # after `complete` the avatar host still plays its buffer
             return speech.speech_id
 
+    def close(self):
+        """Cuts every line for good, one that plays to its end too: per utterance the speech_ids it had still to play."""
+        with self._cutting() as stopped:
+            left = [[c.speech_id for c in u.clauses if self._playing(c)] for u in self._utterances.values()]
+            for utterance in self._utterances.values():
+                self._cut(utterance, "voice_closed", stopped, immediate=True)
+            return [clauses for clauses in left if clauses]
+
     def busy(self):
         """Whether the latest speech or a clause of the latest utterance streams, plays or waits to."""
         with self._lock:

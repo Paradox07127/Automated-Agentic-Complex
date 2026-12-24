@@ -1,9 +1,10 @@
 import threading
 
+from daemon.arguments import voice_url
 from daemon.optional import start_optional
 from infra import paths, plugins
 from infra.secrets import ModelError
-from observation.privacy import saved_value
+from observation.privacy import saved_table, saved_value
 from voice.base_model import recognizer_model
 from voice.breeze_models import BreezeModels
 from voice.providers.breeze_cpp_proc import BreezeSpeed
@@ -15,14 +16,19 @@ from voice.voice_provider import (ENGINE_INFO, SERVICES, NoVoice, EngineVoice, g
                                   without_character)
 
 def use_voice(server, args, cid):
+    """cid None: a library without characters."""
     server.voice_kind = None
+    if "speech" in server.degraded:
+        server.degraded.remove("speech")
 
     def build():
+        if cid is None:
+            server.voice = without_character(args, server.bindings)
+            return
         kind = server.bindings.voice_provider
         service = SERVICES.get(kind)
-        remote = service is not None and getattr(args, f"{service}_url")
         try:
-            token = server.tts_credentials[service].get() if remote else None
+            token = server.tts_credentials[service].get() if service is not None and server.bindings.voice_url else None
         except ModelError as error:
             server.voice = NoVoice(str(error))
             server.degraded.append("speech")
@@ -45,7 +51,8 @@ def use_voice(server, args, cid):
                                              server.voice_tuning.get(server.character)["loudness_db"])
     if not start_optional(server, "speech", build):
         server.voice = NoVoice(START_FAILED)
-    server.speech = server.voice.relay()
+    with server._voiced_lock:
+        server.speech, server._voiced = server.voice.relay(), None
     if isinstance(server.voice, EngineVoice):
         threading.Thread(target=__import__, args=("voice.postprocess",), name="voice-import", daemon=True).start()
         server.voice.probe()
@@ -65,10 +72,10 @@ def follow_breeze_model(server, path):
             server._rebuild_voice_locked()
 
 
-def voice_speed(args, state_dir):
-    if args.gsv_server and ENGINE_INFO[args.voice_provider].model == "gsv_base":
+def voice_speed(args, provider, state_dir):
+    if args.gsv_server and ENGINE_INFO[provider].model == "gsv_base":
         return VoiceSpeed(args.gsv_server, state_dir)
-    if args.breeze_server and args.voice_provider == "breeze_cpp":
+    if args.breeze_server and provider == "breeze_cpp":
         return BreezeSpeed(args.breeze_server, state_dir)
     return None
 
@@ -79,7 +86,7 @@ def start(server, args, secret_store):
     server.tts_credentials = {service: TtsCredential(getattr(args, f"{service}_token_file")
                                                      or paths.TOKEN_DIR / f"{service}-token", secret_store)
                               for service in SERVICES.values()}
-    server.voice_speed = voice_speed(args, state_dir)
+    server.voice_speed = voice_speed(args, args.voice_provider, state_dir)
     source = lambda: saved_value(args.privacy_config, "voice_model_source")
     server.recognizer_model = recognizer_model(source)
     server.breeze_models = BreezeModels(paths.local_support_dir(state_dir), source,
@@ -91,9 +98,17 @@ def start(server, args, secret_store):
         server.breeze_models.resume()
         if server.gsv_base is not None:
             server.gsv_base.resume()
-        server.tts_urls = {service: getattr(args, f"{service}_url") for service in SERVICES.values()}
-    if voice_on and args.character is not None:
-        use_voice(server, args, args.character)
         server.rebuild_voice = lambda cid: use_voice(server, args, cid)
-    elif voice_on:
-        server.voice = without_character(args)
+        server.rebuild_voice(args.character)
+
+    def follow(provider):
+        bindings, url = server.bindings, voice_url(saved_table(args.privacy_config, "services"), provider)
+        if (provider, url) == (bindings.voice_provider, bindings.voice_url):
+            return
+        bindings.voice_provider, bindings.voice_url = provider, url
+        server.voice_speed = voice_speed(args, provider, state_dir)
+        with server._voice_lock:  # after a rebuild under way, which may have read the address left
+            server.voice_kind = None  # a new voice for another address of the same engine too
+        server._follow_voice()
+        server._speech_failed = server._tts_last = None  # the engine's before
+    server.follow_voice_settings = follow

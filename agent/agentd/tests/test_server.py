@@ -317,15 +317,13 @@ class ArgsTest(unittest.TestCase):
         services = {"tts_api": {"mode": "local", "url": "http://127.0.0.1:9880", "command": ["serve"]},
                     "tts_openai": {"mode": "url", "url": away}, "tts_breeze": {"mode": "url", "url": "http://127.0.0.1:8090/"},
                     "motion": {"mode": "ssh", "url": "http://127.0.0.1:9/", "ssh_host": "gpu"}, "llm": {"mode": "url", "url": away + "/"}}
-        voices = {"breeze_cpp": None, "gsv_api": ("tts_api", "http://127.0.0.1:9880"), "openai_speech": ("tts_openai", away),
-                  "breeze_api": ("tts_breeze", "http://127.0.0.1:8090")}
+        voices = {"breeze_cpp": None, "gsv_api": "http://127.0.0.1:9880", "openai_speech": away, "breeze_api": "http://127.0.0.1:8090"}
         with tempfile.TemporaryDirectory() as directory:
             read = lambda *flags, **saved: parse_args([*support.saved_config(directory, **saved), *flags])  # noqa: E731
             for provider, active in voices.items():
                 args = read(voice_provider=provider, services=services)
                 # Her words go only to the service her voice speaks through.
-                self.assertEqual({service: url for service in ("tts_api", "tts_openai", "tts_breeze")
-                                  if (url := getattr(args, f"{service}_url"))}, dict([active] if active else []))
+                self.assertEqual(args.voice_url, active)
                 self.assertEqual((args.voice_provider, args.motion_url, args.motion_app, args.mocap_url, args.mocap_app, args.llm_url),
                                  (provider, "http://127.0.0.1:9", False, None, True, away))
             # One that does not hold is off, and agentd starts.
@@ -594,6 +592,9 @@ class FakeRelay:
 
     def cancel(self, reason="client_cancel", immediate=False):
         self.calls.append(("cancel", reason, immediate))
+
+    def close(self):
+        return ()
 
     def release(self):
         pass

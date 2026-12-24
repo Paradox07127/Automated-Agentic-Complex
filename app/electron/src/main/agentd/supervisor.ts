@@ -280,6 +280,12 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     this.writeBinScripts();
   }
 
+  /** agentd speaks through the engine and the address of `saved` now. */
+  takeVoice(saved: Config): void {
+    const { tts_api, tts_openai, tts_breeze } = saved.services;
+    this.config = { ...this.config, voiceProvider: saved.voiceProvider, services: { ...this.config.services, tts_api, tts_openai, tts_breeze } };
+  }
+
   protected changed(): void { this.options.onStatus?.(this.current); }
 
   protected startChild(): void {

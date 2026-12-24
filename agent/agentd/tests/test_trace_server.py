@@ -87,7 +87,7 @@ class TraceEndpointTest(TraceServerCase):
         self.server.speech_readers = 0
         trace = self.server._open_trace("announce-1", 1, "text", "你好")
         for speech_id in ("s1", "s2", "s3"):
-            self.server._speech_requested(trace, speech_id, "announce-1", "你好")
+            self.server._speech_requested(trace, speech, speech_id, "announce-1", "你好")
         for speech_id, state, reason in (
                 ("s1", "started", None), ("s1", "buffering", None), ("s1", "resumed", None), ("s1", "degraded", "late"), ("s1", "ended", None),
                 ("s1", "ended", None), ("s2", "started", None), ("s2", "interrupted", "stalled"), ("s3", "failed", "no_device"), ("other", "started", None)):

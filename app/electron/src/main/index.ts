@@ -22,7 +22,7 @@ import type { KeepClearRect } from '../common/keepclear.ts';
 import { foldSettingRows } from '../common/looks.ts';
 import { type Point, WEAPON } from '../common/placement.ts';
 import {
-  componentStoreDir, type Config, IDS, launchCharacter, leavesService, statusTitle,
+  componentStoreDir, type Config, IDS, isVoice, launchCharacter, leavesService, statusTitle,
 } from '../common/config.ts';
 import { SharedSource } from '../common/push.ts';
 import { Inbox, MENU_ROUTES, processStatus } from '../common/menus.ts';
@@ -465,7 +465,11 @@ hostLink.on((e) => {
 hostLink.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer.pid) renderer.kill(e.reason); });
 const services = new Map(SERVICE_IDS.map((id) => [id, new ServiceSupervisor({
   id, config, watcherScript: WATCHER, pythonFlags: PYTHON_FLAGS,
-  onStatus: () => runtimeChanged(),
+  onStatus: (view) => {
+    runtimeChanged();
+    // Its address did not answer yet when agentd took it. An agentd that does not run asks it at its start.
+    if (isVoice(id) && view.state?.kind === 'running') void agentdClient.request('POST', '/voice/reset', {}).catch(() => {});
+  },
 })]));
 /** 重启后台, 重启子进程 and a saved record start the services (all, or `only`) again with config.json read again; a
  *  settings save (`changed`) only those of `ids` config.json changed. */
@@ -538,6 +542,14 @@ function syncPlugins(): void {
   live?.agentd(running);
   if (!running || !pluginsNow().motion_capture) endLiveFollows();
   recorders?.agentd(running);
+}
+/** agentd has read config.json's voice engine and its service again. */
+function voiceTaken(): void {
+  try {
+    supervisor.takeVoice(readConfig());
+  } catch (e) {
+    companionLog(`voice engine: config.json unreadable: ${errorText(e)}`);
+  }
 }
 /** Whether agentd goes on sending to a service that config.json no longer names; not for a config.json that does not load. */
 function leftService(): boolean {
@@ -720,8 +732,12 @@ function settingsKeysChanged(keys: string[]): void {
     if (collaborating && !pluginsNow().screen_live) void collaborate('stop');
     syncPlugins();
     if (hotkeysReading !== null) syncHotkeys();
-    if (keys.includes('plugins.card_game') && agentdState.kind === 'running') downloadNeeded();
   }
+  if (keys.includes('voice_provider')) {
+    voiceTaken();
+    restartServices('voice engine', 'changed', SERVICE_IDS.filter(isVoice));
+  }
+  if (['plugins.card_game', 'voice_provider'].some((key) => keys.includes(key)) && agentdState.kind === 'running') downloadNeeded();
   if (keys.includes('plugins.dance')) {
     if (danceOn({ config: { path: configPath } })) void mmdSync?.sync.follow(switcher.current);
     else mmdSync?.sync.cancel();
@@ -1201,8 +1217,11 @@ function opsContext(surface: Surface): OpsContext {
     services: {
       view: (id) => services.get(id)!.view, start: (id) => services.get(id)!.begin(), stop: (id) => services.get(id)!.end(),
       restart: (id) => services.get(id)!.again(),
-      saved: (id) => {
+      saved: async (id) => {
         restartServices('services save', id);
+        if (isVoice(id) && await agentdClient.request('POST', '/settings/changed', { ui_language: uiLanguageNow() }).then((r) => r.status === 200, () => false)) {
+          return voiceTaken();
+        }
         agentdRestart.restartSoon([`svc_${id}`], surface === 'onboarding');
       },
     },

@@ -67,13 +67,12 @@ class OpenAiRouteTest(Case):
         super().setUp()
         self.service = self.serve(FakeService())
         self.url = f"http://127.0.0.1:{self.service.server_port}/kokoro"
-        bindings = Namespace(voice_provider="openai_speech", voice=lambda c: ("voice_a", "zh"), package=lambda c: c,
+        bindings = Namespace(voice_provider="openai_speech", voice_url=self.url, voice=lambda c: ("voice_a", "zh"), package=lambda c: c,
                              interface=lambda c, name: None)
-        voice = make_provider(Namespace(tts_openai_url=self.url), bindings, "aster", 1, "saved-token")
+        voice = make_provider(Namespace(), bindings, "aster", 1, "saved-token")
         self.server.bindings, self.server.character, self.server.voice = bindings, "aster", voice
         self.server.speech = voice.relay()
         self.server.character_voice_enabled = True
-        self.server.tts_urls = {"tts_openai": self.url}
         self.save("saved-token")
 
     def save(self, token):

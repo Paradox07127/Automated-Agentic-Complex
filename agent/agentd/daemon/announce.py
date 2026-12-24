@@ -407,9 +407,11 @@ class AnnounceMixin:
         language = TEXT_LANGUAGES[self.word_language()]
         if not self.voice.voiced() or not self._speaks(language):
             return self._text_announcement(seq, headline, kind)
-        utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
-        self._speaking = self.speech.add_clause(utterance, headline, text_language=language)
-        self.speech.end_utterance(utterance)
+        relay, utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
+        if relay is None:
+            return self._text_announcement(seq, headline, kind)
+        self._speaking = relay.add_clause(utterance, headline, text_language=language)
+        relay.end_utterance(utterance)
         return utterance
 
     def _text_announcement(self, seq, headline, kind):

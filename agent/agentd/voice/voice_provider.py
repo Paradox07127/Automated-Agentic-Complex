@@ -111,7 +111,7 @@ class EngineVoice:
         """SpeechRelay events as server.on_speech_event receives them."""
         if kind == "speech.failed" or attrs.get("failed"):
             self._move("unreachable", attrs.get("reason"))
-        elif kind == "speech.finished":
+        elif kind == "speech.finished" and not attrs.get("cancelled"):
             self._move("ready")
 
     def wake(self):
@@ -120,13 +120,13 @@ class EngineVoice:
             self.processes.start()
 
     def close(self):
-        """Ends the provider for good: a line its relay speaks or has queued is cut, and its processes never start
-        again."""
+        """Ends the provider for good: what SpeechRelay.close cut, and its processes never start again."""
         if self.base is not None and self.base.on_change == self._on_base:
             self.base.on_change = None
+        cut = self.speech.close()
         if self.processes is not None:
-            self.speech.cancel("voice_closed", immediate=True)
             self.processes.close()
+        return cut
 
     def reset(self):
         """Forgets the voice's failures."""
@@ -195,7 +195,7 @@ def base_wire(base, in_use):
 
 # (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.
 _BASES = {}
-# A remote provider -> the service id its agentd arguments (--<service>-url, ...) and its token are named by.
+# A remote provider -> the id of its service in config.json's `services`, which its token is named by too.
 SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "breeze_api": "tts_breeze"}
 
 
@@ -231,27 +231,28 @@ def gsv_base(args):
     return _BASES[root, manifest]
 
 
-def _configured(args, provider):
-    """Whether args name the programs or the address provider needs."""
+def _configured(args, bindings):
+    """Whether args name the programs, or bindings the address, that her engine needs."""
+    provider = bindings.voice_provider
     if provider == "breeze_cpp":
         return args.breeze_server
     if provider == "gsv_cpp":
         return args.gsv_server and args.gsv_sidecar_python and args.gsv_sidecar_script
-    return getattr(args, f"{SERVICES[provider]}_url")
+    return bindings.voice_url
 
 
-def without_character(args):
+def without_character(args, bindings):
     """The provider while the library has no character: an engine that is set up has no voice to speak with."""
-    if args.voice_provider != "gsv_cpp":
+    if bindings.voice_provider != "gsv_cpp":
         return NoVoice(UNSUPPORTED_NO_VOICE)
-    return NoVoice(base=gsv_base(args)) if _configured(args, "gsv_cpp") else NoVoice(f"{NOT_CONFIGURED}:gsv_cpp")
+    return NoVoice(base=gsv_base(args)) if _configured(args, bindings) else NoVoice(f"{NOT_CONFIGURED}:gsv_cpp")
 
 
 def make_provider(args, bindings, character, epoch, token, *, models=None, tuning=None):
     """The provider that speaks character, a NoVoice when it is not set up or cannot speak her. token: the
     remote service's; models: the BreezeModels; tuning: the VoiceTuning."""
     provider = bindings.voice_provider
-    if not _configured(args, provider):
+    if not _configured(args, bindings):
         return NoVoice(f"{NOT_CONFIGURED}:{provider}")
     if provider == "breeze_cpp" and (model := models.state()["current"]) is None:
         return NoVoice(BREEZE_MODEL_ABSENT)
@@ -261,9 +262,7 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     voice, language = bindings.voice(character)
     repository = bindings.repository
     idle_s = lambda: IDLE_S.get(saved_value(args.privacy_config, "voice_unload_after"))  # noqa: E731
-    url = base = processes = None
-    if provider in SERVICES:
-        url = getattr(args, f"{SERVICES[provider]}_url")
+    base = processes = None
     if provider == "breeze_cpp":
         # One server for every character: a switch keeps this provider, and with it the server.
         processes = BreezeCppProcesses(args.breeze_server, models.root / model / MODEL_FILE, args.state_dir, idle_s)
@@ -286,6 +285,6 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
         engine = lambda relay: OpenAiSpeechEngine(relay, lambda cid: bindings.interface(cid, "openai_speech"))  # noqa: E731
     else:
         engine = lambda relay: BreezeApiEngine(relay, tuning, References(repository, tuning).current)  # noqa: E731
-    speech = SpeechRelay(url, epoch, character=voice, language=language, token=token, engine=engine,
+    speech = SpeechRelay(bindings.voice_url, epoch, character=voice, language=language, token=token, engine=engine,
                          package=bindings.package(character))
     return EngineVoice(speech, base=base, processes=processes)

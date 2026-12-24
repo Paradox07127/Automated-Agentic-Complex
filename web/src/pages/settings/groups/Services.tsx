@@ -359,9 +359,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   const locked = card.locked || (held !== null && !card.dirty);
   const runState = useRun(service, record, (id && runtimes[id]) ?? null, run, !voiceOn);
 
-  // diag.voice is the engine that runs, which one not saved, or saved but not restarted into, is not.
-  const waiting = model.restarting.includes('voiceProvider');
-  const [tone, text]: [VisualStateKey, string] = id && card.dirty ? ['waiting', t('services.unsaved')] : id && record.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
+  const [tone, text]: [VisualStateKey, string] = id && card.dirty ? ['waiting', t('services.unsaved')] : id && record.mode === 'off' ? ['broken', t('services.noUrl')]
     : !diag.voice ? ['idle', t('shared.unread')]
     : picked === 'breeze' && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
     : voiceLamp(diag.voice);
@@ -457,7 +455,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
         <>
           {card.fields}
           {/* The voice on this interface is chosen per character, on her 声线. */}
-          {picked === 'openai' && !waiting && diag.voice?.reason === 'unsupported:no_openai_voice' && (
+          {picked === 'openai' && diag.voice?.reason === 'unsupported:no_openai_voice' && (
             <SetRow
               id="openaiVoice"
               title={t('services.openaiVoice.title')}
@@ -469,7 +467,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
               }
             />
           )}
-          {card.draft.mode !== 'off' && <TtsSecretRows key={`${id} ${record.url}`} pending={card.dirty || held !== null} waiting={waiting} service={id} />}
+          {card.draft.mode !== 'off' && <TtsSecretRows key={`${id} ${record.url}`} pending={card.dirty || held !== null} service={id} />}
         </>
       )}
     </>

@@ -94,8 +94,8 @@ export function TestRow({ id, title, desc, testing, test, children }: { id: stri
   );
 }
 
-/** 测试连接 of the voice provider, with `token` when one is on screen. `pending`: a draft hides the running address; `waiting`: runs only after a restart; `saves`: tokens saved here. */
-function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: string; pending: boolean; waiting: boolean; apiKey: boolean; saves: number }) {
+/** 测试连接 of the voice provider, with `token` when one is on screen. `pending`: a draft hides the running address; `saves`: tokens saved here. */
+function VoiceTestRow({ token, pending, apiKey, saves }: { token: string; pending: boolean; apiKey: boolean; saves: number }) {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, diag } = useSettings();
   // A test reply for the provider or token in use before is dropped.
@@ -111,20 +111,16 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
     }
   }, (reason) => reason);
   return (
-    <TestRow id="ttsTest" testing={testing} test={waiting ? null : test}>
-      {waiting ? (
-        <StatusTag state="waiting" label={t('shared.restartToApply')} />
-      ) : (
-        <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingSave')} onClick={() => void runTest()}>
-          {t('shared.test')}
-        </Btn>
-      )}
+    <TestRow id="ttsTest" testing={testing} test={test}>
+      <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingSave')} onClick={() => void runTest()}>
+        {t('shared.test')}
+      </Btn>
     </TestRow>
   );
 }
 
 /** A voice interface's token and test: the token is never read back; both act on the running address, so they wait while the card has a draft. */
-export function TtsSecretRows({ pending, waiting, service }: { pending: boolean; waiting: boolean; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
+export function TtsSecretRows({ pending, service }: { pending: boolean; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');
@@ -145,8 +141,8 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
             kind={kind}
             label={what}
             name={serviceName(service)}
-            // diag reads the running interface's token, which is not this one's while it waits for 应用 or the restart.
-            saved={diag.voiceTokenSet && !waiting && !pending}
+            // diag reads the running interface's token, which is not this one's while it waits for 应用.
+            saved={diag.voiceTokenSet && !pending}
             locked={agentdOff || pending}
             offReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingSave')}
             removeNote={t('token.removeNote')}
@@ -159,7 +155,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
           />
         }
       />
-      <VoiceTestRow token={token} pending={pending} waiting={waiting} apiKey={apiKey} saves={saves} />
+      <VoiceTestRow token={token} pending={pending} apiKey={apiKey} saves={saves} />
     </>
   );
 }
