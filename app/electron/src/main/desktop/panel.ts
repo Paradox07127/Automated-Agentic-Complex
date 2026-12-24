@@ -83,6 +83,8 @@ export class DesktopPanel implements FollowPanel {
   private replaying = false;
   private lastPollKey: string | null = null;
   private glideTimer: ReturnType<typeof setInterval> | null = null;
+  /** Where the running glide ends. */
+  private glideTo: Rect | null = null;
   private clipPath = '';
   private clipCss: Promise<string> | null = null;
 
@@ -304,6 +306,10 @@ export class DesktopPanel implements FollowPanel {
   move(frame: Rect, animated: boolean): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
+    if (!animated && this.glideTimer) {
+      this.glideTo = frame;
+      return;
+    }
     const bounds = this.o.toDip(frame), from = this.frame;
     this.endGlide();
     if (this.awaitingFrame) {
@@ -331,16 +337,17 @@ export class DesktopPanel implements FollowPanel {
     // The page lays out at its new size at once: a held resize would cut it.
     const waits = a.width === b.width && a.height === b.height;
     let start = performance.now(), last = start;
+    this.glideTo = to;
     const ms = GLIDE_MS_PER_DIP * Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.width - a.width), Math.abs(b.height - a.height));
     this.glideTimer = setInterval(() => {
       if (win.isDestroyed()) return this.endGlide();
-      const now = performance.now(), held = waits && this.frozen;
+      const end = this.glideTo!, now = performance.now(), held = waits && this.frozen;
       if (held) start += now - last;
       last = now;
       if (held) return;
       const t = ms > 0 ? Math.min(1, (now - start) / ms) : 1, k = t * t * (3 - 2 * t);
       const at = (p: number, q: number) => Math.round(p + (q - p) * k);
-      this.frame = t === 1 ? to : { x: at(from.x, to.x), y: at(from.y, to.y), w: at(from.w, to.w), h: at(from.h, to.h) };
+      this.frame = t === 1 ? end : { x: at(from.x, end.x), y: at(from.y, end.y), w: at(from.w, end.w), h: at(from.h, end.h) };
       win.setBounds(this.o.toDip(this.frame), false);
       if (t === 1) this.endGlide();
     }, GLIDE_STEP_MS);

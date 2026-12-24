@@ -88,6 +88,21 @@ test('the panel window: a press in a drag region that travels 4 pt or less reach
   p.stop();
 });
 
+test('the panel window: a new place during a glide is where the glide ends, without a jump', async () => {
+  const { win, setBounds } = fakeWindow();
+  const p = panelOn(win, { cursor: () => ({ x: 5000, y: 5000 }), mouse: () => ({ x: 5000, y: 5000 }) });
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
+  p.move(r(1000, 0, 100, 100), false);
+  p.move(r(800, 0, 100, 100), true);
+  await new Promise((done) => setTimeout(done, 40));
+  p.move(r(790, 0, 100, 100), false);
+  assert.ok(setBounds.at(-1)!.x > 900, `it jumped to ${setBounds.at(-1)!.x}`);
+  await new Promise((done) => setTimeout(done, 300));
+  p.stop();
+  assert.equal(setBounds.at(-1)!.x, 790);
+});
+
 test('the panel window: while click-through-all is on the pointer over a region clicks through too', () => {
   const { win } = fakeWindow();
   const ignored: boolean[] = [];
