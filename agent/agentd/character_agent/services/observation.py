@@ -312,7 +312,7 @@ class ObservationService:
         return [row for ident in reversed(ids) if (row:=self.get(ident)) is not None]
 
     def _task_state(self):
-        """(row id, the tasks last worked on in TASK_KEEP whose summaries are all still there, newest first, corrections)."""
+        """(row id, the tasks last worked on in TASK_KEEP whose summaries are all still there, newest first, those the user rejected by key)."""
         now=self.clock()
         with self.lock:
             row=self.db.execute('SELECT id,body FROM observation_analyses WHERE character_id=? AND at>=? ORDER BY at DESC,rowid DESC LIMIT 1',(self.character,self.unread_before)).fetchone()
@@ -331,19 +331,18 @@ class ObservationService:
     def tasks(self, own_page=False):
         """The current character's tasks, the one worked on last first, for a model, or whatever may be read now for the user's own page."""
         if not self.allowed(own_page=own_page) or self.memory.paused(): return []
-        _,tasks,corrections=self._task_state()
+        _,tasks,_=self._task_state()
         if not own_page: tasks=self._given(tasks)
-        return [{**{k:t[k] for k in ('title','state','progress','next_step','at')},'id':task_id(t['key']),'revision':corrections.get(t['key'],{}).get('revision',1),
-                 'corrected':t['key'] in corrections,'expires_at':t['at']+TASK_KEEP} for t in tasks]
+        return [{**{k:t[k] for k in ('title','state','progress','next_step','at')},'id':task_id(t['key']),'expires_at':t['at']+TASK_KEEP} for t in tasks]
 
     def tasks_before(self, segment):
         """What the summary of the segment gets of the tasks and update_tasks() of this state; None when they must not follow it."""
         character,generation=self.character,self.epoch
         if character is None or not self.allowed() or self.memory.paused() or not self.memory.was_there(character)(segment,segment+SEGMENT_S): return None
-        _,tasks,corrections=self._task_state()
-        tasks,rejected=self._given(tasks),self._given([{**c,'key':key} for key,c in corrections.items() if c['action']=='reject' and 'segments' in c])
+        _,tasks,rejected=self._task_state()
+        tasks,rejected=self._given(tasks),self._given([{**c,'key':key} for key,c in rejected.items() if 'segments' in c])
         return {'character':character,'generation':generation,'segments':sorted({s for t in (*tasks,*rejected) for s in t['segments']}),
-            'current':[{**{k:t[k] for k in ('key','title','state','progress','next_step')},**({'title_by_user':True} if t['key'] in corrections else {})} for t in tasks],
+            'current':[{k:t[k] for k in ('key','title','state','progress','next_step')} for t in tasks],
             'rejected':[{'key':c['key'],'title':c['title']} for c in rejected]}
 
     def update_tasks(self, segment, before, changed):
@@ -352,35 +351,31 @@ class ObservationService:
         now,end=self.clock(),segment+SEGMENT_S
         with self.memory.lock, self.lock, self.db:
             if self.epoch!=before['generation'] or self.character!=before['character'] or not self.allowed() or self.memory.paused(): return
-            _,known,corrections=self._task_state()
+            _,known,rejected=self._task_state()
             sources=sorted({*before['segments'],*(s['segment'] for s in self.server.summaries.latest(since=segment-3600,before=end))})
             made=[]
             for item in changed[:MAX_TASKS]:
-                correction=corrections.get(item['key'])
-                if correction and correction['action']=='reject' or item['key'] in {t['key'] for t in made}: continue
-                if correction: correction['at']=now  # the user's title stays while the task goes on
-                made.append({'key':item['key'][:100],'state':item['state'],'at':end,'segments':sources,'title':correction['text'] if correction else clean(item['title']),
+                if item['key'] in rejected or item['key'] in {t['key'] for t in made}: continue
+                made.append({'key':item['key'][:100],'state':item['state'],'at':end,'segments':sources,'title':clean(item['title']),
                     'progress':clean(item['progress']),'next_step':clean(item['next_step'])})
             if not made: return
             tasks=[*made,*(t for t in known if t['key'] not in {m['key'] for m in made})][:TASKS]
             ident='analysis-'+uuid.uuid4().hex
-            self.db.execute('INSERT INTO observation_analyses VALUES(?,?,?,?,?,?)',(ident,self.character,now,'',dump({'tasks':tasks,'corrections':corrections}),
+            self.db.execute('INSERT INTO observation_analyses VALUES(?,?,?,?,?,?)',(ident,self.character,now,'',dump({'tasks':tasks,'corrections':rejected}),
                 dump([{'id':f'tl-{s}'} for s in sorted({s for t in tasks for s in t['segments']})])))
         self.server.feed.publish('observation',{'state':'tasks','analysis_id':ident})
         if self.on_tasks is not None and now-end<=TASK_FRESH: self.on_tasks(known,made)
 
-    def correct_task(self, ident, revision, *, action, text=None):
-        if action=='correct' and not 1<=len(text.strip())<=1000: raise ValueError('invalid_task_correction')
+    def reject_task(self, ident):
+        """Whether the task was there to take off the list."""
         with self.memory.lock, self.lock, self.db:
-            row,tasks,corrections=self._task_state() if self.allowed(own_page=True) else (None,[],{})
+            row,tasks,rejected=self._task_state() if self.allowed(own_page=True) else (None,[],{})
             task=next((t for t in tasks if task_id(t['key'])==ident),None)
-            if task is None or corrections.get(task['key'],{}).get('revision',1)!=revision: raise ValueError('task_hypothesis_changed')
-            made=corrections[task['key']]={'revision':revision+1,'action':action,'text':self.controller.knowledge().sanitize(text.strip(),part='task_correction') if text else None}
-            corrections[task['key']]={**made,'title':task['title'],'at':self.clock(),'segments':task['segments']}
-            if action=='reject': tasks.remove(task)
-            else: task.update(title=made['text'],progress='',next_step='')
-            self.db.execute('UPDATE observation_analyses SET body=? WHERE id=?',(dump({'tasks':tasks,'corrections':corrections}),row))
-        return {'id':ident,**made}
+            if task is None: return False
+            rejected[task['key']]={'title':task['title'],'at':self.clock(),'segments':task['segments']}
+            tasks.remove(task)
+            self.db.execute('UPDATE observation_analyses SET body=? WHERE id=?',(dump({'tasks':tasks,'corrections':rejected}),row))
+        return True
 
     def close(self):
         self.stopped.set();self.frames.epoch+=1

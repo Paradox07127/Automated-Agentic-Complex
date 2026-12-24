@@ -12,9 +12,6 @@
           "id": {
             "type": "string"
           },
-          "revision": {
-            "type": "integer"
-          },
           "title": {
             "type": "string"
           },
@@ -35,22 +32,17 @@
           "at": {
             "type": "number"
           },
-          "corrected": {
-            "type": "boolean"
-          },
           "expires_at": {
             "type": "number"
           }
         },
         "required": [
           "id",
-          "revision",
           "title",
           "state",
           "progress",
           "next_step",
           "at",
-          "corrected",
           "expires_at"
         ],
         "additionalProperties": false
@@ -68,13 +60,11 @@
       "tasks": [
         {
           "id": "task-fixture",
-          "revision": 1,
           "title": "核对预算",
           "state": "working",
           "progress": "两张表已对上",
           "next_step": "核对来源",
           "at": 1793500000.0,
-          "corrected": false,
           "expires_at": 1793528800.0
         }
       ]

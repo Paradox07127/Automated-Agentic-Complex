@@ -1786,13 +1786,11 @@ export interface TaskUnderstandingResponse {
   available: boolean;
   tasks: Array<{
     id: string;
-    revision: number;
     title: string;
     state: 'working' | 'blocked' | 'waiting' | 'result';
     progress: string;
     next_step: string;
     at: number;
-    corrected: boolean;
     expires_at: number;
   }>;
 }
@@ -2383,9 +2381,6 @@ export interface ObservationBriefsRequestRequest { period?: 'daily' | 'weekly'; 
 /** protocol/C6-agentd-api/schemas/observation-briefs-settings-request.json */
 export interface ObservationBriefsSettingsRequestRequest { weekly?: boolean; minute?: number }
 
-/** protocol/C6-agentd-api/schemas/task-understanding-correction-request.json */
-export type TaskUnderstandingCorrectionRequestRequest = { revision: number; action: 'correct'; text: string } | { revision: number; action: 'reject' };
-
 /** protocol/C6-agentd-api/schemas/integration-line-request.json */
 export interface IntegrationLineRequestRequest { text: string; source?: string }
 
@@ -2767,7 +2762,7 @@ export interface TapRequestRequest { count?: number; region?: unknown }
 export interface GiftRequestRequest { action_id?: string }
 
 /** protocol/C6-agentd-api/schemas/interaction-record.json */
-export interface InteractionRecordRequest { kind: 'pat' | 'pinch' | 'greet' | 'drag' | 'wheel' }
+export interface InteractionRecordRequest { kind: 'pat' | 'pinch' | 'drag' }
 
 /** protocol/C6-agentd-api/schemas/model-settings-request.json */
 export interface ModelSettingsRequestRequest {
@@ -3026,7 +3021,6 @@ export interface AgentdRequests {
   'PUT /timed/:timed_id': TimedChangeRequestRequest;
   'POST /observation/briefs': ObservationBriefsRequestRequest;
   'POST /observation/briefs/settings': ObservationBriefsSettingsRequestRequest;
-  'POST /task-understanding/:item_id/correct': TaskUnderstandingCorrectionRequestRequest;
   'POST /integration/notify': IntegrationLineRequestRequest;
   'POST /integration/say': IntegrationSayRequestRequest;
   'POST /integration/motion': IntegrationMotionRequestRequest;

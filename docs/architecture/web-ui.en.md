@@ -194,7 +194,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the actions on what was observed: delete an episode, exclude an app, correct the current activity, reject a task guess, clear context items.
 - Entry: library, imported by path. `pages/overview` (`DayTimeline.tsx`) and `pages/memory` (`NowGuess.tsx`) use it.
-- Data: agentd `/task-understanding`, `POST /task-understanding/:id/correct`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `DELETE /episodes/:id`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
+- Data: agentd `/task-understanding`, `POST /task-understanding/:id/reject`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `DELETE /episodes/:id`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
 - Tests: unit `observe-actions`.
 
 ### `features/task/`

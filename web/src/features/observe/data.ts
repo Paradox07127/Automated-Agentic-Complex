@@ -30,7 +30,6 @@ export function nowOf(w: Partial<WireDiagState> | undefined): NowData | null {
 
 export interface TaskGuess {
   id: string;
-  revision: number;
   task: string;
   expiresAt: number;
 }
@@ -39,5 +38,5 @@ export interface TaskGuess {
 export async function readTask(): Promise<TaskGuess | null> {
   const w = await get<TaskUnderstandingResponse>('/task-understanding');
   const h = w.available ? w.tasks[0] : undefined;
-  return h ? { id: h.id, revision: h.revision, task: h.title, expiresAt: secToMs(h.expires_at) } : null;
+  return h ? { id: h.id, task: h.title, expiresAt: secToMs(h.expires_at) } : null;
 }

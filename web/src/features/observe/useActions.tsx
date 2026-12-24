@@ -94,7 +94,7 @@ export function useActions(): ObserveActions {
     rejectGuess: (g) =>
       void run(
         'reject',
-        () => post(`/task-understanding/${seg(g.id)}/correct`, { revision: g.revision, action: 'reject' }),
+        () => post(`/task-understanding/${seg(g.id)}/reject`),
         t('actions.rejected', { task: g.task }),
         TASK_KEY,
       ),

@@ -194,7 +194,7 @@ scripts/    i18n.mjs  route-contract.ts
 
 - 作用：对观察记录的动作：删除片段、排除应用、更正当前活动、驳回任务猜测、清除上下文。
 - 入口：库，按路径导入。`pages/overview`（`DayTimeline.tsx`）和 `pages/memory`（`NowGuess.tsx`）使用它。
-- 数据：agentd `/task-understanding`、`POST /task-understanding/:id/correct`、`/blacklist`、`/context/activity`、`DELETE /context/items/:type`、`DELETE /episodes/:id`；`data/accessReset`、`data/blacklist`、`data/diag`、`data/memory`。
+- 数据：agentd `/task-understanding`、`POST /task-understanding/:id/reject`、`/blacklist`、`/context/activity`、`DELETE /context/items/:type`、`DELETE /episodes/:id`；`data/accessReset`、`data/blacklist`、`data/diag`、`data/memory`。
 - 测试：单测 `observe-actions`。
 
 ### `features/task/`

@@ -176,7 +176,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
         segment = T0 + SEGMENT_S
         self.summarize(0, task("render", "working"), task("bank", "working", "SECRET"))
         [bank] = [t for t in self.page() if t["title"] == "SECRET"]
-        self.request("POST", f"/task-understanding/{bank['id']}/correct", {"revision": 1, "action": "reject"})
+        self.request("POST", f"/task-understanding/{bank['id']}/reject")
         window = {**dict.fromkeys(("bundle_id", "pid", "window_id", "url_host", "keys", "text")), "kind": "click", "app": "Bank",
                   "window_title": "SECRET", "tree": {"mode": "full", "text": "1 button SECRET"}, "target": {"role": "AXButton", "title": "SECRET"}}
         target = {"role": "AXTextArea", "title": "SECRET", "identifier": "SECRET", "value": None}
@@ -208,7 +208,7 @@ class ScreenTasksTest(test_server.FeedServerCase):
 
     def test_a_summary_given_the_name_of_a_rejected_task_goes_with_what_the_task_came_from(self):
         self.summarize(0, task("bank", "working", "查账单"), app="Bank")
-        self.request("POST", f"/task-understanding/{self.page()[0]['id']}/correct", {"revision": 1, "action": "reject"})
+        self.request("POST", f"/task-understanding/{self.page()[0]['id']}/reject")
         self.summarize(9)
         self.assertEqual([t["title"] for t in self.asked[-1]["tasks"]["rejected"]], ["查账单"])
         self.request("POST", "/blacklist", {"field": "app_names", "value": "Bank", "delete_existing": True})
@@ -226,23 +226,14 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.save(share_screen_text=True, share_background_screenshots="ask")
         self.assertEqual(found(), [])
 
-    def test_a_correction_holds_against_later_summaries_and_a_rejected_task_stays_away(self):
+    def test_a_rejected_task_stays_away_for_a_day(self):
         self.summarize(0, task("render", "working"), task("shop", "working", "挑耳机"))
-        render, shop = self.page()
-        correct = lambda row, revision, **body: self.request("POST", f"/task-understanding/{row['id']}/correct",  # noqa: E731
-                                                             {"revision": revision, **body})
-        self.assertEqual(correct(render, 1, action="correct", text="修 CI")[0], 200)
-        self.assertEqual(correct(render, 1, action="correct", text="别的")[0], 409)
-        self.assertEqual(correct(shop, 1, action="reject")[0], 200)
-        self.assertEqual([(t["title"], t["progress"], t["corrected"]) for t in self.page()], [("修 CI", "", True)])
-        self.summarize(1, task("render", "working", progress="跑完一次"), task("shop", "working", "挑耳机"))
-        self.assertEqual([(t["title"], t["progress"]) for t in self.page()], [("修 CI", "跑完一次")])
-        given = self.asked[-1]["tasks"]
-        self.assertEqual([t["title"] for t in given["current"] + given["rejected"]], ["修 CI", "挑耳机"])
-        for n in range(2, 170, 40):  # 28 hours of work on it, past what a rejected task stays away
-            self.summarize(n, task("render", "working"))
-        self.assertEqual([t["title"] for t in self.page()], ["修 CI"])
-        self.assertEqual(self.asked[-1]["tasks"]["rejected"], [])
+        shop = self.page()[1]
+        self.assertEqual([self.request("POST", f"/task-understanding/{shop['id']}/reject")[0] for _ in range(2)], [200, 409])
+        for n in (1, 130, 260):
+            self.summarize(n, task("render", "working"), task("shop", "working", "挑耳机"))
+            self.assertEqual([t["title"] for t in self.page()], ["改渲染测试", *(["挑耳机"] if n == 260 else [])])
+            self.assertEqual([t["title"] for t in self.asked[-1]["tasks"]["rejected"]], ["挑耳机"] if n < 144 else [])
 
     def test_tasks_go_with_what_they_were_made_from(self):
         def gone(how, left=()):

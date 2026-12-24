@@ -211,8 +211,7 @@ describe('what is private', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: '参加会议' }));
     await waitFor(() => expect(writes()).toEqual([['PUT', '/context/activity', { activity: 'meeting', minutes: 60 }]]));
     fireEvent.click(await screen.findByRole('button', { name: '否认' }));
-    await waitFor(() => expect(writes().at(-1)![1]).toMatch(/^\/task-understanding\/[^/]+\/correct$/));
-    expect(writes().at(-1)![2]).toMatchObject({ action: 'reject' });
+    await waitFor(() => expect(writes().at(-1)![1]).toMatch(/^\/task-understanding\/[^/]+\/reject$/));
     fireEvent.click(screen.getByRole('button', { name: '清除' }));
     await waitFor(() => expect(writes().slice(2).length).toBeGreaterThan(0));
     expect(writes().slice(2).every(([m, path]) => m === 'DELETE' && path.startsWith('/context/items/'))).toBe(true);

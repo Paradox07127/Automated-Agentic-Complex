@@ -379,7 +379,7 @@ class C6SchemaTest(unittest.TestCase):
                                   [{"key": key, "title": title, "state": "working", "progress": "查看失败日志", "next_step": "本地重跑"}
                                    for key, title in (("fix-render-test", "修复渲染测试"), ("other-task", "整理素材"))])
         rejected = next(t for t in observations.tasks() if t["title"] == "整理素材")
-        observations.correct_task(rejected["id"], 1, action="reject")
+        observations.reject_task(rejected["id"])
         day = datetime.date.today() - datetime.timedelta(days=1)
         noon = datetime.datetime.combine(day, datetime.time(12)).timestamp()
         add_episode(server.episodes, noon, noon + 120, "预算报告.md", "预算报告 检查", run_id="c6-episode-run")

@@ -9,8 +9,5 @@ def tasks(h, service):
 
 
 @_action
-def correct(h, service, ident, body):
-    try:
-        return 200, service.correct_task(ident, body['revision'], action=body.get('action'), text=body.get('text'))
-    except ValueError as error:
-        return 409 if str(error) == 'task_hypothesis_changed' else 400, {'error': str(error)}
+def reject(h, service, ident, body):
+    return (200, {'ok': True}) if service.reject_task(ident) else (409, {'error': 'task_hypothesis_changed'})

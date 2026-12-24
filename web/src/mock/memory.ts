@@ -52,8 +52,8 @@ const episodes: WireEpisode[] = [...WIRE_EPISODES, AWAY_EPISODE]
   .sort((a, b) => a.start.localeCompare(b.start))
   .map((e) => ({ ...EPISODE_ROW, ...e, description: `${e.title}（${(e.apps ?? []).join('、')}）`, presence: presenceOf(e) }));
 let tasks: TaskUnderstandingResponse['tasks'] = [
-  { id: 'hyp-7c1e2a9b4d6f4e0a8b3c5d7e9f1a2b3c', revision: 1, title: '在修 HostLink 断线重连', state: 'working', progress: '角色断线后已能自动恢复',
-    next_step: '跑 swift test 看心跳用例', at: NOW_S - 600, expires_at: NOW_S + 3000, corrected: false },
+  { id: 'hyp-7c1e2a9b4d6f4e0a8b3c5d7e9f1a2b3c', title: '在修 HostLink 断线重连', state: 'working', progress: '角色断线后已能自动恢复',
+    next_step: '跑 swift test 看心跳用例', at: NOW_S - 600, expires_at: NOW_S + 3000 },
 ];
 
 /** memory.py `_records`: no owner reads every fact, `shared` the ones private to nobody, a character id hers. */
@@ -196,13 +196,12 @@ export const routes: MockRoute[] = [
   },
   {
     method: 'POST',
-    path: '/task-understanding/:id/correct',
-    handler: ({ params, body }) => {
-      const b = obj(body);
+    path: '/task-understanding/:id/reject',
+    handler: ({ params }) => {
       const task = tasks.find((x) => x.id === params.id);
-      if (!task || task.revision !== b.revision) return bad('task_hypothesis_changed', 409);
+      if (!task) return bad('task_hypothesis_changed', 409);
       tasks = tasks.filter((x) => x !== task);
-      return ok({ id: task.id, revision: task.revision + 1, action: b.action, text: b.text ?? null });
+      return ok({ ok: true });
     },
   },
   {

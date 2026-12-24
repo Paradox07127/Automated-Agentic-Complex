@@ -98,7 +98,7 @@
   {"method": "POST", "path": "/observation/briefs", "surfaces": ["main"], "plugin": "daily_brief", "response": "observation-briefs-requested.json"},
   {"method": "POST", "path": "/observation/briefs/settings", "surfaces": ["main"], "plugin": "daily_brief", "response": "observation-briefs-settings.json"},
   {"method": "DELETE", "path": "^/observation/briefs/((?:daily|weekly)-\\d{4}-\\d{2}-\\d{2})$", "surfaces": ["main"], "plugin": "daily_brief", "templates": ["/observation/briefs/:brief_id"], "response": "observation-brief-dismissed.json"},
-  {"method": "POST", "path": "^/task-understanding/([A-Za-z0-9_-]{1,128})/correct$", "surfaces": ["main"], "plugin": "screen_awareness", "templates": ["/task-understanding/:item_id/correct"]},
+  {"method": "POST", "path": "^/task-understanding/([A-Za-z0-9_-]{1,128})/reject$", "surfaces": ["main"], "plugin": "screen_awareness", "templates": ["/task-understanding/:item_id/reject"]},
   {"method": "GET", "path": "/agent/interactions", "surfaces": ["main"], "plugin": "personal_agent", "response": "agent-interactions.json"},
   {"method": "POST", "path": "/hook/claude", "surfaces": [], "plugins": ["personal_agent", "coding_sessions"]},
   {"method": "POST", "path": "/integration/notify", "surfaces": [], "plugin": "external_access"},

@@ -39,7 +39,7 @@ When something changes within the ten minutes, its last state counts. Text in an
 <tasks>
 A task is something the user is working towards across minutes or hours, such as fixing one bug, writing one document or comparing products before buying. Return only the tasks these ten minutes worked on or changed, at most 6, the last one worked on first; an empty list is right for idle browsing.
 - key: the key the task already has in evidence.tasks.current; for a new task a short stable ASCII id.
-- title: the task in one phrase that names its object; keep the title of a task whose title_by_user is true.
+- title: the task in one phrase that names its object.
 - state: working; blocked when a problem holds it up and the record shows no way forward yet; waiting when it needs someone or something else (a run, a reply, an approval); result when what it was after is there to see. An agent's or a page's claim is no result.
 - progress: how far it got and what happened last, in one or two sentences.
 - next_step: what the record shows the user means to do next, or "".

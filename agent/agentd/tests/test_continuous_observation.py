@@ -101,7 +101,7 @@ class ObservationTests(unittest.TestCase):
         way='a picture';self.assertIsNotNone(self.picture())
         way='a coding entry';self.assertIsNotNone(self.hook(tool_name='exec_command',tool_input={'command':'ls'}))
         way='the tasks of a summary';self.tasked()
-        task=self.o.tasks()[0];self.o.correct_task(task['id'],1,action='reject')
+        self.assertTrue(self.o.reject_task(self.o.tasks()[0]['id']))
         way='the switches owed since the start';consent.startup_owed=True;self.server.sync_privacy()
         self.assertFalse(consent.startup_owed)
         self.assertEqual(wrong,[])

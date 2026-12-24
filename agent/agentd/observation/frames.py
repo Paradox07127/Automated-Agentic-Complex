@@ -5,7 +5,7 @@ from observation.timeline import KEEP_S
 
 TABLES = ("observation_analyses", "observation_frames")
 IMAGE_KEEP_S = 2 * 3600
-REJECT_KEEP = 24 * 3600  # seconds a task the user rejected stays away, and a title of theirs stays without work on its task
+REJECT_KEEP = 24 * 3600  # seconds a task the user rejected stays away
 
 
 class Frames:
