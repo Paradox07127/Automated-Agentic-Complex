@@ -19,9 +19,10 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const posts: Record<string, unknown>[] = [], requests: { op: string; data: Record<string, unknown> }[] = [], offered: string[] = [];
   const s = {
-    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, checked: Infinity, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
+    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, checked: Infinity, checks: 0, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
     reply: (_phase: string): AgentdReply | Promise<AgentdReply> => ({ status: 200, body: {} }),
     phases: () => posts.map((p) => p.phase),
+    now: () => clock,
     mics: () => requests.filter((r) => r.op.startsWith('mic.')).map((r) => r.op),
     mic: () => requests.findLast((r) => r.op === 'mic.start')!.data,
     /** The microphones open now. */
@@ -67,7 +68,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
       return true;
     },
     hasKeyboard: () => s.keyboard, draftTarget: () => null, dictation: { recorder, locale: async () => 'zh-CN' },
-    listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, copy: () => {}, end: () => { s.ends += 1; }, restart: async () => {},
+    listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, check: () => { s.checks += 1; s.onCheck(); }, copy: () => {}, end: () => { s.ends += 1; }, restart: async () => {},
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
       timers.push(t);
@@ -426,6 +427,20 @@ test('words it heard by itself go out only after a check newer than them; words 
     s.checked = Infinity;
     await s.advance(200);
     assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sendsIn], [may, may ? '' : '把合计发给老板', null]);
+  }
+  for (const at of [100, 600, 1500, 1950]) {
+    const s = setup({ always: true });
+    await settle(5);
+    let records = false;
+    s.checked = 0;
+    // As the shell's: a check tells what was so when it was made.
+    s.onCheck = () => { s.may = !records; s.checked = s.now(); };
+    await s.say('把合计发给老板');
+    s.onCheck();
+    await s.advance(at);
+    records = true;
+    await s.advance(5000);
+    assert.deepEqual([s.phases().includes('text'), s.view!.text], [false, '把合计发给老板'], `another program records after ${at} ms`);
   }
   const unchecked = setup({ always: true });
   await settle(5);

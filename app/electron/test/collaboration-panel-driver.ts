@@ -81,7 +81,7 @@ const recorder = new Recorder({ helper: {
 recorder.keep = 'listening';
 const serve = uiServer(web!);
 const services = { preload, client: client as never, addon: null, avoid: () => [], pages: (request: Request) => serve(request.url),
-  dictation: { recorder, locale: async () => 'zh-CN' }, listensOn: () => always, mayListen: () => true,
+  dictation: { recorder, locale: async () => 'zh-CN' }, listensOn: () => always, mayListen: () => true, check: () => {},
   press: (phase: string, _page: unknown, to: { share: SharedVoicePress }) => { if (phase === 'down') to.share('start'); return true; }, restart: async () => {},
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
 const panel: CollaborationPanel = new CollaborationPanel(services);

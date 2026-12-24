@@ -355,6 +355,17 @@ test('a call in a browser counts as one after 5 minutes though our own microphon
   assert.deepEqual([t.coarse.at(-1)!.mic_active, t.sampler.othersRecord], [null, false]);
 });
 
+test('a microphone read counts from when it was asked for, not from its answer', async () => {
+  let answered = () => {};
+  const t = setup({ helper: { 'attention.sample': () => new Promise((done) => { answered = () => done(ok(sampleResult())); }) } });
+  t.sampler.agentd(true);
+  await t.second();
+  t.advance(300);
+  answered();
+  await settle(20);
+  assert.equal(t.sampler.checkedAt, 1_763_539_200_000 + 1000);
+});
+
 test('while agentd\'s answer says paused: no titles, no browser tab, no audio app ids and no window part; a beat each time', async () => {
   const window = { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Bank' };
   const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window } });

@@ -18,7 +18,7 @@ import type { CollaborationState, PressPhase } from '../../../../../protocol/ui-
 /** The panel at rest and the tallest it grows to (a review card with a proposal). */
 const WIDTH = 420, REST = 46, TALLEST = 170;
 
-interface PanelOptions extends Pick<BarPorts, 'dictation' | 'draftTarget' | 'listensOn' | 'mayListen' | 'log'> {
+interface PanelOptions extends Pick<BarPorts, 'dictation' | 'draftTarget' | 'listensOn' | 'mayListen' | 'check' | 'log'> {
   preload: string;
   /** Answers the page's own files, as in the app's other windows. */
   pages(request: Request): Promise<Response>;
@@ -161,7 +161,7 @@ export class CollaborationPanel {
       restart: () => this.o.restart({ current }),
       end: () => end(),
       after: (ms, fn) => afterSeconds(ms / 1000, fn), now: Date.now,
-      draftTarget: this.o.draftTarget, dictation: this.o.dictation, listensOn: this.o.listensOn, mayListen: this.o.mayListen, log: this.o.log,
+      draftTarget: this.o.draftTarget, dictation: this.o.dictation, listensOn: this.o.listensOn, mayListen: this.o.mayListen, check: this.o.check, log: this.o.log,
     }, scope);
     const end = () => {
       if (this.win !== win) return;

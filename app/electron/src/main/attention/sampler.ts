@@ -281,6 +281,11 @@ export class AttentionSampler {
     if (edge) this.presence(edge, String(data.edge), 'helper');
   }
 
+  /** Reads the microphone and the camera now; `checkedAt` tells when it is known. */
+  check(): void {
+    if (this.running) this.tick(true);
+  }
+
   /** Coalesce related native notifications and requests for a fresh window snapshot. */
   refresh(): void {
     this.workspaceDirty = true;
@@ -450,6 +455,7 @@ export class AttentionSampler {
     const mediaNeeded = this.ports.media() && !this.paused;
     if (!mediaNeeded) this.mediaSample = null;
     const media = mediaNeeded && (mediaDue || this.mediaSample === null);
+    const askedAt = this.ports.now();
     const reply = await sampleKnown(() => this.ports.helper.request('attention.sample', {
       include_titles: full && aware, include_input: sensesInput, include_audio: media,
       signals_only: !full, include_media: media,
@@ -468,7 +474,7 @@ export class AttentionSampler {
       const front = full ? signals.front : this.workspaceSample?.front;
       const frontPid = revision === this.workspaceRevision ? front?.pid ?? null : null;
       this.mediaSample = { signals: { audio_clients, camera_active, mic_active, video_pids, front_gpu_busy, capture_indicator },
-        frontPid, at: this.ports.now(), ts: signals.ts };
+        frontPid, at: askedAt, ts: signals.ts };
     }
     if (revision !== this.workspaceRevision) return null;
     if (full && this.running) {

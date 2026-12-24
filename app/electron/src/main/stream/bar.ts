@@ -50,6 +50,8 @@ export interface BarPorts {
   listensOn(): boolean;
   /** Nothing outside the session, such as a call or the locked screen, keeps the microphone closed; with `since`, by a check no older. */
   mayListen(since?: number): boolean;
+  /** Reads now what `mayListen` goes by, not at the next turn. */
+  check(): void;
   copy(text: string): void;
   /** The user ended the collaboration. */
   end(): void;
@@ -587,12 +589,18 @@ export class Bar {
   private count(): void {
     this.say('countdown');
     this.counts++;
-    const since = this.o.now(), due = () => {
+    let asked = 0;
+    const due = () => {
       // Holds them back when she may not listen any more.
       this.draw();
       if (!this.counting) return;
-      if (!this.overheard || this.o.mayListen(since)) this.send();
-      else if (this.o.now() - since < 2 * SEND_MS) this.counting = this.o.after(CHECK_MS, due);
+      // Another program may have opened the microphone since the last regular read.
+      if (this.overheard && !asked) {
+        asked = this.o.now();
+        this.o.check();
+      }
+      if (!this.overheard || this.o.mayListen(asked)) this.send();
+      else if (this.o.now() - asked < SEND_MS) this.counting = this.o.after(CHECK_MS, due);
       else this.holdBack();
       this.draw();
     };

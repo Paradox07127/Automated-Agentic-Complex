@@ -926,6 +926,7 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
   listensOn: () => settingsNow().live_open_mic === true,
   // A call counts as a meeting only after minutes: until then the other program's microphone tells.
   mayListen: (since = 0) => attention!.checkedAt >= since && pushToTalk!.voice !== 'off' && !appHidden() && !attention!.systemPaused && !attention!.othersRecord && !['meeting', 'sharing'].includes(attention!.user.doing),
+  check: () => attention!.check(),
   // The saved scope, not the ended session's.
   restart: async (options) => { await collaborate('start', options); },
   withdraw: cause => live?.withdraw(cause),
