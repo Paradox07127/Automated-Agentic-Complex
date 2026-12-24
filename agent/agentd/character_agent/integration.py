@@ -287,7 +287,7 @@ class CharacterAgentController:
         said = self.server.history.conversations.users_words(conversation)
         if job:
             said += job["payload"]["users_words"]
-        return [text for text in said + self.server.running_words(conversation) if text]
+        return said
 
     def _user_asked_for(self, run, action, valid):
         """Whether a small model finds this very action in the user's own words. No answer is no."""

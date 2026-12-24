@@ -85,9 +85,8 @@ class PermissionCase(InteractionCase):
         self.workspace = WorkspaceService(self.root / 'state')
         self.addCleanup(self.workspace.close)
         self.mode, self.in_force, self.stated, self.looked, self.decided = 'ask', None, False, [], []
-        conversations = SimpleNamespace(users_words=lambda _: ['把 old.txt 删掉'])
-        server = SimpleNamespace(_turn_trace=None, egress=EgressPolicy(), history=SimpleNamespace(conversations=conversations),
-                                 running_words=lambda _: ['就现在'])
+        conversations = SimpleNamespace(users_words=lambda _: ['把 old.txt 删掉', '就现在'])
+        server = SimpleNamespace(_turn_trace=None, egress=EgressPolicy(), history=SimpleNamespace(conversations=conversations))
         self.asked = queue.Queue()
         self.approvals = WorkApprovals(self.broker, self.store, lambda: server.egress, lambda run_id: 'job-of-' + run_id,
                                        asked=self.asked.put)
@@ -289,7 +288,6 @@ class ApprovalModeTest(PermissionCase):
     def test_what_she_wrote_into_a_schedule_is_not_what_the_user_said(self):
         self.mode, self.stated = 'auto', True
         self.controller.server.history.conversations.users_words = lambda _: []
-        self.controller.server.running_words = lambda _: []
         payload = {'user_request': 'git push --force', 'source_run_id': None}
         for more, words in (({}, None), ({'source_run_id': 'run-of-a-chat'}, ['git push --force']), ({'own_words': True}, ['git push --force']),
                             ({'added': [{'said': '推吧'}]}, ['推吧']),

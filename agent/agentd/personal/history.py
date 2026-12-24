@@ -356,13 +356,13 @@ class Conversations:
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 
     def users_words(self, ident):
-        """What the user typed, said or read on the button that sent it in the last turns of a conversation, oldest first."""
+        """What the user typed, said or read on the button that sent it in the last turns of a conversation, the running ones too, oldest first."""
         with self.lock:
             rows = self.db.execute(
                 "SELECT h.source, CASE WHEN h.resume_run_id IS NULL THEN COALESCE((SELECT value FROM conversation_settings"
                 " WHERE key = ? || h.event_id), h.user_text) ELSE '' END FROM history_turns h JOIN conversation_turns t USING (event_id)"
-                f" WHERE t.conversation_id = ? AND h.{FINISHED} ORDER BY h.id DESC LIMIT 6",
-                (SHOWED, ident, self.history._running())).fetchall()
+                " WHERE t.conversation_id = ? ORDER BY h.id DESC LIMIT 6",
+                (SHOWED, ident)).fetchall()
         return [words for source, words in reversed(rows) if source in ("text", "voice") and words]
 
     def turn(self, ident, turn_id, states=None, model=False):

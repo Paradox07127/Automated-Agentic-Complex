@@ -1102,6 +1102,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_an_answer_that_cannot_go_out_leaves_the_question_open_with_it(self):
         card, prompts = self.ask_first()
+        until(self, lambda: not self.server._live_lines)
         self.assertEqual(self.request('POST', '/conversations', {})[0], 201)
         self.assertEqual(self.answer(card), (409, {'error': 'conversation_not_active'}))
         [row] = self.controller.interactions.list()

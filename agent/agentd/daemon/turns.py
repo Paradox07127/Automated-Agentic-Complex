@@ -353,12 +353,6 @@ class TurnsMixin:
             return sorted((dict(line.running) for line in tuple(self._live_lines) if line.running
                            and line.conversation_id == conversation_id), key=lambda turn: turn["started_at"])
 
-    def running_words(self, conversation_id):
-        """What of those lines the user typed, said or read on the button that sent it."""
-        with self._write_lock:
-            lines = [line for line in tuple(self._live_lines) if line.running and line.conversation_id == conversation_id]
-            return [line.text if line.shown is None else line.shown for line in sorted(lines, key=lambda line: line.running["started_at"])]
-
     @contextmanager
     def _mouth_turn(self):
         """One line delivers at a time: its fact record, utterance and text_line are its own."""
