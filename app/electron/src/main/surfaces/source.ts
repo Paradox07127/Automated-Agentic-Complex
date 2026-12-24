@@ -1,5 +1,5 @@
 import {
-  applyDecision, dragPhase, type Her, pointedWindows, readDecision, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows,
+  applyDecision, dragPhase, type Her, pointedWindows, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows,
   visibleShare, type WindowChange, type WindowDecision, type WindowPose, type WindowScene,
 } from '../../common/window-scene.ts';
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
@@ -429,8 +429,8 @@ export class SurfaceSource {
   }
 
   private sceneAnswered(c: Connection | null, r: { status: number; body: unknown }): void {
-    const decision = r.status === 200 ? readDecision(r.body) : null;
-    const status = r.status === 200 && decision === null ? 'invalid' : String(r.status);
+    const decision = r.status === 200 ? r.body as WindowDecision : null;
+    const status = String(r.status);
     if (status !== this.sceneStatus) this.ports.log(`SURFACES window_scene ${status}`);
     this.sceneStatus = status;
     if (c === null || this.conn !== c) return;

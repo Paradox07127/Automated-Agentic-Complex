@@ -2,7 +2,6 @@
 // and agentd's decision as the C3 `window_play` pose. agentd decides depth, peek, push, give-way and climbing; this file
 // only measures and applies.
 import { boxGrow, boxIntersection, boxUnion, type Box } from './c3.ts';
-import { finite, isObject } from './json.ts';
 import { fitOccluders, type SurfaceWindow } from './surfaces.ts';
 
 export interface WindowPose {
@@ -125,24 +124,6 @@ export function sceneKey(scene: WindowScene | null): string {
   return JSON.stringify({ ...scene, body: grid(scene.body), visual: grid(scene.visual),
     attached_visible: scene.attached_visible === null ? null : Math.round(scene.attached_visible * 100),
     front: scene.front && { ...scene.front, fraction: Math.round(scene.front.fraction * 100) } });
-}
-
-const isBox = (v: unknown): v is Box => isObject(v) && [v.x, v.y, v.w, v.h].every(finite);
-const isSign = (v: unknown) => v === -1 || v === 0 || v === 1;
-const isLean = (v: unknown) => typeof v === 'number' && v >= -1 && v <= 1;
-
-/** agentd's 200 reply; null when it is not one. */
-export function readDecision(body: unknown): WindowDecision | null {
-  if (!isObject(body) || !Array.isArray(body.mask) || !body.mask.every(Number.isInteger) || !isObject(body.pose)
-    || !isLean(body.pose.peek) || !isSign(body.pose.push) || typeof body.drag_gesture !== 'boolean' || typeof body.why !== 'string') return null;
-  const rim = body.pose.rim;
-  if (rim !== undefined && !(isObject(rim) && Number.isFinite(rim.x) && Number.isFinite(rim.y))) return null;
-  const covered = body.covered, push = body.push, recheck = body.recheck_s;
-  if (covered !== null && !(isObject(covered) && Number.isInteger(covered.window_id) && Number.isInteger(covered.generation) && isBox(covered.frame))) return null;
-  if (push !== null && !(isObject(push) && Number.isInteger(push.window_id) && Number.isInteger(push.generation)
-    && (push.direction === -1 || push.direction === 1) && finite(push.hand_y))) return null;
-  if (recheck !== null && !(typeof recheck === 'number' && recheck > 0)) return null;
-  return body as unknown as WindowDecision;
 }
 
 /** The pose for agentd's decision over this read: the frames of its mask windows near her, in front to back order. */

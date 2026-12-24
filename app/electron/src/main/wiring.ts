@@ -2,39 +2,29 @@
 import { type Annotation, type FeedAnnotations, readAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
-import { parseJson } from '../common/json.ts';
 import type { StreamEvent } from '../common/page.ts';
 import { readWindows } from '../common/surfaces.ts';
 import type { HelperPort } from '../common/push-to-talk.ts';
-import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 
-/** For a `/feed` event: an `alert` has her point at its `target` window's bounds from
- *  `windows.list`, at null without the helper, that window or her frame; every nudge is logged. */
+/** For a `/feed` event: a `nudge` has her point at its `target` window's bounds from `windows.list`, at null without the
+ *  helper, that window or her frame; it is logged. */
 export async function handleNudge(e: StreamEvent,
   link: { readonly avatarFrame: Box | null; sendPointAt(nudgeId: string, rect: Box | null): boolean },
   helper: HelperPort, place: { helperY: HelperY; mainHeight(): number },
   log: (line: string) => void): Promise<void> {
-  const n = e.event === 'nudge' ? asObject(parseJson(e.data)) : null;
-  const opt = (v: unknown, type: string) => v === undefined || v === null || typeof v === type;
-  // These fields or no nudge.
-  if (n === null || !Number.isInteger(n.seq) || typeof n.nudge_id !== 'string' || typeof n.kind !== 'string'
-    || typeof n.level !== 'string' || typeof n.speak !== 'boolean' || !(opt(n.target, 'number') && (n.target == null || Number.isInteger(n.target)))
-    || !opt(n.line_id, 'string') || !opt(n.gate, 'string')) return;
-  let result = 'none';
-  if (n.kind === 'alert') {
-    let rect: Box | null = null;
-    const frame = link.avatarFrame;
-    if (n.target != null && frame) {
-      const r = await helper.request('windows.list');
-      const w = r.ok ? readWindows(r.result).find((x) => x.id === n.target) : undefined;
-      // In her window's points.
-      if (w) rect = { ...w.bounds, x: w.bounds.x - frame.x, y: place.helperY(w.bounds.y, w.bounds.h, place.mainHeight()) - frame.y };
-    }
-    const shown = rect ? [rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',') : 'null';
-    result = link.sendPointAt(n.nudge_id, rect) ? `point_at rect=${shown}` : 'point_at no_avatar';
+  if (e.event !== 'nudge') return;
+  const n = JSON.parse(e.data) as { nudge_id: string; target: number };
+  let rect: Box | null = null;
+  const frame = link.avatarFrame;
+  if (frame) {
+    const r = await helper.request('windows.list');
+    const w = r.ok ? readWindows(r.result).find((x) => x.id === n.target) : undefined;
+    // In her window's points.
+    if (w) rect = { ...w.bounds, x: w.bounds.x - frame.x, y: place.helperY(w.bounds.y, w.bounds.h, place.mainHeight()) - frame.y };
   }
-  log(`NUDGE kind=${n.kind} target=${n.target ?? 'null'} speak=${n.speak} gate=${n.gate ?? 'null'} result=${result}`);
+  const shown = rect ? [rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',') : 'null';
+  log(`NUDGE target=${n.target} result=${link.sendPointAt(n.nudge_id, rect) ? `point_at rect=${shown}` : 'point_at no_avatar'}`);
 }
 
 /** For a `/feed` event: `annotations` replaces the list her annotation overlay shows, and `point` hears the windows of

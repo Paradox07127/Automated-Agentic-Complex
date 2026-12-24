@@ -90,7 +90,6 @@ class Proactive:
         self._lock = threading.Lock()
         self._alerted = collections.deque(maxlen=ALERTED)
         self._asked = None
-        self._held_dwell = None
         self.misses = 0
         self._open = None  # [line_id, clock time its speech ended or None] of a voiced line not yet settled
         self.log = log
@@ -246,15 +245,14 @@ class Proactive:
             if self._resets == resets and self._returns == returns and self.clock() - now < BACK_HELD:
                 self._back_line(away_s, now)
 
-        said = self._say("back", "back", None, key, subject, text, lambda: self._check("back") is None, line_reason,
-                         material, retry)
+        said = self._say("back", key, subject, text, lambda: self._check("back") is None, line_reason, material, retry)
         return tuple(news) if said else ()
 
     def _check(self, category, **candidate):
         """gate.check for a line about what is on the screen."""
         return "unreadable" if _unreadable(self.activity()) else self.gate.check(category, **candidate)
 
-    def _say(self, kind, nudge, target, key, subject, text, recheck, line_reason, material=None, retry=None):
+    def _say(self, kind, key, subject, text, recheck, line_reason, material=None, retry=None):
         category = "comment" if kind == "result" else kind
         if _unreadable(self.activity()):
             speak, reason = False, "unreadable"
@@ -267,7 +265,6 @@ class Proactive:
             self.gate.refuse(category, LEVEL, reason, key, subject, retry)
             if self.busy():
                 self.gate.seen_speaking()
-        self._nudge(nudge, target, key if speak else None, speak, reason)
         return speak
 
     def _stuck(self, scene):
@@ -310,7 +307,7 @@ class Proactive:
 
         if self._resets != resets:
             return
-        speak = self._say("stuck", "stuck", None, key, subject, text, recheck, line_reason, material)
+        speak = self._say("stuck", key, subject, text, recheck, line_reason, material)
         with self._lock:
             if self._resets == resets and speak:
                 self._stuck_asked.append(asked)
@@ -348,7 +345,6 @@ class Proactive:
         reason = self._check("comment", subject=subject, value=self._value("result"))
         if reason is not None:
             self.gate.refuse("comment", LEVEL, reason, key, subject, retry)
-            self._nudge("comment", None, None, False, reason)
             return
         state = {"trigger": "result", "hour": self._now().hour, "activity": scene and scene["activity"]}
         if not self._says_yes(WANT_RESULT, state, key, self._judge_valid) or self._resets != resets:
@@ -363,7 +359,7 @@ class Proactive:
                    "name only that thing from the material, do not retell it, do not take credit.")
         material = f"Result continuous observation saw: {task['title']} — {task['progress']}"
         line_reason = {"code": "result", "kind": "comment", "text": self._reason("result")}
-        self._say("result", "comment", None, key, subject, text, recheck, line_reason, material, retry)
+        self._say("result", key, subject, text, recheck, line_reason, material, retry)
 
     def _alert(self, body):
         window = body.get("focus_window") or {}
@@ -376,7 +372,7 @@ class Proactive:
             if window_id in self._alerted:
                 return
             self._alerted.append(window_id)
-        self._nudge("alert", window_id, None, False, None)
+        self.publish("nudge", {"nudge_id": secrets.token_hex(6), "target": window_id})
 
     def _judge_valid(self):
         return not self.gate.moment().why
@@ -386,13 +382,6 @@ class Proactive:
         if self.busy():
             return "busy"
         return self._check("comment", subject=subject, value=self._value("comment"))
-
-    def _hold_comment(self, start, data, reason):
-        with self._lock:
-            if self._held_dwell == (start, reason):
-                return
-            self._held_dwell = (start, reason)
-        self._nudge("comment", data.get("window_id"), None, False, reason)
 
     def _dwell(self, body):
         run = self.store.dwell()
@@ -406,12 +395,11 @@ class Proactive:
                 return
         reason = self._comment_hold(self.activity())
         if reason is not None:
-            self._hold_comment(start, data, reason)
             return
         with self._lock:
             if self._asked == start:
                 return
-            self._asked, self._held_dwell = start, None
+            self._asked = start
         self.spawn(lambda: self._comment(start, seconds, data))
 
     def _reason(self, code, **values):
@@ -433,7 +421,6 @@ class Proactive:
             with self._lock:
                 if self._asked == start:
                     self._asked = None
-            self._hold_comment(start, data, reason)
             return
         asked = _version(scene)
         # Only the app category, minutes, hour, activity and action kinds reach the judge, never a title or target.
@@ -461,13 +448,5 @@ class Proactive:
                        "text": self._reason("long_dwell", minutes=state["dwell_min"]),
                        "activity": state["activity"], "dwell_min": state["dwell_min"]}
         retry = lambda: self._comment(start, seconds, data)  # noqa: E731
-        if not same_run():
-            self._nudge("comment", data.get("window_id"), None, False, "focus_changed")
-        elif _version(scene) != asked:
-            self._nudge("comment", data.get("window_id"), None, False, "activity_changed")
-        else:
-            self._say("comment", "comment", data.get("window_id"), key, subject, text, recheck, line_reason, retry=retry)
-
-    def _nudge(self, kind, target, line_id, speak, reason):
-        self.publish("nudge", {"nudge_id": secrets.token_hex(6), "kind": kind, "level": LEVEL, "target": target,
-                               "line_id": line_id, "speak": speak, "gate": reason})
+        if same_run() and _version(scene) == asked:
+            self._say("comment", key, subject, text, recheck, line_reason, retry=retry)

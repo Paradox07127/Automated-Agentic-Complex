@@ -81,9 +81,6 @@ class ProactiveTest(unittest.TestCase):
             self.store.ingest(body)
             self.p.beat(body)
 
-    def nudges(self, kind):
-        return [data for event, data in self.published if event == "nudge" and data["kind"] == kind]
-
     def test_with_proactive_speech_off_a_dwell_asks_no_judge(self):
         self.gate.enabled = False
         self.run_for(DWELL + 65, CODE)
@@ -97,9 +94,7 @@ class ProactiveTest(unittest.TestCase):
     def test_the_user_starting_to_speak_while_the_judge_thinks_drops_the_comment(self):
         self.backend.on_ask = lambda: setattr(self.gate, "user", lambda: user(user_speaking=True))
         self.run_for(DWELL + 1, CODE)
-        [nudge] = self.nudges("comment")
-        self.assertFalse(nudge["speak"])
-        self.assertEqual(self.lines, [])
+        self.assertEqual((len(self.backend.states), self.lines), (1, []))
 
 
 class WorkResultTest(unittest.TestCase):
@@ -179,19 +174,16 @@ class ProactiveServerTest(test_server.FeedServerCase):
 
     def test_do_not_disturb_silences_comments_until_it_is_off(self):
         self.proactive(judge=Judge(WantBackend()))
-        comments = lambda: [(i["data"]["speak"], i["data"]["gate"]) for i in self.server.feed.since(0)  # noqa: E731
-                            if i["event"] == "nudge" and i["data"]["kind"] == "comment"]
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True}), (200, {"quiet": True, "quiet_until": None}))
         now = time.time()
         for i in range(DWELL + 2):  # it pauses observation: proactive sees no beat
             self.assertTrue(self.post(beat(now - DWELL - 1 + i, CODE))[1]["paused"])
-        self.assertEqual(comments(), [])
         self.assertEqual([i for i in self.server.feed.since(0) if i["event"] == "line"], [])
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False}), (200, {"quiet": False, "quiet_until": None}))
         for i in range(DWELL + 2):
             self.post(beat(now + 1 + i, SAFARI))
-        self.assertEqual(comments(), [(True, None)])
         self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(len({i["data"]["line_id"] for i in self.server.feed.since(0) if i["event"] == "line"}), 1)
 
     def test_while_the_user_types_her_own_words_show_unsaid_and_a_result_is_said(self):
         self.server.speech = test_server.FakeRelay()
