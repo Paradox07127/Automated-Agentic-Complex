@@ -57,20 +57,6 @@
     "interactive_tools": {
       "type": "boolean"
     },
-    "history_retention": {
-      "enum": [
-        "keep",
-        "7d",
-        "30d"
-      ]
-    },
-    "web_access": {
-      "enum": [
-        "off",
-        "search",
-        "search_and_fetch"
-      ]
-    },
     "background": {
       "type": [
         "object",
@@ -114,15 +100,6 @@
         "null"
       ]
     },
-    "reply_language": {
-      "enum": [
-        "auto",
-        "zh-Hans",
-        "en",
-        "ja",
-        "harness"
-      ]
-    },
     "approval_mode": {
       "enum": [
         "ask",
@@ -146,7 +123,7 @@
   "additionalProperties": false,
   "examples": [
     {
-      "history_retention": "7d"
+      "approval_mode": "ask"
     }
   ]
 }

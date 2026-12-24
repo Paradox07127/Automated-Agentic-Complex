@@ -105,9 +105,8 @@ it('follows a running download through a failed read', async () => {
 
 it('says at 回复语言 that Breeze shows Japanese replies as text only', async () => {
   const n = await demoNative();
-  const runtime = runtimeView({ ...WIRE_RUNTIME, reply_language: 'ja' });
   for (const [provider, told] of [['breeze_cpp', true], ['gsv_cpp', false]] as const) {
-    render(<SettingsHost runtime={runtime} native={{ ...n, saved: { ...n.saved, mute: false, voiceProvider: provider } }}><GeneralGroup /></SettingsHost>);
+    render(<SettingsHost runtime={runtimeView(WIRE_RUNTIME)} native={{ ...n, saved: { ...n.saved, mute: false, voiceProvider: provider, replyLang: 'ja' } }}><GeneralGroup /></SettingsHost>);
     expect((await screen.findByRole('button', { name: /回复用的语言/ })).textContent).toContain('日本語');
     expect(screen.queryByText('Breeze 不会说日语，日语回复只显示文字') !== null).toBe(told);
     cleanup();
@@ -116,7 +115,7 @@ it('says at 回复语言 that Breeze shows Japanese replies as text only', async
 
 it('says under 跟随对话 that replies are text only while the language in use is Japanese', async () => {
   const n = await demoNative(), agentd = window.agenticComplex!.agentd, real = agentd.request.bind(agentd);
-  const runtime = runtimeView({ ...WIRE_RUNTIME, reply_language: 'auto' });
+  const runtime = runtimeView(WIRE_RUNTIME);
   for (const [reply_language, told] of [['ja', true], ['zh-Hans', false]] as const) {
     const asked = vi.fn();
     vi.spyOn(agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => {

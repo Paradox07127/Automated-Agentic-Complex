@@ -20,7 +20,9 @@ export type Setting = {
   | { kind: 'toggle'; default: boolean }
   | { kind: 'choice' | 'dropdown'; options: readonly string[]; default: string }
   | { kind: 'slider'; min: number; max: number; step: number; /** `percent` is ×100 with %, `points` as is with %. */ format: 'percent' | 'points' | 'degrees' | 'gigabytes'; default: number }
-  | { kind: 'hotkey' | 'text'; default: string });
+  | { kind: 'hotkey' | 'text'; default: string }
+  /** '' leaves the number to the service that takes it. */
+  | { kind: 'number'; default: '' });
 
 const TABLE = [
   {
@@ -524,6 +526,86 @@ const TABLE = [
     "default": "system",
     "restart": "none",
     "keep": true,
+    "live": "agentd"
+  },
+  {
+    "key": "reply_language",
+    "id": "replyLang",
+    "page": "general/language",
+    "kind": "dropdown",
+    "options": [
+      "auto",
+      "zh-Hans",
+      "en",
+      "ja",
+      "harness"
+    ],
+    "default": "auto",
+    "restart": "none",
+    "live": "agentd"
+  },
+  {
+    "key": "web_access",
+    "id": "webAccess",
+    "page": "kernel/act",
+    "kind": "choice",
+    "options": [
+      "off",
+      "search",
+      "search_and_fetch"
+    ],
+    "default": "search",
+    "restart": "none",
+    "live": "agentd"
+  },
+  {
+    "key": "history_retention",
+    "id": "archive",
+    "page": "privacy/retention",
+    "kind": "choice",
+    "options": [
+      "7d",
+      "30d",
+      "keep"
+    ],
+    "default": "keep",
+    "restart": "none",
+    "live": "agentd"
+  },
+  {
+    "key": "motion_realtime",
+    "id": "motionBackend",
+    "page": "features/create",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "live": "agentd"
+  },
+  {
+    "key": "motion_steps",
+    "id": "motionSteps",
+    "page": "features/create",
+    "kind": "number",
+    "default": "",
+    "restart": "none",
+    "live": "agentd"
+  },
+  {
+    "key": "motion_text_weight",
+    "id": "motionTextWeight",
+    "page": "features/create",
+    "kind": "number",
+    "default": "",
+    "restart": "none",
+    "live": "agentd"
+  },
+  {
+    "key": "motion_path_weight",
+    "id": "motionPathWeight",
+    "page": "features/create",
+    "kind": "number",
+    "default": "",
+    "restart": "none",
     "live": "agentd"
   },
   {

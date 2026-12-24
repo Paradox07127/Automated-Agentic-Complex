@@ -258,7 +258,7 @@ class Engine:
         pending = (not wait and self.discovery is not None and
                    self.discovery.scan(wait=False)['scanned_at'] is None)
         auto_selected = self._auto_select(refresh=discover, wait=wait)
-        saved, config = self.settings.snapshot(), self.config(wait=wait)
+        saved, config = self.settings.kept(), self.config(wait=wait)
         available = self.available_backends(wait=wait)
         error, selected = self._readiness(config, available, pending, wait, self.settings.error)
         routes = {"chat": self._route(saved, config, error)}

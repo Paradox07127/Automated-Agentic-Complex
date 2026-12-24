@@ -57,20 +57,6 @@
     "interactive_tools": {
       "type": "boolean"
     },
-    "history_retention": {
-      "enum": [
-        "keep",
-        "7d",
-        "30d"
-      ]
-    },
-    "web_access": {
-      "enum": [
-        "off",
-        "search",
-        "search_and_fetch"
-      ]
-    },
     "routes": {
       "type": "object",
       "properties": {
@@ -184,15 +170,6 @@
       "type": [
         "string",
         "null"
-      ]
-    },
-    "reply_language": {
-      "enum": [
-        "auto",
-        "zh-Hans",
-        "en",
-        "ja",
-        "harness"
       ]
     },
     "approval_mode": {
@@ -539,13 +516,10 @@
     "max_budget_usd",
     "scope_id",
     "interactive_tools",
-    "history_retention",
-    "web_access",
     "routes",
     "background",
     "acp_agent",
     "workspace_dir",
-    "reply_language",
     "approval_mode",
     "approval_applied",
     "daily_budget_usd",
@@ -578,8 +552,6 @@
       "max_budget_usd": 1.0,
       "scope_id": "scope-0123456789abcdef",
       "interactive_tools": true,
-      "history_retention": "keep",
-      "web_access": "off",
       "routes": {
         "chat": {
           "backend": "codex",
@@ -606,7 +578,6 @@
       },
       "acp_agent": null,
       "workspace_dir": "/Users/demo/AgenticComplex",
-      "reply_language": "auto",
       "approval_mode": "auto",
       "approval_applied": null,
       "daily_budget_usd": 5.0,

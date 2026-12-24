@@ -5,7 +5,6 @@ import i18next from '../../../i18n';
 import { appAction, bridgeReason, clearAttention, failure, forgetRecent, readReset, saveReset, type Range } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { ARCHIVE } from '../fields';
 import { Btn } from '../../../ui';
 import type { ConfirmSpec } from '../../../shell/feedback';
 import { defaultsOf } from '../native';
@@ -97,7 +96,7 @@ export function DataSections() {
   return (
     <>
       <SetSection title={t('data.retention')}>
-        <SetRow id="archive" title={labelOf('archive')} desc={t('data.archiveDesc')} control={c.choice('archive', ARCHIVE)} />
+        <SetRow id="archive" title={labelOf('archive')} desc={t('data.archiveDesc')} control={c.choice('archive')} />
         <SetRow
           id="datadir"
           title={labelOf('datadir')}
@@ -151,10 +150,10 @@ export function ResetRow() {
     const changes = Object.entries(defaults).filter(([id, v]) => model.vals[id] !== v);
     if (changes.length + plain.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
     const names = (to: boolean) => changes.filter(([, v]) => v === to).map(([id]) => labelOf(id));
-    const web = plain.includes('webAccess') && model.vals.webAccess === 'off';
+    const web = model.vals.webAccess === 'off';
     const on = [...names(true), ...(web ? [labelOf('webAccess')] : [])];
     const off = names(false);
-    const other = [...new Set([...changes.filter(([, v]) => typeof v !== 'boolean').map(([id]) => labelOf(id)), ...plain.filter((r) => !(web && r === 'webAccess')).map(plainLabel)])];
+    const other = [...new Set([...changes.filter(([id, v]) => typeof v !== 'boolean' && !(web && id === 'webAccess')).map(([id]) => labelOf(id)), ...plain.map(plainLabel)])];
     const sep = t('shared.listSep');
     const gone = changes.filter(([id, v]) => v === false && rows[id]?.destructive).map(([id]) => DELETE_WHAT[id] ?? labelOf(id));
     model.ask({

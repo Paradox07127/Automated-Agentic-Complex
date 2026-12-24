@@ -3,16 +3,19 @@ import datetime
 import math
 import threading
 
+from character.binding import effective
 from character.interactions import preset
+from character_agent.services.settings import CHOICES
 from infra import plugins
 from infra.store import checkpoint
+from motion.settings import CHOICES as MOTION_CHOICES
 from observation.privacy import read_consent, saved_settings, saved_table, scope_signature, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
 SAVED_LIVE = ("mute", "voice_provider", "proactive_speech", "interaction_preset", "redact_sensitive", "share_screen_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume",
-              "stay_mode", "framing", "sit_on_windows", "lean_on_edges", "allow_window_push")
+              "stay_mode", "framing", "sit_on_windows", "lean_on_edges", "allow_window_push", *CHOICES, *MOTION_CHOICES)
 SAVE_WAIT_S = 10.0
 
 
@@ -205,8 +208,15 @@ class SwitchesMixin:
         if settings["mute"] != self.muted:
             self.set_mute(settings["mute"])
         self.voice_volume = settings["voice_volume"]
-        if settings["ui_language"] != self.ui_language and self.character_agent is not None:
-            self.character_agent.reply_language.follow(settings["ui_language"])
+        if self.character_agent is not None:
+            if settings["ui_language"] != self.ui_language:
+                self.character_agent.reply_language.follow(settings["ui_language"])
+            self.character_agent.follow_choices({key: settings[key] for key in CHOICES})
+        if self.motion is not None:
+            backend = self.motion.settings.backend
+            self.motion.settings.follow(settings)
+            if self.motion.settings.backend != backend and self.character is not None:
+                self.motion.prewarm(effective(self)["motion"]["driver"])
         self.ui_language = settings["ui_language"]
         if self.egress is not None:
             self.egress.set_redact(settings["redact_sensitive"])

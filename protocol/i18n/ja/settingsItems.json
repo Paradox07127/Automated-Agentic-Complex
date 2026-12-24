@@ -106,7 +106,14 @@
     "render_bloom": "ブルーム",
     "render_particles": "オペレーターの粒子効果",
     "render_self_shadow": "セルフシャドウ",
-    "render_extra_lights": "追加ライト"
+    "render_extra_lights": "追加ライト",
+    "reply_language": "返答言語",
+    "web_access": "オペレーターのインターネット接続を許可",
+    "history_retention": "履歴の保存期間",
+    "motion_realtime": "会話中のリアルタイムモーション生成",
+    "motion_steps": "ノイズ除去ステップ数",
+    "motion_text_weight": "説明に従う度合い",
+    "motion_path_weight": "経路に従う度合い"
   },
   "options": {
     "hide_on_screen_capture": {
@@ -266,6 +273,23 @@
       "0": "元の解像度",
       "1024": "最大 1024",
       "512": "最大 512"
+    },
+    "reply_language": {
+      "auto": "会話に合わせる",
+      "zh-Hans": "简体中文",
+      "en": "English",
+      "ja": "日本語",
+      "harness": "AIエンジンの設定に従う"
+    },
+    "web_access": {
+      "off": "OFF",
+      "search": "検索のみ",
+      "search_and_fetch": "検索・閲覧"
+    },
+    "history_retention": {
+      "7d": "7日",
+      "30d": "30日",
+      "keep": "無期限"
     }
   },
   "messages": {
@@ -285,6 +309,7 @@
     "hotkeyRuleRightBoth": "⌃、⌥、⌘ のいずれかを含む組み合わせ、F1〜F12、または右 ⌃・右 ⌥ を使ってください",
     "range": "範囲 {{min}}〜{{max}}",
     "boolRule": "選択できる値：true / false",
+    "numberRule": "数値を入力してください",
     "cannotSet": "「{{label}}」を {{value}} にはできません：{{allowed}}",
     "hotkeyTaken": "{{keys}} は「{{other}}」で使用中です"
   }

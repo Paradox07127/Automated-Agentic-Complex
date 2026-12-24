@@ -2,7 +2,6 @@ import os
 from pathlib import Path
 import threading
 
-from brain import language
 from fsutil import atomic_write_json
 from infra.secrets import ModelError
 from models.model_auth import read_json
@@ -12,18 +11,19 @@ from infra.paths import character_runtime
 from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
 from infra.urls import api_url_problem
+from observation.privacy import SPECS, saved_settings
 
 
 DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "auth_source": "existing_login", "provider": "",
             "model": "", "effort": None, "max_budget_usd": 10.0,
-            "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "search",
-            "background": None, "models_by_backend": {}, "acp_agent": None, "workspace_dir": None,
-            "reply_language": "auto", "approval_mode": "auto",
+            "scope_id": None, "interactive_tools": True,
+            "background": None, "models_by_backend": {}, "acp_agent": None, "workspace_dir": None, "approval_mode": "auto",
             # Daily caps over every kernel's calls; None: none.
             **NO_LIMITS}
 BACKENDS = ("codex", "pi", "acp", "claude")
-WEB_ACCESS = ("off", "search", "search_and_fetch")  # each allows what the one before it does
+CHOICES = ("reply_language", "web_access", "history_retention")  # in config.json with the user's other settings
+WEB_ACCESS = SPECS["web_access"]["options"]  # each allows what the one before it does
 # Whether her engines ask before they act, from the most asking to the least: every time; what the engine's own check, or on Pi and
 # ACP the app's, finds grave and the user did not ask for; never
 APPROVAL_MODES = ("ask", "auto", "all")
@@ -123,6 +123,7 @@ class RuntimeSettings:
         self.path = character_runtime(self.directory)
         self.lock = threading.RLock()
         self.data = dict(DEFAULTS)
+        self.choices = saved_settings(None, CHOICES)
         self.error = None
         self.saved = self.path.exists()
         if self.saved:
@@ -143,11 +144,11 @@ class RuntimeSettings:
         return data if isinstance(data, dict) else False
 
     def of_job(self, data):
-        """The config a job was queued with, under today's approval_mode; one from an older version names the engine of tasks itself."""
+        """The config a job was queued with, under today's approval_mode and CHOICES; one from an older version names the engine of tasks itself."""
         routes = data.get("routes")
         if isinstance(routes, dict):
             data = {**data, "routes": {**routes, **dict.fromkeys(("understand", "judge", "memory"), routes.get("background"))}}
-        return {**self.readable(data)[0], "approval_mode": self.data["approval_mode"]}
+        return {**self.readable(data)[0], "approval_mode": self.data["approval_mode"], **self.choices}
 
     def readable(self, data):
         """(config, purposes) of a file."""
@@ -205,8 +206,6 @@ class RuntimeSettings:
         if not isinstance(data, dict) or set(data) - set(DEFAULTS):
             raise ValueError("invalid_runtime_settings")
         result = {**DEFAULTS, **data}
-        if result['web_access'] not in WEB_ACCESS:
-            raise ValueError('invalid_web_access')
         if result["backend"] not in BACKENDS:
             raise ValueError("invalid_runtime_backend")
         if result["runtime_source"] not in ("bundled", "local"):
@@ -261,10 +260,6 @@ class RuntimeSettings:
         if type(result["interactive_tools"]) is not bool: raise ValueError("invalid_interactive_tools")
         if result["approval_mode"] not in APPROVAL_MODES:
             raise ValueError("invalid_approval_mode")
-        if result["history_retention"] not in list(RETENTION):
-            raise ValueError("invalid_history_retention")
-        if result["reply_language"] not in list(language.SETTINGS):
-            raise ValueError("invalid_reply_language")
         budget = result["max_budget_usd"]
         if type(budget) not in (int, float) or not 0 < budget <= 100:
             raise ValueError("invalid_max_budget_usd")
@@ -276,11 +271,15 @@ class RuntimeSettings:
             raise ValueError("invalid_daily_token_cap")
         return result
 
-    def snapshot(self):
+    def kept(self):
+        """What the file holds."""
         with self.lock:
             if self.purposes:
                 self.data, self.purposes = self._one_background(self.data, self.purposes)
             return dict(self.data)
+
+    def snapshot(self):
+        return {**self.kept(), **self.choices}
 
     def workspace(self):
         chosen = self.snapshot()["workspace_dir"]

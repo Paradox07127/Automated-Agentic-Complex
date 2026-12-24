@@ -26,11 +26,8 @@ const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
   maxCost: 'max_budget_usd',
   scope: 'scope_id',
   k_ask: 'interactive_tools',
-  archive: 'history_retention',
-  webAccess: 'web_access',
   acpAgent: 'acp_agent',
   workspace: 'workspace_dir',
-  replyLang: 'reply_language',
   approvalMode: 'approval_mode',
   capUsd: 'daily_budget_usd',
   capTokens: 'daily_token_cap',
@@ -73,21 +70,6 @@ export function providerOptions(profiles: readonly ProviderProfile[]): Opt[] {
   const svc = (v: string) => ({ value: v, label: SVC.find((o) => o.value === v)?.label ?? v });
   return [{ value: '', label: i18next.t('settings:fields.defaultAccount') }, svc('anthropic'), svc('openai'), ...profiles.map((p) => ({ value: p.id, label: p.title })), svc('compatible')];
 }
-
-export const ARCHIVE: Opt[] = (['7d', '30d', 'keep'] as const).map((value) => ({
-  value,
-  get label() {
-    return i18next.t(`settings:fields.archive.${value}`);
-  },
-}));
-
-export const REPLY_LANGUAGE: Opt[] = [
-  { value: 'auto', get label() { return i18next.t('settings:fields.replyLanguage.auto'); } },
-  { value: 'zh-Hans', get label() { return i18next.t('settingsItems:options.ui_language.zh-Hans'); } },
-  { value: 'en', get label() { return i18next.t('settingsItems:options.ui_language.en'); } },
-  { value: 'ja', get label() { return i18next.t('settingsItems:options.ui_language.ja'); } },
-  { value: 'harness', get label() { return i18next.t('settings:fields.replyLanguage.harness'); } },
-];
 
 const level = (l: keyof Resources['settings']['fields']['level']) => i18next.t(`settings:fields.level.${l}`);
 

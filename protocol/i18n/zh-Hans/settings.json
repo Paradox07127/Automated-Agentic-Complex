@@ -52,15 +52,6 @@
       "chatgpt": "ChatGPT 账号（自动选择）"
     },
     "defaultAccount": "默认账号",
-    "archive": {
-      "7d": "7 天",
-      "30d": "30 天",
-      "keep": "长期保留"
-    },
-    "replyLanguage": {
-      "auto": "跟随对话",
-      "harness": "按 AI 引擎设置"
-    },
     "appDefault": "应用默认",
     "level": {
       "off": "关闭 Off",
@@ -453,11 +444,9 @@
   },
   "rows": {
     "mute": "角色语音输出",
-    "replyLang": "{{ta}}回复用的语言",
     "quiet_hours": "免打扰时段",
     "approvalMode": "{{ta}}动手前要不要问你",
     "k_ask": "允许{{ta}}通过提问卡向用户提问",
-    "webAccess": "允许{{ta}}联网",
     "scope": "授权访问目录",
     "perms": "系统权限",
     "screenRecording": "屏幕录制",
@@ -498,15 +487,10 @@
     "workspace": "工作区",
     "exe": "可执行文件",
     "svc_motion": "动作生成服务",
-    "motionBackend": "对话实时动作生成",
-    "motionSteps": "去噪步数",
-    "motionTextWeight": "听从描述的程度",
-    "motionPathWeight": "听从路线的程度",
     "motionToken": "动作生成服务令牌",
     "svc_mocap": "动捕服务",
     "mocapToken": "动捕服务令牌",
     "svc_llm": "自建模型接口（OpenAI 兼容 API）",
-    "archive": "历史记录保留时长",
     "datadir": "数据文件夹",
     "delrecent": "清除最近观察记录",
     "delact": "清空活动记录",

@@ -52,15 +52,6 @@
       "chatgpt": "ChatGPT Account (Automatic)"
     },
     "defaultAccount": "Default Account",
-    "archive": {
-      "7d": "7 days",
-      "30d": "30 days",
-      "keep": "Keep"
-    },
-    "replyLanguage": {
-      "auto": "Follow the Chat",
-      "harness": "Per AI Engine Settings"
-    },
     "appDefault": "App Default",
     "level": {
       "off": "Off",
@@ -460,11 +451,9 @@
   },
   "rows": {
     "mute": "Operator Voice Output",
-    "replyLang": "Reply Language",
     "quiet_hours": "Do Not Disturb Hours",
     "approvalMode": "Whether the Operator Asks Before Acting",
     "k_ask": "Allow the Operator to Ask You via Question Cards",
-    "webAccess": "Allow the Operator Online",
     "scope": "Folders with Access",
     "perms": "System Permissions",
     "screenRecording": "Screen Recording",
@@ -505,15 +494,10 @@
     "workspace": "Workspace",
     "exe": "Executable",
     "svc_motion": "Motion Generation Service",
-    "motionBackend": "Live Motion Generation in Chat",
-    "motionSteps": "Denoising Steps",
-    "motionTextWeight": "Follow the Description",
-    "motionPathWeight": "Follow the Path",
     "motionToken": "Motion Generation Service Token",
     "svc_mocap": "Motion Capture Service",
     "mocapToken": "Motion Capture Service Token",
     "svc_llm": "Self-Hosted Model API (OpenAI-Compatible)",
-    "archive": "History Retention",
     "datadir": "Data Folder",
     "delrecent": "Clear Recent Observations",
     "delact": "Clear Activity Records",

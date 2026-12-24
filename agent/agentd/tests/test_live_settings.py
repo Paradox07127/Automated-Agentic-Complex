@@ -22,6 +22,7 @@ from daemon import switches  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
 from infra import plugins  # noqa: E402
+from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
 
 SWITCHES = {"share_screen_text": "window_text", "share_typed_text": "typed_text",
@@ -45,6 +46,7 @@ class LiveSettingsTest(unittest.TestCase):
         server.egress = EgressPolicy()
         server.thoughts = Thoughts(server.gate, lambda *_: None, None, egress=server.egress, log=support.NO_LOG)
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
+                                                 follow_choices=lambda choices: None,
                                                  refresh_presentation=lambda: None,  # the ticker's
                                                  interactions=SimpleNamespace(held=lambda resuming=False: []))
         server.capture = build_capture(server.feed, None, self.tmp, False, support.budget_store(self))
@@ -186,6 +188,18 @@ class LiveSettingsTest(unittest.TestCase):
             with self.subTest(saved):
                 self.put(**saved)
                 self.assertEqual(on(), expected | {"hold_free_walks"})
+
+    def test_the_choice_and_numbers_of_motion_generation_reach_what_sends_them(self):
+        settings = MotionSettings(self.tmp, None)
+        prewarmed = []
+        self.server.character = "laevatain"
+        self.server.motion = SimpleNamespace(settings=settings, installed=None, prewarm=prewarmed.append)
+        for saved, expected in (({}, ("generated", {})), ({"motion_realtime": False, "motion_steps": 6}, ("game", {"steps": 6})),
+                                ({"motion_steps": "", "motion_path_weight": 1.5}, ("generated", {"path_weight": 1.5}))):
+            with self.subTest(saved):
+                self.put(**saved)
+                self.assertEqual((settings.backend, settings.parameters), expected)
+        self.assertEqual(prewarmed, ["game", "generated"])
 
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)

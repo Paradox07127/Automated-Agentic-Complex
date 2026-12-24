@@ -16,7 +16,7 @@
     {
       "rows": [
         "quiet_hours",
-        "replyLang"
+        "approvalMode"
       ]
     }
   ]

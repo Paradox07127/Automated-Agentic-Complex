@@ -39,9 +39,9 @@ There are two ways, and they cover different things.
 | On/off switches of all features, all 8 global shortcuts | Operators, chats and memories |
 | Voice service choice, volume, Proactive Interaction, Do Not Disturb Hours | Operator, Desktop, Graphics |
 | Privacy options such as screenshots and masking, except the Exclusion List | AI Engine, accounts, API Keys and usage limits |
-| Notifications, reports, updates | Service addresses, folders with access, Exclusion List |
+| Notifications, reports, updates, motion generation parameters | Service addresses, folders with access, Exclusion List |
 | Appearance, Interface Scale, her reply language | Interface language, Open at Login, desktop shortcut |
 
-While the background service is not running, Proactive Interaction, Do Not Disturb Hours, her reply language, web access, questions and approvals, how long history is kept and reports are not restored; the confirmation says so.
+While the background service is not running, Proactive Interaction, Do Not Disturb Hours, questions and approvals, and reports are not restored; the confirmation says so.
 
 If turning off a feature would also delete what it collected, you are warned first.

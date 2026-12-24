@@ -27,7 +27,7 @@ from voice.providers.breeze_cpp_proc import Device  # noqa: E402
 
 UI, EVENTS = support.UI, "events-token"
 SERVICE_URL = "http://127.0.0.1:48830"
-SERVICE = {"backend": "generated", "token": "service-secret"}
+SERVICE = {"token": "service-secret"}
 
 
 def fixture_package(root, version="1.0.0", nodes=("Hips", "Spine")):
@@ -287,36 +287,14 @@ class SettingsRouteTest(MotionCase):
         self.performer()
 
     def test_put_never_echoes_the_token_and_persists(self):
-        rest = {"token_elsewhere": False, "parameters": {}, "ranges": {"steps": {"min": 1, "max": 10, "default": 8}}}
-        self.assertEqual(self.request("GET", "/motion/settings"),
-                         (200, {"backend": "generated", "token_set": False, **rest}))
-        status, saved = self.request("PUT", "/motion/settings", SERVICE)
-        self.assertEqual(status, 200)
-        self.assertNotIn("service-secret", json.dumps(saved))
-        self.assertEqual(saved, {"backend": "generated", "token_set": True, **rest})
-        over = {"backend": "generated", "parameters": {"steps": 11}}
-        self.assertEqual(self.request("PUT", "/motion/settings", over), (400, {"error": "invalid_parameters"}))
-        self.server.motion.serve(None)  # no service, no ranges
-        self.assertEqual(self.request("PUT", "/motion/settings", over)[0], 200)
-        self.server.motion.serve(SERVICE_URL)
-        self.assertEqual(self.request("GET", "/motion/settings")[1]["parameters"], {"steps": 11})
-        chosen = {"steps": 6, "text_weight": 3}
-        self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated", "parameters": chosen})[1]["parameters"], chosen)
-        self.assertEqual(MotionSettings(self.state, self.settings.secrets).parameters, chosen)
-        rest["parameters"] = chosen  # an update without parameters keeps them
-        self.assertNotIn("service-secret", json.dumps(self.request("GET", "/motion/settings")))
-        # an update without a token keeps the saved one
-        self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated"}),
-                         (200, {"backend": "generated", "token_set": True, **rest}))
-        reloaded = MotionSettings(self.state, self.settings.secrets)
-        self.assertEqual((reloaded.backend, reloaded.token()), ("generated", "service-secret"))
+        rest = {"token_elsewhere": False, "ranges": {"steps": {"min": 1, "max": 10, "default": 8}}}
+        self.assertEqual(self.request("GET", "/motion/settings"), (200, {"token_set": False, **rest}))
+        self.assertEqual(self.request("PUT", "/motion/settings", SERVICE), (200, {"token_set": True, **rest}))
+        self.assertEqual(self.request("GET", "/motion/settings"), (200, {"token_set": True, **rest}))
+        self.assertEqual(MotionSettings(self.state, self.settings.secrets).token(), "service-secret")
         self.assertNotIn("service-secret", (self.state / "motion-settings.json").read_text(encoding="utf-8"))
-        # nor does one without a backend change it
-        self.assertEqual(self.request("PUT", "/motion/settings", {"parameters": {}})[1]["backend"], "generated")
         self.assertEqual(self.request("PUT", "/motion/settings", {})[0], 400)
-        status, saved = self.request("PUT", "/motion/settings", {"backend": "game", "token": ""})
-        self.assertEqual((status, saved["token_set"]), (200, False))
-        self.assertEqual(MotionSettings(self.state, self.settings.secrets).backend, "game")
+        self.assertEqual(self.request("PUT", "/motion/settings", {"token": ""}), (200, {"token_set": False, **rest}))
 
     def test_opening_the_settings_reads_the_ranges_of_a_service_that_came_up_later(self):
         client = HttpMotionProvider()
@@ -330,8 +308,9 @@ class SettingsRouteTest(MotionCase):
     def test_a_save_never_waits_for_the_service_and_one_without_numbers_is_asked_once(self):
         self.server.motion.client = HttpMotionProvider()
         plain = json.dumps({"ok": True, "format": "endfield-soma30-npz/v1"}).encode()
+        self.settings.backend = "game"
         with patch.object(HttpMotionProvider, "_call", return_value=plain) as called:
-            self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "game"})[0], 200)
+            self.assertEqual(self.request("PUT", "/motion/settings", SERVICE)[0], 200)
             self.assertEqual(called.call_count, 0)
             for _ in range(2):
                 self.assertEqual(self.request("GET", "/motion/settings")[1]["ranges"], {})

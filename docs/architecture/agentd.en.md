@@ -225,7 +225,7 @@ This assumes agentd runs with `--port 48800 --state-dir /tmp/agentd-test/state -
 
 ## Attention timeline
 
-Stored in `<state-dir>/attention.sqlite`. Timeline spans are kept for 7 days, and the per-day tables (`rollup`, `clips`) for 30 days, or less when the setting `history_retention` is shorter. The merge rules follow ActivityWatch:
+Stored in `<state-dir>/attention.sqlite`. Timeline spans are kept for 7 days, and the per-day tables (`rollup`, `clips`) for 30 days, or less when `history_retention` in config.json is shorter. The merge rules follow ActivityWatch:
 
 - A heartbeat with the same data in the same bucket that arrives within 5 s of the end of the previous span extends that span; a gap longer than 5 s counts as unknown and is not filled from the previous state. When the window changes, the previous span extends to the switch time.
 - AFK: `idle_s` ≥ 180, a locked screen, or sleep.

@@ -135,7 +135,7 @@ class OldFileTests(PiConnectionCase):
                 work = next((before[purpose] for purpose in WORK if is_loopback(before[purpose]['address'] or '')), before['understand'])
                 expected = [before['chat'], {**work, 'effort': before['background']['effort']}]
                 self.assertEqual(self.load(), expected)
-                saved = self.engine.settings.save(self.engine.settings.snapshot())
+                saved = self.engine.settings.save(self.engine.settings.kept())
                 self.assertEqual((self.load(), self.engine.settings.snapshot()), (expected, saved))
                 self.write(file)
                 raw = json.loads(self.settings.path.read_text(encoding='utf-8'))
@@ -150,10 +150,10 @@ class OldFileTests(PiConnectionCase):
                 self.models.save({'provider': 'pi_catalog', 'pi_provider': 'relay'})
                 self.write({**CODEX, 'routes': {'understand': on('claude'), 'memory': on('pi', 'm')}})
                 self.engine.settings = RuntimeSettings(self.settings.directory, self.models.on_this_computer)
-                self.engine.settings.save({**self.engine.settings.snapshot(), 'reply_language': 'ja'})
+                self.engine.settings.save({**self.engine.settings.kept(), 'max_budget_usd': 2.5})
                 models.write_text(json.dumps({'providers': {'relay': {'baseUrl': url, 'apiKey': 'fake'}}}), encoding='utf-8')
                 for settings in (self.engine.settings, RuntimeSettings(self.settings.directory, self.models.on_this_computer)):
-                    self.assertEqual((settings.snapshot()['background']['backend'], settings.snapshot()['reply_language']), (backend, 'ja'))
+                    self.assertEqual((settings.snapshot()['background']['backend'], settings.snapshot()['max_budget_usd']), (backend, 2.5))
 
     def test_the_users_own_pi_file_says_nothing_of_a_connection_of_the_apps(self):
         (self.pi / 'models.json').write_text('{broken', encoding='utf-8')

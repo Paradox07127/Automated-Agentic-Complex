@@ -34,7 +34,7 @@ class SessionConfigTests(unittest.TestCase):
 
     def session(self, backend, **options):
         values = {"backend": backend} if backend == "pi" else {"backend": backend, "runtime_source": "local"}
-        config = RuntimeSettings.validate({**self.engine.settings.snapshot(), **values})
+        config = {**self.engine.settings.snapshot(), **values}
         return Engine._session_factory(self.engine, [], config, **options)
 
     def test_claude_codex_and_pi_permission_requests_go_to_the_approval_card(self):

@@ -139,7 +139,7 @@ class ResetTest(unittest.TestCase):
         workspace.close()
         timeline.close()
         settings = RuntimeSettings(self.state, lambda provider: None)
-        settings.save({**settings.snapshot(), "scope_id": scope})
+        settings.save({**settings.kept(), "scope_id": scope})
         outside = Path(self.enterContext(tempfile.TemporaryDirectory()), "the user's.txt")
         outside.write_text("text", encoding="utf-8")
         for directory in (gone := (self.state / TRIED_DIR, self.state / RUN_DIR, paths.rig_cache(self.state),
@@ -194,7 +194,7 @@ class ResetLocalDataTest(unittest.TestCase):
         Timed(db).add("喝水", at=time.time() + 600)
         db.close()
         settings = RuntimeSettings(self.state, lambda provider: None)
-        settings.save({**settings.snapshot(), "scope_id": "s"})
+        settings.save({**settings.kept(), "scope_id": "s"})
         with patch("character_agent.services.settings.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
             lifecycle.reset_local_data(self.state)
         self.assertEqual(self.count("agentd.sqlite", "timed"), 0)

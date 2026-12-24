@@ -143,6 +143,7 @@ function accepts(row: Setting, value: SettingValue): boolean {
     case 'toggle': return typeof value === 'boolean';
     case 'choice': case 'dropdown': return typeof value === 'string' && row.options.includes(value);
     case 'slider': return typeof value === 'number' && value >= row.min && value <= row.max;
+    case 'number': return value === '' || typeof value === 'number' && Number.isFinite(value);
     default: return typeof value === 'string';
   }
 }
@@ -289,6 +290,7 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
     if (platform === 'windows') allowed = windowsKeys(allowed, 'Win');
   }
   else if (row.kind === 'slider') allowed = i18n.t('settingsItems:messages.range', { min: row.min.toFixed(1), max: row.max.toFixed(1) });
+  else if (row.kind === 'number') allowed = i18n.t('settingsItems:messages.numberRule');
   else if (row.kind === 'text') allowed = i18n.t('appCommon:config.textRule');
   else allowed = i18n.t('settingsItems:messages.boolRule');
   const value = isHotkey(row) && typeof raw === 'string' ? hotkeyLabel(raw, platform, i18n.t('appCommon:hotkey.right')) : describe(raw);

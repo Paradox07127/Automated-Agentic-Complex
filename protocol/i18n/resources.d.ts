@@ -5678,15 +5678,6 @@ export interface Resources {
         "chatgpt": "ChatGPT 账号（自动选择）"
       },
       "defaultAccount": "默认账号",
-      "archive": {
-        "7d": "7 天",
-        "30d": "30 天",
-        "keep": "长期保留"
-      },
-      "replyLanguage": {
-        "auto": "跟随对话",
-        "harness": "按 AI 引擎设置"
-      },
       "appDefault": "应用默认",
       "level": {
         "off": "关闭 Off",
@@ -6078,11 +6069,9 @@ export interface Resources {
     },
     "rows": {
       "mute": "角色语音输出",
-      "replyLang": "{{ta}}回复用的语言",
       "quiet_hours": "免打扰时段",
       "approvalMode": "{{ta}}动手前要不要问你",
       "k_ask": "允许{{ta}}通过提问卡向用户提问",
-      "webAccess": "允许{{ta}}联网",
       "scope": "授权访问目录",
       "perms": "系统权限",
       "screenRecording": "屏幕录制",
@@ -6123,15 +6112,10 @@ export interface Resources {
       "workspace": "工作区",
       "exe": "可执行文件",
       "svc_motion": "动作生成服务",
-      "motionBackend": "对话实时动作生成",
-      "motionSteps": "去噪步数",
-      "motionTextWeight": "听从描述的程度",
-      "motionPathWeight": "听从路线的程度",
       "motionToken": "动作生成服务令牌",
       "svc_mocap": "动捕服务",
       "mocapToken": "动捕服务令牌",
       "svc_llm": "自建模型接口（OpenAI 兼容 API）",
-      "archive": "历史记录保留时长",
       "datadir": "数据文件夹",
       "delrecent": "清除最近观察记录",
       "delact": "清空活动记录",
@@ -7082,7 +7066,7 @@ export interface Resources {
         "desc": "功能开关、语音、通知、隐私、快捷键与外观等恢复默认；账号、服务地址、角色与画面、对话与记忆不受影响",
         "button": "恢复默认",
         "cantReadCurrent": "未能读取当前设置",
-        "noteOffline": "后台服务未运行，{{ta}}主动说话的方式、免打扰时段、回复语言、联网、提问与审批、历史保留时长和简报设置这次不会恢复。",
+        "noteOffline": "后台服务未运行，{{ta}}主动说话的方式、免打扰时段、提问与审批和简报设置这次不会恢复。",
         "failed": "其余设置没能恢复：{{error}}",
         "unread": "没有恢复任何设置：读不到当前设置（{{error}}）"
       },
@@ -7415,16 +7399,12 @@ export interface Resources {
         "invalid_motion_format": "返回值非有效动作数据",
         "retarget_failed": "未能重定向到当前角色"
       },
-      "motionOn": "已开启对话实时动作生成",
-      "motionOff": "已切换为仅使用角色动作",
-      "motionSaveFailed": "未能更新动作生成设置：{{error}}",
       "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
       "needPlugin": "需先在「功能 › 动作生成」开启功能",
       "needService": "需先在上方配置并保存动作生成服务",
       "needComponent": "需先在上方安装动作组件",
       "backendOn": "已开启：对话中角色库未覆盖的动作将由动作生成服务实时生成",
       "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
-      "realtime": "对话实时动作生成",
       "realtimeInfo": "开启后，模型可在合适的语境下要求做出动作；已有的角色动作仍优先播放，断线或超时自动回退。",
       "steps": "步数越多动作越细致，等待也越久",
       "textWeight": "越高越贴近描述，过高动作会僵硬",
@@ -7434,8 +7414,6 @@ export interface Resources {
       "parameterNeedService": "动作生成服务没有连上",
       "parameters": "动作生成参数",
       "parametersDesc": "将以上三项恢复为动作生成服务的默认值",
-      "parameterSaved": "已保存「{{name}}」",
-      "parametersReset": "动作生成参数已恢复默认",
       "tokenStored": "令牌仅保存于后台服务，不予回显",
       "tokenElsewhere": "已存的令牌属于之前的服务地址，不会发到现在的地址；请填写新令牌，或将其移除",
       "motionTokenInfo": "令牌仅保存于后台服务，只发给保存时填写的动作生成服务地址；更换地址后须重新保存。",
@@ -7654,11 +7632,6 @@ export interface Resources {
       "readOnly": "后台服务当前不可写"
     },
     "webAccess": {
-      "level": {
-        "off": "关闭",
-        "search": "仅搜索",
-        "search_and_fetch": "搜索并读网页"
-      },
       "saveFailed": "搜索服务未保存：{{error}}",
       "viaKernel": "当前 AI 引擎自带",
       "searchService": "搜索服务",
@@ -7805,7 +7778,14 @@ export interface Resources {
       "render_bloom": "泛光",
       "render_particles": "角色粒子特效",
       "render_self_shadow": "角色自阴影",
-      "render_extra_lights": "附加灯光"
+      "render_extra_lights": "附加灯光",
+      "reply_language": "{{ta}}回复用的语言",
+      "web_access": "允许{{ta}}联网",
+      "history_retention": "历史记录保留时长",
+      "motion_realtime": "对话实时动作生成",
+      "motion_steps": "去噪步数",
+      "motion_text_weight": "听从描述的程度",
+      "motion_path_weight": "听从路线的程度"
     },
     "options": {
       "hide_on_screen_capture": {
@@ -7965,6 +7945,23 @@ export interface Resources {
         "0": "原始分辨率",
         "512": "最高 512",
         "1024": "最高 1024"
+      },
+      "reply_language": {
+        "auto": "跟随对话",
+        "zh-Hans": "简体中文",
+        "en": "English",
+        "ja": "日本語",
+        "harness": "按 AI 引擎设置"
+      },
+      "web_access": {
+        "off": "关闭",
+        "search": "仅搜索",
+        "search_and_fetch": "搜索并读网页"
+      },
+      "history_retention": {
+        "7d": "7 天",
+        "30d": "30 天",
+        "keep": "长期保留"
       }
     },
     "messages": {
@@ -7983,6 +7980,7 @@ export interface Resources {
       "hotkeyRuleRightBoth": "须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12，或右 ⌃、右 ⌥",
       "range": "范围 {{min}}…{{max}}",
       "boolRule": "可选值：true / false",
+      "numberRule": "请填一个数字",
       "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
       "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
     }

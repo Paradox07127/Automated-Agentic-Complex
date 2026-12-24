@@ -39,7 +39,7 @@ class SettingsToolTests(unittest.TestCase):
         self.controller = self.server.character_agent = SimpleNamespace(
             jobs=SimpleNamespace(), server=self.server, close=lambda: None,
             settings=SimpleNamespace(snapshot=lambda: dict(self.runtime)), reply_language=ReplyLanguage(),
-            store=Mock(), configure=Mock(side_effect=lambda data: self.runtime.update(data)),
+            store=Mock(), configure=Mock(), follow_choices=self.runtime.update,
             knowledge=lambda: SimpleNamespace(sanitize=lambda value, **kw: value))
 
     def turn(self):

@@ -90,6 +90,7 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.installed import COMPONENT as MOCAP, Server as InstalledMocap
     from mocap.service import MocapService
     state_dir = server.state_dir
+    motion_settings.follow(vars(args))
     installed = InstalledMotion(state_dir / RUN_DIR, lambda: server.component_store.payload(MOTION)) if args.motion_app else None
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), paths.rig_cache(state_dir),

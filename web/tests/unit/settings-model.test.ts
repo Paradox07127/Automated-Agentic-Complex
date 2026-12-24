@@ -34,7 +34,7 @@ describe('the runtime write a kernel switch makes, as agentd accepts it', () => 
 
   it('does not send a saved executable back with other changes', () => {
     const current = { ...WIRE_RUNTIME, executable: '/opt/bin/codex' };
-    expect(runtimeBody(current, { maxCost: 2, archive: '7d' })).toEqual({ max_budget_usd: 2, history_retention: '7d' });
+    expect(runtimeBody(current, { maxCost: 2, approvalMode: 'ask' })).toEqual({ max_budget_usd: 2, approval_mode: 'ask' });
     const handle = { handle: 'fresh-picker-handle', displayName: 'codex' };
     expect(runtimeBody(current, { exe: 'codex' }, { exe: handle })).toEqual({ executable: handle });
   });

@@ -19,7 +19,7 @@ import { EpisodeSheet, SummarySheet } from './DayTimeline';
 import { DayView } from './DayView';
 import { ErrorSheet } from './ErrorSheet';
 import { dayEvents } from './events';
-import { useKernelRead } from '../../data/runtime';
+import { useSavedSettings } from '../../data/settings';
 import { navigate as go } from '../../shell/nav';
 import type { SideTab } from './Parts';
 import { isExpired } from '../../features/approval';
@@ -40,7 +40,7 @@ export function OverviewPage() {
   const plugins = usePlugins();
   const { q, data: snap } = useOverview(true);
   const loading = !q.data && !q.isError;
-  const retention = useKernelRead((r) => r.history_retention).data;
+  const retention = useSavedSettings().data?.archive;
   const back = retention === '7d' ? 6 : MAX_BACK;
   const url = new URLSearchParams(search);
   const ep = url.get('ep');

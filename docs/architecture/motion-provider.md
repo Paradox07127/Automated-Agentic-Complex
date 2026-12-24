@@ -10,7 +10,7 @@
 
 一个标记可以写最多 3 段先后做的动作：`[motion:stretches her arms up|2 > waves with her right hand|2]`，每段 1–6 秒，合计不超过 10 秒，否则整个标记丢弃。各段用 `segments` 一次发给服务，得到一段连续的动作，作为一段播放和入库；库、trace 和界面显示的提示词是 `stretches her arms up > waves with her right hand`。只有一段时才与动作表比对。标记只用来做动作，换位置只有 `avatar_move`。
 
-`PUT /motion/settings` 的 `parameters`（`steps`、`text_weight`、`path_weight`）是用户选的生成参数，未列出的用服务的默认值；`GET` 另返回 `ranges`，即服务最近一次 health 声明的 `parameters`，服务答复过才有；还没答复过时 `GET` 会去问一次，应用内置的服务只在运行时才问。有 `ranges` 时超出范围的值返回 400 `{"error": "invalid_parameters"}`；没有时只检查名称、类型和有限。范围外的已存值照原样返回，发送时夹到范围内。
+用户选的生成参数是 config.json 的 `motion_steps`、`motion_text_weight`、`motion_path_weight`，空字符串或没有就用服务的默认值；对话实时动作生成的开关是 `motion_realtime`。agentd 收到 `POST /settings/changed` 就读到新值，发送时把参数夹到服务声明的范围内。`GET /motion/settings` 返回令牌的状态和 `ranges`，即服务最近一次 health 声明的 `parameters`，服务答复过才有；还没答复过时会去问一次，应用内置的服务只在运行时才问。`PUT /motion/settings` 只存令牌。
 
 ### 走位与重做
 

@@ -382,7 +382,7 @@
       "desc": "Resets feature switches, voice, notifications, privacy, shortcuts and appearance; accounts, service addresses, Operator, graphics, chats and memories aren’t affected",
       "button": "Reset to Default",
       "cantReadCurrent": "Couldn’t read the current settings",
-      "noteOffline": "The background service isn’t running, so when the Operator speaks first, Do Not Disturb hours, reply language, web access, questions and approvals, history retention and Daily Report settings won’t be reset this time.",
+      "noteOffline": "The background service isn’t running, so when the Operator speaks first, Do Not Disturb hours, questions and approvals, and Daily Report settings won’t be reset this time.",
       "failed": "The other settings couldn’t be reset: {{error}}",
       "unread": "Nothing was reset: the current settings could not be read ({{error}})"
     },
@@ -723,16 +723,12 @@
       "invalid_motion_format": "The reply isn’t valid motion data",
       "retarget_failed": "Couldn’t fit the motion to the current Operator"
     },
-    "motionOn": "Live motion generation in chat is on",
-    "motionOff": "Switched to the Operator’s own motions only",
-    "motionSaveFailed": "Couldn’t update the motion generation setting: {{error}}",
     "motionPassed": "Passed │ Generated in {{ms}} ms",
     "needPlugin": "Turn on Features › Motion Generation first",
     "needService": "Set up and save the motion generation service above first",
     "needComponent": "Install the Motion Generation Component above first",
     "backendOn": "On: motions the Operator’s library lacks are generated live by the motion generation service during chat",
     "backendOff": "Off: chat uses only the Operator’s own motions; the motion generation service is only for manual previews",
-    "realtime": "Live Motion Generation in Chat",
     "realtimeInfo": "When on, the model can call for a motion where it fits; the Operator’s own motions still play first, and it falls back automatically on disconnects or timeouts.",
     "steps": "More steps give finer motion but take longer",
     "textWeight": "Higher matches the description better; too high looks stiff",
@@ -742,8 +738,6 @@
     "parameterNeedService": "The motion generation service isn’t connected",
     "parameters": "Motion Generation Values",
     "parametersDesc": "Puts the three values above back to the motion generation service’s defaults",
-    "parameterSaved": "{{name}} saved",
-    "parametersReset": "Motion generation values are back to their defaults",
     "tokenStored": "The token is kept only in the background service and never shown again",
     "tokenElsewhere": "The saved token belongs to an earlier service address and is not sent to this one. Enter a new token, or remove it",
     "motionTokenInfo": "The token is kept only in the background service and sent only to the motion generation address it was saved for; save it again after changing the address.",
@@ -964,11 +958,6 @@
     "readOnly": "The background service can’t be written right now"
   },
   "webAccess": {
-    "level": {
-      "off": "Off",
-      "search": "Search Only",
-      "search_and_fetch": "Search and Read"
-    },
     "saveFailed": "Search service not saved: {{error}}",
     "viaKernel": "the current AI engine’s own",
     "searchService": "Search Service",

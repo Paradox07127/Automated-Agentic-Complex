@@ -17,7 +17,6 @@ import { SetSection } from '../SetSection';
 import { KeyEditor } from './ApiKey';
 
 const APPROVAL_MODES = ['ask', 'auto', 'all'] as const;
-const LEVELS = ['off', 'search', 'search_and_fetch'] as const;
 const PROVIDERS = [
   { value: 'brave', label: 'Brave' },
   { value: 'tavily', label: 'Tavily' },
@@ -25,15 +24,28 @@ const PROVIDERS = [
   { value: 'searxng', label: 'SearXNG' },
 ];
 
-function WebAccessSection() {
-  const { t } = useTranslation(['settingsGroups', 'common']);
-  const { runtime, ro, model } = useSettings();
+function WebAccessRow() {
+  const { t } = useTranslation('settingsGroups');
+  const { runtime, model } = useSettings();
   const c = useControls();
   const web = runtime?.wire.web;
-  const mode = runtime?.wire.web_access ?? 'off';
+  const mode = model.value('webAccess');
+  const via = (v: 'kernel' | 'agentd' | null) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
+  const searchVia = via(web?.search_via ?? null);
+  const same = runtime?.selected === 'codex' && mode !== 'off';
+  const desc = same ? t('webAccess.codexSame') : !web || mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
+    : web.backend_required ? t('webAccess.noSearch')
+    : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
+  return <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={same} descTone={web?.backend_required ? 'attention' : undefined} control={c.choice('webAccess')} />;
+}
+
+/** The service agentd searches with where the engine has no search of its own. */
+function WebSearchRows() {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { runtime, ro, model } = useSettings();
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
-  const needsService = web?.search_via === 'agentd';
+  const needsService = runtime?.wire.web?.search_via === 'agentd';
   const queryKey = ['settings', 'web-search'];
   const search = useQuery({ queryKey, queryFn: () => get<AgentWebSearchResponse>('/agent/web-search'), enabled: needsService, refetchOnWindowFocus: false });
   const backend = search.data;
@@ -49,12 +61,6 @@ function WebAccessSection() {
       setSaving(false);
     }
   };
-  const via = (v: 'kernel' | 'agentd' | null) => (v === 'kernel' ? t('webAccess.viaKernel') : v === 'agentd' ? t('webAccess.searchService') : null);
-  const searchVia = via(web?.search_via ?? null);
-  const same = runtime?.selected === 'codex' && mode !== 'off';
-  const desc = same ? t('webAccess.codexSame') : !web || mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
-    : web.backend_required ? t('webAccess.noSearch')
-    : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
   const name = PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '';
   const pickProvider = (v: string) => {
     const pick = () => save({ provider: v || null });
@@ -71,7 +77,6 @@ function WebAccessSection() {
   };
   return (
     <>
-      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={same} descTone={web?.backend_required ? 'attention' : undefined} control={c.choice('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
       {needsService && <ReadIssue q={search} what={t('webAccess.searchService')} />}
       {needsService && backend && (
         <>
@@ -153,7 +158,12 @@ export function AgentActSection() {
           info={t('act.ask.info')}
           control={c.toggle('k_ask', labelOf('k_ask'))}
         />
-        <WebAccessSection />
+      </RowSource>
+      <RowSource of="native">
+        <WebAccessRow />
+      </RowSource>
+      <RowSource of="agentd">
+        <WebSearchRows />
       </RowSource>
     </SetSection>
   );

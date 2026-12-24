@@ -128,8 +128,8 @@ class RuntimeRouteTests(unittest.TestCase):
 
     def test_partial_runtime_put_preserves_every_omitted_effective_setting(self):
         for setup in (None, {'model': 'chosen-model', 'executable': '/synthetic/local_cli/codex',
-                             'interactive_tools': False, 'history_retention': '7d', 'max_budget_usd': 2.5,
-                             'workspace_dir': '/synthetic/workspace', 'reply_language': 'ja'}):
+                             'interactive_tools': False, 'max_budget_usd': 2.5,
+                             'workspace_dir': '/synthetic/workspace'}):
             with self.subTest(saved=setup is not None):
                 if setup is not None:
                     self.put(setup)
@@ -144,7 +144,18 @@ class RuntimeRouteTests(unittest.TestCase):
                 expected = {**{key: before[key] for key in DEFAULTS}, **changes}
                 self.assertEqual({key: updated[key] for key in expected}, expected)
                 self.assertEqual({key: after[key] for key in expected}, expected)
-                self.assertEqual(RuntimeSettings(self.root, lambda provider: None).snapshot(), expected)
+                self.assertEqual(RuntimeSettings(self.root, lambda provider: None).kept(), expected)
+
+    def test_a_language_web_access_and_retention_saved_in_config_json_are_followed_without_a_restart(self):
+        config = self.root / 'config.json'
+        self.server.privacy_config = str(config)
+        said = lambda: (self.server.reply_language_fixed(), self.controller.engine.public()['web']['search_via'], self.server.history_retention())  # noqa: E731
+        for saved, expected in (({'reply_language': 'ja', 'web_access': 'off', 'history_retention': '7d'}, ('ja', None, 7 * 86400)),
+                                ({}, (None, 'kernel', None))):
+            with self.subTest(saved):
+                config.write_text(json.dumps(saved), encoding='utf-8')
+                self.assertEqual(test_route_registry.ProactiveRoutesTest.request(self, 'POST', '/settings/changed', {'ui_language': 'zh-Hans'}), (200, {'ok': True}))
+                self.assertEqual(said(), expected)
 
     def test_a_switch_that_names_only_the_engine_is_accepted_from_every_other_one(self):
         engines = {'pi': {'auth_source': 'local_no_auth'}, 'codex': {'auth_source': 'product_login', 'provider': 'openai'},
@@ -172,8 +183,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertIsNone(self.put({'approval_mode': 'all'})['approval_applied'])
 
     def test_a_reset_puts_plain_settings_back_and_leaves_the_engine_and_the_spending_cap(self):
-        self.put({'model': 'chosen-model', 'max_budget_usd': 2.5, 'reply_language': 'ja', 'history_retention': '7d',
-                  'approval_mode': 'all'})
+        self.put({'model': 'chosen-model', 'max_budget_usd': 2.5, 'approval_mode': 'all'})
         self.server.memory.set_setting('observation_brief_settings', json.dumps({'weekly': False, 'minute': 60, 'daily': False}))
         now = datetime.datetime.fromtimestamp(self.server.clock())
         minute = now.hour * 60 + now.minute
@@ -181,20 +191,20 @@ class RuntimeRouteTests(unittest.TestCase):
         self.server.quiet_tick()
         self.assertTrue(self.server.observation_paused())
         reset = lambda method: test_route_registry.ProactiveRoutesTest.request(self, method, '/settings/reset', None if method == 'GET' else {})  # noqa: E731
-        changed = {'rows': ['quiet_hours', 'replyLang', 'approvalMode', 'archive', 'brief_weekly', 'briefHour']}
+        changed = {'rows': ['quiet_hours', 'approvalMode', 'brief_weekly', 'briefHour']}
         self.assertEqual(reset('GET'), (200, changed))
         before = self.controller.settings.snapshot()
         self.assertEqual(reset('POST'), (200, {'rows': []}))
         self.assertFalse(self.server.observation_paused())  # the quiet hours that turned it on are off
         self.assertEqual(self.controller.settings.snapshot(),
-                         {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'approval_mode': 'auto'})
+                         {**before, 'approval_mode': 'auto'})
 
     def test_revoking_a_folder_takes_back_its_runs_and_their_results_even_when_its_default_cannot_be_cleared(self):
         inputs = self.root / 'inputs'; inputs.mkdir()
         for fails in (None, 'save', 'cancel'):
             with self.subTest(fails=fails):
                 scope = self.controller.workspace.create_scope([str(inputs)], str(self.root / 'outputs'))['scope_id']
-                self.controller.settings.save({**self.controller.settings.snapshot(), 'scope_id': scope})
+                self.controller.settings.save({**self.controller.settings.kept(), 'scope_id': scope})
                 with patch('character_agent.routes.http.revoke_deliveries') as revoked, \
                         patch.object(self.controller, 'cancel', side_effect=OSError('busy') if fails == 'cancel' else None) as cancel, \
                         patch.object(self.controller.settings, 'save', side_effect=OSError('disk full') if fails == 'save' else None):
@@ -280,7 +290,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.put({'background': {'backend': 'codex', 'acp_agent': None, 'model': 'mini'}})
         background = self.put({'auth_source': 'existing_login'})['background']
         self.assertEqual((background['auth_source'], background['model']), ('existing_login', 'mini'))
-        self.controller.settings.save({**self.controller.settings.snapshot(), 'background': {**background, 'auth_source': 'product_login'}})
+        self.controller.settings.save({**self.controller.settings.kept(), 'background': {**background, 'auth_source': 'product_login'}})
         self.assertEqual(self.put({'auth_source': 'api_key'})['background']['auth_source'], 'product_login', 'an account of its own stays')
         self.put({'background': {'backend': 'claude', 'acp_agent': None, 'model': ''}})
         self.put({'background': {'backend': 'codex', 'acp_agent': None, 'model': 'mini'}})
@@ -352,7 +362,7 @@ class SemanticRouteTests(unittest.TestCase):
                 self.c.semantic.run('thought', '返回JSON', {})
             self.assertEqual(self.c.engine.public()['routes']['background']['error'], 'native_login_required')
             self.assertEqual(configs, [])
-            self.c.settings.save({**self.c.settings.snapshot(), 'background': None})
+            self.c.settings.save({**self.c.settings.kept(), 'background': None})
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'codex')
         self.assertEqual([c['backend'] for c in configs], ['codex'])
         self.assertEqual([(run['purpose'], run['state']) for run in self.c.store.list()], [('memory_extract', 'completed')])
@@ -374,7 +384,7 @@ class SemanticRouteTests(unittest.TestCase):
                                  [*((ident, True, '2.0') for ident in here), ('goose', False, None)])
         with patch('character_agent.harness.acp_agents.find_local', return_value=[agent('goose')]):
             self.assertNotEqual(self.c.engine.public()['error'], 'acp_agent_missing', 'installed again, it works as before')
-            self.c.settings.save({**self.c.settings.snapshot(), 'backend': 'pi', 'runtime_source': 'bundled'})
+            self.c.settings.save({**self.c.settings.kept(), 'backend': 'pi', 'runtime_source': 'bundled'})
         with patch('character_agent.harness.acp_agents.find_local', return_value=[]):
             self.assertEqual(self.c.engine.acp_agents()['agents'], [], 'one no engine runs is not told of')
 

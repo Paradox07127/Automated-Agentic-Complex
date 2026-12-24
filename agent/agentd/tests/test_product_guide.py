@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.egress import EgressPolicy  # noqa: E402
 from character_agent.services.product_guide import read_capabilities, read_diagnostics  # noqa: E402
-from character_agent.services.settings import RuntimeSettings  # noqa: E402
 from brain.release_mail import ReleaseMail  # noqa: E402
 from daemon.error_record import FILE as ERROR_FILE  # noqa: E402
 from infra import plugins  # noqa: E402
@@ -171,13 +170,15 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
 
         self.script = script
         self.server.gate.set_muted([])
-        saved = lambda: RuntimeSettings(self.root, lambda provider: None).snapshot()["reply_language"]  # noqa: E731
-        before = saved()
+        asked = []
+        self.server.save_settings = lambda values, run_id=None: asked.append(values)
+        spoken = lambda: self.controller.settings.snapshot()["reply_language"]  # noqa: E731
+        before = spoken()
         _, events = self.line("别再评论了，用日语")
-        self.assertEqual((self.server.gate.muted, saved()), ({"comment"}, "ja"))
+        self.assertEqual((self.server.gate.muted, spoken()), ({"comment"}, "ja"))
         with patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)):
             self.assertEqual(self.request("POST", "/settings/undo", {"turn_id": events[-1]["line_id"]}), (204, None))
-        self.assertEqual((self.server.gate.muted, saved()), (set(), before))
+        self.assertEqual((self.server.gate.muted, spoken(), asked), (set(), before, [{"reply_language": "ja"}, {"reply_language": before}]))
 
     def test_a_synced_notice_is_read_back_over_http(self):
         bundle = {"version": "1", "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "date": "2026-12-20"}]}

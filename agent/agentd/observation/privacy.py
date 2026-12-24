@@ -56,7 +56,8 @@ def setting(body, key):
         return value if isinstance(value, str) else ""
     kind = spec["kind"]
     fits = type(value) is bool if kind == "toggle" else value in spec["options"] if kind in ("choice", "dropdown") \
-        else type(value) in (int, float) and spec["min"] <= value <= spec["max"] if kind == "slider" else isinstance(value, str)
+        else type(value) in (int, float) and spec["min"] <= value <= spec["max"] if kind == "slider" \
+        else type(value) in (int, float) if kind == "number" else isinstance(value, str)
     return value if fits else spec["default"]
 
 

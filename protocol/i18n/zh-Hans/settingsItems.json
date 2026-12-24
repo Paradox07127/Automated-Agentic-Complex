@@ -106,7 +106,14 @@
     "render_bloom": "泛光",
     "render_particles": "角色粒子特效",
     "render_self_shadow": "角色自阴影",
-    "render_extra_lights": "附加灯光"
+    "render_extra_lights": "附加灯光",
+    "reply_language": "{{ta}}回复用的语言",
+    "web_access": "允许{{ta}}联网",
+    "history_retention": "历史记录保留时长",
+    "motion_realtime": "对话实时动作生成",
+    "motion_steps": "去噪步数",
+    "motion_text_weight": "听从描述的程度",
+    "motion_path_weight": "听从路线的程度"
   },
   "options": {
     "hide_on_screen_capture": {
@@ -266,6 +273,23 @@
       "0": "原始分辨率",
       "1024": "最高 1024",
       "512": "最高 512"
+    },
+    "reply_language": {
+      "auto": "跟随对话",
+      "zh-Hans": "简体中文",
+      "en": "English",
+      "ja": "日本語",
+      "harness": "按 AI 引擎设置"
+    },
+    "web_access": {
+      "off": "关闭",
+      "search": "仅搜索",
+      "search_and_fetch": "搜索并读网页"
+    },
+    "history_retention": {
+      "7d": "7 天",
+      "30d": "30 天",
+      "keep": "长期保留"
     }
   },
   "messages": {
@@ -285,6 +309,7 @@
     "hotkeyRuleRightBoth": "须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12，或右 ⌃、右 ⌥",
     "range": "范围 {{min}}…{{max}}",
     "boolRule": "可选值：true / false",
+    "numberRule": "请填一个数字",
     "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
     "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
   }

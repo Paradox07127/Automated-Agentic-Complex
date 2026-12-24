@@ -82,18 +82,17 @@ class CredentialStorageTest(unittest.TestCase):
         path.write_text(damaged, encoding="utf-8")
         motion = MotionSettings(self.state, self.store)
         self.assertEqual((self.state / "motion-settings.json.unreadable").read_text(encoding="utf-8"), damaged)
-        self.assertEqual(motion.update({"backend": "game"})[0], 200)
+        self.assertEqual(motion.update({"token": "dummy-private-earlier"})[0], 200)
         kept = path.read_text(encoding="utf-8")
-        self.assertEqual(json.loads(kept)["backend"], "game")
         with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "in use")):
             refused = MotionSettings(self.state, self.store)
             refused_mocap = MocapSettings(self.state, self.store)
         unreadable = (409, {"error": "settings_unreadable"})
-        self.assertEqual(refused.update({"backend": "generated", "token": "dummy-private-motion"}), unreadable)
+        self.assertEqual(refused.update({"token": "dummy-private-motion"}), unreadable)
         self.assertEqual(refused_mocap.update({"include_hands": False, "token": "dummy-private-mocap"}), unreadable)
         self.assertEqual(path.read_text(encoding="utf-8"), kept)
         self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["motion-settings.json", "motion-settings.json.unreadable"])
-        self.assertFalse(self.store._values)
+        self.assertEqual([*self.store._values.values()], [b"dummy-private-earlier"])
 
     def test_a_service_token_goes_only_to_the_origin_it_was_saved_for(self):
         a, b = "http://127.0.0.1:9100", "http://127.0.0.1:9200"

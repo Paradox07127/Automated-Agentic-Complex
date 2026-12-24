@@ -134,9 +134,10 @@ class HeardTurns:
 
 
 class CharacterAgentController:
-    def __init__(self, server, state_dir, *, session_factory=None, harness_sites=None, secrets=None,
+    def __init__(self, server, state_dir, *, session_factory=None, harness_sites=None, secrets=None, choices=(),
                  enter=lambda stage: None):
-        """secrets None keeps the web search key in memory. enter(stage) is called as each start-up stage begins."""
+        """secrets None keeps the web search key in memory. choices: config.json's CHOICES, the defaults without them.
+        enter(stage) is called as each start-up stage begins."""
         self.server, self.state_dir = server, Path(state_dir)
         runner_root = paths.runner(self.state_dir)
         enter("character_agent.runner_files")
@@ -147,6 +148,7 @@ class CharacterAgentController:
             from character_agent.harness.codex_runner import discard_log_db
             discard_log_db(runner_root / 'codex')
         self.settings = RuntimeSettings(state_dir, lambda provider: server.models.on_this_computer(provider))
+        self.settings.choices.update(choices)
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
         self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
         self.runtime = None
@@ -485,6 +487,13 @@ class CharacterAgentController:
             self._configure(data)
         return self.engine.runtime_snapshot(wait=True)
 
+    def follow_choices(self, choices):
+        """Some of CHOICES as config.json holds them now."""
+        with self._configure_lock:
+            old = self.settings.snapshot()
+            self.settings.choices = {**self.settings.choices, **choices}
+            self._configured(old, self.settings.snapshot())
+
     def _configure(self, data):
         def merged(base):
             backend, carried = data.get("backend", base["backend"]), {}
@@ -502,7 +511,7 @@ class CharacterAgentController:
                 merged["background"] = {**own, **{key: merged[key] for key in ACCOUNT}}  # one account for both, as before
             return RuntimeSettings.validate(merged)
         with self._lock:
-            old = self.settings.snapshot()
+            old = self.settings.kept()
             config = merged(old)
             if config["scope_id"]:
                 try:
@@ -512,6 +521,9 @@ class CharacterAgentController:
                         raise
                     config = {**config, "scope_id": None}
             self.settings.save(config)
+        self._configured({**old, **self.settings.choices}, self.settings.snapshot())
+
+    def _configured(self, old, config):
         was, now = map(session_part, (old, config))
         if WEB_ACCESS.index(now["web_access"]) < WEB_ACCESS.index(was["web_access"]) \
                 or APPROVAL_MODES.index(now["approval_mode"]) < APPROVAL_MODES.index(was["approval_mode"]):
@@ -1067,7 +1079,7 @@ class CharacterAgentController:
 
     def drop_default_scope(self, scope_id):
         with self._lock:
-            config = self.settings.snapshot()
+            config = self.settings.kept()
             if scope_id and config["scope_id"] == scope_id:
                 self.settings.save({**config, "scope_id": None})
 

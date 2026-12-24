@@ -24,7 +24,7 @@ def settings(h, motion):
 
 @_served
 def change_settings(h, motion):
-    status, reply = motion.settings.update(h.body(), motion.ranges())
+    status, reply = motion.settings.update(h.body())
     if status == 200:
         motion.prewarm(effective(h.server)["motion"]["driver"])
         reply = {**reply, "ranges": motion.ranges()}

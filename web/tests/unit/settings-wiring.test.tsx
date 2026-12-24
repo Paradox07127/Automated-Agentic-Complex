@@ -130,10 +130,11 @@ it('deletes all local data only after the confirm, with agentd down too', async 
   expect(screen.getByText('已删除所有本地数据')).toBeTruthy();
 });
 
-it('switches history retention through a PUT', async () => {
+it('saves history retention with the other settings, not in agentd', async () => {
+  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
   render(<Harness d={d}><DataSections /></Harness>);
   await click(within(screen.getByRole('radiogroup', { name: '历史记录保留时长' })).getByRole('radio', { name: '30 天' }));
-  expect(sent('PUT', '/character/runtime')).toMatchObject({ history_retention: '30d' });
+  expect(save).toHaveBeenCalledWith({ archive: '30d' });
 });
 
 it('saves and removes the API key for the provider on screen', async () => {
@@ -202,7 +203,7 @@ it('deletes recent records and the activity log, says how many, and drops the ca
   expect(reload.mock.calls).toEqual([['purged'], ['purged']]);
 });
 
-const searching = (): Loaded => ({ ...d, runtime: { ...d.runtime, web_access: 'search', web: { search_via: 'agentd', fetch_via: null, backend_required: true } } });
+const searching = (): Loaded => ({ ...d, runtime: { ...d.runtime, web: { search_via: 'agentd', fetch_via: null, backend_required: true } } });
 
 it('asks before another service drops the saved key, and keeps the service when the ask is canceled', async () => {
   request.mockImplementation((method, p, body) =>
@@ -258,10 +259,10 @@ it('removes the web search key only after a confirm', async () => {
 });
 
 describe.each(['token_set', 'token_elsewhere'])('a kept token, %s', (kept) => it.each([
-  ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} app={false} configured up />],
+  ['/motion/settings', {}, <MotionTokenRow key="motion" pending={false} app={false} configured up />],
   ['/mocap/settings', { include_hands: false }, <MocapTokenRow key="mocap" pending={false} app={false} />],
 ])('移除 clears it at %s', async (path, src, row) => {
-  request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: false, token_elsewhere: false, ...(method === 'GET' && { [kept]: true }), parameters: {}, ranges: {} } } as never));
+  request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: false, token_elsewhere: false, ...(method === 'GET' && { [kept]: true }), ranges: {} } } as never));
   render(<Harness d={d}>{row}</Harness>);
   await click(await screen.findByRole('button', { name: '移除' }));
   expect(sent('PUT', path)).toBeUndefined();
@@ -390,22 +391,15 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   expect(save).toHaveBeenCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
 });
 
-it('MotionTokenRow keeps a newer number when an earlier save answers late, and opens the numbers once the service runs', async () => {
+it('MotionTokenRow opens the numbers once the service runs, saves each one in its range and gives them back to the service', async () => {
   pluginsOn('motion_generation');
   let ranges = {};
-  const answers: Array<() => void> = [];
-  const sent: unknown[] = [];
-  const reply = (parameters: object) => ({ status: 200, body: { backend: 'generated', token_set: false, parameters, ranges } }) as never;
-  vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation((method, _path, body) => {
-    if (method === 'GET') return Promise.resolve(reply({}));
-    const { parameters } = body as { parameters: object };
-    sent.push(parameters);
-    return new Promise((done) => answers.push(() => done(reply(parameters))));
-  });
-  const type = (name: string, value: string) => {
+  request.mockImplementation(() => Promise.resolve({ status: 200, body: { token_set: false, token_elsewhere: false, ranges } } as never));
+  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+  const type = async (name: string, value: string) => {
     const box = screen.getByRole('spinbutton', { name });
     fireEvent.change(box, { target: { value } });
-    fireEvent.blur(box);
+    await act(async () => { fireEvent.blur(box); });
   };
   const { rerender } = render(<Harness d={d}><MotionTokenRow pending={false} app={false} configured up={false} /></Harness>);
   const steps = await screen.findByRole<HTMLInputElement>('spinbutton', { name: '去噪步数' });
@@ -415,11 +409,15 @@ it('MotionTokenRow keeps a newer number when an earlier save answers late, and o
   ranges = { steps: { min: 1, max: 10, default: 8 }, text_weight: weight, path_weight: weight };
   rerender(<Harness d={d}><MotionTokenRow pending={false} app={false} configured up /></Harness>);
   await waitFor(() => expect(steps.disabled).toBe(false));
-  type('去噪步数', '6');
-  type('听从描述的程度', '2.5');
-  await act(async () => answers[0]!());
-  type('听从路线的程度', '3');
-  expect(sent.at(-1)).toEqual({ steps: 6, text_weight: 2.5, path_weight: 3 });
+  await type('去噪步数', '11');
+  expect(save).not.toHaveBeenCalled();
+  await type('去噪步数', '6');
+  await type('听从描述的程度', '0');
+  expect(save.mock.calls).toEqual([[{ motionSteps: 6 }], [{ motionTextWeight: 0 }]]);
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: '听从描述的程度' }).value).toBe('0.0'));
+  await click(screen.getByRole('button', { name: '恢复默认' }));
+  expect(save.mock.calls.at(-1)).toEqual([{ motionSteps: '', motionTextWeight: '', motionPathWeight: '' }]);
+  await waitFor(() => expect(steps.value).toBe('8'));
 });
 
 it('恢复默认 whose first read fails says that nothing was put back', async () => {

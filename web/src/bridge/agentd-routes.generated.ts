@@ -1112,10 +1112,8 @@ export interface ModelSettingsResponse {
 
 /** protocol/C6-agentd-api/schemas/motion-settings.json */
 export interface MotionSettingsResponse {
-  backend: 'game' | 'generated';
   token_set: boolean;
   token_elsewhere: boolean;
-  parameters: { steps?: number; text_weight?: number; path_weight?: number };
   ranges: {
     steps?: { min: number; max: number; default: number };
     text_weight?: { min: number; max: number; default: number };
@@ -1612,8 +1610,6 @@ export interface CharacterRuntimeResponse {
   max_budget_usd: number;
   scope_id: string | null;
   interactive_tools: boolean;
-  history_retention: 'keep' | '7d' | '30d';
-  web_access: 'off' | 'search' | 'search_and_fetch';
   routes: {
     chat: {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
@@ -1649,7 +1645,6 @@ export interface CharacterRuntimeResponse {
   models_by_backend: { codex?: string; pi?: string; acp?: string; claude?: string };
   acp_agent: string | null;
   workspace_dir: string | null;
-  reply_language: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
   approval_mode: 'ask' | 'auto' | 'all';
   approval_applied: 'ask' | 'auto' | 'all' | null;
   daily_budget_usd: number | null;
@@ -2899,11 +2894,7 @@ export interface ObservationQuietRequestRequest { on: boolean; until?: number }
 export interface ProactiveSettingsRequestRequest { quiet_enabled?: boolean; quiet_ranges?: Array<number[]> }
 
 /** protocol/C6-agentd-api/schemas/motion-settings-request.json */
-export type MotionSettingsRequestRequest = {
-  backend?: 'game' | 'generated';
-  token?: string;
-  parameters?: { steps?: number; text_weight?: number; path_weight?: number };
-};
+export interface MotionSettingsRequestRequest { token: string }
 
 /** protocol/C6-agentd-api/schemas/motions-library-item-request.json */
 export interface MotionsLibraryItemRequestRequest { kept?: boolean; title?: string }
@@ -2990,12 +2981,9 @@ export interface CharacterRuntimeRequestRequest {
   max_budget_usd?: number;
   scope_id?: string | null;
   interactive_tools?: boolean;
-  history_retention?: 'keep' | '7d' | '30d';
-  web_access?: 'off' | 'search' | 'search_and_fetch';
   background?: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string } | null;
   acp_agent?: string | null;
   workspace_dir?: string | null;
-  reply_language?: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
   approval_mode?: 'ask' | 'auto' | 'all';
   daily_budget_usd?: number | null;
   daily_token_cap?: number | null;

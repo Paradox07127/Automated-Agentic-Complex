@@ -1375,9 +1375,9 @@ class IntegrationTests(IntegrationFixture):
         runtime = self.controller.runtime
         for change in ({'daily_budget_usd': 5}, {'daily_token_cap': 1000000}, {'max_budget_usd': 2.5},
                        {'background': {'backend': 'pi', 'acp_agent': None, 'model': 'small'}},
-                       {'model': 'another-model'}, {'web_access': 'search_and_fetch'}, {'approval_mode': 'all'}):
+                       {'model': 'another-model'}, {'approval_mode': 'all'}, {'web_access': 'search_and_fetch'}):
             with self.subTest(change=change):
-                put(change)
+                self.controller.follow_choices(change) if 'web_access' in change else put(change)
                 self.assertEqual((self.state(task['run_id']), self.sessions[0].closed), ('running', 0))
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
@@ -1388,7 +1388,8 @@ class IntegrationTests(IntegrationFixture):
         build = turn_context.build_turn_prompts
         for change, answered in (({'model': 'another'}, True), ({'web_access': 'off'}, False), ({'approval_mode': 'ask'}, False)):
             def prepared(*args):
-                self.controller.configure(change)
+                take = self.controller.follow_choices if 'web_access' in change else self.controller.configure
+                take(change)
                 return build(*args)
             with self.subTest(change=change), patch.object(turn_context, 'build_turn_prompts', prepared):
                 conn, response = self.open_feed()
@@ -1400,10 +1401,11 @@ class IntegrationTests(IntegrationFixture):
 
     def test_a_permission_turned_off_stops_a_running_reply(self):
         self.controller.configure({'approval_mode': 'all'})
-        for change in ({'web_access': 'off'}, {'approval_mode': 'auto'}, {'approval_mode': 'ask'}):
+        for take, change in ((self.controller.follow_choices, {'web_access': 'off'}), (self.controller.configure, {'approval_mode': 'auto'}),
+                             (self.controller.configure, {'approval_mode': 'ask'})):
             with self.subTest(change=change):
                 task = self.busy_foreground()
-                self.controller.configure(change)
+                take(change)
                 until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=HANG)
 
     def test_another_service_picked_mid_reply_waits_for_the_next_sentence(self):
@@ -1575,7 +1577,7 @@ class IntegrationTests(IntegrationFixture):
 
     def expired_default_scope(self):
         scope = self.controller.workspace.create_scope(output_root=str(self.root / 'out'), files=[str(self.inputs)])
-        self.controller.settings.save({**self.controller.settings.snapshot(), 'scope_id': scope['scope_id']})
+        self.controller.settings.save({**self.controller.settings.kept(), 'scope_id': scope['scope_id']})
         self.controller.workspace.clock = lambda: scope['expires_at'] + 1
         return scope
 

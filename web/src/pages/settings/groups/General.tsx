@@ -8,7 +8,6 @@ import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { bridgeReason } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { REPLY_LANGUAGE } from '../fields';
 import { optionsOf } from '../native';
 import { labelOf, usePluginsOn, useRowShown } from '../registry';
 import { SavedMark, SetRow } from '../SetRow';
@@ -121,7 +120,7 @@ export function GeneralGroup() {
           subtitle={t('general.replyLang.subtitle')}
           {...(unspoken ? { desc: t('general.replyLang.textOnly'), descTone: 'attention' } : { desc: t('general.replyLang.desc') })}
           info={t('general.replyLang.info')}
-          control={c.choice('replyLang', REPLY_LANGUAGE)}
+          control={c.choice('replyLang')}
         />
       </SetSection>
 

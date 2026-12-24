@@ -219,6 +219,14 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   for (const key of ['share_window_text', 'share_page_text', 'share_actions', 'screen_context_level']) delete config[key];
   if (!Object.hasOwn(config, 'support_dir')) config.support_dir = support;
   if (!Object.hasOwn(config, 'agentd_state_dir')) config.agentd_state_dir = agentdStateDir;
+  // An earlier version kept these choices in agentd's own files.
+  const kept = (file: string) => configStore.read(join(String(config.agentd_state_dir), file)) ?? {};
+  const runtime = kept('character-runtime.json'), motion = kept('motion-settings.json'), sent = asObject(motion.parameters) ?? {};
+  for (const [key, value] of Object.entries({
+    reply_language: runtime.reply_language, web_access: runtime.web_access, history_retention: runtime.history_retention,
+    motion_realtime: motion.backend === undefined ? undefined : motion.backend !== 'game',
+    motion_steps: sent.steps, motion_text_weight: sent.text_weight, motion_path_weight: sent.path_weight,
+  })) if (value !== undefined && !Object.hasOwn(config, key)) config[key] = value;
   const text = configText(config);
   if (original !== text) {
     if (configSetAside !== null) {

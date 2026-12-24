@@ -1,8 +1,6 @@
 import re
 
 SUPPORTED = {"zh-Hans": "Simplified Chinese", "en": "English", "ja": "Japanese"}
-# runtime setting `reply_language`; "harness" sends no language and leaves it to the harness's own configuration.
-SETTINGS = ("auto", "zh-Hans", "en", "ja", "harness")
 SYSTEM_RULE = ("Write everything the user will read or hear in the language named by the latest <reply_language> tag; "
                "keep code, identifiers, file names, product names and quoted material as they are.")
 

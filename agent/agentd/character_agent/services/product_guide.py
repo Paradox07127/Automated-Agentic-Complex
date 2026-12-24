@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from brain.egress import EgressPolicy
-from brain.language import SETTINGS as REPLY_LANGUAGES, localized
+from brain.language import localized
 from character.gate import MUTABLE
 from daemon.error_record import FILE as ERROR_FILE
 from infra import plugins
@@ -26,7 +26,7 @@ _IPV6 = re.compile(r"(?<![\w:.])(?=[0-9A-Fa-f:]*[0-9A-Fa-f])[0-9A-Fa-f:]*:[0-9A-
 VALID_PAGES = ("character", "chat", "diag", "features", "home", "inbox", "memory", "overview", "settings", "tasks")
 TARGET_KEYS = ("group", "pane", "item", "tab", "view", "focus")
 VALID_CODEX_TABS = ("notice", "manual", "trouble")
-SHELL_SETTINGS = ("proactive_speech", "voice_provider", "mute")  # in config.json, which only the shell writes
+SHELL_SETTINGS = ("proactive_speech", "voice_provider", "mute", "reply_language")  # in config.json, which only the shell writes
 MAX_ACTIONS_PER_TURN = 4
 MAX_ERROR_RECORDS = 15
 
@@ -143,7 +143,7 @@ def tool_definitions():
                                                 "e.g. [[1350, 435]] for 22:30 to 07:15."},
                 "mute": {"type": "boolean", "description": "Whether your voice is off."},
                 "voice_provider": {"type": "string", "enum": SPECS["voice_provider"]["options"]},
-                "reply_language": {"type": "string", "enum": list(REPLY_LANGUAGES),
+                "reply_language": {"type": "string", "enum": SPECS["reply_language"]["options"],
                                    "description": "auto follows the user's language; harness leaves it to the AI engine."},
             },
         ),
@@ -489,7 +489,7 @@ def apply_config_changes(server, changes, run_id=None):
         until = math.inf if changes["quiet_until"] is None else changes["quiet_until"]
         server.set_quiet_until(until if until > server.clock() else None)
     if "reply_language" in changes:
-        server.character_agent.configure({"reply_language": changes["reply_language"]})
+        server.character_agent.follow_choices({"reply_language": changes["reply_language"]})
     if changes.get("mute", server.muted) != server.muted:
         server.set_mute(changes["mute"])
     if "proactive_speech" in changes:

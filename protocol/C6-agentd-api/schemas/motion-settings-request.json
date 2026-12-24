@@ -1,44 +1,17 @@
 {
   "type": "object",
   "properties": {
-    "backend": {
-      "enum": [
-        "game",
-        "generated"
-      ]
-    },
     "token": {
       "type": "string"
-    },
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "steps": {
-          "type": "integer"
-        },
-        "text_weight": {
-          "type": "number"
-        },
-        "path_weight": {
-          "type": "number"
-        }
-      },
-      "additionalProperties": false
     }
   },
-  "additionalProperties": false,
-  "anyOf": [
-    {"required": ["backend"]},
-    {"required": ["token"]},
-    {"required": ["parameters"]}
+  "required": [
+    "token"
   ],
+  "additionalProperties": false,
   "examples": [
     {
-      "backend": "generated",
-      "token": "service-secret",
-      "parameters": {
-        "steps": 8
-      }
+      "token": "service-secret"
     }
   ]
 }

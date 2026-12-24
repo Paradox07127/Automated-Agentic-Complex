@@ -15,6 +15,7 @@ SERVICES = "protocol/settings/services.json"
 NUMBER = {"type": "number"}
 FIELDS = {"toggle": {"default": {"type": "boolean"}}, "choice": {"options": TEXTS, "default": TEXT},
           "dropdown": {"options": TEXTS, "default": TEXT}, "hotkey": {"default": TEXT}, "text": {"default": TEXT},
+          "number": {"default": {"const": ""}},
           "slider": {"min": NUMBER, "max": NUMBER, "step": {"type": "number", "exclusiveMinimum": 0},
                      "format": {"enum": ["percent", "points", "degrees", "gigabytes"]}, "default": NUMBER}}
 ROW = {"id": TEXT}
@@ -52,7 +53,9 @@ export type Setting = {
   | { kind: 'toggle'; default: boolean }
   | { kind: 'choice' | 'dropdown'; options: readonly string[]; default: string }
   | { kind: 'slider'; min: number; max: number; step: number; /** `percent` is ×100 with %, `points` as is with %. */ format: 'percent' | 'points' | 'degrees' | 'gigabytes'; default: number }
-  | { kind: 'hotkey' | 'text'; default: string });
+  | { kind: 'hotkey' | 'text'; default: string }
+  /** '' leaves the number to the service that takes it. */
+  | { kind: 'number'; default: '' });
 
 const TABLE = """
 

@@ -225,7 +225,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ## 注意力时间线
 
-存储在 `<state-dir>/attention.sqlite`。时间线区间保留 7 天，按天汇总的表（`rollup`、`clips`）保留 30 天（设置 `history_retention` 更短时按它）。合并规则照 ActivityWatch：
+存储在 `<state-dir>/attention.sqlite`。时间线区间保留 7 天，按天汇总的表（`rollup`、`clips`）保留 30 天（config.json 的 `history_retention` 更短时按它）。合并规则照 ActivityWatch：
 
 - 同一 bucket 里数据相同、时间落在上一段末尾 5 s 内的心跳并进上一段；超过 5 s 的空档算 unknown，不用上一个状态补。窗口变了时，上一段延到切换时刻。
 - AFK：`idle_s` ≥ 180、锁屏或睡眠。

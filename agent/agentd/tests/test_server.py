@@ -449,6 +449,9 @@ class KernelLines:
     def retention(self):
         return None
 
+    def follow_choices(self, choices):
+        pass
+
     def asked_scope(self):
         return None
 

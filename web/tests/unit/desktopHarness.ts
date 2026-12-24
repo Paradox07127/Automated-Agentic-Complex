@@ -9,7 +9,7 @@ type Answer = AgentdResponse<unknown> | (() => Promise<AgentdResponse<unknown>>)
 
 const READS: Record<string, unknown> = {
   '/stack': { cards: [], notes: [], now: 0 },
-  '/character/runtime': { web_access: 'search', routes: { chat: { ready: true, error: null } } },
+  '/character/runtime': { web: { search_via: 'kernel' }, routes: { chat: { ready: true, error: null } } },
 };
 
 export const state = (extra: Partial<DesktopState> = {}): DesktopState => ({

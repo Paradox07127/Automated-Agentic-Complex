@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
-import { settled } from '../../../shell/toast';
-import { Btn, NumberField, StatusTag, Switch } from '../../../ui';
-import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapSource, type MotionParameter, type MotionSource } from '../api';
+import { Btn, NumberField, StatusTag } from '../../../ui';
+import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapSource, type MotionSource } from '../api';
+import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { serviceName } from '../servicesDraft';
@@ -18,6 +18,7 @@ const PARAMETERS = [
   { id: 'motionTextWeight', key: 'text_weight', text: 'textWeight', int: false },
   { id: 'motionPathWeight', key: 'path_weight', text: 'pathWeight', int: false },
 ] as const;
+type Parameter = (typeof PARAMETERS)[number];
 
 const MOTION_FAIL = ['busy', 'no_service', 'ensure_failed', 'unsupported_motion_format', 'invalid_motion_skeleton', 'invalid_motion_format', 'retarget_failed'] as const;
 
@@ -104,10 +105,8 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
-  const [saving, setSaving] = useState(false);
-  const [refused, setRefused] = useState<MotionSource['parameters']>({});
-  /** The numbers last sent: an earlier save's answer is older than what the fields show. */
-  const latest = useRef<MotionSource['parameters']>(null);
+  const c = useControls();
+  const [refused, setRefused] = useState<Partial<Record<Parameter['id'], number>>>({});
   const { src, setSrc, token, setToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, saveMotion);
   const readRanges = () => void readMotion().then(({ ranges }) => setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e));
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
@@ -116,74 +115,41 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
     if (r.ok) readRanges();
     return r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: testFailure(r.reason, motionOwn), note: testFailureNote(r.reason, motionOwn) };
   }, (reason) => reason);
-  const generated = src?.backend === 'generated';
   const awaiting = up && src !== null && Object.keys(src.ranges).length === 0;
   useEffect(() => {
     if (awaiting) readRanges();
   }, [awaiting]);
-  const saveFailed = (row: string) => (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger', about: [row] });
-  const flip = (on: boolean) => {
-    const backend = on ? 'generated' : 'game';
-    setSaving(true);
-    void saveMotion({ backend })
-      .then(({ ranges }) => {
-        setSrc((s) => s && { ...s, backend, ranges });
-        settled(['backend']);
-        model.notify({ message: on ? t('secrets.motionOn') : t('secrets.motionOff'), severity: 'success' });
-      }, saveFailed('backend'))
-      .finally(() => setSaving(false));
+  /** Undefined while the number is left to the service. */
+  const saved = (id: Parameter['id']) => {
+    const v = model.value(id);
+    return typeof v === 'number' ? v : undefined;
   };
-  const saveParameters = (parameters: MotionSource['parameters'], done: string) => {
-    if (!src) return;
-    latest.current = parameters;
-    setSrc({ ...src, parameters });
-    void saveMotion({ parameters }).then(
-      () => {
-        settled(['parameters']);
-        model.notify({ message: done, severity: 'success' });
-      },
-      (e) => {
-        if (latest.current === parameters) void readMotion().then((r) => setSrc((s) => s && { ...s, parameters: r.parameters }), (err) => console.error('reading motion settings failed', err));
-        saveFailed('parameters')(e);
-      },
-    );
-  };
-  const setParameter = (key: MotionParameter, name: string, n: number) => {
-    const range = src?.ranges[key];
-    if (!src || !range) return;
-    const { [key]: _old, ...rest } = refused;
-    const out = n < range.min || n > range.max;
-    setRefused(out ? { ...rest, [key]: n } : rest);
-    if (!out && n !== (src.parameters[key] ?? range.default)) saveParameters({ ...src.parameters, [key]: n }, t('secrets.parameterSaved', { name }));
+  const setParameter = ({ id, key }: Parameter, n: number) => {
+    const range = src!.ranges[key]!, out = n < range.min || n > range.max;
+    setRefused(({ [id]: _old, ...rest }) => (out ? { ...rest, [id]: n } : rest));
+    if (!out && n !== (saved(id) ?? range.default)) void model.set(id, n);
   };
   const off = agentdOff || src == null;
   const need = !motionOn ? t('secrets.needPlugin') : !configured ? t(app ? 'secrets.needComponent' : 'secrets.needService') : undefined;
   const backendReason = (motionOn && pending ? t('shared.pendingSave') : need) ?? (off ? notRead : undefined);
-  const backendDesc = need ?? (src == null ? notRead : generated ? t('secrets.backendOn') : t('secrets.backendOff'));
-  const parameterReason = (key: MotionParameter) => backendReason ?? (src?.ranges[key] ? undefined : t('secrets.parameterNeedService'));
+  const backendDesc = need ?? (src == null ? notRead : model.value('motionBackend') ? t('secrets.backendOn') : t('secrets.backendOff'));
+  const parameterReason = (key: Parameter['key']) => backendReason ?? (src?.ranges[key] ? undefined : t('secrets.parameterNeedService'));
   const resetReason = backendReason ?? (src && Object.keys(src.ranges).length > 0 ? undefined : t('secrets.parameterNeedService'));
   return (
     <>
       <SetRow
         id="motionBackend"
-        title={t('secrets.realtime')}
+        title={labelOf('motionBackend')}
         desc={backendDesc}
         info={t('secrets.realtimeInfo')}
-        control={
-          <Switch
-            label={t('secrets.realtime')}
-            checked={generated}
-            disabled={off || !configured || pending || saving}
-            disabledReason={backendReason}
-            onChange={flip}
-          />
-        }
+        control={c.toggle('motionBackend', undefined, off || !configured || pending, backendReason)}
       />
-      {PARAMETERS.map(({ id, key, text, int }) => {
+      {PARAMETERS.map((parameter) => {
+        const { id, key, text, int } = parameter;
         const range = src?.ranges[key];
         const reason = parameterReason(key);
         const effect = t(`secrets.${text}`);
-        const bad = !reason && range && refused[key] !== undefined ? t('secrets.parameterRange', { min: range.min, max: range.max }) : undefined;
+        const bad = !reason && range && refused[id] !== undefined ? t('secrets.parameterRange', { min: range.min, max: range.max }) : undefined;
         return (
           <SetRow
             key={id}
@@ -197,13 +163,13 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
             control={
               <NumberField
                 label={labelOf(id)}
-                value={refused[key] ?? src?.parameters[key] ?? range?.default ?? null}
+                value={refused[id] ?? saved(id) ?? range?.default ?? null}
                 step={int ? 1 : 0.1}
                 int={int}
                 format={int ? undefined : (n) => n.toFixed(1)}
                 snap
                 disabled={reason !== undefined}
-                onChange={(n) => n != null && setParameter(key, labelOf(id), n)}
+                onChange={(n) => n != null && setParameter(parameter, n)}
               />
             }
           >
@@ -218,11 +184,11 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
         desc={resetReason ? undefined : t('secrets.parametersDesc')}
         control={
           <Btn
-            disabled={resetReason !== undefined || Object.keys(src?.parameters ?? {}).length === 0}
+            disabled={resetReason !== undefined || PARAMETERS.every(({ id }) => saved(id) === undefined)}
             disabledReason={resetReason}
             onClick={() => {
               setRefused({});
-              saveParameters({}, t('secrets.parametersReset'));
+              void model.save(Object.fromEntries(PARAMETERS.map(({ id }) => [id, ''])), t('secrets.parameters')).then((ok) => ok && model.flash('svc_motion_defaults'));
             }}
           >
             {t('common:actions.resetToDefault')}

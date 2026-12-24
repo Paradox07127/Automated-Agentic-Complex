@@ -1,21 +1,12 @@
 {
   "type": "object",
   "properties": {
-    "backend": {
-      "enum": [
-        "game",
-        "generated"
-      ]
-    },
     "token_set": {
       "type": "boolean"
     },
     "token_elsewhere": {
       "description": "A token is kept that was saved for another address; it is sent nowhere.",
       "type": "boolean"
-    },
-    "parameters": {
-      "$ref": "motion-settings-request.json#/properties/parameters"
     },
     "ranges": {
       "type": "object",
@@ -34,29 +25,20 @@
     }
   },
   "required": [
-    "backend",
     "token_set",
     "token_elsewhere",
-    "parameters",
     "ranges"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "backend": "generated",
       "token_set": true,
       "token_elsewhere": false,
-      "parameters": {},
       "ranges": {}
     },
     {
-      "backend": "generated",
       "token_set": true,
       "token_elsewhere": false,
-      "parameters": {
-        "steps": 8,
-        "text_weight": 2.5
-      },
       "ranges": {
         "steps": {
           "min": 1,

@@ -175,7 +175,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
     { restart: 'backend', values: { login: true, mute: true, 'plugins.screen_awareness': true, hk_quick: 'control+option+k' }, notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);
   assert.deepEqual(await save({ login: false }), { restart: 'none', values: { login: false }, notApplied: ['login'] });
-  for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { hk_quick: 'control+option+h' }]) {
+  for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { motionSteps: 'six' }, { hk_quick: 'control+option+h' }]) {
     const reply = await save(bad) as { error: string; message: string };
     assert.deepEqual([reply.error, typeof reply.message], ['refused', 'string']);
   }

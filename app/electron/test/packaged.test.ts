@@ -115,6 +115,18 @@ test('an update keeps the user\'s settings and folders, and carries over what an
   assert.deepEqual(readJSON(configPath), { ...first, ...own, interaction_preset: 'balanced', proactive_speech: false });
 });
 
+test('what an earlier agentd kept of the user\'s choices moves into config.json, under what is chosen there', async (t) => {
+  const app = packagedApp(temp(t)), { configPath } = (await preparePackaged(app.options, NO_TOOL))!, first = readJSON(configPath);
+  const state = String(first.agentd_state_dir);
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'character-runtime.json'), JSON.stringify({ backend: 'codex', reply_language: 'ja', web_access: 'off', history_retention: '7d' }));
+  writeFileSync(join(state, 'motion-settings.json'), JSON.stringify({ backend: 'game', parameters: { steps: 6, path_weight: 1.5 }, token_ref: 'motion-1' }));
+  writeFileSync(configPath, JSON.stringify({ ...first, history_retention: '30d' }));
+  await preparePackaged(app.options, NO_TOOL);
+  assert.deepEqual(readJSON(configPath), { ...first, reply_language: 'ja', web_access: 'off', history_retention: '30d',
+    motion_realtime: false, motion_steps: 6, motion_path_weight: 1.5 });
+});
+
 test('the rub on her head follows the touch switch, which is on where an earlier version had either on', async (t) => {
   const root = temp(t), app = packagedApp(root);
   const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, first = readJSON(configPath);

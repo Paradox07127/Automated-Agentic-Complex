@@ -66,7 +66,7 @@ class MotionNamesTest(integration.IntegrationFixture):
         self.server.motion.serve("http://127.0.0.1:9")
         for backend in ("game", "generated"):
             with self.subTest(backend), patch.dict(plugins.resolved, motion_generation=True):
-                self.server.motion.settings.update({"backend": backend})
+                self.server.motion.settings.backend = backend
                 self.line("你好")
                 call = self.sessions[-1].calls[-1]
                 prompt = call["system_prompt"] + call["prompt"]

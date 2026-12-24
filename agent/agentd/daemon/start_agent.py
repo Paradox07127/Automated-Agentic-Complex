@@ -42,8 +42,10 @@ def start(server, args, store_db, secret_store, enter):
     enter("character_agent.load")
     finish_old_deletions(store_db, store_db.lock, server.runs)
     from character_agent.integration import CharacterAgentController
+    from character_agent.services.settings import CHOICES
     server.character_agent = CharacterAgentController(server, server.state_dir, harness_sites=args.harness_sites,
-                                                      secrets=secret_store, enter=enter)
+                                                      secrets=secret_store, choices={key: getattr(args, key) for key in CHOICES},
+                                                      enter=enter)
     server.runs.expire()  # the retention setting can be read from here on
     server.stack_view.refresh()  # its first read was before there were questions to read
     server.usage.limits = server.character_agent.settings.snapshot

@@ -106,7 +106,14 @@
     "render_bloom": "Bloom",
     "render_particles": "Operator Particles",
     "render_self_shadow": "Self Shadows",
-    "render_extra_lights": "Extra Lights"
+    "render_extra_lights": "Extra Lights",
+    "reply_language": "Reply Language",
+    "web_access": "Allow the Operator Online",
+    "history_retention": "History Retention",
+    "motion_realtime": "Live Motion Generation in Chat",
+    "motion_steps": "Denoising Steps",
+    "motion_text_weight": "Follow the Description",
+    "motion_path_weight": "Follow the Path"
   },
   "options": {
     "hide_on_screen_capture": {
@@ -266,6 +273,23 @@
       "0": "Original",
       "1024": "Up to 1024",
       "512": "Up to 512"
+    },
+    "reply_language": {
+      "auto": "Follow the Chat",
+      "zh-Hans": "简体中文",
+      "en": "English",
+      "ja": "日本語",
+      "harness": "Per AI Engine Settings"
+    },
+    "web_access": {
+      "off": "Off",
+      "search": "Search Only",
+      "search_and_fetch": "Search and Read"
+    },
+    "history_retention": {
+      "7d": "7 days",
+      "30d": "30 days",
+      "keep": "Keep"
     }
   },
   "messages": {
@@ -285,6 +309,7 @@
     "hotkeyRuleRightBoth": "Use a combination with ⌃, ⌥ or ⌘, F1–F12, right ⌃ or right ⌥",
     "range": "Range {{min}}…{{max}}",
     "boolRule": "Allowed values: true / false",
+    "numberRule": "Enter a number",
     "cannotSet": "“{{label}}” cannot be set to {{value}}: {{allowed}}",
     "hotkeyTaken": "{{keys}} is already used by “{{other}}”"
   }

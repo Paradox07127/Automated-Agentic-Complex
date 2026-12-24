@@ -52,15 +52,6 @@
       "chatgpt": "ChatGPT アカウント（自動）"
     },
     "defaultAccount": "デフォルトのアカウント",
-    "archive": {
-      "7d": "7日",
-      "30d": "30日",
-      "keep": "無期限"
-    },
-    "replyLanguage": {
-      "auto": "会話に合わせる",
-      "harness": "AIエンジンの設定に従う"
-    },
     "appDefault": "アプリのデフォルト",
     "level": {
       "off": "オフ Off",
@@ -453,11 +444,9 @@
   },
   "rows": {
     "mute": "オペレーターの音声出力",
-    "replyLang": "返答言語",
     "quiet_hours": "サイレントの時間帯",
     "approvalMode": "オペレーターが実行前に確認するか",
     "k_ask": "質問カードでのオペレーターからの質問を許可",
-    "webAccess": "オペレーターのインターネット接続を許可",
     "scope": "アクセスを許可したフォルダ",
     "perms": "システム権限",
     "screenRecording": "画面収録",
@@ -498,15 +487,10 @@
     "workspace": "ワークスペース",
     "exe": "実行ファイル",
     "svc_motion": "モーション生成サービス",
-    "motionBackend": "会話中のリアルタイムモーション生成",
-    "motionSteps": "ノイズ除去ステップ数",
-    "motionTextWeight": "説明に従う度合い",
-    "motionPathWeight": "経路に従う度合い",
     "motionToken": "モーション生成サービスのトークン",
     "svc_mocap": "モーションキャプチャサービス",
     "mocapToken": "モーションキャプチャサービスのトークン",
     "svc_llm": "自前のモデルAPI（OpenAI 互換API）",
-    "archive": "履歴の保存期間",
     "datadir": "データフォルダ",
     "delrecent": "最近の観察記録を消去",
     "delact": "活動記録を消去",

@@ -20,8 +20,7 @@ def _backends_read(agent, saved):
 
 
 # The runtime settings 恢复默认设置 puts back, by their row on the settings page
-PLAIN = {"replyLang": "reply_language", "webAccess": "web_access", "k_ask": "interactive_tools",
-         "approvalMode": "approval_mode", "archive": "history_retention"}
+PLAIN = {"k_ask": "interactive_tools", "approvalMode": "approval_mode"}
 
 
 def _model_route(action):

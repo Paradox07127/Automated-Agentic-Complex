@@ -47,15 +47,14 @@ export const MODELS_QUERY = queryOptions({ queryKey: ['settings', 'models'], que
 export const saveModels = (body: Record<string, unknown>) => post<WireModelSettings>('/model/settings', body);
 export const testModels = () => post<WireModelTest>('/model/test', {});
 
-export type MotionParameter = 'steps' | 'text_weight' | 'path_weight';
-/** A parameter left out is at the service's default; `ranges` is empty until the motion service has answered. */
+/** `ranges` is empty until the motion service has answered. */
 export type MotionSource = MotionSettingsResponse;
 /** POST /motion/test: health, skeleton and one short clip retargeted for the current character; total_ms is its generate and retarget. */
 export const testMotion = (body: { token?: string }) =>
   post<{ ok: boolean; total_ms?: number; model?: string; device?: string; reason?: string }>('/motion/test', body);
 export const readMotion = () => get<MotionSource>('/motion/settings');
-/** A token `''` removes the saved one; no `token` key keeps it. `parameters` replaces all the saved ones. */
-export const saveMotion = (body: { backend?: MotionSource['backend']; token?: string; parameters?: MotionSource['parameters'] }) => put<MotionSource>('/motion/settings', body);
+/** A token `''` removes the saved one. */
+export const saveMotion = (body: { token: string }) => put<MotionSource>('/motion/settings', body);
 
 export type MocapSource = MocapSettingsResponse;
 export const readMocap = () => get<MocapSource>('/mocap/settings');
