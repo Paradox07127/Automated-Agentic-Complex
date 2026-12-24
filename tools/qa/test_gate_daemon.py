@@ -231,7 +231,26 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.win = mock.Mock(**{'poll.return_value': None})
         self.assertFalse(self.daemon.poll())
         self.daemon.win.poll.return_value = self.daemon.win.returncode = 0
+        with mock.patch.object(self.daemon, 'sync_venv', side_effect=OSError('no network')):
+            self.assertFalse(self.daemon.poll())
         self.assertTrue(self.daemon.poll())
+        self.assertEqual(gate_daemon.rev(self.daemon.gr, 'HEAD'), self.ref('main'))
+
+    def test_a_check_somebody_starts_leaves_the_night_its_run_without_stored_results(self):
+        self.enterContext(mock.patch.object(self.daemon, 'win_start', lambda sha: mock.Mock()))
+        self.at(1.1)
+        self.daemon.night(self.c0)
+        self.at(2)
+        self.daemon.poll()
+        self.daemon.poll()
+        self.assertEqual(['--no-cache' in call['argv'] for call in self.calls() if call['argv'][1] == 'dev'], [False, True])
+
+    def test_status_shows_a_check_while_its_process_lives(self):
+        gone = subprocess.Popen(['true'])
+        gone.wait()
+        for pid, shown in ((os.getpid(), True), (gone.pid, False)):
+            self.daemon.update(current=dict(sha=self.c0, kind='daily', started_at='', pid=pid))
+            self.assertEqual('checking: ' in self.status(), shown)
 
     def test_a_move_of_main_that_land_did_not_make_is_recorded_once_without_a_session(self):
         landed = self.daemon.state / 'landed.jsonl'
@@ -315,7 +334,7 @@ class GateDaemonTest(unittest.TestCase):
         with mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: busy[0]), \
                 mock.patch.object(gate_daemon.time, 'monotonic', lambda: clock[0]), \
                 mock.patch.object(self.daemon, 'win_start', lambda sha: started.append(sha) or mock.Mock(**{'poll.return_value': None})), \
-                mock.patch.object(self.daemon, 'daily_run', lambda sha, *extra: self.daemon.update(daily=dict(at=gate_daemon.utc()))):
+                mock.patch.object(self.daemon, 'daily_run', lambda sha, *extra: None):
             self.git('update-ref', gate_daemon.GREEN, 'main')
             self.daemon.poll()
             self.assertEqual(started, [])  # somebody uses the host

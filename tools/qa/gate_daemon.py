@@ -404,7 +404,7 @@ class Daemon:
                 f.write(json.dumps(dict(at=utc(), sha=sha, suite=suite, tests=tests or [suite], log=log and str(log))) + '\n')
 
     def daily_run(self, sha, *extra):
-        self.update(current=dict(sha=sha, kind='daily', started_at=utc()))
+        self.update(current=dict(sha=sha, kind='daily', started_at=utc(), pid=os.getpid()))
         try:
             passed, red, receipt = self.judge(sha, 'daily', *extra)
             green = rev(self.root, GREEN)
@@ -419,7 +419,7 @@ class Daemon:
 
     def mac_run(self, sha, stop=None):
         base = rev(self.root, GREEN_MAC)
-        self.update(current=dict(sha=sha, kind='mac', started_at=utc()))
+        self.update(current=dict(sha=sha, kind='mac', started_at=utc(), pid=os.getpid()))
         try:
             passed, red, receipt = self.judge(sha, 'mac', *(['--changed', base] if base else []), stop=stop)
             if passed:
@@ -436,15 +436,22 @@ class Daemon:
             if self.win.returncode:
                 self.win_retry_at = time.monotonic() + WIN_RETRY_S
             self.win = None
-        if self.renewed:
-            return not self.win
-        for step in (self.record_moves, self.daily_tick, self.mac_tick, self.win_tick):
+        for step in (self.renew,) if self.renewed else (self.record_moves, self.daily_tick, self.mac_tick, self.win_tick):
             try:
-                step()
+                if step():
+                    return True
             except Exception:
                 traceback.print_exc()
                 self.event('error', step=step.__name__, error=traceback.format_exc().splitlines()[-1])
         return False
+
+    def renew(self):
+        """True once no win process is left and gr is on main, whose gate_daemon.py serve goes on as."""
+        if self.win:
+            return False
+        with fifo_lock.held('runner', 'gate-daemon restart', self.locks):
+            self.checkout(self.gr, rev(self.root, MAIN))
+        return True
 
     def record_moves(self):
         """Adds to landed.jsonl, without a session, a move of main that land.py did not make."""
@@ -457,20 +464,21 @@ class Daemon:
                                         commits=git(self.root, 'rev-list', f'{base}..{tip}').split())) + '\n')
 
     def daily_tick(self):
-        daily = self.load().get('daily')
-        if daily and daily['at'] >= night_start() or fifo_lock.queue('land', self.locks) or fifo_lock.queue('gate', self.locks):
+        # daily_full: when serve's last run started; daily may be the result of night, from the cache.
+        if (self.load().get('daily_full', '') >= night_start() or fifo_lock.queue('land', self.locks)
+                or fifo_lock.queue('gate', self.locks)):
             return
         self.turn_logs()
-        sha = rev(self.root, MAIN)
+        started, sha = utc(), rev(self.root, MAIN)
         self.daily_run(sha, '--no-cache')
+        self.update(daily_full=started)
         self.renewed = git(self.root, 'rev-parse', f'{sha}:tools/qa/gate_daemon.py') != self.source
 
     def mac_tick(self):
         start, status, green = night_start(), self.load(), rev(self.root, GREEN)
-        at = lambda tier: (status.get(tier) or {}).get('at', '')
         # After the daily run; at most one verdict a night.
-        if self.renewed or now().hour not in NIGHT or at('daily') < start or at('mac') >= start or not green \
-                or self.holds(GREEN_MAC, green):
+        if self.renewed or now().hour not in NIGHT or status.get('daily_full', '') < start \
+                or (status.get('mac') or {}).get('at', '') >= start or not green or self.holds(GREEN_MAC, green):
             return
         # None: ioreg does not say.
         used = lambda: (idle := idle_seconds()) is None or idle < IDLE_S
@@ -489,7 +497,10 @@ class Daemon:
             self.mac_run(sha)
         if self.win:
             self.win.wait()
-        return [tier for tier, ref in (('daily', GREEN), *PASSED.items()) if not self.holds(ref, sha)]
+        failed = [tier for tier, ref in (('daily', GREEN), *PASSED.items()) if not self.holds(ref, sha)]
+        if 'win' in failed and (self.load().get('win') or {}).get('sha') != sha:
+            print(f'win: no verdict; the Windows host must be on with its GPU free. The errors are in {self.state / "events.jsonl"}')
+        return failed
 
     def winhost(self, log, timeout, *args):
         """Runs gw's winhost.py; its exit code, 124 when killed after timeout s."""
@@ -537,7 +548,7 @@ class Daemon:
         """Whether the Windows checks came to a verdict on sha."""
         name = f'{sha[:12]}-win'
         logs = self.logs / name
-        self.update(current_win=dict(sha=sha, kind='win', started_at=utc()))
+        self.update(current_win=dict(sha=sha, kind='win', started_at=utc(), pid=os.getpid()))
         try:
             with fifo_lock.held('runner-win', f'gate-daemon win {sha[:12]}', self.locks):
                 self.checkout(self.gw, sha)
@@ -636,8 +647,8 @@ class Daemon:
         return self.win_desktop_late(win) if win.get('sha') == sha and win['result'] == 'PASS' else self.win_run(sha)
 
     def win_start(self, sha):
-        """The process that runs win_check(sha), from the main checkout's gate_daemon.py; it exits 1 without a verdict."""
-        return subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate_daemon.py'), 'win', sha],
+        """The process that runs win_check(sha); it exits 1 without a verdict."""
+        return subprocess.Popen([sys.executable, '-I', str(Path(__file__).resolve()), 'win', sha],
                                 stdin=subprocess.DEVNULL, start_new_session=True)
 
     def win_tick(self):
@@ -675,8 +686,6 @@ def serve(daemon):
         daemon.event('serve', pid=os.getpid())
         while not daemon.poll():
             time.sleep(POLL_S)
-        with fifo_lock.held('runner', 'gate-daemon restart', daemon.locks):
-            daemon.checkout(daemon.gr, rev(daemon.root, MAIN))
         daemon.event('restart')
         script = str(daemon.gr / 'tools/qa/gate_daemon.py')
         # Keep ownership while the new interpreter starts.
@@ -712,8 +721,9 @@ def status(daemon, as_json):
     main, green = rev(daemon.root, MAIN), rev(daemon.root, GREEN)
     ahead = int(git(daemon.root, 'rev-list', '--count', f'{green}..{main}')) if green and main else None
     flaky = read_jsonl(daemon.state / 'flaky.jsonl')
-    doc = dict(running=running, pid=pid,
-               **{k: st.get(k) if running else None for k in ('current', 'current_win')},
+    # A run whose process was stopped is over.
+    lives = lambda run: bool(run) and fifo_lock.alive(run.get('pid', os.getpid()))
+    doc = dict(running=running, pid=pid, **{k: st[k] if lives(st.get(k)) else None for k in ('current', 'current_win')},
                main=main, green=green, ahead=ahead, **{tier: st.get(tier) for tier in TIERS}, flaky=flaky[-5:],
                green_mac=rev(daemon.root, GREEN_MAC), green_win=rev(daemon.root, GREEN_WIN), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
     if as_json:

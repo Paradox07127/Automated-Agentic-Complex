@@ -603,7 +603,9 @@ def gate_state():
     refs = subprocess.run(['git', '-C', str(MAIN), 'for-each-ref', '--format=%(refname:lstrip=2) %(objectname)', 'refs/endfield/'],
                           capture_output=True, text=True, encoding='utf-8').stdout
     flaky = GATE_FLAKY.read_text(encoding='utf-8').splitlines() if GATE_FLAKY.is_file() else []
-    return {'main': {'sha': sha, 'subject': subject}, 'daemon': {k: status[k] for k in keys if k in status},
+    # A run whose process was stopped is over.
+    daemon = {k: status[k] for k in keys if status.get(k) and fifo_lock.alive(status[k].get('pid', os.getpid()))}
+    return {'main': {'sha': sha, 'subject': subject}, 'daemon': daemon,
             'green': dict(line.split() for line in refs.splitlines()),
             'flaky': [json.loads(line) for line in flaky[-5:]], 'locks': locks, 'land': land_batch(), 'daemon_runs': daemon_runs}
 
