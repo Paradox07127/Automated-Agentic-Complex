@@ -334,6 +334,7 @@
       "current": "当前",
       "desk": "在桌面",
       "damaged": "角色包损坏",
+      "outdated": "需更新",
       "unloadable": "角色包无法载入"
     },
     "reimportOf": "重新导入 {{name}}",

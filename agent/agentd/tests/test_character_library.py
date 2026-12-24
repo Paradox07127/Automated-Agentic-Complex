@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_library import (SUFFIX, Library, Package, PackageError, container, export_package,
                                read_json, relative, write_json)
+import package_format
 from support import pack
 
 PROTOCOL = Path(__file__).resolve().parents[3] / "protocol/character-library/fixtures"
@@ -47,7 +48,7 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, scen
     library = blob("programs/manifest.json", {"schema": "metal-program-library-v1", "programs": []})
     lighting = blob("lighting/lighting.json", {"schema": "metal-product-lighting/v1"})
     shared_scene = {} if scene is None else {"scene": {"objects": blob("scene/objects.json", scene)}}
-    native = blob("bundle.json", dict(default_clip="idle", presentation=pack, actor_archive=archive,
+    native = blob("bundle.json", dict(format=package_format.VERSION, default_clip="idle", presentation=pack, actor_archive=archive,
         source=source, library=library, graph=graph, lighting=lighting, **shared_scene))
     doc = dict(schema="endfield-character-definition", schema_version=1, game="arknights_endfield",
         id=cid, version="1.0.0", source_identity=dict(character_id="chr_9999_" + cid, snapshot="fixture-v1"),

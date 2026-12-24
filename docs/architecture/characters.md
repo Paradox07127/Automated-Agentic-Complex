@@ -22,7 +22,7 @@
 python3 packaging/native_bundle.py verify DIRECTORY
 ```
 
-- 包根的 `bundle.json` 用 `{"file": ...}`（从包根起的条目名）指向角色的文档（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`，可选 `library_ssaa1` 和 `vulkan_frame`），并写明一开始播的动作 `default_clip`。外观只写在表现文档里，一开始用其中第一个。表现文档 `presentation.json` 在包根，它的行（`render`、`animation.palette_contract`、`animation.data`、`interaction.data`）也写条目名（如 `animation/actions.json`）：读者按条目名打开，检查它的 JSON 和字段；加载包时不算哈希。文档之间不用 SHA-256 互相绑定（frame graph 不带 `manifest_sha256`，表现文档不带 source 身份）；文档按名字查找而找不到时报错，错误里写明文档和名字。
+- 包根的 `bundle.json` 用 `{"file": ...}`（从包根起的条目名）指向角色的文档（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`，可选 `library_ssaa1` 和 `vulkan_frame`），并写明包的格式 `format` 和一开始播的动作 `default_clip`。`format` 必须等于 `package_format.VERSION`，否则 agentd 报 `package_of_another_version`，两端渲染器不加载；包里任何文件的写法变了就把 `VERSION` 加 1。外观只写在表现文档里，一开始用其中第一个。表现文档 `presentation.json` 在包根，它的行（`render`、`animation.palette_contract`、`animation.data`、`interaction.data`）也写条目名（如 `animation/actions.json`）：读者按条目名打开，检查它的 JSON 和字段；加载包时不算哈希。文档之间不用 SHA-256 互相绑定（frame graph 不带 `manifest_sha256`，表现文档不带 source 身份）；文档按名字查找而找不到时报错，错误里写明文档和名字。
 - 动作 clip 的文件是 `actor/clips/<动作名>.{json,keys}`，表情 clip 是 `animation/facial-clips/<timeline>.<name>.json`（没有 timeline 时 `<name>.json`）。名字必须匹配 `^[A-Za-z0-9_.-]{1,120}$`，同一目录里不分大小写不重名；写入时不满足就报 `unsafe_clip_name` 或 `clip_name_collision`。
 - `verify` 和 `prune` 接受解开的包。有打包文件没有任何运行时文档引用到时，`verify` 报错；导入报告 `provenance/*.json`（服装、VMD、动作导入）按名字被读取，算作引用到。它还检查第一个外观下默认动作完全备好。改包的工具在重新打包之前调用 `prune`：它删掉没有运行时文档引用到的文件和因此变空的目录。
 - 以 `stage/` 开头的条目名指每个角色共用的展示台（墙、地、网格）的贴图和网格。它们编在渲染器程序里，角色包里没有。

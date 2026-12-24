@@ -334,6 +334,7 @@
       "current": "現在",
       "desk": "表示中",
       "damaged": "パック破損",
+      "outdated": "要更新",
       "unloadable": "読み込めないパック"
     },
     "reimportOf": "{{name}} を再インポート",

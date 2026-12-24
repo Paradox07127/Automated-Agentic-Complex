@@ -69,13 +69,14 @@ function fixture(extra: Partial<OpsContext> = {}) {
   };
   const f = { dir, library, link, switcher, tools: [] as string[][], picks: [] as (string[] | string | null)[], asked: [] as Record<string, unknown>[], logged: [] as string[],
     /** What agentd says of the library's characters, by id; `down`: it does not answer. */
-    says: {} as Record<string, Partial<Character>>, damaged: [] as string[], down: false, whilePicking: () => {}, restarts: [] as string[], rosters: 0, tool: (() => refused('no tool')) as Tool };
+    says: {} as Record<string, Partial<Character>>, damaged: [] as string[], outdated: {} as Record<string, boolean>, down: false, whilePicking: () => {}, restarts: [] as string[], rosters: 0, tool: (() => refused('no tool')) as Tool };
   const roster = new Roster({ json: async () => {
     if (f.down) throw new Error('ECONNREFUSED');
     const rows = existsSync(join(library, 'current.json')) ? (JSON.parse(readFileSync(join(library, 'current.json'), 'utf8')) as { characters: { id: string }[] }).characters : [];
     return { status: 200, body: { character: switcher.current, characters: rows.map(({ id }) => {
       const { version, package: file, name, installed_at } = listed(id);
-      return f.damaged.includes(id) ? { id, version, package: file, name, installed_at, unreadable: { code: 'invalid_package' } } : listed(id, f.says[id]);
+      return f.damaged.includes(id) ? { id, version, package: file, name, installed_at, unreadable: { code: 'invalid_package' }, own_model: false }
+        : id in f.outdated ? { id, version, package: file, name, installed_at, unreadable: { code: 'package_of_another_version' }, own_model: f.outdated[id]! } : listed(id, f.says[id]);
     }) } };
   } });
   const pick = async (options: object) => {
@@ -379,6 +380,13 @@ over('no one switches to a damaged character; while agentd is down its last list
   const shown = async () => (await f.call('character.list') as Listed).map((c) => [c.id, c.damaged ?? false]);
   assert.deepEqual(await shown(), [['si', false], ['cedar', true], ['birch', false]]);
   assert.deepEqual(await f.call('character.switchTo', 'cedar'), { ok: false, stage: null, reason: 'invalid_package' });
+  f.damaged = [];
+  f.outdated = { cedar: false, birch: true };
+  assert.deepEqual((await f.call('character.list') as Listed).map((c) => (c as { outdated?: string }).outdated), [undefined, 'import', 'rebuild']);
+  assert.deepEqual(await f.call('character.switchTo', 'cedar'), { ok: false, stage: null, reason: 'package_of_another_version' });
+  f.damaged = ['cedar'];
+  f.outdated = {};
+  await shown();
   f.down = true;
   catalog(f, ['si', 'cedar', 'aster']);
   assert.deepEqual(await shown(), [['si', false], ['cedar', true], ['aster', false]]);

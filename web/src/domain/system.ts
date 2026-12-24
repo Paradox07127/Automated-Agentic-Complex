@@ -9,6 +9,8 @@ export interface CharacterProfile {
   en: string;
   active: boolean;
   damaged?: boolean;
+  /** `CharacterEntry.outdated`. */
+  outdated?: 'import' | 'rebuild';
   /** `CharacterEntry.head`. */
   head?: string;
   /** `CharacterEntry.bytes`. */

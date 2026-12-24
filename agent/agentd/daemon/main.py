@@ -153,8 +153,7 @@ def run(args, secret_store, stages):
     from mocap.settings import MocapSettings
     motion_edits = MotionEdits(paths.motion_edits(state_dir), args.privacy_config)
     if repository.catalog is not None:
-        motion_edits.take_links(repository.library(),
-                                [repository.package(cid) for cid in repository.ids() if repository.available(cid)])
+        motion_edits.take_links(repository.library(), [row for row, *_ in repository.entries()])
     motion_settings, mocap_settings = (kind(state_dir, secret_store, now[service], earlier[service])
                                        for kind, service in ((MotionSettings, "motion"), (MocapSettings, "mocap")))
     if motion_settings.readable and mocap_settings.readable and models.readable:  # each credential has its address with it now

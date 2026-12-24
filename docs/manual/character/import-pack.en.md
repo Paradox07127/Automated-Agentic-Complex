@@ -67,6 +67,7 @@ Both are in [Manage Operators](app:character/manage).
 | --- | --- |
 | No file that can be imported was found | You chose the wrong place. Find the `.acchar` file or the model file and choose it |
 | The Operator Pack is damaged or in the wrong format | Download it again |
+| This Operator Pack is for another version of the app | Get the pack made for your version and import it; the appearances and motions you imported for her come along. For an Operator made from your own model, update the Operator its motions come from, then click “Rebuild” in Manage Operators |
 | The Operator Pack is missing files | The pack itself is incomplete. Ask the person who made it |
 | The selection has several packs of the same Operator | Keep only one, then import |
 | The Operator is switching, or another import is still running | Wait for it to finish, then try again |

@@ -33,6 +33,7 @@ from infra.platform import lock_file, long_path, open_private_file, plain_path, 
 _AGENTD = Path(__file__).resolve().parent
 sys.path += [str(_AGENTD.parent / "content"), str(_AGENTD.parents[1] / "characters" / "packaging")]
 import container
+import package_format
 
 ID = re.compile(r"^[a-z0-9_]+$")
 NEW, LAST = "new", "last"  # undo: a change of its own, or one with the last
@@ -92,6 +93,8 @@ def package_failure(error):
     return code, detail and detail[:DETAIL_MAX]
 
 
+# The code of a character package whose bundle.json is of another format than this app reads.
+OTHER_VERSION = "package_of_another_version"
 DAMAGE = (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError)
 
 
@@ -301,16 +304,6 @@ class PackagePath(Traversable):
         return data if mode == "rb" else io.TextIOWrapper(data, encoding=encoding, errors=errors)
 
 
-def _identity(d):
-    """(id, version, display name: the zh-Hans one, else the first) of the character.json document d, checked."""
-    need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
-    need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
-    display = d.get("display")
-    names = display.get("name") if isinstance(display, dict) else None
-    need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
-    return d["id"], d["version"], names.get("zh-Hans") or names[sorted(names)[0]]
-
-
 class Package:
     """One package file read in place, with the overlay directory whose files take the place of its entries of the same name.
     overlay and unpacked need not exist; a package outside a library has neither."""
@@ -324,7 +317,12 @@ class Package:
         self.root = PackagePath(archive, self.overlay)
         need(archive.entries.get("character.json", (0, 0))[1] <= MAX_DEFINITION_BYTES, "character_definition_too_large")
         self.document = d = read_json(self.root / "character.json")
-        self.id, self.version, self.name = _identity(d)
+        need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
+        need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
+        display = d.get("display")
+        names = display.get("name") if isinstance(display, dict) else None
+        need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
+        self.id, self.version, self.name = d["id"], d["version"], names.get("zh-Hans") or names[sorted(names)[0]]
         capabilities = d.get("capabilities")
         self.capabilities = [x for x in capabilities if isinstance(x, str)] if isinstance(capabilities, list) else []
         self.components = c = d.get("components", {})
@@ -338,6 +336,8 @@ class Package:
             self.card_ref, self.lore_ref = c["persona"]["card"], c["persona"]["lore"]
         except (KeyError, TypeError) as error:
             raise PackageError("missing_base_component") from error
+        self.native_entry = read_json(self.resolve(self.native_ref)) if self.render_enabled else None
+        need(not self.render_enabled or isinstance(self.native_entry, dict) and self.native_entry.get("format") == package_format.VERSION, OTHER_VERSION)
         card, game = self.card(), self.game_data() if self.game_ref is not None else None
         need(card.get("name") == self.name and (game is None or game.get("id") == self.id and game.get("name") == self.name),
              "component_identity_mismatch")
@@ -363,12 +363,11 @@ class Package:
                  for k in ("character", "language")), "invalid_voice_profile")
             if "model" in c["voice"]:
                 self.voice_references = self._voice_references(c["voice"]["model"], c["voice"]["language"])
-        self.native_entry = None
         if not self.render_enabled: return
-        self.native_entry = entry = read_json(self.resolve(self.native_ref))
+        entry = self.native_entry
         # The renderers decode these for every character of the published bundle: one missing field fails it whole.
         for field in NATIVE_FIELDS:
-            need(isinstance(entry, dict) and isinstance(entry.get(field), dict) and isinstance(entry[field].get("file"), str),
+            need(isinstance(entry.get(field), dict) and isinstance(entry[field].get("file"), str),
                  "invalid_native_entry: " + field)
         need(isinstance(entry.get("default_clip"), str), "invalid_native_entry: default_clip")
 
@@ -859,6 +858,10 @@ class Library:
             if refused_read(error): raise
             return None, self.damaged_root(entry)
 
+    def _under_overlay(self, file, entry):
+        """The package file with the overlay of the catalog row entry, which may be whole where the package under it cannot be read."""
+        return self._readable(Package(file, self.overlay_dir(entry["id"], entry["version"])))
+
     @staticmethod
     def _readable(package):
         """package, once every JSON file of its overlay reads."""
@@ -866,31 +869,32 @@ class Library:
         return package
 
     def check(self, source):
-        """What installing the package file at source would do, read from its character.json alone. relation is new,
+        """What installing the package file at source would do. relation is new,
         newer, older, same (never of a damaged one) or same_version_different_content to the installed package; outfits_left: the
         outfits it could not take whose mod folder is not kept; installed_package: what install takes as expect_installed; damaged: the installed one is, and
         its imports are not counted; own_model: the installed character is of the user's own model
         or has its source kept."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
-        try: archive = container.Package(source)
-        except container.BadPackage as error: raise PackageError(f"invalid_package: {error}") from None
-        need("character.json" in archive, "missing_character_definition")
-        need(archive.entries["character.json"][1] <= MAX_DEFINITION_BYTES, "character_definition_too_large")
-        try: d = json.loads(archive.read("character.json"), object_pairs_hook=unique_pairs, parse_constant=nonfinite)
-        except (json.JSONDecodeError, UnicodeDecodeError): raise PackageError("invalid_json: character.json") from None
-        character, incoming, name = _identity(d)
+        package = Package(source)
+        character, incoming, name = package.id, package.version, package.name
         entry = next((e for e in self.snapshot()['characters'] if e['id'] == character), None)
-        installed, _ = self.load_or_damage(entry) if entry is not None else (None, None)
+        installed = previous = None  # previous: what the user's imports are read from
+        if entry is not None:
+            try: installed = previous = self._readable(self.load_entry(entry))
+            except DAMAGE as error:
+                if refused_read(error): raise
+                if str(error) == OTHER_VERSION:
+                    with suppress(*DAMAGE): previous = self._under_overlay(source, entry)
         if entry is None: relation = "new"
         elif installed is not None and filecmp.cmp(source, installed.path, shallow=False): relation = "same"
         elif entry["version"] == incoming: relation = "same_version_different_content"
         else: relation = "newer" if version_key(incoming) > version_key(entry["version"]) else "older"
         installed_version = entry["version"] if entry is not None else None
-        outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
-        left = self._outfits_left(source, installed) if installed is not None and outfits and relation != "same" else []
+        outfits, motions = self.import_counts(previous) if previous is not None else (0, 0)
+        left = self._outfits_left(source, previous) if previous is not None and outfits and relation != "same" else []
         return dict(id=character, name=name, incoming_version=incoming,
-                    installed_version=installed_version, installed_package=entry and self._package_mark(entry), relation=relation, damaged=entry is not None and installed is None, installed_imports=dict(outfits=outfits, motions=motions), outfits_left=left,
+                    installed_version=installed_version, installed_package=entry and self._package_mark(entry), relation=relation, damaged=entry is not None and previous is None, installed_imports=dict(outfits=outfits, motions=motions), outfits_left=left,
                     own_model=installed is not None and own_model(installed.document) or (self.imports_dir(character) / "model").exists())
 
     def _package_mark(self, entry):
@@ -969,9 +973,7 @@ class Library:
             same_overlay = target is not None and target["version"] == package.version
             previous = current
             if damaged is not None:
-                # The user's overlay may be whole where the package file under it is not.
-                with suppress(ValueError, OSError, LookupError, TypeError, AttributeError):
-                    previous = self._readable(Package(destination, self.overlay_dir(package.id, target["version"])))
+                with suppress(ValueError, OSError, LookupError, TypeError, AttributeError): previous = self._under_overlay(destination, target)
             left, settle = carry(self, Package(destination, built), previous,
                                  lambda fraction: progress("write", 0.6 + 0.35 * fraction), unread=damaged is not None and previous is None)
             base = Package(destination, built)

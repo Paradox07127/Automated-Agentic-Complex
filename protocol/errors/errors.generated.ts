@@ -39,6 +39,7 @@ export type FailureCode =
   | 'missing_display_name'
   | 'character_definition_too_large'
   | 'invalid_package'
+  | 'package_of_another_version'
   | 'nothing_to_undo'
   | 'file_in_use'
   | 'upgrade_base_changed'

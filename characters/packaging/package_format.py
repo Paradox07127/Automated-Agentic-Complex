@@ -19,6 +19,7 @@ import sys
 
 # Formats and states hold Vulkan's own values.
 MAGIC = b'EFWVKP01'
+# Of the whole package, bundle.json's `format` too; ActorNativeBundle.format names it again.
 VERSION = 7
 NONE = 0xFFFFFFFF
 # The frame table's field of a bundle entry and its path in the folder that holds graph/; its blob records name files of that folder.

@@ -24,7 +24,7 @@ import zlib
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import ID, SUFFIX, VERSION, Library, Package, PackageError, _plain_entry, own_model, package_failure, read_json, version_key, write_json
+from character_library import ID, OTHER_VERSION, SUFFIX, VERSION, Library, Package, PackageError, _plain_entry, own_model, package_failure, read_json, version_key, write_json
 from character_tool import BAD_PACKAGE, MAX_PICTURE
 from infra.platform import long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
@@ -151,7 +151,7 @@ def bases(library, wanted, current):
             package = Package(library.root / entry["package"]); name = package.name
             reason, lends, motions[entry["id"]] = lent(package)
             lacks = sorted(wanted - lends) if reason is None else []
-        except BAD_PACKAGE: reason = "damaged"
+        except BAD_PACKAGE as error: reason = "outdated" if str(error) == OTHER_VERSION else "damaged"
         rows.append(dict(id=entry["id"], name=name, usable=reason is None and not lacks, reason=reason or ("no_material" if lacks else None), lacks=lacks))
     usable = [row["id"] for row in rows if row["usable"]]; current = current or snapshot.get("default_character")
     return rows, current if current in usable else max(usable, key=motions.get, default=None)
@@ -305,15 +305,15 @@ def run_build(args):
 
 
 def run_rebuild(args):
-    library = Library(args.library); package = library.package(args.character)
-    if package is None: fail("unknown_character", args.character)
-    index = library.import_index(package.id, "model"); installed = package.path.relative_to(library.root).as_posix()
-    kept = read_json(index) if _plain_entry(library.imports_dir(package.id), stat.S_ISDIR) and index.exists() else {}
-    if kept.get("package") != installed: fail("unsupported_model:no_source", package.id)
-    major, minor, patch = version_key(package.version)
+    library = Library(args.library); installed = next((row for row in library.snapshot()["characters"] if row["id"] == args.character), None)
+    if installed is None: fail("unknown_character", args.character)
+    index = library.import_index(args.character, "model")
+    kept = read_json(index) if _plain_entry(library.imports_dir(args.character), stat.S_ISDIR) and index.exists() else {}
+    if kept.get("package") != installed["package"]: fail("unsupported_model:no_source", args.character)
+    major, minor, patch = version_key(installed["version"])
     with working(args.scratch) as folder:
         return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept["base"]["id"],
-                       package.id, "%d.%d.%d" % (major, minor, patch + 1), installed)
+                       args.character, "%d.%d.%d" % (major, minor, patch + 1), installed["package"])
 
 
 def main(argv=None):

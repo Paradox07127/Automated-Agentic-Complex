@@ -88,6 +88,11 @@ export function Manage(p: ManageProps) {
 
   const busy = packBusy(p, t);
   const failureOf = (c: CharacterEntry) => c.damaged ? null : ((c.id === p.current && p.unloadable) || c.loadFailure || null);
+  const rebuild = (c: CharacterEntry) => (
+    <Btn size="sm" label={t('manage.rebuildOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRebuild(c)}>
+      {t('manage.rebuild')}
+    </Btn>
+  );
   const cantLoad = p.roster.flatMap((c) => {
     const failure = failureOf(c);
     return failure ? [{ c, failure }] : [];
@@ -201,22 +206,18 @@ export function Manage(p: ManageProps) {
               tags={
                 <>
                   {c.active && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>}
-                  {c.damaged && <Pill tone="warn">{t('manage.tag.damaged')}</Pill>}
+                  {c.damaged && <Pill tone="warn">{t(c.outdated ? 'manage.tag.outdated' : 'manage.tag.damaged')}</Pill>}
                   {failureOf(c) && <Pill tone="warn">{t('manage.tag.unloadable')}</Pill>}
-                  {c.damaged && (
+                  {c.damaged && (c.outdated === 'rebuild' ? rebuild(c) : (
                     <Btn size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport()}>
                       {t('manage.reimport')}
                     </Btn>
-                  )}
+                  ))}
                 </>
               }
               acts={
                 <>
-                  {!c.damaged && (c.origin ? (
-                    <Btn size="sm" label={t('manage.rebuildOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRebuild(c)}>
-                      {t('manage.rebuild')}
-                    </Btn>
-                  ) : (
+                  {!c.damaged && (c.origin ? rebuild(c) : (
                     <Btn size="sm" label={t('manage.exportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport(c)}>
                       {t('manage.export')}
                     </Btn>

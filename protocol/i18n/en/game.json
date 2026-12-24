@@ -49,6 +49,8 @@
   },
   "headStrip": {
     "damaged": "The Operator Pack is damaged; re-import it to fix it",
+    "outdated": "This Operator Pack is for another version of the app; import a new one",
+    "rebuild": "This Operator was made with another version of the app; rebuild it from its kept model under Manage",
     "switching": "Switching",
     "current": "{{name}} │ Current",
     "notRunning": "The Operator isn’t running",

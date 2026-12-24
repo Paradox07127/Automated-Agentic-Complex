@@ -426,6 +426,7 @@ export interface CharactersResponse {
     name: string;
     installed_at: number | null;
     unreadable: { code: string; detail?: string };
+    own_model: boolean;
   } | {
     id: string;
     version: string;

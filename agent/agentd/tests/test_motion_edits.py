@@ -59,12 +59,10 @@ class MotionEditsTest(unittest.TestCase):
         self.put(during, touch_tap=True)
         self.assertTrue(self.chooser().switches["touch_tap"])
 
-    def test_the_settings_and_the_view_turns_of_an_older_package_in_her_list_are_no_switches_of_hers(self):
+    def test_the_settings_in_her_list_are_no_switches_of_hers(self):
         edit(self.pack, "interaction/actions.json", lambda d: d["actions"].extend(
-            {"id": i, "section": "touch", "clips": None, "command": command}
-            for i, command in (("look_cursor", None), ("drag_sway", None), ("camera_left", "camera"))))
-        self.config.write_text(json.dumps({"action_switches": {"aster": {"camera_left": False}}}), encoding="utf-8")
-        self.assertFalse({"look_cursor", "drag_sway", "camera_left"} & self.chooser().switches.keys())
+            {"id": i, "section": "touch", "clips": None} for i in ("look_cursor", "drag_sway")))
+        self.assertFalse({"look_cursor", "drag_sway"} & self.chooser().switches.keys())
 
     def test_the_lists_a_config_held_are_kept_as_what_they_change_of_the_package(self):
         pool = dict(MotionChooser(self.pack).pack.base_pool("idle.t1"))

@@ -8,7 +8,7 @@ import zlib
 
 import numpy as np
 
-from .. import clip_measure, eff_mod, import_outfit, keys_v2, outfit_compose, package_copy
+from .. import clip_measure, eff_mod, import_outfit, outfit_compose, package_copy
 from ..common import need
 from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton
 from character_library import container, read_json
@@ -278,13 +278,10 @@ def move_clips(work, fit, before, contacts):
     """Rewrite every clip's keys for the new body."""
     name = work.entry['actor_archive']['file']; manifest = read_json(work.root/name); keep = fit.kept(); done = {}
     for row in manifest['clips']:
-        document = read_json(work.root/row['file']); entry = document['keys']['file']; curves = document.get('curves')
-        if curves:document['curve_wrap'] = [curves[0]['pre_wrap'], curves[0]['post_wrap']]
+        document = read_json(work.root/row['file']); entry = document['keys']['file']
         wrap = document.get('curve_wrap') or (0, 0)
         if entry not in done:
-            raw = (work.root/entry).read_bytes()
-            # EFKEY001 keys have their table in the document.
-            raw, count = clips.moved(keys_v2.encode(raw, document) if curves else raw, fit, keep, before, contacts, wrap); work.place(entry).write_bytes(raw)
+            raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts, wrap); work.place(entry).write_bytes(raw)
             done[entry] = count, clips.held(wrap)
         # The keys are written once, in place: clips that share them must sample them alike.
         count, once = done[entry]; need(once == clips.held(wrap), 'unsupported_base:curve_wrap:'+row['name'])

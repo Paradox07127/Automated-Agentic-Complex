@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from character import pack_rows
-from character_library import CHAIN_LINKS, MOTION_MAP, PackageError, need, read_json, relative, write_json
+from character_library import MOTION_MAP, PackageError, need, read_json, relative, write_json
 from ..motion_graph import FILE as GRAPH, pack_graph, write_graph
 from .take import RESULT_SCHEMA, read_report, report_document
 
@@ -76,19 +76,13 @@ def edit_package(package, stage, *, action, only_music=False):
         for name in doomed: (stage/name).unlink(missing_ok=True)
         archive['clips'].remove(item); write_json(stage/archive_name, archive)
         palette['clips'] = [x for x in palette['clips'] if x['name'] != clip]
-        # A package an earlier version exported ships the user's chain edits, which may lead on to the clip.
-        def unlink(d):
-            del d['clips'][clip]
-            for row in d['clips'].values():
-                for field in ('next', 'exit'):
-                    if row.get(field) == clip: del row[field]
         def cut(row):
             chain = row.get('required_clips') or []
             if clip not in chain: return row
             at = chain.index(clip)
             return dict(row, required_clips=chain[:at], duration=row['duration'] - sum(lengths[c] for c in chain[at:]))
         lengths = {x['name']: x['length'] for x in (item, *archive['clips'])}
-        change(MOTION_MAP, unlink)
+        change(MOTION_MAP, lambda d: d['clips'].pop(clip))
         for name in ('animation/actions.json', 'interaction/actions.json'):
             change(name, lambda d: d.update(actions=[cut(x) for x in d['actions'] if x['id'] != action]))
         change('interaction/motion-metadata.json', lambda d: d['clips'].pop(clip))
@@ -119,27 +113,3 @@ def edit_package(package, stage, *, action, only_music=False):
     write_json(stage/pack_name, pack)
     return dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action,
                 previous_version=package.version)
-
-
-def drop_chains(package, stage):
-    """Write into stage, the overlay package reads, every clip's links and every action row's required_clips and duration as the
-    package ships them, and an imported motion's as its import wrote them."""
-    root, stage = package.root, Path(stage)
-    lengths = {x['name']: x['length'] for x in read_json(root/package.native_entry['actor_archive']['file'])['clips']}
-    def put_back(row, shipped, fields):
-        for field in fields:
-            row.pop(field, None)
-            if field in shipped: row[field] = shipped[field]
-    mapping, shipped = read_json(root/MOTION_MAP), package.shipped(MOTION_MAP)['clips']
-    for clip, row in list(mapping['clips'].items()):
-        put_back(row, shipped.get(clip, {}), CHAIN_LINKS)
-        # A row an edit made for a clip the package has none for.
-        if not row and clip not in shipped: del mapping['clips'][clip]
-    write_document(stage/MOTION_MAP, mapping)
-    for name in ('animation/actions.json', 'interaction/actions.json'):
-        table, rows = read_json(root/name), {row['id']: row for row in package.shipped(name)['actions']}
-        for row in table['actions']:
-            put_back(row, rows.get(row['id']) or dict(duration=lengths[row['clips'][0]]), ('required_clips', 'duration'))
-        write_json(stage/name, table)
-    if (root/'animation'/GRAPH).is_file():
-        write_graph(stage, pack_graph(package.id, root, previous=read_json(root/'animation'/GRAPH)))

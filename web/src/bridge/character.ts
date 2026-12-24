@@ -33,6 +33,8 @@ export interface CharacterEntry {
   version?: string;
   /** The installed package is unreadable and can be removed or repaired by reimport. */
   damaged?: boolean;
+  /** `damaged` only as its package is for another version of the app: whether a new package is imported or the kept model of the user's rebuilt. */
+  outdated?: 'import' | 'rebuild';
   /** Readable, yet the renderer did not load it: why, as a protocol/errors code; gone once she is shown or her package file changes. */
   loadFailure?: { code: string; detail?: string };
   appearances: CharacterAppearance[];
@@ -138,7 +140,7 @@ export interface ModelBase {
   id: string;
   name: string;
   usable: boolean;
-  reason: 'no_material' | 'imported' | 'no_body' | 'damaged' | null;
+  reason: 'no_material' | 'imported' | 'no_body' | 'damaged' | 'outdated' | null;
   lacks: string[];
 }
 

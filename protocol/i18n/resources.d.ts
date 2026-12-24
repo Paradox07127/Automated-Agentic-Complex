@@ -464,7 +464,7 @@ export interface Resources {
       "chooseAudio": "选择配套音频",
       "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件",
       "importFiles": "选择要导入的文件",
-      "standIn": "{{name}} 的角色包已损坏，这次先由 {{other}} 出现。到「角色」页重新导入即可修复",
+      "standIn": "{{name}} 的角色包现在用不了，这次先由 {{other}} 出现。到「角色」页重新导入即可",
       "dances_other": "{{count}} 支舞"
     },
     "files": {
@@ -977,6 +977,7 @@ export interface Resources {
         "current": "当前",
         "desk": "在桌面",
         "damaged": "角色包损坏",
+        "outdated": "需更新",
         "unloadable": "角色包无法载入"
       },
       "reimportOf": "重新导入 {{name}}",
@@ -2678,6 +2679,10 @@ export interface Resources {
       "reason": "角色包内容损坏或格式不对",
       "next": "重新导入这个角色包"
     },
+    "package_of_another_version": {
+      "reason": "这个角色包不是给当前版本的应用用的",
+      "next": "导入给当前版本用的角色包"
+    },
     "nothing_to_undo": {
       "reason": "没有可撤销的角色包改动",
       "next": "改动后过了 7 天或又有新改动，就不能再撤销"
@@ -3440,7 +3445,8 @@ export interface Resources {
           "no_material": "这个角色没有{{kind}}材质",
           "imported": "这个角色也是用自己的模型做的，不能再借出",
           "no_body": "这个角色只有文字，没有身体",
-          "damaged": "这个角色包已损坏"
+          "damaged": "这个角色包已损坏",
+          "outdated": "这个角色包不适用于当前版本的应用"
         },
         "kind": {
           "face": "脸部",
@@ -3662,6 +3668,8 @@ export interface Resources {
     },
     "headStrip": {
       "damaged": "角色包损坏，可重新导入修复",
+      "outdated": "角色包不适用于当前版本的应用，请导入新的角色包",
+      "rebuild": "这个角色不适用于当前版本的应用，请在角色包管理里用保留的模型重新制作",
       "switching": "正在切换",
       "current": "{{name}} │ 当前",
       "notRunning": "角色未运行",

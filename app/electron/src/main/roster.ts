@@ -80,11 +80,11 @@ export class Roster {
     return this.last?.characters.find((c) => c.id === id);
   }
 
-  /** Whether agentd cannot read the package of `id`; false for one it does not know. */
-  async damaged(id: string): Promise<boolean> {
+  /** Why agentd cannot use the package of `id`, a protocol/errors code; null when it can, and for one it does not know. */
+  async unreadable(id: string): Promise<string | null> {
     await this.ask();
     const c = this.of(id);
-    return c !== undefined && 'unreadable' in c;
+    return c !== undefined && 'unreadable' in c ? c.unreadable.code : null;
   }
 
   /** The picture behind `characters/<id>/<kind>.<its type>`; null without one. */

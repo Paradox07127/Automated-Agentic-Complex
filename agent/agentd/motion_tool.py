@@ -317,18 +317,14 @@ def remove(args):
     return result
 
 
-def drop_chains(library, package, rewrote):
-    """Drops the chain edits an earlier version kept in package's import records and, rewrote, wrote into its overlay."""
-    with library.staging() as stages:
+def drop_chains(library, character):
+    """Drops the chain edits an earlier version kept in character's import records."""
+    with library.staging():
         # Undoing a change of hers would bring them back.
-        undo = None if any(c["character"] == package.id for c in (library.last_change() or dict(changes=[]))["changes"]) else LAST
-        if rewrote:
-            stage, built_from = stages / "overlay", package.key_text
-            motion_import(".edit").drop_chains(on_stage(package, stage), stage)
-            library.publish_overlay(package.id, stage, built_from=built_from, undo=undo)
-        elif undo is None: shutil.rmtree(library.undo_dir / str(library.snapshot()["revision"]), ignore_errors=True)
-        records = library.read_imports(package.id, "motion")
-        if records.pop("chain_edits", None) is not None: write_json(library.import_index(package.id, "motion"), records)
+        if any(c["character"] == character for c in (library.last_change() or dict(changes=[]))["changes"]):
+            shutil.rmtree(library.undo_dir / str(library.snapshot()["revision"]), ignore_errors=True)
+        records = library.read_imports(character, "motion")
+        del records["chain_edits"]; write_json(library.import_index(character, "motion"), records)
 
 
 def list_motions(args):

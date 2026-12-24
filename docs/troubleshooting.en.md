@@ -138,6 +138,7 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `missing_display_name` | library | The Operator Pack is missing the Operator’s name | Import a valid Operator Pack instead | Import Operator Pack |
 | `character_definition_too_large` | library | The Operator Pack’s Operator definition file is too large | Import a valid Operator Pack instead | Import Operator Pack |
 | `invalid_package` | library | The Operator Pack is damaged or in the wrong format | Re-import this Operator Pack | Import Operator Pack |
+| `package_of_another_version` | library | This Operator Pack is for another version of the app | Import the Operator Pack made for this version | Import Operator Pack |
 | `nothing_to_undo` | library | There is no Operator Pack change to undo | A change can’t be undone once 7 days have passed or a newer change is made | — |
 | `file_in_use` | library | Another program is using a file of the Operator Pack | Close that program or wait a moment, then try again | — |
 | `upgrade_base_changed` | library | This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect | Upgrade again | — |

@@ -11,7 +11,7 @@ from unittest import mock
 import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_character_library import fixture, tool_command
+from test_character_library import fixture, package_format, tool_command
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "characters/packaging"), str(REPO / "characters"),
@@ -53,7 +53,7 @@ def motion_fixture(root, cid="fixture", rig=None):
                                                                                    for name, (length, loop) in lengths.items()], "meshes": []}),
                       "data": [put("animation/" + name, value) for name, value in animation.items()]},
         "interaction": {"data": [put("interaction/" + name, value) for name, value in interaction.items()]}})
-    entry = dict(default_clip="idle", presentation=pack, actor_archive=archive, source=source,
+    entry = dict(format=package_format.VERSION, default_clip="idle", presentation=pack, actor_archive=archive, source=source,
         library=put("programs/manifest.json", {"schema": "metal-program-library-v1", "programs": []}),
         graph=put("graph/frame-graph.json", {"schema": "metal-frame-graph-v1", "passes": []}),
         lighting=put("lighting/lighting.json", {"schema": "metal-product-lighting/v1", "sphere_source": put("lighting/sphere.json", {})}))
@@ -100,17 +100,6 @@ class MotionToolTests(unittest.TestCase):
         with mock.patch.object(sys, "argv", [str(arg) for arg in argv]), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
             return motion_tool.main(), errors.getvalue()
-
-    def old_links(self, library, **fields):
-        """idle's row as a chain edit of an earlier version left it in fixture's overlay."""
-        import motion_tool
-        from character_library import LAST, MOTION_MAP, read_json, write_json
-        package = library.package("fixture")
-        stage = motion_tool.on_stage(package, self.root / "old").overlay
-        mapping = read_json(package.root / MOTION_MAP)
-        mapping["clips"]["idle"].update(fields)
-        write_json(stage / MOTION_MAP, mapping)
-        library.publish_overlay("fixture", stage, built_from=package.key_text, undo=LAST)
 
     def newer(self, **options):
         """The package file of fixture's version 9.0.0."""
@@ -239,14 +228,12 @@ class MotionToolTests(unittest.TestCase):
         library, motion = self.installed()
         (self.root / "walk.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
         walk = motion("import", "--source", self.root / "walk.bvh", "--bgm", self.wav("b.wav"))["action"]
-        self.old_links(library, next=walk["clip"])
         package = library.package("fixture")
         listed = [(item["kind"], item["id"]) for item in character_tool.additions(library, package)]
         self.assertEqual(listed, [("motion", walk["id"]), ("music", walk["id"])])
-        for left_out, following in ((["music:" + walk["id"]], walk["clip"]), (["music:" + walk["id"], "motion:" + walk["id"]], None)):
+        for left_out in (["music:" + walk["id"]], ["music:" + walk["id"], "motion:" + walk["id"]]):
             with self.subTest(left_out=left_out):
                 made = character_tool.without(package, self.root / ("stage-%d" % len(left_out)), left_out)
-                self.assertEqual(read_json(made.root / MOTION_MAP)["clips"]["idle"].get("next"), following)
                 self.assertFalse([name for name in made.files() if name.startswith("animation/music/")])
                 self.assertFalse((made.root / "animation/motion-media.json").is_file())
         whole = self.root / "whole.acchar"
@@ -341,29 +328,26 @@ class MotionToolTests(unittest.TestCase):
         self.assertIn(wave["id"], {row["id"] for row in motion_tool.animation_rows(library.package("fixture"))})
 
     @needs_numpy
-    def test_chains_an_older_app_wrote_into_the_package_become_the_user_s_links_and_survive_a_new_version(self):
-        import motion_tool
-        from character_library import MOTION_MAP, read_json, write_json
+    def test_chains_an_older_app_wrote_into_a_package_of_another_format_become_the_user_s_links_and_survive_a_new_version(self):
+        from character_library import MOTION_MAP, container, read_json, write_json
         from motion.edits import MotionEdits
         from test_vmd_import import authored_rig
         library, motion = self.installed()
-        action = motion("import", "--source", self.bvh("walk"))["action"]["id"]
-        documents = lambda: {path.relative_to(library.package("fixture").overlay).as_posix(): json.loads(path.read_bytes())  # noqa: E731
-                             for path in library.package("fixture").overlay.rglob("*.json")}
-        imported = documents()
-        self.old_links(library, hold_seconds=2.5, next="gone")
-        index = library.import_index("fixture", "motion")
-        waiting = library.read_imports("fixture", "motion")
+        walk = motion("import", "--source", self.bvh("walk"))["action"]["clip"]
+        package = library.package("fixture")
+        mapping = read_json(package.root / MOTION_MAP); mapping["clips"]["idle"].update(hold_seconds=2.5, next="gone")
+        mapping["clips"][walk]["next"] = "idle"
+        write_json(package.overlay / MOTION_MAP, mapping)
+        archive = container.Package(package.path); files = {name: bytes(archive.read(name)) for name in archive.names()}
+        package.path.unlink(); container.write(package.path, dict(files, **{"bundle.json": json.dumps(dict(package.native_entry, format=1)).encode()}))
+        index, waiting = library.import_index("fixture", "motion"), library.read_imports("fixture", "motion")
         write_json(index, dict(waiting, chain_edits=[["idle", "hold_seconds", 2.5], ["left", "next", "idle"],
                                                      ["idle", "exit", "idle"]]))  # refused by a new version: not in the map
-        links = {"idle": {"next": "gone", "hold_seconds": 2.5}, "left": {"next": "idle"}}
+        links = {"idle": {"next": "gone", "hold_seconds": 2.5}, "left": {"next": "idle"}, walk: {"next": "idle"}}
         edits = MotionEdits(self.root / "edits")
         for _ in range(2):
-            edits.take_links(library, library.packages())
-            self.assertEqual(edits.links("fixture"), links)
-            self.assertEqual((documents(), read_json(index)), (imported, waiting))
-        self.assertIsNone(library.last_change(), "an undo would bring them back into the package")
+            edits.take_links(library, library.snapshot()["characters"])
+            self.assertEqual((edits.links("fixture"), read_json(index)), (links, waiting))
         library.install(self.newer(rig=authored_rig()), replace=True)
-        edits.take_links(library, library.packages())
+        edits.take_links(library, library.snapshot()["characters"])
         self.assertEqual(edits.links("fixture"), links)
-        self.assertTrue(action)

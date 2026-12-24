@@ -79,6 +79,10 @@
     "reason": "角色包内容损坏或格式不对",
     "next": "重新导入这个角色包"
   },
+  "package_of_another_version": {
+    "reason": "这个角色包不是给当前版本的应用用的",
+    "next": "导入给当前版本用的角色包"
+  },
   "nothing_to_undo": {
     "reason": "没有可撤销的角色包改动",
     "next": "改动后过了 7 天或又有新改动，就不能再撤销"

@@ -9,7 +9,7 @@ import type { MockRoute } from './types';
 const IN_USE: readonly ComponentInUse[] = [
   { id: 'harness.pi', version: '1.0.0', bytes: 190_840_832, source: 'bundle' },
   { id: 'voice.gsv', version: '1.0.0', bytes: 412_090_368, source: 'bundle' },
-  { id: 'props.cardtable', version: '1.0.0', bytes: 31_457_280, source: 'bundle' },
+  { id: 'props.cardtable', version: '1.1.0', bytes: 31_457_280, source: 'bundle' },
 ];
 
 export const componentsInUse = (): ComponentInUse[] => IN_USE.map((c) => ({ ...c }));
@@ -21,7 +21,7 @@ const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' |
 
 const AVAILABLE: readonly WireComponentEntry[] = [
   entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: 'GPT-SoVITS 引擎', bytes: 398_458_880 }),
-  entry({ id: 'props.cardtable', version: '1.1.0', kind: 'weights', title: '牌桌素材', bytes: 31_457_280 }),
+  entry({ id: 'props.cardtable', version: '1.2.0', kind: 'weights', title: '牌桌素材', bytes: 31_457_280 }),
   entry({ id: 'service.motion', version: '1.0', kind: 'engine', title: 'Motion generation service', bytes: 5_120_525_948, installed_bytes: 6_080_097_444 }),
   entry({ id: 'service.mocap', version: '1.0', kind: 'engine', title: 'Motion capture service', bytes: 238_738_605, installed_bytes: 573_000_000 }),
   entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: 'Video Mocap Engine', bytes: 1_288_490_188 }),

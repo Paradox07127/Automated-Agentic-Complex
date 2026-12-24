@@ -53,7 +53,7 @@ BREEZE_CACHE = ROOT / '.local/cache/breeze-server'
 DOWNLOADS = {'voice.gsv': ('engine', 'GPT-SoVITS engine', 'Speaks from a character\'s reference clips on this machine.'),
              'props.cardtable': ('weights', 'Card table', 'The table, chairs and cards of the blackjack table.')}
 # props.cardtable's version: raise it when the props package file changes, or no installed copy updates.
-PROPS_VERSION = '1.0'
+PROPS_VERSION = '1.1'
 # The table's document in the props package and, in the renderers' shared core, the schema they read it by.
 TABLE_DOCUMENT = 'interaction/cardtable.json'
 TABLE_READER = RENDERER_SOURCES / 'core/include/player_table_station.h'

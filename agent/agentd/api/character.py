@@ -64,7 +64,8 @@ def _listed(library, row, package, refusal):
     """One character of GET /characters."""
     base = dict({key: row[key] for key in ("id", "version", "package")}, name=row.get("name") or row["id"], installed_at=None)
     with suppress(OSError): base["installed_at"] = (library.root / row["package"]).stat().st_mtime_ns // 10**6
-    if package is None: return dict(base, unreadable={key: value for key, value in refusal.items() if key != "id"})
+    if package is None: return dict(base, unreadable={key: value for key, value in refusal.items() if key != "id"},
+                                    own_model=library.import_index(row["id"], "model").exists())
     model, *stay = [_folder_size(library.imports_dir(package.id) / kind) for kind in ("model", "outfit", "motion", "voice-refs")]
     entry = dict(base | package.row(library.root), en=package.document["display"]["name"].get("en", ""), voice=package.voice_enabled,
                  overlay=_overlay(package), bytes=package.size() + model + sum(stay), kept_bytes=sum(stay), origin=package.document.get("origin"),

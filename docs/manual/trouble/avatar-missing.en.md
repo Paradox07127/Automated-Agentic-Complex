@@ -25,6 +25,7 @@ Open the [Operator](app:character) page. The view in the middle says why:
 | The Operator view isn’t running; retrying in N s | Wait for it to try again by itself, or click “Restart Operator View” |
 | The Operator view isn’t running; live preview is paused | Click “Restart Operator View” |
 | The Operator Pack is damaged; re-import it to fix it | In “Manage Operators”, click “Re-import” |
+| The Operator Pack is for another version of the app | [Import the pack made for this version](../character/import-pack.en.md), or click “Rebuild” in “Manage Operators” |
 
 ## You get the notification “Operator Failed to Load”
 

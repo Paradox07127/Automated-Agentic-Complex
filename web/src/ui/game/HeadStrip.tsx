@@ -13,6 +13,7 @@ export interface HeadStripHead {
   head?: string | undefined;
   inUse?: boolean;
   damaged?: boolean;
+  outdated?: 'import' | 'rebuild' | undefined;
   ariaLabel?: string;
 }
 
@@ -119,14 +120,14 @@ function useFadeEnds(row: RefObject<HTMLDivElement | null>, count: number) {
 
 /** Whether a head can be picked now and what its tooltip says: a damaged pack never; no switch while one runs, an import runs or she is
  *  not running, unless no one is chosen yet. The character page's lists and menus read it too. */
-export function headState(h: Pick<HeadStripHead, 'id' | 'name' | 'damaged'>, p: Pick<HeadStripProps, 'current' | 'pending' | 'offline' | 'importing'>, t: TFunction<'game'>) {
+export function headState(h: Pick<HeadStripHead, 'id' | 'name' | 'damaged' | 'outdated'>, p: Pick<HeadStripProps, 'current' | 'pending' | 'offline' | 'importing'>, t: TFunction<'game'>) {
   const on = h.id === p.current;
   const choosing = !p.current;
   const pending = p.pending != null;
   return {
     on,
     disabled: h.damaged === true || pending || (((p.offline === true && !choosing) || p.importing === true) && !on),
-    title: h.damaged ? t('headStrip.damaged') : pending ? t('headStrip.switching') : on ? t('headStrip.current', { name: h.name })
+    title: h.outdated ? t(h.outdated === 'rebuild' ? 'headStrip.rebuild' : 'headStrip.outdated') : h.damaged ? t('headStrip.damaged') : pending ? t('headStrip.switching') : on ? t('headStrip.current', { name: h.name })
       : p.offline && !choosing ? t('headStrip.notRunning') : p.importing ? t('headStrip.importing') : t('headStrip.switchTo', { name: h.name }),
   };
 }

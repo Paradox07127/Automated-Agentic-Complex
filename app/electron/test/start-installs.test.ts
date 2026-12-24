@@ -40,12 +40,12 @@ function app(available: WireComponentEntry[], poll: () => void, disk: { wishes: 
 
 test('what is on and not in the app is downloaded, and the backend starts again for each', async () => {
   const polls = [() => t.job('voice.gsv', { state: 'done' }), () => t.job('props.cardtable', { state: 'done' })];
-  const t = app([offer('voice.gsv', '1.9.0'), offer('voice.gsv', '1.10.0'), offer('props.cardtable', '1.0.0')], () => {
+  const t = app([offer('voice.gsv', '1.9.0'), offer('voice.gsv', '1.10.0'), offer('props.cardtable', '1.1.0')], () => {
     assert.equal((t.state.shown['props.cardtable'] as WireComponentJob).fraction, 0.4);
     polls.shift()!();
   });
   await t.run();
-  assert.deepEqual(t.sent, ['install voice.gsv 1.10.0', 'install props.cardtable 1.0.0', 'restart voice.gsv', 'restart props.cardtable']);
+  assert.deepEqual(t.sent, ['install voice.gsv 1.10.0', 'install props.cardtable 1.1.0', 'restart voice.gsv', 'restart props.cardtable']);
   t.used.push({ id: 'voice.gsv' }, { id: 'props.cardtable' });
   await t.run();
   assert.deepEqual([t.state.shown, t.sent.length], [{}, 4]);
@@ -53,13 +53,13 @@ test('what is on and not in the app is downloaded, and the backend starts again 
 
 test('a restart of the backend under a download begins it again; a canceled one stays canceled, a failed one says why until a window showed it', async () => {
   const polls = [() => { t.state.live = false; }, () => { t.body.jobs = t.body.jobs.filter((j) => j.id !== 'voice.gsv'); }, () => t.job('props.cardtable', { state: 'failed', reason: 'sha256' })];
-  const t = app([offer('voice.gsv', '1.0.0'), offer('props.cardtable', '1.0.0')], () => polls.shift()!());
+  const t = app([offer('voice.gsv', '1.0.0'), offer('props.cardtable', '1.1.0')], () => polls.shift()!());
   await t.run();
   Object.assign(t.state, { live: true });
   t.body.jobs = [];
   await t.run();
   await t.run();
-  assert.deepEqual(t.sent, [0, 1].flatMap(() => ['install voice.gsv 1.0.0', 'install props.cardtable 1.0.0']));
+  assert.deepEqual(t.sent, [0, 1].flatMap(() => ['install voice.gsv 1.0.0', 'install props.cardtable 1.1.0']));
   assert.deepEqual(Object.entries(t.state.shown).map(([id, at]) => [id, at.reason]), [['props.cardtable', 'sha256']]);
   t.installs.told();
   assert.deepEqual(t.state.shown, {});
@@ -69,15 +69,15 @@ const stored = (id: string, version: string) => ({ id, version, bytes: 1, platfo
 
 test('a stored copy the app cannot launch with is downloaded again only as another version', async () => {
   for (const [version, sent] of [['1.0.0', []], ['1.0.1', ['install voice.gsv 1.0.1', 'restart voice.gsv']], ['0.9.0', ['install voice.gsv 0.9.0', 'restart voice.gsv']]] as const) {
-    const t = app([offer('voice.gsv', version), offer('props.cardtable', '1.0.0')], () => t.job('voice.gsv', { state: 'done' }));
-    t.body.store.installed.push(stored('voice.gsv', '1.0.0'), stored('props.cardtable', '1.0.0'));
+    const t = app([offer('voice.gsv', version), offer('props.cardtable', '1.1.0')], () => t.job('voice.gsv', { state: 'done' }));
+    t.body.store.installed.push(stored('voice.gsv', '1.0.0'), stored('props.cardtable', '1.1.0'));
     await t.run();
     assert.deepEqual(t.sent, sent);
   }
 });
 
 test('an engine older than the app runs with is neither downloaded nor started for, and what is missing is told', async () => {
-  const old = [offer('voice.gsv', '0.1.5'), offer('props.cardtable', '1.0.0')];
+  const old = [offer('voice.gsv', '0.1.5'), offer('props.cardtable', '1.1.0')];
   for (const installed of [[], [stored('voice.gsv', '0.1.5')]]) {
     const t = app(old, () => {}, { wishes: {}, config: { 'plugins.voice': true, voice_provider: 'gsv_cpp' } });
     t.body.store.installed.push(...installed);
@@ -110,7 +110,7 @@ test('what is on and could not be read without a network is downloaded once it i
 });
 
 const BREEZE = { 'plugins.voice': true, voice_provider: 'breeze_cpp' };
-const both = [offer('voice.gsv', '1.0.0'), offer('props.cardtable', '1.0.0')];
+const both = [offer('voice.gsv', '1.0.0'), offer('props.cardtable', '1.1.0')];
 
 test('a package only another version of the app can run is not downloaded, and what was chosen says so', async () => {
   const later = { ...offer('voice.gsv', '2.0.0'), installable: false, needs_app: true }, withdrawn = { ...offer('voice.gsv', '1.5.0'), installable: false, revoked: 'broken build' };
@@ -185,7 +185,7 @@ test('a download asked for once the backend started again with nothing to downlo
   await t.run();
   t.installs.install('props.cardtable', { 'plugins.card_game': true });
   await t.settled();
-  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'restart voice.gsv', 'install props.cardtable 1.0.0',
+  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'restart voice.gsv', 'install props.cardtable 1.1.0',
     'save {"plugins.card_game":true}', 'restart props.cardtable,plugins.card_game']);
 });
 
@@ -214,7 +214,7 @@ test('a canceled download saves nothing and does not come back; two installs sav
   t.installs.install('voice.gsv', { voice_provider: 'gsv_cpp' });
   t.installs.install('props.cardtable', { 'plugins.card_game': true });
   await t.settled();
-  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'install props.cardtable 1.0.0', 'save {"plugins.card_game":true}', 'restart props.cardtable,plugins.card_game', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider']);
+  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'install props.cardtable 1.1.0', 'save {"plugins.card_game":true}', 'restart props.cardtable,plugins.card_game', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider']);
 });
 
 test('a removed component restarts the backend and is not downloaded again under the choice that used it', async () => {

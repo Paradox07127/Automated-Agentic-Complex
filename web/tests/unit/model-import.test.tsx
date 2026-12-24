@@ -20,7 +20,7 @@ const MODEL: HeldModel = {
   format: 'vrm1', members: ['box.vrm'], member: 'box.vrm',
   info: { name: '方块', author: '示例作者', version: null, comment: null, license: {}, mayChange: true, thumbnail: null },
   body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false }, leftOut: [], missingTextures: [], triangles: 12, bytes: 1024,
-  bases: [{ id: 'si', name: '祀', usable: false, reason: 'damaged', lacks: [] }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [] }], base: 'cedar',
+  bases: [{ id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [] }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [] }], base: 'cedar',
 };
 const held = (more: Partial<HeldFile> = {}): HeldFile => ({ index: 0, file: 'box.vrm', kind: 'model', also: [], model: MODEL, error: null, ...more });
 

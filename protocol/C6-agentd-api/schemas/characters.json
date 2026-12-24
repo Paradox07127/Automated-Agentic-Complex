@@ -46,6 +46,10 @@
                   "code"
                 ],
                 "additionalProperties": false
+              },
+              "own_model": {
+                "type": "boolean",
+                "description": "the source of the user's model she was made of is kept"
               }
             },
             "required": [
@@ -54,7 +58,8 @@
               "package",
               "name",
               "installed_at",
-              "unreadable"
+              "unreadable",
+              "own_model"
             ],
             "additionalProperties": false
           },

@@ -62,7 +62,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
           <li key={c.id}>
             <CharacterArt src={c.head} name={c.name} kind="head" w={22} h={22} />
             <b>{c.name}</b>
-            <span>{c.damaged ? t('page.damaged') : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
+            <span>{c.outdated ? t('manage.tag.outdated') : c.damaged ? t('page.damaged') : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
           </li>
         ))}
       </ul>
@@ -212,7 +212,7 @@ export function CharacterPage() {
     fb.ask({
       title: t('page.remove.title', { name: c.name }),
       alarm: t('page.remove.alarm', { count: 1 }),
-      note: `${c.damaged ? t('page.remove.damaged') : ''}${last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : ''}` || undefined,
+      note: `${c.damaged && !c.outdated ? t('page.remove.damaged') : ''}${last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : ''}` || undefined,
       children: <ForgetRow name={c.name} onChange={(on) => (forget = on)} />,
       danger: true,
       confirmLabel: t('page.remove.confirm'),
@@ -242,7 +242,7 @@ export function CharacterPage() {
       alarm: t('page.remove.alarm', { count: cs.length }),
       note: t('page.batch.note', {
         freed: freed !== null ? t('page.batch.freed', { size: sizeText(freed) }) : '',
-        more: `${cs.some((c) => c.damaged) ? t('page.batch.damaged') : ''}${all ? t('page.batch.all') : withCur ? t('page.remove.current') : ''}`,
+        more: `${cs.some((c) => c.damaged && !c.outdated) ? t('page.batch.damaged') : ''}${all ? t('page.batch.all') : withCur ? t('page.remove.current') : ''}`,
       }),
       children: <BatchRows chosen={cs} onChange={(on) => (forget = on)} />,
       danger: true,

@@ -79,6 +79,10 @@
     "reason": "The Operator Pack is damaged or in the wrong format",
     "next": "Re-import this Operator Pack"
   },
+  "package_of_another_version": {
+    "reason": "This Operator Pack is for another version of the app",
+    "next": "Import the Operator Pack made for this version"
+  },
   "nothing_to_undo": {
     "reason": "There is no Operator Pack change to undo",
     "next": "A change can’t be undone once 7 days have passed or a newer change is made"

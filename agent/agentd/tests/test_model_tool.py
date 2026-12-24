@@ -142,6 +142,19 @@ class ModelToolTests(unittest.TestCase):
         self.library.remove("box")
         self.assertFalse((index.parent).exists()); self.assertTrue((self.library.root / "user/box/imports/motion/imports.json").exists())
 
+    def test_a_character_of_another_format_is_made_again_from_her_kept_model_once_her_base_is_new(self):
+        self.installed()
+        whole = {}
+        for path in sorted((self.library.root / "packages").glob("*/*.acchar")):
+            whole[path.parent.name] = path.read_bytes()
+            files = character_library.container.Package(path); files = {name: bytes(files.read(name)) for name in files.names()}
+            files["bundle.json"] = json.dumps(dict(json.loads(files["bundle.json"]), format=1)).encode(); path.unlink(); character_library.container.write(path, files)
+        self.assertEqual([(row["id"], row["reason"]) for row in model_tool.bases(self.library, set(), None)[0]], [("base", "outdated"), ("box", "outdated")])
+        (self.library.root / "packages/base/1.0.0.acchar").write_bytes(whole["base"])
+        again = self.built("rebuild", "box", out="again.acchar")
+        self.library.install(again["package"], replace=True, model=again["model"])
+        self.assertEqual(self.library.package("box").version, "1.0.1")
+
     def test_a_zip_holds_a_mod_beside_the_kinds_it_already_did(self):
         def held(*names):
             path = self.root / "a.zip"

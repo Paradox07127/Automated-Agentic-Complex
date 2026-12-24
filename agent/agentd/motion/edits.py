@@ -2,10 +2,11 @@
 <character>.json, {"switches", "lists", "blend", "links"}, each only what differs from her package. switches: {id: on}, an id an action's,
 or the first clip of a chain that no action holds. lists: {pool: {clip: weight}}, a clip the package's pool lacks being added, 0 taking one
 out. blend: {clip: seconds into it}. links: {clip: {"next", "exit", "hold_seconds"}}, None for none."""
+import json
 import logging
 from pathlib import Path
 
-from character_library import CHAIN_LINKS, MOTION_MAP, read_json
+from character_library import CHAIN_LINKS, MOTION_MAP, container, read_json
 from fsutil import atomic_write_json
 from infra.set_aside import load_json
 
@@ -184,33 +185,29 @@ class MotionEdits:
         if any(edits.values()):
             self._put(character, **edits)
 
-    def take_links(self, library, packages):
-        """Moves the chain edits an earlier version kept in installed packages of library and in their import records into her links."""
-        for package in packages:
+    def take_links(self, library, rows):
+        """Moves the chain edits an earlier version kept beside the packages of library's catalog rows and in its import records into her links."""
+        for row in rows:
             try:
-                self._take_links(library, package)
+                self._take_links(library, row)
             except Exception:  # one package's edits must not keep agentd from starting
-                LOG.exception("motion chains of %s not taken over", package.id)
+                LOG.exception("motion chains of %s not taken over", row["id"])
 
-    def _take_links(self, library, package):
-        from motion_tool import drop_chains
-        links, edits = {}, library.read_imports(package.id, "motion").get("chain_edits", ())
-        if edits:
-            names = {row["name"] for row in read_json(package.resolve(package.native_entry["actor_archive"]))["clips"]}
-            rows = read_json(package.root / MOTION_MAP)["clips"]
+    def _take_links(self, library, row):
+        character, links = row["id"], {}
+        edits, overlay = library.read_imports(character, "motion").get("chain_edits", ()), library.overlay_dir(character, row["version"]) / MOTION_MAP
+        if not edits and not overlay.exists(): return
+        # Read past Package, which refuses one of another format: her edits must not go with it.
+        shipped = json.loads(container.Package(library.root / row["package"]).read(MOTION_MAP))["clips"]
+        rows = read_json(overlay)["clips"] if overlay.exists() else shipped
         for clip, field, value in edits:
             # One that waits for a clip she lacks is kept; one her map lacks though its clips are there was refused.
-            waits = clip not in names or field != "hold_seconds" and value is not None and value not in names
-            if waits or rows.get(clip, {}).get(field) == value:
-                links.setdefault(clip, {})[field] = value
-        rewrote = False
-        if package.root.joinpath(MOTION_MAP)._file() is not None:
-            shipped = package.shipped(MOTION_MAP)["clips"]
-            for clip, row in read_json(package.root / MOTION_MAP)["clips"].items():
-                own = shipped.get(clip, {})
-                if fields := {f: row.get(f) for f in CHAIN_LINKS if row.get(f) != own.get(f)}:
-                    rewrote = True
-                    links[clip] = {**links.get(clip, {}), **fields}
-        if links:
-            self.put_links(package.id, {**links, **self.links(package.id)})
-            drop_chains(library, package, rewrote)
+            waits = clip not in rows or field != "hold_seconds" and value is not None and value not in rows
+            if waits or rows[clip].get(field) == value: links.setdefault(clip, {})[field] = value
+        for clip, now in rows.items():
+            if fields := {f: now.get(f) for f in CHAIN_LINKS if now.get(f) != shipped.get(clip, {}).get(f)}:
+                links[clip] = {**links.get(clip, {}), **fields}
+        if links: self.put_links(character, {**links, **self.links(character)})
+        if edits:
+            from motion_tool import drop_chains
+            drop_chains(library, character)

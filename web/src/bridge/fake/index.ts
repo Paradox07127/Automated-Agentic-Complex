@@ -167,6 +167,8 @@ const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a
 const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096 };
 /** `pkg=damaged` in the page address: the library also holds a package that cannot be read. */
 const DAMAGED = { id: 'unnamed', name: '未命名角色包', en: 'UNKNOWN', damaged: true, appearances: [], active: false, voice: false };
+/** `pkg=outdated` in the page address: two packages of another version of the app, the second made from the user's model. */
+const OUTDATED = (['import', 'rebuild'] as const).map((outdated) => ({ ...DAMAGED, id: `old_${outdated}`, name: '旧版角色包', outdated }));
 /** `pkg=unloadable` in the page address: the renderer did not load 祀's package. */
 const UNLOADABLE = { si: { loadFailure: { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in characters\\si' } } } as const;
 /** A preview built with `VITE_AC_ART=1` serves the demo roster's art under `characters/<id>/`; without it there is none to ask for. */
@@ -446,7 +448,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...(c.id === character && outfit.missing.size > 0 ? { missingOutfits: [...outfit.missing.values()] } : {}),
         ...(c.id === character ? { weaponShown: !weaponHidden.has(c.id) } : {}),
         ...(hashQuery().get('pkg') === 'unloadable' ? UNLOADABLE[c.id as keyof typeof UNLOADABLE] : {}),
-      })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
+      })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : hashQuery().get('pkg') === 'outdated' ? OUTDATED : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
       onLooks: () => none,
       switchTo: async (id) => {
         if (id === SWITCH_REJECT.id) return { ok: false, stage: SWITCH_REJECT.stage, reason: SWITCH_REJECT.reason };

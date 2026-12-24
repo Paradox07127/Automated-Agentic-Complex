@@ -365,7 +365,8 @@
         "no_material": "This Operator has no {{kind}} material",
         "imported": "This Operator was made from your own model too, so it can’t lend its motions",
         "no_body": "This Operator is text-only and has no body",
-        "damaged": "This Operator Pack is damaged"
+        "damaged": "This Operator Pack is damaged",
+        "outdated": "This Operator Pack is for another version of the app"
       },
       "kind": {
         "face": "face",

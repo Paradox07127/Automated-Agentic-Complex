@@ -290,6 +290,16 @@ describe('the character page', () => {
     expect(screen.getByRole('alertdialog').textContent).toContain('其中有损坏的角色包，撤销卸载放回来的仍是损坏的');
   });
 
+  it('says of a character of another version of the app what to do: import her again, or rebuild the one of the user\'s model', async () => {
+    const [, other, own] = await bridge.character.list();
+    vi.spyOn(bridge.character, 'list').mockResolvedValue([other!, own!].map((c, i) => ({ ...c, damaged: true, outdated: i === 0 ? 'import' : 'rebuild' })));
+    const pane = await openManage();
+    expect(pane.getAllByText('需更新')).toHaveLength(2);
+    expect(pane.getByRole('button', { name: `重新导入 ${other!.name}` })).toBeTruthy();
+    expect(pane.getByRole('button', { name: `重做 ${own!.name}` })).toBeTruthy();
+    expect(pane.queryByRole('button', { name: `重新导入 ${own!.name}` })).toBeNull();
+  });
+
   it('says why an uninstall that was to delete her memories did nothing, and that they are gone when only the package stayed', async () => {
     const [other] = (await bridge.character.list()).filter((c) => !c.active);
     const { name } = other!;

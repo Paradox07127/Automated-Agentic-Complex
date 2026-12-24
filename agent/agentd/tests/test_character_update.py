@@ -482,6 +482,17 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertEqual(self.library.install(newer, replace=True)[1], ["雨衣"])
         self.assertEqual((self.worn(), self.records()), ([], [("mod_a", "雨衣", None)]))
 
+    def test_an_update_over_a_package_of_another_format_counts_and_keeps_her_outfit(self):
+        self.dress(); package = self.library.package("fixture"); newer = self.package("1.0.1")
+        root = self.package("1.0.0").with_suffix(""); write_json(root / "bundle.json", dict(read_json(root / "bundle.json"), format=1)); old = pack(root)
+        for call in (Library(self.root / "new").install, self.library.check):
+            with self.assertRaisesRegex(ValueError, "^package_of_another_version$"): call(old)
+        shutil.copyfile(old, package.path)
+        with self.assertRaisesRegex(ValueError, "^package_of_another_version$"): self.library.package("fixture")
+        row = self.library.check(newer)
+        self.assertEqual((row["relation"], row["damaged"], row["installed_imports"], row["outfits_left"]), ("newer", False, dict(outfits=1, motions=0), []))
+        self.assertEqual((self.library.install(newer, replace=True)[1], self.worn(), self.records()), ([], ["mod_a"], [("mod_a", "雨衣", None)]))
+
     def test_a_cut_json_file_of_the_overlay_is_damage_that_an_import_mends_and_undo_puts_back(self):
         self.dress(); overlay = self.library.package("fixture").overlay
         names = [name for name in tree(overlay) if name.endswith(".json")]

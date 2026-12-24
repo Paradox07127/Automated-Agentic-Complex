@@ -861,7 +861,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Uninstalls `id`; `forget`: what she remembers goes first, then her imports with the package; `more`: undo takes it back with the last change. */
   function removePackage(catalog: string, id: string, forget: boolean, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
     return answered(ctx.switcher.hold(async (switchTo) => {
-      const wasDamaged = await ctx.library.roster.damaged(id), left = await leave(readCatalogDocument(catalog), [id], switchTo);
+      const wasDamaged = await ctx.library.roster.unreadable(id) !== null, left = await leave(readCatalogDocument(catalog), [id], switchTo);
       // A damaged one may be current with no renderer up to switch with; the restart below takes her away.
       if ('refused' in left && !wasDamaged) return left.refused;
       const current = 'refused' in left ? await currentCharacter(ctx) : left.current;
@@ -888,7 +888,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         // Not in an answer of agentd yet.
         if (c === undefined) return { ...bare, name, active: id === current };
         const at = c.installed_at !== null && { installedAt: c.installed_at };
-        if ('unreadable' in c) return { ...bare, name: c.name, active: false, ...at, damaged: true };
+        if ('unreadable' in c) return { ...bare, name: c.name, active: false, ...at, damaged: true,
+          ...(c.unreadable.code === 'package_of_another_version' && { outdated: c.own_model ? 'rebuild' : 'import' }) };
         const loadFailure = ctx.library.unloadable(id, c.package), active = id === current;
         return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version, stage: c.stage,
           ...Object.fromEntries((Object.keys(c.art) as ArtKind[]).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.${ART_TYPES[kind]}`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
@@ -898,7 +899,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
-      if (await ctx.library.roster.damaged(id)) return { ok: false, stage: null, reason: 'invalid_package' };
+      const reason = await ctx.library.roster.unreadable(id);
+      if (reason !== null) return { ok: false, stage: null, reason };
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
         case 'switched': return { ok: true };
