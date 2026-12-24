@@ -227,7 +227,8 @@
     "source": {
       "chat": "对话中生成",
       "ambient": "空闲时自动生成",
-      "try": "手动生成试播"
+      "try": "手动生成试播",
+      "capture": "从视频提取"
     },
     "kept": "收藏",
     "recent": "最近",
@@ -236,21 +237,24 @@
     "addToTable": "加入动作库",
     "added": "「{{title}}」已加入动作库",
     "oldBody": "为角色的旧模型生成，只能删除",
-    "remove": "确认删除此动作？",
     "removeNote": "删除后将无法恢复，{{ta}}也不会再触发此动作。",
     "failed": {
       "keep": "收藏失败：{{reason}}",
       "unkeep": "取消收藏失败：{{reason}}",
       "remove": "删除失败：{{reason}}",
       "play": "播放动作失败：{{reason}}",
-      "add": "加入动作库失败：{{reason}}"
+      "add": "加入动作库失败：{{reason}}",
+      "rename": "重命名失败：{{reason}}"
     },
     "reason": {
       "plugin_off": "动作生成已关闭",
       "busy": "{{ta}}正忙，请稍后重试"
     },
-    "group": "收藏或最近",
-    "adding": "正在加入动作库"
+    "group": "收藏、最近或导入",
+    "adding": "正在加入动作库",
+    "imported": "导入",
+    "inTable": "已在动作库",
+    "removeBothNote": "{{ta}}的动作和动作库里的都会删除，无法恢复；{{ta}}会自动重新加载。"
   },
   "commit": {
     "offline": "角色未运行",
@@ -311,8 +315,7 @@
       "pending": "、同步待确认 {{count}}",
       "detail": "；{{name}}：{{reason}}",
       "lost": "；「{{name}}」未能迁移至新版本，已为你保留",
-      "gone": "；「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹",
-      "chains_other": "；有 {{count}} 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整"
+      "gone": "；「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹"
     },
     "canceled": "已取消导入"
   },
@@ -518,10 +521,10 @@
       "not_ready": "{{ta}}仍在加载中",
       "character_changed": "当前角色已切换"
     },
-    "failed": "保存失败：{{reason}}",
+    "failed": "没有改成：{{reason}}",
     "backItem": "{{label}}（{{reason}}）",
     "join": "、",
-    "restored": "动作开关已保存 │ 以下项目已自动恢复：{{items}}"
+    "restored": "以下动作已自动恢复：{{items}}"
   },
   "preview": {
     "noPick": "未选中动作",
@@ -530,7 +533,6 @@
     "playing": "桌面播放中 │ {{label}}",
     "hidden": "播放失败：{{ta}}仍处于隐藏状态，请先通过角色菜单显示{{ta}}",
     "unconfirmed": "播放失败：{{ta}}没有响应，请确认{{ta}}已显示后再试",
-    "playLater": "这个动作的编排改过，桌面预览要等角色下次启动才会用新的",
     "stopFailed": "停止失败：{{reason}}"
   },
   "voiceLines": {
@@ -916,8 +918,7 @@
       "texture_layer": "叠了多层的贴图：只用了第一层"
     },
     "lost": "「{{name}}」没能带过来，已为你保留",
-    "gone": "「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹",
-    "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
+    "gone": "「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹"
   },
   "reads": {
     "list": "角色列表",

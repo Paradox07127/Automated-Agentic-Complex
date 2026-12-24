@@ -27,7 +27,7 @@ export const MOTION_GRAPH = {
   schema: 'endfield-motion-graph/v1',
   character: 'si',
   package_key: 'si@1.0.0#0',
-  chain_edits: [],
+  chain_links: {},
   crossfade_s: 0.25,
   groups: [
     { id: 'base', title: '基础站姿与桥接' },

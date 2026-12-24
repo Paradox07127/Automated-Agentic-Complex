@@ -8,7 +8,7 @@ import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
   type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type CompanionBuild,
   companionHello, CURSOR,
-  CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
+  CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback,
   type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
@@ -113,8 +113,12 @@ export type CommandResult = { ok: true } | { ok: false; reason: string };
 export type ActionSpeed = C2a['play_action']['speed'];
 /** A message that takes a `req`, without it: command() numbers it. */
 type Command = { [K in keyof C2a]: 'req' extends keyof C2a[K] ? Omit<C2a[K], 'req'> : never }[keyof C2a];
-export interface MotionOverrides { pools: Record<string, { clip: string; weight: number }[]>;
-  blend_in: Record<string, number> }
+/** What the renderer plays her motions by of agentd's GET /behavior/motion_edits. */
+export interface MotionEdits {
+  switches: Record<string, boolean>;
+  links: Record<string, { next?: string; exit?: string; hold_seconds?: number }>;
+  motion_overrides: { blend_in: Record<string, number> };
+}
 /** `capture_looks`' request: each look's appearance of `character` in the package at `package` with its `overlay`, written as a
  *  `width`×`height` PNG to its absolute `file`. */
 export interface LooksRequest { package: string; overlay: string | null; character: string; width: number; height: number;
@@ -182,8 +186,6 @@ export interface LinkOptions {
   touchSettings?(): TouchSettings;
   /** config.json `sound_output_device`; empty: the system's default. */
   soundOutput?(): string;
-  /** Each `set_motion_overrides` written, with the character it is for. */
-  onMotionSettings?(character: string): void;
   /** The character when `hello.character` is omitted or empty. */
   defaultCharacter?: () => string | null;
 }
@@ -535,7 +537,7 @@ export class HostLink {
       case 'motion_request': o.onMotionRequest?.(body(m)); break;
       case 'placement': c.placement = m; break;
       case 'ack': this.handleAck(m); break;
-      case 'captured': case 'captured_looks': case 'motion_overrides': case 'mod_settings': this.handleReply(m); break;
+      case 'captured': case 'captured_looks': case 'mod_settings': this.handleReply(m); break;
       case 'character_changed': case 'character_change_failed': this.handleCharacterReply(m); break;
       case 'appearance_changed': case 'appearance_change_failed': this.handleAppearanceReply(m); break;
       case 'layers_changed': case 'layers_change_failed': this.handleLayersReply(m); break;
@@ -779,7 +781,6 @@ export class HostLink {
     c.out.push({ line, key, bytes });
     c.outBytes += bytes;
     this.flush(c);
-    if (m.type === 'set_motion_overrides') this.options.onMotionSettings?.(m.character);
     return true;
   }
 
@@ -825,7 +826,7 @@ export class HostLink {
     else this.settle(m.req, open, m.ok ? { ok: true } : { ok: false, reason: m.error ?? '' }, m);
   }
 
-  private handleReply(m: A2c['captured' | 'captured_looks' | 'motion_overrides' | 'mod_settings']): void {
+  private handleReply(m: A2c['captured' | 'captured_looks' | 'mod_settings']): void {
     const open = m.req === null ? undefined : this.requests.get(m.req);
     // Her own `mod_settings` report has a null `req`.
     if (m.req === null || open?.reply !== m.type || !open.acked) return this.options.log(`${m.type} req=${m.req} ignored: no acked request for it`);
@@ -1123,11 +1124,13 @@ export class HostLink {
     return setTimeout(fn, seconds * 1000 * (this.options.timeScale ?? 1));
   }
 
-  /** Asks her to switch, with the character's remembered look; the reply or the LINK_TIMING.character timeout comes as a `character` event. */
-  sendSetCharacter(id: string, appearance: string | null): boolean {
+  /** Asks her to switch, or with `reload` to load the package of the one she shows again, with the character's remembered look; the reply or the LINK_TIMING.character timeout comes as a `character` event. */
+  sendSetCharacter(id: string, appearance: string | null, reload = false): boolean {
     const c = this.conn;
     if (c === null) return false;
-    const m: C2a['set_character'] = { v: 1, type: 'set_character', id };
+    const m: C2a['set_character'] = { v: 1, type: 'set_character', id, ...(reload && { reload }) };
+    // Her list is the old package's.
+    if (reload) this.latestActions.delete(id);
     if (appearance !== null) m.appearance = appearance;
     const hidden = this.options.remembered?.hiddenLayers(id);
     if (hidden) m.hidden_layers = hidden;
@@ -1318,18 +1321,10 @@ export class HostLink {
     return this.send({ ...input, v: 1, type: 'set_presentation', req, character });
   }
 
-  /** `character`'s whole set; resolves with what she took of it. */
-  async setMotionOverrides(character: string, { pools, blend_in }: MotionOverrides): Promise<MotionOverridesReceipt> {
-    const c = this.listing('actions');
-    if (c === null) throw new ActionFailure('failed', i18n.t('appMain:shared.motionsUnsupported'));
-    const m = { v: 1, type: 'set_motion_overrides', character, chains: {}, pools, blend_in } as const;
-    if (Buffer.byteLength(JSON.stringify({ ...m, req: c.nextReq })) >= MAX_LINE) {
-      this.options.log(`set_motion_overrides character=${character} not sent: over ${MAX_LINE} bytes`);
-      throw new ActionFailure('failed', i18n.t('appMain:link.overridesTooLarge'));
-    }
-    const receipt = await this.request(c, m, 'motion_overrides', LINK_TIMING.ack,
-      (why) => refusal(why, i18n.t('appMain:link.overridesBusy'), i18n.t('appMain:link.overridesRefused')));
-    return { ...receipt, truncated: receipt.truncated === true };
+  /** The chain edits and blends she plays `character`'s motions by, and her switches. */
+  saveMotionEdits(character: string, { switches, links, motion_overrides: { blend_in } }: MotionEdits): void {
+    this.send({ v: 1, type: 'set_motion_overrides', character, links, blend_in });
+    this.saveSwitches(character, switches).catch((e: unknown) => this.options.log(`switches of ${character} not sent: ${errorText(e)}`));
   }
 
   /** The chain from `start` once, a user play as playListed's; `action_played` with `chain` follows an ok `ack`. */

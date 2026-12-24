@@ -32,7 +32,7 @@ BODIES = {"POST /memory/facts": {"text": "喜欢乌龙茶"}, "POST /memory/facts
           "PUT /memory/facts/:fact_id/quiet": {"quiet": True},
           "PATCH /memory/facts/:fact_id": {"text": "喜欢红茶", "expected_version": 1}}
 # A value for each path parameter that its route's pattern takes; others take 32 zeros.
-VALUES = {"motion_id": "gm-0123456789abcdef", "clip_id": "mc-0123456789abcdef", "session_id": "own:" + "0" * 12,
+VALUES = {"motion_id": "gm-0123456789abcdef", "clip_id": "clip-0123456789abcdef", "session_id": "own:" + "0" * 12,
           "request_id": "0" * 12, "source_id": "obs-" + "0" * 32, "brief_id": "daily-2026-12-22",
           "delivery_id": "delivery-" + "0" * 32, "episode_id": "1", "item_id": "seg-1"}
 

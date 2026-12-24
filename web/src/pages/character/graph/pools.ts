@@ -1,5 +1,4 @@
 // The pools the runtime draws chain starts from, read off the graph's clip uses. Only event pools and idle tiers can be overridden.
-import { WEIGHT_NORMAL } from '../../../../../protocol/ui-bridge/motion.mts';
 import type { MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
 import { labelTable } from '../../../features/labelTable';
@@ -28,12 +27,10 @@ const KINDS = new Set<string>(['event', 'tier', 'activity', 'intent', 'speech'])
 const LOCKED: Record<string, string> = labelTable(['activity', 'intent', 'speech'] as const, (id) => i18next.t(`motions:pool.locked.${id}`));
 
 const editable = (kind: PoolKind, key: string) => kind === 'event' || (kind === 'tier' && /^idle\.t\d+$/.test(key));
-/** A pack's weight as an override stores it. */
-export const asWeight = (w: number | null | undefined) => Math.min(100000, Math.max(1, Math.round((w ?? 1) * WEIGHT_NORMAL)));
-/** The slider's scale: 5 is WEIGHT_NORMAL, 1 a tenth of it, 9 ten times it. */
+/** The slider's scale: 5 is the weight 1, 1 a tenth of it, 9 ten times it. */
 export const OFTEN = { min: 1, normal: 5, max: 9 };
-export const oftenOf = (weight: number) => Math.min(OFTEN.max, Math.max(OFTEN.min, Math.round((OFTEN.normal + 4 * Math.log10(weight / WEIGHT_NORMAL)) * 10) / 10));
-export const weightOf = (often: number) => Math.round(WEIGHT_NORMAL * 10 ** ((often - OFTEN.normal) / 4));
+export const oftenOf = (weight: number) => Math.min(OFTEN.max, Math.max(OFTEN.min, Math.round((OFTEN.normal + 4 * Math.log10(weight)) * 10) / 10));
+export const weightOf = (often: number) => Math.round(100 * 10 ** ((often - OFTEN.normal) / 4)) / 100;
 
 export function poolsOf(g: MotionGraph, mg?: MotionGroups): Pool[] {
   const pools = new Map<string, Pool>();
@@ -58,11 +55,11 @@ export function poolsOf(g: MotionGraph, mg?: MotionGroups): Pool[] {
   return mg ? sorted([...found, ...emptyPools(mg, g, found)]) : found;
 }
 
-/** agentd's event pools no clip of the graph uses that it proposes or refuses clips for, each in the group of its relatives. */
+/** agentd's event pools no clip of the graph uses, each in the group of its relatives. */
 function emptyPools(mg: MotionGroups, g: MotionGraph, have: Pool[]): Pool[] {
   const out: Pool[] = [];
   for (const [key, x] of Object.entries(mg.pools)) {
-    if (editable('tier', key) || have.some((p) => p.key === key) || x.pack.length > 0 || x.proposal.length + x.rejected.length === 0) continue;
+    if (editable('tier', key) || have.some((p) => p.key === key) || x.pack.length > 0) continue;
     const base = key.split('@')[0]!;
     const prefix = key.split('.')[0];
     const group = g.groups.some((y) => y.id === base) ? base : (have.find((p) => p.key.split('.')[0] === prefix)?.group ?? 'idle');
@@ -72,7 +69,7 @@ function emptyPools(mg: MotionGroups, g: MotionGraph, have: Pool[]): Pool[] {
 }
 
 /** The pack's pool as an override starts it. */
-export const packEntries = (p: Pool): MotionPoolEntry[] => p.entries.map((e) => ({ clip: e.clip, weight: asWeight(e.weight) }));
+export const packEntries = (p: Pool): MotionPoolEntry[] => p.entries.map((e) => ({ clip: e.clip, weight: e.weight ?? 1 }));
 
 export function candidates(g: MotionGraph, ix: GraphIndex, posture: string, have: MotionPoolEntry[]): string[] {
   return Object.keys(g.chains).filter((k) => !danceChain(ix, k) && (ix.clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));

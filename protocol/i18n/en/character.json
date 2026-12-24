@@ -229,7 +229,8 @@
     "source": {
       "chat": "Generated in chat",
       "ambient": "Generated while idle",
-      "try": "Generated in preview"
+      "try": "Generated in preview",
+      "capture": "Taken from a video"
     },
     "kept": "Favorites",
     "recent": "Recent",
@@ -238,21 +239,24 @@
     "addToTable": "Add to Library",
     "added": "“{{title}}” added to the Library",
     "oldBody": "Made for an older model of the Operator; it can only be deleted",
-    "remove": "Delete this motion?",
     "removeNote": "Once deleted, this motion cannot be restored and the Operator will no longer perform it.",
     "failed": {
       "keep": "Could not favorite: {{reason}}",
       "unkeep": "Could not remove favorite: {{reason}}",
       "remove": "Could not delete: {{reason}}",
       "play": "Could not play motion: {{reason}}",
-      "add": "Could not add to Library: {{reason}}"
+      "add": "Could not add to Library: {{reason}}",
+      "rename": "Couldn’t rename: {{reason}}"
     },
     "reason": {
       "plugin_off": "Motion generation is off",
       "busy": "The Operator is busy; try again shortly"
     },
-    "group": "Favorites or recent",
-    "adding": "Adding to the Library"
+    "group": "Favorites, recent or imported",
+    "adding": "Adding to the Library",
+    "imported": "Imported",
+    "inTable": "In the motion library",
+    "removeBothNote": "This deletes it from the Operator’s motions and from the motion library, and cannot be undone. The Operator will reload afterward."
   },
   "commit": {
     "offline": "Operator Not Running",
@@ -316,9 +320,7 @@
       "pending": ", awaiting sync confirmation {{count}}",
       "detail": "; {{name}}: {{reason}}",
       "lost": "; “{{name}}” could not be carried over to the new version and is kept for you",
-      "gone": "; “{{name}}” couldn’t be carried over and its files are incomplete; choose its original mod folder under Appearance",
-      "chains_one": "; {{count}} Motion editor change could not be carried over to the new version; you can redo it in Operator › Motion editor",
-      "chains_other": "; {{count}} Motion editor changes could not be carried over to the new version; you can redo them in Operator › Motion editor"
+      "gone": "; “{{name}}” couldn’t be carried over and its files are incomplete; choose its original mod folder under Appearance"
     },
     "canceled": "Import canceled"
   },
@@ -532,10 +534,10 @@
       "not_ready": "The Operator is still loading",
       "character_changed": "The current Operator has changed"
     },
-    "failed": "Couldn’t save: {{reason}}",
+    "failed": "Not changed: {{reason}}",
     "backItem": "{{label}} ({{reason}})",
     "join": ", ",
-    "restored": "Motion switches saved │ These were turned back automatically: {{items}}"
+    "restored": "These were turned back automatically: {{items}}"
   },
   "preview": {
     "noPick": "No motion selected",
@@ -544,7 +546,6 @@
     "playing": "Playing on Desktop │ {{label}}",
     "hidden": "Couldn’t play: the Operator is still hidden. Show it from the Operator menu first.",
     "unconfirmed": "Couldn’t play: the Operator didn’t respond. Make sure the Operator is shown, then try again.",
-    "playLater": "This motion was changed in the Motion Editor. The desktop plays the new one after the Operator next starts",
     "stopFailed": "Couldn’t stop: {{reason}}"
   },
   "voiceLines": {
@@ -939,9 +940,7 @@
       "texture_layer": "Layered textures: only the first layer is used"
     },
     "lost": "“{{name}}” couldn’t be carried over and is kept for you",
-    "gone": "“{{name}}” couldn’t be carried over and its files are incomplete; choose its original mod folder under Appearance",
-    "chains_one": "{{count}} Motion editor change couldn’t be carried over; you can redo it in Operator › Motion editor",
-    "chains_other": "{{count}} Motion editor changes couldn’t be carried over; you can redo them in Operator › Motion editor"
+    "gone": "“{{name}}” couldn’t be carried over and its files are incomplete; choose its original mod folder under Appearance"
   },
   "reads": {
     "list": "the Operator list",

@@ -10,18 +10,20 @@ import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
+const LINKS = { think_loop: { hold_seconds: 4 } };
+
 function setup(settings: Record<string, unknown> = {}) {
   const calls: [string, unknown][] = [], state = { running: true, settings, switches: { wave: false } as Record<string, boolean>, link: null as HostLink | null, hidden: [] as string[] };
   const shown: [string, Record<string, boolean>][] = [];
   const reports = rendererReports({
     agentd: { request: async (_method, path, json) => {
       calls.push([path, json]);
-      return { status: 200, body: Buffer.from(JSON.stringify(path === '/behavior/motion_prefs' ? { switches: state.switches, motion_overrides: { adjusted: [] } } : {})) };
+      return { status: 200, body: Buffer.from(JSON.stringify(path.startsWith('/behavior/motion_edits') ? { switches: state.switches, links: LINKS, motion_overrides: { pools: {}, blend_in: { nod: 0.5 } } } : {})) };
     } },
     agentdRunning: () => state.running, withBodyState: (put) => put(null), settings: () => state.settings, weaponHidden: () => state.hidden.includes('weapon'), log: () => {}, companionLog: () => {},
-    motionSwitches: (character, switches) => {
-      shown.push([character, switches]);
-      state.link?.saveSwitches(character, switches).catch(() => {});
+    motionEdits: (character, edits) => {
+      shown.push([character, edits.switches]);
+      state.link?.saveMotionEdits(character, edits);
     },
   });
   return { reports, state, shown, posted: (path: string) => calls.filter((c) => c[0] === path).map((c) => c[1]) };
@@ -76,8 +78,8 @@ test('with 状态影响行为 off agentd is told so when it starts', async () =>
   assert.deepEqual(posted('/character/state/switch'), [{ affects_behavior: false }]);
 });
 
-test('her pools go to agentd with each list and her switches come back beside the settings; a stopped speech and one cut by a lost link reach agentd', async () => {
-  const { reports, state, shown, posted } = setup({ look_at_cursor: false, motion_overrides: { aster: { pools: {}, blend_in: { nod: 0.5 } } } });
+test('her motion edits are asked of agentd with each list and go to the renderer, her switches beside the settings; a stopped speech and one cut by a lost link reach agentd', async () => {
+  const { reports, state, shown, posted } = setup({ look_at_cursor: false });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {},
     remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: () => settingRows(state.settings) }, ...reports.options });
@@ -85,15 +87,17 @@ test('her pools go to agentd with each list and her switches come back beside th
   link.on(reports.linkEvent);
   await link.start();
   link.rendererStarted();
-  const a = new FakeAvatar(link), prefs = () => posted('/behavior/motion_prefs');
+  const a = new FakeAvatar(link);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['actions', 'ack', 'motion_overrides', 'playback'] });
-    const put = { character_id: 'aster', motion_overrides: { pools: {}, blend_in: { nod: 0.5 } } };
     for (const [n, wave] of [false, true].entries()) {
       state.switches = { wave, a_chain: false };
       a.send({ type: 'actions', character: 'aster', actions: [], switches: { wave: true, look_cursor: true, drag_sway: true } });
       assert.ok(await until(2, () => shown.length === n + 1));
-      assert.deepEqual([prefs()[n], shown[n]], [put, ['aster', state.switches]]);
+      assert.deepEqual([posted('/behavior/motion_edits?character_id=aster').length, shown[n]], [n + 1, ['aster', state.switches]]);
+      assert.ok(await until(2, () => a.got.filter((m) => m.type === 'set_motion_overrides').length === n + 1));
+      const { links, blend_in } = a.last('set_motion_overrides')! as unknown as { links: unknown; blend_in: unknown };
+      assert.deepEqual([links, blend_in], [LINKS, { nod: 0.5 }]);
       const drawn = JSON.stringify({ wave, look_cursor: false, drag_sway: true });
       assert.ok(await until(2, () => JSON.stringify(a.last('set_action_switches')?.switches) === drawn), 'she keeps the setting and is told no chains');
     }

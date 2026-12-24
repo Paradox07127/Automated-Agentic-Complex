@@ -10,7 +10,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import LAST, MOTION_MAP, NEW, SUFFIX, UNDO_S, Library, Package, PackagePath, export_package, need, package_failure, read_json, version_key
+from character_library import LAST, NEW, SUFFIX, UNDO_S, Library, Package, PackagePath, export_package, need, package_failure, read_json, version_key
 
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
 WORK = "character-import-"
@@ -85,23 +85,11 @@ def without(package, stage, left_out):
     """package read with an overlay under the directory stage that holds none of the additions left_out, each KIND:ID."""
     from motion_tool import motion_import, on_stage
     from outfit_tool import strip
-    edit, chain_edit = motion_import(".edit"), motion_import(".chain_edit")
+    edit = motion_import(".edit")
     left_out = [item.partition(":")[::2] for item in left_out]
     outfits = [ident for kind, ident in left_out if kind == "outfit"]
     if outfits: package = strip(package, stage / "outfits", outfits)
     gone = [ident for kind, ident in left_out if kind in ("motion", "dance")]
-    clips = {report["action"]["clip"] for _, report in (edit.imported_report(package, ident) for ident in gone) if report}
-    # A clip that leads on to one that goes leads on as the package ships it, else to none.
-    links = [(clip, field) for clip, row in read_json(package.root / MOTION_MAP)["clips"].items() for field in ("next", "exit")
-             if row.get(field) in clips] if clips else []
-    if links:
-        package, shipped = on_stage(package, stage / "chains"), package.shipped(MOTION_MAP)["clips"]
-        before = {link: value for link in links if (value := shipped.get(link[0], {}).get(link[1])) not in clips}
-        proposal = dict(schema=chain_edit.SCHEMA, character=package.id, package_key=package.key_text)
-        for edits in ([{"op": "set", "clip": clip, field: before.get((clip, field))} for clip, field in links],
-                      [{"op": "set", "clip": clip, field: None} for clip, field in links], [dict(op="restore")]):
-            try: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=edits)); break
-            except chain_edit.Refused: continue
     for n, (kind, ident) in enumerate(left_out):
         if kind == "outfit" or kind == "music" and ident in gone: continue
         package = on_stage(package, stage / str(n))
@@ -163,13 +151,13 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
-            doc, lost, chains_left = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model, expect=args.expect,
+            doc, lost = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model, expect=args.expect,
                                         undo=LAST if args.same_change else NEW,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             import outfit_tool
             gone = outfit_tool.unkept(library, Package(args.source).id) if lost else []
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=[name for name in lost if name not in gone],
-                          not_kept=[name for name in lost if name in gone], chain_edits_not_carried_over=chains_left)
+                          not_kept=[name for name in lost if name in gone])
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])

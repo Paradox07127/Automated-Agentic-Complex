@@ -13,11 +13,7 @@
     "min": "{{n}} min"
   },
   "settings": {
-    "saveFailed": {
-      "failed": "The Operator view didn’t accept the changes",
-      "not_stored": "Couldn’t write the settings file",
-      "character_changed": "The current Operator has changed"
-    },
+    "characterChanged": "The current Operator has changed",
     "adjusted": {
       "unknown_pool": "This motion pool isn’t in the Operator pack, or it can’t be changed",
       "unknown_clip": "Some motion clips aren’t in the Operator pack",
@@ -28,11 +24,9 @@
     "noPlay": "Playing on the desktop isn’t supported in this version",
     "noGraph": "This Operator pack has no motion graph yet. Rebuild the Operator pack.",
     "loading": "Loading motions",
-    "saving": "Saving",
-    "savedSkipped_one": "Saved │ {{count}} change not applied",
-    "savedSkipped_other": "Saved │ {{count}} changes not applied",
-    "saveFailedToast": "Couldn’t save the motion settings: {{reason}}",
-    "storedNotApplied": "Saved; the Operator view hasn’t applied it yet",
+    "changing": "The last change is still being applied",
+    "skipped_one": "{{count}} change not applied",
+    "skipped_other": "{{count}} changes not applied",
     "playing": "Playing “{{name}}” on the desktop",
     "playFailed": "Couldn’t play: {{reason}}",
     "keepOne": "A motion pool must keep at least one motion chain",
@@ -69,7 +63,7 @@
     "every": "Every {{range}}"
   },
   "pool": {
-    "adjusted": "Not applied at the last save: {{reason}}",
+    "adjusted": "Not applied: {{reason}}",
     "addLabel": "Add a chain to “{{name}}”",
     "noCandidates": "No chain starts with the same posture are available",
     "add": "Add a Same-Posture Chain Start…",
@@ -146,18 +140,6 @@
       }
     }
   },
-  "groups": {
-    "refused": {
-      "unknown_clip": "Not in the Operator pack",
-      "excluded_family": "Starts or ends in an excluded pose family",
-      "no_return": "Can’t get back to the base stance",
-      "stance_mismatch": "Posture doesn’t match the motion pool"
-    },
-    "suggested": "Operator Suggestions",
-    "accept": "Accept",
-    "ignore": "Ignore",
-    "rejected": "Not Included"
-  },
   "path": {
     "family": {
       "dialog": "Talking Stance",
@@ -176,9 +158,7 @@
     }
   },
   "reasons": {
-    "bad_proposal": "Invalid proposal: wrong format, wrong Operator, or no changes. Make the change again.",
     "stale": "Something else just changed the Operator pack. It was read again; make the change once more.",
-    "bad_edit": "This change has an invalid format",
     "unknown_clip": "The Operator pack has no motion clip {{x}}",
     "unknown_chain": "The Operator pack has no motion chain starting with {{x}}",
     "bad_index": "Invalid position: the first segment of a motion chain can’t be replaced or have clips inserted before it",
@@ -192,16 +172,9 @@
     "pool_start_family_unbridged": "{{x}} in the motion pool has no transition between its starting pose and the base stance",
     "pool_chain_end_off_base": "The motion chain of {{x}} in the motion pool doesn’t end on the base stance",
     "game_clip": "“{{x}}” is a game clip and keeps the game’s timing",
-    "held_exit": "{{x}} loops until the motion is told to end, then can only go on to one closing motion; this change gives it two different ones",
     "held_reentry": "After {{x}} stops looping, the motion is closing; another motion that loops until told to end can’t follow, or it would never finish",
     "variant_return": "{{x}} is a small motion played during an idle loop. It must go straight back to that loop, so nothing else can follow it",
     "resting_loop": "{{x}} is the stance held once a motion is over. It keeps playing, so nothing can follow it and it can’t take a hold time"
-  },
-  "failures": {
-    "busy": "An Operator switch or another import is still in progress. Try again later.",
-    "validate_failed": "The changed Operator pack didn’t pass its checks, so the original pack is unchanged. Try again, and copy diagnostics if it keeps failing.",
-    "invalid_args": "This change wasn’t submitted because its content has the wrong format. Make it again; if it keeps happening, copy diagnostics.",
-    "not_implemented": "Changing a motion chain’s structure isn’t supported in this version"
   },
   "graph": {
     "title": "Motion Editor",
@@ -215,7 +188,6 @@
     "problems_one": "Problem",
     "play": "Try on Desktop",
     "playPick": "Select a chain in the graph first",
-    "playLater": "This chain was just changed. The desktop tries the new one after the Operator next starts; play it on the timeline below for now.",
     "refused": "Not changed: {{reason}}",
     "noCharacter": "No Operator to edit: none is active on the desktop",
     "library": "Clip library",
@@ -328,7 +300,7 @@
     "restore": {
       "button": "Restore",
       "title": "Restore the pack’s original chains?",
-      "note": "Everything you replaced, inserted or gave a new hold goes back. You can undo this under “···” of the Operator Package for 7 days, until the next change. How often motions come, triggers, blend-ins and switches stay, and so do the motions you imported.",
+      "note": "Everything you replaced, inserted or gave a new hold goes back; until you leave this page, Undo at the top brings it back. How often motions come, triggers, blend-ins and switches stay, and so do the motions you imported.",
       "confirm": "Restore"
     },
     "timeline": "Timeline",

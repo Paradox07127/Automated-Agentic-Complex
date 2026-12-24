@@ -246,14 +246,14 @@ test('avatar.setActionSwitches: agentd answers each save, she gets the table it 
   let table: Record<string, boolean> = { wave: true, idle: true };
   const mirrored: Record<string, boolean>[] = [];
   const avatar = { currentCharacter: 'aster', actions: async () => ({ switches: {}, actions: [{ id: 'wave', name: 'wave', section: 'idle', trigger: '', duration: 1, missing: null, required_reason: null }] }),
-    saveSwitches: async (_character: string, switches: Record<string, boolean>) => { mirrored.push(switches); } };
+    saveMotionEdits: (_character: string, { switches }: { switches: Record<string, boolean> }) => { mirrored.push(switches); } };
   const agentd = { json: async (method: string, path: string, body?: { character_id: string; switches: Record<string, boolean> }) => {
-    if (method === 'GET') return { status: 200, body: { switches: table, adjusted: [], clips: { wave: ['wave_start'] }, titles: { wave: '招手' } } };
+    if (method === 'GET') return { status: 200, body: { switches: table, adjusted: [], clips: { wave: ['wave_start'] }, durations: {}, titles: { wave: '招手' } } };
     if (body!.switches.none !== undefined) return { status: 400, body: { error: 'unknown_action' } };
-    assert.deepEqual([path, body!.character_id], ['/behavior/action_switches', 'aster']);
+    assert.deepEqual([path, body!.character_id], ['/behavior/motion_edits', 'aster']);
     await sleep(20);
     table = { ...table, ...body!.switches, idle: true };
-    return { status: 200, body: { switches: table, adjusted: 'idle' in body!.switches ? [{ id: 'idle', reason: 'required' }] : [] } };
+    return { status: 200, body: { switches: table, adjusted: 'idle' in body!.switches ? [{ key: 'idle', reason: 'required' }] : [] } };
   } };
   const ops = new Map(Object.entries(avatarOps({ surface: 'main', routes, avatar, agentd, config: { path: join(tmpdir(), 'no-config.json') } } as unknown as OpsContext))), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);

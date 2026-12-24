@@ -1,5 +1,5 @@
-# What the instant backend alone imports, for the component the app installs (tools/release/build_mocap_component.py).
-# lock: MACOSX_DEPLOYMENT_TARGET=14.0 uv pip compile --generate-hashes --python-platform aarch64-apple-darwin --python-version 3.12 -c requirements-mac.lock requirements-instant-mac.in -o requirements-instant-mac.lock
+# What the mocap service imports, for setup_mac.py and the component the app installs (tools/release/build_mocap_component.py).
+# lock: MACOSX_DEPLOYMENT_TARGET=14.0 uv pip compile --generate-hashes --python-platform aarch64-apple-darwin --python-version 3.12 requirements-instant-mac.in -o requirements-instant-mac.lock
 
 mediapipe==1.3.0
 numpy==2.5.5

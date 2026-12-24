@@ -3,16 +3,16 @@ import type { ModSettingsOps } from './modSettings';
 import type { MotionChainOps } from './motionChain';
 import type { ActionSpeed } from './protocol';
 
-/** One clip of a pool and its relative weight, an integer 1–100000. */
+/** One clip of a pool and its relative weight, above 0 up to 100000. */
 export interface MotionPoolEntry {
   clip: string;
   weight: number;
 }
 
 /**
- * The current character's whole override set as config.json `motion_overrides` keeps it. Keys are 1–128 bytes.
+ * The current character's whole override set as agentd keeps it. Keys are 1–128 bytes.
  * `pools`: event key (may end in `@posture`) or idle tier `idle.t<N>` →
- * the whole pool, ≤64 pools of 1–64 distinct clips. `blend_in`: clip → seconds 0–2, ≤512. `{}` leaves that kind to the pack.
+ * the whole pool, ≤64 pools of ≤64 distinct clips, none taking nothing. `blend_in`: clip → seconds 0–2, ≤512. `{}` leaves that kind to the pack.
  */
 export interface MotionOverrides {
   pools: Record<string, MotionPoolEntry[]>;
@@ -24,9 +24,8 @@ export type MotionOverrideAdjusted =
   | { kind: 'pool'; key: string; reason: 'unknown_pool' | 'unknown_clip' | 'excluded_family' | 'no_return' | 'stance_mismatch' }
   | { kind: 'blend_in'; key: string; reason: 'unknown_clip' };
 
-/** `avatar.motionOverrides.set`: entries taken per kind, and every entry not taken (one per pool). */
+/** `avatar.motionOverrides.set`: every entry not taken (one per pool). */
 interface MotionOverridesReply {
-  applied: { pools: number; blend_in: number };
   adjusted: MotionOverrideAdjusted[];
 }
 
@@ -67,12 +66,11 @@ export interface MotionAvatarOps {
   motionOverrides: {
     /** `character`'s stored set; all `{}` when there is none. `character_changed` when another character is current, as set and playChain. */
     get(character: string): Promise<MotionOverrides>;
-    /** Stores the whole set as the user's and sends it; rejects with `not_stored` when it could not be stored, and with `stored_not_applied` (the store
-     *  stays) when her renderer takes no motion settings, is busy and applies them later, or did not take them. */
+    /** Keeps the whole set as the user's and plays by it at once. */
     set(character: string, o: MotionOverrides): Promise<MotionOverridesReply>;
   };
   playChain(character: string, r: PlayChainRequest): Promise<void>;
-  /** Structure proposals: check one, or apply it by rebuilding the character pack. */
+  /** Changes of what her clips lead on to. */
   motionChain: MotionChainOps;
   /** The current appearance's mod switches. */
   modSettings: ModSettingsOps;

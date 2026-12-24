@@ -136,9 +136,6 @@
   "mocap": {
     "live": "实时跟跳",
     "file": "本地视频",
-    "auto": "自动",
-    "instant": "本机极速",
-    "gpu": "高精度 GPU",
     "reason": {
       "no_service": "后台未连接动捕服务",
       "offline": "后台服务未连通",
@@ -185,10 +182,6 @@
     "handsDesc": "识别精细手指动作，会略微增加处理耗时",
     "face": "表情与眼神",
     "faceDesc": "同步视频中人物的面部表情与视线方向",
-    "anime": "二次元修正",
-    "animeDesc": "按二次元角色体型比例优化动作姿态",
-    "engine": "识别方式",
-    "engineDesc": "自动按环境选择；高精度模式需连接显卡服务",
     "previewAria": "实时共享画面预览",
     "stopLive": "停止跟跳",
     "noLivePose": "当前版本的角色画面不支持实时跟跳，请更新应用后再试",
@@ -203,22 +196,26 @@
     "deskSync": "桌面同步中",
     "analyzeOnly": "仅后台分析",
     "liveStopped": "实时跟跳已停止",
-    "hiddenStopped": "主窗口最小化或被遮住时无法跟跳，已停下并释放屏幕采集；点「开始实时跟跳」重新开始",
     "liveReady": "正在准备实时跟跳",
     "liveReadySub": "第一次启动要先载入识别模型，可能要等三分钟左右；认出第一帧后这里就显示状态。不想等可以点「停止跟跳」。",
     "extracting": "提取动捕",
     "extracted": "提取的动作",
     "clipTitle": "{{seconds}} 秒",
-    "clipSub": "自穿模 {{frames}} 帧 │ 手指偏角 {{deg}}°",
     "again": "再提取",
     "pickFirst": "请先选择视频",
     "start": "开始提取",
-    "nothing": "动作提取失败"
+    "nothing": "动作提取失败",
+    "keep": "收藏",
+    "keepSub": "收藏后一直保留",
+    "kept": "已收藏到「动作」页",
+    "keepFailed": "收藏失败：{{reason}}",
+    "saveFailed": "保存设置失败：{{reason}}"
   },
   "reads": {
     "library": "舞蹈库",
     "setlist": "演出列表",
     "detail": "舞蹈详情",
-    "mocap": "视频动捕服务状态"
+    "mocap": "视频动捕服务状态",
+    "mocapOptions": "识别设置"
   }
 }

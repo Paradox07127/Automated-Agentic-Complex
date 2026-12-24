@@ -5,7 +5,6 @@ import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
 import { PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
-import { playsOld, readGraph, type MotionGraph } from './graph/graph';
 import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
 import type { StageStatus } from './Stage';
@@ -84,12 +83,15 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [savedOver, setSavedOver] = useState(o.actions);
   if (savedOver !== o.actions && Object.keys(saved).length > 0) setSaved({});
+  /** The switch whose last flip was not taken, and why. */
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
   const [play, setPlay] = useState<Play | null>(() => (o.playing ? { id: o.playing, t0: Date.now(), speed: 1, loop: false } : null));
   const [owner, setOwner] = useState(o.character);
   if (owner !== o.character) {
     setOwner(o.character);
     setDraft({});
     setSaved({});
+    setRefused(null);
     // The switch restarted the avatar, which ended what she played.
     setPlay(null);
   }
@@ -117,10 +119,11 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     const n = (newest.current[a.id] = (newest.current[a.id] ?? 0) + 1);
     const latest = () => newest.current[a.id] === n;
     setDraft((c) => ({ ...c, [a.id]: on }));
+    setRefused(null);
     const settle = () => latest() && setDraft((c) => Object.fromEntries(Object.entries(c).filter(([id]) => id !== a.id)));
     const failed = (code: string, reason: string) => {
       settle();
-      o.toast(i18next.t('character:save.failed', { reason: saveRefused(code) ?? reason }), { severity: 'danger' });
+      setRefused({ id: a.id, text: i18next.t('character:save.failed', { reason: saveRefused(code) ?? reason }) });
     };
     getBridge()
       .avatar.setActionSwitches(o.character, { [a.id]: on })
@@ -155,8 +158,6 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
           return;
         }
       }
-      const starts = (g: MotionGraph) => g.clips.filter((c) => c.uses.some((u) => u.type === 'action' && u.key === a.id)).map((c) => c.name);
-      if (await playsOld(() => readGraph(of), starts)) return o.toast(i18next.t('character:preview.playLater'), { severity: 'warning' });
       await avatar.playAction(a.id, speed, { loop });
       // The page went, or another character came, while the host was still starting it: nobody here could stop that loop.
       if (gone.current || shown.current !== of) {
@@ -196,6 +197,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   return {
     value,
     apply,
+    refused,
     preview,
     previewing,
     stop,

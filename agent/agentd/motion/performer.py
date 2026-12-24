@@ -81,11 +81,12 @@ Clip = namedtuple("Clip", "id quality meta keys tracks length_s")
 
 class Performer:
     def __init__(self, settings, publish, package, cache_dir, *, offer, trace=lambda kind, trace_id, **fields: None,
-                 client=None, retarget=live_retarget, clock=time.monotonic, service_url=None,
-                 stage=lambda: None, generation=None, titles=lambda: {}, off=set):
+                 client=None, retarget=live_retarget, clock=time.monotonic, service_url=None, stage=lambda: None,
+                 generation=None, titles=lambda: {}, off=set, durations=lambda: {}, tabled=lambda character: {}):
         """service_url: None when the service is off; stage() None keeps her motions in place; titles(): the names the user
-        gave her motions, by action id; off(): the ids of those the user switched off, which no marker of hers plays."""
-        self.titles, self.off = titles, off
+        gave her motions, by action id; off(): the ids of those the user switched off, which no marker of hers plays;
+        durations(): the seconds of those whose chain the user changed; tabled(id): CharacterLibrary.tabled_motions."""
+        self.titles, self.off, self.durations, self.tabled = titles, off, durations, tabled
         self.stage, self.generation = stage, generation
         self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
         self.service_url = service_url
@@ -93,7 +94,7 @@ class Performer:
         self.trace, self.clock = trace, clock
         self.client = client or HttpMotionProvider()
         self.store = MotionStore()
-        self.tried = TriedStore(Path(cache_dir).parent / TRIED_DIR, clock)
+        self.tried = TriedStore(Path(cache_dir).parent / TRIED_DIR, clock, tabled)
         self._retarget = retarget
         self._retargets = {}
         self._playable = (None, [])
@@ -177,7 +178,8 @@ class Performer:
         with self._lock:
             if self._playable[0] != package.key:
                 self._playable = package.key, catalog.playable(package.root)
-            return self._playable[1]
+            now = self.durations()
+            return [(action, now.get(action["id"], length)) for action, length in self._playable[1]]
 
     def play_action(self, action_id, *, generation, trace_id, group):
         length_s = next((length for row, length in self._rows() if row["id"] == action_id), None)
@@ -186,14 +188,19 @@ class Performer:
 
     def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, asked=False):
         """(behavior_id, None) of the perform Spatial admitted, else (None, its reason)."""
-        spec = _perform_spec("b-ga-" + secrets.token_hex(8), "action", {"id": action_id, "length_s": length_s},
-                             generation, trace_id, asked=asked)
+        package = self._current()
+        made = next((motion_id for motion_id, entry in (self.tabled(package.id) if package else {}).items()
+                     if entry["action"] == action_id), None)
+        row = self._row(made)[1] if made else None
+        walks = row is not None and row.get("path") is not None
+        kind, payload = ("motion", _library_motion(package, row)) if walks else ("action", {"id": action_id, "length_s": length_s})
+        spec = _perform_spec("b-ga-" + secrets.token_hex(8), kind, payload, generation, trace_id, asked=asked)
 
         def receipt(phase, reason):
             if phase == "rejected":
                 self.trace("motion.fallback", trace_id, attrs={"reason": reason}, texts=texts)
         spec["receipt"] = receipt
-        admitted, reason = self.offer(spec)
+        admitted, reason = self.offer(spec) if not walks or self.fits(row["path"]) else (False, "no_room")
         if not admitted:
             receipt("rejected", reason)
             return None, reason
@@ -373,6 +380,12 @@ class Performer:
         return self.client.generate(self.service_url, token, parts, timeout=timeout, **options,
                                     **self.settings.parameters)
 
+    def add_captured(self, package, motion_id, meta, keys, title):
+        """Puts a motion taken from the user's video among her motions; without a key no prompt of hers finds it by its title."""
+        self.tried.put(package, motion_id, json.dumps(meta).encode(), keys, prompt=title, key="", source="capture",
+                       length_s=meta["length"], checks=[])
+        return _motion(motion_id, f"{package.id}@{package.version}", meta["length"], False)
+
     def _put_row(self, package, clip, parts, source, checks=(), trim=True):
         self.tried.put(package, clip.id, clip.meta, clip.keys, clip.tracks, prompt=written(parts),
                        key=library_key(parts), source=source, length_s=clip.length_s, checks=list(checks), trim=trim)
@@ -393,10 +406,27 @@ class Performer:
         package = self._current()
         return package, next((r for r in self.library_rows() if r["id"] == motion_id), None)
 
+    def walks(self, package):
+        """{clip in package's table: (whether it fits now, plays it through offer)} of her motions that take her across the
+        stage: the table's own clip of one stays in place."""
+        def walk(motion_id, path):
+            return lambda: self.fits(path), \
+                lambda offer: self.play_kept(motion_id, self.generation(), source="tick", offer=offer)
+        rows = {row["id"]: row for row in self.tried.rows(package) if row["playable"] and row.get("path") is not None}
+        return {entry["clip"]: walk(motion_id, rows[motion_id]["path"])
+                for motion_id, entry in self.tabled(package.id).items() if motion_id in rows}
+
+    def _listed(self, row, tabled):
+        entry = tabled.get(row["id"])
+        return {**{key: row[key] for key in LIBRARY_FIELDS}, "title": row.get("title") or row["prompt"],
+                "travels": row.get("path") is not None, "action": entry and entry["action"]}
+
     def library(self):
         package = self._current()
-        return [{key: row[key] for key in LIBRARY_FIELDS}
-                for row in sorted(self.tried.rows(package) if package else [], key=lambda row: row["created"], reverse=True)]
+        if package is None:
+            return []
+        tabled = self.tabled(package.id)
+        return [self._listed(row, tabled) for row in sorted(self.tried.rows(package), key=lambda row: row["created"], reverse=True)]
 
     def library_rows(self):
         package = self._current()
@@ -408,15 +438,16 @@ class Performer:
     def library_prompts(self):
         seen, prompts = {prompt_key(prompt) for prompt in self._recent}, []
         for row in sorted(self.library_rows(), key=lambda row: (not row["kept"], -row["plays"])):
-            if row["prompt"] and row["checks"] == [] and prompt_key(row["prompt"]) not in seen:
+            if row["key"] and row["prompt"] and row["checks"] == [] and prompt_key(row["prompt"]) not in seen:
                 seen.add(prompt_key(row["prompt"]))
                 prompts.append(row["prompt"])
         return prompts[:REMINDED]
 
-    def keep(self, motion_id, kept):
+    def change(self, motion_id, body):
         """PUT /motions/library/<id>: (the changed row, None), or (None, unknown_motion or library_full)."""
         package = self._current()
-        return (None, "unknown_motion") if package is None else self.tried.keep(package, motion_id, kept)
+        row, problem = (None, "unknown_motion") if package is None else self.tried.change(package, motion_id, body)
+        return row and self._listed(row, self.tabled(package.id)), problem
 
     def forget(self, motion_id):
         package = self._current()
@@ -427,8 +458,6 @@ class Performer:
         clip = row and self.tried.get(package, motion_id)
         if clip is None:
             return None
-        if row.get("path") is not None:
-            return {"ok": False, "reason": "travels", "detail": ""}
         from motion_tool import content_module
         pack = content_module("motion_import.generated").pack
         with tempfile.TemporaryDirectory() as work:
@@ -438,7 +467,7 @@ class Performer:
             # agentd's own interpreter flags: the packaged Python on macOS needs its environment, so no -I there.
             done = subprocess.run([sys.executable, *subprocess._args_from_interpreter_flags(), str(MOTION_TOOL_SCRIPT), "import",
                                    "--library", str(library), "--character", package.id, "--source", str(source),
-                                   "--title", row["prompt"]],
+                                   "--title", row.get("title") or row["prompt"]],
                                   stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", **new_group_options())
         lines = (done.stdout if done.returncode == 0 else done.stderr).strip().splitlines()
         try:
@@ -542,12 +571,12 @@ class Performer:
         if self.service_url is None:
             raise ServiceError("no_service")
         with self._fit_lock:
-            if package.key not in self._retargets:
+            if package.build_key not in self._retargets:
                 model = self.client.health(self.service_url, token).get("model")
                 retarget = self._retarget(package, self.cache_dir)
                 retarget.skeleton(self.client.skeleton(self.service_url, token))
-                self._retargets = {package.key: (retarget, model)}
-            return self._retargets[package.key]
+                self._retargets = {package.build_key: (retarget, model)}
+            return self._retargets[package.build_key]
 
     def prewarm(self, driver):
         if driver != "generated" or self.service_url is None:
@@ -806,8 +835,8 @@ def _rig(package):
 class TriedStore:
     """The index's only writer: each index is read from disk once."""
 
-    def __init__(self, root, clock=time.monotonic):
-        self.root, self.clock = Path(root), clock
+    def __init__(self, root, clock=time.monotonic, tabled=lambda character: {}):
+        self.root, self.clock, self.tabled = Path(root), clock, tabled
         self._lock = threading.Lock()
         self._rows = {}
         self._offered = {}
@@ -829,7 +858,7 @@ class TriedStore:
             if not self._move_versions(package, folder, rows) and not rows:
                 return []
             self._rows[folder] = rows
-            if dropped := self._excess(rows):
+            if dropped := self._excess(folder, rows):
                 self._drop(folder, rows, dropped)
         return [dict(row) for row in self._rows[folder]]
 
@@ -870,9 +899,9 @@ class TriedStore:
     def _seen(self, package, row):
         return {**row, "playable": row["rig"] == self._rig_of(package)}
 
-    def _excess(self, index):
-        now = self.clock()
-        loose = sorted((row for row in index if not row["kept"]), key=lambda row: row["created"])
+    def _excess(self, folder, index):
+        now, tabled = self.clock(), self.tabled(folder.name)
+        loose = sorted((row for row in index if not row["kept"] and row["id"] not in tabled), key=lambda row: row["created"])
         old = [row for row in loose if now - self._offered.get(row["id"], -math.inf) > HOST_WAIT]
         return {row["id"] for row in old[:max(0, len(loose) - LIBRARY_LOOSE)]}
 
@@ -900,7 +929,7 @@ class TriedStore:
                     "length_s": length_s, "checks": checks, "created": time.time(), "played": None, "plays": 0,
                     "kept": False, "path": None if tracks is None else _hull(tracks["path"]),
                     "rig": self._rig_of(package)}]
-                self._drop(folder, index, self._excess(index) if trim else ())
+                self._drop(folder, index, self._excess(folder, index) if trim else ())
             except OSError:
                 shutil.rmtree(clip, ignore_errors=True)
                 raise
@@ -908,7 +937,8 @@ class TriedStore:
     def trim(self, package):
         with self._lock:
             index = self._index(package)
-            self._drop(self._dir(package), index, self._excess(index))
+            folder = self._dir(package)
+            self._drop(folder, index, self._excess(folder, index))
 
     def _write(self, folder, index):
         fsutil.atomic_write_json(folder / "index.json", index)
@@ -957,10 +987,10 @@ class TriedStore:
     def played(self, package, motion_id):
         return self._change(package, motion_id, lambda row: {"played": time.time(), "plays": row["plays"] + 1})
 
-    def keep(self, package, motion_id, kept):
-        """(the changed row, None), or (None, unknown_motion or library_full)."""
-        return self._change(package, motion_id, lambda row: {"kept": kept},
-                            lambda index, row: kept and not row["kept"]
+    def change(self, package, motion_id, body):
+        """body: kept, title or both; (the changed row, None), or (None, unknown_motion or library_full)."""
+        return self._change(package, motion_id, lambda row: body,
+                            lambda index, row: body.get("kept") and not row["kept"]
                             and sum(r["kept"] for r in index) >= LIBRARY_KEPT and "library_full")
 
     def delete(self, package, motion_id):
@@ -986,7 +1016,7 @@ class TriedStore:
             if problem:
                 return None, problem
             row.update(fields(row))
-            self._drop(folder, index, self._excess(index))
+            self._drop(folder, index, self._excess(folder, index))
             return self._seen(package, row), None
 
 

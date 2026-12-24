@@ -1,5 +1,5 @@
 {
- "description": "不合法（校验器要报错）：motion.id 有大写、length_s 超过 10；idle 带了 motion",
+ "description": "不合法（校验器要报错）：motion.id 有大写、length_s 超过 30；idle 带了 motion",
  "messages": [
   {
    "event": "behavior",
@@ -26,7 +26,7 @@
    "motion": {
     "id": "gm-3F9A0C41D27E65B8",
     "package": "birch@1.0.0",
-    "length_s": 12
+    "length_s": 31
    }
   },
   {

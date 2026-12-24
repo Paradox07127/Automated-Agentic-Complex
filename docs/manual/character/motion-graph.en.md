@@ -16,7 +16,7 @@ The most common use is to have her do [motions you imported](motions.md) on her 
 1. Open [Operator › Motions](app:character/motion).
 2. Click "Motion editor" to the right of the tabs. It fills the whole window.
 
-Click the back button at the top left, or press Esc, to leave. **There is no Save button**: each change takes effect and is stored at once, and she stays on the desktop.
+Click the back button at the top left, or press Esc, to leave. **There is no Save button**: each change takes effect at once, and she stays on the desktop.
 
 ## Read the graph
 
@@ -41,7 +41,7 @@ Only one group of motions is shown at a time; switch groups in the drop-down at 
 2. On the right, under "Candidate chains", choose your motion from "Add a Same-Posture Chain Start…". You can also drag a motion from the "Clip library" on the left onto the trigger.
 3. Drag the slider under it towards "Rare" or "Often"; "Normal" is in the middle. You can also click the number and type 1 to 9. The percentage is shown next to the name. A trigger with only one chain has no slider, because it always draws that one.
 
-A trigger holds at most 64 chains and keeps at least one. If you don't want her to do one, click delete next to it. Items marked "Operator Suggestions" are motions the app thinks fit. Click "Accept" to add them, or "Ignore".
+A trigger holds at most 64 chains. If you don't want her to do one, click delete next to it.
 
 Triggers for chat, speech gestures and activities (such as relaxing or sleeping) are controlled by the app. When you open one, it says it can't be changed.
 
@@ -67,23 +67,23 @@ Click the line between two boxes to see how many centimeters the poses differ: u
 
 - **A chain**: click any of its boxes and press play on the timeline below. The "Stage preview" on the left plays it.
 - **A clip**: click "Preview alone".
-- **On the desktop**: click "Try on Desktop" at the top. A chain you replaced a clip in, inserted into or gave a new hold since the Operator started can be tried this way only after she next starts; when she does it on her own, it is already the new one.
+- **On the desktop**: click "Try on Desktop" at the top. A chain you just changed plays as it is now.
 
 ## Go back
 
-Use "Undo" and "Redo" at the top, step by step; each step is stored at once too. You can't undo after leaving this page, but you can still:
+Use "Undo" and "Redo" at the top, step by step; each step takes effect at once. You can't undo after leaving this page, but you can still:
 
 - For triggers and Blend in, click "Reset to default" in their settings.
 - For switches, flip them back.
 
-**To undo everything**: click "Restore" at the top. It undoes all replace, insert and hold changes at once; how often motions come, triggers, Blend in and switches stay as they are, and imported motions are kept too. The button appears only after one of these three was changed.
+**To undo all connections**: click "Restore" at the top. It undoes all replace, insert and hold changes at once; how often motions come, triggers, Blend in and switches stay as they are, and imported motions are kept too. The button appears only after one of these three was changed.
 
 > [!NOTE]
-> When you install another version of the Operator pack, replace, insert and hold changes are carried over. The ones the new version can't take are left out, and the app says how many.
+> The changes you made here stay when you install another version of the Operator pack.
 
 ## A change wasn't accepted
 
-The app checks each replace, insert and hold change first. If it can't work, nothing is changed, and a message says why.
+The app checks each change first. If it can't work, nothing is changed, and the reason shows under the button or slider; for drag and drop and "Undo", a message says why.
 
 | Message | Meaning |
 | --- | --- |
@@ -94,8 +94,6 @@ The app checks each replace, insert and hold change first. If it can't work, not
 | Something else just changed the Operator pack | Motions were imported or deleted in the meantime. Make the change once more |
 
 "Check" at the top lists missing transitions and hard cuts. The Operator pack's own ones show up too.
-
-If a message says some "changes not applied", those items don't match the Operator; the others are saved. Open the matching box to see why.
 
 ## Common problems
 

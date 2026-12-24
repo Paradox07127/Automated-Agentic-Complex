@@ -11,7 +11,7 @@ const titleOk = (t: string) => {
 
 export type MotionEdit = { kind: 'rename'; id: string; title: string } | { kind: 'remove'; id: string };
 
-export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: MotionEdit; removeNote: string; onEdit: (e: MotionEdit | null) => void; library: MotionLibrary }) {
+export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: MotionEdit; removeNote: string; onEdit: (e: MotionEdit | null) => void; library: Pick<MotionLibrary, 'rename' | 'remove'> }) {
   const { t } = useTranslation(['features', 'common']);
   const close = () => onEdit(null);
   const saveTitle = (title: string) => {

@@ -287,6 +287,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.guide.dress(lambda: chooser.pack.annotate if (chooser := self.spatial.chooser) is not None else None)
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
+        self.motion = None
         self.spatial.use_motion(self.motion_chooser(self.character))
         self.returning = Return(self.spatial, lambda: saved_switch(self.privacy_config, "greet_on_resume"),
                                 clock=lambda: self.clock())
@@ -341,7 +342,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.tts_credentials = {}
         self.tts_urls = {}
         self.voice_speed = None
-        self.motion = None
         self.mocap = None
         self.card_table = None
         self.live = self._live_sessions()

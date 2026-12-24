@@ -272,7 +272,7 @@ export function Operator(p: OperatorProps) {
       setRemoving(false);
       p.onMotionsChanged();
     };
-    p.ask({ title: t('motionTable.removeAsk.title', { count: ids.length }), note: t('importPane.removeNote'), danger: true, confirmLabel: t('motionTable.removeAsk.confirm'), onConfirm: () => void run() });
+    p.ask({ title: t('motionTable.removeAsk.title', { count: ids.length }), note: t(ids.some((id) => p.library.byId[id]?.format === 'generated') ? 'herMotions.removeBothNote' : 'importPane.removeNote'), danger: true, confirmLabel: t('motionTable.removeAsk.confirm'), onConfirm: () => void run() });
   };
   const library = removing ? { ...p.library, busy: true } : p.library;
 
@@ -300,7 +300,7 @@ export function Operator(p: OperatorProps) {
     />
   );
   const switchRows = unread || (
-    <MotionSwitches groups={groups} value={m.value} onToggle={m.apply} offline={p.offline} lock={switching} sel={p.motionView === 'switches' ? p.motionRow : undefined} />
+    <MotionSwitches groups={groups} value={m.value} refused={m.refused} onToggle={m.apply} offline={p.offline} lock={switching} sel={p.motionView === 'switches' ? p.motionRow : undefined} />
   );
 
   const motionTabs: Record<Exclude<MotionTab, 'motion'>, { label: string; node: ReactNode }> = {
@@ -311,7 +311,7 @@ export function Operator(p: OperatorProps) {
     },
     generate: {
       label: t('operator.generate'),
-      node: <GenerateTry character={p.current} toast={p.toast} stamp={herPlays} selected={her?.id ?? null} onSelect={(x) => setHerPick(x && { character: p.current, ...x })} />,
+      node: <GenerateTry character={p.current} toast={p.toast} stamp={herPlays} selected={her?.id ?? null} onSelect={(x) => setHerPick(x && { character: p.current, ...x })} onTable={(id) => (setSel(id), setMotionTab('motion'), go({ pane: 'motion', row: id }))} />,
     },
   };
 

@@ -24,7 +24,7 @@ export const mmdSyncResult = (line: string): MmdSyncResult => resultLine(line) a
 interface MmdSyncPorts {
   /** `mmd-sync` for a character with its progress lines; null once `signal` stopped it. Throws the tool's failure. */
   run(character: string, progress: (p: ImportProgress) => void, signal: AbortSignal): Promise<MmdSyncResult | null>;
-  /** Restarts the renderer once she is idle and waits until it is back; at once and without it when `signal` ends the wait. */
+  /** Has her load the package once she is idle and waits for it; at once and without it when `signal` ends the wait. */
   reload(signal: AbortSignal): Promise<void>;
   /** The switch's current character. */
   current(): string | null;

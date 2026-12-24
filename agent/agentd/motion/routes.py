@@ -39,11 +39,11 @@ def _library_item(h, motion, method, motion_id):
         else:
             h.json(404, {"error": "unknown_motion"})
         return
-    row, problem = motion.keep(motion_id, h.body()["kept"])
+    row, problem = motion.change(motion_id, h.body())
     if row is None:
         h.json(404 if problem == "unknown_motion" else 409, {"error": problem})
     else:
-        h.json(200, {key: row[key] for key in performer.LIBRARY_FIELDS})
+        h.json(200, row)
 
 
 def route(h, method, path):

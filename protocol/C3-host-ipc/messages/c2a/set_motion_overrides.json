@@ -7,15 +7,12 @@
     "type": {
       "const": "set_motion_overrides"
     },
-    "req": {
-      "$ref": "../req.json"
-    },
     "character": {
       "type": "string",
       "minLength": 1,
       "maxBytes": 256
     },
-    "chains": {
+    "links": {
       "type": "object",
       "maxProperties": 512,
       "propertyNames": {
@@ -24,41 +21,24 @@
         "maxBytes": 128
       },
       "additionalProperties": {
-        "type": "boolean"
-      }
-    },
-    "pools": {
-      "type": "object",
-      "maxProperties": 64,
-      "propertyNames": {
-        "type": "string",
-        "minLength": 1,
-        "maxBytes": 128
-      },
-      "additionalProperties": {
-        "type": "array",
-        "minItems": 1,
-        "maxItems": 64,
-        "items": {
-          "type": "object",
-          "properties": {
-            "clip": {
-              "type": "string",
-              "minLength": 1,
-              "maxBytes": 128
-            },
-            "weight": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100000
-            }
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 128
           },
-          "required": [
-            "clip",
-            "weight"
-          ],
-          "additionalProperties": false
-        }
+          "exit": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 128
+          },
+          "hold_seconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       }
     },
     "blend_in": {
@@ -79,10 +59,8 @@
   "required": [
     "v",
     "type",
-    "req",
     "character",
-    "chains",
-    "pools",
+    "links",
     "blend_in"
   ],
   "x-capability": "motion_overrides",
@@ -90,29 +68,14 @@
     {
       "v": 1,
       "type": "set_motion_overrides",
-      "req": 4,
       "character": "birch",
-      "chains": {
-        "A_clip_birch_customized_state_chesthugging3_start": false,
-        "A_clip_birch_customized_single_relax_react": true
-      },
-      "pools": {
-        "session.thinking": [
-          {
-            "clip": "A_clip_birch_customized_state_think_start",
-            "weight": 2
-          },
-          {
-            "clip": "A_clip_birch_customized_state_think3_start",
-            "weight": 1
-          }
-        ],
-        "rest.sleep@sit": [
-          {
-            "clip": "A_clip_birch_customized_single_sit_derived_think",
-            "weight": 1
-          }
-        ]
+      "links": {
+        "A_clip_birch_customized_state_think_start": {
+          "next": "A_clip_birch_customized_state_think3_start"
+        },
+        "A_clip_birch_customized_state_think_loop": {
+          "hold_seconds": 6
+        }
       },
       "blend_in": {
         "A_clip_birch_customized_state_think3_start": 0.4,

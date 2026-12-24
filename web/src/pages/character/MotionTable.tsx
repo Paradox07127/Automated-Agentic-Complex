@@ -212,6 +212,8 @@ export function MotionTable(p: MotionTableProps) {
 interface MotionSwitchesProps {
   groups: MotionGroup[];
   value: (a: AvatarAction) => boolean;
+  /** The switch whose last flip was not taken, and why. */
+  refused: { id: string; text: string } | null;
   onToggle: (a: AvatarAction, on: boolean) => void;
   offline: boolean;
   lock: boolean;
@@ -253,12 +255,15 @@ export function MotionSwitches(p: MotionSwitchesProps) {
               {g.rows.map(({ a }) => {
                 const on = p.value(a);
                 const why = [a.trigger, a.requiredReason].filter(Boolean).join(' │ ');
+                const refused = p.refused?.id === a.id && p.refused.text;
                 return (
                   <SRow
                     key={a.id}
                     id={`motion-${a.id}`}
                     title={a.label}
-                    desc={why || undefined}
+                    desc={refused || why || undefined}
+                    descTone={refused ? 'bad' : undefined}
+                    data-keep-description={!!refused || undefined}
                     selected={p.sel === a.id}
                     control={
                       a.requiredReason ? (

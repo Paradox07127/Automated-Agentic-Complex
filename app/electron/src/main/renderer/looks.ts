@@ -49,7 +49,7 @@ export function linkSwitchPorts(o: {
   return {
     ...agentd, agentdRunning: o.agentdRunning, restartAvatar: o.restartAvatar, restartAgentd: o.restartAgentd, passOver: o.passOver,
     renderable: o.renderable, known: o.known,
-    setCharacter: (id) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id)),
+    setCharacter: (id, reload) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id), reload),
     persist: (id) => {
       saveLastCharacter(o.supportDir, id);
       return lastCharacter(o.supportDir) === id;

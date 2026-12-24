@@ -208,7 +208,9 @@ export const PLUGINS = [
     "agentd": {
       "routes": [
         "/motion",
-        "/motions"
+        "/motions",
+        "/motions/library",
+        "/motions/:motion_id"
       ]
     },
     "shell": {
@@ -248,7 +250,9 @@ export const PLUGINS = [
     ],
     "agentd": {
       "routes": [
-        "/mocap"
+        "/mocap",
+        "/motions/library",
+        "/motions/:motion_id"
       ]
     },
     "shell": {

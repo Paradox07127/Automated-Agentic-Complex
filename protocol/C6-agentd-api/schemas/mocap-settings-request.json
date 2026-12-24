@@ -1,16 +1,6 @@
 {
   "type": "object",
   "properties": {
-    "engine": {
-      "enum": [
-        "auto",
-        "instant",
-        "gemx_fah"
-      ]
-    },
-    "anime_style": {
-      "type": "boolean"
-    },
     "include_hands": {
       "type": "boolean"
     },
@@ -23,7 +13,6 @@
   },
   "examples": [
     {
-      "engine": "instant",
       "include_face": false,
       "token": "service-secret"
     }

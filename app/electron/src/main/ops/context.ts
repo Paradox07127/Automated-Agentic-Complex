@@ -88,7 +88,7 @@ export interface OpsContext {
   /** Her appearance, weapon and mod settings. */
   looks?: Pick<AvatarLooks, 'setAppearance' | 'setWeapon' | 'modSettings' | 'saveModSettings'> | null;
   /** The character switch and its package reservation. */
-  switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome'> &
+  switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome' | 'reload'> &
     Partial<Pick<CharacterSwitch, 'emptied'>> | null;
   /** The shared MMD library's bake into the current character and its `sync` events. */
   mmdSync?: { sync: MmdSync; events: EventSource } | null;

@@ -170,7 +170,7 @@ export function CharacterPage() {
     if (wasMotionRun.current && !motionRun) motionsChanged();
     wasMotionRun.current = motionRun;
   });
-  // importMotion resolves once the restarted avatar is back, so its list has the new action.
+  // importMotion resolves once the avatar has loaded again, so its list has the new action.
   const motionImport = useMotionImport(motionsChanged);
   const sw = useSwitch({
     runningTasks: readRunningTasks,

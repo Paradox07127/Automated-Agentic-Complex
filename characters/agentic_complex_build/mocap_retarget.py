@@ -1,8 +1,7 @@
-"""Retarget monocular mocap (SOMA-77 or MHR-70 body joints, 3D hands, facial semantics) onto a character's NativeRig, as a clip
+"""Retarget monocular mocap (MHR-70 joints, facial semantics) onto a character's NativeRig, as a clip
 or frame by frame. Ships in the app's content: no ML framework."""
 from collections import deque
 import io
-import json
 import zipfile
 
 import numpy as np
@@ -25,18 +24,8 @@ LIVE_LOWER = 0.70  # share of the newest pose in a live lower body
 TRAVEL_WINDOW = 31  # frames of the moving average that tells the hips' travel from their sway
 MAX_NPZ_MEMBERS = 64
 MAX_NPZ_UNCOMPRESSED_BYTES = 128 * 1024**2
-
-
-def _digits(first, step):
-    """Each digit's four joints from the hand out, the thumb first."""
-    return [list(range(first + step * k, first + step * k + 4)) for k in range(5)]
-
-
-# By joint count: FAH / MANO-style and GEM-X EgoHand hands, joint 0 the wrist.
-HAND_DIGITS = {21: _digits(1, 4), 25: _digits(1, 5)}
-# MHR-70 lists a digit from its tip in.
-BODY_DIGITS = {'soma77': {'L': _digits(15, 5), 'R': _digits(43, 5)},
-               'mhr70': {'L': [d[::-1] for d in _digits(42, 4)], 'R': [d[::-1] for d in _digits(21, 4)]}}
+# Each digit's four joints from the hand out, the thumb first; MHR-70 lists a digit from its tip in.
+BODY_DIGITS = {side: [list(range(first + 4 * k, first + 4 * k + 4))[::-1] for k in range(5)] for side, first in (('L', 42), ('R', 21))}
 
 
 def _check_npz_bytes(npz_bytes):
@@ -51,10 +40,8 @@ def _check_npz_bytes(npz_bytes):
     need(sum(info.file_size for info in infos) <= MAX_NPZ_UNCOMPRESSED_BYTES, 'mocap_npz_too_large')
 
 
-def _check_joints(joints, fmt, ndim):
-    need(fmt in BODY_DIGITS, 'unsupported_mocap_format')
-    need(joints.ndim == ndim and joints.shape[-1] == 3 and (joints.shape[-2] == 77 if fmt == 'soma77' else joints.shape[-2] >= 65),
-         f'invalid_{fmt}_shape')
+def _check_joints(joints, ndim):
+    need(joints.ndim == ndim and joints.shape[-1] == 3 and joints.shape[-2] >= 65, 'invalid_mocap_shape')
     need(np.isfinite(joints).all(), 'nonfinite_motion')
 
 
@@ -70,18 +57,8 @@ def _safe_basis(right, up):
     return np.stack([x, y, np.cross(x, y)], axis=1)
 
 
-def _body_points(j, fmt):
-    """The semantic 3D points of one frame's joints, which are RH Y-up as every engine gives them."""
-    if fmt == 'soma77':
-        return {
-            'hips': j[0], 'spine': j[1], 'chest': j[2], 'upperChest': j[3], 'neck': j[4], 'head': j[6],
-            'leftUpperArm': j[12], 'leftLowerArm': j[13], 'leftHand': j[14],
-            'rightUpperArm': j[40], 'rightLowerArm': j[41], 'rightHand': j[42],
-            'leftUpperLeg': j[67], 'leftLowerLeg': j[68], 'leftFoot': j[69], 'leftToes': j[71],
-            'rightUpperLeg': j[72], 'rightLowerLeg': j[73], 'rightFoot': j[74], 'rightToes': j[76],
-            'leftIndexMcp': j[20], 'leftLittleMcp': j[35],
-            'rightIndexMcp': j[48], 'rightLittleMcp': j[63],
-        }
+def _body_points(j):
+    """The semantic 3D points of one frame's joints, which are RH Y-up."""
     hips, shoulders = 0.5 * (j[9] + j[10]), 0.5 * (j[5] + j[6])
     neck = j[69] if len(j) > 69 and np.linalg.norm(j[69] - shoulders) < 0.35 else shoulders
     return {
@@ -203,7 +180,7 @@ class MocapRetarget:
         w = 1.0 / (1.0 + float(np.exp(np.clip(lift, -20.0, 20.0))))
         return (w * left + (1.0 - w) * right) * scale + self.rest_ankle_y + self.hip_above_legs * 0.1
 
-    def _solve_frame(self, pts, joints, fmt, hands, contacts, ankle_anchor, scale, hip_height, root0, *, anime_style, include_hands):
+    def _solve_frame(self, pts, joints, contacts, ankle_anchor, scale, hip_height, root0, include_hands):
         """(local rotations, local positions, whether any finger followed the source) of one frame. contacts: each foot's contact
         weight; ankle_anchor: {side: where the planted ankle holds, None in the air}, updated in place."""
         rig, ids = self.rig, self.rig.humanoid
@@ -218,7 +195,7 @@ class MocapRetarget:
             rig.set_world_rotation(q, t, node, swing(unit(w[child, :3, 3] - w[node, :3, 3]), unit(wanted)) @ rig.rotations(w[node]))
 
         hip_delta = basis(unit(pts['rightUpperLeg'] - pts['leftUpperLeg']), unit(pts['neck'] - pts['hips'])) @ self.rig_hip_R.T
-        rig.set_world_rotation(q, t, rig.hips, hip_delta @ (self.idle_hip_R if anime_style else rig.restR[rig.hips]))
+        rig.set_world_rotation(q, t, rig.hips, hip_delta @ self.idle_hip_R)
         t[rig.hips] = [np.clip((pts['hips'][0] - root0[0]) * scale, -1.5, 1.5), np.clip(hip_height, 0.35, 1.35),
                        np.clip((pts['hips'][2] - root0[1]) * scale, -1.5, 1.5)]
 
@@ -233,14 +210,10 @@ class MocapRetarget:
                     name, child = bone(side, name), bone(side, child)
                     aim(ids[name], ids[child], pts[child] - pts[name])
 
-        for side, hand in zip('LR', hands):
+        for side in 'LR':
             if self.wrist_rest[side] is None:
                 continue
-            if hand is not None and np.isfinite(hand).all():
-                digits = HAND_DIGITS[len(hand)]
-                index, little = hand[digits[1][0]] - hand[0], hand[digits[4][0]] - hand[0]
-            else:
-                index, little = (pts[bone(side, x)] - pts[bone(side, 'Hand')] for x in ('IndexMcp', 'LittleMcp'))
+            index, little = (pts[bone(side, x)] - pts[bone(side, 'Hand')] for x in ('IndexMcp', 'LittleMcp'))
             seen = _safe_basis(index, little)
             if seen is not None:
                 node = ids[bone(side, 'Hand')]
@@ -251,27 +224,23 @@ class MocapRetarget:
             if toes in ids:
                 aim(ids[foot], ids[toes], pts[toes] - pts[foot])
 
-        if anime_style:
-            self._plant_feet(q, t, pts, hip_delta, contacts, ankle_anchor, world_R)
-            self._clear_hands(q, t, world_R)
+        self._plant_feet(q, t, pts, hip_delta, contacts, ankle_anchor, world_R)
+        self._clear_hands(q, t, world_R)
 
         tracked = False
-        for side, hand in zip('LR', hands):
+        for side in 'LR':
             points = None
-            if hand is not None and np.isfinite(hand).all():
-                points = [hand[d] for d in HAND_DIGITS[len(hand)]]
-            elif include_hands:
+            if include_hands:
                 # A distant body's fingers collapse to a point or scatter: then the light curl looks better.
-                index = BODY_DIGITS[fmt][side][1]
-                if 0.02 < np.linalg.norm(joints[index[-1]] - joints[index[0]]) < (0.25 if fmt == 'mhr70' else np.inf):
-                    points = [joints[d] for d in BODY_DIGITS[fmt][side]]
+                index = BODY_DIGITS[side][1]
+                if 0.02 < np.linalg.norm(joints[index[-1]] - joints[index[0]]) < 0.25:
+                    points = [joints[d] for d in BODY_DIGITS[side]]
             node = ids[bone(side, 'Hand')]
             hand_world = rig.fk(q, t, [node])
             for digit in range(5):
                 for k, (joint, after, hinge) in enumerate(self.finger_chains[side, digit]):
                     if points is None:
-                        if anime_style:
-                            q[joint] = rotation.compose(rig.q0[joint], rotation.from_rotvec(hinge * np.radians((6.0, 12.0, 8.0)[k])))
+                        q[joint] = rotation.compose(rig.q0[joint], rotation.from_rotvec(hinge * np.radians((6.0, 12.0, 8.0)[k])))
                         continue
                     segment = points[digit][k + 1] - points[digit][k]
                     if np.linalg.norm(segment) < 1e-6:
@@ -280,19 +249,17 @@ class MocapRetarget:
                     w = rig.fk(q, t, [joint, after], on=(node, hand_world))
                     wanted = swing(unit(w[after, :3, 3] - w[joint, :3, 3]), unit(segment)) @ rig.rotations(w[joint])
                     local = rotation.from_matrix(rig.rotations(w[rig.parent[joint]]).T @ wanted)
-                    if anime_style:
-                        turn = rotation.as_rotvec(rotation.compose(rotation.inv(rig.q0[joint]), local))
-                        flexion = np.dot(turn, hinge)
-                        if k and digit:
-                            turn = hinge * np.clip(flexion, np.radians(-5.0), np.radians(105.0))
-                        else:
-                            sideways = turn - flexion * hinge
-                            angle = np.linalg.norm(sideways)
-                            if angle > np.radians(18.0):
-                                sideways = sideways * (np.radians(18.0) / angle)
-                            turn = hinge * np.clip(flexion, np.radians(-15.0), np.radians(95.0)) + sideways
-                        local = rotation.compose(rig.q0[joint], rotation.from_rotvec(turn))
-                    q[joint] = local
+                    turn = rotation.as_rotvec(rotation.compose(rotation.inv(rig.q0[joint]), local))
+                    flexion = np.dot(turn, hinge)
+                    if k and digit:
+                        turn = hinge * np.clip(flexion, np.radians(-5.0), np.radians(105.0))
+                    else:
+                        sideways = turn - flexion * hinge
+                        angle = np.linalg.norm(sideways)
+                        if angle > np.radians(18.0):
+                            sideways = sideways * (np.radians(18.0) / angle)
+                        turn = hinge * np.clip(flexion, np.radians(-15.0), np.radians(95.0)) + sideways
+                    q[joint] = rotation.compose(rig.q0[joint], rotation.from_rotvec(turn))
         return q, t, tracked
 
     def _plant_feet(self, q, t, pts, hip_delta, contacts, ankle_anchor, world_R):
@@ -368,58 +335,22 @@ class MocapRetarget:
             for sign, arm in zip((1, -1), arms):
                 rig.solve_limb(q, t, arm, at[arm[2]] + sign * (unit(between) * (0.068 - distance) * 0.5), endR=world_R(arm[2]))
 
-    def _compute_quality(self, Q, T, contacts):
-        rig, ids = self.rig, self.rig.humanoid
-        world = rig.fk(Q, T)
-        slides, hovers = [], []
-        for side, mask in zip('LR', contacts.T):
-            toe = world[:, ids.get(bone(side, 'Toes'), ids[bone(side, 'Foot')]), :3, 3]
-            hovers.append(np.abs(toe[mask, 1] - self.rest_toe_y) * 1000.0)
-            slides.append((np.linalg.norm(np.diff(toe[:, [0, 2]], axis=0), axis=-1) * 1000.0)[mask[:-1] & mask[1:]])
-        slides, hovers = np.concatenate(slides), np.concatenate(hovers)
-        legs = [ids[bone(side, x)] for side in 'LR' for x in ('UpperLeg', 'LowerLeg', 'Foot')]
-        steps = np.degrees(2.0 * np.arccos(np.clip(np.abs(np.sum(Q[1:, legs] * Q[:-1, legs], axis=-1)), 0.0, 1.0)))
-        sideways = [0.0]
-        for (_, digit), chain in self.finger_chains.items():
-            for joint, _, hinge in chain[1:] if digit else ():
-                turn = rotation.as_rotvec(rotation.compose(rotation.inv(rig.q0[joint]), Q[:, joint]))
-                sideways.append(np.degrees(np.linalg.norm(turn - (turn @ hinge)[:, None] * hinge, axis=-1)).max())
-        left, right, hips, neck = (world[:, i, :3, 3] for i in (ids['leftHand'], ids['rightHand'], rig.hips, self.neck))
-        hit = np.linalg.norm(left - right, axis=-1) < 0.065
-        for hand in (left, right):
-            hit |= np.linalg.norm(hand - style_retarget.segment_closest(hand, hips, neck), axis=-1) < 0.16
-        return {
-            'frames': len(Q),
-            'fps': FPS,
-            'finger_lateral_max_deg': round(float(max(sideways)), 2),
-            'self_collision_frames': int(hit.sum()),
-            'stance_hover_mm': round(float(hovers.mean()), 2) if len(hovers) else None,
-            'foot_slide_mm_per_step': round(float(slides.mean()), 2) if len(slides) else None,
-            'contact_transitions': int(np.sum(np.diff(contacts, axis=0))),
-            'leg_max_step_deg': round(float(steps.max()), 2),
-            'finite': bool(np.isfinite(Q).all() and np.isfinite(T).all()),
-        }
-
-    def retarget_npz(self, npz_bytes, motion_id, *, anime_style=True, include_hands=True):
-        """(clip document, keys bytes, face document or None, quality) of an endfield-mocap-sequence/v1 NPZ."""
+    def retarget_npz(self, npz_bytes, motion_id, *, include_hands):
+        """(clip document, keys bytes) of an endfield-mocap-sequence/v1 NPZ."""
         _check_npz_bytes(npz_bytes)
         with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data:
-            need({'fps', 'format', 'joints3d', 'foot_contacts'} <= set(data), 'invalid_mocap_npz')
+            need({'fps', 'joints3d', 'foot_contacts'} <= set(data), 'invalid_mocap_npz')
             need(int(data['fps']) == FPS, 'unsupported_motion_fps')
-            fmt, joints = str(data['format']), np.asarray(data['joints3d'], dtype=float)
-            _check_joints(joints, fmt, 3)
+            joints = np.asarray(data['joints3d'], dtype=float)
+            _check_joints(joints, 3)
             F = len(joints)
             need(F >= 2, 'invalid_mocap_shape')
             need(F <= 180 * FPS + 1, 'motion_range_limit_180_seconds')
             touching = data['foot_contacts'] > 0.5
             need(touching.shape == (F, 4), 'invalid_mocap_npz')
-            hands = [np.asarray(data[k], dtype=float) if include_hands and k in data else None for k in ('hands_left', 'hands_right')]
-            need(all(h is None or h.shape[1] in HAND_DIGITS for h in hands), 'unsupported_hand_joints')
-            valid = data['hands_valid'].astype(bool) if 'hands_valid' in data else np.ones((F, 2), bool)
-            face = json.loads(data['face_controls_json'].tobytes()) if 'face_controls_json' in data else None
 
         rig = self.rig
-        body = [_body_points(j, fmt) for j in joints]
+        body = [_body_points(j) for j in joints]
         root0 = body[0]['hips'][[0, 2]]
         scale = self.rig_leg / max(float(np.median([_source_leg(p) for p in body])), 0.2)
         for key in LOWER:
@@ -433,53 +364,35 @@ class MocapRetarget:
         weights = np.column_stack([np.clip(_average(x, 5), 0.0, 1.0) for x in contacts.T])
 
         Q, T = np.zeros((F, rig.N, 4)), np.zeros((F, rig.N, 3))
-        ankle_anchor, hand_frames = {'L': None, 'R': None}, 0
+        ankle_anchor = {'L': None, 'R': None}
         for f in range(F):
-            Q[f], T[f], tracked = self._solve_frame(
-                body[f], joints[f], fmt, [h[f] if h is not None and ok else None for h, ok in zip(hands, valid[f])], weights[f].tolist(),
-                ankle_anchor, scale, heights[f], root0, anime_style=anime_style, include_hands=include_hands)
-            hand_frames += tracked
+            Q[f], T[f], _ = self._solve_frame(body[f], joints[f], weights[f].tolist(), ankle_anchor, scale, heights[f], root0, include_hands)
 
-        if anime_style:
-            for j in self.lower_nodes:
-                for f in range(1, F):
-                    if np.dot(Q[f - 1, j], Q[f, j]) < 0.0:
-                        Q[f, j] *= -1.0
-                Q[:, j] = units(_smooth(Q[:, j]))
-            T[:, rig.hips] = _smooth(T[:, rig.hips])
+        for j in self.lower_nodes:
+            for f in range(1, F):
+                if np.dot(Q[f - 1, j], Q[f, j]) < 0.0:
+                    Q[f, j] *= -1.0
+            Q[:, j] = units(_smooth(Q[:, j]))
+        T[:, rig.hips] = _smooth(T[:, rig.hips])
 
         # Keep her near the stage anchor: the hips lose their travel and each foot holds where it touched down.
         hips = rig.hips
-        removed = float(np.hypot(*(T[-1, hips, [0, 2]] - T[0, hips, [0, 2]])))
-        if removed > 0.25:
+        if np.hypot(*(T[-1, hips, [0, 2]] - T[0, hips, [0, 2]])) > 0.25:
             T[:, hips, [0, 2]] -= _travel(T[:, hips, [0, 2]])
             # A rig without toes gives its foot for them: the ankle still locks, without the knee's forward nudge.
             legs = {side: (*(rig.humanoid[bone(side, x)] for x in ('UpperLeg', 'LowerLeg', 'Foot')),
                            rig.humanoid.get(bone(side, 'Toes'), rig.humanoid[bone(side, 'Foot')])) for side in 'LR'}
             intervals = {side: contact_intervals(x) for side, x in zip('LR', contacts.T)}
             lock_ankles(rig, Q, T, rig.fk(Q, T, sum(legs.values(), ())), legs, intervals)
-        else:
-            removed = 0.0
-        quality = dict(self._compute_quality(Q, T, contacts), removed_travel_m=removed, hand_frames=hand_frames)
         q, t = rig.unity_pose(Q, T)
         fingers = q[:, self.finger_nodes]
         q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
         q[:, self.finger_nodes] = fingers
-        provenance = dict(
-            kind=CLIP_KIND,
-            source_format=fmt,
-            anime_style=bool(anime_style),
-            rig_package=self.rig_package,
-            coordinate_boundary=f'Mocap {fmt} -> V3 NativeRig RH -> Unity mirrorX',
-            quality=quality,
-        )
-        meta, keys = encode_clip(self.rig_doc, motion_id, q, t, FPS, provenance)
-        return dict(meta, keys=dict(file=motion_id + '.keys')), keys, self._face_document(face, motion_id), quality
+        meta, keys = encode_clip(self.rig_doc, motion_id, q, t, FPS, dict(kind=CLIP_KIND, rig_package=self.rig_package))
+        return dict(meta, keys=dict(file=motion_id + '.keys')), keys
 
     def _controls(self, semantic):
         """{original face control: weight in 0..1} of one frame's facial semantics."""
-        if not isinstance(semantic, dict):
-            return {}
         value = lambda key: float(semantic.get(key, 0.0))
         out = {}
 
@@ -508,30 +421,14 @@ class MocapRetarget:
             if value(key) > least:
                 for prefix in ('eye_', 'brow_'):
                     pose('data_facialmorph_emotion_' + name, value(key), prefix)
-        if value('relax') > 0.05:
-            pose('data_facialmorph_emotion_relaxa', value('relax'))
         return {name: float(np.clip(weight, 0.0, 1.0)) for name, weight in out.items() if np.isfinite(weight)}
 
-    def _face_document(self, face, motion_id):
-        if not isinstance(face, dict) or not isinstance(face.get('frames'), list):
-            return None
-        frames = [{'t': float(row.get('t', 0.0)), 'detected': bool(row.get('detected', False)),
-                   'controls': {name: round(weight, 4) for name, weight in self._controls(row.get('semantic')).items()}}
-                  for row in face['frames'] if isinstance(row, dict)]
-        return {
-            'schema': 'endfield-mocap-face/v1',
-            'motion_id': motion_id,
-            'fps': int(face.get('fps', FPS)),
-            'detected_frames': sum(row['detected'] for row in frames),
-            'frames': frames,
-        }
-
-    def step_live(self, frame_doc, state, *, anime_style=True, include_hands=True, include_face=True):
+    def step_live(self, frame_doc, state, *, include_hands=True, include_face=True):
         """The Unity-space live pose of one streamed frame, from it and the frames state has seen."""
-        rig, fmt = self.rig, frame_doc.get('format')
+        rig = self.rig
         joints = np.asarray(frame_doc.get('joints3d'), dtype=float)
-        _check_joints(joints, fmt, 2)
-        p = _body_points(joints, fmt)
+        _check_joints(joints, 2)
+        p = _body_points(joints)
         if state.root0 is None:
             state.root0 = p['hips'][[0, 2]]
 
@@ -546,16 +443,8 @@ class MocapRetarget:
         for k, side in enumerate((touching[:2], touching[2:])):
             state.contacts[k] = float(np.clip(max(side) > 0.5, state.contacts[k] - 0.22, state.contacts[k] + 0.22))
 
-        hands = [None, None]
-        for k, key in enumerate(('hands_left', 'hands_right')):
-            if include_hands and isinstance(frame_doc.get(key), list):
-                hand = np.asarray(frame_doc[key], dtype=float)
-                if hand.ndim == 2 and len(hand) in HAND_DIGITS and hand.shape[1] == 3:
-                    hands[k] = hand
-
-        q, t, state.has_hands = self._solve_frame(
-            p, joints, fmt, hands, state.contacts, state.ankle_anchor, scale, self._hip_height(p, scale), state.root0,
-            anime_style=anime_style, include_hands=include_hands)
+        q, t, state.has_hands = self._solve_frame(p, joints, state.contacts, state.ankle_anchor, scale, self._hip_height(p, scale), state.root0,
+                                                  include_hands)
 
         # The feet and hips are the noisiest and get one light pass; the renderer eases every bone after it.
         if state.last is not None:
@@ -568,14 +457,16 @@ class MocapRetarget:
         state.frames += 1
 
         q, t = rig.unity_pose(q, t)
-        face = self._controls(frame_doc.get('face_semantic')) if include_face else {}
-        return {
+        pose = {
             'active': True,
             'hips_node': int(rig.hips),
             'hips_pos': [round(float(x), 4) for x in t[rig.hips]],
             'bones': [[int(j), *(round(float(x), 4) for x in q[j])] for j in self.live_nodes],
-            'face': [[name, round(weight, 3)] for name, weight in face.items() if weight > 0.01],
         }
+        # Without a face in the picture she keeps her own.
+        if include_face and frame_doc['detected_face']:
+            pose['face'] = [[name, round(weight, 3)] for name, weight in self._controls(frame_doc['face_semantic']).items() if weight > 0.01]
+        return pose
 
 
 class LiveRetargetState:

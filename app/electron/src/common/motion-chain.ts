@@ -1,22 +1,8 @@
-// `avatar.motionChain.*`: motion_tool `chain` (C9) on a structure proposal, and `avatar.playChain`'s argument and failures.
+// `avatar.playChain`'s argument and failures.
 import { BridgeFailure } from './bridge.ts';
-import { SPEEDS, toolFailure } from './character.ts';
+import { SPEEDS } from './character.ts';
 import { i18n } from './i18n.ts';
-import { isKey, isObject, parseJson } from './json.ts';
-
-/** The tool's stderr, whose last line is the failure JSON except after a usage error or a crash. */
-export function chainFailure(stderr: string): BridgeFailure {
-  const failure = toolFailure(stderr);
-  return new BridgeFailure(failure.reason, failure.detail);
-}
-
-/** The tool's reply, `{ok: true, character, version, before, after}`. A BridgeFailure for a line that is not JSON, since the caller answers any
- *  other error `failed`. */
-export function chainReply(line: string): Record<string, unknown> {
-  const reply = parseJson(line);
-  if (!isObject(reply) || reply.ok !== true) throw new BridgeFailure('internal', `motion_tool printed no result: ${line}`);
-  return reply;
-}
+import { isKey, isObject } from './json.ts';
 
 /** `avatar.playChain`'s argument: a chain key of 1–128 bytes and speed 0.5, 1 or 2, 1 when absent. */
 export function playChainArg(value: unknown): { start: string; speed: number } {

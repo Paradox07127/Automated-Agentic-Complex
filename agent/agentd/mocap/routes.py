@@ -1,8 +1,6 @@
 from infra.service_http import ServiceError
 from infra.websocket import accept
 from mocap.service import MAX_LIVE_MESSAGE, MAX_SECONDS, MIN_SECONDS
-from mocap.settings import DEFAULT
-from route_registry import MOCAP_FILES_PATH
 
 
 def _capture(h, svc):
@@ -13,7 +11,7 @@ def _capture(h, svc):
     if not MIN_SECONDS <= seconds <= MAX_SECONDS:
         return h.json(400, {"error": "invalid_max_seconds"})
     try:
-        clip = svc.capture_video(video_path, seconds, **{key: body[key] for key in DEFAULT if key in body})
+        motion = svc.capture_video(video_path, seconds)
     except ServiceError as error:
         if error.reason == "no_service":
             status = 409
@@ -22,7 +20,7 @@ def _capture(h, svc):
         else:
             status = 502
         return h.json(status, {"error": error.reason})
-    h.json(200, {"clip": clip})
+    h.json(200, {"motion": motion})
 
 
 def _live_stream(h, svc):
@@ -41,13 +39,9 @@ def _live_stream(h, svc):
 
 def route(h, method, path):
     svc = h.server.mocap
-    clip = MOCAP_FILES_PATH.fullmatch(path)
-    if path not in ("/mocap/settings", "/mocap/health", "/mocap/capture", "/mocap/live/stream") and clip is None:
+    if path not in ("/mocap/settings", "/mocap/health", "/mocap/capture", "/mocap/live/stream"):
         return False
-    if clip is not None:
-        files = svc.store.files(clip[1])
-        h.json(*(404, {"error": "unknown_mocap_clip"}) if files is None else (200, files))
-    elif path == "/mocap/health":
+    if path == "/mocap/health":
         h.json(200, svc.health())
     elif path == "/mocap/capture":
         _capture(h, svc)

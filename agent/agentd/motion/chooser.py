@@ -9,6 +9,8 @@ import struct
 
 from character import pack_rows
 from character.routine import BUSY
+from character_library import CHAIN_LINKS
+from motion.edits import laid
 
 LOG = logging.getLogger(__name__)
 _F32 = struct.Struct("<f")
@@ -220,7 +222,8 @@ def _optional(find):
 
 
 class Pack:
-    def __init__(self, root):
+    def __init__(self, root, links=None, graph=None):
+        """links: the user's chain edits (motion.edits), and graph her motion graph under them, when there are any."""
         self.root = root
         table = lambda name: _read(root / name)  # noqa: E731
         pack = table("presentation.json")
@@ -231,7 +234,10 @@ class Pack:
                                       _f32(r.get("auto_return_blend")), r.get("auto_return_fixed_seconds") is True)
                       for r in rows + table("animation/supplemental-clips.json")["clips"] if r["name"] in self.lengths}
         self.returns = {name: r.return_clip for name, r in self.rules.items() if r.return_clip}
-        m = table("animation/intent-motion-map.json")
+        m = laid(table("animation/intent-motion-map.json"), links or {}, self.lengths.keys())
+        # What each clip the user changed leads on to and how long it holds now, for the renderer.
+        self.links = {clip: {f: m["clips"][clip][f] for f in CHAIN_LINKS if m["clips"][clip].get(f) is not None}
+                      for clip in links or () if clip in self.lengths}
         kept = lambda clips: [c for c in clips if c in self.lengths]  # noqa: E731
         self.crossfade = f32(m["crossfade_seconds"])
         self.ordered = kept(m["clips"])
@@ -318,10 +324,14 @@ class Pack:
         self.excluded = {c for c in pooled if self.start_posture(c) in ("stand", *LIFTED)
                          and self._excluded_family(c, self.rest_clip(c))}
         self.actions = [r for section in ("animation", "interaction") for r in table(section + "/actions.json")["actions"]
-                        if r["id"] not in SETTING_ROWS]
+                        if r["id"] not in SETTING_ROWS and r.get("command") != "camera"]
         self.missing = {r["id"] for r in self.actions if r.get("unavailable_reason") is not None
                         or not self.rules.keys() >= {*(r.get("clips") or ()), *(r.get("required_clips") or ())}}
-        graph = table("animation/motion-graph.json")
+        # The seconds of each action whose chain the user changed: one cycle of each clip.
+        self.durations = {r["id"]: sum(self.lengths[c] for c in chain) for r in self.actions
+                          if len(r.get("clips") or ()) == 1 and r["clips"][0] in self.lengths
+                          and not self.links.keys().isdisjoint(chain := self.held_chain(r["clips"][0]))}
+        graph = graph or table("animation/motion-graph.json")
         self.edges = {}
         for e in graph["edges"]:
             self.edges.setdefault(e["from"], {})[e["to"]] = e
@@ -550,14 +560,15 @@ class Seat:
 
 
 class MotionChooser:
-    def __init__(self, root, seeds=SEEDS):
-        self.pack = Pack(root)
+    def __init__(self, root, seeds=SEEDS, links=None, graph=None):
+        self.pack = Pack(root, links, graph)
         self.package_key = None
         self.seeds = dict(seeds)
         self.t_s = 0.0
         self.choices = []
         self._chosen = 0
         self.pool_overrides, self.framing = {}, "full"
+        self.walks = {}  # Performer.walks: these clips play from her library, not from the package
         self.tier_clips = self.pack.tier_chain_clips({})
         self.set_action_switches({})
         self._restart()
@@ -591,9 +602,9 @@ class MotionChooser:
                 continue
             reasons = [p.pool_rejection(r["clip"], posture) for r in rows]
             kept = [(r["clip"], r["weight"]) for r, reason in zip(rows, reasons) if reason is None]
-            if kept:
+            if kept or not rows:
                 self.pool_overrides[key] = kept
-            elif rows:
+            else:
                 adjusted.append({"kind": "pool", "key": key, "reason": reasons[0]})
         for clip, seconds in sorted(blend_in.items()):
             if clip not in p.rules:
@@ -1087,6 +1098,8 @@ class MotionChooser:
         return f32(length - time)
 
     def _enabled(self, clip):
+        if clip in self.walks:
+            return clip not in self.disabled and self.framing != "bust" and self.walks[clip][0]()
         return clip not in self.disabled
 
     def _drawable(self, clip):

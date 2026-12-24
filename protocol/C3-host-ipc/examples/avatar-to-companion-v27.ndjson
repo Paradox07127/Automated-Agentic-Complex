@@ -5,11 +5,6 @@
 {"v":1,"type":"camera_gesture","phase":"began","dx":0,"dy":0,"zoom":1}
 {"v":1,"type":"camera_gesture","phase":"changed","dx":12.5,"dy":-3,"zoom":1.0513}
 {"v":1,"type":"camera_gesture","phase":"ended","dx":0,"dy":0,"zoom":1}
-{"v":1,"type":"ack","req":4,"ok":true}
-{"v":1,"type":"motion_overrides","req":4,"character":"birch","applied":{"chains":2,"pools":1,"blend_in":2},"adjusted":[{"kind":"pool","key":"rest.sleep@sit","reason":"stance_mismatch"}]}
-{"v":1,"type":"ack","req":5,"ok":true}
-{"v":1,"type":"motion_overrides","req":5,"character":"birch","applied":{"chains":0,"pools":0,"blend_in":0},"adjusted":[]}
 {"v":1,"type":"ack","req":6,"ok":true}
 {"v":1,"type":"action_played","play_id":"pc-1","id":"A_clip_birch_customized_state_think_start","chain":"A_clip_birch_customized_state_think_start","phase":"started","reason":null}
 {"v":1,"type":"action_played","play_id":"pc-1","id":"A_clip_birch_customized_state_think_start","chain":"A_clip_birch_customized_state_think_start","phase":"completed","reason":null}
-{"v":1,"type":"motion_overrides","req":8,"character":"birch","applied":{"chains":0,"pools":0,"blend_in":0},"adjusted":[{"kind":"chain","key":"A_clip_birch_no_such_clip_0001","reason":"unknown_chain"},{"kind":"chain","key":"A_clip_birch_no_such_clip_0002","reason":"unknown_chain"}],"truncated":true}

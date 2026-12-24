@@ -243,11 +243,9 @@
       "no_animation": "The file has no usable motion data; try another motion file",
       "unmapped_skeleton": "Can’t recognize a standard humanoid bone mapping; try a motion file that uses a standard humanoid skeleton",
       "already_imported": "This motion is already imported",
-      "travels": "This motion moves around; the motion table only takes motions done in place",
       "unknown_action": "Motion not found",
       "not_imported": "This motion wasn’t imported by you",
       "bad_title": "Names must be 1–64 characters",
-      "linked_motion": "Other motions link to or reference this one; it can’t be deleted",
       "outside_package": "The Operator Pack points outside itself; left unchanged for safety",
       "bad_zip": "The archive can’t be read or has unsafe paths",
       "scan_gone": "The scan result expired; import again",
@@ -355,7 +353,8 @@
       "releasing": "Switching Operators; you can play it when that’s done",
       "busy": "The Operator can’t change motion right now; try again shortly",
       "not_ready": "The Operator’s motions are still loading; try again shortly",
-      "not_implemented": "Live preview isn’t supported in this version yet"
+      "not_implemented": "Live preview isn’t supported in this version yet",
+      "no_room": "The Operator has no room to walk here; drag them to the middle of the screen first"
     },
     "adjusted": {
       "required": "Required core motion",

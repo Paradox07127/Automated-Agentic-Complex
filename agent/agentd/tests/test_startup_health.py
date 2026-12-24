@@ -124,6 +124,13 @@ class MainStartupTest(unittest.TestCase):
         while left.exists() and time.monotonic() < deadline: time.sleep(.02)
         self.assertFalse(left.exists())
 
+    def test_a_character_catalog_that_does_not_read_leaves_the_rest_running(self):
+        library = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, library)
+        (library / "current.json").write_text("{", encoding="utf-8")
+        self.start(args=("--character-catalog", str(library / "current.json")))
+        self.ready()
+
     def test_health_answers_starting_until_recovery_finishes_and_other_routes_wait(self):
         release = Path(tempfile.mkdtemp()) / "release"
         self.addCleanup(lambda: (release.unlink(missing_ok=True), release.parent.rmdir()))

@@ -11,8 +11,8 @@ import { watch } from './events.ts';
 /** A rect of the page's viewport in CSS px. */
 export interface PreviewRect { x: number; y: number; w: number; h: number }
 
-/** agentd's id of a generated (`GET /motions/<id>/files`) or mocap (`GET /mocap/clips/<id>/files`) clip. */
-const GENERATED_ID = /^(?:gm|mc)-[0-9a-f]{16}$/;
+/** agentd's id of one of her motions. */
+const GENERATED_ID = /^gm-[0-9a-f]{16}$/;
 
 const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every(finite);
 /** A frame of the output: x, y, w, h shares with w, h > 0, inside 0–1. */
@@ -71,7 +71,7 @@ export function previewOps(ctx: OpsContext): PageOps {
       const { agentd } = ctx;
       if (!agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       return preview.playGenerated(async () => {
-        const { status, body: files } = await agentd.json('GET', `${id.startsWith('mc-') ? '/mocap/clips' : '/motions'}/${id}/files`);
+        const { status, body: files } = await agentd.json('GET', `/motions/${id}/files`);
         if (status !== 200) throw new BridgeFailure('failed', i18n.t('appMain:preview.generatedGone', { status }));
         return files as unknown as GeneratedFiles;
       });

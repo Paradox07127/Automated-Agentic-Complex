@@ -3,9 +3,7 @@ import { shellReason } from '../../../domain/errorText';
 import { shortName } from './graph';
 
 const REASON_CODES = [
-  'bad_proposal',
   'stale',
-  'bad_edit',
   'unknown_clip',
   'unknown_chain',
   'bad_index',
@@ -19,7 +17,6 @@ const REASON_CODES = [
   'pool_start_family_unbridged',
   'pool_chain_end_off_base',
   'game_clip',
-  'held_exit',
   'held_reentry',
   'variant_return',
   'resting_loop',
@@ -36,17 +33,9 @@ function reasonText(reason: string): string {
   return isReason(code) ? reasonOf(code, shortName(x), shortName(y)) : reason;
 }
 
-const FAILURES = ['busy', 'validate_failed', 'invalid_args', 'not_implemented'] as const;
-const failureOf = (code: string): string | undefined =>
-  code === 'stale' || code === 'bad_proposal'
-    ? reasonOf(code)
-    : (FAILURES as readonly string[]).includes(code)
-      ? i18next.t(`motions:failures.${code as (typeof FAILURES)[number]}`)
-      : undefined;
-
-/** A refused or failed chain edit in words: each reason the pack gave, else what the failure says. */
-export function chainFailure(e: unknown): string {
+/** A change that was not kept, in words: each reason the pack gave, else what the failure says. */
+export function editFailure(e: unknown): string {
   const { code = '', detail = '' } = e as { code?: string; detail?: string };
   if (code === 'chain_refused') return (JSON.parse(detail) as Array<{ reason: string }>).map((p) => reasonText(p.reason)).join('\n');
-  return failureOf(code) ?? shellReason(e);
+  return code === 'stale' ? reasonOf(code) : code === 'character_changed' ? i18next.t('motions:settings.characterChanged') : shellReason(e);
 }

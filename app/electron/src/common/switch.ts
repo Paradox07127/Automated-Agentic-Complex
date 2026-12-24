@@ -24,8 +24,8 @@ export interface SwitchPorts {
   /** agentd's `GET /state`: its `character`, null without one, `notLoaded` naming the one it was to start with; null itself when
    *  the read fails. */
   readAgentd(): Promise<{ character: string | null; notLoaded?: Failure & { id: string } } | null>;
-  /** Sends `set_character`; false without a handshaken avatar. */
-  setCharacter(id: string): boolean;
+  /** Sends `set_character`, with `reload` for the one shown, whose package changed; false without a handshaken avatar. */
+  setCharacter(id: string, reload: boolean): boolean;
   /** Restarts the renderer as the remembered last character. */
   restartAvatar(id: string): void;
   /** Starts agentd again as the character the next launch takes. */
@@ -184,7 +184,7 @@ export class CharacterSwitch {
   private async chooseOutcome(id: string): Promise<SwitchOutcome> {
     if (this.current === null) return this.unlinked(id);
     this.choose(id);
-    if (this.busy) await new Promise<void>((r) => this.idle.push(r));
+    if (this.busy) await this.settled();
     if (this.current === id) return { kind: 'switched' };
     if (this.failure?.target !== id) return { kind: 'superseded' };
     const { target: _target, ...failure } = this.failure;
@@ -296,6 +296,26 @@ export class CharacterSwitch {
     })();
   }
 
+  /** The current character's package changed: she loads it where she stands. A renderer that cannot is started again. */
+  async reload(): Promise<void> {
+    while (this.busy) await this.settled();
+    const id = this.current;
+    if (id === null || !this.ports.renderable(id)) return;
+    this.begin(async () => {
+      const reply = await this.show(id, true);
+      if (reply.kind === 'changed') return;
+      this.ports.log(`character reload ${id}: ${reply.reason}; restarting the avatar`);
+      if (reply.reason === 'not_connected') this.ports.restartAvatar(id);
+      else {
+        const failure = await this.relaunch(id);
+        if (failure !== null) this.failed(id, id, 'avatar', failure);
+      }
+    });
+    await this.settled();
+  }
+
+  private settled(): Promise<void> { return new Promise((r) => this.idle.push(r)); }
+
   /** The renderer shows `x` first: until she stands, and when she does not, agentd speaks as `o`. */
   private async run(o: string, x: string): Promise<void> {
     this.change({ failure: null });
@@ -401,8 +421,8 @@ export class CharacterSwitch {
   }
 
   /** Sends `set_character` and waits for the link's answer (reply, timeout or a lost connection). */
-  private async show(id: string): Promise<Reply> {
-    if (!this.ports.setCharacter(id)) return { kind: 'failed', reason: 'not_connected' };
+  private async show(id: string, reload = false): Promise<Reply> {
+    if (!this.ports.setCharacter(id, reload)) return { kind: 'failed', reason: 'not_connected' };
     const reply = await new Promise<Reply>((resolve) => { this.waiter = { id, resolve }; });
     if (reply.kind === 'changed') this.change({ shown: id });
     return reply;

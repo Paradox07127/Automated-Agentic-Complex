@@ -298,31 +298,20 @@ export interface PlayBlackjackResponse {
 /** protocol/C6-agentd-api/schemas/motion-groups.json */
 export interface MotionGroupsResponse {
   character: string;
-  pools: Record<string, {
-    posture: string;
-    pack: Array<{ clip: string; weight: number }>;
-    proposal: Array<{ clip: string; weight: number; why: string }>;
-    rejected: Array<{ clip: string; reason: string }>;
-  }>;
-  excluded: Array<{ clip: string; reason: string }>;
-  unclassified: string[];
-  counts: {
-    clips: number;
-    pooled: number;
-    proposed: number;
-    rejected: number;
-    excluded: number;
-    unclassified: number;
-    proposals: number;
-  };
+  pools: Record<string, { posture: string; pack: Array<{ clip: string; weight: number }> }>;
 }
 
-/** protocol/C6-agentd-api/schemas/behavior-action-switches.json */
-export interface BehaviorActionSwitchesResponse {
+/** protocol/C6-agentd-api/schemas/behavior-motion-edits.json */
+export interface BehaviorMotionEditsResponse {
+  character_id: string;
   switches: Record<string, boolean>;
-  adjusted: Array<{ id: string; reason: string }>;
-  clips?: Record<string, string[]>;
-  titles?: Record<string, string>;
+  adjusted: Array<{ kind: 'switch' | 'pool' | 'blend_in'; key: string; reason: string }>;
+  motion_overrides: { pools: Record<string, Array<{ clip: string; weight: number }>>; blend_in: Record<string, number> };
+  links: Record<string, { next?: string; exit?: string; hold_seconds?: number }>;
+  chain_links: Record<string, { next?: string | null; exit?: string | null; hold_seconds?: number | null }>;
+  clips: Record<string, string[]>;
+  durations: Record<string, number>;
+  titles: Record<string, string>;
 }
 
 /** protocol/C6-agentd-api/schemas/character-mod-settings.json */
@@ -1112,37 +1101,30 @@ export interface MotionsLibraryResponse {
   motions: Array<{
     id: string;
     prompt: string;
-    source: 'try' | 'chat' | 'ambient';
+    source: 'try' | 'chat' | 'ambient' | 'capture';
     length_s: number;
     created: number;
     plays: number;
     kept: boolean;
     playable: boolean;
+    title: string;
+    travels: boolean;
+    action: string | null;
   }>;
   recent_limit: number;
 }
 
 /** protocol/C6-agentd-api/schemas/mocap-settings.json */
-export interface MocapSettingsResponse {
-  engine: 'auto' | 'instant' | 'gemx_fah';
-  anime_style: boolean;
-  include_hands: boolean;
-  include_face: boolean;
-  token_set: boolean;
-}
+export interface MocapSettingsResponse { include_hands: boolean; include_face: boolean; token_set: boolean }
 
 /** protocol/C6-agentd-api/schemas/mocap-health.json */
 export interface MocapHealthResponse {
-  engine: 'auto' | 'instant' | 'gemx_fah';
-  anime_style: boolean;
   include_hands: boolean;
   include_face: boolean;
   token_set: boolean;
   ok: boolean;
   configured: boolean;
   reason?: string;
-  service_backend?: unknown;
-  available_backends?: unknown;
   device?: unknown;
   busy?: boolean;
 }
@@ -2777,12 +2759,15 @@ export interface ObservationQuietResponse { quiet: boolean; quiet_until: string 
 export interface MotionsLibraryItemResponse {
   id: string;
   prompt: string;
-  source: 'try' | 'chat' | 'ambient';
+  source: 'try' | 'chat' | 'ambient' | 'capture';
   length_s: number;
   created: number;
   plays: number;
   kept: boolean;
   playable: boolean;
+  title: string;
+  travels: boolean;
+  action: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/context-activity.json */
@@ -2816,16 +2801,6 @@ export interface BehaviorCapabilitiesResponse {
     'sit/ground'?: string | null;
     'sit/rest'?: string | null;
     'perform/chain'?: string | null;
-  };
-}
-
-/** protocol/C6-agentd-api/schemas/behavior-motion-prefs.json */
-export interface BehaviorMotionPrefsResponse {
-  character_id: string;
-  switches: Record<string, boolean>;
-  motion_overrides: {
-    applied: { pools: number; blend_in: number };
-    adjusted: Array<{ kind: 'pool' | 'blend_in'; key: string; reason: string }>;
   };
 }
 
@@ -2948,7 +2923,7 @@ export interface AgentdResponses {
   'GET /release-mail': ReleaseMailResponse;
   'GET /play/blackjack': PlayBlackjackResponse;
   'GET /characters/:character_id/motion-groups': MotionGroupsResponse;
-  'GET /behavior/action_switches': BehaviorActionSwitchesResponse;
+  'GET /behavior/motion_edits': BehaviorMotionEditsResponse;
   'GET /characters/:character_id/mod-settings': CharacterModSettingsResponse;
   'GET /characters/:character_id/profile': CharacterProfileResponse;
   'GET /approvals': ApprovalsResponse;
@@ -3146,8 +3121,7 @@ export interface AgentdResponses {
   'PUT /mocap/settings': MocapSettingsResponse;
   'PUT /context/activity': ContextActivityResponse;
   'PUT /behavior/capabilities': BehaviorCapabilitiesResponse;
-  'PUT /behavior/motion_prefs': BehaviorMotionPrefsResponse;
-  'PUT /behavior/action_switches': BehaviorActionSwitchesResponse;
+  'PUT /behavior/motion_edits': BehaviorMotionEditsResponse;
   'PUT /behavior/switches': BehaviorSwitchesResponse;
   'GET /settings/reset': SettingsResetResponse;
   'POST /settings/reset': SettingsResetResponse;
@@ -3736,14 +3710,7 @@ export interface AgentJobRequestRequest {
 export interface AgentJobActionRequestRequest { text?: string; use_current_backend?: boolean }
 
 /** protocol/C6-agentd-api/schemas/mocap-capture-request.json */
-export interface MocapCaptureRequestRequest {
-  video_path: string;
-  engine?: 'auto' | 'instant' | 'gemx_fah';
-  include_hands?: boolean;
-  include_face?: boolean;
-  anime_style?: boolean;
-  max_seconds?: number;
-}
+export interface MocapCaptureRequestRequest { video_path: string; max_seconds?: number }
 
 /** protocol/C6-agentd-api/schemas/observation-quiet-request.json */
 export interface ObservationQuietRequestRequest { on: boolean; until?: number }
@@ -3760,16 +3727,10 @@ export type MotionSettingsRequestRequest = {
 };
 
 /** protocol/C6-agentd-api/schemas/motions-library-item-request.json */
-export interface MotionsLibraryItemRequestRequest { kept: boolean }
+export interface MotionsLibraryItemRequestRequest { kept?: boolean; title?: string }
 
 /** protocol/C6-agentd-api/schemas/mocap-settings-request.json */
-export interface MocapSettingsRequestRequest {
-  engine?: 'auto' | 'instant' | 'gemx_fah';
-  anime_style?: boolean;
-  include_hands?: boolean;
-  include_face?: boolean;
-  token?: string;
-}
+export interface MocapSettingsRequestRequest { include_hands?: boolean; include_face?: boolean; token?: string }
 
 /** protocol/C6-agentd-api/schemas/context-activity-request.json */
 export type ContextActivityRequestRequest = { activity: null } | {
@@ -3830,14 +3791,17 @@ export interface BehaviorCapabilitiesRequestRequest {
   } | null;
 }
 
-/** protocol/C6-agentd-api/schemas/behavior-motion-prefs-request.json */
-export interface BehaviorMotionPrefsRequestRequest {
+/** protocol/C6-agentd-api/schemas/behavior-motion-edits-request.json */
+export interface BehaviorMotionEditsRequestRequest {
   character_id: string;
-  motion_overrides: { pools: Record<string, Array<{ clip: string; weight: number }>>; blend_in: Record<string, number> };
+  switches?: Record<string, boolean>;
+  motion_overrides?: { pools: Record<string, Array<{ clip: string; weight: number }>>; blend_in: Record<string, number> };
+  chain?: {
+    package_key: string;
+    links?: Record<string, { next?: string | null; exit?: string | null; hold_seconds?: number | null }>;
+    edits: Array<{ op: 'set'; clip: string; hold: number | null } | { op: 'replace'; chain: string; index: number; clip: string } | { op: 'insert'; chain: string; index: number; clip: string }>;
+  };
 }
-
-/** protocol/C6-agentd-api/schemas/behavior-action-switches-request.json */
-export interface BehaviorActionSwitchesRequestRequest { character_id: string; switches: Record<string, boolean> }
 
 /** protocol/C6-agentd-api/schemas/behavior-switches.json */
 export interface BehaviorSwitchesRequest {
@@ -4097,8 +4061,7 @@ export interface AgentdRequests {
   'PUT /mocap/settings': MocapSettingsRequestRequest;
   'PUT /context/activity': ContextActivityRequestRequest;
   'PUT /behavior/capabilities': BehaviorCapabilitiesRequestRequest;
-  'PUT /behavior/motion_prefs': BehaviorMotionPrefsRequestRequest;
-  'PUT /behavior/action_switches': BehaviorActionSwitchesRequestRequest;
+  'PUT /behavior/motion_edits': BehaviorMotionEditsRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
   'POST /settings/undo': SettingsUndoRequestRequest;

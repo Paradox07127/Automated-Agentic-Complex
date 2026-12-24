@@ -215,7 +215,6 @@ class Spatial:
         self._variant = None
         self._clauses = OrderedDict()
         self._reactions = None
-        self._prefs = None
         self._standing, self._body_posture = True, "stand"
         self._seen = None
         self._return = None
@@ -834,15 +833,12 @@ class Spatial:
             self._hidden_intent.clear()
             self._clauses.clear()
             self._standing, self._body_posture = True, "stand"
-            self._reactions, self._prefs = reactions, None
+            self._reactions = reactions
             if replaced:
                 self.publish("snapshot", self._snapshot(self._reactions or {}))
 
     def reload_motion(self, chooser):
         with self._lock:
-            prefs = self._prefs if chooser is not None else None
-            if prefs is not None:
-                chooser.set_motion_overrides(prefs["pools"], prefs["blend_in"])
             if chooser is None or self.chooser is None:
                 self.use_motion(chooser)
             else:
@@ -871,8 +867,6 @@ class Spatial:
                 self._reactions = None
                 self._publish_reactions()
                 self._seated = self._voice = False
-            if prefs is not None:
-                self._prefs = prefs
 
     def keep(self, path):
         try:
@@ -918,14 +912,11 @@ class Spatial:
             return refused
 
     def set_motion_overrides(self, overrides):
-        """What was taken and left out, as C3's `motion_overrides` replies."""
+        """What was left out: [{"kind": "pool" or "blend_in", "key", "reason"}]."""
         with self._lock:
-            self._prefs = overrides
-            adjusted = self.chooser.set_motion_overrides(overrides["pools"], overrides["blend_in"])
+            adjusted = self.chooser.set_motion_overrides(**overrides)
             self._publish_reactions()
-            applied = {key: len(overrides[key]) - sum(1 for a in adjusted if a["kind"] == kind)
-                       for key, kind in (("pools", "pool"), ("blend_in", "blend_in"))}
-            return {"applied": applied, "adjusted": adjusted}
+            return adjusted
 
     def _publish_reactions(self):
         reactions = _reactions(self.chooser, self._standing, None if self._seated else self._body_posture)
@@ -1365,6 +1356,14 @@ class Spatial:
         if choice["kind"] == "seat":
             self._trace_chosen(chosen, None, None)
             self.chooser.refused(choice["plan"], "stand")
+            return
+        if clip in self.chooser.walks:
+            self._trace_chosen(chosen, None, None)
+            played = self.chooser.walks[clip][1](lambda spec: self.submit(spec, s, now)[:2])
+            if played and played["accepted"]:
+                self.chooser.interrupt(*self._played())
+            else:
+                self.chooser.refused(choice["plan"], (played or {}).get("reason"), *self._played())
             return
         ret = self._return
         if ret is not None and ret["clip"] is not None and clip not in self.chooser.pack.chain(ret["clip"]):

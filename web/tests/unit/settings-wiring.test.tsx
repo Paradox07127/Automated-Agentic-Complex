@@ -276,15 +276,15 @@ it('removes the web search key only after a confirm', async () => {
 });
 
 it.each([
-  ['/motion/settings', { backend: 'generated' }, {}, <MotionTokenRow key="motion" pending={false} configured />],
-  ['/mocap/settings', { engine: 'gem_x' }, { engine: 'gem_x' }, <MocapTokenRow key="mocap" pending={false} app={false} />],
-])('移除 clears the token saved at %s', async (path, src, rest, row) => {
+  ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} configured />],
+  ['/mocap/settings', { include_hands: false }, <MocapTokenRow key="mocap" pending={false} app={false} />],
+])('移除 clears the token saved at %s', async (path, src, row) => {
   request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: method === 'GET', ambient: false, parameters: {}, ranges: {} } } as never));
   render(<Harness d={d}>{row}</Harness>);
   await click(await screen.findByRole('button', { name: '移除' }));
   expect(sent('PUT', path)).toBeUndefined();
   await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
-  expect(sent('PUT', path)).toEqual({ ...rest, token: '' });
+  expect(sent('PUT', path)).toEqual({ token: '' });
   expect(screen.getByLabelText(/令牌/, { selector: 'input' })).toBeTruthy();
 });
 

@@ -20,22 +20,10 @@ class RealToAnimeFacialMapper:
     def __init__(self):
         self.prev_gaze = np.zeros(2, dtype=float)
         self.prev_semantic = {}
-        self.auto_blink_phase = 0.0
 
     def step(self, bs, gaze_xy, dt):
         """Return the semantic dict."""
         alpha = 1.0 - math.exp(-max(dt, 1e-3) * 45.0)
-
-        if bs is None:
-            self.auto_blink_phase = (self.auto_blink_phase + max(dt, 1e-3)) % 3.8
-            blink = max(0.0, 1.0 - abs(self.auto_blink_phase - 0.12) / 0.12) if self.auto_blink_phase < 0.24 else 0.0
-            semantic = {
-                'gaze_x': 0.0, 'gaze_y': 0.0,
-                'blink_l': blink, 'blink_r': blink,
-                'vowel_a': 0.0, 'vowel_o': 0.0, 'vowel_u': 0.0, 'vowel_i': 0.0, 'vowel_e': 0.0,
-                'happy': 0.0, 'surprised': 0.0, 'angry': 0.0, 'sad': 0.0, 'relax': 0.35,
-            }
-            return self._smooth_semantic(semantic, alpha * 0.5)
 
         gaze_vec = np.array(gaze_xy, dtype=float)
         if np.linalg.norm(gaze_vec - self.prev_gaze) < 0.06:
@@ -80,7 +68,7 @@ class RealToAnimeFacialMapper:
             'gaze_x': gx, 'gaze_y': gy,
             'blink_l': blink_l, 'blink_r': blink_r,
             **{f'vowel_{k}': float(np.clip(v, 0.0, 1.0)) for k, v in vowel_scores.items()},
-            'happy': happy_w, 'surprised': surprised_w, 'angry': angry_w, 'sad': sad_w, 'relax': 0.0,
+            'happy': happy_w, 'surprised': surprised_w, 'angry': angry_w, 'sad': sad_w,
         }
         return self._smooth_semantic(semantic, alpha)
 
@@ -130,21 +118,18 @@ class HeadRoiFaceTracker:
 
     def reset(self):
         self.last_box = None
-        self.mapper.prev_gaze = np.zeros(2, dtype=float)
-        self.mapper.prev_semantic = {}
+        self.mapper = RealToAnimeFacialMapper()
 
-    def step_bgr(self, bgr, person_bbox=None, dt=1.0 / 30.0, t=0.0):
-        """Track one BGR frame -> {t, detected, semantic}."""
+    def step_bgr(self, bgr, person_bbox=None, dt=1.0 / 30.0):
+        """The semantic dict of one BGR frame, None without a face in it."""
         if self._task is not None:
             self._load()
         res = self._detect(bgr, person_bbox) if self.landmarker is not None else None
-        if res is not None and res.face_blendshapes:
-            bs = {b.category_name: b.score for b in res.face_blendshapes[0]}
-            sem = self.mapper.step(bs, look_direction(bs), dt)
-            return {'t': round(float(t), 4), 'detected': True, 'semantic': sem}
-
-        sem = self.mapper.step(None, None, dt)
-        return {'t': round(float(t), 4), 'detected': False, 'semantic': sem}
+        if res is None or not res.face_blendshapes:
+            self.mapper = RealToAnimeFacialMapper()
+            return None
+        bs = {b.category_name: b.score for b in res.face_blendshapes[0]}
+        return self.mapper.step(bs, look_direction(bs), dt)
 
     def _detect(self, bgr, person_bbox):
         """FaceLandmarker result on the head ROI of person_bbox (the last ROI without one, the whole frame before any)."""

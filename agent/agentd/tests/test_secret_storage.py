@@ -88,7 +88,7 @@ class CredentialStorageTest(unittest.TestCase):
             refused_mocap = MocapSettings(self.state, self.store)
         unreadable = (409, {"error": "settings_unreadable"})
         self.assertEqual(refused.update({"backend": "generated", "token": "dummy-private-motion"}), unreadable)
-        self.assertEqual(refused_mocap.update({"engine": "instant", "token": "dummy-private-mocap"}), unreadable)
+        self.assertEqual(refused_mocap.update({"include_hands": False, "token": "dummy-private-mocap"}), unreadable)
         self.assertFalse(refused.clear_token())
         self.assertFalse(refused_mocap.clear_token())
         self.assertEqual(path.read_text(encoding="utf-8"), kept)

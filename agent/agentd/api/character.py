@@ -1,12 +1,10 @@
 from contextlib import contextmanager
+import json
 from urllib.parse import parse_qs, urlparse
 
 import c1
 from character_library import PackageError, package_failure
-
-
-def _pools_ok(pools):
-    return all(len({r["clip"] for r in rows}) == len(rows) for rows in pools.values())
+from motion.edits import NotStored, changed_links
 
 
 def _segments_ok(scene):
@@ -144,46 +142,63 @@ class CharacterMixin:
     def _annotations_pressed(self, body):
         self.json(200, {"waited": self.server.guide.pressed(body["id"])})
 
-    def _motion_prefs_put(self):
-        body = self.body()
-        if not _pools_ok(body["motion_overrides"]["pools"]):
-            return self.json(400, {"error": "invalid_motion_prefs"})
-        with self._her_motions(body["character_id"]) as spatial:
-            if spatial is not None:
-                applied = spatial.set_motion_overrides(body["motion_overrides"])
-                self.json(200, {"character_id": body["character_id"], "switches": spatial.chooser.switches,
-                                "motion_overrides": applied})
-
-    def _action_switches_get(self):
+    def _motion_edits_get(self):
         """?character_id=<the character the shell shows>"""
         [character] = parse_qs(urlparse(self.path).query).get("character_id") or [""]
         with self._her_motions(character) as spatial:
             if spatial is not None:
-                self.json(200, {"switches": spatial.chooser.switches, "adjusted": [],
-                                "clips": {r["id"]: r.get("clips") or [] for r in spatial.chooser.pack.actions},
-                                "titles": self.server.characters.motion_titles(character)})
+                self._motion_edits(character, spatial, [])
 
-    def _action_switches_put(self):
+    def _motion_edits_put(self):
         body = self.body()
-        with self._her_motions(body["character_id"]) as spatial:
+        character, edits = body["character_id"], self.server.motion_edits
+        with self._her_motions(character) as spatial:
             if spatial is None:
                 return
             pack = spatial.chooser.pack
             known = {r["id"] for r in pack.actions} | pack.rules.keys()
-            if any(not on and i not in known for i, on in body["switches"].items()):
+            if any(not on and i not in known for i, on in body.get("switches", {}).items()):
                 return self.json(400, {"error": "unknown_action"})
-            adjusted = self.server.motion_edits.put(body["character_id"], spatial, body["switches"])
-            self.json(200, {"switches": spatial.chooser.switches, "adjusted": adjusted})
+            if "chain" in body:
+                package = self.server.characters.package(character)
+                if body["chain"]["package_key"] != package.key_text:
+                    return self.json(409, {"error": "stale"})
+                try:
+                    links = body["chain"].get("links", edits.links(character))
+                    if body["chain"]["edits"]:
+                        links = changed_links(package, links, body["chain"]["edits"])
+                except PackageError as error:
+                    return self.json(409, {"error": "chain_refused", "detail": json.dumps(error.problems, ensure_ascii=False)})
+                edits.put_links(character, links)
+                spatial.reload_motion(self.server.motion_chooser(character))
+            adjusted = []
+            if "switches" in body:
+                adjusted += [{"kind": "switch", "key": a["id"], "reason": a["reason"]}
+                             for a in edits.put_switches(character, spatial, body["switches"])]
+            if "motion_overrides" in body:
+                adjusted += edits.put_overrides(character, spatial, body["motion_overrides"])
+            self._motion_edits(character, spatial, adjusted)
+
+    def _motion_edits(self, character, spatial, adjusted):
+        chooser, edits = spatial.chooser, self.server.motion_edits
+        self.json(200, {"character_id": character, "switches": chooser.switches, "adjusted": adjusted,
+                        "motion_overrides": edits.overrides(character, chooser.pack), "links": chooser.pack.links,
+                        "chain_links": edits.links(character),
+                        "clips": {r["id"]: r.get("clips") or [] for r in chooser.pack.actions},
+                        "durations": chooser.pack.durations, "titles": self.server.characters.motion_titles(character)})
 
     @contextmanager
     def _her_motions(self, character):
-        """Spatial while character is current and has motions, else None after the 409."""
+        """Spatial while character is current and has motions, else None after the 409. A change her file does not take ends in a 500."""
         with self.server._switch_lock:  # a switch swaps her chooser under it
             error = "character_changed" if character != self.server.character else \
                 "no_motion" if self.server.spatial.chooser is None else None
             if error is not None:
                 self.json(409, {"error": error})
-            yield None if error is not None else self.server.spatial
+            try:
+                yield None if error is not None else self.server.spatial
+            except NotStored as failure:
+                self.json(500, {"error": "not_stored", "detail": str(failure)})
 
     def _record(self, body):
         if self.server.desk is None:

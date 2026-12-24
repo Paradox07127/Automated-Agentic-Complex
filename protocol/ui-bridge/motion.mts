@@ -1,17 +1,11 @@
 // The motion side of the pages' bridge that the pages and the shell both spell out: generation's prompt limit, the import
-// formats, the motion chain proposal's schema, the MMD library's scan, plan and bake, and the import running now.
+// formats, the MMD library's scan, plan and bake, and the import running now.
 
 /** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
 export const MOTION_PROMPT_MAX = 300;
 
-/** The weight stored for a motion drawn as often as the pack's weight 1, so that others can be rarer. */
-export const WEIGHT_NORMAL = 100;
-
 /** The motion files the import panel offers. No VMD: MMD files are imported on the dance page only. */
 export const MOTION_EXTENSIONS = ['bvh', 'glb', 'gltf', 'vrma', 'fbx'];
-
-/** `avatar.motionChain.*`'s proposal `schema`. */
-export const CHAIN_SCHEMA = 'endfield-motion-chain-proposal/v1';
 
 /** motion_tool mmd-scan's sorting of an MMD project (a folder, a ZIP or files): the VMDs with bone keys, with morph keys only,
  *  with camera keys, the music, the files it left out, and its choice of each. `placeFrame` is a `[fN]` stem's N (30 fps). */
@@ -57,7 +51,7 @@ export interface MmdSyncState {
 
 export const MMD_SYNC_IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
 
-/** A tool's stages (`read` … `publish`), then `reload` while the avatar restarts after the tool exited; the conversion of the user's
+/** A tool's stages (`read` … `publish`), then `reload` while the avatar loads again after the tool exited; the conversion of the user's
  *  own model has `textures`, `motions` and `package` after `read`. */
 export type ImportStage = 'read' | 'sample' | 'retarget' | 'compose' | 'write' | 'validate' | 'publish' | 'textures' | 'motions' | 'package'
   | 'reload';

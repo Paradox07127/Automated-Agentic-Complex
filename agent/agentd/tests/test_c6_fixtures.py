@@ -99,7 +99,7 @@ BAD_BODIES = {
     "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
-NOT_SEEDED = {"/behavior/action_switches", "/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
+NOT_SEEDED = {"/behavior/motion_edits", "/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
               "/character/models", "/voice/base", "/voice/models", "/recognizer/model", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
               CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
 

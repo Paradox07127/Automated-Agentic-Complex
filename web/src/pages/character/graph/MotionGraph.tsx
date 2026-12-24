@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { WEIGHT_NORMAL } from '../../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type AvatarAction, type ChainEdit, type MotionOverrides } from '../../../bridge';
 import { get } from '../../../bridge/agentd';
-import type { BehaviorActionSwitchesResponse } from '../../../bridge/agentd-routes.generated';
+import type { BehaviorMotionEditsResponse } from '../../../bridge/agentd-routes.generated';
 import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
@@ -13,9 +12,10 @@ import { Canvas, revealView, useKept, type CanvasLegendItem, type CanvasPoint, t
 import { pageKeysOff } from '../../../ui/overlay';
 import { RoundKey } from '../../../ui/game';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
+import { PLAY_REFUSED, playRefusedSeverity } from '../../../features/character/labels';
 import { go } from '../Side';
 import { indexGraph } from './chainPath';
-import { clipName, groupName, playsOld, readGraph, type MotionGraph as Graph } from './graph';
+import { clipName, groupName, readGraph, type MotionGraph as Graph } from './graph';
 import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
 import { DRAG_TYPE, GraphLibrary } from './GraphLibrary';
 import { canvasOf } from './GraphNodes';
@@ -54,7 +54,7 @@ function Reader(p: MotionGraphProps) {
   const ov = useQuery({ queryKey: ['character', 'motion-overrides', id], queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: id !== '', ...KEPT });
   const groups = useQuery({ queryKey: ['character', 'motion-groups', id], queryFn: () => motionGroups(id), enabled: id !== '', ...KEPT });
   const actions = useQuery({ queryKey: ['character', 'motions', id], queryFn: () => getBridge().avatar.actions(), enabled: id !== '' });
-  const switches = useQuery({ queryKey: ['character', 'motions', id, 'switches'], queryFn: () => get<BehaviorActionSwitchesResponse>(`/behavior/action_switches?character_id=${id}`), enabled: id !== '' });
+  const switches = useQuery({ queryKey: ['character', 'motions', id, 'switches'], queryFn: () => get<BehaviorMotionEditsResponse>(`/behavior/motion_edits?character_id=${id}`), enabled: id !== '' });
   const back = <RoundKey kind="back" label={t('graph.back')} onClick={() => go({ pane: 'motion' })} />;
   const issues = (
     <>
@@ -90,7 +90,7 @@ interface EditorProps extends MotionGraphProps {
   stored: MotionOverrides;
   actions: AvatarAction[];
   /** agentd's switches; undefined until read. */
-  table: BehaviorActionSwitchesResponse | undefined;
+  table: BehaviorMotionEditsResponse | undefined;
   mg: MotionGroups | undefined;
 }
 
@@ -117,7 +117,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const [side, setSide] = useState<'inspect' | 'check'>('inspect');
   const [cam, setCam] = useState<CanvasView>(HOME_VIEW);
   const [positions, setPositions] = useKept<Record<string, Record<string, CanvasPoint>>>(`ef.graph.places.${id}`, {});
-  const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const [noPlay, setNoPlay] = useState(false);
   const cvRef = useRef<HTMLDivElement>(null);
   const save = useGraphEdit({
@@ -127,9 +126,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
     toast,
     onOver: (o) => qc.setQueryData(['character', 'motion-overrides', id], o),
     reread: () => {
-      void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', id] });
-      // Each save is the library's last change, which 撤销 takes back.
-      void qc.invalidateQueries({ queryKey: ['character', 'last-change'] });
+      for (const key of ['motion-groups', 'motions']) void qc.invalidateQueries({ queryKey: ['character', key, id] });
       return reread();
     },
   });
@@ -190,7 +187,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
     placing.current = null;
     if (p) show(chainView(p.chain), (r) => r.kind === 'seg' && r.chain === p.chain && r.index === p.index);
   }, [g]);
-  const edit = async (e: ChainEdit) => {
+  const edit = async (e: ChainEdit, mark?: null) => {
     if (e.op === 'set') return save.edit(e);
     // chain_edit rewrites links by clip: a clip the chain already plays would splice it into another chain.
     if (g.chains[e.chain]!.some((s) => s.clip === e.clip)) {
@@ -198,11 +195,11 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
       return false;
     }
     if (!save.busy) placing.current = { chain: e.chain, index: e.index };
-    const saved = await save.edit(e);
+    const saved = await save.edit(e, mark);
     if (!saved && !save.busy) placing.current = null;
     return saved;
   };
-  const insert = (chain: string, index: number, clip: string) => void edit({ op: 'insert', chain, index, clip });
+  const insert = (chain: string, index: number, clip: string) => void edit({ op: 'insert', chain, index, clip }, null);
 
   const place = (item: LibraryItem, target: GraphRef | null) => {
     if (item.pool) return show(item.pool.group, (r) => r.kind === 'trigger' && r.pool.key === item.pool!.key);
@@ -227,7 +224,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
       if (entries.some((e) => e.clip === clip)) return toast(t('graph.already', { name: item.name, pool: triggerName(pool, groupTitle) }), { severity: 'warning' });
       if (entries.length >= MAX_ENTRIES) return toast(t('shared.poolFull', { max: MAX_ENTRIES }), { severity: 'warning' });
       if (!candidates(g, ix, pool.posture, entries).includes(clip)) return toast(t('graph.wrongPose', { name: item.name, pool: triggerName(pool, groupTitle) }), { severity: 'warning' });
-      return save.change(null, withValue(over, 'pools', pool.key, [...entries, { clip, weight: WEIGHT_NORMAL }]));
+      return save.change(null, withValue(over, 'pools', pool.key, [...entries, { clip, weight: 1 }]));
     }
     toast(t('graph.pickTarget'), { severity: 'warning' });
   };
@@ -245,7 +242,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const play = async () => {
     if (!chainOfSel) return;
     try {
-      if (await playsOld(() => g, () => [chainOfSel])) return toast(t('graph.playLater'), { severity: 'warning' });
       await getBridge().avatar.playChain(id, { start: chainOfSel });
       toast(t('settings.playing', { name: nameOf(chainOfSel) }));
     } catch (e) {
@@ -253,7 +249,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
       if (f.code === 'not_implemented') {
         setNoPlay(true);
         toast(t('settings.noPlay'), { severity: 'warning' });
-      } else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : shellReason(e) }), { severity: 'danger' });
+      } else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : (PLAY_REFUSED[f.code ?? ''] ?? shellReason(e)) }), { severity: playRefusedSeverity(f.code ?? '') });
     }
   };
 
@@ -274,13 +270,10 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const ctx: GraphCtx = {
     g,
     ix,
-    mg,
     pools,
     over,
     lock,
-    adjusted: save.adjusted,
-    dropped,
-    onDrop: (pool, clip) => setDropped((s) => new Set(s).add(`${pool}\n${clip}`)),
+    marks: { ...save.marks, ...(switches.refused && { [`switch\n${switches.refused.id}`]: switches.refused.text }) },
     nameOf,
     groupTitle,
     entriesOf,
@@ -337,7 +330,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
         <IconBtn icon="undo" shape="disc" label={t('graph.undo')} disabled={!save.canUndo || lock != null} disabledReason={lock ?? undefined} onClick={save.undo} />
         <IconBtn icon="redo" shape="disc" label={t('graph.redo')} disabled={!save.canRedo || lock != null} disabledReason={lock ?? undefined} onClick={save.redo} />
         <span className={styles.sp} />
-        {g.chain_edits.length > 0 && (
+        {Object.keys(g.chain_links).length > 0 && (
           <Btn
             variant="secondary"
             size="sm"

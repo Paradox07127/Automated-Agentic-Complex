@@ -12,6 +12,10 @@
       "minLength": 1,
       "maxBytes": 64
     },
+    "reload": {
+      "const": true,
+      "description": "Her package changed: load it again though she is the one shown."
+    },
     "appearance": {
       "type": "string",
       "minLength": 1,
@@ -39,6 +43,12 @@
       "hidden_layers": [
         "coat"
       ]
+    },
+    {
+      "v": 1,
+      "type": "set_character",
+      "id": "birch",
+      "reload": true
     }
   ]
 }

@@ -1,30 +1,18 @@
-// A tool run that rewrites the current character's package: the switch is held while it runs. After an import the renderer
-// restarts on the new package.
+// A tool run that rewrites the current character's package: the
+// switch is held while it runs, then she loads the new package where she stands.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { sleep } from '../../common/sleep.ts';
+import type { CharacterSwitch } from '../../common/switch.ts';
 import type { AvatarHost } from './avatar.ts';
 import type { OpsContext } from './context.ts';
 
 export const listed = (host: Pick<AvatarHost, 'hello'>): string[] => host.hello?.capabilities ?? [];
 
-/** Restarts the renderer and waits until it is back, at most a minute. */
-export async function reloadAvatar(ctx: { switcher?: { readonly busy: boolean } | null; supervisor: { restartAvatar(): void } | null;
-  log(line: string): void; }, link: Pick<AvatarHost, 'hello'>): Promise<void> {
-  while (ctx.switcher?.busy) await sleep(100);
-  const before = link.hello;
-  ctx.supervisor?.restartAvatar();
-  // No renderer was connected (a text-only character): none comes back to wait for.
-  if (before === null) return;
-  const deadline = Date.now() + 60_000;
-  // The new renderer can connect within one poll, so her hello may never read as null.
-  let dropped = false;
-  while (Date.now() < deadline) {
-    dropped ||= link.hello !== before;
-    if (dropped && listed(link).includes('actions')) return;
-    await sleep(100);
-  }
-  ctx.log('avatar not back 60 s after the motion import');
+/** Her package changed: she loads it again where she stands. */
+export async function reloadAvatar(ctx: { switcher?: Pick<CharacterSwitch, 'reload'> | null; preview?: { packagesChanged(): void } | null }): Promise<void> {
+  // The preview keeps each action's old bundle until told.
+  ctx.preview?.packagesChanged();
+  await ctx.switcher?.reload();
 }
 
 /** The current character; refused while a switch or another import runs. */

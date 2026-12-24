@@ -52,19 +52,4 @@ describe('播放方式', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /桌面预览/ })).toBeTruthy());
     expect(within(stage).queryByRole('status')).toBeNull();
   });
-
-  it('says that the desktop keeps an edited motion as it was until she starts again, instead of playing that', async () => {
-    const { play } = install();
-    const toast = vi.fn();
-    const { agentd, avatar } = window.agenticComplex!;
-    const edited = { clips: [{ name: 'nod_a', uses: [{ type: 'action', key: 'nod' }] }], chains: { nod_a: [{ clip: 'nod_a' }] }, chain_edits: [{ op: 'set', clip: 'nod_a', next: null }] };
-    const { request } = agentd;
-    agentd.request = async <T,>(...[method, path, ...rest]: Parameters<typeof request>) => (path.endsWith('/motion-graph') ? { status: 200, body: edited as T } : request<T>(method, path, ...rest));
-    vi.spyOn(avatar.motionChain, 'atStart').mockResolvedValue([]);
-    render(<><div data-preview-layer="" /><OperatorPage toast={toast} /></>, { wrapper: WithQuery });
-    await pickNod();
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
-    expect(play).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('要等角色下次启动'), { severity: 'warning' });
-  });
 });

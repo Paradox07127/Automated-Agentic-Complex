@@ -13,11 +13,7 @@
     "min": "{{n}} 分钟"
   },
   "settings": {
-    "saveFailed": {
-      "failed": "角色画面未接受",
-      "not_stored": "无法写入配置文件",
-      "character_changed": "当前角色已切换"
-    },
+    "characterChanged": "当前角色已切换",
     "adjusted": {
       "unknown_pool": "角色包中不存在该动作池，或该动作池不可修改",
       "unknown_clip": "存在角色包未包含的动作片段",
@@ -28,10 +24,8 @@
     "noPlay": "当前版本暂不支持桌面播放",
     "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
     "loading": "正在读取动作",
-    "saving": "正在保存",
-    "savedSkipped_other": "已保存 │ {{count}} 项未生效",
-    "saveFailedToast": "动作设置保存失败：{{reason}}",
-    "storedNotApplied": "设置已保存，角色画面暂未立即应用",
+    "changing": "上一处改动还没完成",
+    "skipped_other": "{{count}} 项未生效",
     "playing": "正在桌面端播放「{{name}}」",
     "playFailed": "播放失败：{{reason}}",
     "keepOne": "动作池至少须保留一条动作链",
@@ -67,7 +61,7 @@
     "every": "每 {{range}}"
   },
   "pool": {
-    "adjusted": "上次保存未生效：{{reason}}",
+    "adjusted": "没有生效：{{reason}}",
     "addLabel": "向「{{name}}」添加动作链",
     "noCandidates": "无可用的同姿态动作链起始项",
     "add": "添加同姿态动作链起始项…",
@@ -144,18 +138,6 @@
       }
     }
   },
-  "groups": {
-    "refused": {
-      "unknown_clip": "未包含在角色包内",
-      "excluded_family": "起始或结束处于已排除的姿态族",
-      "no_return": "无法回到基础站姿",
-      "stance_mismatch": "姿态与动作池不一致"
-    },
-    "suggested": "{{ta}}建议",
-    "accept": "采纳",
-    "ignore": "忽略",
-    "rejected": "未收录"
-  },
   "path": {
     "family": {
       "dialog": "对话站姿",
@@ -174,9 +156,7 @@
     }
   },
   "reasons": {
-    "bad_proposal": "提案无效：格式错误、角色不符或未包含任何修改。请再改一次",
     "stale": "角色包刚被别处改过，已重新读取，请再改一次",
-    "bad_edit": "该处修改的格式无效",
     "unknown_clip": "角色包中不存在动作片段 {{x}}",
     "unknown_chain": "角色包中不存在以 {{x}} 起始的动作链",
     "bad_index": "位置无效：动作链首段不可替换或前置插入",
@@ -190,16 +170,9 @@
     "pool_start_family_unbridged": "动作池中的 {{x}} 起始姿态与基础站姿间缺少过渡",
     "pool_chain_end_off_base": "动作池中 {{x}} 所在的动作链末端未回到基础站姿",
     "game_clip": "「{{x}}」是游戏片段，按游戏原本的时间播放",
-    "held_exit": "{{x}} 会一直循环到动作该结束时，结束后只能接同一段收尾动作，现在接了两段不同的动作",
     "held_reentry": "{{x}} 循环结束后会进入收尾，收尾途中不能再接另一段一直循环的动作，否则动作停不下来",
     "variant_return": "{{x}} 是待机循环中穿插的小动作，播完必须直接回到原来的循环，后面不能接别的动作",
     "resting_loop": "{{x}} 是动作结束后停留的站姿，会一直播放，后面不能再接动作，也不能设保持时长"
-  },
-  "failures": {
-    "busy": "角色切换中或另一项导入尚未完成，请稍后再试",
-    "validate_failed": "改过的角色包没有通过检查，原角色包未做任何修改。请再试一次，仍失败请复制诊断信息",
-    "invalid_args": "这次修改没能提交，内容格式不对。请再改一次；重复出现请复制诊断信息",
-    "not_implemented": "当前版本暂不支持修改动作链结构"
   },
   "graph": {
     "title": "动作编排",
@@ -212,7 +185,6 @@
     "problems_other": "问题",
     "play": "桌面试播",
     "playPick": "请先在图中选择一条动作链",
-    "playLater": "这条链刚改过，桌面试播要等角色下次启动才会用新的。先在底下的时间轴播放",
     "refused": "没有改成：{{reason}}",
     "noCharacter": "无可编辑的角色：当前桌面没有正在使用的角色",
     "library": "片段库",
@@ -323,7 +295,7 @@
     "restore": {
       "button": "恢复原样",
       "title": "恢复角色包原样？",
-      "note": "替换、插入和保持的改动会全部撤掉。7 天内、下次改动前可以在角色包「···」里撤销。出现多少、触发、进入混合和开关不变，你导入的动作也会保留。",
+      "note": "替换、插入和保持的改动会全部撤掉；离开本页前可以用上方的「撤销」退回。出现多少、触发、进入混合和开关不变，你导入的动作也会保留。",
       "confirm": "恢复"
     },
     "timeline": "时间轴",

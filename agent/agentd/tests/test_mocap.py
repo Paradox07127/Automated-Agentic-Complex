@@ -28,8 +28,10 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from infra.service_http import _Redirect  # noqa: E402
-from mocap.service import MocapClient, MocapService, MocapStore, ServiceError  # noqa: E402
+from mocap.service import MocapClient, MocapService, ServiceError  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
+from motion.performer import Performer  # noqa: E402
+from motion.settings import MotionSettings  # noqa: E402
 
 CHARACTERS_PY = REPO / "characters/Tests/Python"
 sys.path.append(str(REPO / "characters"))
@@ -53,6 +55,12 @@ def _req(server, method, path, body=None):
     handler.handle_one_request()
     head, resp_body = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
     return int(head.split()[1]), resp_body
+
+
+def her_motions(state, package):
+    """The Performer whose motions a captured one joins; it makes none of its own."""
+    return Performer(MotionSettings(state, MemorySecrets()), lambda *args: None, package, Path(state) / "motion-cache",
+                     offer=lambda spec: (True, None))
 
 
 class MocapRoutesTests(unittest.TestCase):
@@ -97,10 +105,11 @@ class MocapRoutesTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.secrets = MemorySecrets()
         self.settings = MocapSettings(self.state, self.secrets)
+        server.motion = her_motions(self.state, lambda: self.pkg)
         server.mocap = MocapService(
             self.settings,
             lambda: self.pkg,
-            root / "clips",
+            server.motion,
             root / "fits",
             service_url=f"http://127.0.0.1:{self.mport}",
             retarget=MocapRetarget,
@@ -115,43 +124,33 @@ class MocapRoutesTests(unittest.TestCase):
         self.proc.stdout.close()
         self.proc.stderr.close()
 
-    def test_settings_health_capture_and_clip_fetch(self):
-        with patch.dict(plugins.resolved, motion_capture=True):
-            code, raw = _req(self.server, "PUT", "/mocap/settings", {
-                "engine": "instant",
-                "anime_style": True,
-                "include_hands": True,
-                "include_face": True,
-                "token": self.token,
-            })
-            self.assertEqual(code, 200)
-            cfg = json.loads(raw)
-            self.assertEqual(cfg["engine"], "instant")
-            self.assertTrue(cfg["token_set"])
+    def test_a_captured_motion_joins_her_motions_with_motion_generation_off(self):
+        with patch.dict(plugins.resolved, motion_capture=True, motion_generation=False):
+            code, raw = _req(self.server, "PUT", "/mocap/settings", {"include_hands": False, "token": self.token})
+            self.assertEqual((code, json.loads(raw)), (200, {"include_hands": False, "include_face": True, "token_set": True}))
+            self.assertEqual(MocapSettings(self.state, self.secrets).include_hands, False)
 
             hcode, hraw = _req(self.server, "GET", "/mocap/health")
             self.assertEqual(hcode, 200)
             self.assertTrue(json.loads(hraw)["ok"])
 
-            video = Path(self.tmp.name) / "sample.mp4"
+            video = Path(self.tmp.name) / "Spin.mp4"
             video.write_bytes(b"\x00\x00\x00\x18ftypmp42test-video")
-            ccode, craw = _req(self.server, "POST", "/mocap/capture", {
-                "video_path": str(video),
-                "engine": "auto",
-                "include_hands": True,
-                "include_face": True,
-                "anime_style": True,
-                "max_seconds": 1.0,
-            })
+            ccode, craw = _req(self.server, "POST", "/mocap/capture", {"video_path": str(video), "max_seconds": 1.0})
             self.assertEqual(ccode, 200, craw)
-            clip = json.loads(craw)["clip"]
-            self.assertTrue(clip["has_hands"])
-            self.assertTrue(clip["has_face"])
-            pcode, praw = _req(self.server, "GET", f"/mocap/clips/{clip['id']}/files")
+            motion = json.loads(craw)["motion"]
+            pcode, praw = _req(self.server, "GET", f"/motions/{motion['id']}/files")
             self.assertEqual(pcode, 200)
             files = json.loads(praw)
-            json.loads(Path(files["meta"]).read_bytes())
+            self.assertEqual(json.loads(Path(files["meta"]).read_bytes())["name"], motion["id"])
             self.assertTrue(Path(files["keys"]).read_bytes().startswith(keys_v2.MAGIC1))
+
+            code, raw = _req(self.server, "PUT", f"/motions/library/{motion['id']}", {"kept": True})
+            self.assertEqual(code, 200, raw)
+            _, raw = _req(self.server, "GET", "/motions/library")
+            row, = json.loads(raw)["motions"]
+            self.assertEqual((row["id"], row["prompt"], row["source"], row["kept"]), (motion["id"], "Spin", "capture", True))
+            self.assertEqual(self.server.motion.library_prompts(), [])  # the name of a file is no motion she knows in words
 
             bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
@@ -190,10 +189,12 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertGreater(len(doc["pose"]["bones"]), 15)
             self.assertIsInstance(doc["pose"]["face"], list)
             self.assertEqual(set(doc["timing_ms"]), {"analyze", "retarget", "total"})
-            ws.send('{"include_hands": false}')
+            self.settings.update({"include_hands": False, "include_face": False})  # a switch turned while she follows
             ws.send(FRAME)
             self.assertEqual(self._take(ws), {"next": [0, 0, 1, 1]})
-            self.assertFalse(self._take(ws)["has_hands"])
+            doc = self._take(ws)
+            self.assertFalse(doc["has_hands"])
+            self.assertNotIn("face", doc["pose"])
 
     def test_a_live_stream_says_why_it_ended(self):
         with patch.dict(plugins.resolved, motion_capture=True):
@@ -252,14 +253,6 @@ class LoopbackTests(unittest.TestCase):
         self.assertFalse(proxied())
 
 
-class MocapStoreTests(unittest.TestCase):
-    def test_a_new_store_drops_the_clips_of_the_last_run(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "clips"
-            MocapStore(root).put("mc-0000000000000000", b"{}", b"keys")
-            store = MocapStore(root)
-            self.assertIsNone(store.files("mc-0000000000000000"))
-            self.assertEqual(list(root.iterdir()), [])
 
 
 class ServiceTokenTests(unittest.TestCase):

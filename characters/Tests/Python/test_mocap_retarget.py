@@ -67,7 +67,6 @@ def _synthetic_mhr70(frames=6):
     np.savez(
         buf,
         fps=np.int32(30),
-        format=np.asarray('mhr70'),
         joints3d=joints,
         foot_contacts=np.ones((frames, 4), np.float32),
     )
@@ -92,8 +91,13 @@ def _stand_then_walk():
         joints[:, list(foot), 1] += lift[:, None]
         joints[:, knee, 2] += 0.5 * (hips_z + z)
     buf = io.BytesIO()
-    np.savez(buf, fps=np.int32(30), format=np.asarray('mhr70'), joints3d=joints, foot_contacts=contacts)
+    np.savez(buf, fps=np.int32(30), joints3d=joints, foot_contacts=contacts)
     return buf.getvalue(), F
+
+
+def live_frame(joints, semantic=None):
+    """The first of joints as the service answers it, `semantic` the face in the picture, None without one."""
+    return dict(joints3d=joints[0].tolist(), detected_face=semantic is not None, face_semantic=semantic or {})
 
 
 class MocapRetargetTests(unittest.TestCase):
@@ -128,16 +132,24 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertTrue(all(path.exists() for path in other))
         self.assertEqual(len(list(self.cache.iterdir())), 3)
 
+    def test_what_the_user_adds_to_her_package_fits_no_new_model(self):
+        with mock.patch.object(secondary_fit, 'dataset', side_effect=AssertionError('fitted again')):
+            with mock.patch.object(self.pkg, 'overlay', self.cache):  # its time is part of the package's key
+                self.assertIsNotNone(self.pkg.key[3])
+                secondary_fit.load(self.pkg, self.cache)
+            with mock.patch.object(self.pkg, 'version', '9.0.0'), self.assertRaisesRegex(AssertionError, 'fitted again'):
+                secondary_fit.load(self.pkg, self.cache)
+
     def test_hand_switch_gates_body_keypoints_in_clips_and_live_frames(self):
         with np.load(io.BytesIO(_synthetic_mhr70())) as data:
             joints = data['joints3d']
-        for i, node in enumerate(BODY_DIGITS['mhr70']['L'][1]):
+        for i, node in enumerate(BODY_DIGITS['L'][1]):
             joints[:, node] = [0.32, 0.90 - 0.025 * i, 0.12]
-        frame = dict(format='mhr70', joints3d=joints[0].tolist())
+        frame = live_frame(joints)
         state = LiveRetargetState()
         # A body with no usable finger span should not report tracking merely because the switch is on.
         with np.load(io.BytesIO(_synthetic_mhr70())) as bare:
-            self.rt.step_live(dict(format='mhr70', joints3d=bare['joints3d'][0].tolist()), state)
+            self.rt.step_live(live_frame(bare['joints3d']), state)
         self.assertFalse(state.has_hands)
         on = self.rt.step_live(frame, state)
         self.assertTrue(state.has_hands)
@@ -150,25 +162,25 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertEqual(tracked(off), tracked(self.rt.step_live(frame, LiveRetargetState(), include_hands=False)))
         # Off rests the fingers in the same light curl as a hand with no usable data, not flat in the bind pose.
         with np.load(io.BytesIO(_synthetic_mhr70())) as bare:
-            no_data = self.rt.step_live(dict(format='mhr70', joints3d=bare['joints3d'][0].tolist()), LiveRetargetState())
+            no_data = self.rt.step_live(live_frame(bare['joints3d']), LiveRetargetState())
         self.assertEqual(tracked(off), tracked(no_data))
         buffer = io.BytesIO()
-        np.savez(buffer, fps=30, format='mhr70', joints3d=joints, foot_contacts=np.ones((len(joints), 4)))
-        for enabled in (False, True):
-            _, _, _, quality = self.rt.retarget_npz(buffer.getvalue(), 'mc-1122334455667788', include_hands=enabled)
-            self.assertEqual(quality['hand_frames'], len(joints) if enabled else 0)
+        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.ones((len(joints), 4)))
+        clips = [self.rt.retarget_npz(buffer.getvalue(), 'gm-1122334455667788', include_hands=enabled)[1] for enabled in (False, True)]
+        self.assertNotEqual(*clips)
 
-    def test_face_rows_map_their_semantic_channels_through_the_package_poses(self):
-        face = dict(fps=30, frames=[dict(t=0.0, detected=True, semantic=dict(vowel_a=1.0), controls=dict(mouth_A_ctrl=0.9))])
-        buf = io.BytesIO()
-        with np.load(io.BytesIO(_synthetic_mhr70(6))) as data:
-            np.savez(buf, **data, face_controls_json=np.frombuffer(json.dumps(face).encode(), np.uint8))
-        _, _, doc, _ = self.rt.retarget_npz(buf.getvalue(), 'mc-0123456789abcdef', anime_style=True)
-        self.assertEqual(doc['frames'][0]['controls'], {'mouth_A_ctrl': 0.5})
+    def test_a_live_pose_has_a_face_only_while_the_picture_shows_one(self):
+        with np.load(io.BytesIO(_synthetic_mhr70())) as data:
+            joints = data['joints3d']
+        state = LiveRetargetState()
+        self.assertEqual(self.rt.step_live(live_frame(joints, dict(vowel_a=1.0)), state)['face'], [['mouth_A_ctrl', 0.5]])
+        self.assertEqual(self.rt.step_live(live_frame(joints, dict(vowel_a=0.0)), state)['face'], [])
+        self.assertNotIn('face', self.rt.step_live(live_frame(joints), state))
+        self.assertNotIn('face', self.rt.step_live(live_frame(joints, dict(vowel_a=1.0)), state, include_face=False))
 
     def test_walking_on_after_standing_keeps_the_standing_feet_and_hips_still_and_ends_in_place(self):
         npz, F = _stand_then_walk()
-        meta, keys, _, quality = self.rt.retarget_npz(npz, 'mc-2233445566778899', anime_style=True)
+        meta, keys = self.rt.retarget_npz(npz, 'gm-2233445566778899', include_hands=True)
         world = self._world(meta, keys, F)
         rig = self.rt.rig
         hips = world[:, rig.hips, [0, 2], 3]
@@ -186,8 +198,7 @@ class MocapRetargetTests(unittest.TestCase):
             down[45:54] = side == 'left'
             both = down[:-1] & down[1:]
             slides.extend((np.linalg.norm(np.diff(toe, axis=0), axis=1) * 1000)[both])
-        self.assertGreater(quality['removed_travel_m'], 0.25)
-        self.assertAlmostEqual(quality['foot_slide_mm_per_step'], float(np.mean(slides)), delta=0.05)
+        self.assertLess(float(np.mean(slides)), 2.0)
 
 
 if __name__ == '__main__':

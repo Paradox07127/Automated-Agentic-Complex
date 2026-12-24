@@ -28,7 +28,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置和 `/motion*` 路由 |
-| `mocap/` | 视频动捕：服务客户端、片段存放与捕捉编排（`service`）、本机组件 `service.mocap` 的启停（`installed`）、设置和 `/mocap/*` 路由，见[视频动捕服务](characters.md#视频动捕服务可选扩展) |
+| `mocap/` | 视频动捕：服务客户端与捕捉编排（`service`）、本机组件 `service.mocap` 的启停（`installed`）、设置和 `/mocap/*` 路由，见[视频动捕服务](characters.md#视频动捕服务可选扩展) |
 | `live/` | 用户发起的桌面或窗口实时协作：会话（`session`）、实时模型连接（`realtime`、`provider`）、请求分派（`router`）和 `/live/*` 路由；普通对话和后台观察不经这里 |
 | `traces/` | T1 trace 格式校验（`trace_format`）和存储（`trace_store`）；外壳经 `POST /trace/events` 送来的事件一批最多 200 条（`trace_store.BATCH_MAX`），超过时整批回 413 `{"error": "too_many"}`，一条也不存 |
 | `play/` | 用户和角色一起玩的小游戏：21 点规则、对局状态机和她的出牌（`blackjack`），纯逻辑；当前唯一一局对局，只在内存里（`table`），`card_game` 插件开着时由 `api/play.py` 在 `/play/blackjack` 上提供 |
@@ -284,7 +284,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 说话开始时，正在播的一次性片段先播完，再换说话的基础姿态；说话手势在叠加层照常播。
 - 她坐着、扶着窗沿或在短距离走动时，回复的全身动作不演，这一轮的提示也不要求模型写 `[motion:]`。
 - 她的身体能不能用，以渲染器的 `body_state` 为准：`blocks` 含 `body_locked:give_way` 时，凡要她身体的提议都按 `give_way` 拒；选段器的取景在 `blocks` 含 `framing_fixed` 时为半身，否则（包括没有 `body_state` 时）为全身；她原地转身（holder `turn`）时选段器的片段照常下发。
-- 动作开关只存一份：`<状态目录>/motion-edits/<角色>.json`（`motion/edits.py`），经 `GET`、`PUT /behavior/action_switches` 读写，动作页和动作编排用的都是它。关掉的动作所在的链不再被抽到；`required` 的动作不能关。不属于任何动作的链按它的第一个片段单独记。角色包里暂时没有的动作，开关留着。`look_cursor`、`drag_sway` 两行是设置 `look_at_cursor`、`drag_inertia`，由外壳存在 config.json。
+- 用户对她动作的改动只存一份：`<状态目录>/motion-edits/<角色>.json`（`motion/edits.py`），里面是动作开关 `switches`、触发里的动作 `lists`、进入混合 `blend` 和链的衔接 `links`，各只记与角色包不同的部分，选段器读角色包时叠上去，换新版角色包也留着。它经 `GET`、`PUT /behavior/motion_edits` 读写，动作页和动作编排用的都是它；外壳把 `links` 和 `blend` 转给渲染器（C3 `set_motion_overrides`）。改了马上生效，不重建角色包，也不重启渲染器。关掉的动作所在的链不再被抽到；`required` 的动作不能关。不属于任何动作的链按它的第一个片段单独记。角色包里暂时没有的动作，开关留着。`look_cursor`、`drag_sway` 两行是设置 `look_at_cursor`、`drag_inertia`，由外壳存在 config.json。
 - 循环片段每播完一圈，渲染器回一条 `cycle_end`，Spatial 用它对齐时间，不写进 `trace_events`。
 - 渲染器回报的 `unsupported`、她是否在说话、是否在让路，各由 Spatial 判断一次，Director 直接问 Spatial。
 

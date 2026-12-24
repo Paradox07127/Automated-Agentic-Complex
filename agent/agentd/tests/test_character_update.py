@@ -86,7 +86,7 @@ class CharacterUpdateTests(unittest.TestCase):
         write_json(self.index, dict(imports=[dict(appearance=appearance, name="雨衣", folder=folder, created_at="2026-12-01", removed_at=None)]))
 
     def update(self, version, **options):
-        _, left, _ = self.library.install(self.package(version, **options), replace=True)
+        _, left = self.library.install(self.package(version, **options), replace=True)
         return left
 
     def test_an_update_and_a_package_of_the_same_version_with_other_content_keep_the_outfit(self):

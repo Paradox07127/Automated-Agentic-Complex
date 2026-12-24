@@ -133,11 +133,12 @@ All generated motions are under "Operator’s Motions" below. Click one to see i
 
 - **Recent**: keeps only the newest 10. Beyond that, the oldest are deleted first.
 - **Favorites**: click the star icon to keep one, up to 200.
-- **Add to Library**: only for favorites. Once added, it sits with her other motions and can be used in the motion editor.
-- Click the delete icon and confirm to delete one. This can't be undone.
+- **Add to Library**: only for favorites. Once added, it sits with her other motions and can be used in the motion editor, and its line says "In the motion library". A motion that walks can be added too: she really walks across the desktop, and skips it when there is no room beside her.
+- **Imported**: motions you imported are listed here too, except dances. Click one to see it in "Library".
+- Click "Rename" to rename one, or the delete icon to delete it after you confirm. Deleting can't be undone. For one in the motion library, both places change together.
 
 > [!WARNING]
-> Motions in "Recent" are deleted automatically. Add the ones you like to favorites right away. After the Operator pack is upgraded, motions from the old version are no longer listed; add the ones you want to keep for good to the library.
+> Motions in "Recent" are deleted automatically. Add the ones you like to favorites right away.
 
 ## Motions on her own while chatting
 

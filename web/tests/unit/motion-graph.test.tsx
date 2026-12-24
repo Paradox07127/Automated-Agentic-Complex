@@ -38,7 +38,7 @@ const refocus = () =>
     focusManager.setFocused(true);
   });
 beforeEach(() => {
-  Object.assign(MOTION_GRAPH, structuredClone(PACK), { poses: POSES, package_key: KEY, chain_edits: [] });
+  Object.assign(MOTION_GRAPH, structuredClone(PACK), { poses: POSES, package_key: KEY, chain_links: {} });
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   toast = vi.fn<Toast>();
@@ -71,28 +71,17 @@ describe('动作编排 › 改结构', () => {
     await waitFor(() => expect(nodes().some((n) => n.getAttribute('aria-label')!.startsWith('挥手'))).toBe(true));
   };
 
-  it('saves an inserted segment at once, and undoes and redoes it in her pack', async () => {
+  it('keeps an inserted segment at once, and undoes and redoes it', async () => {
     const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
     await insertFidget();
     const insert = { op: 'insert', chain: PONDER, index: 1, clip: FIDGET };
-    expect(apply).toHaveBeenCalledExactlyOnceWith({ schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: KEY, edits: [insert] });
+    expect(apply).toHaveBeenCalledExactlyOnceWith({ character: 'si', package_key: KEY, edits: [insert] });
     await waitFor(() => expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]));
     await step('撤销');
     await waitFor(() => expect(ponderNodes()).toEqual([PONDER, PONDER_LOOP, PONDER_END]));
-    expect(apply.mock.lastCall![0]).toMatchObject({ edits: [{ op: 'restore' }], step: true });
+    expect(apply.mock.lastCall![0]).toMatchObject({ links: {}, edits: [] });
     await step('重做');
     await waitFor(() => expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]));
-  });
-
-  it('asks again what the last change to the packages is once an edit is saved, which is that change now', async () => {
-    const last = vi.spyOn(bridge.character, 'lastChange');
-    let asked = 0;
-    await insertFidget(async () => {
-      setNavRouter(mountPage(CharacterPage, '/?still=1&pane=chain').router);
-      await screen.findByRole('group', { name: '动作图' });
-      asked = last.mock.calls.length;
-    });
-    await waitFor(() => expect(last.mock.calls.length).toBeGreaterThan(asked));
   });
 
   it('keeps an earlier edit when a later one is undone', async () => {
@@ -105,18 +94,14 @@ describe('动作编排 › 改结构', () => {
   it('keeps every edit when an undo is refused', async () => {
     await insertFidget();
     await replaceEnd(WAVE);
-    const { apply } = bridge.avatar.motionChain;
-    vi.spyOn(bridge.avatar.motionChain, 'apply').mockImplementation(async (p) => {
-      if (p.edits.length > 1 || p.edits[0].op !== 'restore') throw { code: 'chain_refused', detail: JSON.stringify([{ edit: null, reason: `no_return:${FIDGET}` }]) };
-      return apply(p);
-    });
+    vi.spyOn(bridge.avatar.motionChain, 'apply').mockRejectedValueOnce({ code: 'failed', detail: '无法写入动作设置文件' });
     await step('撤销');
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('没有改成'), { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('没有改成：无法写入动作设置文件', { severity: 'danger' }));
     expect(MOTION_GRAPH.chains[PONDER]!.map((s) => s.clip)).toEqual([PONDER, FIDGET, PONDER_LOOP, WAVE]);
   });
 
   it('undoes only the change made here when her pack had edits already', async () => {
-    await bridge.avatar.motionChain.apply({ schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: KEY, edits: [{ op: 'insert', chain: PONDER, index: 1, clip: FIDGET }] });
+    await bridge.avatar.motionChain.apply({ character: 'si', package_key: KEY, edits: [{ op: 'insert', chain: PONDER, index: 1, clip: FIDGET }] });
     await mount();
     await toView('思考');
     await replaceEnd(WAVE);
@@ -131,25 +116,14 @@ describe('动作编排 › 改结构', () => {
     await openFold('替换或前插');
     await click(within(cand(PAT)).getByRole('button', { name: '替换' }));
     await waitFor(() => expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PAT]));
-    expect(MOTION_GRAPH.chain_edits.some((e: { clip: string }) => e.clip === WAVE)).toBe(false);
+    expect(MOTION_GRAPH.chain_links).not.toHaveProperty(WAVE);
   });
 
-  it('does not play an edited chain on the desktop as it was before, after the page is opened again', async () => {
-    const play = vi.spyOn(bridge.avatar, 'playChain');
-    await insertFidget();
-    cleanup();
-    await mount();
-    await toView('思考');
-    await pick(node(FIDGET));
-    await click(screen.getByRole('button', { name: '桌面试播' }));
-    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('要等角色下次启动'), { severity: 'warning' });
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it('leaves the chain as it was when the pack refuses an edit, and says why', async () => {
+  it('leaves the chain as it was when an edit is refused, and says why under its button', async () => {
     vi.spyOn(bridge.avatar.motionChain, 'apply').mockRejectedValueOnce({ code: 'chain_refused', detail: JSON.stringify([{ edit: 0, reason: `stance_breaks:${FIDGET}>${PONDER_LOOP}` }]) });
     await insertFidget();
-    expect(toast).toHaveBeenLastCalledWith('没有改成：fidget_a 与 ponder_loop 的姿态无法连续衔接', { severity: 'danger' });
+    expect(within(cand(FIDGET)).getByRole('alert').textContent).toBe('没有改成：fidget_a 与 ponder_loop 的姿态无法连续衔接');
+    expect(toast).not.toHaveBeenCalled();
     expect(ponderNodes()).toEqual([PONDER, PONDER_LOOP, PONDER_END]);
     expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true);
   });
@@ -162,7 +136,7 @@ describe('动作编排 › 改结构', () => {
     await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true));
   });
 
-  it('saves a hold still being dragged when the page is left', async () => {
+  it('keeps a hold still being dragged when the page is left', async () => {
     const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
     Object.assign(MOTION_GRAPH.clips.find((c) => c.name === PONDER_LOOP)!, { origin: 'imported' });
     try {
@@ -219,14 +193,14 @@ describe('动作编排 › 触发和播放参数', () => {
     await pick(trigger('思考中'));
     // The pack's weights 1 and 2.
     fireEvent.change(often('思考中', THINK), { target: { value: '9' } });
-    await waitFor(async () => expect((await stored()).pools).toEqual({ 'session.thinking': [{ clip: THINK, weight: 1000 }, { clip: PONDER, weight: 200 }] }));
+    await waitFor(async () => expect((await stored()).pools).toEqual({ 'session.thinking': [{ clip: THINK, weight: 10 }, { clip: PONDER, weight: 2 }] }));
     await step('撤销');
     await waitFor(async () => expect((await stored()).pools).toEqual({}));
     await step('重做');
-    await waitFor(async () => expect((await stored()).pools['session.thinking']![0]).toEqual({ clip: THINK, weight: 1000 }));
+    await waitFor(async () => expect((await stored()).pools['session.thinking']![0]).toEqual({ clip: THINK, weight: 10 }));
   });
 
-  it('puts a value back when it cannot be stored, and saves the newest of a drag', async () => {
+  it('puts a value back and says why under it when it cannot be stored, and keeps the newest of a drag', async () => {
     let refuse!: (e: unknown) => void;
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set').mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
     await mount();
@@ -235,12 +209,12 @@ describe('动作编排 › 触发和播放参数', () => {
     const before = (often('思考中', THINK) as HTMLInputElement).value;
     fireEvent.change(often('思考中', THINK), { target: { value: '7' } });
     expect((often('思考中', THINK) as HTMLInputElement).value).toBe('7');
-    await act(async () => refuse({ code: 'not_stored', detail: 'EACCES' }));
-    expect(toast).toHaveBeenLastCalledWith('动作设置保存失败：无法写入配置文件', expect.objectContaining({ severity: 'danger' }));
+    await act(async () => refuse({ code: 'failed', detail: '无法写入动作设置文件' }));
+    expect(within(inspector().querySelector<HTMLElement>(`[data-entry="${THINK}"]`)!).getByRole('alert').textContent).toBe('没有改成：无法写入动作设置文件');
     expect((often('思考中', THINK) as HTMLInputElement).value).toBe(before);
     expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true);
     for (const value of ['6', '7', '8', '9']) fireEvent.change(often('思考中', THINK), { target: { value } });
-    await waitFor(() => expect(set.mock.lastCall![1].pools['session.thinking']![0]!.weight).toBe(1000));
+    await waitFor(() => expect(set.mock.lastCall![1].pools['session.thinking']![0]!.weight).toBe(10));
     await step('撤销');
     await waitFor(async () => expect((await stored()).pools).toEqual({}));
   });
@@ -278,13 +252,14 @@ describe('动作编排 › 触发和播放参数', () => {
     await waitFor(async () => expect(await stored()).toEqual({ pools: {}, blend_in: { [IDLE]: 0.6 } }));
   });
 
-  it('takes her proposal for a pool the pack leaves empty', async () => {
+  it('lists an event pool the pack leaves empty, and takes a motion into it', async () => {
     await mount();
     await toView('点击与进场');
     await waitFor(() => expect(trigger('点击脸颊')).toBeTruthy());
     const ins = await pick(trigger('点击脸颊'));
-    await click(within(ins.querySelector<HTMLElement>(`[data-proposal="${PAT}"]`)!).getByRole('button', { name: '采纳' }));
-    await waitFor(async () => expect((await stored()).pools).toEqual({ 'click.cheek': [{ clip: PAT, weight: 100 }] }));
+    await click(within(ins).getByRole('button', { name: /添加/ }));
+    await click(screen.getByRole('option', { name: PAT }));
+    await waitFor(async () => expect((await stored()).pools).toEqual({ 'click.cheek': [{ clip: PAT, weight: 1 }] }));
   });
 });
 

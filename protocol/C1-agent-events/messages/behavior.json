@@ -411,7 +411,7 @@
         "length_s": {
           "type": "number",
           "minimum": 0.2,
-          "maximum": 10
+          "maximum": 30
         },
         "travels": {
           "type": "boolean"

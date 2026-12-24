@@ -446,7 +446,7 @@ export interface Resources {
     "avatar": {
       "linkLost": "与{{ta}}的连接已断开",
       "notConnectedNow": "{{ta}}尚未连接",
-      "overridesNotStored": "动作设置保存失败：{{error}}"
+      "motionsNotStored": "无法写入动作设置文件"
     },
     "character": {
       "noLibrary": "未配置角色库目录",
@@ -527,9 +527,6 @@ export interface Resources {
       "switching": "正在切换角色",
       "modBusy": "正在切换角色，请稍后再试",
       "modRefused": "{{ta}}未应用该组外观模组设置（当前外观可能不含开关表）",
-      "overridesTooLarge": "变更项过多，超出单次传输限制，未能生效",
-      "overridesBusy": "正在切换角色或动作尚未加载完成，请稍后再试",
-      "overridesRefused": "{{ta}}未接受该动作设置",
       "socketDirUnsafe": "socket 目录不是本用户的普通目录：{{dir}}",
       "listTooLong": "当前角色的动作列表过长，无法读取",
       "notSaved": "正在切换角色，设置未保存",
@@ -875,7 +872,8 @@ export interface Resources {
       "source": {
         "chat": "对话中生成",
         "ambient": "空闲时自动生成",
-        "try": "手动生成试播"
+        "try": "手动生成试播",
+        "capture": "从视频提取"
       },
       "kept": "收藏",
       "recent": "最近",
@@ -884,21 +882,24 @@ export interface Resources {
       "addToTable": "加入动作库",
       "added": "「{{title}}」已加入动作库",
       "oldBody": "为角色的旧模型生成，只能删除",
-      "remove": "确认删除此动作？",
       "removeNote": "删除后将无法恢复，{{ta}}也不会再触发此动作。",
       "failed": {
         "keep": "收藏失败：{{reason}}",
         "unkeep": "取消收藏失败：{{reason}}",
         "remove": "删除失败：{{reason}}",
         "play": "播放动作失败：{{reason}}",
-        "add": "加入动作库失败：{{reason}}"
+        "add": "加入动作库失败：{{reason}}",
+        "rename": "重命名失败：{{reason}}"
       },
       "reason": {
         "plugin_off": "动作生成已关闭",
         "busy": "{{ta}}正忙，请稍后重试"
       },
-      "group": "收藏或最近",
-      "adding": "正在加入动作库"
+      "group": "收藏、最近或导入",
+      "adding": "正在加入动作库",
+      "imported": "导入",
+      "inTable": "已在动作库",
+      "removeBothNote": "{{ta}}的动作和动作库里的都会删除，无法恢复；{{ta}}会自动重新加载。"
     },
     "commit": {
       "offline": "角色未运行",
@@ -959,8 +960,7 @@ export interface Resources {
         "pending": "、同步待确认 {{count}}",
         "detail": "；{{name}}：{{reason}}",
         "lost": "；「{{name}}」未能迁移至新版本，已为你保留",
-        "gone": "；「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹",
-        "chains_other": "；有 {{count}} 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整"
+        "gone": "；「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹"
       },
       "canceled": "已取消导入"
     },
@@ -1166,10 +1166,10 @@ export interface Resources {
         "not_ready": "{{ta}}仍在加载中",
         "character_changed": "当前角色已切换"
       },
-      "failed": "保存失败：{{reason}}",
+      "failed": "没有改成：{{reason}}",
       "backItem": "{{label}}（{{reason}}）",
       "join": "、",
-      "restored": "动作开关已保存 │ 以下项目已自动恢复：{{items}}"
+      "restored": "以下动作已自动恢复：{{items}}"
     },
     "preview": {
       "noPick": "未选中动作",
@@ -1178,7 +1178,6 @@ export interface Resources {
       "playing": "桌面播放中 │ {{label}}",
       "hidden": "播放失败：{{ta}}仍处于隐藏状态，请先通过角色菜单显示{{ta}}",
       "unconfirmed": "播放失败：{{ta}}没有响应，请确认{{ta}}已显示后再试",
-      "playLater": "这个动作的编排改过，桌面预览要等角色下次启动才会用新的",
       "stopFailed": "停止失败：{{reason}}"
     },
     "voiceLines": {
@@ -1564,8 +1563,7 @@ export interface Resources {
         "texture_layer": "叠了多层的贴图：只用了第一层"
       },
       "lost": "「{{name}}」没能带过来，已为你保留",
-      "gone": "「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹",
-      "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
+      "gone": "「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹"
     },
     "reads": {
       "list": "角色列表",
@@ -3378,11 +3376,9 @@ export interface Resources {
         "no_animation": "文件中未包含有效动作数据，请换一个动作文件",
         "unmapped_skeleton": "无法识别标准人形骨骼映射，请换一个使用标准人形骨骼的动作文件",
         "already_imported": "该动作已导入",
-        "travels": "该动作会走动，动作表只能放原地动作",
         "unknown_action": "未找到该动作",
         "not_imported": "该动作并非用户导入项",
         "bad_title": "名称须为 1–64 个字符",
-        "linked_motion": "存在关联的动作衔接或其他动作行引用，无法删除",
         "outside_package": "角色包包含指向包外的路径，出于安全限制未予修改",
         "bad_zip": "压缩包无法读取或存在路径安全风险",
         "scan_gone": "识别结果已失效，请重新导入",
@@ -3490,7 +3486,8 @@ export interface Resources {
         "releasing": "角色切换进行中，完成后可播放",
         "busy": "{{ta}}当前无法切换动作，请稍后再试",
         "not_ready": "{{ta}}的动作资源仍在加载中，请稍后再试",
-        "not_implemented": "当前版本暂不支持实时预览"
+        "not_implemented": "当前版本暂不支持实时预览",
+        "no_room": "这里走不开，先把{{ta}}拖到屏幕中间"
       },
       "adjusted": {
         "required": "核心必需动作",
@@ -4420,9 +4417,6 @@ export interface Resources {
     "mocap": {
       "live": "实时跟跳",
       "file": "本地视频",
-      "auto": "自动",
-      "instant": "本机极速",
-      "gpu": "高精度 GPU",
       "reason": {
         "no_service": "后台未连接动捕服务",
         "offline": "后台服务未连通",
@@ -4469,10 +4463,6 @@ export interface Resources {
       "handsDesc": "识别精细手指动作，会略微增加处理耗时",
       "face": "表情与眼神",
       "faceDesc": "同步视频中人物的面部表情与视线方向",
-      "anime": "二次元修正",
-      "animeDesc": "按二次元角色体型比例优化动作姿态",
-      "engine": "识别方式",
-      "engineDesc": "自动按环境选择；高精度模式需连接显卡服务",
       "previewAria": "实时共享画面预览",
       "stopLive": "停止跟跳",
       "noLivePose": "当前版本的角色画面不支持实时跟跳，请更新应用后再试",
@@ -4487,23 +4477,27 @@ export interface Resources {
       "deskSync": "桌面同步中",
       "analyzeOnly": "仅后台分析",
       "liveStopped": "实时跟跳已停止",
-      "hiddenStopped": "主窗口最小化或被遮住时无法跟跳，已停下并释放屏幕采集；点「开始实时跟跳」重新开始",
       "liveReady": "正在准备实时跟跳",
       "liveReadySub": "第一次启动要先载入识别模型，可能要等三分钟左右；认出第一帧后这里就显示状态。不想等可以点「停止跟跳」。",
       "extracting": "提取动捕",
       "extracted": "提取的动作",
       "clipTitle": "{{seconds}} 秒",
-      "clipSub": "自穿模 {{frames}} 帧 │ 手指偏角 {{deg}}°",
       "again": "再提取",
       "pickFirst": "请先选择视频",
       "start": "开始提取",
-      "nothing": "动作提取失败"
+      "nothing": "动作提取失败",
+      "keep": "收藏",
+      "keepSub": "收藏后一直保留",
+      "kept": "已收藏到「动作」页",
+      "keepFailed": "收藏失败：{{reason}}",
+      "saveFailed": "保存设置失败：{{reason}}"
     },
     "reads": {
       "library": "舞蹈库",
       "setlist": "演出列表",
       "detail": "舞蹈详情",
-      "mocap": "视频动捕服务状态"
+      "mocap": "视频动捕服务状态",
+      "mocapOptions": "识别设置"
     }
   };
   "motions": {
@@ -4521,11 +4515,7 @@ export interface Resources {
       "min": "{{n}} 分钟"
     },
     "settings": {
-      "saveFailed": {
-        "failed": "角色画面未接受",
-        "not_stored": "无法写入配置文件",
-        "character_changed": "当前角色已切换"
-      },
+      "characterChanged": "当前角色已切换",
       "adjusted": {
         "unknown_pool": "角色包中不存在该动作池，或该动作池不可修改",
         "unknown_clip": "存在角色包未包含的动作片段",
@@ -4536,10 +4526,8 @@ export interface Resources {
       "noPlay": "当前版本暂不支持桌面播放",
       "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
       "loading": "正在读取动作",
-      "saving": "正在保存",
-      "savedSkipped_other": "已保存 │ {{count}} 项未生效",
-      "saveFailedToast": "动作设置保存失败：{{reason}}",
-      "storedNotApplied": "设置已保存，角色画面暂未立即应用",
+      "changing": "上一处改动还没完成",
+      "skipped_other": "{{count}} 项未生效",
       "playing": "正在桌面端播放「{{name}}」",
       "playFailed": "播放失败：{{reason}}",
       "keepOne": "动作池至少须保留一条动作链",
@@ -4575,7 +4563,7 @@ export interface Resources {
       "every": "每 {{range}}"
     },
     "pool": {
-      "adjusted": "上次保存未生效：{{reason}}",
+      "adjusted": "没有生效：{{reason}}",
       "addLabel": "向「{{name}}」添加动作链",
       "noCandidates": "无可用的同姿态动作链起始项",
       "add": "添加同姿态动作链起始项…",
@@ -4652,18 +4640,6 @@ export interface Resources {
         }
       }
     },
-    "groups": {
-      "refused": {
-        "unknown_clip": "未包含在角色包内",
-        "excluded_family": "起始或结束处于已排除的姿态族",
-        "no_return": "无法回到基础站姿",
-        "stance_mismatch": "姿态与动作池不一致"
-      },
-      "suggested": "{{ta}}建议",
-      "accept": "采纳",
-      "ignore": "忽略",
-      "rejected": "未收录"
-    },
     "path": {
       "family": {
         "dialog": "对话站姿",
@@ -4682,9 +4658,7 @@ export interface Resources {
       }
     },
     "reasons": {
-      "bad_proposal": "提案无效：格式错误、角色不符或未包含任何修改。请再改一次",
       "stale": "角色包刚被别处改过，已重新读取，请再改一次",
-      "bad_edit": "该处修改的格式无效",
       "unknown_clip": "角色包中不存在动作片段 {{x}}",
       "unknown_chain": "角色包中不存在以 {{x}} 起始的动作链",
       "bad_index": "位置无效：动作链首段不可替换或前置插入",
@@ -4698,16 +4672,9 @@ export interface Resources {
       "pool_start_family_unbridged": "动作池中的 {{x}} 起始姿态与基础站姿间缺少过渡",
       "pool_chain_end_off_base": "动作池中 {{x}} 所在的动作链末端未回到基础站姿",
       "game_clip": "「{{x}}」是游戏片段，按游戏原本的时间播放",
-      "held_exit": "{{x}} 会一直循环到动作该结束时，结束后只能接同一段收尾动作，现在接了两段不同的动作",
       "held_reentry": "{{x}} 循环结束后会进入收尾，收尾途中不能再接另一段一直循环的动作，否则动作停不下来",
       "variant_return": "{{x}} 是待机循环中穿插的小动作，播完必须直接回到原来的循环，后面不能接别的动作",
       "resting_loop": "{{x}} 是动作结束后停留的站姿，会一直播放，后面不能再接动作，也不能设保持时长"
-    },
-    "failures": {
-      "busy": "角色切换中或另一项导入尚未完成，请稍后再试",
-      "validate_failed": "改过的角色包没有通过检查，原角色包未做任何修改。请再试一次，仍失败请复制诊断信息",
-      "invalid_args": "这次修改没能提交，内容格式不对。请再改一次；重复出现请复制诊断信息",
-      "not_implemented": "当前版本暂不支持修改动作链结构"
     },
     "graph": {
       "title": "动作编排",
@@ -4720,7 +4687,6 @@ export interface Resources {
       "problems_other": "问题",
       "play": "桌面试播",
       "playPick": "请先在图中选择一条动作链",
-      "playLater": "这条链刚改过，桌面试播要等角色下次启动才会用新的。先在底下的时间轴播放",
       "refused": "没有改成：{{reason}}",
       "noCharacter": "无可编辑的角色：当前桌面没有正在使用的角色",
       "library": "片段库",
@@ -4831,7 +4797,7 @@ export interface Resources {
       "restore": {
         "button": "恢复原样",
         "title": "恢复角色包原样？",
-        "note": "替换、插入和保持的改动会全部撤掉。7 天内、下次改动前可以在角色包「···」里撤销。出现多少、触发、进入混合和开关不变，你导入的动作也会保留。",
+        "note": "替换、插入和保持的改动会全部撤掉；离开本页前可以用上方的「撤销」退回。出现多少、触发、进入混合和开关不变，你导入的动作也会保留。",
         "confirm": "恢复"
       },
       "timeline": "时间轴",

@@ -85,7 +85,7 @@ Some rows only appear when the matching AI Engine is selected.
 - The menu of each chat message gets "View This Turn in Diagnostics".
 - "Chat Turns" and "Assign Again" in task details.
 - The view cube on the Operator page, and the time taken by voice previews.
-- A dance's expression count, camera cuts and field of view; the frame rate, latency and quality figures of motion capture; the AI Engine, model and time in an episode's source.
+- A dance's expression count, camera cuts and field of view; the frame rate and latency of motion capture; the AI Engine, model and time in an episode's source.
 - "Logs" next to each service on the Features page.
 - Right-click the app icon: the menu has "Diagnostics" and "Chat Turns".
 

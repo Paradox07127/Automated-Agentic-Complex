@@ -1,14 +1,11 @@
-from character_library import PackageError, chain_sets, read_json
-from motion.chooser import Pack
-from motion.groups import propose
+from motion.chooser import EVENT_RULES, Pack
+from motion.edits import motion_graph
 from route_registry import CHARACTER_MOTION_GRAPH_PATH, CHARACTER_MOTION_GROUPS_PATH
 
 
 def route(h, method, path):
-    match = CHARACTER_MOTION_GROUPS_PATH.fullmatch(path)
-    if match is not None:
-        return _groups(h, match[1])
-    match = CHARACTER_MOTION_GRAPH_PATH.fullmatch(path)
+    groups, graph = CHARACTER_MOTION_GROUPS_PATH.fullmatch(path), CHARACTER_MOTION_GRAPH_PATH.fullmatch(path)
+    match = groups or graph
     if match is None:
         return False
     try:
@@ -16,45 +13,23 @@ def route(h, method, path):
     except ValueError:
         h.json(404, {"error": "unknown_character"})
         return True
-    document = _graph(h, package)
-    if document is not None:
-        h.json(200, dict(document, package_key=package.key_text, chain_edits=chain_sets(package.chain_edits())))
-    return True
-
-
-def _graph(h, package):
-    """package's motion graph document; None once a 404 or 409 is written."""
-    graph = package.root / "animation" / "motion-graph.json" if package.native_entry is not None else None
-    if graph is None or not graph.is_file():
+    if package.native_entry is None or not (package.root / "animation" / "motion-graph.json").is_file():
         h.json(404, {"error": "motion_graph_missing"})
-        return None
+        return True
+    links = h.server.motion_edits.links(package.id)
     try:
-        return read_json(graph)
-    except PackageError as error:
+        document = _groups(package, links) if groups else \
+            {**motion_graph(package, links), "package_key": package.key_text, "chain_links": links}
+    except ValueError as error:
         h.json(409, {"error": str(error)})
-        return None
-
-
-def _groups(h, cid):
-    with h.server._switch_lock:  # a commit swaps the character and her chooser under it
-        chooser = h.server.spatial.chooser if cid == h.server.character else None
-    if chooser is not None:
-        pack = chooser.pack
-        graph = pack.root / "animation" / "motion-graph.json"
-        if not graph.is_file():
-            h.json(404, {"error": "motion_graph_missing"})
-        else:
-            h.json(200, propose(pack, read_json(graph)))
-        return True
-    try:
-        package = h.server.characters.package(cid)
-    except ValueError:
-        h.json(404, {"error": "motion_graph_missing" if cid == h.server.character else "unknown_character"})
-        return True
-    if not (package.root / "actor" / "manifest.json").is_file():
-        h.json(404, {"error": "motion_graph_missing"})
-        return True
-    document = _graph(h, package)
-    if document is not None:
-        h.json(200, propose(Pack(package.root), document))
+    else:
+        h.json(200, document)
     return True
+
+
+def _groups(package, links):
+    """Each pool her motions are drawn from, with its posture and the clips her package put in it."""
+    pack = Pack(package.root, links)
+    keys = [*EVENT_RULES, *("idle.t%d" % (i + 1) for i in range(len(pack.tiers)))]
+    return {"character": package.id, "pools": {key: {"posture": pack.pool_posture(key), "pack": [
+        {"clip": clip, "weight": weight} for clip, weight in pack.base_pool(key)]} for key in keys}}

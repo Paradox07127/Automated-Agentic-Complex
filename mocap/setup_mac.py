@@ -3,9 +3,9 @@
 
 usage: python3 setup_mac.py DIR [--yes]
 Lists what it downloads and asks first (not with --yes), then makes DIR/venv (this Python 3.12's venv with
-requirements-mac.lock), DIR/InstantHMR and DIR/weights with what the instant backend needs, then loads its models once,
+requirements-instant-mac.lock), DIR/InstantHMR and DIR/weights with what the service needs, then loads its models once,
 which has Core ML compile them. What is already in place is kept, so a failed run can be repeated. Prints the command the
-service is started with. The FAH code and weights are not fetched; that command looks for them in DIR.
+service is started with.
 """
 import argparse
 import os
@@ -24,19 +24,19 @@ def main():
     if sys.platform != 'darwin' or os.uname().machine != 'arm64':
         fail('this sets up an Apple Silicon Mac; on Windows use setup_windows.py')
     if sys.version_info[:2] != (3, 12):
-        fail(f'requirements-mac.lock is for Python 3.12; this is {sys.version.split()[0]}')
+        fail(f'requirements-instant-mac.lock is for Python 3.12; this is {sys.version.split()[0]}')
     here = REPOSITORY / 'mocap'
     root = Path(args.dir).resolve()
     confirm('2.2 GB', 'an Apple Silicon Mac', root, args.yes)
     python = make_venv(root / 'venv')
     run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes',
-                     '-r', str(here / 'requirements-mac.lock')])
+                     '-r', str(here / 'requirements-instant-mac.lock')])
     fetch_instant(root)
     load_instant(python, root)
 
     print('\nready. Local command for the mocap service:')
     print(f'"{python}" -I "{here / "server.py"}" --port {PORT} --weights-dir "{root / "weights"}" '
-          f'--instanthmr-dir "{root / "InstantHMR"}" --fah-repo "{root / "FAH"}"')
+          f'--instanthmr-dir "{root / "InstantHMR"}"')
 
 
 if __name__ == '__main__':

@@ -92,7 +92,6 @@ import { SystemNotifier } from './notify/system.ts';
 import { onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { resendOverrides } from './ops/avatar.ts';
 import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
@@ -384,9 +383,7 @@ const reports = rendererReports({
   log: hostlinkLog,
   companionLog,
   playbackChanged: () => desktop?.pushState(),
-  motionSwitches: (character, switches) => {
-    if (hostLink) hostLink.saveSwitches(character, switches).catch((e: unknown) => hostlinkLog(`switches of ${character} not sent: ${errorText(e)}`));
-  },
+  motionEdits: (character, edits) => hostLink?.saveMotionEdits(character, edits),
   withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({
@@ -431,7 +428,6 @@ const hostLink = new HostLink({
 });
 hostLink.on(reports.linkEvent);
 hostLink.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
-hostLink.on((e) => resendOverrides(hostLink, configPath, e, hostlinkLog));
 const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
   log: companionLog });
 looks.start();
@@ -635,13 +631,13 @@ const switcher = (() => {
 const mmdSync = config.characterCatalog ? shellMmdSync({
   catalog: config.characterCatalog,
   runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
-  // The restart takes her off the screen for a moment.
+  // The reload ends what she does.
   reload: async (signal) => {
     while (hostLink.hello && !hostLink.hidden && (performance.now() - shownAt < 10_000 || hostLink.speaking || play.id !== null || desktop?.holdsWalks)) {
       await sleep(500);
       if (signal.aborted) return;
     }
-    await reloadAvatar({ switcher, supervisor: { restartAvatar: restartAfterPackageChange }, log: companionLog }, hostLink);
+    await reloadAvatar({ switcher, preview });
   },
   current: () => switcher.current,
   log: (line) => companionLog(`AVATAR ${line}`),

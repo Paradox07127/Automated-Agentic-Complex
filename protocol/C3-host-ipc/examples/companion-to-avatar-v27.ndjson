@@ -2,7 +2,7 @@
 {"v":1,"type":"set_render","req":1,"camera":{"yaw":45,"pitch":-10}}
 {"v":1,"type":"set_render","req":2,"light":{"yaw":15,"pitch":-10,"strength":1.25},"outline":"subtle"}
 {"v":1,"type":"set_render","req":3,"grounding":{"mode":"contact"}}
-{"v":1,"type":"set_motion_overrides","req":4,"character":"birch","chains":{"A_clip_birch_customized_state_chesthugging3_start":false,"A_clip_birch_customized_single_relax_react":true},"pools":{"session.thinking":[{"clip":"A_clip_birch_customized_state_think_start","weight":2},{"clip":"A_clip_birch_customized_state_think3_start","weight":1}],"rest.sleep@sit":[{"clip":"A_clip_birch_customized_single_sit_derived_think","weight":1}]},"blend_in":{"A_clip_birch_customized_state_think3_start":0.4,"A_clip_birch_customized_single_relax_react":0}}
-{"v":1,"type":"set_motion_overrides","req":5,"character":"birch","chains":{},"pools":{},"blend_in":{}}
+{"v":1,"type":"set_motion_overrides","character":"birch","links":{"A_clip_birch_customized_state_think_start":{"next":"A_clip_birch_customized_state_think3_start"},"A_clip_birch_customized_state_think_loop":{"hold_seconds":6}},"blend_in":{"A_clip_birch_customized_state_think3_start":0.4,"A_clip_birch_customized_single_relax_react":0}}
+{"v":1,"type":"set_motion_overrides","character":"birch","links":{},"blend_in":{}}
 {"v":1,"type":"play_chain","req":6,"play_id":"pc-1","character":"birch","start":"A_clip_birch_customized_state_think_start"}
 {"v":1,"type":"play_chain","req":7,"play_id":"pc-2","character":"birch","start":"A_clip_birch_customized_single_relax_react","speed":0.5}

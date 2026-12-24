@@ -151,8 +151,7 @@ class ResetTest(unittest.TestCase):
         workspace.close()
         settings = RuntimeSettings(self.state, lambda provider: None)
         settings.save({**settings.snapshot(), "scope_id": scope})
-        clips, tried = self.state / "mocap-cache" / "clips", self.state / TRIED_DIR
-        for directory in (clips, tried):
+        for directory in (tried := self.state / TRIED_DIR,):
             directory.mkdir(parents=True)
             (directory / "keys.bin").write_bytes(b"keys")
         self.stop()
@@ -165,7 +164,7 @@ class ResetTest(unittest.TestCase):
         for table in ATTENTION:
             self.assertEqual(self.count("attention.sqlite", table), 0, table)
         self.assertIsNone(RuntimeSettings(self.state, lambda provider: None).snapshot()["scope_id"])
-        self.assertEqual((clips.exists(), tried.exists()), (False, False))
+        self.assertEqual(tried.exists(), False)
 
     def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
         from character_agent.integration import CharacterAgentController

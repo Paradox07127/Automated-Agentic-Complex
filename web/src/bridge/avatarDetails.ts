@@ -88,11 +88,11 @@ export interface ImportedMotion {
   warnings: string[];
 }
 
-/** `character.importMotion`: the user picks a motion file and an optional BGM in native panels; on success the avatar restarts with the action.
+/** `character.importMotion`: the user picks a motion file and an optional BGM in native panels; on success the avatar loads again with the action.
  * `reason`: `cancelled`, or motion_tool's code (`too_many_actions`, `too_many_media`, `bad_vmd`, `too_long`, `missing_bones`, `busy`, `validate_failed`, `internal`, `unsupported_format`, `bad_source`, `no_animation`, `unmapped_skeleton`, `already_imported`); `detail` says what went wrong. */
 export type MotionImportResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
-/** `character.importOutfit`: the user picks an EFMI mod folder in a native panel; on success the avatar restarts with the new appearance.
+/** `character.importOutfit`: the user picks an EFMI mod folder in a native panel; on success the avatar loads again with the new appearance.
  * A cancel answers `{ok: false, reason: 'cancelled'}`, as the other imports do; a failure rejects with a BridgeError whose code is outfit_tool's
  * reason (`texture_mismatch`, `unmapped_component`, `validate_failed`, `busy`, …). */
 export type OutfitImportResult = {
@@ -102,7 +102,7 @@ export type OutfitImportResult = {
   warnings: string[];
 } | { ok: false; reason: 'cancelled' };
 
-/** `character.removeOutfit`: the avatar restarts without the imported appearance, its mod settings and its textures.
+/** `character.removeOutfit`: the avatar loads again without the imported appearance, its mod settings and its textures.
  * A failure rejects with a BridgeError whose code is outfit_tool's reason (`not_imported`, `busy`, `validate_failed`, `internal`, …). */
 export interface OutfitRemoveResult { ok: true; appearance: { id: string } }
 
@@ -127,5 +127,5 @@ export type ImportedMotionsResult = { ok: true; motions: ImportedMotionEntry[] }
 /** `character.renameMotion`: `title` is the name kept now. */
 export type MotionRenameResult = { ok: true; id: string; title: string } | MotionEditFailure;
 
-/** `character.removeMotion`: the avatar restarts without the motion. */
+/** `character.removeMotion`: the avatar loads again without the motion. */
 export type MotionRemoveResult = { ok: true; id: string } | MotionEditFailure;

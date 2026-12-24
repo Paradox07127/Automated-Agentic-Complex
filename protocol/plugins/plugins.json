@@ -207,7 +207,9 @@
     "agentd": {
       "routes": [
         "/motion",
-        "/motions"
+        "/motions",
+        "/motions/library",
+        "/motions/:motion_id"
       ]
     },
     "shell": {
@@ -247,7 +249,9 @@
     ],
     "agentd": {
       "routes": [
-        "/mocap"
+        "/mocap",
+        "/motions/library",
+        "/motions/:motion_id"
       ]
     },
     "shell": {

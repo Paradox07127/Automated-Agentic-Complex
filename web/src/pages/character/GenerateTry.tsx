@@ -20,6 +20,7 @@ interface GenerateTryProps {
   stamp: number;
   selected: string | null;
   onSelect: (m: { id: string; seconds: number; prompt: string } | null) => void;
+  onTable: (id: string) => void;
 }
 
 type Run =
@@ -58,7 +59,7 @@ export function GenerateTry(p: GenerateTryProps) {
   const asked = useRef(0);
   const shown = useRef(p.character);
   shown.current = p.character;
-  const enabled = usePlugins().motion_generation;
+  const { motion_generation: enabled, motion_capture: captures } = usePlugins();
   useEffect(() => {
     if (enabled)
       getBridge()
@@ -103,7 +104,7 @@ export function GenerateTry(p: GenerateTryProps) {
             {t(enabled ? 'generate.connect' : 'generate.turnOn')}
           </Btn>
         </div>
-        <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} off={enabled ? undefined : offReason('motion_generation')} />
+        <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} off={enabled || captures ? undefined : offReason('motion_generation')} />
       </div>
     );
   const busy = now.phase === 'busy';
@@ -147,7 +148,7 @@ export function GenerateTry(p: GenerateTryProps) {
           <DarkRow mark="warn" title={t('generate.failed')} sub={now.reason} />
         </div>
       )}
-      <HerMotions character={p.character} stamp={made + p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} />
+      <HerMotions character={p.character} stamp={made + p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} />
     </div>
   );
 }

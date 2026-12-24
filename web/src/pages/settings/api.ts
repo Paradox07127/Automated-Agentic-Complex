@@ -61,8 +61,6 @@ export type MocapSource = MocapSettingsResponse;
 export interface MocapHealth extends MocapSource {
   ok: boolean;
   configured: boolean;
-  service_backend?: string;
-  available_backends?: string[];
   device?: string;
   busy?: boolean;
   reason?: string;

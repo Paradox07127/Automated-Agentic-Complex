@@ -122,8 +122,6 @@ interface PackageOutcome {
   notCarriedOver?: string[];
   /** Of outfits it could not take that need their mod folder again: a file of theirs was missing. */
   notKept?: string[];
-  /** An installed one's: how many of the replaced package's motion chain edits it could not take; absent from an older shell. */
-  chainEditsNotCarriedOver?: number;
 }
 
 /** `reason` when nothing ran: a stale token, a running switch or import, a missing library or component. */
@@ -175,9 +173,8 @@ type Refused = { ok: false; reason: string; detail?: string };
 /** `character.import`'s inspection: packages by candidate, every other file; `reason` `cancelled` also when a later one took its place. */
 export type ImportInspection = { ok: true; task: string; files: HeldFile[]; packages: PackageCandidate[] } | Refused;
 
-/** The character a model became; `notCarriedOver` names the imports a rebuilt one lost, `chainEditsNotCarriedOver` counts the
- *  motion chain edits it lost. */
-export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[]; notKept?: string[]; chainEditsNotCarriedOver?: number } | Refused;
+/** The character a model became; `notCarriedOver` names the imports a rebuilt one lost. */
+export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[]; notKept?: string[] } | Refused;
 
 /** What to inspect: the panel's choice (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files), a drop on her by its token, the kept source of an installed
  *  character, or another model file of an inspected one. */
@@ -260,38 +257,12 @@ export interface MotionOps {
   tryGenerate(prompt: string): Promise<MotionTryResult>;
 }
 
-export type MocapEngine = 'auto' | 'instant' | 'gemx_fah';
-
-export interface MocapCaptureOptions {
-  handle?: string;
-  engine?: MocapEngine;
-  includeHands?: boolean;
-  includeFace?: boolean;
-  animeStyle?: boolean;
-  maxSeconds?: number;
-}
-
-interface MocapQuality {
-  frames?: number;
-  fps?: number;
-  finger_lateral_max_deg?: number;
-  self_collision_frames?: number;
-  foot_slide_mm_per_step?: number | null;
-  finite?: boolean;
-}
-
 export type MocapCaptureResult =
   | {
       ok: true;
+      /** Its id among her motions, where it stays with those she made lately. */
       id: string;
       seconds: number;
-      frames: number;
-      engine: string;
-      hasHands: boolean;
-      hasFace: boolean;
-      faceFrames: number;
-      quality: MocapQuality;
-      timingMs: Record<string, number>;
     }
   | { ok: false; reason: string };
 
@@ -300,13 +271,6 @@ export interface MocapScreenSource {
   name: string;
   kind: 'screen' | 'window';
   thumbnailDataUrl: string;
-}
-
-interface MocapLiveFrameOptions {
-  streamId: string;
-  includeHands?: boolean;
-  includeFace?: boolean;
-  animeStyle?: boolean;
 }
 
 type MocapLiveFrameResult =
@@ -320,8 +284,6 @@ type MocapLiveFrameResult =
       latencyMs: number;
       detected: boolean;
       detectedFace: boolean;
-      hasHands: boolean;
-      hasFace: boolean;
       faceControls: number;
       delivered: boolean;
       timingMs: Record<string, number>;
@@ -336,12 +298,12 @@ interface MocapLiveStopResult {
 /** Main surface only. */
 export interface MocapOps {
   /** Captures full-body, 3D hands and facial motion from a picked video handle via the mocap service. */
-  captureVideo(options: MocapCaptureOptions): Promise<MocapCaptureResult>;
+  captureVideo(options: { handle: string; maxSeconds: number }): Promise<MocapCaptureResult>;
   /** Lists capturable desktop screens and windows for live real-time imitation. */
   listSources(): Promise<MocapScreenSource[]>;
   /** The newest pose result of the live follow not given yet, else its next one. The follow takes its own pictures and drives
    *  the desktop host by itself, from the first call on; each call sets its options. */
-  pushFrame(options: MocapLiveFrameOptions): Promise<MocapLiveFrameResult>;
+  pushFrame(options: { streamId: string }): Promise<MocapLiveFrameResult>;
   /** Counts a live imitation as running from before its screen capture is asked for, until `stopLive` of the same stream. */
   startLive(options: { streamId: string; sourceId: string }): Promise<MocapLiveStopResult & { reason?: string }>;
   /** Ends the active live imitation stream and releases host pose override. */

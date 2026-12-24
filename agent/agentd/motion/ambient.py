@@ -94,10 +94,11 @@ class Ambient:
         return None
 
     def play(self, offer):
-        if self._driver() != "generated" or not self.performer.settings.ambient:
-            return False
+        """A favorite taken from a video needs no motion generation."""
+        generated = self._driver() == "generated" and self.performer.settings.ambient
         rows = [row for row in self.performer.library_rows()
-                if (row["source"] == SOURCE or row["kept"]) and row["checks"] == [] and self.performer.fits(row.get("path"))]
+                if (row["kept"] and row["source"] == "capture" or generated and (row["source"] == SOURCE or row["kept"]))
+                and row["checks"] == [] and self.performer.fits(row.get("path"))]
         if not rows or self.rng.random() >= AMBIENT_SHARE:
             return False
         row = min(rows, key=longest_ago)

@@ -29,6 +29,7 @@ if str(ROOT) not in sys.path:
 sys.path.insert(0, str(ROOT / 'mocap/tests'))
 
 from mocap import server  # noqa: E402
+from mocap.face_mapper import HeadRoiFaceTracker  # noqa: E402
 from mock_service import MockBackend  # noqa: E402
 
 FRAME = struct.pack('<5d', 0.04, 0, 0, 1, 1) + b'\xff\xd8\xff\xe0fake-jpeg'
@@ -37,10 +38,9 @@ FRAME = struct.pack('<5d', 0.04, 0, 0, 1, 1) + b'\xff\xd8\xff\xe0fake-jpeg'
 class MocapServerTests(unittest.TestCase):
     def setUp(self):
         self.token = 'test-mocap-token'
-        backends = {'mock': MockBackend()}
-        self.enterContext(mock.patch.object(server, 'load_backends', lambda *args: backends))
+        self.enterContext(mock.patch.object(server, 'InstantHmrBackend', MockBackend))
         self.enterContext(mock.patch.object(server, '_decode', bytes))
-        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(backends, self.token))
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(MockBackend(), self.token))
         self.port = self.srv.server_address[1]
         self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         self.thread.start()
@@ -185,11 +185,23 @@ class MocapServerTests(unittest.TestCase):
             with self._stream() as ws:
                 ws.send(FRAME)
                 doc = json.loads(ws.recv(timeout=5))
-                self.assertEqual((doc['ok'], doc['new_person'], doc['format'], len(doc['joints3d'])), (True, True, 'soma77', 77))
+                self.assertEqual((doc['ok'], doc['new_person'], len(doc['joints3d'])), (True, True, 70))
                 self.assertIn('gaze_x', doc['face_semantic'])
-                ws.send('{"hands": false, "face": false}')
+                ws.send('{"face": false}')
                 ws.send(FRAME)
                 self.assertEqual(json.loads(ws.recv(timeout=5))['face_semantic'], {})
+
+
+class FaceTests(unittest.TestCase):
+    def test_a_picture_without_a_face_gives_no_face_and_the_next_one_starts_from_none(self):
+        tracker = HeadRoiFaceTracker(Path('no-such-file'))
+        tracker.landmarker = object()
+        blink = types.SimpleNamespace(category_name='eyeBlinkLeft', score=1.0)
+        seen = types.SimpleNamespace(face_blendshapes=[[blink]])
+        with mock.patch.object(tracker, '_detect', side_effect=[seen, types.SimpleNamespace(face_blendshapes=[]), None, seen]):
+            first, *lost, again = [tracker.step_bgr(None) for _ in range(4)]
+        self.assertGreater(first['blink_l'], 0.5)
+        self.assertEqual((lost, again), ([None, None], first))
 
 
 class WorkerTests(unittest.TestCase):
@@ -231,16 +243,16 @@ class DecodeVideoTests(unittest.TestCase):
 
 
 class NoWeightsTests(unittest.TestCase):
-    def test_auto_without_weights_reports_them_missing(self):
+    def test_a_service_without_weights_reports_them_missing(self):
         with tempfile.TemporaryDirectory() as empty:
-            backends = server.load_backends('auto', Path(empty))
-        srv = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(backends, None))
+            backend = server.InstantHmrBackend(weights_dir=Path(empty))
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(backend, None))
         self.addCleanup(srv.server_close)
         threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
         self.addCleanup(srv.shutdown)
         with urllib.request.urlopen(f'http://127.0.0.1:{srv.server_address[1]}/v1/health', timeout=10) as resp:
             doc = json.load(resp)
-        self.assertEqual((doc['ok'], doc['reason'], doc['backend']), (False, 'weights_missing', 'instant'))
+        self.assertEqual((doc['ok'], doc['reason']), (False, 'weights_missing'))
 
 
 if __name__ == '__main__':

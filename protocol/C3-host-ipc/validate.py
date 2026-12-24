@@ -108,8 +108,6 @@ RULES = {
     ("c2a", "hello"): c2a_hello_rules,
     ("c2a", "surfaces"): surfaces_rules,
     ("c2a", "surface"): lambda m: segments_rules(m["window"], "surface.window") if m["state"] == "tracking" else [],
-    ("c2a", "set_motion_overrides"): lambda m: [f"set_motion_overrides.pools[{k!r}] must not repeat a clip"
-                                                for k, pool in m["pools"].items() if repeated(p["clip"] for p in pool)],
     ("c2a", "capture_looks"): lambda m: ["capture_looks.looks ids must be distinct"] if
     repeated(look["id"] for look in m["looks"]) else [],
 }

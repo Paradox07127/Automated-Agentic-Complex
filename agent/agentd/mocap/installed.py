@@ -14,7 +14,7 @@ from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor
 AGENTD = Path(__file__).resolve().parents[1]
 COMPONENT = "service.mocap"
 # What mocap/server.py prints once it listens, with the port the system gave it.
-LISTENING = re.compile(rf"mocap service listening on (http://{re.escape(HOST)}:\d+) ")
+LISTENING = re.compile(rf"mocap service listening on (http://{re.escape(HOST)}:\d+)\s")
 Status = namedtuple("Status", "state reason url token server_pid sidecar_pid")
 
 
@@ -48,7 +48,7 @@ class Server(Supervisor):
 
     def _command(self, payload):
         # -B: the app's folder, which the script is in, is signed and stays as it is.
-        args = ["-I", "-B", "-X", "utf8", plain_path(self.script), "--backend", "instant", "--port", "0",
+        args = ["-I", "-B", "-X", "utf8", plain_path(self.script), "--port", "0",
                 "--weights-dir", plain_path(payload / "weights"), "--instanthmr-dir", plain_path(payload / "InstantHMR")]
         env = child_environment(self.root / "tmp")
         if COMPONENT_PLATFORM == "windows-x64":

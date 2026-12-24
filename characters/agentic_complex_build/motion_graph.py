@@ -40,7 +40,7 @@ GROUPS = [
 USE_FIELDS = ('type', 'key', 'group', 'active', 'name', 'weight', 'posture', 'stance', 'hub', 'after_s', 'interval_s', 'no_repeat')
 READ_USES = {'event', 'tier', 'activity', 'speech', 'intent', 'base', 'bridge', 'binding', 'action'}
 # curve_provenance kinds of the clips import_vmd and motion_import write, and of the generated ones; every other kind is the game's.
-IMPORTED_KINDS = {'external-vmd-retargeted-linear-samples', 'humanoid-retargeted-linear-samples'}
+IMPORTED_KINDS = {'external-vmd-retargeted-linear-samples', 'humanoid-retargeted-linear-samples', 'mocap-retargeted-v3'}
 GENERATED_KINDS = {'generated-soma-retargeted-linear-samples', 'authored-weight-transfer'}
 ACTIVITY_GROUP = {'relax': 'rest', 'sleep': 'rest', 'yawn': 'rest', 'fidget': 'idle', 'think': 'session.thinking',
                   'wait': 'speech', 'react': 'speech', 'welcome_back': 'click', 'seat': 'seat'}

@@ -28,8 +28,7 @@
           "reason": {
             "enum": [
               "required",
-              "missing",
-              "last_in_section"
+              "missing"
             ]
           }
         },
@@ -83,10 +82,6 @@
         {
           "id": "talk_nod",
           "reason": "required"
-        },
-        {
-          "id": "idle_breathe",
-          "reason": "last_in_section"
         },
         {
           "id": "react_wave",

@@ -34,8 +34,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('makes a clip of the picked video and plays it on the stage', async () => {
-  const clip: MocapCaptureResult = { ok: true, id: 'mc-1', seconds: 2, frames: 60, engine: 'instant', hasHands: true, hasFace: false, faceFrames: 0, quality: {}, timingMs: {} };
+it('makes a clip of the picked video, plays it on the stage and keeps it among her motions', async () => {
+  const clip: MocapCaptureResult = { ok: true, id: 'gm-1', seconds: 2 };
+  const request = vi.spyOn(bridge.agentd, 'request');
   const capture = vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(clip);
   const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(true);
   vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-1', displayName: 'dance.mp4' });
@@ -45,34 +46,38 @@ it('makes a clip of the picked video and plays it on the stage', async () => {
   await click(screen.getByRole('button', { name: /开始提取/ }));
   expect(capture).toHaveBeenCalledWith(expect.objectContaining({ handle: 'h-1' }));
   await click(await screen.findByRole('button', { name: '播放' }));
-  expect(play).toHaveBeenCalledWith('mc-1');
+  expect(play).toHaveBeenCalledWith('gm-1');
+  await click(screen.getByRole('button', { name: '收藏' }));
+  expect(request.mock.calls.map((c) => c.slice(0, 3))).toContainEqual(['PUT', '/motions/library/gm-1', { kept: true }]);
 });
 
-it.each([[false], [true]])('shows the figures of a capture and of a follow only in developer mode (%s)', async (dev) => {
+it('saves the hands and the face at once, for a follow under way and for the next clip', async () => {
+  const request = vi.spyOn(bridge.agentd, 'request');
+  render(pane(), { wrapper: WithQuery });
+  await begin();
+  await click(screen.getByRole('switch', { name: '3D 手指' }));
+  await click(screen.getByRole('switch', { name: '表情与眼神' }));
+  expect(request.mock.calls.map((c) => c.slice(0, 3))).toContainEqual(['PUT', '/mocap/settings', { include_hands: false }]);
+  expect(request.mock.calls.map((c) => c.slice(0, 3))).toContainEqual(['PUT', '/mocap/settings', { include_face: false }]);
+  cleanup();
+  render(pane(), { wrapper: WithQuery });
+  await waitFor(() => expect(screen.getByRole('switch', { name: '3D 手指' }).getAttribute('aria-checked')).toBe('false'));
+});
+
+it.each([[false], [true]])('shows the figures of a follow only in developer mode (%s)', async (dev) => {
   setDevMode(dev);
-  const clip: MocapCaptureResult = { ok: true, id: 'mc-1', seconds: 8.2, frames: 246, engine: 'instant', hasHands: true, hasFace: false, faceFrames: 0, quality: { self_collision_frames: 3, finger_lateral_max_deg: 12 }, timingMs: {} };
-  vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(clip);
-  vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-1', displayName: 'dance.mp4' });
   render(pane(), { wrapper: WithQuery });
   await begin();
   const live = (await screen.findByRole('status', { name: '实时动捕状态' })).textContent!;
   for (const found of ['已找到人物', '桌面同步中']) expect(live).toContain(found);
   for (const figure of ['FPS', 'ms', '18 控']) expect(live.includes(figure)).toBe(dev);
-  await click(screen.getByRole('button', { name: /停止跟跳/ }));
-  await click(screen.getByRole('radio', { name: '本地视频' }));
-  await click(screen.getByRole('button', { name: '选择视频…' }));
-  await click(screen.getByRole('button', { name: /开始提取/ }));
-  const made = (await screen.findByRole('group', { name: '提取的动作' })).textContent!;
-  expect(made).toContain('8.2 秒');
-  for (const figure of ['本机极速', '自穿模', '手指偏角']) expect(made.includes(figure)).toBe(dev);
 });
 
 /** Every way a live follow of the screen ends must close its capture. */
-it.each(['停止跟跳', 'the tab is hidden', 'the window is hidden', 'another character'])('ends the screen capture: %s', async (how) => {
+it.each(['停止跟跳', 'the tab is hidden', 'another character'])('ends the screen capture: %s', async (how) => {
   const start = vi.spyOn(bridge.mocap, 'startLive');
   const push = vi.spyOn(bridge.mocap, 'pushFrame');
   const stop = vi.spyOn(bridge.mocap, 'stopLive');
-  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   const view = render(pane(), { wrapper: WithQuery });
   await begin();
   await waitFor(() => expect(push).toHaveBeenCalled());
@@ -80,16 +85,23 @@ it.each(['停止跟跳', 'the tab is hidden', 'the window is hidden', 'another c
   expect(stop).not.toHaveBeenCalled();
   if (how === '停止跟跳') await click(screen.getByRole('button', { name: /停止跟跳/ }));
   else if (how === 'the tab is hidden') view.rerender(pane({ hidden: true }));
-  else if (how === 'another character') view.rerender(pane({ character: 'si' }));
-  else {
-    visibility.mockReturnValue('hidden');
-    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
-  }
+  else view.rerender(pane({ character: 'si' }));
   expect(stop).toHaveBeenCalledWith({ streamId });
   await act(async () => new Promise((r) => setTimeout(r, 50)));
   const sent = push.mock.calls.length;
   await act(async () => new Promise((r) => setTimeout(r, 50)));
   expect(push.mock.calls.length).toBe(sent);
+});
+
+it('goes on following while the main window is hidden', async () => {
+  const stop = vi.spyOn(bridge.mocap, 'stopLive');
+  render(pane(), { wrapper: WithQuery });
+  await begin();
+  await screen.findByRole('button', { name: /停止跟跳/ });
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  expect(stop).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: /停止跟跳/ })).toBeTruthy();
 });
 
 it('a capture still opening when the character changes is closed and sends no frame', async () => {

@@ -66,13 +66,10 @@ const call = (ctx: OpsContext, op: string, args: unknown[], page = new PageSessi
 test('avatar.preview.playGenerated plays the files agentd holds of the clip', async () => {
   const played: GeneratedFiles[] = [];
   const ctx = context({ playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as OpsContext['preview']);
-  const files = (id: string) => ({ meta: `/clips/${id}/meta.json`, keys: `/clips/${id}/keys.bin` });
-  const ids = { 'gm-0123456789abcdef': '/motions/gm-0123456789abcdef', 'mc-fedcba9876543210': '/mocap/clips/mc-fedcba9876543210' };
-  for (const [id, path] of Object.entries(ids)) {
-    answers.set(`GET ${path}/files`, Buffer.from(JSON.stringify(files(id))));
-    assert.deepEqual(await call(ctx, 'avatar.preview.playGenerated', [id]), { ok: true, value: true });
-  }
-  assert.deepEqual(played, Object.keys(ids).map(files));
+  const files = { meta: '/clips/meta.json', keys: '/clips/keys.bin' };
+  answers.set('GET /motions/gm-0123456789abcdef/files', Buffer.from(JSON.stringify(files)));
+  assert.deepEqual(await call(ctx, 'avatar.preview.playGenerated', ['gm-0123456789abcdef']), { ok: true, value: true });
+  assert.deepEqual(played, [files]);
   const gone = await call(ctx, 'avatar.preview.playGenerated', ['gm-1111111111111111']) as { ok: boolean; error?: { code: string } };
   assert.equal(gone.error?.code, 'failed');
   for (const bad of ['gm-123', 'x', null, 3, '../gm-0123456789abcdef']) {
@@ -142,32 +139,30 @@ const said = (socket: FakeLiveSocket) => socket.said.map((m) => typeof m === 'st
 test('a live follow sends a picture each time agentd asks and every pose to her, the page taking only the newest', async () => {
   const { run, sockets, poses, active } = liveOps();
   await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
-  const flags = { include_hands: true, include_face: true, anime_style: true };
-  const push = (o = {}) => run('mocap.pushFrame', [{ streamId: 'live-1', includeHands: true, includeFace: true, animeStyle: true, ...o }]);
+  const push = () => run('mocap.pushFrame', [{ streamId: 'live-1' }]);
   const first = push();
   const [socket] = sockets;
   assert.deepEqual(socket.said, [], 'nothing goes out before the stream is open');
   socket.open();
   await turn();
-  assert.deepEqual(said(socket), [flags, [.04, 0, 0, 1, 1, 1]]);
+  assert.deepEqual(said(socket), [[.04, 0, 0, 1, 1, 1]]);
   socket.say({ next: [.25, 0, .75, 1] });
   await turn();
-  assert.deepEqual(said(socket).slice(2), [[.04, .25, 0, .75, 1, 2]], 'the second picture, the part asked for, goes out before the pose of the first');
+  assert.deepEqual(said(socket).slice(1), [[.04, .25, 0, .75, 1, 2]], 'the second picture, the part asked for, goes out before the pose of the first');
   const pose = (n: number) => ({ active: true, hips_node: 5, hips_pos: [0, n, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] });
   const timing_ms = { analyze: 28.4, retarget: 1.9, total: 30.8 };
   socket.say({ detected_person: true, detected_face: true, has_hands: false, timing_ms, pose: pose(1) });
   const { latencyMs, ...value } = (await first).value;
   assert.ok(Number(latencyMs) >= 5);
-  assert.deepEqual(value, { ok: true, streamId: 'live-1', preview: 'CQ==', dt: .04, detected: true, detectedFace: true, hasHands: false,
-    hasFace: true, faceControls: 1, delivered: true, timingMs: timing_ms });
+  assert.deepEqual(value, { ok: true, streamId: 'live-1', preview: 'CQ==', dt: .04, detected: true, detectedFace: true,
+    faceControls: 1, delivered: true, timingMs: timing_ms });
   // Two more poses while the page is busy: she gets both, the page the last.
   socket.say({ next: [0, 0, 1, 1] });
   await turn();
   socket.say({ detected_person: true, pose: pose(2) });
   socket.say({ detected_person: true, pose: pose(3) });
   assert.deepEqual(poses, [pose(1), pose(2), pose(3)]);
-  assert.equal((await push({ includeHands: false })).value.dt, .04);
-  assert.deepEqual(said(socket).at(-1), { ...flags, include_hands: false });
+  assert.equal((await push()).value.dt, .04);
   assert.equal(sockets.length, 1);
   assert.deepEqual((await run('mocap.stopLive', [{ streamId: 'live-1' }])).value, { ok: true, streamId: 'live-1' });
   assert.equal(socket.readyState, WebSocket.CLOSED);

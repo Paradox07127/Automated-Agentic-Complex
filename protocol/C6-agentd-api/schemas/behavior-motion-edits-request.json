@@ -1,0 +1,264 @@
+{
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "type": "string"
+    },
+    "switches": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "maxProperties": 192,
+      "propertyNames": {
+        "minLength": 1,
+        "maxBytes": 128
+      },
+      "description": "action id, or the first clip of a chain no action holds → on, only the ones the user changed; on for an action she no longer has forgets it"
+    },
+    "motion_overrides": {
+      "type": "object",
+      "properties": {
+        "pools": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clip": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxBytes": 128
+                },
+                "weight": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000
+                }
+              },
+              "required": [
+                "clip",
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 64
+          },
+          "maxProperties": 64,
+          "propertyNames": {
+            "minLength": 1,
+            "maxBytes": 128
+          }
+        },
+        "blend_in": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "maxProperties": 512,
+          "propertyNames": {
+            "minLength": 1,
+            "maxBytes": 128
+          }
+        }
+      },
+      "required": [
+        "pools",
+        "blend_in"
+      ],
+      "additionalProperties": false
+    },
+    "chain": {
+      "type": "object",
+      "properties": {
+        "package_key": {
+          "type": "string"
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "next": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxBytes": 128
+              },
+              "exit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxBytes": 128
+              },
+              "hold_seconds": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "propertyNames": {
+            "minLength": 1,
+            "maxBytes": 128
+          }
+        },
+        "edits": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "set"
+                  },
+                  "clip": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxBytes": 128
+                  },
+                  "hold": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "op",
+                  "clip",
+                  "hold"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "replace"
+                  },
+                  "chain": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxBytes": 128
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "clip": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxBytes": 128
+                  }
+                },
+                "required": [
+                  "op",
+                  "chain",
+                  "index",
+                  "clip"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "insert"
+                  },
+                  "chain": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxBytes": 128
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "clip": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxBytes": 128
+                  }
+                },
+                "required": [
+                  "op",
+                  "chain",
+                  "index",
+                  "clip"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "package_key",
+        "edits"
+      ],
+      "additionalProperties": false,
+      "description": "changes of what a clip leads on to and how long a loop holds, in order. links: the user's links they are made on, as an earlier chain_links gave them, in place of those of now; null takes a link or a hold out"
+    }
+  },
+  "required": [
+    "character_id"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character_id": "aster",
+      "switches": {
+        "touch_tap": false,
+        "react_wave": false
+      }
+    },
+    {
+      "character_id": "aster",
+      "motion_overrides": {
+        "pools": {
+          "idle.t1": [
+            {
+              "clip": "stretch",
+              "weight": 2
+            },
+            {
+              "clip": "nod",
+              "weight": 0.5
+            }
+          ]
+        },
+        "blend_in": {
+          "wave": 1.5
+        }
+      }
+    },
+    {
+      "character_id": "aster",
+      "chain": {
+        "package_key": "aster@1.0.0#0",
+        "links": {},
+        "edits": [
+          {
+            "op": "set",
+            "clip": "shrug",
+            "hold": 4
+          }
+        ]
+      }
+    }
+  ]
+}

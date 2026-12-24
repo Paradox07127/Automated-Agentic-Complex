@@ -27,8 +27,8 @@ BODY = ('spine', 'chest', 'upperChest', 'neck', 'head') + tuple(
     for part in ('Shoulder', 'UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot', 'Toes'))
 CORRECTIVE = re.compile(r'^corrective_|_t[yz]_(plus|minus)$|_bend_jnt$')
 FINGERS = {side: tuple(bone(side, digit+segment) for digit, segments in DIGITS for segment in segments) for side in 'LR'}
-# Clips whose secondary bones are not the character's own animation; the third is mocap_retarget.CLIP_KIND.
-FOREIGN = ('shared-biped-retarget', 'immutable-source-time-window', 'mocap-retargeted-v3', *sorted(IMPORTED_KINDS), *sorted(GENERATED_KINDS))
+# Clips whose secondary bones are not the character's own animation.
+FOREIGN = ('shared-biped-retarget', 'immutable-source-time-window', *sorted(IMPORTED_KINDS), *sorted(GENERATED_KINDS))
 RATE = 15.0  # samples per second of a clip
 FOLDS = 5
 BANDWIDTH = 0.2  # radians: the narrowest kernel; a query farther from every sample widens it
@@ -330,9 +330,9 @@ def save(model, path):
 
 
 def cache_stem(package):
-    """The name of package's cache files: its key_text with the overlay revision after a +, then the installed file's stem,
-    which tells a replaced build of the same version apart."""
-    return package.key_text.replace('#', '+')+'+'+package.path.stem
+    """The name of package's cache files. The installed file's stem tells a replaced build of the same version apart; what the
+    user adds to her package holds no clip the fit reads."""
+    return f'{package.id}@{package.version}+{package.path.stem}'
 
 
 def load(package, cache_dir):

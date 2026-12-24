@@ -62,36 +62,26 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 | 文件 | 内容 |
 |---|---|
 | `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`GET /v1/stream`（WebSocket，实时逐帧因果推理）；带 `--token-file` 启动时均校验 `Authorization: Bearer <token>`，不带则不校验 |
-| `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）身体 + MediaPipe 面部表情；整段视频另用 FAH 算手指 |
-| `backend_gemx_fah.py` | 高精度 GPU 后端接口适配（GEM-X 身体 + FAH 手） |
-| `fah_hands.py` | 两个后端共用的 FAH 手部：加载、选设备、每帧取手并换成相对手腕的 Y 向上坐标 |
+| `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）身体与手指 + MediaPipe 面部表情 |
 | `face_mapper.py` | 混合表情与视线到语义通道（视线、眨眼、元音、情绪）的映射；agentd 的重定向再按角色的 `original-face-controls.json` 映射到原生控制量 |
 
-实时跟跳走两段 WebSocket：外壳到 agentd 的 `GET /mocap/live/stream`，agentd 到动捕服务的 `GET /v1/stream`。两段的二进制消息相同：5 个 8 字节小端浮点数加 JPEG，依次是距上一帧的秒数，和这张图在整个窗口里的左、上、右、下（占整个窗口的比例）；选项用文本消息发，对之后的画面生效。服务读完一帧，agentd 就向外壳要下一帧，同时把这一帧适配到当前角色，所以识别和适配同时进行，也没有画面排队。外壳等窗口有新画面才取，直接读采集轨道，不经过 `<video>`。
+实时跟跳走两段 WebSocket：外壳到 agentd 的 `GET /mocap/live/stream`，agentd 到动捕服务的 `GET /v1/stream`。两段的二进制消息相同：5 个 8 字节小端浮点数加 JPEG，依次是距上一帧的秒数，和这张图在整个窗口里的左、上、右、下（占整个窗口的比例）；agentd 用文本消息告诉服务要不要认脸，对之后的画面生效。手指和表情这两项存在 agentd 的动捕设置里，跟跳中改了，从下一帧起生效。画面里没有脸时姿态里没有 `face`，她用自己的表情和眨眼。服务读完一帧，agentd 就向外壳要下一帧，同时把这一帧适配到当前角色，所以识别和适配同时进行，也没有画面排队。外壳等窗口有新画面才取，直接读采集轨道，不经过 `<video>`。
 
-服务先比较两张整窗画面，会变的那一块就是视频，相机参数按这一块算；网页上视频以外的人不算。它跟住视频里动得最多的一个人，并在每次应答里给出下一帧要取的区域：人的周围，这样人在图里更大；每 2 秒取一次整窗，看视频有没有移动。看不到人时不给姿态，她保持片刻后回到自己的动作；这个人离开 1 秒以上、镜头切换后不在画面里，或者连续两次整窗比较时别人的动作都是他的 4 倍以上，才换人。连接关闭即结束，服务随之丢掉这条流的跟踪状态。
+服务先比较两张整窗画面，会变的那一块就是视频，相机参数按这一块算；网页上视频以外的人不算。它跟住视频里动得最多的一个人，并在每次应答里给出下一帧要取的区域：人的周围，这样人在图里更大；每 2 秒取一次整窗，看视频有没有移动。看不到人时不给姿态，她保持片刻后回到自己的动作；这个人离开 1 秒以上、镜头切换后不在画面里，或者连续两次整窗比较时别人的动作都是他的 4 倍以上，才换人。连接关闭即结束，服务随之丢掉这条流的跟踪状态。主窗口隐藏不会结束跟跳。
 
-起服务（本机 `instant` 示例）：
+从视频提取的动作直接进她的动作库（来源 `capture`，标题是视频文件名），播放、收藏、放进动作表和删除与生成的动作走同样的路由；没收藏的按「最近」的上限淘汰。收藏后空闲时也会用；对话里她不知道有这些动作，因为标题只是文件名。
+
+起服务：
 
 ```sh
-python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840
+python3 -I -u mocap/server.py --host 127.0.0.1 --port 48840
 ```
 
-Apple 芯片的 Mac 用 Python 3.12 运行一次 `mocap/setup_mac.py <部署目录>`，Windows（NVIDIA 显卡，驱动 580 或更新）运行 `mocap/setup_windows.py <部署目录>`。两者做同样的事：先列出要下载什么、占多少空间并问是否继续（`--yes` 不问）；建 `<部署目录>/venv`，按 hash 装 `mocap/requirements-mac.lock` 或 `requirements-windows.lock`；下载固定提交的 InstantHMR 代码到 `<部署目录>/InstantHMR`，下载 `instant` 的四个模型到 `<部署目录>/weights`（发布方给了 sha256 的就校验）；最后加载一次模型，没跑在 Core ML 或 CUDA 上就报错。Mac 上 Core ML 在这一步编译模型，要一分钟以上，不留到第一次跟跳。再次运行保留已有的文件，最后打印本机命令，填进设置的「命令」一栏。GEM-X 和 FAH 的代码与模型不下载，命令里已指向 `<部署目录>` 下的 `GEM-X` 和 `FAH`。
+Apple 芯片的 Mac 用 Python 3.12 运行一次 `mocap/setup_mac.py <部署目录>`，Windows（NVIDIA 显卡，驱动 580 或更新）运行 `mocap/setup_windows.py <部署目录>`。两者做同样的事：先列出要下载什么、占多少空间并问是否继续（`--yes` 不问）；建 `<部署目录>/venv`，按 hash 装 `mocap/requirements-instant-mac.lock` 或 `requirements-windows.lock`；下载固定提交的 InstantHMR 代码到 `<部署目录>/InstantHMR`，下载四个模型到 `<部署目录>/weights`（发布方给了 sha256 的就校验）；最后加载一次模型，没跑在 Core ML 或 CUDA 上就报错。Mac 上 Core ML 在这一步编译模型，要一分钟以上，不留到第一次跟跳。再次运行保留已有的文件，最后打印本机命令，填进设置的「命令」一栏。
 
-Windows 的锁与 Mac 是同一组直接依赖，不含 Core ML；torch 来自 PyTorch 官方的 CUDA 13.2 索引，`onnxruntime` 换成同为 CUDA 13 的 `onnxruntime-gpu`。`mocap/run_windows.bat <python> <权重目录> <端口> [server.py 选项]` 以 `--device cuda` 运行 `server.py`；Mac 的命令直接运行 `server.py`。要校验令牌时在命令末尾加 `--token-file <令牌文件>`，设置里填同一个令牌。锁的生成命令写在两个 `requirements-*.in` 开头。
+Windows 的锁与 Mac 是同一组直接依赖，不含 Core ML；torch 来自 PyTorch 官方的 CUDA 13.2 索引，`onnxruntime` 换成同为 CUDA 13 的 `onnxruntime-gpu`。`mocap/run_windows.bat <python> <权重目录> <端口> [server.py 选项]` 以 `--device cuda` 运行 `server.py`；Mac 的命令直接运行 `server.py`。要校验令牌时在命令末尾加 `--token-file <令牌文件>`，设置里填同一个令牌。锁的生成命令写在各个 `requirements-*.in` 开头。
 
-`auto` 只在有 CUDA 时默认用 `gemx_fah`，Mac 上默认 `instant`：身体是 InstantHMR，手是 FAH。
-
-- **手部（FAH）**：`--weights-dir` 下有 `fah/fah/model.pt`（或 `fah/fah-s/model.pt`）和 `sam-3d-body-dinov3/model_config.yaml` 时，`instant` 在 `/v1/analyze` 里每帧额外跑 FAH，npz 带 `hands_left`、`hands_right`、`hands_valid`；开启手指识别但缺少这些文件时，重定向用 MHR-70 自带的手指点。关闭手指识别后，视频和实时跟跳都保留手腕动作，手指回到自然姿势。返回的 `has_hands` 表示实际有手指动作数据参与重定向。FAH 用 `--fah-repo` 指向的 FAH 代码，首次 analyze 时加载。`/v1/health` 的 `hands_ready` 表示这些文件是否齐全。实时 `/v1/stream` 不跑 FAH（每帧耗时会超过身体模型本身）。
-- **设备**：FAH 在有 CUDA 时用 CUDA；Mac 上有 Core ML 导出时用 Core ML，没有则用 MPS；否则 CPU。`--device cpu` 时 FAH 也用 CPU。`gemx_fah` 的 FAH 部分同样这样选，GEM-X 身体仍是 CUDA 或 CPU。
-- **Core ML 导出（Mac 上一次性准备）**：在装了 `coremltools`（FAH 的 `coreml` extra）的同一环境里，构建一次，产物写到 `<weights-dir>/fah/coreml/`。FAH-L 大约要构建两分钟以上，峰值内存约 9 GB，产物有数 GB，所以不在 analyze 请求里构建：
-
-  ```sh
-  PYTHONPATH=<FAH 仓库> python3 -m fah.build_coreml --backbone l --weights <weights-dir>/fah --sam3d <weights-dir>/sam-3d-body-dinov3
-  ```
-
-  `--backbone l` 对应 `fah/fah`，只有 FAH-S 权重时用 `--backbone s`。
+手指用 InstantHMR 给出的 MHR-70 手指点。关闭手指识别后，视频和实时跟跳都保留手腕动作，手指回到自然姿势。
 
 ## 测试
 

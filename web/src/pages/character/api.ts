@@ -19,6 +19,8 @@ export const readHerMotions = () =>
 
 export const keepHerMotion = (id: string, kept: boolean) => put<MotionsLibraryItemResponse>(`/motions/library/${seg(id)}`, { kept });
 
+export const nameHerMotion = (id: string, title: string) => put<MotionsLibraryItemResponse>(`/motions/library/${seg(id)}`, { title });
+
 export const forgetHerMotion = (id: string) => del<void>(`/motions/library/${seg(id)}`);
 
 export const playHerMotion = (id: string) => post<MotionsLibraryPlayResponse>(`/motions/library/${seg(id)}/play`);

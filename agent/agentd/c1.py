@@ -3,7 +3,7 @@ PHASE_REASONS = {"rejected": ("stale", "busy", "unsupported", "switch_off", "tar
                  "blocked": ("target_gone", "no_room", "path_blocked", "no_unit", "other_screen", "occluded")}
 TYPING_MAX = 0.3
 MOVING = ("short_walk", "climb_window_top")
-MOTION_LENGTH = (0.2, 10)  # s: length_s of a perform's motion or action
+MOTION_LENGTH = (0.2, 10)  # s: length_s of a perform's action; a motion taken from a video lasts up to 30
 PAYLOADS = ("motion", "action", "clip")
 PLAY_FIELDS = ("layer", "start", "blend_s", "loop", "ttl_s", "within")
 UNIT_FIELDS = ("act", "hold_s", "returns")

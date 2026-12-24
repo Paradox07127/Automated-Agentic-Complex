@@ -3,10 +3,9 @@
 
 usage: python setup_windows.py DIR [--yes]
 Lists what it downloads and asks first (not with --yes), then makes DIR\\venv (this Python 3.12's venv with
-requirements-windows.lock: CUDA torch and the packages of the instant and gemx_fah backends), DIR\\InstantHMR and
-DIR\\weights with what the instant backend needs, then loads its models once. What is already in place is kept, so a
-failed run can be repeated. Prints the command run_windows.bat is started with. The GEM-X and FAH code and weights are not
-fetched; that command looks for them in DIR.
+requirements-windows.lock, whose torch brings the CUDA libraries), DIR\\InstantHMR and DIR\\weights with what the service
+needs, then loads its models once. What is already in place is kept, so a failed run can be repeated. Prints the command
+run_windows.bat is started with.
 """
 import argparse
 import shutil
@@ -40,7 +39,7 @@ sys.exit(provider == 'CPUExecutionProvider')"""
 
 
 def fetch_instant(root):
-    """InstantHMR's code and the instant backend's weights, about 120 MB, in root."""
+    """InstantHMR's code and the service's weights, about 120 MB, in root."""
     code = root / 'InstantHMR'
     if not code.exists():
         archive = root / 'InstantHMR.zip'
@@ -111,8 +110,7 @@ def main():
     load_instant(python, root)
 
     print('\nready. Local command for the mocap service:')
-    print(f'"{here / "run_windows.bat"}" "{python}" "{root / "weights"}" {PORT} --instanthmr-dir "{root / "InstantHMR"}" '
-          f'--gemx-repo "{root / "GEM-X"}" --fah-repo "{root / "FAH"}"')
+    print(f'"{here / "run_windows.bat"}" "{python}" "{root / "weights"}" {PORT} --instanthmr-dir "{root / "InstantHMR"}"')
 
 
 if __name__ == '__main__':

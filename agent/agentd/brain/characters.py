@@ -127,6 +127,11 @@ class Repository:
         from character_library import Library
         return Library(self.catalog.parent, catalog_name=self.catalog.name).motion_titles(cid) if self.catalog is not None else {}
 
+    def tabled_motions(self, cid):
+        """character_library.Library.tabled_motions of cid."""
+        from character_library import Library
+        return Library(self.catalog.parent, catalog_name=self.catalog.name).tabled_motions(cid) if self.catalog is not None else {}
+
     def startup(self, requested=None):
         self._refresh()
         cid = self.default() if requested is None else requested or None

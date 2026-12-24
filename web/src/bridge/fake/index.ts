@@ -274,8 +274,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar, hashQuery().get('outfit') === 'waiting');
   const motionSwitches: Record<string, Record<string, boolean>> = {};
-  const switchRoute: MockRoute = { method: 'GET', path: '/behavior/action_switches', handler: () => ({ status: 200, body: { switches: motionSwitches[character] ?? {}, adjusted: [],
-    clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
+  const switchRoute: MockRoute = { method: 'GET', path: '/behavior/motion_edits', handler: () => ({ status: 200, body: { character_id: character, switches: motionSwitches[character] ?? {}, adjusted: [], links: {}, chain_links: {}, durations: {},
+    motion_overrides: { pools: {}, blend_in: {} }, clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
   const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
@@ -519,22 +519,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         tries += 1;
         return {
           ok: true,
-          id: `mc-${tries.toString(16).padStart(16, '0')}`,
+          id: `gm-${tries.toString(16).padStart(16, '0')}`,
           seconds: 2.5,
-          frames: 75,
-          engine: options.engine === 'gemx_fah' ? 'gemx_fah' : 'instant',
-          hasHands: options.includeHands !== false,
-          hasFace: options.includeFace !== false,
-          faceFrames: options.includeFace === false ? 0 : 62,
-          quality: {
-            frames: 75,
-            fps: 30,
-            finger_lateral_max_deg: 0.0,
-            self_collision_frames: 0,
-            foot_slide_mm_per_step: 2.1,
-            finite: true,
-          },
-          timingMs: { analyze: 380, retarget: 110, total: 495 },
         };
       },
       listSources: async () => [
@@ -548,10 +534,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         dt: .04,
         latencyMs: 42,
         detected: true,
-        detectedFace: options.includeFace !== false,
-        hasHands: options.includeHands !== false,
-        hasFace: options.includeFace !== false,
-        faceControls: options.includeFace === false ? 0 : 18,
+        detectedFace: true,
+        faceControls: 18,
         delivered: true,
         timingMs: { analyze: 36, retarget: 2.1, total: 38.5 },
       }),

@@ -23,7 +23,7 @@ The "Motion editor" on the right is an advanced feature; see [Motion Editor](mot
 ## Preview a motion
 
 1. Click a row in "Library", and she does it once in the view on the left.
-2. To see it on the desktop, click "Desktop Preview" at the bottom. When she is hidden, the button says "Show & Preview" and shows her first. A motion you changed in the Motion Editor can be previewed on the desktop only after the Operator next starts.
+2. To see it on the desktop, click "Desktop Preview" at the bottom. When she is hidden, the button says "Show & Preview" and shows her first.
 
 Before you click "Desktop Preview", you can choose:
 
@@ -86,7 +86,7 @@ You can only change motions you imported and motions she made.
 3. To delete, click "Delete selected", then confirm.
 
 > [!WARNING]
-> Deleted motions can't be restored. Imported ones must be imported again, and ones she made must be generated again. She reloads once for each delete; renaming doesn't reload her.
+> Deleted motions can't be restored. Imported ones must be imported again, and ones she made must be generated again: the one under "Generate" is deleted too, and a new name changes both. She reloads once for each delete; renaming doesn't reload her.
 
 ## Common problems
 

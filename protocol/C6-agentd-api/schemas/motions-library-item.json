@@ -11,7 +11,8 @@
       "enum": [
         "try",
         "chat",
-        "ambient"
+        "ambient",
+        "capture"
       ]
     },
     "length_s": {
@@ -28,6 +29,19 @@
     },
     "playable": {
       "type": "boolean"
+    },
+    "title": {
+      "type": "string"
+    },
+    "travels": {
+      "type": "boolean"
+    },
+    "action": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its row in the motion table; null while it is not in it."
     }
   },
   "required": [
@@ -38,7 +52,10 @@
     "created",
     "plays",
     "kept",
-    "playable"
+    "playable",
+    "title",
+    "travels",
+    "action"
   ],
   "additionalProperties": false,
   "examples": [
@@ -50,7 +67,10 @@
       "created": 1797803754.169773,
       "plays": 0,
       "kept": true,
-      "playable": true
+      "playable": true,
+      "title": "挥手",
+      "travels": false,
+      "action": "generated_gm-8498040df18e1a5d"
     }
   ]
 }

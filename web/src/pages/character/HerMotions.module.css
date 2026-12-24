@@ -13,3 +13,22 @@
   gap: var(--ef-sp-4);
   min-width: 0;
 }
+
+/* The keys go under a motion's name when there is no room beside it. */
+.list [data-end] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.list [data-end] > :first-child {
+  flex-basis: 260px;
+}
+
+.list [data-end] > :last-child {
+  padding-bottom: var(--ef-sp-4);
+}
+
+/* A long name gives way: only it has its whole text in a tooltip. */
+.list [data-sub] {
+  flex: none;
+}

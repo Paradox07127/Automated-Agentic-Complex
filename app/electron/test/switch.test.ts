@@ -150,3 +150,27 @@ test('an agentd whose character could not be read is brought onto the current on
   await settle(20);
   assert.equal(now.agentd, 'a');
 });
+
+test('a changed package is loaded by the renderer that shows her, and by a new one only when that fails', async () => {
+  const sent: [string, boolean][] = [];
+  let answer: 'changed' | 'failed' = 'changed', linked = true;
+  const { sw, now } = setup({ setCharacter: (id, reload) => {
+    sent.push([id, reload]);
+    queueMicrotask(() => sw.avatar(answer === 'changed' ? { kind: 'changed', id } : { kind: 'failed', id, reason: 'pack_rejected' }));
+    return linked;
+  } });
+  sw.avatar({ kind: 'current', id: 'a' });
+  await sw.reload();
+  assert.deepEqual([sent, now.renderer, sw.busy, sw.failure], [[['a', true]], null, false, null]);
+  answer = 'failed';
+  const again = sw.reload();
+  await settle(20);
+  assert.deepEqual([now.renderer, sw.busy], ['a', true]);
+  sw.avatar({ kind: 'current', id: 'a' });
+  await again;
+  assert.deepEqual([sw.busy, sw.failure], [false, null]);
+  linked = false;
+  now.renderer = null;
+  await sw.reload();
+  assert.equal(now.renderer, 'a', 'a lost renderer is started, and nothing waits for it');
+});

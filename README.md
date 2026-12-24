@@ -149,7 +149,7 @@ flowchart LR
 
 - **[NVIDIA ARDY](https://github.com/nv-tlabs/ardy)** & **[NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)**：可选动作生成服务（SOMA-30）的两个后端（默认 ARDY），根轨迹/末端约束格式取自 Kimodo。
 - **[kimodo-qwen3-projection](https://huggingface.co/Qian2501/kimodo-qwen3-projection)**：让动作生成改用 Qwen3 文本编码的社区投影权重（部署时下载）。
-- **[InstantHMR](https://github.com/Naturalpad-studio/InstantHMR)**、**[NVlabs GEM-X](https://github.com/NVlabs/GEM-X)**、**[FAH](https://github.com/noahcao/FAH)** & **[MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)**：可选视频动捕服务（`mocap/`）的身体姿态、3D 手指与面部/视线追踪后端。
+- **[InstantHMR](https://github.com/Naturalpad-studio/InstantHMR)** & **[MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)**：可选视频动捕服务（`mocap/`）的身体姿态、3D 手指与面部/视线追踪后端。
 - **[YOLOX](https://github.com/Megvii-BaseDetection/YOLOX)**：视频动捕的人物检测。
 - **[ufbx](https://github.com/ufbx/ufbx)**：外部 FBX 动作导入解析库。
 - **[VRM Add-on for Blender](https://github.com/saturday06/VRM-Addon-for-Blender)**：导入自制模型时的骨骼名称识别表与计分方法。

@@ -141,6 +141,10 @@ def main(secret_store=None):
     from motion.edits import MotionEdits
     from motion.settings import MotionSettings
     from mocap.settings import MocapSettings
+    motion_edits = MotionEdits(paths.motion_edits(state_dir), args.privacy_config)
+    if repository.catalog is not None:
+        motion_edits.take_links(Library(repository.catalog.parent, catalog_name=repository.catalog.name),
+                                [repository.package(cid) for cid in repository.ids() if repository.available(cid)])
     motion_settings = MotionSettings(state_dir, secret_store)
     mocap_settings = MocapSettings(state_dir, secret_store)
     moved = {
@@ -170,7 +174,7 @@ def main(secret_store=None):
                           mouth=mouth, events_token=events_token, integration_token=integration_token,
                           attention=attention, share_page_text=awareness and args.share_page_text,
                           interaction=interaction, repository=repository, character=args.character,
-                          motion_edits=MotionEdits(paths.motion_edits(state_dir), args.privacy_config))
+                          motion_edits=motion_edits)
     # bound: /health answers from here while the rest starts
     server.state_dir, server.not_loaded = state_dir, args.not_loaded
     server.user_plugins = UserPlugins(state_dir / "plugins", lambda: plugin_state.account(server))

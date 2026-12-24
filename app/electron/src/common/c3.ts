@@ -259,8 +259,4 @@ export const behaviorCapabilities = (m: Actions): Record<string, string | null> 
 /** `speech_cancelled.reason` as agentd's `/speech/cancel` reason. */
 export const SPEECH_CANCEL_REASONS: Record<string, string> = { client_cancel: 'client_cancel', playback_failed: 'error' };
 
-export const MOTION_OVERRIDES = { chains: 512, pools: 64, poolEntries: 64, blendIn: 512, keyBytes: 128, weight: 100000, blendSeconds: 2 } as const;
-
-export type MotionOverridesReceipt = Omit<Body<A2c['motion_overrides']>, 'truncated'> & { truncated: boolean };
-
 export type ReactionTrigger = 'pat' | 'pinch' | 'greet';

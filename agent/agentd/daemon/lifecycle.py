@@ -104,7 +104,7 @@ def reset_local_data(state_dir):
         (state_dir / name).unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
     kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
-    for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR, state_dir / "trace-archive"):
+    for directory in (state_dir / TRIED_DIR, state_dir / "trace-archive"):
         if directory.exists():
             shutil.rmtree(directory)
     # Last: one that cannot be saved stops no deletion.

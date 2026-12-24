@@ -17,7 +17,7 @@ const NOW_S = NOW / 1000;
 const LONG = 'A girl slowly raises her right hand, waves three times in front of her chest, turns half around, looks back with a smile, ' +
   'clasps her hands behind her back, rocks on her toes twice, then shades her eyes and gazes into the distance before she sits down.';
 
-const LIBRARY = [
+const LIBRARY: { id: string; prompt: string; title?: string; source: string; length_s: number; created: number; plays: number; kept: boolean; playable: boolean }[] = [
   { id: 'gm-00000000000000a6', prompt: 'A girl waves happily with her right hand', source: 'chat', length_s: 2.5, created: NOW_S - 60, plays: 1, kept: false, playable: true },
   { id: 'gm-00000000000000a5', prompt: LONG.slice(0, 200), source: 'try', length_s: 6, created: NOW_S - 600, plays: 0, kept: false, playable: true },
   { id: 'gm-00000000000000a4', prompt: 'She stretches both arms over her head and yawns', source: 'ambient', length_s: 3.2, created: NOW_S - 4000, plays: 2, kept: true, playable: true },
@@ -26,19 +26,21 @@ const LIBRARY = [
   { id: 'gm-00000000000000a1', prompt: '开心地挥手，再转一圈', source: 'try', length_s: 4, created: NOW_S - 50000, plays: 3, kept: false, playable: true },
 ];
 
+const listed = (m: (typeof LIBRARY)[number]) => ({ title: m.prompt, travels: false, action: null, ...m });
+
 const find = (id: string | undefined) => LIBRARY.find((m) => m.id === id);
 
 export const routes: MockRoute[] = [
   ...tokenSettings('/motion/settings', source).routes,
-  { method: 'GET', path: '/motions/library', handler: () => ok({ motions: LIBRARY.map((m) => ({ ...m })), recent_limit: RECENT_MAX }) },
+  { method: 'GET', path: '/motions/library', handler: () => ok({ motions: LIBRARY.map(listed), recent_limit: RECENT_MAX }) },
   {
     method: 'PUT',
     path: '/motions/library/:id',
     handler: ({ params, body }) => {
       const m = find(params.id);
       if (!m) return unknown;
-      m.kept = (body as { kept: boolean }).kept;
-      return ok({ ...m });
+      Object.assign(m, body as { kept?: boolean; title?: string });
+      return ok(listed(m));
     },
   },
   {

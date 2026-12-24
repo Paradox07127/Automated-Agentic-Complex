@@ -1,4 +1,4 @@
-"""Import, list, rename and remove one character's motions, edit its motion chains and keep the shared MMD
+"""Import, list, rename and remove one character's motions and keep the shared MMD
 library; the shell runs it by script path. Each edit but a new name publishes the character rebuilt with it.
 
 On success stdout ends with one JSON result line; import, mmd-media and mmd-sync first emit progress lines. On failure
@@ -21,7 +21,7 @@ import sys
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import LAST, Library, PackageError, carry_chains, chain_sets, package_failure, read_json, write_json
+from character_library import LAST, Library, PackageError, package_failure, read_json, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
@@ -409,7 +409,6 @@ def mmd_sync(args):
                     if entry is not None: entry["failures"].pop(package.id, None)
                     result[operation].append(action)
                 bar.counts["done"] = n; bar.show(bar.printed["stage"] if "baked" in operations else "write", SYNC_ENTRIES * n / total)
-            if result["baked"]: carry_chains(current, library.kept_chain_edits(package.id))
             if current is not package:
                 bar.show("publish", SYNC_ENTRIES)
                 published = library.publish_overlay(package.id, current.overlay, built_from=built_from, undo=LAST)
@@ -634,7 +633,7 @@ def remove(args):
         with publishing(library, package, stages, args.same_change) as (staged, stage):
             try: motion_import(".edit").edit_package(staged, stage, action=args.action)
             except PackageError as error:
-                if str(error) in ("unknown_action", "not_imported", "linked_motion", "outside_package"): fail(str(error), error)
+                if str(error) in ("unknown_action", "not_imported", "outside_package"): fail(str(error), error)
                 raise
         if entry is not None: entry["removed_at"] = now(); save_mmd(library, shared)
         index = library.import_index(package.id, "motion")
@@ -647,29 +646,13 @@ def remove(args):
     return result
 
 
-def chain(args):
-    library = Library(args.library)
-    package = find(library, args.character)
-    try: proposal = read_json(args.proposal)
-    except PackageError as error: fail("bad_proposal", error)
-    # A step back or forward in the editor; only the user's own restore drops the edits that wait for a clip the package lacks.
-    step = isinstance(proposal, dict) and proposal.pop("step", False)
-    chain_edit, before = motion_import(".chain_edit"), package.chain_edits()
+def drop_chains(library, package, rewrote):
+    """Drops the chain edits an earlier version kept in package's import records and, rewrote, wrote into its overlay."""
     with import_lock(library) as stages:
-        with publishing(library, package, stages) as (staged, stage):
-            if isinstance(proposal, dict) and proposal.get("package_key") == package.key_text:
-                proposal = dict(proposal, package_key=staged.key_text)
-            try: chain_edit.chain_package(staged, stage, proposal)
-            except chain_edit.Refused as error:
-                reason = error.problems[0]["reason"]
-                fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))
-        now = library.package(package.id).chain_edits()
-        waiting = {} if proposal["edits"] == [dict(op="restore")] and not step else \
-            {key: value for key, value in library.kept_chain_edits(package.id).items() if key not in before}
-        imports = library.read_imports(package.id, "motion", motion_import(".take").INDEX_SCHEMA)
-        write_json(library.import_index(package.id, "motion"),
-                   dict(imports, chain_edits=[[*key, value] for key, value in (waiting | now).items()]))
-    return dict(ok=True, character=package.id, version=package.version, before=chain_sets(before), after=chain_sets(now))
+        if rewrote:
+            with publishing(library, package, stages, same_change=True) as (staged, stage): motion_import(".edit").drop_chains(staged, stage)
+        records = library.read_imports(package.id, "motion")
+        if records.pop("chain_edits", None) is not None: write_json(library.import_index(package.id, "motion"), records)
 
 
 def list_motions(args):
@@ -723,11 +706,10 @@ def main():
     command("mmd-detail", "library", ids=("character", "action"))
     same_change(command("remove", "library", ids=("character", "action")))
     command("rename", "library", ids=("character", "action", "title"))
-    command("chain", "library", "proposal")
     args = parser.parse_args()
     try:
         print(json.dumps({"import": run, "list": list_motions, "rename": rename, "remove": remove,
-                          "chain": chain, "mmd-sync": mmd_sync, "mmd-list": mmd_list,
+                          "mmd-sync": mmd_sync, "mmd-list": mmd_list,
                           "mmd-detail": mmd_detail, "mmd-scan": mmd_scan, "mmd-media": mmd_media}[args.command](args), ensure_ascii=False))
         return 0
     except Failure as error: reason, detail = error.reason, str(error)

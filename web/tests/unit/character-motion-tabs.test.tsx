@@ -80,7 +80,7 @@ describe('生成 on the bar', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
     expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
     await tab('生成');
-    const side = within(await screen.findByRole('radiogroup', { name: '收藏或最近' })).getByRole('radio', { name: /^最近/ });
+    const side = within(await screen.findByRole('radiogroup', { name: '收藏、最近或导入' })).getByRole('radio', { name: /^最近/ });
     if (side.getAttribute('aria-checked') !== 'true') await act(async () => void fireEvent.click(side));
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /A girl waves happily/ })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '停止' })));

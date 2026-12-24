@@ -4,8 +4,8 @@
 Endpoints (all require Authorization: Bearer <token> when started with --token-file; without it none is checked; a request with
 Origin, or one naming a Host other than loopback to a service listening on loopback, gets 403):
 - GET /v1/health
-- POST /v1/analyze (raw video bytes + query params engine, hands, face, max_seconds, ext)
-- GET /v1/stream (WebSocket, query param engine): live frames, one at a time. The client sends a frame as a binary message,
+- POST /v1/analyze (raw video bytes + query params max_seconds, ext)
+- GET /v1/stream (WebSocket): live frames, one at a time. The client sends a frame as a binary message,
   HEAD then the JPEG, and the next once this one is answered; the text message {"face": bool} sets the option of the
   frames after it. A frame is answered with its pose, or with {"status", "error"}, after which the service closes the
   stream. Each stream tracks on its own.
@@ -34,7 +34,6 @@ from websockets.server import ServerProtocol
 from websockets.sync.server import ServerConnection
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the repository root, for `python3 -I mocap/server.py`
-from mocap.backend_gemx_fah import GemxFahBackend  # noqa: E402
 from mocap.backend_instant import InstantHmrBackend  # noqa: E402
 from mocap.sequence import MAX_SECONDS, SCHEMA  # noqa: E402
 
@@ -56,37 +55,6 @@ def _loopback(host):
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
-
-
-def load_backends(mode, weights_dir, instanthmr_dir=None, gemx_repo=None, fah_repo=None, device='auto'):
-    """{name: backend}, the one the engine auto means first."""
-    backends = []
-    if mode != 'instant':
-        backends.append(GemxFahBackend(weights_dir=weights_dir, gemx_repo=gemx_repo, fah_repo=fah_repo,
-                                       device='cuda' if device == 'auto' else device))
-    if mode != 'gemx_fah':
-        backends.append(InstantHmrBackend(weights_dir=weights_dir, instanthmr_dir=instanthmr_dir, fah_repo=fah_repo, device=device))
-    if mode == 'auto':
-        backends = [b for b in backends if b.weights_ready] or backends[-1:]  # no weights: health says so
-    if len(backends) == 2:
-        import torch
-        if not torch.cuda.is_available():  # GEM-X has no Metal path, and on CPU it is far slower than InstantHMR
-            backends.reverse()
-    return {b.name: b for b in backends}
-
-
-def _pick(backends, engine, streams=False):
-    for backend in backends.values():
-        if engine in ('auto', backend.name) and (not streams or hasattr(backend, 'step_frame')):
-            return backend
-    raise ValueError(f'engine_unavailable:{engine}')
-
-
-def _parse_bool(v):
-    low = v.strip().lower()
-    if low not in ('1', 'true', 'yes', 'on', '0', 'false', 'no', 'off'):
-        raise ValueError('boolean expected')
-    return low in ('1', 'true', 'yes', 'on')
 
 
 class Worker:
@@ -179,7 +147,7 @@ def _answer_frames(ws, worker, backend):
             return
 
 
-def make_handler(backends, token, uploads=None):
+def make_handler(backend, token, uploads=None):
     """uploads: the folder for upload copies, else the temporary directory."""
     expected = f'Bearer {token}'.encode('utf-8') if token else None
     worker = Worker()
@@ -191,14 +159,12 @@ def make_handler(backends, token, uploads=None):
         def log_message(self, format, *args):
             pass
 
-        def _send(self, status, body, content_type='application/json', headers=()):
+        def _send(self, status, body, content_type='application/json'):
             self.send_response(status)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(body)))
             if status >= 400:  # a refused request's unread body would parse as the next request on this connection
                 self.send_header('Connection', 'close')
-            for k, v in headers:
-                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
@@ -227,30 +193,20 @@ def make_handler(backends, token, uploads=None):
                 return
             url = urlsplit(self.path)
             if url.path == '/v1/health':
-                active = next(iter(backends.values()))
                 self._json(200, {
-                    'ok': active.weights_ready,
-                    **({} if active.weights_ready else {'reason': 'weights_missing'}),
+                    'ok': backend.weights_ready,
+                    **({} if backend.weights_ready else {'reason': 'weights_missing'}),
                     'schema': SCHEMA,
-                    'backend': active.name,
-                    'available_backends': list(backends),
-                    'device': active.device,
-                    'weights_ready': active.weights_ready,
-                    'face_ready': active.face_ready,
-                    'hands_ready': active.hands_ready,
+                    'device': backend.device,
+                    'face_ready': backend.face_ready,
                     'busy': worker.busy,
                 })
             elif url.path == '/v1/stream':
-                self._handle_stream(dict(parse_qsl(url.query)))
+                self._handle_stream()
             else:
                 self._json(404, {'error': 'not_found'})
 
-        def _handle_stream(self, query):
-            try:
-                backend = _pick(backends, query.get('engine', 'auto'), streams=True)
-            except ValueError as exc:
-                self._json(400, {'error': str(exc)})
-                return
+        def _handle_stream(self):
             self.close_connection = True
             try:
                 with _websocket(self) as ws:
@@ -274,8 +230,6 @@ def make_handler(backends, token, uploads=None):
                 raw = self.rfile.read(max(length, 0))
                 if not raw or len(raw) != length:
                     raise ValueError('invalid_body_size')
-                backend = _pick(backends, query.get('engine', 'auto'))
-                hands, face = (_parse_bool(query.get(k, '1')) for k in ('hands', 'face'))
                 seconds, ext = float(query.get('max_seconds', 15)), '.' + query.get('ext', 'mp4').lstrip('.').lower()
                 if not 0.5 <= seconds <= MAX_SECONDS or ext not in ALLOWED_EXTS:
                     raise ValueError(f'max_seconds must be in [0.5, {MAX_SECONDS}] and ext one of {sorted(ALLOWED_EXTS)}')
@@ -288,11 +242,11 @@ def make_handler(backends, token, uploads=None):
                 with tempfile.NamedTemporaryFile(suffix=ext, dir=uploads, delete_on_close=False) as copy:
                     copy.write(raw)
                     copy.close()
-                    return backend.analyze(Path(copy.name), include_hands=hands, include_face=face, max_seconds=seconds)
+                    return backend.analyze(Path(copy.name), max_seconds=seconds)
 
             status, result = worker.run(run, ANALYZE_TIMEOUT_S)
             if status == 200:
-                self._send(200, result, 'application/x-npz', [('X-Mocap-Engine', backend.name)])
+                self._send(200, result, 'application/x-npz')
             else:
                 self._json(status, result)
 
@@ -325,12 +279,9 @@ def main(argv=None):
     p.add_argument('--token-file', type=Path)
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=48840)
-    p.add_argument('--backend', choices=('auto', 'instant', 'gemx_fah'), default='auto')
     p.add_argument('--device', choices=('auto', 'coreml', 'cuda', 'cpu'), default='auto')
     p.add_argument('--weights-dir', type=Path, default=Path('.'))
     p.add_argument('--instanthmr-dir', type=Path)
-    p.add_argument('--gemx-repo', type=Path)
-    p.add_argument('--fah-repo', type=Path)
     p.add_argument('--parent-pid', type=int, help='exit once this process, which started the service, has')
     args = p.parse_args(argv)
 
@@ -341,13 +292,13 @@ def main(argv=None):
             print('empty token file', file=sys.stderr)
             return 2
 
-    backends = load_backends(args.backend, args.weights_dir, args.instanthmr_dir, args.gemx_repo, args.fah_repo, args.device)
+    backend = InstantHmrBackend(weights_dir=args.weights_dir, instanthmr_dir=args.instanthmr_dir, device=args.device)
     # Windows refuses to delete a copy the backend still has open: agentd empties the service's temporary folder at its next start.
     uploads = tempfile.TemporaryDirectory(prefix='mocap-', ignore_cleanup_errors=True)
     if args.parent_pid is not None:
         threading.Thread(target=exit_with, args=(args.parent_pid, uploads), daemon=True).start()
-    srv = Server((args.host, args.port), make_handler(backends, token, uploads.name))
-    print(f'mocap service listening on http://{args.host}:{srv.server_address[1]} backend={next(iter(backends))}', flush=True)
+    srv = Server((args.host, args.port), make_handler(backend, token, uploads.name))
+    print(f'mocap service listening on http://{args.host}:{srv.server_address[1]}', flush=True)
     previous = signal.signal(signal.SIGTERM, _stop)  # a stop request, so the finally below removes the uploads
     try:
         srv.serve_forever()

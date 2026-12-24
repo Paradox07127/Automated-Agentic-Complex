@@ -539,6 +539,11 @@
   color: var(--ink);
 }
 
+.entry > .bad {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
 /* The keys go one under the other when a language's names do not fit side by side. */
 .acts {
   display: flex;

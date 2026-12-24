@@ -3,15 +3,21 @@
   "properties": {
     "kept": {
       "type": "boolean"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
     }
   },
-  "required": [
-    "kept"
-  ],
   "additionalProperties": false,
   "examples": [
     {
       "kept": true
+    },
+    {
+      "title": "挥手"
     }
   ]
 }

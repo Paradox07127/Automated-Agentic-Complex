@@ -8,6 +8,7 @@ from brain import persona
 from daemon.error_record import exception_detail
 from character.binding import effective, motion_service_available
 from motion.chooser import MotionChooser, SEEDS
+from motion.edits import motion_graph
 from infra import plugins
 from infra.localtime import wall
 from voice.voice_provider import NoVoice, unsupported
@@ -124,8 +125,11 @@ class CharacterSwitchMixin:
         seeds = {stream: secrets.randbits(32) for stream in SEEDS}
         if not (package.root / "animation" / "intent-motion-map.json").is_file():
             return None
-        chooser = MotionChooser(package.root, seeds)
+        links = {} if self.motion_edits is None else self.motion_edits.links(cid)
+        chooser = MotionChooser(package.root, seeds, links, motion_graph(package, links) if links else None)
         chooser.package_key = package.key_text
+        if self.motion is not None:
+            chooser.walks = self.motion.walks(package)
         if self.motion_edits is not None:
             self.motion_edits.apply(cid, chooser)
         return chooser

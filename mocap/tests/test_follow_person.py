@@ -83,7 +83,7 @@ class FollowPersonTests(unittest.TestCase):
         if joints is not None:
             self.be._hmr.body.run = lambda names, feeds, opts: [joints]
         with unittest.mock.patch('mocap.backend_instant._decode_video_frames', frames):
-            res = self.be.analyze('clip.mp4', include_hands=False, include_face=False, max_seconds=15.0)
+            res = self.be.analyze('clip.mp4', max_seconds=15.0)
         return np.load(io.BytesIO(res), allow_pickle=False)
 
     def test_feet_above_the_hips_in_a_clip_touch_no_floor(self):

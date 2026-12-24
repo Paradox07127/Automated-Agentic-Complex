@@ -1,4 +1,4 @@
-"""What config.json held of a character's motion switches is copied to her own file once."""
+"""What the user changed of a character's motions is kept apart from her package, and what config.json held of it is copied there once."""
 import json
 from pathlib import Path
 import shutil
@@ -27,7 +27,7 @@ class MotionEditsTest(unittest.TestCase):
 
     def put(self, chooser, **changes):
         spatial = SimpleNamespace(chooser=chooser, set_action_switches=chooser.set_action_switches)
-        return MotionEdits(self.root / "edits").put("aster", spatial, changes)
+        return MotionEdits(self.root / "edits").put_switches("aster", spatial, changes)
 
     def test_what_was_off_in_the_config_stays_off_until_the_user_switches_it_on(self):
         saved = json.dumps({
@@ -59,10 +59,42 @@ class MotionEditsTest(unittest.TestCase):
         self.put(during, touch_tap=True)
         self.assertTrue(self.chooser().switches["touch_tap"])
 
-    def test_the_two_settings_in_her_list_are_no_switches_of_hers(self):
+    def test_the_settings_and_the_view_turns_of_an_older_package_in_her_list_are_no_switches_of_hers(self):
         edit(self.pack, "interaction/actions.json", lambda d: d["actions"].extend(
-            {"id": i, "section": "touch", "clips": None} for i in ("look_cursor", "drag_sway")))
-        self.assertFalse({"look_cursor", "drag_sway"} & self.chooser().switches.keys())
+            {"id": i, "section": "touch", "clips": None, "command": command}
+            for i, command in (("look_cursor", None), ("drag_sway", None), ("camera_left", "camera"))))
+        self.config.write_text(json.dumps({"action_switches": {"aster": {"camera_left": False}}}), encoding="utf-8")
+        self.assertFalse({"look_cursor", "drag_sway", "camera_left"} & self.chooser().switches.keys())
+
+    def test_the_lists_a_config_held_are_kept_as_what_they_change_of_the_package(self):
+        pool = dict(MotionChooser(self.pack).pack.base_pool("idle.t1"))
+        gone, *rest = sorted(pool)
+        self.config.write_text(json.dumps({"motion_overrides": {"aster": {
+            "pools": {"idle.t1": [{"clip": c, "weight": pool[c] * 100} for c in rest] + [{"clip": "wave", "weight": 300}]}, "blend_in": {"wave": 0.4},
+            "normal": 100}}}), encoding="utf-8")
+        self.assertEqual(dict(self.chooser().pool_overrides["idle.t1"]).keys(), {*rest, "wave"} - {"crouch"})
+        saved = json.loads((self.root / "edits/aster.json").read_text(encoding="utf-8"))
+        self.assertEqual((saved["lists"], saved["blend"]), ({"idle.t1": {gone: 0, "wave": 3}}, {"wave": 0.4}))
+        # A new version of the package brings a motion: it joins the list the user changed.
+        edit(self.pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"][0]["pool"].append({"clip": "glance", "weight": 5}))
+        chooser = self.chooser()
+        self.assertEqual({c: w for c, w in chooser.pool_overrides["idle.t1"] if c in ("glance", "wave", gone)}, {"glance": 5, "wave": 3})
+        self.assertEqual(round(chooser.pack.blend_override["wave"], 3), 0.4)
+
+    def test_links_taken_from_her_package_first_leave_the_rest_to_be_taken_from_the_config(self):
+        self.config.write_text(json.dumps({"action_switches": {"aster": {"touch_tap": False}}, "motion_overrides": {"aster": {
+            "pools": {"idle.t1": [{"clip": "wave", "weight": 3}]}, "blend_in": {"wave": 0.4}}}}), encoding="utf-8")
+        edits = MotionEdits(self.root / "edits", self.config)
+        edits.put_links("aster", {"shrug": {"next": "stretch"}})
+        chooser = self.chooser()
+        self.assertEqual((chooser.switches["touch_tap"], chooser.pool_overrides["idle.t1"], chooser.pack.blend_override.keys()),
+                         (False, [("wave", 3)], {"wave"}))
+        self.assertEqual(edits.links("aster"), {"shrug": {"next": "stretch"}})
+
+    def test_a_link_to_a_clip_the_package_lacks_leaves_the_package_s_own(self):
+        links = {"shrug": {"next": "stretch"}, "wave": {"next": "gone"}, "gone": {"next": "nod"}}
+        pack = MotionChooser(self.pack, links=links).pack
+        self.assertEqual((pack.chain("shrug"), pack.chain("wave")), (["shrug", "stretch"], MotionChooser(self.pack).pack.chain("wave")))
 
     def test_a_config_that_does_not_read_is_read_at_the_next_start(self):
         self.config.write_text("{", encoding="utf-8")

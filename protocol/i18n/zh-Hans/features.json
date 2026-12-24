@@ -241,11 +241,9 @@
       "no_animation": "文件中未包含有效动作数据，请换一个动作文件",
       "unmapped_skeleton": "无法识别标准人形骨骼映射，请换一个使用标准人形骨骼的动作文件",
       "already_imported": "该动作已导入",
-      "travels": "该动作会走动，动作表只能放原地动作",
       "unknown_action": "未找到该动作",
       "not_imported": "该动作并非用户导入项",
       "bad_title": "名称须为 1–64 个字符",
-      "linked_motion": "存在关联的动作衔接或其他动作行引用，无法删除",
       "outside_package": "角色包包含指向包外的路径，出于安全限制未予修改",
       "bad_zip": "压缩包无法读取或存在路径安全风险",
       "scan_gone": "识别结果已失效，请重新导入",
@@ -353,7 +351,8 @@
       "releasing": "角色切换进行中，完成后可播放",
       "busy": "{{ta}}当前无法切换动作，请稍后再试",
       "not_ready": "{{ta}}的动作资源仍在加载中，请稍后再试",
-      "not_implemented": "当前版本暂不支持实时预览"
+      "not_implemented": "当前版本暂不支持实时预览",
+      "no_room": "这里走不开，先把{{ta}}拖到屏幕中间"
     },
     "adjusted": {
       "required": "核心必需动作",

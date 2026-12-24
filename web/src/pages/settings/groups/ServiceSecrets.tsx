@@ -42,7 +42,7 @@ function mocapTestNote(reason: string | undefined, app: boolean, unpublished: bo
 }
 
 /** A service's secrets read while its plug-in `on` runs, and its token saved through `write`. */
-function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: () => Promise<S>, write: (src: S, body: { token: string }) => Promise<S>) {
+function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: () => Promise<S>, write: (body: { token: string }) => Promise<S>) {
   const { agentdOff } = useSettings();
   const [src, setSrc] = useState<S | null>(null);
   const [token, setToken] = useState('');
@@ -65,7 +65,7 @@ function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: (
     };
   }, [agentdOff, on]);
   const save = async (token: string | null) => {
-    const r = await write(src!, { token: token ?? '' });
+    const r = await write({ token: token ?? '' });
     setSrc((s) => s && { ...s, token_set: r.token_set });
     setSaves((n) => n + 1);
   };
@@ -107,7 +107,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const [refused, setRefused] = useState<MotionSource['parameters']>({});
   /** The numbers last sent: an earlier save's answer is older than what the fields show. */
   const latest = useRef<MotionSource['parameters']>(null);
-  const { src, setSrc, token, setToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (_, body) => saveMotion(body));
+  const { src, setSrc, token, setToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, saveMotion);
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const typed = token.trim();
     const r = await testMotion(typed ? { token: typed } : {});
@@ -271,11 +271,10 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
-  const { src, token, setToken, save, rev, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
+  const { src, token, setToken, save, rev, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, saveMocap);
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const r = await testMocap();
-    const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
-    return r.ok ? { ok: true, text: detail ? t('shared.connectedDetail', { detail }) : t('shared.connected') } : { ok: false, text: testFailure(r.reason, mocapOwn), note: mocapTestNote(r.reason, app, unpublished) };
+    return r.ok ? { ok: true, text: r.device ? t('shared.connectedDetail', { detail: r.device }) : t('shared.connected') } : { ok: false, text: testFailure(r.reason, mocapOwn), note: mocapTestNote(r.reason, app, unpublished) };
   }, (error) => t('shared.notConnected', { error }));
   const off = agentdOff || src == null;
   const typed = !app && token.trim() !== '';

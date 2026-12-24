@@ -34,7 +34,6 @@ const FOLLOW_FIRST_MS = (60 + 120) * 1000 + 10_000;
 
 export class LiveFollow {
   private readonly p: Ports;
-  private options: string;
   private readonly sent: Picture[] = [];
   /** The newest result no `next` has taken. */
   private result: Followed | null = null;
@@ -42,25 +41,13 @@ export class LiveFollow {
   private waiting: ((result: Followed) => void)[] = [];
   private idle?: ReturnType<typeof setTimeout>;
 
-  /** `options`: agentd's include_hands, include_face and anime_style. */
-  constructor(p: Ports, options: Record<string, boolean>) {
+  constructor(p: Ports) {
     this.p = p;
-    this.options = JSON.stringify(options);
     this.quiet(FOLLOW_FIRST_MS);
-    p.socket.addEventListener('open', () => {
-      p.socket.send(this.options);
-      void this.picture([0, 0, 1, 1]);
-    });
+    p.socket.addEventListener('open', () => void this.picture([0, 0, 1, 1]));
     p.socket.addEventListener('message', (e) => this.message(asObject(parseJson(String(e.data)))));
     // A refused or lost connection; agentd's own reason came as a message before.
     p.socket.addEventListener('close', () => this.end('offline'));
-  }
-
-  set(options: Record<string, boolean>): void {
-    const text = JSON.stringify(options);
-    if (text === this.options) return;
-    this.options = text;
-    if (this.p.socket.readyState === WebSocket.OPEN) this.p.socket.send(text);
   }
 
   /** The newest result not given yet, else the next one; how the follow ended once it has. */

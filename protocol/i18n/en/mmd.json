@@ -140,9 +140,6 @@
   "mocap": {
     "live": "Live Follow",
     "file": "Local Video",
-    "auto": "Auto",
-    "instant": "Fast (Local)",
-    "gpu": "High-Precision GPU",
     "reason": {
       "no_service": "The background service isn’t connected to the mocap service",
       "offline": "Can’t reach the background service",
@@ -189,10 +186,6 @@
     "handsDesc": "Track detailed finger motion; slightly slower",
     "face": "Expressions & Gaze",
     "faceDesc": "Mirror the performer’s facial expressions and gaze direction",
-    "anime": "Anime Correction",
-    "animeDesc": "Adapt motion proportions for an anime-style Operator",
-    "engine": "Method",
-    "engineDesc": "Auto selects the best available mode; High-Precision requires a GPU service",
     "previewAria": "Live shared screen preview",
     "stopLive": "Stop Following",
     "noLivePose": "This version of the Operator view doesn’t support live follow. Update the app and try again",
@@ -207,22 +200,26 @@
     "deskSync": "Syncing to desktop",
     "analyzeOnly": "Analysis only",
     "liveStopped": "Live follow stopped",
-    "hiddenStopped": "Live follow can’t run while the main window is minimized or covered, so it stopped and released the screen capture. Click Start Live Follow to begin again",
     "liveReady": "Getting live follow ready",
     "liveReadySub": "The first start loads the recognition model and can take about three minutes; the status shows here once the first frame is recognized. To stop waiting, press Stop Following.",
     "extracting": "Extracting Motion",
     "extracted": "Extracted Motion",
     "clipTitle": "{{seconds}} s",
-    "clipSub": "Self-collisions {{frames}} │ Finger distortion {{deg}}°",
     "again": "Extract Again",
     "pickFirst": "Choose a video first",
     "start": "Start Extraction",
-    "nothing": "Motion extraction failed"
+    "nothing": "Motion extraction failed",
+    "keep": "Favorite",
+    "keepSub": "Favorite it to keep it",
+    "kept": "In favorites on the Motions page",
+    "keepFailed": "Could not favorite it: {{reason}}",
+    "saveFailed": "Could not save the setting: {{reason}}"
   },
   "reads": {
     "library": "the dance library",
     "setlist": "the setlist",
     "detail": "the dance’s details",
-    "mocap": "the mocap service status"
+    "mocap": "the mocap service status",
+    "mocapOptions": "the recognition settings"
   }
 }

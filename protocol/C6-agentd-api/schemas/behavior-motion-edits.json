@@ -1,0 +1,220 @@
+{
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "type": "string"
+    },
+    "switches": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "every action of the character → on; and the first clip of a chain no action holds → on, when that chain is off or was just switched"
+    },
+    "adjusted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "switch",
+              "pool",
+              "blend_in"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "description": "the changes of this request not taken, with the reason"
+    },
+    "motion_overrides": {
+      "type": "object",
+      "properties": {
+        "pools": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clip": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "clip",
+                "weight"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "blend_in": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "pools",
+        "blend_in"
+      ],
+      "additionalProperties": false,
+      "description": "the pools the user changed, whole, and the seconds into each clip the user set"
+    },
+    "links": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "exit": {
+            "type": "string"
+          },
+          "hold_seconds": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "each clip whose chain the user changed → what it leads on to and how long it holds now, an absent one being none"
+    },
+    "chain_links": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hold_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "what the user changed of her chains, by clip, null for none, with the links that wait for a clip her package lacks"
+    },
+    "clips": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "the clips each action's switch stops, by action id"
+    },
+    "durations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "action id → its seconds now, for one whose chain the user changed"
+    },
+    "titles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "the names the user gave her motions, by action id"
+    }
+  },
+  "required": [
+    "character_id",
+    "switches",
+    "adjusted",
+    "motion_overrides",
+    "links",
+    "chain_links",
+    "clips",
+    "durations",
+    "titles"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character_id": "aster",
+      "switches": {
+        "touch_tap": false,
+        "idle_stretch": true
+      },
+      "adjusted": [
+        {
+          "kind": "switch",
+          "key": "idle_stretch",
+          "reason": "required"
+        }
+      ],
+      "motion_overrides": {
+        "pools": {
+          "idle.t1": [
+            {
+              "clip": "stretch",
+              "weight": 2
+            },
+            {
+              "clip": "nod",
+              "weight": 1
+            }
+          ]
+        },
+        "blend_in": {
+          "wave": 1.5
+        }
+      },
+      "links": {
+        "shrug": {
+          "hold_seconds": 4
+        }
+      },
+      "chain_links": {
+        "shrug": {
+          "hold_seconds": 4
+        }
+      },
+      "clips": {
+        "touch_tap": [
+          "tap"
+        ],
+        "idle_stretch": [
+          "stretch"
+        ]
+      },
+      "durations": {},
+      "titles": {
+        "touch_tap": "轻拍"
+      }
+    }
+  ]
+}

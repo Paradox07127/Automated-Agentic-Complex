@@ -29,7 +29,7 @@ export const hostText = shellReason;
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
   [
     'too_many_actions', 'too_many_media', 'bad_vmd', 'too_long', 'missing_bones', 'busy', 'validate_failed', 'unsupported_format', 'bad_source',
-    'no_animation', 'unmapped_skeleton', 'already_imported', 'travels', 'unknown_action', 'not_imported', 'bad_title', 'linked_motion', 'outside_package',
+    'no_animation', 'unmapped_skeleton', 'already_imported', 'unknown_action', 'not_imported', 'bad_title', 'outside_package',
     'bad_zip', 'scan_gone', 'unsupported_character',
   ] as const,
   (id) => i18next.t(`features:character.motionImport.${id}`),
@@ -71,12 +71,12 @@ export const motionFormatLabel = (format: string): string =>
   format === 'generated' ? i18next.t('features:character.generatedFormat') : MOTION_FORMAT[format] ?? format.toUpperCase();
 
 export const PLAY_REFUSED: Record<string, string> = labelTable(
-  ['not_playable', 'missing', 'unknown_action', 'wrong_character', 'switching', 'releasing', 'busy', 'not_ready', 'not_implemented'] as const,
+  ['not_playable', 'missing', 'unknown_action', 'wrong_character', 'switching', 'releasing', 'busy', 'not_ready', 'not_implemented', 'no_room'] as const,
   (id) => i18next.t(`features:character.playRefused.${id}`),
 );
 
 /** Refusals that pass on their own: they warn rather than report an error. */
-const PLAY_WAIT = new Set(['switching', 'releasing', 'busy', 'not_ready']);
+const PLAY_WAIT = new Set(['switching', 'releasing', 'busy', 'not_ready', 'no_room']);
 
 export const playRefusedSeverity = (code: string): 'warning' | 'danger' => (PLAY_WAIT.has(code) ? 'warning' : 'danger');
 

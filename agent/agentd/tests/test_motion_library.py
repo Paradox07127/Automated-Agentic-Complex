@@ -5,12 +5,14 @@ import secrets
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion import catalog  # noqa: E402
+from motion.ambient import Ambient  # noqa: E402
 from motion.performer import LIBRARY_LOOSE, TriedStore, prompt_key  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 
@@ -72,7 +74,7 @@ class StoreTest(unittest.TestCase):
                 with self.assertRaises(OSError):
                     seed(self.store, "bows")
                 with self.assertRaises(OSError):
-                    self.store.keep(PACKAGE, kept_id, False)
+                    self.store.change(PACKAGE, kept_id, {"kept": False})
                 with self.assertRaises(OSError):
                     self.store.delete(PACKAGE, kept_id)
                 self.assertEqual(path.read_text(encoding="utf-8"), text)
@@ -157,12 +159,47 @@ class ReuseTest(base.MotionCase):
         self.assertEqual(listed(), [])
 
 
+    def test_a_motion_in_her_table_that_walks_plays_with_its_way_and_not_without_room(self):
+        performer, offered = self.performer(), []
+        package, walk = performer.package(), "gm-0123456789abcdef"
+        performer.tried.put(package, walk, b"{}", b"EFKEY001", {"path": [[0, 0], [0, 2]]}, prompt="walks", key="walks",
+                            source="chat", length_s=2.5, checks=[])
+        table = {walk: {"action": "generated_walk", "clip": "imported_generated_walk"}}
+        performer.tabled = lambda character: table
+        performer.offer = lambda spec: (offered.append(spec), (True, None))[1]
+        performer._rows = lambda: [({"id": "generated_walk", "section": "react"}, 2.5)]
+        performer.stage = lambda: None
+        play = lambda: performer.play_action("generated_walk", generation=4, trace_id="trace-1", group="g")  # noqa: E731
+        play()
+        self.assertEqual(offered, [], "no room for her way")
+        self.assertFalse(performer.walks(package)["imported_generated_walk"][0]())
+        performer.stage = lambda: {"x": 0, "depth": 0, "near": -3, "far": 3, "width": 9, "z0": 5, "least": 0.2}
+        play()
+        self.assertEqual(offered[0]["motion"], {"id": walk, "package": "pkg@1.0.0", "length_s": 2.5, "travels": True})
+        fits, walks = performer.walks(package)["imported_generated_walk"]
+        self.assertTrue(fits() and walks(performer.offer)["accepted"])
+
+
 class LibraryRouteTest(base.MotionCase):
     def setUp(self):
         super().setUp()
         self.settings.update(base.SERVICE)
         self.performer()
         self.ids = seed(self.server.motion.tried, "a person waves", 2)
+
+    def test_a_favorite_taken_from_a_video_is_done_when_idle_without_motion_generation(self):
+        performer, offered = self.performer(), []
+        ambient = Ambient(performer, lambda: "game", lambda: 1, lambda: "normal", rng=SimpleNamespace(random=lambda: 0.0))
+        [made], [taken] = (seed(performer.tried, words, source=source, package=performer.package())
+                           for words, source in (("waves", "chat"), ("spins", "capture")))
+        def offer(spec):
+            offered.append(spec["motion"]["id"])
+            return True, None
+        self.assertFalse(ambient.play(offer))
+        for motion_id in (made, taken):
+            performer.change(motion_id, {"kept": True})
+        self.assertTrue(ambient.play(offer))
+        self.assertEqual(offered, [taken])
 
     def test_delete_drops_it_from_disk(self):
         files = self.request("GET", f"/motions/{self.ids[0]}/files")[1]
@@ -173,6 +210,25 @@ class LibraryRouteTest(base.MotionCase):
         self.assertEqual(self.request("GET", f"/motions/{self.ids[0]}/files"), (404, {"error": "unknown_motion"}))
         self.assertEqual([row["id"] for row in self.request("GET", "/motions/library")[1]["motions"]], [self.ids[1]])
         self.assertEqual(self.request("DELETE", f"/motions/library/{self.ids[0]}"), (404, {"error": "unknown_motion"}))
+
+    def test_a_motion_in_her_table_says_so_and_takes_no_recent_slot_until_it_leaves_it(self):
+        performer, table = self.server.motion, {}
+        performer.tabled = performer.tried.tabled = lambda character: table
+        listed = lambda: {row["id"]: row["action"] for row in self.request("GET", "/motions/library")[1]["motions"]}  # noqa: E731
+        self.assertEqual(listed(), dict.fromkeys(self.ids))
+        table[self.ids[0]] = {"action": "generated_wave", "clip": "imported_generated_wave"}
+        self.assertEqual(listed(), {self.ids[0]: "generated_wave", self.ids[1]: None})
+        seed(performer.tried, "a person nods", LIBRARY_LOOSE)
+        self.assertIn(self.ids[0], listed())
+        self.assertNotIn(self.ids[1], listed())
+        table.clear()
+        seed(performer.tried, "a person nods")
+        self.assertNotIn(self.ids[0], listed())
+
+    def test_a_new_name_changes_what_is_listed_and_not_the_words_she_finds_it_by(self):
+        status, row = self.request("PUT", f"/motions/library/{self.ids[0]}", {"title": "挥手"})
+        self.assertEqual((status, row["title"], row["prompt"]), (200, "挥手", "a person waves"))
+        self.assertEqual(self.request("GET", "/motions/library")[1]["motions"][1]["title"], "挥手")
 
     def test_an_import_that_dies_before_its_result_line_answers_its_error_text_with_credentials_masked(self):
         stderr = "Traceback (most recent call last):\n  File \"motion_tool.py\", line 12\nValueError: api_key=dummy-private-motion-key-12345\n"

@@ -163,7 +163,7 @@ describe('usePackageImport', () => {
   });
 
   it('names each import the new package could not take in the result', async () => {
-    answer(CANDIDATES.slice(1, 2), [{ index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'], chainEditsNotCarriedOver: 2 }]);
+    answer(CANDIDATES.slice(1, 2), [{ index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] }]);
     render(<Harness />);
     await click(screen.getByRole('button', { name: '开始' }));
     const dialog = await screen.findByRole('dialog', { name: '导入「较新」' });
@@ -171,7 +171,6 @@ describe('usePackageImport', () => {
     const made = await screen.findByRole('dialog', { name: '「较新」已导入' });
     expect(made.textContent).toContain('「雨衣」没能带过来');
     expect(made.textContent).toContain('「跳舞」没能带过来');
-    expect(made.textContent).toContain('有 2 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整');
   });
 });
 

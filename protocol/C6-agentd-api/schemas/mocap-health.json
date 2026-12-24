@@ -10,8 +10,6 @@
     "reason": {
       "type": "string"
     },
-    "service_backend": {},
-    "available_backends": {},
     "device": {},
     "busy": {
       "type": "boolean"
@@ -26,8 +24,6 @@
       "ok": false,
       "configured": false,
       "reason": "no_service",
-      "engine": "instant",
-      "anime_style": true,
       "include_hands": true,
       "include_face": false,
       "token_set": true

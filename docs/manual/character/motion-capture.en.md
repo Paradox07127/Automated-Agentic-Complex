@@ -10,17 +10,17 @@ related: mmd, motion-generation, filters
 
 Have her move like the person in a video. She can follow along while a video plays, or you can choose a video and extract the motion from it to watch. This feature is off by default, and works on macOS and Windows.
 
-It needs a motion capture component, which you install with one click in the settings. To run it on another computer, or to use high precision, deploy the mocap service yourself; the steps are in the second half of this page on the website.
+It needs a motion capture component, which you install with one click in the settings. To run it on another computer, deploy the mocap service yourself; the steps are in the second half of this page on the website.
 
 ## Two ways to use it
 
 | Way | What it watches | Result |
 | --- | --- | --- |
 | Live Follow | A window or screen you choose | She follows the moves on the desktop right away, and can follow expressions and gaze too |
-| Local Video | The first 15 seconds of a video file | A motion you watch in the in-page preview, without expressions |
+| Local Video | The first 15 seconds of a video file | A motion you can favorite and play again, without expressions |
 
 > [!NOTE]
-> Extracted motions can only be watched on this page. They can't be saved to the motion library or played on the desktop. For a dance she can do again and again, [import a dance](mmd.md) from MMD files.
+> An extracted motion is at most 15 seconds long, without music or expressions. For a whole dance with music, [import a dance](mmd.md) from MMD files.
 
 ## Turn it on and install
 
@@ -57,7 +57,7 @@ When there are several people in the picture, she follows the one who moves the 
 > [!NOTE]
 > Don't minimize the window playing the video, and don't cover it completely with other windows: the browser stops drawing the video, she can't see the person, and she goes back to her own motions. A small visible part is enough.
 
-Click "Stop Following" to end. It also stops by itself when:
+She goes on following while the main window is minimized or covered. Click "Stop Following" to end. It also stops by itself when:
 
 - You switch to "Dance Library", leave this page, or close the main window.
 - You switch Operators, or hide her.
@@ -68,20 +68,12 @@ The images are used only to read the motion, and aren't saved. The app's own win
 ## Extract from a video
 
 1. Choose "Local Video" as the "Source", and click "Choose Video…".
-2. Choose a "Method", and click "Start Extraction".
-3. When it's done, click "Play", and she does it once in the preview on the left. If you don't like it, change an option and click "Start Extraction" again; "Extract Again" redoes it with the same options.
+2. Click "Start Extraction".
+3. When it's done, click "Play", and she does it once in the preview on the left. If you like it, click "Favorite"; if not, click "Extract Again".
 
 Videos can be MP4, MOV, WebM, MKV or AVI, up to 256 MB. Only the first 15 seconds are used; for a later part, trim the video first.
 
-| Method | Effect |
-| --- | --- |
-| Auto (default) | Uses high precision when the service has an NVIDIA graphics card and the high-precision model, otherwise fast |
-| Fast (Local) | Quick. Works on both Mac and Windows |
-| High-Precision GPU | More accurate. "Built In" doesn't have it: deploy the service yourself, best with an NVIDIA graphics card |
-
-With [Developer Mode](app:settings/about/dev) on, the result also shows "Self-collisions" and "Finger distortion". Self-collisions is the number of frames where parts of the body pass into each other; smaller is better.
-
-The app keeps only the latest 8 for you to play, and clears them when the background service restarts.
+An extracted motion is with the motions she makes, in [Operator › Motions](app:character/motion), marked "Taken from a video". There you can play it, favorite it, add it to the motion table or delete it. Of those you don't favorite only the latest stay: newer ones push old ones out. Favorites stay, and like favorite generated motions, she also does them when idle.
 
 ## Recognition options
 
@@ -89,7 +81,8 @@ The app keeps only the latest 8 for you to play, and clears them when the backgr
 | --- | --- | --- |
 | 3D Fingers | Follows finger moves. When off, the hands keep a natural shape, and it's a bit faster | On |
 | Expressions & Gaze | Follows expressions and gaze. Live Follow only | On |
-| Anime Correction | Adjusts poses to her body shape | On |
+
+Both are saved as soon as you change them, and a change during Live Follow applies right away. While the video shows no face, she keeps her own expression and blinks.
 
 ## Cost
 
@@ -104,8 +97,8 @@ When extracting, the **whole video file** is sent to the mocap service; when fol
 | The background service isn’t connected to the mocap service | Click "Connect", and install the motion capture component, or choose another connection mode and click "Save" |
 | No version of the built-in component is published for this computer yet | Click "Refresh" and try again. If there is still none, deploy the service yourself as on this page on the website, then choose "Address" to connect it |
 | Can’t reach the mocap service | See whether the service is running and the address is right |
-| The mocap service timed out | Use a shorter video, or choose "Fast (Local)" |
-| The mocap service reports an error | The token is wrong, or the service doesn't have the method you chose. Set "Method" back to "Auto", then click "Test" |
+| The mocap service timed out | Use a shorter video |
+| The mocap service reports an error | The token is wrong, or the service itself failed. Check the token, then click "Test" |
 | Couldn’t capture the screen or window | On a Mac, see whether "Screen Recording" is granted. If the window was closed or changed, click "Refresh" and choose again |
 | Looking for a body | No person was found in the picture. Make the person bigger and fully visible, and don't cover the window playing the video completely |
 | No shareable screens or windows found | Show her first, end DND, then click "Refresh" |
@@ -117,14 +110,7 @@ When extracting, the **whole video file** is sent to the mocap service; when fol
 
 ## Deploy the mocap service
 
-The service's code is in the `mocap` folder of [this project's repository](https://github.com/Paradox07127/Automated-Agentic-Complex). One command installs "Fast (Local)"; the models it needs download automatically, with no login. If you use "Fast (Local)" on this computer only, you don't need to deploy anything: install the built-in motion capture component.
-
-| Method | Used for | Hardware | Install |
-| --- | --- | --- | --- |
-| Fast (Local) | Live Follow and Local Video | A Mac with Apple silicon, or Windows with an NVIDIA graphics card | Automatic |
-| High-Precision GPU | Local Video only | NVIDIA graphics card | Install it separately yourself |
-
-Installing "Fast (Local)" first is enough. **With only high precision installed, Live Follow doesn't work.**
+The service's code is in the `mocap` folder of [this project's repository](https://github.com/Paradox07127/Automated-Agentic-Complex). One command installs it; the models it needs download automatically, with no login. It needs a Mac with Apple silicon, or Windows with an NVIDIA graphics card. If you use it on this computer only, you don't need to deploy anything: install the built-in motion capture component.
 
 ### Step 1: Download the repository
 
@@ -165,27 +151,11 @@ curl http://127.0.0.1:48840/v1/health
 
 | Answer | Meaning |
 | --- | --- |
-| `"ok": true` | Ready to use. `available_backends` lists the installed methods |
+| `"ok": true` | Ready to use |
 | `"reason": "weights_missing"` | Model files are incomplete, or in the wrong place |
 | `"face_ready": false` | `face_landmarker.task` is missing, so expressions can't be followed |
 
 **On another computer**: let the service listen only on `127.0.0.1` there, run `ssh -N -L 48840:127.0.0.1:48840 <that computer>` in a terminal on this computer and keep it open, and set the address to `http://127.0.0.1:48840`.
-
-### Install high precision and more accurate fingers (optional)
-
-Get these two from their projects yourself and put them in the deploy folder, with the folder names exactly as here:
-
-| Project | Put in | Used for |
-| --- | --- | --- |
-| [GEM-X](https://github.com/NVlabs/GEM-X) | `GEM-X` | High-Precision GPU |
-| [FAH](https://github.com/noahcao/FAH) | `FAH` | More accurate fingers in Local Video |
-
-Put the model files in the deploy folder's `weights`:
-
-| File | Used for |
-| --- | --- |
-| `gemx/body_s240000.ckpt`, `gemx/yolox_humanart.onnx`, the `soma/` folder | High-Precision GPU |
-| `fah/fah/model.pt` (or `fah/fah-s/model.pt`), `sam-3d-body-dinov3/model_config.yaml` | FAH fingers |
 
 ### Add a token
 

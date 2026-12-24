@@ -1,4 +1,4 @@
-"""InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + FAH clip hands + Head-ROI MediaPipe facial tracker backend."""
+"""InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + Head-ROI MediaPipe facial tracker backend."""
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 
 from .face_mapper import HeadRoiFaceTracker
-from .fah_hands import fah_ready, load_fah, stack_hands, wrist_local_hands
 from .sequence import pack_sequence
 
 FPS = 30  # of every analyzed video
@@ -70,22 +69,16 @@ def _decode_video_frames(video_path, max_seconds):
 class InstantHmrBackend:
     """Real-time ONNX InstantHMR-Medium (CoreML / CUDA / CPU) + Head-ROI FaceLandmarker backend."""
 
-    name = 'instant'
-
-    def __init__(self, *, weights_dir, instanthmr_dir=None, fah_repo=None, device='auto'):
+    def __init__(self, *, weights_dir, instanthmr_dir=None, device='auto'):
         self.weights_dir = Path(weights_dir)
         self.device_pref = self.device = device
         self.onnx_path = self.weights_dir / 'instanthmr-medium-fit1.onnx'
         self.mhr_body_path = self.weights_dir / 'mhr-body.onnx'
         self.yolox_path = self.weights_dir / 'yolox_tiny.onnx'
         self.face_task_path = self.weights_dir / 'face_landmarker.task'
-        self.fah_dir = self.weights_dir / 'fah'
-        self.sam3d_dir = self.weights_dir / 'sam-3d-body-dinov3'
         self.instanthmr_dir = instanthmr_dir
-        self.fah_repo = fah_repo
         self._loaded = False
         self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
-        self._fah_model = None
         self._face_pool = ThreadPoolExecutor(1, 'mocap-face')
 
     @property
@@ -95,10 +88,6 @@ class InstantHmrBackend:
     @property
     def face_ready(self):
         return self._face_tracker.ready
-
-    @property
-    def hands_ready(self):
-        return fah_ready(self.fah_dir, self.sam3d_dir)
 
     def _ensure_loaded(self):
         if self._loaded:
@@ -379,19 +368,12 @@ class InstantHmrBackend:
         fits = (region[:2] <= close[:2]).all() and (region[2:] >= close[2:]).all()
         return region if fits and np.ptp(region.reshape(2, 2), axis=0).prod() < 1.6 * np.ptp(wide.reshape(2, 2), axis=0).prod() else wide
 
-    def analyze(self, video_path, *, include_hands, include_face, max_seconds):
-        # Without FAH the MHR-70 finger keypoints stand in for the hands
-        use_hands = include_hands and self.hands_ready
+    def analyze(self, video_path, *, max_seconds):
         self._ensure_loaded()
-        if use_hands and self._fah_model is None:
-            self._fah_model = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
         pose_filter = self._pose_filter_cls('one-euro')
-        self._face_tracker.reset()
 
         seq_xyz = []
         cam_trans_xy = []
-        hand_frames = []
-        face_frames = []
         st = {'person': {}, 'change': None}
         box = np.array(WHOLE)
         fps, dt = FPS, 1.0 / FPS
@@ -408,12 +390,6 @@ class InstantHmrBackend:
                 seq_xyz.append(xyz_rh)
                 cam_trans_xy.append(cam_xy)
 
-                if use_hands:
-                    hand_frames.append(wrist_local_hands(self._fah_model(bgr)))
-
-                if include_face:
-                    face_frames.append(self._face_tracker.step_bgr(bgr, person_bbox=box * self._scale(bgr, WHOLE)[0], dt=dt, t=i * dt))
-
         trans_smooth = self._gaussian_smooth_2d(np.asarray(cam_trans_xy, dtype=np.float32))
         joints3d = np.stack(seq_xyz, axis=0)
         joints3d[:, :, 0] += trans_smooth[:, 0:1]
@@ -424,8 +400,7 @@ class InstantHmrBackend:
         hips_y = joints3d[:, [9, 10], 1].mean(axis=1)  # feet above them are upside down
         cl = self._hysteresis_contacts(vl, joints3d[:, 13, 1], min_foot_y) * (joints3d[:, 13, 1] <= hips_y)
         cr = self._hysteresis_contacts(vr, joints3d[:, 14, 1], min_foot_y) * (joints3d[:, 14, 1] <= hips_y)
-        return pack_sequence('mhr70', joints3d, np.column_stack([cl, cl, cr, cr]).astype(np.float32), fps, hands=stack_hands(hand_frames) if use_hands else None,
-                             face_frames=face_frames if include_face else None)
+        return pack_sequence(joints3d, np.column_stack([cl, cl, cr, cr]).astype(np.float32), fps)
 
     @staticmethod
     def new_stream():
@@ -473,8 +448,7 @@ class InstantHmrBackend:
         st['whole'] = st['t_sim'], luma
 
     def step_frame(self, st, bgr, *, include_face, dt, region=WHOLE):
-        """`st` is the stream's new_stream(), `bgr` is the part `region` of the window's whole picture, and the answer's `region` the part to send next. Live frames get no FAH
-        hands, which would cost more than the body model."""
+        """`st` is the stream's new_stream(), `bgr` is the part `region` of the window's whole picture, and the answer's `region` the part to send next."""
         self._ensure_loaded()
         t0 = time.perf_counter()
         st['t_sim'] += dt
@@ -488,7 +462,7 @@ class InstantHmrBackend:
             wanted = WHOLE
         else:
             wanted = self._around(person['bbox'], aspect, region) if found else video
-        answer = {'ok': True, 'engine': 'instant', 'format': 'mhr70', 'detected_person': found, 'detected_face': False,
+        answer = {'ok': True, 'detected_person': found, 'detected_face': False,
                   'region': [round(float(v), 5) for v in wanted]}
         if not found:
             return {**answer, 'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2)}
@@ -502,7 +476,7 @@ class InstantHmrBackend:
             if st['face'] is None:
                 st['face'] = HeadRoiFaceTracker(self.face_task_path)
             size, origin = self._scale(bgr, region)
-            face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=person['bbox'] * size - origin, dt=dt, t=t)
+            face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=person['bbox'] * size - origin, dt=dt)
 
         xyz_rh, cam_xy = self._frame_joints(bgr, person['bbox'], person['pose_filter'], t, region, video)
         xyz_rh[:, :2] += cam_xy
@@ -541,13 +515,13 @@ class InstantHmrBackend:
         cl = 1.0 if person['contact_l'] else 0.0
         cr = 1.0 if person['contact_r'] else 0.0
 
-        face_row = face.result() if face else {}
+        semantic = face.result() if face else None
         return {
             **answer,
             'new_person': new_person,
             'joints3d': np.round(xyz_rh, 4).tolist(),
             'foot_contacts': [cl, cl, cr, cr],
-            'face_semantic': face_row.get('semantic') or {},
-            'detected_face': bool(face_row.get('detected', False)),
+            'face_semantic': semantic or {},
+            'detected_face': semantic is not None,
             'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
         }

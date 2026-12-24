@@ -5,14 +5,12 @@ import json
 import math
 from pathlib import Path
 import secrets
-import shutil
 import threading
 import time
 from urllib.parse import urlencode
 
 from infra.service_http import ServiceError, call
 
-KEPT = 8
 HEALTH_TIMEOUT = 3.0
 ANALYZE_TIMEOUT = 120.0
 LIVE_TIMEOUT = 10.0
@@ -29,31 +27,6 @@ MAX_SECONDS = 30.0
 def default_retarget(package, cache_dir):
     from motion_tool import content_module
     return content_module("mocap_retarget").MocapRetarget(package, cache_dir)
-
-
-class MocapStore:
-    def __init__(self, root):
-        self.root = Path(root)
-        self._clips = []
-        self._lock = threading.Lock()
-        shutil.rmtree(self.root, ignore_errors=True)
-        self.root.mkdir(parents=True, exist_ok=True)
-
-    def put(self, clip_id, meta_bytes, keys_bytes):
-        with self._lock:
-            clip = self.root / clip_id
-            clip.mkdir()
-            (clip / "meta.json").write_bytes(meta_bytes)
-            (clip / "keys.bin").write_bytes(keys_bytes)
-            self._clips.append(clip_id)
-            while len(self._clips) > KEPT:
-                shutil.rmtree(self.root / self._clips.pop(0), ignore_errors=True)
-
-    def files(self, clip_id):
-        """The paths of its files, or None."""
-        with self._lock:
-            clip = self.root.absolute() / clip_id
-            return {"meta": str(clip / "meta.json"), "keys": str(clip / "keys.bin")} if clip_id in self._clips else None
 
 
 def _json_object(raw):
@@ -99,12 +72,12 @@ class MocapClient:
 
     def analyze(self, url, token, video_bytes, *, timeout=ANALYZE_TIMEOUT, **query):
         return call(f"{url.rstrip('/')}/v1/analyze?{urlencode(query)}", token, timeout, video_bytes, limit=MAX_CLIP_BYTES,
-                    too_large="mocap_response_too_large", content_type="application/octet-stream")
+                    too_large="mocap_response_too_large", content_type="application/octet-stream")[0]
 
-    def stream(self, url, token, engine):
+    def stream(self, url, token):
         from websockets.exceptions import InvalidStatus, WebSocketException
         from websockets.sync.client import connect
-        address = f"ws{url[len('http'):].rstrip('/')}/v1/stream?{urlencode({'engine': engine})}"
+        address = f"ws{url[len('http'):].rstrip('/')}/v1/stream"
         try:
             return connect(address, compression=None, proxy=None, max_size=MAX_FRAME_BYTES, open_timeout=HEALTH_TIMEOUT,
                            close_timeout=1,
@@ -122,15 +95,15 @@ def _is_finite_number(v):
 
 
 class MocapService:
-    def __init__(self, settings, package, clips_dir, fit_dir, *, service_url=None, installed=None,
+    def __init__(self, settings, package, library, fit_dir, *, service_url=None, installed=None,
                  retarget=default_retarget):
+        """library: the Performer, whose motions a captured one joins."""
         self.settings = settings
-        self.package = package
+        self.package, self.library = package, library
         self.fit_dir = fit_dir
         self.service_url = service_url
         self.installed = installed
         self.client = MocapClient()
-        self.store = MocapStore(clips_dir)
         self._retarget_factory = retarget
         self._retargets = {}
         self._fit_lock = threading.Lock()
@@ -156,9 +129,9 @@ class MocapService:
 
     def _retarget_for(self, package):
         with self._fit_lock:
-            if package.key not in self._retargets:
-                self._retargets = {package.key: self._retarget_factory(package, self.fit_dir)}
-            return self._retargets[package.key]
+            if package.build_key not in self._retargets:
+                self._retargets = {package.build_key: self._retarget_factory(package, self.fit_dir)}
+            return self._retargets[package.build_key]
 
     def health(self):
         pub = self.settings.public()
@@ -172,15 +145,14 @@ class MocapService:
         return {
             "ok": bool(remote.get("ok")),
             "configured": True,
-            "service_backend": remote.get("backend"),
-            "available_backends": remote.get("available_backends", []),
             "device": remote.get("device"),
             "busy": bool(remote.get("busy")),
             **({"reason": remote["reason"]} if "reason" in remote else {}),
             **pub,
         }
 
-    def capture_video(self, video_path, max_seconds=15.0, **given):
+    def capture_video(self, video_path, max_seconds=15.0):
+        """The motion {id, package, length_s} made of a video, among her motions under the video's name."""
         path = Path(video_path).expanduser()
         if not path.is_file():
             raise ServiceError("video_not_found")
@@ -194,47 +166,24 @@ class MocapService:
             raise ServiceError("no_service")
         video_bytes = path.read_bytes()
 
-        t0 = time.perf_counter()
-        options = {**self.settings.public(), **given}
         try:
             package = self.package()
         except Exception as err:
             raise ServiceError("retarget_failed") from err
         with self._service() as url:
-            t_analyze0 = time.perf_counter()
-            npz_bytes, headers = self.client.analyze(
-                url, self.settings.token(), video_bytes, engine=options["engine"], hands=int(options["include_hands"]),
-                face=int(options["include_face"]), max_seconds=f"{max_seconds:.2f}", ext=ext)
-        t_retarget0 = time.perf_counter()
-        clip_id = "mc-" + secrets.token_hex(8)
+            npz_bytes = self.client.analyze(url, self.settings.token(), video_bytes, max_seconds=f"{max_seconds:.2f}", ext=ext)
+        motion_id = "gm-" + secrets.token_hex(8)
         try:
-            rt = self._retarget_for(package)
-            meta, keys, face_doc, quality = rt.retarget_npz(npz_bytes, clip_id, anime_style=options["anime_style"],
-                                                            include_hands=options["include_hands"])
+            meta, keys = self._retarget_for(package).retarget_npz(npz_bytes, motion_id, include_hands=self.settings.include_hands)
         except Exception as err:
             raise ServiceError("retarget_failed") from err
-        retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
-
-        self.store.put(clip_id, json.dumps(meta, ensure_ascii=False).encode("utf-8"), keys)
-        return {
-            "id": clip_id,
-            "package": rt.rig_package,
-            "length_s": meta["length"],
-            "frames": quality["frames"],
-            "fps": quality["fps"],
-            "engine": headers.get("x-mocap-engine", options["engine"]),
-            "has_hands": quality["hand_frames"] > 0,
-            "has_face": face_doc is not None,
-            "face_frames": face_doc["detected_frames"] if face_doc else 0,
-            "quality": quality,
-            "timing_ms": _timing_ms(t0, (t_retarget0 - t_analyze0) * 1000.0, retarget_ms),
-        }
+        return self.library.add_captured(package, motion_id, meta, keys, path.stem)
 
     def live_stream(self, ws):
         s = self.settings
         try:
             with self._service() as url:
-                return self._follow(ws, self.client.stream(url, s.token(), s.engine))
+                return self._follow(ws, self.client.stream(url, s.token()))
         except ServiceError as err:
             _end(ws, err.reason)
             return err.reason
@@ -243,28 +192,24 @@ class MocapService:
         from websockets.exceptions import ConnectionClosed
         from websockets.protocol import State
         s = self.settings
-        live = {"include_hands": s.include_hands, "include_face": s.include_face, "anime_style": s.anime_style}
         reason = []
         sent = deque()
         poses = threading.Thread(target=self._send_poses, args=(ws, upstream, sent, reason), name="mocap-live",
                                  daemon=True)
 
-        def options():
-            upstream.send(json.dumps({"hands": live["include_hands"], "face": live["include_face"]}))
-
+        face = None
         with upstream:
             poses.start()
             try:
-                options()
-                for message in ws:
+                for picture in ws:
                     if ws.state is not State.OPEN:
                         break
-                    if isinstance(message, str):
-                        live.update(json.loads(message))
-                        options()
-                    else:
-                        sent.append((time.perf_counter(), dict(live)))
-                        upstream.send(message)
+                    live = {"include_hands": s.include_hands, "include_face": s.include_face}
+                    if face != live["include_face"]:
+                        face = live["include_face"]
+                        upstream.send(json.dumps({"face": face}))
+                    sent.append((time.perf_counter(), live))
+                    upstream.send(picture)
             except ConnectionClosed:
                 pass
         poses.join()

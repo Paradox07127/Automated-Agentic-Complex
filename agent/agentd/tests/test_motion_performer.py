@@ -33,7 +33,7 @@ def fixture_package(root, version="1.0.0", nodes=("Hips", "Spine")):
     """A stand-in for the library Package of the directory root: what the performer reads of one."""
     root = Path(root)
     rig = json.dumps({"rig": {}, "nodes": [{"path": path} for path in nodes]}).encode()  # its actor archive too
-    return SimpleNamespace(root=root, id=root.name, version=version, key=(root.name, version, root.name, None),
+    return SimpleNamespace(root=root, id=root.name, version=version, key=(root.name, version, root.name, None), build_key=(root.name, version, root.name),
                            native_entry={"actor_archive": {}}, resolve=lambda ref: SimpleNamespace(read_bytes=lambda: rig))
 
 

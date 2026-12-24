@@ -40,7 +40,7 @@ const refused = (stderr: string): ToolResult => ({ last: '', status: 2, stderr }
 const arg = (args: string[], name: string) => args[args.indexOf(name) + 1]!;
 
 /** `picks`: what the panels answer, in order; `whilePicking` runs while one is open. `restarts`: each restart of agentd or the
- *  renderer, with whether the switch was held. */
+ *  renderer, and each load of her changed package, with whether the switch was held. */
 function fixture(extra: Partial<OpsContext> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'imports-')), library = join(dir, 'library');
   writeFileSync(join(dir, 'config.json'), '{}');
@@ -48,6 +48,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
   const switcher: Switcher = {
     busy: false, held: false, current: 'si',
     switchOutcome: async (): Promise<SwitchOutcome> => { throw new Error('unused'); },
+    reload: async () => { f.restarts.push(`reload held=${switcher.held}`); },
     hold() {
       if (this.busy || this.held) return null;
       this.held = true;
@@ -151,7 +152,7 @@ over('the page hears why a motion tool refused: the reason it printed, or its ra
   }
 });
 
-over('mmd.importScan imports each body with the chosen face, camera, music and offset, restarts her once and deletes the scan', async (f) => {
+over('mmd.importScan imports each body with the chosen face, camera, music and offset, has her load it once and deletes the scan', async (f) => {
   f.tool = danceTool();
   const { token } = await scan(f);
   assert.equal((await f.call('mmd.importScan', { ...PLAN, token: 'other' }) as Imported).reason, 'scan_gone');
@@ -164,7 +165,7 @@ over('mmd.importScan imports each body with the chosen face, camera, music and o
       ['si', ...[`${label}.vmd`, 'lip.vmd', 'cam.vmd', 'inst.wav'].map((name) => join(unpacked, name))]);
     assert.ok(args.includes('--bgm-start=-0.633') && args.includes(`--role=${label}`));
   }
-  assert.deepEqual([f.restarts, f.switcher.held, existsSync(unpacked)], [['avatar held=true'], false, false]);
+  assert.deepEqual([f.restarts, f.switcher.held, existsSync(unpacked)], [['reload held=true'], false, false]);
   assert.equal((await f.call('mmd.importScan', { ...PLAN, token }) as Imported).reason, 'scan_gone');
 });
 
@@ -321,22 +322,21 @@ function packages(f: Fixture) {
   const inspect = async () => (await f.import({ step: 'inspect' }, ['/folder'])).task;
   return { rows, install, inspect };
 }
-type Installed = { ok: boolean; reason?: string; results: { id: string | null; outcome: string; reason?: string; notCarriedOver?: string[];
-  chainEditsNotCarriedOver?: number }[] };
+type Installed = { ok: boolean; reason?: string; results: { id: string | null; outcome: string; reason?: string; notCarriedOver?: string[] }[] };
 const outcomes = (r: Installed) => r.results.map((x) => [x.id, x.outcome, ...(x.reason ? [x.reason] : [])]);
 
 over('character.import installs only the chosen packages, replaces only where asked, and says what a replaced one lost', async (f) => {
   const { install, inspect } = packages(f), task = await inspect();
   install.aster = refused('pack_rejected: host: FAIL exit 78\n');
-  install.si = done({ revision: 1, ids: ['si'], not_carried_over: ['雨衣'], chain_edits_not_carried_over: 2 });
+  install.si = done({ revision: 1, ids: ['si'], not_carried_over: ['雨衣'] });
   const start = { step: 'start', task, items: [{ index: 0, replace: false }, { index: 1, replace: true }, { index: 2, replace: false }] };
   const reply = await f.import(start) as unknown as Installed;
   assert.deepEqual(outcomes(reply), [['aster', 'failed', 'pack_rejected'], ['si', 'installed'], ['birch', 'skipped', 'not_replaced'],
     [null, 'failed', 'unsupported_package_file']]);
-  assert.deepEqual([reply.results[1]!.notCarriedOver, reply.results[1]!.chainEditsNotCarriedOver], [['雨衣'], 2]);
+  assert.deepEqual(reply.results[1]!.notCarriedOver, ['雨衣']);
   assert.deepEqual(f.ran('install').map((t) => [t[2], arg(t, '--expect'), t.includes('--replace')]),
     [['/aster.acchar', 'aster', false], ['/si.acchar', 'si', true]]);
-  assert.deepEqual([f.rosters, f.restarts, f.switcher.held], [1, ['avatar held=true'], false], 'she shows the replaced package');
+  assert.deepEqual([f.rosters, f.restarts, f.switcher.held], [1, ['reload held=true'], false], 'she shows the replaced package');
   assert.equal((await f.import(start)).reason, 'scan_gone', 'an inspection installs once');
 });
 
@@ -355,7 +355,7 @@ over('the folder of an outfit an update would leave behind can be chosen before 
   assert.deepEqual([f.restarts, f.switcher.held], [[], false], 'her package has it already');
   made = true;
   await f.call('character.outfitFolder', 'si', 'mod_1');
-  assert.deepEqual(f.restarts, ['avatar held=true']);
+  assert.deepEqual(f.restarts, ['reload held=true']);
   rows[1]!.outfits_left = [{ id: 'mod_2', name: '水墨' }];
   assert.equal((await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] })).ok, true, 'the check still stands');
 });
@@ -512,7 +512,7 @@ over('undo puts back the switches and the look of the changed characters, and on
   assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
   // Only hers: what the user set for another since stays.
   assert.deepEqual(read(), { ...before, mod_settings: { ...before.mod_settings, birch: { mod_9: { hat: 1 } } } });
-  assert.deepEqual([f.restarts, f.switcher.held], [['avatar held=true'], false]);
+  assert.deepEqual([f.restarts, f.switcher.held], [['reload held=true'], false]);
   kind = 'imported';
   f.switcher.switchOutcome = async () => ({ kind: 'failed', stage: 'avatar', reason: 'load_failed' });
   assert.deepEqual(await f.call('character.undo', 'abc'), { ok: false, reason: 'load_failed' });
@@ -529,7 +529,7 @@ over('a motion imported again is on, and one deleted keeps its switch for undo',
   assert.equal((await f.call('character.removeMotion', 'si', 'm') as Imported).ok, true);
   assert.deepEqual(put, []);
   assert.equal((await f.call('character.importMotion') as Imported).ok, true);
-  assert.deepEqual(put, [['/behavior/action_switches', { character_id: 'si', switches: { m: true } }]]);
+  assert.deepEqual(put, [['/behavior/motion_edits', { character_id: 'si', switches: { m: true } }]]);
 });
 
 over('while a package is removed no other removal, import, export or motion edit runs', async (f) => {
@@ -754,7 +754,7 @@ over('cancelling a model\'s conversion ends every process and deletes every file
   }
 });
 
-over('a rebuilt model installs once no switch is under way, cannot be cancelled then, replaces her and restarts her', async (f) => {
+over('a rebuilt model installs once no switch is under way, cannot be cancelled then, replaces her and has her load it', async (f) => {
   const kept = join(f.library, 'user', 'si', 'imports', 'model');
   mkdirSync(kept, { recursive: true });
   writeFileSync(join(kept, 'imports.json'), JSON.stringify({ name: 'Box', member: 'Box.vrm', base: { id: 'cedar' } }));
@@ -764,7 +764,7 @@ over('a rebuilt model installs once no switch is under way, cannot be cancelled 
     if (args[0] === 'inspect') return done(modelLine());
     if (args[0] === 'install') {
       meanwhile = [f.switcher.held, (await f.import({ step: 'cancel', task })).ok];
-      return done({ revision: 2, ids: ['si'], not_carried_over: ['挥手'], chain_edits_not_carried_over: 0 });
+      return done({ revision: 2, ids: ['si'], not_carried_over: ['挥手'] });
     }
     converted.resolve();
     return done({ ok: true, character: 'si', name: 'Box', package: arg(args, '--out'), model: join(arg(args, '--scratch'), 'model'), left_out: [] });
@@ -777,11 +777,11 @@ over('a rebuilt model installs once no switch is under way, cannot be cancelled 
   await sleep(150);
   assert.deepEqual(f.ran('install'), [], 'the install waits for the switch under way');
   f.switcher.busy = false;
-  assert.deepEqual(await start, { ok: true, id: 'si', name: 'Box', leftOut: [], notCarriedOver: ['挥手'], chainEditsNotCarriedOver: 0 });
+  assert.deepEqual(await start, { ok: true, id: 'si', name: 'Box', leftOut: [], notCarriedOver: ['挥手'] });
   const [rebuild] = f.ran('rebuild'), [install] = f.ran('install');
   assert.deepEqual([rebuild![2], install![2], arg(install!, '--model'), install!.includes('--replace')],
     ['si', arg(rebuild!, '--out'), join(arg(rebuild!, '--scratch'), 'model'), true]);
-  assert.deepEqual([meanwhile, f.restarts, f.rosters, f.switcher.held, readdirSync(MODELS(f))], [[true, false], ['avatar held=true'], 1, false, []]);
+  assert.deepEqual([meanwhile, f.restarts, f.rosters, f.switcher.held, readdirSync(MODELS(f))], [[true, false], ['reload held=true'], 1, false, []]);
 });
 
 over('a dance typed into the motion panel is refused, not imported as a motion', async (f) => {

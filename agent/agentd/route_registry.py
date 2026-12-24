@@ -12,7 +12,6 @@ MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
 MOTION_LIBRARY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})$")
 MOTION_LIBRARY_PLAY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/play$")
 MOTION_LIBRARY_TABLE_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/table$")
-MOCAP_FILES_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/files$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
@@ -86,7 +85,7 @@ class Route:
     action: str | None = None
     request: str | None = None
     response: str | None = None
-    user_data: bool = False  # only reads, corrects or deletes what the user already stored: answers with its plug-in off
+    user_data: bool = False  # only reads, plays, corrects or deletes what the user already stored: answers with its plug-in off
     observes: bool = False  # stores nothing while observation is paused; neutral too
     # Its write changes neither the settings nor the readiness of her runtime, so runtime_notice does not compare them.
     neutral: bool = False
@@ -135,8 +134,8 @@ REGISTRY = (
     Route("GET", CHARACTER_MOTION_GROUPS_PATH, UI, ("main",),
           templates=("/characters/:character_id/motion-groups",), owner=CHARACTER_MOTION_GRAPH,
           response="motion-groups.json"),
-    Route("GET", "/behavior/action_switches", UI, ("main",), action="_action_switches_get",
-          response="behavior-action-switches.json"),
+    Route("GET", "/behavior/motion_edits", UI, ("main",), action="_motion_edits_get",
+          response="behavior-motion-edits.json"),
     Route("GET", CHARACTER_MOD_SETTINGS_PATH, UI, ("main",),
           templates=("/characters/:character_id/mod-settings",), owner=CHARACTER_MOD_SETTINGS,
           response="character-mod-settings.json"),
@@ -194,7 +193,6 @@ REGISTRY = (
     Route("GET", "/mocap/settings", UI, ("main",), owner=MOCAP, response="mocap-settings.json"),
     Route("GET", "/mocap/health", UI, ("main",), owner=MOCAP, response="mocap-health.json"),
     Route("GET", "/mocap/live/stream", UI, (), owner=MOCAP),
-    Route("GET", MOCAP_FILES_PATH, UI, (), templates=("/mocap/clips/:clip_id/files",), owner=MOCAP),
     Route("GET", "/tasks", UI, ("main",), action="_tasks_get", response="tasks.json"),
     Route("GET", "/capabilities", UI, ("main", "onboarding"), action="_capabilities",
           response="capabilities.json"),
@@ -440,7 +438,7 @@ REGISTRY = (
     Route("POST", "/motion/test", UI, ("main",), owner=MOTION, request="motion-test-request.json",
           response="motion-test.json"),
     Route("POST", MOTION_LIBRARY_PLAY_PATH, UI, ("main",), templates=("/motions/library/:motion_id/play",),
-          owner=MOTION, response="motions-library-play.json"),
+          owner=MOTION, response="motions-library-play.json", user_data=True),
     Route("POST", MOTION_LIBRARY_TABLE_PATH, UI, (), templates=("/motions/library/:motion_id/table",),
           owner=MOTION),
     Route("POST", "/interaction/tap", UI, (), action="_tap", request="tap-request.json",
@@ -531,17 +529,15 @@ REGISTRY = (
     Route("PUT", "/motion/settings", UI, ("main",), owner=MOTION, request="motion-settings-request.json",
           response="motion-settings.json"),
     Route("PUT", MOTION_LIBRARY_PATH, UI, ("main",), templates=("/motions/library/:motion_id",), owner=MOTION,
-          request="motions-library-item-request.json", response="motions-library-item.json"),
+          request="motions-library-item-request.json", response="motions-library-item.json", user_data=True),
     Route("PUT", "/mocap/settings", UI, ("main",), owner=MOCAP, request="mocap-settings-request.json",
           response="mocap-settings.json"),
     Route("PUT", "/context/activity", UI, ("main",), action="_activity_put",
           request="context-activity-request.json", response="context-activity.json"),
     Route("PUT", "/behavior/capabilities", UI, (), action="_capabilities_put",
           request="behavior-capabilities-request.json", response="behavior-capabilities.json"),
-    Route("PUT", "/behavior/motion_prefs", UI, (), action="_motion_prefs_put",
-          request="behavior-motion-prefs-request.json", response="behavior-motion-prefs.json"),
-    Route("PUT", "/behavior/action_switches", UI, (), action="_action_switches_put",
-          request="behavior-action-switches-request.json", response="behavior-action-switches.json"),
+    Route("PUT", "/behavior/motion_edits", UI, (), action="_motion_edits_put",
+          request="behavior-motion-edits-request.json", response="behavior-motion-edits.json"),
     Route("PUT", "/behavior/switches", UI, (), action="_switches_put", request="behavior-switches.json",
           response="behavior-switches.json"),
     Route("GET", "/settings/reset", UI, ("main",), action="_settings_reset_get", response="settings-reset.json"),
