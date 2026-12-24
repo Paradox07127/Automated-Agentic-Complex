@@ -41,7 +41,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import add_episode, deny_blacklist, give_stores, open_timeline  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
-from route_registry import (CHARACTER_BINDING_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_VOICE_BREEZE_PATH,  # noqa: E402
+from route_registry import (CHARACTER_BINDING_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_PREVIEW_PATH, CHARACTER_VOICE_BREEZE_PATH,  # noqa: E402
                             CHARACTER_VOICE_PATH, CHARACTER_VOICE_REFERENCES_PATH, REGISTRY)
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
@@ -101,7 +101,7 @@ BAD_BODIES = {
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/behavior/motion_edits", "/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
               "/character/models", "/voice/base", "/voice/models", "/recognizer/model", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
-              CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
+              CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_PREVIEW_PATH}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
 STRINGS = ("", " ", "a", "周报", "回答先给结论", "hello world", "x" * 300, "🙂", "line\nbreak")

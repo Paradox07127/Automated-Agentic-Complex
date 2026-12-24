@@ -113,7 +113,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   await link.start();
   link.rendererStarted();
   const ctx = { surface: 'main', routes, config: { path: configPath, supportDir: support }, agentd: null,
-    supervisor: supervisor(), avatar: link, looks, switcher, library: { launched: 'aster', catalog: null }, log } as unknown as OpsContext;
+    supervisor: supervisor(), avatar: link, looks, switcher, library: { launched: 'aster', catalog: null, roster: { damaged: async () => false } }, log } as unknown as OpsContext;
   const ops = new Map([...Object.entries(avatarOps(ctx)), ...Object.entries(characterOps(ctx))]), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
   const avatars: LooksAvatar[] = [];

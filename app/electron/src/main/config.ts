@@ -2,11 +2,9 @@
 import { existsSync, readFileSync, watchFile } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { i18n } from '../common/i18n.ts';
-import {
-  type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, type ConfigPaths, parseConfig, parseVulkanFrame,
-} from '../common/config.ts';
+import { type Catalog, type CatalogEntry, type Config, ConfigError, type ConfigPaths, parseConfig } from '../common/config.ts';
 import { configStore } from './config-store.ts';
-import { readCatalogDocument, readCatalogEntry } from './catalog.ts';
+import { readCatalogDocument } from './catalog.ts';
 import { appendLog } from './log.ts';
 import { defaultDirs, shellPlatform, traits } from './platform/index.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
@@ -39,33 +37,16 @@ export function supportDirOf(configPath: string): string {
   return typeof value === 'string' ? value : dirname(configPath);
 }
 
-/**
- * A library's packages as far as the shell needs them: ids, names and whether the renderer has anything to show, which on
- * Windows also needs the native bundle's entry to name a `vulkan_frame`, as efw reads it: `current.json` entry → the package's
- * `character.json` → `components.render.native_bundle` → the bundle entry's `vulkan_frame`.
- */
+/** Whether the renderer has anything to show of a character, which on Windows also needs the `vulkan_frame` efw reads; undefined
+ *  for a catalog row that does not say. */
+export const drawn = ({ render, vulkan_frame }: Pick<CatalogEntry, 'render' | 'vulkan_frame'>, platform: ShellPlatform): boolean | undefined =>
+  render && traits(platform).rendererNeedsVulkanFrame ? vulkan_frame : render;
+
+/** A library's characters by its catalog alone: a package that does not load is found out by the renderer and agentd. */
 export function readCatalog(path: string, platform: ShellPlatform): Catalog | null {
   if (!existsSync(path)) return null;
-  const doc = readCatalogDocument(path);
-  const damagedCharacters: string[] = [];
-  const characters = doc.entries.flatMap((entry) => {
-    try {
-      const { package: pkg, json } = readCatalogEntry(doc.root, entry);
-      const { id, name, renderEnabled, nativeBundle } = characterDefinitionFromObject(json, entry.id);
-      if (!traits(platform).rendererNeedsVulkanFrame || !renderEnabled) return [{ id, name, renderEnabled }];
-      if (nativeBundle === null) throw new CatalogError('missing_base_component');
-      // efw checks the frame table itself (exit 78), so a missing one fails only this character's renderer.
-      return [{ id, name, renderEnabled: parseVulkanFrame(pkg.read(nativeBundle).toString('utf8'), id) !== null }];
-    } catch {
-      // Keep the host and its recovery tools reachable when one package cannot start.
-      damagedCharacters.push(entry.id);
-      return [];
-    }
-  });
-  return { characters, defaultCharacterID: (characters.find((c) => c.id === doc.defaultCharacter) ?? characters.find((c) => c.renderEnabled) ?? characters[0])?.id ?? null,
-    ...(damagedCharacters.length > 0 && { damagedCharacters }),
-    ...(doc.defaultCharacter !== null && damagedCharacters.includes(doc.defaultCharacter) && { damagedDefault: doc.defaultCharacter }),
-  };
+  const { entries, defaultCharacter } = readCatalogDocument(path);
+  return { characters: entries.map((e) => ({ id: e.id, name: e.name, gender: e.gender, renderEnabled: drawn(e, platform) })), defaultCharacterID: defaultCharacter };
 }
 
 /** `paths`: a packaged launch's (components.ts `compose`). */

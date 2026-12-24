@@ -1,12 +1,18 @@
 """New silent role and old voiced roles share the real character switch server paths."""
 from pathlib import Path
+import shutil
 import tempfile
 
 import support
 from test_character_library import fixture
-from character_library import Library
+from character_library import Library, read_json, write_json
+from infra.schema import load, problems
 from brain.characters import Repository
 import test_server as helpers
+
+
+def faults(schema, body):
+    return list(problems(load(Path(__file__).resolve().parents[3] / "protocol/C6-agentd-api/schemas" / schema), body))
 
 
 class CatalogSwitchTest(helpers.FeedServerCase):
@@ -21,7 +27,7 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         root = Path(self.packages.name); library = Library(root / "library")
         for cid in ("aster", "birch", "third"):
             source = root / cid; fixture(source, cid, voice=cid != "third"); library.install(support.pack(source))
-        self.server.characters = Repository(library.root / "current.json")
+        self.server.characters = Repository(library.root / "current.json"); self.library = library
 
     def test_catalog_silent_switch_keeps_text_and_never_uses_previous_voice(self):
         self.server.set_character("third")
@@ -34,3 +40,43 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("aster", "zh"))
         self.server.set_character("birch")
         self.assertEqual(self.server.speech.character, "birch")
+
+    def test_the_list_names_a_damaged_character_beside_the_others_and_says_where_each_picture_is(self):
+        overlay = self.library.overlay_dir("birch", "1.0.0"); (overlay / "ui").mkdir(parents=True)
+        (overlay / "ui/head.png").write_bytes(b"mine")
+        write_json(overlay / "provenance/outfit-mod_rain.json", {"warnings": ["no material"]})
+        write_json(self.library.import_index("birch", "outfit"), {"imports": [
+            dict(appearance=a, name=a, created_at="2026-12-01T00:00:00Z", removed_at=gone) for a, gone in (("mod_rain", None), ("mod_old", "2026-12-02T00:00:00Z"))]})
+        (self.library.root / "packages/third/1.0.0.acchar").write_bytes(b"not a package")
+        status, body = self.request("GET", "/characters")
+        self.assertEqual(status, 200)
+        self.assertEqual(faults("characters.json", body), [])
+        aster, birch, third = body["characters"]
+        self.assertEqual((third["id"], third["name"], third["unreadable"]["code"]), ("third", "third", "invalid_package"))
+        for entry, picture in ((aster, None), (birch, b"mine")):
+            place = entry["art"]["head"]; data = Path(place["file"]).read_bytes()
+            self.assertEqual(data[place["offset"]:][:place["size"]], picture or b'{"fixture": "image bytes are opaque to the library"}\n')
+        self.assertEqual((birch["imports"], [(o["id"], o["folder"]) for o in birch["outfits"]], birch["warnings"]),
+                         ({"outfits": 1, "motions": 0}, [("mod_rain", False)], {"mod_rain": ["no material"]}))
+
+    def test_a_record_that_does_not_read_leaves_the_rest_of_her_in_the_list(self):
+        write_json(self.library.import_index("birch", "outfit"), {"imports": [
+            dict(appearance="mod_rain", name="Rain", created_at="2026-12-01T00:00:00Z", removed_at=None)]})
+        dances = self.library.root / "mmd-library/index.json"; dances.parent.mkdir(); dances.write_text("{", encoding="utf-8")
+        with self.assertLogs("api.character", "WARNING") as logged: _, body = self.request("GET", "/characters")
+        birch = next(c for c in body["characters"] if c["id"] == "birch")
+        self.assertEqual((birch["imports"], [o["id"] for o in birch["outfits"]]), (None, ["mod_rain"]))
+        self.assertIn("birch: imports not read", str(logged.output))
+
+    def test_a_preview_gives_the_clips_of_one_character_or_why_there_are_none(self):
+        overlay = self.library.overlay_dir("aster", "1.0.0")
+        pack = read_json(self.library.package("aster").root / "presentation.json")
+        write_json(overlay / "presentation.json", dict(pack, animation={"data": [{"file": "animation/actions.json"}]}))
+        write_json(overlay / "animation/actions.json", {"actions": [
+            dict(id="away", clips=["wave"], unavailable_reason="x"), dict(id="walk", clips=["wave"], section="move"), dict(id="hello", clips=["wave"]), dict(id="late", clips=["wave"])]})
+        write_json(overlay / "actor/manifest.json", {"clips": [dict(name="wave", length=1.0), dict(name="idle", length=2.0)]})
+        status, body = self.request("GET", "/characters/aster/preview")
+        self.assertEqual((status, faults("character-preview.json", body)), (200, []))
+        self.assertEqual(body["clips"], [dict(clip="wave", action="hello"), dict(clip="idle", action=None)])
+        shutil.rmtree(self.library.root / "packages/birch")
+        self.assertEqual([self.request("GET", f"/characters/{cid}/preview")[0] for cid in ("nobody", "birch")], [404, 409])

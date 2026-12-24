@@ -21,6 +21,8 @@
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/motion-groups$", "surfaces": ["main"], "templates": ["/characters/:character_id/motion-groups"], "response": "motion-groups.json"},
   {"method": "GET", "path": "/behavior/motion_edits", "surfaces": ["main"], "response": "behavior-motion-edits.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/mod-settings$", "surfaces": ["main"], "templates": ["/characters/:character_id/mod-settings"], "response": "character-mod-settings.json"},
+  {"method": "GET", "path": "/characters", "surfaces": [], "response": "characters.json"},
+  {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/preview$", "surfaces": [], "templates": ["/characters/:character_id/preview"], "response": "character-preview.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/profile$", "surfaces": ["main"], "templates": ["/characters/:character_id/profile"], "response": "character-profile.json"},
   {"method": "GET", "path": "/approvals", "surfaces": ["main"], "plugins": ["personal_agent", "coding_sessions", "external_access"], "response": "approvals.json"},
   {"method": "GET", "path": "/feed", "surfaces": []},

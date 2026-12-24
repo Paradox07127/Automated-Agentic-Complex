@@ -11,6 +11,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { registry } from '../src/main/ops/index.ts';
 import { ActionFailure } from '../src/main/renderer/link.ts';
+import { Roster } from '../src/main/roster.ts';
 import { opsContext, supervisor } from './ops-context.ts';
 
 type Row = { id: string; action: string | null; travels: boolean };
@@ -20,7 +21,7 @@ async function shell(run: (f: { sent: [string, unknown][]; put: unknown[]; held:
   call(op: string, ...args: unknown[]): Promise<unknown> }) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'motion-')), held: boolean[] = [];
   const f = { sent: [] as [string, unknown][], put: [] as unknown[], held, played: [] as unknown[][], library: [] as Row[], asked: [] as unknown[][], answer: null as { status: number; body: Record<string, unknown> } | null };
-  const switcher = { busy: false, held: false, current: 'si', imports: new ImportTracker(),
+  const switcher = { taken: false, held: false, current: 'si', imports: new ImportTracker(),
     hold: async <T>(body: (switchTo: () => Promise<never>) => Promise<T>) => {
       switcher.held = true;
       try { return await body(async () => assert.fail('unused')); } finally { switcher.held = false; }
@@ -31,6 +32,7 @@ async function shell(run: (f: { sent: [string, unknown][]; put: unknown[]; held:
     saveMotionEdits: (character: string, edits: unknown) => f.sent.push([character, edits]) } as unknown as AvatarHost;
   const ops = registry(opsContext(dir, { avatar: link, switcher,
     agentd: { json: async (method: string, path: string, body: unknown) => {
+      if (path === '/state') return { status: 200, body: { character: 'si' } };
       if (path.startsWith('/motions/library')) {
         f.asked.push([method, path, ...(body === undefined ? [] : [body])]);
         return f.answer ?? (method === 'GET' ? { status: 200, body: { motions: f.library, recent_limit: 10 } } : method === 'POST' ? { status: 200, body: { accepted: false, reason: 'no_room' } }
@@ -40,7 +42,7 @@ async function shell(run: (f: { sent: [string, unknown][]; put: unknown[]; held:
       return f.answer ?? { status: 200, body: EDITS };
     } } as never,
     supervisor: supervisor({}),
-    library: { catalog: join(dir, 'library', 'current.json'), launched: '', hookCommand: '', rosterChanged: () => {}, unloadable: () => null,
+    library: { catalog: join(dir, 'library', 'current.json'), launched: '', hookCommand: '', roster: new Roster({ json: async () => ({ status: 503, body: null }) }), rosterChanged: () => {}, unloadable: () => null,
       runTool: async () => { held.push(switcher.held); return { last: '{"ok":true,"character":"si","version":"1.2.43"}', status: 0, stderr: '' }; } } }));
   const page = new PageSession(() => {});
   try {

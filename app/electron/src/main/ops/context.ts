@@ -1,6 +1,7 @@
 // What the op handlers reach outside themselves; null or absent parts are what this launch or surface does not have.
 import type { FilePurpose, FolderPurpose } from './files.ts';
 import type { ChildState } from '../../common/agentd.ts';
+import type { Roster } from '../roster.ts';
 import type { Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
 import type { OpAnswer, OpArgs, OpName } from '../../common/op-types.ts';
@@ -119,6 +120,8 @@ export interface OpsContext {
     /** Runs `<python> <agentd_dir>/<script> <args>` in the agentd directory; `progress` gets each progress line as it comes;
      *  `signal` stops it. */
     runTool(script: string, args: string[], progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<ToolResult>;
+    /** What agentd says of its characters. */
+    roster: Roster;
     /** The library's characters changed: reads again the roster the renderer launches from. */
     rosterChanged(): void;
     /** Why the renderer did not load `id` from the package file `pkg` (UnloadablePackages.of). */

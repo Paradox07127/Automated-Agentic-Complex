@@ -3,6 +3,7 @@ import {
   SERVICE_IDS, SERVICE_MODES, type ServiceId, type ServiceMode, type ServiceRecord, type ShellPlatform,
 } from '../../../../protocol/ui-bridge/shell.mts';
 import { isLoopback, serviceProblem, urlProblem, VOICES } from '../../../../protocol/ui-bridge/services.mts';
+import type { CharacterGender } from './character.ts';
 import { i18n } from './i18n.ts';
 import { isObject, oneOf } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
@@ -112,18 +113,30 @@ interface AvatarCharacter {
   name: string;
   avatarApp: string;
   avatarArgs: string[];
-  /** false for a text-only package; absent for a `characters` entry, which always has a player. */
-  renderEnabled?: boolean;
+  gender?: CharacterGender | undefined;
+  /** false for a character without a picture; absent for a `characters` entry, which always has a player, and until agentd says it
+   *  of a library an earlier release wrote. */
+  renderEnabled?: boolean | undefined;
 }
 
-/** What the main process read from a character library's `current.json` and its packages' `character.json`. */
+/** A row of a character library's `current.json` (character_library.py `Package.row`). */
+export interface CatalogEntry {
+  id: string;
+  version: string;
+  /** The package file, relative to the library: `packages/<id>/<version>[-N].acchar`. */
+  package: string;
+  /** Her id in a row an earlier release wrote, which has none of the fields below either. */
+  name: string;
+  gender: CharacterGender | undefined;
+  render: boolean | undefined;
+  vulkan_frame: boolean | undefined;
+}
+
+/** What the main process read from a character library's `current.json`. */
 export interface Catalog {
-  /** `renderEnabled` on Windows also needs the bundle entry's `vulkan_frame`. */
-  characters: { id: string; name: string; renderEnabled: boolean }[];
+  characters: Pick<AvatarCharacter, 'id' | 'name' | 'gender' | 'renderEnabled'>[];
   /** null only for a library without characters. */
   defaultCharacterID: string | null;
-  damagedCharacters?: string[];
-  damagedDefault?: string;
 }
 
 interface ConfigContext {
@@ -154,8 +167,6 @@ export interface ConfigPaths {
 export interface Config extends ConfigPaths {
   characters: AvatarCharacter[];
   characterCatalog: string | null;
-  damagedCharacters?: string[];
-  damagedStartup?: string;
   /** Id of the selected entry in `characters`; empty when a catalog has no characters. */
   character: string;
   avatarApp: string;
@@ -275,16 +286,12 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     // Both renderers find every character's package through the catalog.
     characters = loaded.characters.map((c) => ({ ...c, avatarApp: host ?? '', avatarArgs: ['--character-catalog', characterCatalog] }));
   }
-  const { damagedCharacters, damagedDefault } = loaded;
   const requested = optional(o, 'character', str, warnings);
   const byId = (id: string | null | undefined) => characters.find((c) => c.id === id);
-  const damagedStartup = requested !== undefined && damagedCharacters?.includes(requested) ? requested : byId(requested) ? undefined : damagedDefault;
   const chosen = byId(requested) ?? byId(loaded.defaultCharacterID) ?? characters[0];
   const defaults = current({}, null, ctx.platform).values;
   return {
     characters, characterCatalog,
-    ...(damagedCharacters !== undefined && { damagedCharacters }),
-    ...(damagedStartup !== undefined && { damagedStartup }),
     // Without characters no avatar starts until a character package is imported.
     character: chosen?.id ?? '',
     avatarApp: chosen?.avatarApp ?? avatarAppKey ?? '',
@@ -334,67 +341,29 @@ export function statusTitle(supportDir: string, defaultSupportDir: string): stri
  *  whose package `failed` to load. */
 export function launchCharacter(config: Config, last: string | undefined, failed: (id: string) => boolean = () => false): string {
   const loads = config.characters.filter((c) => !failed(c.id));
-  return (loads.find((c) => c.id === last) ?? loads.find((c) => c.id === config.character) ?? loads.find((c) => c.renderEnabled) ?? loads[0])?.id ?? '';
-}
-
-/** The character the user starts with, also when her package is too damaged for the shell's roster. */
-export function startupCharacter(config: Config, last: string | undefined): string {
-  if (last !== undefined && (config.characters.some((c) => c.id === last) || config.damagedCharacters?.includes(last))) return last;
-  return config.damagedStartup ?? config.character;
+  return (loads.find((c) => c.id === last) ?? loads.find((c) => c.id === config.character) ?? loads.find((c) => c.renderEnabled !== false) ?? loads[0])?.id ?? '';
 }
 
 /** A catalog entry's package file: `packages/<id>/<version>.acchar`, `-2`, `-3` … after the version for a re-import. */
 const PACKAGE_FILE = /^packages\/([a-z0-9_]+)\/([0-9]+\.[0-9]+\.[0-9]+)(?:-(?:[2-9]|[1-9][0-9]+))?\.acchar$/;
 
-/** A `endfield-character-library/v2` catalog's entries `{id, version, package}`. */
-export function catalogDocumentFromObject(doc: unknown):
-  { entries: { id: string; version: string; package: string }[]; defaultCharacter: string | null } {
+/** The rows of a `endfield-character-library/v2` catalog. */
+export function catalogDocumentFromObject(doc: unknown): { entries: CatalogEntry[]; defaultCharacter: string | null } {
   if (!isObject(doc) || !Array.isArray(doc.characters)) {
     throw new CatalogError('unsupported_catalog_schema');
   }
   // A bad or repeated entry is skipped; the first of an id wins.
-  const kept = new Map<string, { id: string; version: string; package: string }>();
+  const kept = new Map<string, CatalogEntry>();
+  const flag = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
   for (const e of doc.characters) {
     const m = isObject(e) && typeof e.package === 'string' ? PACKAGE_FILE.exec(e.package) : null;
     if (m !== null && isObject(e) && m[1] === e.id && m[2] === e.version && !kept.has(m[1]!)) {
-      kept.set(m[1]!, { id: m[1]!, version: m[2]!, package: m[0] });
+      kept.set(m[1]!, { id: m[1]!, version: m[2]!, package: m[0], name: typeof e.name === 'string' ? e.name : m[1]!,
+        gender: e.gender === 'female' || e.gender === 'male' ? e.gender : undefined, render: flag(e.render), vulkan_frame: flag(e.vulkan_frame) });
     }
   }
   const entries = [...kept.values()];
   const named = doc.default_character;
   const defaultCharacter = typeof named === 'string' && kept.has(named) ? named : (entries[0]?.id ?? null);
   return { entries, defaultCharacter };
-}
-
-/**
- * A package's `character.json`, already parsed: its id must be the library entry's; the name is `display.name` zh-Hans, else the first;
- * `nativeBundle` is `components.render.native_bundle.file` (relative to the package), null when it has none.
- */
-export function characterDefinitionFromObject(def: unknown, entryID: string):
-  { id: string; name: string; renderEnabled: boolean; nativeBundle: string | null } {
-  if (!isObject(def) || def.id !== entryID) throw new CatalogError('catalog_character_identity_mismatch');
-  const names = isObject(def.display) && isObject(def.display.name) ? def.display.name : {};
-  const zh = names['zh-Hans'];
-  const first = Object.keys(names).sort()[0];
-  const name = typeof zh === 'string' ? zh : first !== undefined && typeof names[first] === 'string' ? names[first] : entryID;
-  const components = isObject(def.components) ? def.components : {};
-  const bundle = isObject(components.render) && isObject(components.render.native_bundle) ? components.render.native_bundle.file : undefined;
-  return { id: entryID, name, renderEnabled: components.render !== undefined && components.render !== null,
-    nativeBundle: typeof bundle === 'string' ? bundle : null };
-}
-
-/** A package's single-character native bundle: its entry's `vulkan_frame` file (relative to the bundle), null without one. */
-export function parseVulkanFrame(text: string, entryID: string): string | null {
-  let doc: unknown;
-  try {
-    doc = JSON.parse(text);
-  } catch {
-    throw new ConfigError(i18n.t('appCommon:config.badJson'));
-  }
-  const entries = isObject(doc) && Array.isArray(doc.characters) ? doc.characters : [];
-  const entry: unknown = entries.length === 1 ? entries[0] : undefined;
-  if (!isObject(entry) || entry.id !== entryID) throw new CatalogError('native_character_identity_mismatch');
-  if (entry.vulkan_frame === undefined) return null;
-  if (!isObject(entry.vulkan_frame) || typeof entry.vulkan_frame.file !== 'string') throw new CatalogError('invalid_reference');
-  return entry.vulkan_frame.file;
 }

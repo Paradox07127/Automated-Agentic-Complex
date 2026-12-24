@@ -51,6 +51,17 @@ test('an import that was stopped is put right before anything reads the library'
   assert.deepEqual(ran, [['prune', '--catalog', catalog]]);
 });
 
+test('the rows an earlier release wrote are completed before the renderer is chosen by them', async (t) => {
+  const app = packagedApp(temp(t)), ran: string[][] = [];
+  const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, catalog = String(readJSON(configPath).character_catalog);
+  const row = { id: 'aster', version: '1.0.0', package: 'packages/aster/1.0.0.acchar' }, doc = readJSON(catalog);
+  for (const rows of [[row], [{ ...row, render: true }]]) {
+    writeFileSync(catalog, JSON.stringify({ ...doc, characters: rows }));
+    await preparePackaged(app.options, { run: async (_file, args) => { ran.push(args.slice(-3)); return { status: 0, stderr: '' }; } });
+  }
+  assert.deepEqual(ran, [['prune', '--catalog', catalog]]);
+});
+
 test('a build under another id keeps its data apart from the app\'s own', async (t) => {
   const own = packagedApp(join(temp(t), 'own')), other = packagedApp(join(temp(t), 'other')), state = own.options.agentdStateDir;
   own.edit((d) => { d.id = IDS.appId; });

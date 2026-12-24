@@ -19,6 +19,7 @@ CHARACTER_VOICE_REFERENCES_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/v
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
+CHARACTER_PREVIEW_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/preview$")
 CHARACTER_PROFILE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/profile$")
 INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64})$")
 MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
@@ -139,6 +140,9 @@ REGISTRY = (
     Route("GET", CHARACTER_MOD_SETTINGS_PATH, UI, ("main",),
           templates=("/characters/:character_id/mod-settings",), owner=CHARACTER_MOD_SETTINGS,
           response="character-mod-settings.json"),
+    Route("GET", "/characters", UI, (), action="_characters_get", response="characters.json"),
+    Route("GET", CHARACTER_PREVIEW_PATH, UI, (), templates=("/characters/:character_id/preview",),
+          action="_character_preview_get", response="character-preview.json"),
     Route("GET", CHARACTER_PROFILE_PATH, UI, ("main",), templates=("/characters/:character_id/profile",),
           owner=CHARACTER_PROFILE, response="character-profile.json"),
     Route("GET", "/approvals", UI, ("main",), action="_approvals", response="approvals.json"),

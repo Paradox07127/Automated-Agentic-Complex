@@ -1,6 +1,6 @@
 """Character packages, one file each read in place, and one atomic catalog for UI, persona and the renderers.
 
-  current.json                                    characters [{id, version, package}], default_character
+  current.json                                    characters [Package.row], default_character
   packages/<id>/<version>[-N].acchar              the package file as imported
   packages/<id>/<version>[-N].unpacked/<entry>    the reference clips gsv_server opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
@@ -54,6 +54,7 @@ EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"
 NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", "lighting")
 MAX_DEFINITION_BYTES = 16 * 1024 * 1024
 VOICE_LANGUAGES = ("ja", "zh")
+GENDERS = {"女": "female", "男": "male"}
 
 
 def file_manager_file(name):
@@ -259,6 +260,13 @@ class PackagePath(Traversable):
                 names.update(n if base == "." else base + "/" + n for n in dirs + [f for f in files if not file_manager_file(f)])
         return names
 
+    def span(self):
+        """(the file on disk that holds this one's bytes, their offset, their number)"""
+        path = self._file()
+        if path is not None: return path, 0, path.stat().st_size
+        if self._at not in self._archive.entries: raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(self))
+        return self._archive.path, *self._archive.entries[self._at]
+
     def is_file(self): return self._at in self._archive.entries or self._file() is not None
 
     def is_dir(self):
@@ -356,6 +364,7 @@ class Package:
                  (x.get("value") is None or isinstance(x["value"], str)) and
                  isinstance(x.get("source"), str) and x["source"] for x in game["fields"]), "invalid_game_data_provenance")
             need(len({x['key'] for x in game['fields']}) == len(game['fields']), "duplicate_game_data_key")
+        self.gender = next((GENDERS.get(x.get("value")) for x in game["fields"] if x["label"] == "性别"), None) if game is not None else None
         self.voice_enabled = c.get("voice") is not None
         self.voice_references = {}  # language -> its reference clips, the first the default
         if self.voice_enabled:
@@ -396,6 +405,23 @@ class Package:
                 need(isinstance(text, str) and text.strip(), "missing_voice_reference_text: " + code)
                 need(relative(reference["file"]).startswith(UNPACKED), "invalid_voice_model: " + code)
         return {code: entry["references"] for code, entry in languages.items()}
+
+    @property
+    def vulkan_frame(self):
+        """Whether the native bundle names the frame table the Windows renderer needs."""
+        frame = (self.native_entry or {}).get("vulkan_frame")
+        return isinstance(frame, dict) and isinstance(frame.get("file"), str)
+
+    def row(self, library):
+        """Its catalog row; the shell starts her from it, before any package is opened."""
+        return dict(id=self.id, version=self.version, package=self.path.relative_to(library).as_posix(), name=self.name, gender=self.gender,
+                    render=self.render_enabled, vulkan_frame=self.vulkan_frame)
+
+    def size(self):
+        """The bytes of every file, the overlay's in place of the package file's of the same name."""
+        sizes = {name: size for name, (_, size) in self.root._archive.entries.items()}
+        if self.has_overlay(): sizes.update((path.relative_to(self.overlay).as_posix(), path.stat().st_size) for path in self.overlay.rglob("*") if path.is_file())
+        return sum(sizes.values())
 
     @property
     def key(self):
@@ -581,6 +607,7 @@ class Library:
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
+        self._fill_rows(current)
         installed = {entry["id"]: entry for entry in current["characters"]}
         named = {entry["package"].casefold() for entry in installed.values()}
         named |= {str(PurePosixPath(package).with_suffix(".unpacked")) for package in named}
@@ -637,6 +664,18 @@ class Library:
                 if not keep_imports or not any(role.iterdir()):
                     with suppress(OSError): role.rmdir()
         return "pruned"
+
+    def _fill_rows(self, current):
+        """Give the rows an earlier release wrote the fields of Package.row; those of a damaged package stay as they are."""
+        rows = []
+        for entry in current["characters"]:
+            row = entry
+            if "render" not in entry:
+                with suppress(*DAMAGE, OSError): row = self.load_entry(entry).row(self.root)
+            rows.append(row)
+        if rows == current["characters"]: return
+        doc = {key: value for key, value in current.items() if key != "unread"}
+        fsutil.atomic_write_text(self.root / CURRENT_CATALOG, json_bytes(dict(doc, characters=rows + current["unread"])).decode())
 
     def _revive(self, character, report):
         """Releases up to 2026-12 marked an import a new version could not take as removed: an outfit with its
@@ -854,10 +893,10 @@ class Library:
             need(stat.S_ISDIR(mode) and not os.path.isjunction(path), 'runtime_symlink')
         return self.root / entry["package"]
 
-    def load_or_damage(self, entry, snapshot):
+    def load_or_damage(self, entry):
         """(the usable package, None) or (None, the package file that can be replaced or removed). One that opens with a JSON
         file of its overlay unreadable is damaged here."""
-        try: return self._readable(self.load_entry(entry, snapshot)), None
+        try: return self._readable(self.load_entry(entry)), None
         except DAMAGE as error:
             if refused_read(error): raise
             return None, self.damaged_root(entry)
@@ -868,18 +907,13 @@ class Library:
         for path in sorted(package.overlay.rglob("*.json")): read_json(path)
         return package
 
-    def _survivors(self, before, target):
-        """(every package but target's, the catalog rows by ID of the damaged ones, carried forward unread)."""
-        survivors, retained = [], {}
-        for entry in before["characters"]:
-            if entry is target: continue
-            try:
-                survivors.append(self.load_entry(entry, before))
-            except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError):
-                self.damaged_root(entry)
-                survivors.append(SimpleNamespace(id=entry["id"], render_enabled=False))
-                retained[entry["id"]] = entry
-        return survivors, retained
+    def _check_scene(self, package, others):
+        """The published bundle carries one scene for every character."""
+        scene = _scene_bytes(package)
+        for entry in others if scene is not None else ():
+            try: theirs = _scene_bytes(self.load_entry(entry))
+            except (*DAMAGE, OSError): continue  # damaged, or held by another process
+            need(theirs in (None, scene), "shared_scene_identity_mismatch")
 
     def check(self, source):
         """What installing the package file at source would do, read from its character.json alone. relation is new,
@@ -896,9 +930,8 @@ class Library:
         try: d = json.loads(archive.read("character.json"), object_pairs_hook=unique_pairs, parse_constant=nonfinite)
         except (json.JSONDecodeError, UnicodeDecodeError): raise PackageError("invalid_json: character.json") from None
         character, incoming, name = _identity(d)
-        snapshot = self.snapshot()
-        entry = next((e for e in snapshot['characters'] if e['id'] == character), None)
-        installed, _ = self.load_or_damage(entry, snapshot) if entry is not None else (None, None)
+        entry = next((e for e in self.snapshot()['characters'] if e['id'] == character), None)
+        installed, _ = self.load_or_damage(entry) if entry is not None else (None, None)
         if entry is None: relation = "new"
         elif installed is not None and filecmp.cmp(source, installed.path, shallow=False): relation = "same"
         elif entry["version"] == incoming: relation = "same_version_different_content"
@@ -973,9 +1006,9 @@ class Library:
                     need(_plain_entry(path, stat.S_ISDIR) or not os.path.lexists(path), "runtime_symlink: " + plain_path(path))
                 need(any(entry["id"] == kept["base"]["id"] for entry in before["characters"]), "missing_base: " + kept["base"]["id"])
                 need(kept["replaces"] is None or target is not None and target["package"] == kept["replaces"], "upgrade_base_changed")
-            current, damaged = self.load_or_damage(target, before) if target is not None else (None, None)
-            old, retained = self._survivors(before, target)
-            _check_scene(old, package)
+            current, damaged = self.load_or_damage(target) if target is not None else (None, None)
+            others = [entry for entry in before["characters"] if entry is not target]
+            self._check_scene(package, others)
             if current is not None and not replace:
                 if filecmp.cmp(current.path, source, shallow=False): return before, []
                 need(current.version != package.version, "same_version_different_content")
@@ -1001,8 +1034,8 @@ class Library:
             elif overlay.exists(): shutil.rmtree(overlay)
             if any(built.iterdir()): os.rename(built, overlay)
             sync_directory(overlay.parent)
-            installed = Package(destination, overlay, self.unpacked_dir(destination))
-            snapshot = self.publish(old + [installed], before=before, retained=retained)
+            installed = Package(destination, overlay, self.unpacked_dir(destination))  # opens, before the catalog names it
+            snapshot = self.publish(others + [installed.row(self.root)], before=before)
             # The installed entry fences off an old cleanup whose receipt stays here.
             with suppress(OSError): self.discard_uninstall(package.id)
             try: settle()
@@ -1155,9 +1188,8 @@ class Library:
             entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == character), None)
             need(target is not None, 'unknown_character: ' + character)
-            package, damaged = self.load_or_damage(target, before)
+            package, damaged = self.load_or_damage(target)
             if undo is not None: self._remember_change(before, character, character if package is None else package.name, undo, damaged is not None)
-            remaining, retained = self._survivors(before, target)
             # The authorization to delete the character's data is on disk before the catalog lacks it; an ID still in the
             # catalog is never cleaned up, and each removal replaces or discards the record of the one before.
             if cleanup is None: self.discard_uninstall(character)
@@ -1166,7 +1198,7 @@ class Library:
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
                 write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts", "imports": True,
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
-            snapshot = self.publish(remaining, before=before, retained=retained)
+            snapshot = self.publish([entry for entry in entries if entry is not target], before=before)
             self._prune_locked(lambda line: None)
             return snapshot
 
@@ -1211,16 +1243,12 @@ class Library:
             self._prune_locked(lambda line: None)
             return self.load_entry(target)
 
-    def publish(self, packages, default=None, *, before=None, retained=None):
-        """before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID."""
-        if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")
-        before, retained = before or self.snapshot(), retained or {}
-        entries = [retained.get(package.id) or dict(id=package.id, version=package.version,
-                                                    package=package.path.relative_to(self.root).as_posix())
-                   for package in sorted(packages, key=lambda x: x.id)]
-        if default is None and packages:
-            previous_default = before.get('default_character')
-            default = previous_default if previous_default in {p.id for p in packages} else packages[0].id
+    def publish(self, entries, default=None, *, before=None):
+        """entries: the catalog rows; before: the catalog this locked operation read."""
+        before, entries = before or self.snapshot(), sorted(entries, key=lambda entry: entry["id"])
+        ids = [entry["id"] for entry in entries]
+        if default is not None: need(default in ids, "unknown_default_character")
+        elif entries: default = before["default_character"] if before.get("default_character") in ids else ids[0]
         # An empty library has no default_character.
         snapshot = dict(schema=SCHEMA, revision=before["revision"] + 1, characters=entries,
                         **(dict(default_character=default) if default is not None else {}))

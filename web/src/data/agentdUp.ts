@@ -2,6 +2,7 @@ import { hashKey, type QueryClient } from '@tanstack/react-query';
 import type { Unsubscribe } from '../bridge/protocol';
 import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
 import { CAPABILITIES_QUERY } from './capabilities';
+import { ROSTER_KEY } from './roster';
 
 export const agentdUp = (s: Pick<RuntimeSnapshot, 'agentd_connection'>) => s.agentd_connection === 'connected';
 
@@ -23,6 +24,8 @@ export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (
       rereadPlugins(client);
       // A model settings read that succeeded may differ in the agentd that started, `has_key` among them.
       void client.invalidateQueries({ queryKey: ['settings', 'models'] });
+      // Without agentd the roster has only the names.
+      void client.invalidateQueries({ queryKey: ROSTER_KEY });
     }
     up = now;
   });

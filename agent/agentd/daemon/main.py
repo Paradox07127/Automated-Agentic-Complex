@@ -143,7 +143,7 @@ def main(secret_store=None):
     from mocap.settings import MocapSettings
     motion_edits = MotionEdits(paths.motion_edits(state_dir), args.privacy_config)
     if repository.catalog is not None:
-        motion_edits.take_links(Library(repository.catalog.parent, catalog_name=repository.catalog.name),
+        motion_edits.take_links(repository.library(),
                                 [repository.package(cid) for cid in repository.ids() if repository.available(cid)])
     motion_settings = MotionSettings(state_dir, secret_store)
     mocap_settings = MocapSettings(state_dir, secret_store)

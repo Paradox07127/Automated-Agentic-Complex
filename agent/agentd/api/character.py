@@ -1,9 +1,13 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
+import logging
+import os
 from urllib.parse import parse_qs, urlparse
 
 import c1
-from character_library import PackageError, package_failure
+from character.pack_rows import listed
+from character_library import DAMAGE, PackageError, package_failure, read_json
+from infra.platform import plain_path
 from motion.edits import NotStored, changed_links
 
 
@@ -11,7 +15,107 @@ def _segments_ok(scene):
     return all(a <= b for w in scene["windows"] + scene["pointed"] for e in w["edges"] for a, b in e["segments"])
 
 
+# The infix of an emotion pose's name (data_facialmorph_emotion_happym); the other poses are mouth shapes and gaze.
+EMOTION = "_emotion_"
+UNREAD = (*DAMAGE, OSError)
+LOG = logging.getLogger(__name__)
+
+
+def _folder_size(folder):
+    size = 0
+    for at, _, names in os.walk(folder):
+        for name in names:
+            with suppress(OSError): size += os.stat(os.path.join(at, name)).st_size  # an import may be moving it
+    return size
+
+
+def _overlay(package):
+    return plain_path(package.overlay) if package.has_overlay() else None
+
+
+def _art(package, kind):
+    """Where the bytes of her picture are; mark: the file's size and mtime in ns, which another file under its name does not have."""
+    ref = package.components.get("ui", {}).get(kind)
+    if ref is None: return None
+    file, offset, size = package.resolve(ref).span()
+    stat = file.stat()
+    return dict(file=plain_path(file), offset=offset, size=size, mark=f"{stat.st_size}-{stat.st_mtime_ns}")
+
+
+def _outfits(library, package):
+    """Her live outfit records; folder: whether the mod folder is kept."""
+    records = [e for e in library.read_imports(package.id, "outfit")["imports"] if e["removed_at"] is None]
+    kept = library.imports_dir(package.id) / "outfit"
+    return [dict(id=e["appearance"], name=e["name"], created_at=e["created_at"],
+                 folder=(kept / e["appearance"].removeprefix("mod_")).is_dir()) for e in records]
+
+
+def _presentation(package):
+    return read_json(package.resolve(package.native_entry["presentation"])) if package.render_enabled else {}
+
+
+def _expressions(package):
+    """The emotion poses her face can show."""
+    if not listed(_presentation(package), "animation", "expression-availability.json"): return []
+    poses = read_json(package.root / "animation/expression-availability.json").get("poses") or []
+    return [dict(id=p["name"], name=p["name"].partition(EMOTION)[2]) for p in poses if p.get("adaptable") and EMOTION in p["name"]]
+
+
+def _listed(library, row, package, refusal):
+    """One character of GET /characters."""
+    base = dict({key: row[key] for key in ("id", "version", "package")}, name=row.get("name") or row["id"], installed_at=None)
+    with suppress(OSError): base["installed_at"] = (library.root / row["package"]).stat().st_mtime_ns // 10**6
+    if package is None: return dict(base, unreadable={key: value for key, value in refusal.items() if key != "id"})
+    model, *stay = [_folder_size(library.imports_dir(package.id) / kind) for kind in ("model", "outfit", "motion", "voice-refs")]
+    entry = dict(base | package.row(library.root), en=package.document["display"]["name"].get("en", ""), voice=package.voice_enabled,
+                 overlay=_overlay(package), bytes=package.size() + model + sum(stay), kept_bytes=sum(stay), origin=package.document.get("origin"),
+                 warnings={}, art={})
+
+    def part(name, read, otherwise):
+        """What cannot be read is left out: the character stays listed."""
+        try: return read()
+        except UNREAD as error:
+            LOG.warning("%s: %s not read: %r", package.id, name, error)
+            return otherwise
+    entry["stage"] = part("stage", lambda: listed(_presentation(package), "interaction", "stage.json"), False)
+    entry["expressions"] = part("expressions", lambda: _expressions(package), [])
+    entry["imports"] = part("imports", lambda: dict(zip(("outfits", "motions"), library.import_counts(package))), None)
+    entry["outfits"] = part("outfits", lambda: _outfits(library, package), [])
+    for kind in ("head", "portrait"):
+        if art := part(kind, lambda: _art(package, kind), None): entry["art"][kind] = art
+    for path in (package.root / "provenance").glob("outfit-*.json"):
+        entry["warnings"][path.name.removeprefix("outfit-").removesuffix(".json")] = part(path.name, lambda: read_json(path).get("warnings", []), [])
+    return entry
+
+
+def _preview(package):
+    """What the stage of a page plays of package: the actor archive's clips, each with the first playable action that lists it."""
+    if not package.render_enabled: raise PackageError("preview_pack_load_failed: a text-only package")
+    pack = read_json(package.resolve(package.native_entry["presentation"]))
+    actions = {}
+    for section in ("animation", "interaction"):
+        if not listed(pack, section, "actions.json"): continue
+        for action in read_json(package.root / section / "actions.json")["actions"]:
+            if "unavailable_reason" in action or action.get("section") == "move": continue
+            for clip in action.get("clips") or (): actions.setdefault(clip, action["id"])
+    archive = read_json(package.resolve(package.native_entry["actor_archive"]))
+    return dict(package=plain_path(package.path), overlay=_overlay(package), vulkan_frame=package.vulkan_frame,
+                clips=[dict(clip=row["name"], action=actions.get(row["name"])) for row in archive["clips"] if "length" in row])
+
+
 class CharacterMixin:
+    def _characters_get(self):
+        characters = self.server.characters
+        rows = characters.entries()
+        self.json(200, {"character": self.server.character,
+                        "characters": [_listed(characters.library(), *entry) for entry in rows]})
+
+    def _character_preview_get(self, cid):
+        if not self.server.characters.registered(cid): return self.json(404, {"error": "unknown_character"})
+        try: return self.json(200, _preview(self.server.characters.package(cid)))
+        except DAMAGE as error: code, detail = package_failure(error)
+        return self.json(409, {"error": code, **({"detail": detail} if detail else {})})
+
     def _character(self, body):
         cid = body["id"]
         try:

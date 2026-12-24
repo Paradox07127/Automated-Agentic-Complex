@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "package": {
+      "type": "string"
+    },
+    "overlay": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "vulkan_frame": {
+      "type": "boolean"
+    },
+    "clips": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "clip": {
+            "type": "string"
+          },
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "clip",
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "package",
+    "overlay",
+    "vulkan_frame",
+    "clips"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "package": "/library/packages/birch/1.0.0.acchar",
+      "overlay": null,
+      "vulkan_frame": true,
+      "clips": [
+        {
+          "clip": "A_idle",
+          "action": null
+        },
+        {
+          "clip": "A_wave",
+          "action": "wave"
+        }
+      ]
+    }
+  ]
+}

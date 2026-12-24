@@ -332,6 +332,51 @@ export interface CharacterModSettingsResponse {
   }>;
 }
 
+/** protocol/C6-agentd-api/schemas/characters.json */
+export interface CharactersResponse {
+  character: string | null;
+  characters: Array<{
+    id: string;
+    version: string;
+    package: string;
+    name: string;
+    installed_at: number | null;
+    unreadable: { code: string; detail?: string };
+  } | {
+    id: string;
+    version: string;
+    package: string;
+    name: string;
+    installed_at: number | null;
+    en: string;
+    gender: 'female' | 'male' | null;
+    render: boolean;
+    vulkan_frame: boolean;
+    voice: boolean;
+    overlay: string | null;
+    bytes: number;
+    kept_bytes: number;
+    origin: Record<string, unknown> | null;
+    stage: boolean;
+    expressions: Array<{ id: string; name: string }>;
+    imports: { outfits: number; motions: number } | null;
+    outfits: Array<{ id: string; name: string; created_at: string; folder: boolean }>;
+    warnings: Record<string, string[]>;
+    art: {
+      head?: { file: string; offset: number; size: number; mark: string };
+      portrait?: { file: string; offset: number; size: number; mark: string };
+    };
+  }>;
+}
+
+/** protocol/C6-agentd-api/schemas/character-preview.json */
+export interface CharacterPreviewResponse {
+  package: string;
+  overlay: string | null;
+  vulkan_frame: boolean;
+  clips: Array<{ clip: string; action: string | null }>;
+}
+
 /** protocol/C6-agentd-api/schemas/character-profile.json */
 export interface CharacterProfileResponse { fields: Array<{ key: string | null; label: string | null; value: string | null }>; records: string[] }
 
@@ -2926,6 +2971,8 @@ export interface AgentdResponses {
   'GET /characters/:character_id/motion-groups': MotionGroupsResponse;
   'GET /behavior/motion_edits': BehaviorMotionEditsResponse;
   'GET /characters/:character_id/mod-settings': CharacterModSettingsResponse;
+  'GET /characters': CharactersResponse;
+  'GET /characters/:character_id/preview': CharacterPreviewResponse;
   'GET /characters/:character_id/profile': CharacterProfileResponse;
   'GET /approvals': ApprovalsResponse;
   'GET /agent/snapshot': AgentSnapshotResponse;

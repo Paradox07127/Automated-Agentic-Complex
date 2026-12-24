@@ -1,15 +1,15 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
 // and `mocap.*`.
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
-import { basename, dirname, extname, join, posix } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, extname, join } from 'node:path';
 import { IMPORT_IDLE, MMD_SYNC_IDLE, type MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
 import {
-  type ArtKind, characterEntry, type CharacterGender, characterGender, decodePlaylist, importCounts, importedMotions, mmdEntries, type MotionFailure,
+  decodePlaylist, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
 import { type ImportProgress, RELOADING } from '../../common/import-state.ts';
@@ -31,12 +31,12 @@ import { readState, saveLastAppearance } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
-import { type CatalogEntry, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readEntryJson } from '../catalog.ts';
-import type { CharacterPackage } from '../character-package.ts';
+import { readCatalogDocument } from '../catalog.ts';
+import type { Character, Roster } from '../roster.ts';
 import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS } from './avatar.ts';
 import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
-import type { ImportedMotion, MmdDetail, MotionFileResult, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
+import type { ImportedMotion, MmdDetail, ModelOrigin, MotionFileResult, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
 import { watch } from './events.ts';
 import { holding, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
@@ -87,13 +87,6 @@ async function run(ctx: OpsContext, script: 'motion_tool' | 'model_tool' | 'char
   }
   if (script === 'character_tool') throw new PackageToolError(packageToolFailure(stderr));
   throw new MotionFailureError(toolFailure(stderr));
-}
-
-/** The bytes of the files under `folder`; 0 where there is none. */
-function folderBytes(folder: string): number {
-  if (!existsSync(folder)) return 0;
-  return readdirSync(folder, { recursive: true, withFileTypes: true })
-    .reduce((n, e) => n + (e.isFile() ? statSync(join(e.parentPath, e.name), { throwIfNoEntry: false })?.size ?? 0 : 0), 0);
 }
 
 /** Beside what `character_tool.py undo` puts back: the mod settings and the look of every character before the change. */
@@ -326,24 +319,10 @@ async function currentCharacter(ctx: OpsContext): Promise<string | null> {
   return read ? read.character : ctx.switcher?.current ?? null;
 }
 
-/** agentd's `GET /state`: its character, null without one, and the packages it cannot open; null when it does not answer. */
-async function agentdState(ctx: OpsContext): Promise<{ character: string | null; damaged: { id: string }[] } | null> {
+/** agentd's `GET /state`: its character, null without one; null when it does not answer. */
+async function agentdState(ctx: OpsContext): Promise<{ character: string | null } | null> {
   const reply = await ctx.agentd?.json('GET', '/state').catch(() => null);
-  return reply?.status === 200 ? reply.body as { character: string | null; damaged: { id: string }[] } : null;
-}
-
-const opened = (root: string, entry: CatalogEntry): ReturnType<typeof readCatalogEntry> | null => {
-  try {
-    return readCatalogEntry(root, entry);
-  } catch {
-    return null;
-  }
-};
-
-/** Whether the package of `id` cannot be opened, here or by agentd while it answers; false for an id the catalog lacks. */
-async function isDamaged(ctx: OpsContext, catalog: string, id: string): Promise<boolean> {
-  const { root, entries } = readCatalogDocument(catalog), entry = entries.find((e) => e.id === id);
-  return entry !== undefined && (opened(root, entry) === null || ((await agentdState(ctx))?.damaged.some((d) => d.id === id) ?? false));
+  return reply?.status === 200 ? reply.body as { character: string | null } : null;
 }
 
 /** The current character `expected`. */
@@ -371,126 +350,19 @@ function readDoc(...parts: string[]): unknown {
   }
 }
 
-/** The appearances and weapon the renderer reported of `id`; nothing while it shows another character. `outfits`: her outfit
- *  imports.json. */
-function looksOf(ctx: OpsContext, root: string, id: string, pkg: CharacterPackage, outfits: unknown): Json {
+/** The appearances and weapon the renderer reported of `c`; nothing while it shows another character. */
+function looksOf(ctx: OpsContext, root: string, c: Character): Json {
   const avatar = ctx.avatar;
-  if (!avatar || avatar.currentCharacter !== id) return {};
-  const worn = avatar.currentAppearance;
-  const layers = avatar.layers.filter((l) => l.appearances === undefined || (worn !== null && l.appearances.includes(worn)))
-    .map((l) => ({ id: l.id, name: l.name, visible: !avatar.hiddenLayers.includes(l.id) }));
-  const thumbs = ctx.lookThumbs?.urls({ character: id, package: pkg.path, overlay: pkg.overlayDir, looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })) }) ?? {};
-  const records = outfitRecords(outfits), imported = importTimes(records);
-  const missing = avatar.appearances.length === 0 ? [] : records.filter((r) => !avatar.appearances.some((a) => a.id === r.appearance));
+  if (!avatar || avatar.currentCharacter !== c.id) return {};
+  const thumbs = ctx.lookThumbs?.urls({ character: c.id, package: join(root, ...c.package.split('/')), overlay: c.overlay,
+    looks: avatar.appearances.map((a) => ({ id: a.id, kind: a.kind })) }) ?? {};
+  const imported = new Map(c.outfits.map((o) => [o.id, Date.parse(o.created_at)]));
+  const missing = avatar.appearances.length === 0 ? [] : c.outfits.filter((o) => !avatar.appearances.some((a) => a.id === o.id));
   const appearances = avatar.appearances.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind && { kind: a.kind }),
-    ...(a.kind === 'imported' && { warnings: importWarnings(pkg, a.id) }), ...(thumbs[a.id] && { thumb: thumbs[a.id] }),
-    ...(a.kind === 'imported' && imported.has(a.id) && { importedAt: imported.get(a.id) }) }));
-  // outfit_tool source_dir.
-  const folder = (appearance: string) => existsSync(join(root, 'user', id, 'imports', 'outfit', appearance.replace(/^mod_/, '')));
+    ...(a.kind === 'imported' && { warnings: c.warnings[a.id] ?? [] }), ...(thumbs[a.id] && { thumb: thumbs[a.id] }),
+    ...(a.kind === 'imported' && imported.get(a.id) && { importedAt: imported.get(a.id) }) }));
   return { appearances, ...(avatar.layers.some((l) => l.id === WEAPON) && { weaponShown: !avatar.hiddenLayers.includes(WEAPON) }),
-    ...(missing.length > 0 && { missingOutfits: missing.map((r) => ({ id: r.appearance, name: r.name, folder: folder(r.appearance) })) }) };
-}
-
-interface OutfitRecord { appearance: string; name: string; created_at: string }
-
-/** The live imports of outfit_tool's imports.json. */
-const outfitRecords = (outfits: unknown): OutfitRecord[] =>
-  (isObject(outfits) && Array.isArray(outfits.imports) ? outfits.imports : [])
-    .filter((r): r is Json => isObject(r) && r.removed_at == null && motionID(r.appearance) !== null) as unknown as OutfitRecord[];
-
-const importTimes = (records: OutfitRecord[]) =>
-  new Map(records.map((r) => [r.appearance, Date.parse(r.created_at)] as const).filter(([, at]) => !Number.isNaN(at)));
-
-/** `warnings` of import_outfit's report on appearance `id`; none when it cannot be read. */
-function importWarnings(pkg: CharacterPackage, id: string): string[] {
-  try {
-    return (readEntryJson(pkg, `provenance/outfit-${id}.json`).warnings ?? []) as string[];
-  } catch {
-    return [];
-  }
-}
-
-const fileOf = (ref: unknown) => (isObject(ref) && typeof ref.file === 'string' ? ref.file : null);
-const componentsOf = (definition: Json): Json => asObject(definition.components) ?? {};
-
-/** The entry of `kind` art in `pkg`; null when it has none. */
-function artEntry(pkg: CharacterPackage, definition: Json, kind: ArtKind): string | null {
-  const file = fileOf(asObject(componentsOf(definition).ui)?.[kind]);
-  return file !== null && pkg.has(file) ? file : null;
-}
-
-/** character_library.py `_place` writes the package file once, at install; undefined when unreadable. */
-function installedAt(root: string, entry: CatalogEntry): number | undefined {
-  const st = statSync(join(root, ...entry.package.split('/')), { throwIfNoEntry: false });
-  return st && Math.floor(st.mtimeMs);
-}
-
-function genderOf(pkg: CharacterPackage, definition: Json): CharacterGender | undefined {
-  const file = fileOf(componentsOf(definition).game_data);
-  try {
-    return file !== null && pkg.has(file) ? characterGender(readEntryJson(pkg, file)) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The gender of `id` in the library `catalog` names; none for an unknown id or a package that cannot be read. */
-export function catalogGender(catalog: string, id: string): CharacterGender | undefined {
-  try {
-    const character = loadCatalogCharacter(catalog, id);
-    return character === null ? undefined : genderOf(character.package, character.json);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Her live outfit and motion imports; undefined when a record cannot be read. */
-function importsOf(pkg: CharacterPackage, outfits: unknown, motions: unknown, dances: unknown) {
-  // An MMD dance's action is mmd_<identity>, its report provenance/vmd-<identity>.json (import_vmd.py).
-  const baked = (action: string) => action.startsWith('mmd_') && pkg.has(`provenance/vmd-${action.slice('mmd_'.length)}.json`);
-  try {
-    return importCounts(outfits, motions, dances, baked) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The bytes behind `characters/<id>/<kind>.png`; null for an unknown id or a missing or refused entry. */
-export function characterArt(catalog: string, id: string, kind: ArtKind): Buffer | null {
-  try {
-    const character = loadCatalogCharacter(catalog, id);
-    const entry = character && artEntry(character.package, character.json, kind);
-    return entry ? character!.package.read(entry) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The presentation document of `id` in the package's native bundle; null without one. */
-function presentationOf(pkg: CharacterPackage, def: Json, id: string): Json | null {
-  const bundleFile = fileOf(asObject(componentsOf(def).render)?.native_bundle);
-  if (bundleFile === null) return null;
-  const roles = readEntryJson(pkg, bundleFile).characters;
-  const packRef = fileOf((Array.isArray(roles) ? roles : []).find((c: unknown) => isObject(c) && c.id === id)?.presentation);
-  return packRef === null ? null : readEntryJson(pkg, posix.join(posix.dirname(bundleFile), packRef));
-}
-
-/** Whether `section` of the presentation document lists the data file `<section>/<name>`. */
-function listsData(presentation: Json | null, section: string, name: string): boolean {
-  const data = asObject(presentation?.[section])?.data;
-  return Array.isArray(data) && data.some((d: unknown) => fileOf(d) === `${section}/${name}`);
-}
-
-/** The infix of an emotion pose's name (`data_facialmorph_emotion_happym`); the other poses are mouth shapes and gaze. */
-const EMOTION = '_emotion_';
-
-/** The emotion poses her face can show, as `{id: pose name, name: its emotion key}`; none for a package without them. */
-function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
-  const character = loadCatalogCharacter(catalog, id);
-  if (character === null || !listsData(presentationOf(character.package, character.json, id), 'animation', 'expression-availability.json')) return [];
-  const { poses } = readEntryJson(character.package, 'animation/expression-availability.json') as { poses?: { name: string; adaptable: boolean }[] };
-  return (poses ?? []).filter((p) => p.adaptable && p.name.includes(EMOTION))
-    .map(({ name }) => ({ id: name, name: name.slice(name.indexOf(EMOTION) + EMOTION.length) }));
+    ...(missing.length > 0 && { missingOutfits: missing.map(({ id, name, folder }) => ({ id, name, folder })) }) };
 }
 
 /** Seconds agentd may send nothing while it makes a clip from a prompt: the service's cold start (up to 200 s), the generate (up
@@ -967,12 +839,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const i = todo.indexOf(c), replace = c.relation !== 'new';
         try {
           const lost = await imports(ctx).run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
-            const wasDamaged = replace && await isDamaged(ctx, catalog, c.id);
             const line = await run(ctx, 'character_tool', ['install', c.source, '--library', library, '--expect', c.id,
               ...(replace ? ['--replace', '--expect-installed', c.installedPackage!] : []), ...(installed.length > 0 ? ['--same-change'] : [])], progress, quitting.signal);
             installed.push(c.id);
             if (replace) replaced.push(c.id);
-            repaired ||= wasDamaged;
+            repaired ||= c.damaged;
             return lostIn(line);
           }, i === todo.length - 1 ? finish : undefined);
           results.push({ ...base, outcome: 'installed', ...lost });
@@ -1052,7 +923,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Uninstalls `id`; `intent`: agentd's record under which it also deletes her memory; `more`: undo takes it back with the last change. */
   function removePackage(catalog: string, id: string, intent: string | null, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
     return answered(holding(ctx, async (switchTo) => {
-      const wasDamaged = await isDamaged(ctx, catalog, id), left = await leave(readCatalogDocument(catalog), [id], switchTo);
+      const wasDamaged = await ctx.library!.roster.damaged(id), left = await leave(readCatalogDocument(catalog), [id], switchTo);
       // A damaged one may be current with no renderer up to switch with; the restart below takes her away.
       if ('refused' in left && !wasDamaged) return left.refused;
       const current = 'refused' in left ? await currentCharacter(ctx) : left.current;
@@ -1071,38 +942,26 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.list': async () => {
       const catalog = ctx.library?.catalog;
       if (!catalog) throw new BridgeFailure('failed', NO_LIBRARY_DIR());
-      const state = await agentdState(ctx), current = state ? state.character : ctx.switcher?.current ?? null;
-      const doc = readCatalogDocument(catalog);
-      const dances = readDoc(doc.root, 'mmd-library', 'index.json');
-      return doc.entries.map((entry) => {
-        const read = opened(doc.root, entry), at = installedAt(doc.root, entry);
-        if (read === null || state?.damaged.some((d) => d.id === entry.id)) {
-          let listed = characterEntry({ id: entry.id }, entry.id, false);
-          try {
-            if (read) listed = characterEntry(read.json, entry.id, false);
-          } catch { /* named by the catalog's id */ }
-          return { ...listed, ...(at !== undefined && { installedAt: at }), damaged: true };
-        }
-        const { package: pkg, json } = read, active = entry.id === current;
-        const art = (['head', 'portrait'] as const).filter((kind) => artEntry(pkg, json, kind) !== null)
-          .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]);
-        let stage = false;
-        try {
-          stage = listsData(presentationOf(pkg, json, entry.id), 'interaction', 'stage.json');
-        } catch { /* an unreadable bundle or presentation document: no showcase */ }
-        const [outfits, motions] = ['outfit', 'motion'].map((kind) => readDoc(doc.root, 'user', entry.id, 'imports', kind, 'imports.json'));
-        const [model, ...stay] = ['model', 'outfit', 'motion', 'voice-refs'].map((kind) => folderBytes(join(doc.root, 'user', entry.id, 'imports', kind)));
-        const kept = stay.reduce((n, size) => n + size, 0);
-        const imported = importsOf(pkg, outfits, motions, dances), gender = genderOf(pkg, json);
-        const loadFailure = ctx.library?.unloadable(entry.id, entry.package);
-        return { ...characterEntry(json, entry.id, active), version: json.version ?? '', stage, ...Object.fromEntries(art), bytes: pkg.bytes() + kept + model, keptBytes: kept,
-          ...(at !== undefined && { installedAt: at }), ...(imported && { imports: imported }), ...(gender && { gender }),
-          ...(isObject(json.origin) && { origin: json.origin }), ...(loadFailure && { loadFailure }), ...(active && looksOf(ctx, doc.root, entry.id, pkg, outfits)) };
+      // The catalog names the characters also while agentd does not come up.
+      const said: Partial<Awaited<ReturnType<Roster['read']>>> = await ctx.library!.roster.read().catch(() => ({}));
+      const { character: current = ctx.switcher?.current ?? null, characters = [] } = said;
+      const { root, entries } = readCatalogDocument(catalog);
+      return entries.map((entry) => {
+        const { id, name } = entry, c = characters.find((x) => x.id === id && x.package === entry.package), bare = { id, en: '', appearances: [], voice: false };
+        // Not in an answer of agentd yet.
+        if (c === undefined) return { ...bare, name, active: id === current };
+        const at = c.installed_at !== null && { installedAt: c.installed_at };
+        if ('unreadable' in c) return { ...bare, name: c.name, active: false, ...at, damaged: true };
+        const loadFailure = ctx.library?.unloadable(id, c.package), active = id === current;
+        return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version, stage: c.stage,
+          ...Object.fromEntries(Object.keys(c.art).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.png`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
+          ...(c.imports && { imports: c.imports }), ...(c.gender && { gender: c.gender }), ...(c.origin && { origin: c.origin as unknown as ModelOrigin }), ...(loadFailure && { loadFailure }),
+          ...(active && looksOf(ctx, root, c)) };
       });
     },
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
-      if (ctx.library?.catalog && await isDamaged(ctx, ctx.library.catalog, id)) return { ok: false, stage: null, reason: 'invalid_package' };
+      if (await ctx.library?.roster.damaged(id)) return { ok: false, stage: null, reason: 'invalid_package' };
       if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED());
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
@@ -1162,9 +1021,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (id === null || without.includes(null)) throw new BridgeFailure('bad_args', 'character.exportPackage');
       const catalog = ctx.library?.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
-      const found = loadCatalogCharacter(catalog, id);
-      if (found === null) return { ok: false, reason: 'unknown_character', detail: id };
-      const picked = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${String(found.json.version ?? '')}.acchar`, extensions: ['acchar'] });
+      const found = readCatalogDocument(catalog).entries.find((e) => e.id === id);
+      if (found === undefined) return { ok: false, reason: 'unknown_character', detail: id };
+      const picked = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${found.version}.acchar`, extensions: ['acchar'] });
       if (picked === null) return CANCELLED;
       // Windows's panel keeps another suffix the user typed.
       const file = /\.acchar$/i.test(picked) ? picked : `${picked}.acchar`;
@@ -1267,15 +1126,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return { ok: true };
     },
     'character.expressions': async () => {
-      const catalog = ctx.library?.catalog;
-      if (!catalog) throw new BridgeFailure('failed', NO_LIBRARY());
-      const character = await currentCharacter(ctx);
+      if (!ctx.library?.catalog) throw new BridgeFailure('failed', NO_LIBRARY());
+      const { character = ctx.switcher?.current ?? null, characters } = await ctx.library.roster.read();
       if (character === null) throw new BridgeFailure('failed', NOT_LINKED());
-      try {
-        return packageExpressions(catalog, character);
-      } catch (e) {
-        throw new BridgeFailure('failed', i18n.t('appMain:character.expressionsFailed', { error: errorText(e) }));
-      }
+      const c = characters.find((x) => x.id === character);
+      if (c && 'unreadable' in c) throw new BridgeFailure('failed', i18n.t('appMain:character.expressionsFailed', { error: c.unreadable.detail ?? c.unreadable.code }));
+      return c?.expressions ?? [];
     },
     'motion.tryGenerate': async ([prompt]) => {
       const r = await make(ctx, '/motions/try', { prompt }, 'motion', TRY_IDLE_S, 'invalid');

@@ -34,6 +34,7 @@ class Repository:
         self._packages = {}
         self._unavailable = {}
         self._damaged = []
+        self._entries = []
         self._checks = {}
         self._verified = None
         self._cards = {}
@@ -61,16 +62,16 @@ class Repository:
                     self._cards = {key: cached for key in keys if (cached := self._cards.get(key)) is not None}
 
     def _reload(self):
-        from character_library import Library, PackageError, package_failure, refused_read
+        from character_library import PackageError, package_failure, refused_read
         paths = [self.catalog]
         stamps = _stamps(paths)
-        library = Library(self.catalog.parent, catalog_name=self.catalog.name)
+        library = self.library()
         try:
             snapshot = library.snapshot()
         except ValueError as error:
             LOG.warning("character catalog unreadable, no characters until it changes: %s", error)
             snapshot = dict(revision="", characters=[])
-        checks, packages, unavailable, damaged = {}, {}, {}, []
+        checks, packages, unavailable, damaged, entries = {}, {}, {}, [], []
         for entry in snapshot["characters"]:
             cid, ref = entry["id"], entry["package"]
             previous = self._checks.get(cid)
@@ -81,7 +82,7 @@ class Repository:
                 package, error, broken = previous[3:]
             else:
                 try:
-                    package, error, broken = library.load_entry(entry, snapshot), None, False
+                    package, error, broken = library.load_entry(entry), None, False
                     watch = [package.path, package.overlay]
                     seen = _stamps(watch)
                     self._read_package_card(package, preparing=True)
@@ -106,9 +107,19 @@ class Repository:
                 if broken: damaged.append(self._refusal(cid, error))
             else:
                 packages[cid] = package
-        self._checks, self._packages, self._unavailable, self._damaged = checks, packages, unavailable, damaged
+            entries.append((entry, package, None if package else self._refusal(cid, error)))
+        self._checks, self._packages, self._unavailable, self._damaged, self._entries = checks, packages, unavailable, damaged, entries
         self._default = snapshot.get("default_character")
         self._verified = (paths, stamps) if len(packages) + len(damaged) == len(checks) else None
+
+    def library(self):
+        from character_library import Library
+        return Library(self.catalog.parent, catalog_name=self.catalog.name)
+
+    def entries(self):
+        """(catalog row, package or None, why there is none) of every character."""
+        self._refresh()
+        return self._entries
 
     def ids(self):
         self._refresh()
@@ -127,13 +138,11 @@ class Repository:
 
     def motion_titles(self, cid):
         """{action id: the name the user gave it} of cid's motions."""
-        from character_library import Library
-        return Library(self.catalog.parent, catalog_name=self.catalog.name).motion_titles(cid) if self.catalog is not None else {}
+        return self.library().motion_titles(cid) if self.catalog is not None else {}
 
     def tabled_motions(self, cid):
         """character_library.Library.tabled_motions of cid."""
-        from character_library import Library
-        return Library(self.catalog.parent, catalog_name=self.catalog.name).tabled_motions(cid) if self.catalog is not None else {}
+        return self.library().tabled_motions(cid) if self.catalog is not None else {}
 
     def startup(self, requested=None):
         self._refresh()

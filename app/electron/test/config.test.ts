@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, launchCharacter, serviceRecord, ServiceRecordError, storedServiceRecord, startupCharacter } from '../src/common/config.ts';
+import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, launchCharacter, serviceRecord, ServiceRecordError, storedServiceRecord } from '../src/common/config.ts';
 import { configPathFromArgs, loadConfig, supportDirOf, watchConfig } from '../src/main/config.ts';
 import { configStore } from '../src/main/config-store.ts';
 import { picturesFolder } from '../src/main/platform/index.ts';
-import { writeLibrary } from './character-package.ts';
+import { writeLibrary } from './character-library.ts';
 import { sleep, until } from './wait.ts';
 
 const EMPTY_LIBRARY = fileURLToPath(new URL('../../../protocol/character-library/fixtures/empty-library/current.json', import.meta.url));
@@ -33,11 +33,7 @@ test('the app starts with an empty character library, with a value of the wrong 
   assert.equal(picturesFolder(noPictures as Parameters<typeof picturesFolder>[0], '/home/u'), join('/home/u', 'Pictures'));
 });
 
-test('a damaged character the user starts with is known by name, and one that loads and is drawn starts for her', () => {
-  const catalog = { characters: [{ id: 'birch', name: 'Birch', renderEnabled: false }], defaultCharacterID: 'birch', damagedCharacters: ['aster'], damagedDefault: 'aster' };
-  const start = (last?: string, character?: string) => startupCharacter(parseConfig(JSON.stringify({ ...BASE, character_catalog: '/library/current.json', character }),
-    { supportDir: '/support', agentdStateDir: '/state', catalog: () => catalog, platform: 'mac' }), last);
-  assert.deepEqual([start(), start('aster', 'birch'), start(undefined, 'birch'), start('birch')], ['aster', 'aster', 'birch', 'birch']);
+test('one that loads and is drawn starts for a character that does not load', () => {
   const roster = parseConfig(JSON.stringify({ ...BASE, avatar_app: '/efw', character_catalog: '/library/current.json' }), { supportDir: '/support', agentdStateDir: '/state', platform: 'mac',
     catalog: () => ({ characters: [['aide', false], ['birch', true], ['cedar', true]].map(([id, drawn]) => ({ id: id as string, name: '', renderEnabled: drawn as boolean })), defaultCharacterID: 'cedar' }) });
   const starts = (last: string, ...failed: string[]) => launchCharacter(roster, last, (id) => failed.includes(id));
@@ -45,16 +41,16 @@ test('a damaged character the user starts with is known by name, and one that lo
     ['birch', 'cedar', 'birch', 'aide', '']);
 });
 
-test('only a character with a Vulkan frame is drawn on Windows; macOS draws every one with a render part', (t) => {
-  const { dir, path, write } = configFile(t), ref = (file: string) => ({ file });
-  const drawn = (id: string, frame: object) => ({ id, entries: {
-    'character.json': { id, components: { render: { native_bundle: ref('bundle.json') } } },
-    'bundle.json': { characters: [{ id, ...frame }] } } });
-  const catalog = writeLibrary(join(dir, 'library'), [drawn('aster', { vulkan_frame: ref('frame.bin') }), drawn('birch', {}),
-    { id: 'aide', entries: { 'character.json': { id: 'aide', components: {} } } }]);
+test('the launch reads the characters from the catalog alone: only one with a Vulkan frame is drawn on Windows, and one of an older library starts as she is', (t) => {
+  const { dir, path, write } = configFile(t);
+  const catalog = writeLibrary(join(dir, 'library'), [{ id: 'aster', name: '示例甲', gender: 'female', render: true, vulkan_frame: true }, { id: 'birch', render: true, vulkan_frame: false },
+    { id: 'aide', render: false, vulkan_frame: false }, { id: 'cedar' }]);
   write({ ...BASE, avatar_app: '/efw', character_catalog: catalog, support_dir: dir });
   const shown = (platform: 'mac' | 'windows') => loadConfig(path, platform).characters.map((c) => c.renderEnabled);
-  assert.deepEqual([shown('windows'), shown('mac')], [[true, false, false], [true, true, false]]);
+  assert.deepEqual([shown('windows'), shown('mac')], [[true, false, false, undefined], [true, true, false, undefined]]);
+  const config = loadConfig(path, 'windows');
+  assert.deepEqual(config.characters.map((c) => [c.name, c.gender]), [['示例甲', 'female'], ['birch', undefined], ['aide', undefined], ['cedar', undefined]]);
+  assert.equal(launchCharacter(config, 'cedar'), 'cedar');
 });
 
 test('a state dir of another name keeps the component store inside it: its start-up clean-up must not reach the folders beside it', () => {

@@ -1,43 +1,11 @@
-// The values of `character.*` and `mmd.*`: character.list entries, motion_tool's lines and failures, config.json `motion_playlist`.
+// The values of `character.*` and `mmd.*`: motion_tool's lines and failures, config.json `motion_playlist`.
 import type { ImportedMotionEntry, MmdEntry, MotionPlaylist } from '../../../../web/src/bridge/protocol.ts';
 import { BridgeFailure } from './bridge.ts';
-import { characterDefinitionFromObject } from './config.ts';
 import { isKey, isObject, parseJson } from './json.ts';
 
 type Json = Record<string, unknown>;
 
-/** protocol.ts `CharacterEntry` of a package's `character.json`. `voice`: the package has a voice profile (character_library.py
- *  `voice_enabled`). */
-export function characterEntry(def: Json, id: string, active: boolean): Json {
-  const { name } = characterDefinitionFromObject(def, id);
-  const names = isObject(def.display) && isObject(def.display.name) ? def.display.name : {};
-  const voice = isObject(def.components) && def.components.voice != null;
-  return { id, name, en: typeof names.en === 'string' ? names.en : '', active, appearances: [], voice };
-}
-
 export type CharacterGender = 'female' | 'male';
-
-/** The value of the 性别 field among a game data document's `fields` (character_library.py `game_data()`). */
-export function characterGender(gameData: Json): CharacterGender | undefined {
-  const field = Array.isArray(gameData.fields) ? gameData.fields.find((f: unknown) => isObject(f) && f.label === '性别') : undefined;
-  const value = isObject(field) ? field.value : undefined;
-  return value === '女' ? 'female' : value === '男' ? 'male' : undefined;
-}
-
-/** character_library.py `import_counts` from the parsed `user/<id>/imports/{outfit,motion}/imports.json` and
- *  `mmd-library/index.json` (undefined for a missing file): the live records, an outfit imported again counted once and a shared
- *  dance when `baked(id)`. Null for a document of another shape. */
-export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, baked: (id: string) => boolean): { outfits: number; motions: number } | null {
-  const live = (doc: unknown, key: string): Json[] | null => {
-    if (doc === undefined) return [];
-    if (!isObject(doc)) return null;
-    const rows = doc[key] ?? [];
-    return Array.isArray(rows) ? rows.filter((r): r is Json => isObject(r) && r.removed_at == null) : null;
-  };
-  const [o, m, d] = [live(outfits, 'imports'), live(motions, 'imports'), live(mmd, 'entries')];
-  if (o === null || m === null || d === null) return null;
-  return { outfits: new Set(o.map((e) => e.appearance)).size, motions: m.length + d.filter((e) => typeof e.id === 'string' && baked(e.id)).length };
-}
 
 /** An action, appearance or character id of 1–64 UTF-8 bytes, else null. */
 export const motionID = (value: unknown): string | null => (isKey(value, 64) ? value : null);

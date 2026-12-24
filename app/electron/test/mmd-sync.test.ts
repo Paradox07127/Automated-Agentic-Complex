@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { MmdSync, type MmdSyncResult } from '../src/common/mmd-sync.ts';
 import { shellMmdSync } from '../src/main/ops/character.ts';
-import { writeLibrary } from './character-package.ts';
+import { writeLibrary } from './character-library.ts';
 import { settle } from './wait.ts';
 
 const RESULT: MmdSyncResult = { character: 'si', version: '1.2.4', baked: ['mmd_a'], music: [], removed: [], failed: [] };
@@ -81,7 +81,7 @@ test('舞蹈 turned off stops the bake under way, and an edit of hers does not s
 test('a launch starts no program while the dances and her package are as the last sync left them; a new dance or a new package does', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'mmd-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const catalog = writeLibrary(dir, [{ id: 'si', entries: { 'character.json': { id: 'si' } } }]);
+  const catalog = writeLibrary(dir, [{ id: 'si' }]);
   mkdirSync(join(dir, 'mmd-library'));
   const list = (text: string) => writeFileSync(join(dir, 'mmd-library', 'index.json'), text);
   let runs = 0, failed: MmdSyncResult['failed'] = [];

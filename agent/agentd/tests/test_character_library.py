@@ -205,6 +205,17 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertIn("Input/output error", said.getvalue())
         self.assertTrue(before.exists(), "a crash can bring back the catalog that names it")
 
+    def test_prune_gives_the_rows_of_an_older_release_what_a_launch_reads_and_leaves_a_damaged_one(self):
+        library = Library(self.root / "character-libraries/seed")
+        for cid in ("aster", "birch"): fixture(self.root / cid, cid); library.install(pack(self.root / cid))
+        catalog = library.root / "current.json"; new = read_json(catalog)
+        old = [{key: row[key] for key in ("id", "version", "package")} for row in new["characters"]]
+        write_json(catalog, dict(new, characters=old))
+        (library.root / old[1]["package"]).write_bytes(b"not a package")
+        self.assertEqual(Library.prune(catalog, self.fail), "pruned")
+        self.assertEqual(read_json(catalog), dict(new, characters=[new["characters"][0], old[1]]))
+        self.assertEqual({key: new["characters"][0][key] for key in ("name", "render", "vulkan_frame")}, dict(name="aster", render=True, vulkan_frame=False))
+
     def test_prune_deletes_nothing_while_the_catalog_holds_a_row_it_cannot_read(self):
         library = Library(self.root / "character-libraries" / "main")
         library.install(published(self.root / "base"))

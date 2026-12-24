@@ -20,9 +20,10 @@ import { characterOps, dropImportFiles, handDroppedDance, handDroppedImport, imp
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
+import { type Character, Roster } from '../src/main/roster.ts';
 import { opsContext, supervisor } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
-import { writeLibrary } from './character-package.ts';
+import { listed, writeLibrary } from './character-library.ts';
 
 class Link {
   hello: AvatarHello | null = { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['actions'] };
@@ -66,7 +67,16 @@ function fixture(extra: Partial<OpsContext> = {}) {
     },
   };
   const f = { dir, library, link, switcher, tools: [] as string[][], picks: [] as (string[] | string | null)[], asked: [] as Record<string, unknown>[],
-    whilePicking: () => {}, restarts: [] as string[], rosters: 0, tool: (() => refused('no tool')) as Tool };
+    /** What agentd says of the library's characters, by id; `down`: it does not answer. */
+    says: {} as Record<string, Partial<Character>>, damaged: [] as string[], down: false, whilePicking: () => {}, restarts: [] as string[], rosters: 0, tool: (() => refused('no tool')) as Tool };
+  const roster = new Roster({ json: async () => {
+    if (f.down) throw new Error('ECONNREFUSED');
+    const rows = existsSync(join(library, 'current.json')) ? (JSON.parse(readFileSync(join(library, 'current.json'), 'utf8')) as { characters: { id: string }[] }).characters : [];
+    return { status: 200, body: { character: switcher.current, characters: rows.map(({ id }) => {
+      const { version, package: file, name, installed_at } = listed(id);
+      return f.damaged.includes(id) ? { id, version, package: file, name, installed_at, unreadable: { code: 'invalid_package' } } : listed(id, f.says[id]);
+    }) } };
+  } });
   const pick = async (options: object) => {
     f.asked.push({ ...options });
     f.whilePicking();
@@ -82,7 +92,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
         link.hello = null;
         setTimeout(() => { link.hello = hello; }, 50);
       } }),
-    library: { catalog: join(library, 'current.json'), launched: 'si', hookCommand: '',
+    library: { catalog: join(library, 'current.json'), launched: 'si', hookCommand: '', roster,
       rosterChanged: () => { f.rosters += 1; }, unloadable: () => null,
       runTool: async (script, args, progress, signal) => {
         f.tools.push([script, ...args]);
@@ -118,10 +128,9 @@ function over(name: string, body: (f: Fixture) => Promise<void>, extra: Partial<
   });
 }
 
-const definition = (id: string) => ({ id, version: '1.0.0', display: { name: { 'zh-Hans': id } } });
 /** A library of `ids`, `def` its default. */
 const catalog = (f: Fixture, ids: string[], def = ids[0]) =>
-  writeLibrary(f.library, ids.map((id) => ({ id, entries: { 'character.json': definition(id) } })), { default_character: def });
+  writeLibrary(f.library, ids.map((id) => ({ id })), { default_character: def });
 
 const SCANS = (f: Fixture) => join(f.dir, 'tmp', 'mmd-scan');
 
@@ -217,7 +226,7 @@ over('舞蹈 turned off while a dance panel is open runs no tool on what was pic
 
 over('her character can be switched while a file panel is open; what is picked then is not put on the one she became', async (f) => {
   const held: boolean[] = [];
-  for (const [op, ...args] of [['character.importMotion'], ['character.importOutfit'], ['mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }]]) {
+  for (const [op, ...args] of [['character.outfitFolder', 'si', 'mod_1'], ['mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }]]) {
     f.link.currentCharacter = 'si';
     f.whilePicking = () => {
       held.push(f.switcher.held);
@@ -226,7 +235,7 @@ over('her character can be switched while a file panel is open; what is picked t
     f.picks = ['/a.fbx'];
     const reply = await f.call(op as string, ...args) as Imported & { error?: string };
     assert.equal(reply.reason ?? reply.error, 'character_changed', op as string);
-    f.picks = [null];
+    [f.picks, f.link.currentCharacter] = [[null], 'si'];
     assert.equal((await f.call(op as string, ...args) as Imported).reason, 'cancelled', op as string);
   }
   assert.deepEqual([held.includes(true), f.tools], [false, []]);
@@ -278,7 +287,7 @@ over('an edit or a list meant for a character no longer current is refused and r
   }
   assert.deepEqual(f.tools, []);
   assert.equal(readFileSync(join(f.dir, 'config.json'), 'utf8'), '{}');
-}, { agentd: { json: async () => ({ status: 200, body: { character: 'si', damaged: [] } }) } as unknown as OpsContext['agentd'] });
+}, { agentd: { json: async () => ({ status: 200, body: { character: 'si' } }) } as unknown as OpsContext['agentd'] });
 
 over('the playlist is one for every character; saving it keeps the other config keys, a bad one saves nothing', async (f) => {
   const config = join(f.dir, 'config.json'), list = { items: ['b', 'c'], loop: 'all', speed: 0.5 };
@@ -299,35 +308,30 @@ over('character.list names every character though one package is broken, and say
   const path = catalog(f, ['si', 'cedar', 'birch']), unloadable = new UnloadablePackages(catalogPackage(path));
   f.ctx.library!.unloadable = (id, pkg) => unloadable.of(id, pkg);
   f.tool = () => done([]);
-  writeFileSync(join(f.library, 'packages', 'cedar', '1.0.0.acchar'), 'not a package');
+  f.damaged = ['cedar'];
   unloadable.follow({ kind: 'failed', id: 'birch', reason: 'pack_rejected' });
-  const listed = async () => (await f.call('character.list') as Listed).map((c) => [c.id, c.name, c.damaged ?? false, c.loadFailure?.code]);
-  assert.deepEqual(await listed(), [['si', 'si', false, undefined], ['cedar', 'cedar', true, undefined], ['birch', 'birch', false, 'pack_rejected']]);
+  const shown = async () => (await f.call('character.list') as Listed).map((c) => [c.id, c.name, c.damaged ?? false, c.loadFailure?.code]);
+  assert.deepEqual(await shown(), [['si', 'si', false, undefined], ['cedar', 'cedar', true, undefined], ['birch', 'birch', false, 'pack_rejected']]);
   unloadable.follow({ kind: 'current', id: 'birch' });
-  assert.equal((await listed())[2]![3], undefined, 'gone once she loads');
+  assert.equal((await shown())[2]![3], undefined, 'gone once she loads');
 });
 
-over('a package that agentd cannot open is damaged too while agentd answers; no one switches to a damaged one', async (f) => {
+over('no one switches to a damaged character; while agentd is down its last list stands with what the library holds now', async (f) => {
   catalog(f, ['si', 'cedar', 'birch']);
-  f.tool = () => done([]);
-  writeFileSync(join(f.library, 'packages', 'cedar', '1.0.0.acchar'), 'not a package');
-  let status = 200;
-  f.ctx.agentd = { json: async () => ({ status, body: { character: 'si', damaged: [{ id: 'birch', code: 'invalid_persona_or_lore' }] } }) } as unknown as OpsContext['agentd'];
-  const damaged = async () => (await f.call('character.list') as Listed).filter((c) => c.damaged).map((c) => c.id);
-  assert.deepEqual(await damaged(), ['cedar', 'birch']);
-  for (const id of ['cedar', 'birch']) assert.deepEqual(await f.call('character.switchTo', id), { ok: false, stage: null, reason: 'invalid_package' });
-  status = 503;
-  assert.deepEqual(await damaged(), ['cedar']);
+  f.damaged = ['cedar'];
+  const shown = async () => (await f.call('character.list') as Listed).map((c) => [c.id, c.damaged ?? false]);
+  assert.deepEqual(await shown(), [['si', false], ['cedar', true], ['birch', false]]);
+  assert.deepEqual(await f.call('character.switchTo', 'cedar'), { ok: false, stage: null, reason: 'invalid_package' });
+  f.down = true;
+  catalog(f, ['si', 'cedar', 'aster']);
+  assert.deepEqual(await shown(), [['si', false], ['cedar', true], ['aster', false]]);
   assert.deepEqual(f.tools, [], 'no tool runs to learn it');
 });
 
 over('character.list names the outfits of hers that her package lacks, and whether their mod folder is kept', async (f) => {
   catalog(f, ['si']);
-  const record = (appearance: string, removed_at: string | null = null) => ({ appearance, name: appearance, created_at: '2026-12-01T00:00:00Z', removed_at });
-  const folder = join(f.library, 'user', 'si', 'imports', 'outfit');
-  mkdirSync(join(folder, 'rain'), { recursive: true });
-  writeFileSync(join(folder, 'imports.json'), JSON.stringify({ imports: [record('mod_1'), record('mod_rain'), record('mod_ink'), record('mod_gone', '2026-12-02T00:00:00Z')] }));
-  f.tool = () => done([]);
+  const outfit = (id: string, folder: boolean) => ({ id, name: id, created_at: '2026-12-01T00:00:00Z', folder });
+  f.says.si = { outfits: [outfit('mod_1', true), outfit('mod_rain', true), outfit('mod_ink', false)] };
   assert.deepEqual((await f.call('character.list') as { missingOutfits?: unknown }[])[0]!.missingOutfits,
     [{ id: 'mod_rain', name: 'mod_rain', folder: true }, { id: 'mod_ink', name: 'mod_ink', folder: false }]);
 });
@@ -471,8 +475,8 @@ over('a package imported into an empty library starts agentd and the renderer on
 
 for (const stopped of [false, true]) {
   over(`a damaged package is replaced as any other, and ${stopped ? 'what she had stopped starts' : 'the character on the screen is left alone'}`, async (f) => {
-    const { inspect } = packages(f);
-    writeFileSync(join(f.library, 'packages', 'si', '1.0.0.acchar'), 'not a package');
+    const { inspect, rows } = packages(f);
+    rows[1]!.damaged = true;
     f.switcher.current = stopped ? 'si' : 'birch';
     if (stopped) for (const child of ['state', 'avatar'] as const) f.ctx.supervisor![child] = () => ({ kind: 'failed' }) as never;
     const reply = await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] }) as unknown as Installed;
@@ -541,6 +545,7 @@ test('a motion import stops the automatic dance sync, waits for its tool to exit
       };
       const { task } = await f.import({ step: 'inspect' }, [join(f.dir, 'wave.fbx')]);
       const importing = f.import({ step: 'start', task, index: 0, as: 'motion', character: 'si', music: false }) as Promise<unknown> as Promise<Imported>;
+      assert.ok(await until(1, () => f.switcher.held));
       assert.equal((await f.call('character.renameMotion', 'si', 'm', '慢舞') as Imported).reason, 'busy');
       assert.equal((await importing).ok, !fails);
       assert.ok(await until(1, () => order.length === 4));
@@ -572,7 +577,7 @@ over('character.removePackage of the current character switches to the default f
 
 test('character.removePackage removes nothing while no renderer is linked and she is, or may be, the current character', async () => {
   for (const status of [200, 503]) {
-    const f = fixture({ agentd: { json: async () => ({ status, body: status === 200 ? { character: 'si', damaged: [] } : null }) } as unknown as OpsContext['agentd'] });
+    const f = fixture({ agentd: { json: async () => ({ status, body: status === 200 ? { character: 'si' } : null }) } as unknown as OpsContext['agentd'] });
     try {
       catalog(f, ['birch', 'si']);
       const sw = new CharacterSwitch({ agentdRunning: () => true, readAgentd: async () => null, setCharacter: () => false, restartAvatar: () => {},
@@ -591,7 +596,7 @@ test('character.removePackage removes nothing while no renderer is linked and sh
 over('undo puts back the switches and the look of the changed characters, and one it takes out of the library gives way first', async (f) => {
   const config = join(f.dir, 'config.json'), read = () => JSON.parse(readFileSync(config, 'utf8')) as Record<string, unknown>;
   const kept = () => join(f.library, '.undo', '2'), at = (revision: number, ids: string[]) => {
-    writeLibrary(f.library, ids.map((id) => ({ id, entries: { 'character.json': definition(id) } })), { default_character: ids[0], revision });
+    writeLibrary(f.library, ids.map((id) => ({ id })), { default_character: ids[0], revision });
   };
   let kind = 'edited';
   f.tool = (_script, [name]) => {
@@ -621,13 +626,13 @@ over('undo puts back the switches and the look of the changed characters, and on
 
 over('a motion imported again is on, and one deleted keeps its switch for undo', async (f) => {
   const put: unknown[] = [];
-  f.ctx.agentd = { json: async (method: string, path: string, body: unknown) => (method === 'PUT' && put.push([path, body]), { status: 200, body: { character: 'si', damaged: [] } }) } as unknown as OpsContext['agentd'];
+  f.ctx.agentd = { json: async (method: string, path: string, body: unknown) => (method === 'PUT' && put.push([path, body]), { status: 200, body: { character: 'si' } }) } as unknown as OpsContext['agentd'];
   catalog(f, ['aster', 'si'], 'si');
-  f.picks = [join(f.dir, 'wave.fbx')];
-  f.tool = () => done({ ok: true, action: { id: 'm', title: 'wave', duration_s: 1, has_bgm: false } });
+  f.tool = (_script, [name]) => done(name === 'inspect' ? { kind: 'motion' } : { ok: true, action: { id: 'm', title: 'wave', duration_s: 1, has_bgm: false } });
   assert.equal((await f.call('character.removeMotion', 'si', 'm') as Imported).ok, true);
   assert.deepEqual(put, []);
-  assert.equal((await f.call('character.importMotion') as Imported).ok, true);
+  const { task } = await f.import({ step: 'inspect' }, [join(f.dir, 'wave.fbx')]);
+  assert.equal((await f.import({ step: 'start', task, index: 0, as: 'motion', character: 'si', music: false })).ok, true);
   assert.deepEqual(put, [['/behavior/motion_edits', { character_id: 'si', switches: { m: true } }]]);
 });
 
@@ -669,7 +674,7 @@ over('removing her when the character switched to meanwhile left the library too
 /** agentd that answers each cleanup with `stage`, or loses the reply; `calls` are its deletions. */
 function cleaning(stage: string, calls: string[] = []): OpsContext['agentd'] {
   return { runtimePath: join(tmpdir(), 'ui-runtime.json'), json: async (method: string, path: string) => {
-    if (method === 'GET') return { status: 200, body: { character: 'si', damaged: [] } };
+    if (method === 'GET') return { status: 200, body: { character: 'si' } };
     calls.push(`${method} ${path}`);
     if (stage === 'unknown') throw new Error('test disconnect');
     const query = new URLSearchParams(path.split('?')[1]);
@@ -693,7 +698,7 @@ over('a cleanup answered for another removal does not count as hers', async (f) 
   const r = await f.call('character.removePackage', 'aster', true) as { forgetFailed?: string; cleanup: { stage: string } };
   assert.deepEqual([r.cleanup.stage, r.forgetFailed !== undefined], ['unknown', true]);
 }, { agentd: { runtimePath: join(tmpdir(), 'ui-runtime.json'),
-  json: async () => ({ status: 200, body: { character: 'si', damaged: [], id: 'aster', intent: 'other', stage: 'complete' } }) } as unknown as OpsContext['agentd'] });
+  json: async () => ({ status: 200, body: { character: 'si', id: 'aster', intent: 'other', stage: 'complete' } }) } as unknown as OpsContext['agentd'] });
 
 const retried: string[] = [];
 over('a cleanup retry carries the original intent and never removes a package again', async (f) => {
@@ -705,7 +710,7 @@ over('a cleanup retry carries the original intent and never removes a package ag
 
 over('a damaged package is removed as any other, though no renderer is up to switch away from her', async (f) => {
   catalog(f, ['si', 'aster'], 'si');
-  writeFileSync(join(f.library, 'packages', 'si', '1.0.0.acchar'), 'not a package');
+  f.damaged = ['si'];
   f.tool = () => removed(['aster']);
   f.switcher.switchOutcome = async () => ({ kind: 'failed', stage: 'avatar', reason: 'load_failed' });
   assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });

@@ -7,6 +7,7 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import { componentStoreDir, ConfigError, IDS } from '../common/config.ts';
+import { readCatalogDocument } from './catalog.ts';
 import { compose, type Composition } from './components.ts';
 import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
@@ -117,6 +118,14 @@ export function webRoot(resources: string, launch: PackagedLaunch | null): strin
 const importStopped = (user: string): boolean => existsSync(user) && readdirSync(user, { withFileTypes: true })
   .some((role) => role.isDirectory() && readdirSync(join(user, role.name)).some((name) => /^\.import-.*\.tmp$/.test(name)));
 
+const rowsOutdated = (catalog: string): boolean => {
+  try {
+    return readCatalogDocument(catalog).entries.some((e) => e.render === undefined);
+  } catch {
+    return false;
+  }
+};
+
 type PackagedOptions = { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform };
 
 /**
@@ -206,9 +215,10 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     writeAtomic(configPath, text, 0o600);
   }
   const catalog = config.character_catalog;
-  // agentd prunes the library once it runs; only a stopped import's overlay has to be back in place before anything reads it.
+  // agentd prunes the library once it runs; only a stopped import's overlay has to be back in place before anything reads it,
+  // and the rows an earlier release wrote have to say whom the renderer can draw.
   if (typeof catalog === 'string' && catalog === join(support, 'character-libraries', basename(dirname(catalog)), 'current.json')
-    && importStopped(join(dirname(catalog), 'user'))) {
+    && (importStopped(join(dirname(catalog), 'user')) || rowsOutdated(catalog))) {
     try {
       const result = await ports.run(composition.paths.python,
         [...pythonFlags(true, platform), join(composition.paths.agentdDir, 'character_tool.py'), 'prune', '--catalog', catalog], PRUNE_LIMIT_MS);

@@ -376,7 +376,7 @@ if (process.platform === 'win32') test('[shutdown] Windows: agentd, the real efw
     const stack = new Stack();
     // As a packaged run: agentd and efw both take the characters from the library, whose every inventoried file agentd checks.
     stack.init({ character_catalog: EFW_LIBRARY, avatar_executable: EFW });
-    const { config, support } = stack, first = config.character, second = config.characters.find((c) => c.id !== first && c.renderEnabled)!.id;
+    const { config, support } = stack, first = config.character, second = config.characters.find((c) => c.id !== first && c.renderEnabled !== false)!.id;
     const states: string[] = [];
     const link = stack.link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: stack.log });

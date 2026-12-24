@@ -2,10 +2,8 @@
 // switch's start until the avatar shows her. `stack.html#/title` shows it in a transparent overlay; the page has no bridge, its
 // name and English name come in its URL. Frames are in the placement space.
 import type { BrowserWindow, Rectangle } from 'electron';
-import { characterEntry } from '../../common/character.ts';
 import type { Rect, ScreenInfo } from '../../common/placement.ts';
 import type { CharacterView } from '../../common/runtime.ts';
-import { loadCatalogCharacter } from '../catalog.ts';
 
 export interface TitleOverlayOptions {
   /** `stack.html#/title`. */
@@ -30,18 +28,6 @@ export const TITLE_MAX_MS = 12000;
 /** The frame of the screen with id `current` (AvatarPlacer.currentScreen), else the main screen's; null without screens. */
 export function titleScreen(current: string | null, screens: readonly ScreenInfo[]): Rect | null {
   return (screens.find((s) => String(s.id) === current) ?? screens[0])?.frame ?? null;
-}
-
-/** `character.list`'s name and en of `id` in the library `catalog`; null when it cannot be read. */
-export function titleNames(catalog: string, id: string): { name: string; en: string } | null {
-  try {
-    const character = loadCatalogCharacter(catalog, id);
-    if (!character) return null;
-    const { name, en } = characterEntry(character.json, id, false);
-    return { name: String(name), en: String(en) };
-  } catch {
-    return null;
-  }
 }
 
 export class TitleOverlay {

@@ -1,0 +1,351 @@
+{
+  "type": "object",
+  "properties": {
+    "character": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "package": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "installed_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "unreadable": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "package",
+              "name",
+              "installed_at",
+              "unreadable"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "package": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "installed_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "en": {
+                "type": "string"
+              },
+              "gender": {
+                "enum": [
+                  "female",
+                  "male",
+                  null
+                ]
+              },
+              "render": {
+                "type": "boolean"
+              },
+              "vulkan_frame": {
+                "type": "boolean"
+              },
+              "voice": {
+                "type": "boolean"
+              },
+              "overlay": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "kept_bytes": {
+                "type": "integer"
+              },
+              "origin": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "stage": {
+                "type": "boolean"
+              },
+              "expressions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "imports": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "outfits": {
+                    "type": "integer"
+                  },
+                  "motions": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "outfits",
+                  "motions"
+                ],
+                "additionalProperties": false
+              },
+              "outfits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "folder": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "created_at",
+                    "folder"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "warnings": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "art": {
+                "type": "object",
+                "properties": {
+                  "head": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "offset": {
+                        "type": "integer"
+                      },
+                      "size": {
+                        "type": "integer"
+                      },
+                      "mark": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "offset",
+                      "size",
+                      "mark"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "portrait": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "offset": {
+                        "type": "integer"
+                      },
+                      "size": {
+                        "type": "integer"
+                      },
+                      "mark": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "offset",
+                      "size",
+                      "mark"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "package",
+              "name",
+              "installed_at",
+              "en",
+              "gender",
+              "render",
+              "vulkan_frame",
+              "voice",
+              "overlay",
+              "bytes",
+              "kept_bytes",
+              "origin",
+              "stage",
+              "expressions",
+              "imports",
+              "outfits",
+              "warnings",
+              "art"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "character",
+    "characters"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character": "birch",
+      "characters": [
+        {
+          "id": "aster",
+          "version": "1.0.0",
+          "package": "packages/aster/1.0.0.acchar",
+          "name": "aster",
+          "installed_at": 1798000416542,
+          "unreadable": {
+            "code": "invalid_package",
+            "detail": "no end of central directory"
+          }
+        },
+        {
+          "id": "birch",
+          "version": "1.0.0",
+          "package": "packages/birch/1.0.0.acchar",
+          "name": "示例乙",
+          "installed_at": 1798000416542,
+          "en": "Birch",
+          "gender": "female",
+          "render": true,
+          "vulkan_frame": true,
+          "voice": true,
+          "overlay": "/library/user/birch/1.0.0",
+          "bytes": 2048,
+          "kept_bytes": 512,
+          "origin": null,
+          "stage": true,
+          "expressions": [
+            {
+              "id": "data_facialmorph_emotion_happym",
+              "name": "happym"
+            }
+          ],
+          "imports": {
+            "outfits": 1,
+            "motions": 0
+          },
+          "outfits": [
+            {
+              "id": "mod_rain",
+              "name": "雨衣",
+              "created_at": "2026-12-01T00:00:00Z",
+              "folder": true
+            }
+          ],
+          "warnings": {
+            "mod_rain": [
+              "头发没有材质"
+            ]
+          },
+          "art": {
+            "head": {
+              "file": "/library/packages/birch/1.0.0.acchar",
+              "offset": 1024,
+              "size": 512,
+              "mark": "2048-1798000416542000000"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

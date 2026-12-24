@@ -23,7 +23,7 @@ import type { KeepClearRect } from '../common/keepclear.ts';
 import { foldSettingRows } from '../common/looks.ts';
 import { type Point, WEAPON } from '../common/placement.ts';
 import {
-  componentStoreDir, type Config, IDS, launchCharacter, leavesService, startupCharacter, statusTitle,
+  componentStoreDir, type Config, IDS, launchCharacter, leavesService, statusTitle,
 } from '../common/config.ts';
 import { SharedSource } from '../common/push.ts';
 import { Inbox, MENU_ROUTES, processStatus } from '../common/menus.ts';
@@ -57,7 +57,7 @@ import { settingsCommands } from './commands/settings.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
 import { compose, type Composition } from './components.ts';
 import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig, watchConfig,
+  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, drawn, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig, watchConfig,
 } from './config.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
@@ -92,7 +92,7 @@ import { SystemNotifier } from './notify/system.ts';
 import { onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { catalogGender, characterArt, danceOn, dropImportFiles, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
+import { danceOn, dropImportFiles, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
@@ -129,8 +129,9 @@ import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
+import { Roster } from './roster.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
-import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
+import { TitleOverlay, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
 import { githubManager, packedRelease, type UpdateChannel, Updater } from './updater.ts';
@@ -337,11 +338,13 @@ let agentdState: ChildState = { kind: 'stopped' };
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = { kind: 'stopped' };
 let launched = childCharacter(config);
+let catalogCharacters = config.characters;
 
 const transport = traits().c3Transport;
 const runtimePath = join(config.agentdStateDir, 'ui-runtime.json');
 const agentdClient = new AgentdClient(runtimePath);
 const runningClient = new AgentdClient(runtimePath, 5);
+const roster = new Roster(agentdClient, rosterRead);
 const forwarding = agentdForwarding({
   epoch: Date.now(), post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning: () => agentdState.kind === 'running',
 });
@@ -452,7 +455,8 @@ let cardTable: CardTable | null = null;
 const annotations = annotationFeed({ hidden: () => hostLink.hidden, overlay: () => overlays.annotation,
   point: (ids) => watchers?.point(ids), log: companionLog });
 const renderer = new RendererSupervisor({
-  config, reload: readConfig, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
+  // The catalog's rows may lack what agentd said of the characters.
+  config, reload: () => ({ ...readConfig(), characters: config.characters }), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile,
@@ -500,6 +504,7 @@ const supervisor = new AgentdSupervisor({
     runtimeChanged();
     // After the state: a page that waits for the end reads there how it ended.
     agentdRestart.over(state.kind);
+    void roster.agentdIs(state.kind);
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
       // A `--config` run may point the browsers at itself (its pages need them) and never removes the installed app's registration.
@@ -597,7 +602,7 @@ const preview = previewTransport ? new PreviewController({
   view: new WindowPreview({ transport: previewTransport, window: () => mainWindow.window, log }),
   avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
     hiddenLayers: hostLink.hiddenLayers }),
-  library: async (id) => (config.characterCatalog ? loadMotionLibrary(config.characterCatalog, id, shellPlatform()) : null),
+  library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
   modSettings: (id) => looks.modSettings(id) ?? {},
   renderArgs: () => [...lookArguments(readObject()), '--agentic-complex-scene-stage', 'charinfo'],
 }) : null;
@@ -642,7 +647,7 @@ const mmdSync = config.characterCatalog ? shellMmdSync({
   current: () => switcher.current,
   log: (line) => companionLog(`AVATAR ${line}`),
 }) : null;
-const characterName = (id: string) => config.characters.find((c) => c.id === id)?.name ?? id;
+const characterName = (id: string) => (config.characters.find((c) => c.id === id) ?? roster.of(id))?.name ?? id;
 const titleOverlay = new TitleOverlay({
   url: `${ORIGIN}/stack.html#/title`,
   makeWindow: () => {
@@ -652,14 +657,26 @@ const titleOverlay = new TitleOverlay({
   },
   toDip,
   screen: () => titleScreen(placer?.currentScreen() ?? null, space.screens()),
-  names: (id) => (config.characterCatalog ? titleNames(config.characterCatalog, id) : null)
-    ?? { name: characterName(id), en: '' },
+  names: (id) => {
+    const c = roster.of(id);
+    return { name: characterName(id), en: c && 'en' in c ? c.en : '' };
+  },
   enabled: () => readObject().switch_title !== false,
   log: companionLog,
 });
+/** agentd says more of the characters than the catalog's rows, and which of them do not load. */
+function rosterRead(): void {
+  config.characters = catalogCharacters.flatMap((c) => {
+    const said = roster.of(c.id);
+    if (said === undefined) return [c];
+    return 'unreadable' in said ? [] : [{ ...c, name: said.name, gender: said.gender ?? undefined, renderEnabled: drawn(said, shellPlatform()) }];
+  });
+  if (!switcher.busy) runtime.set(genderOf(switcher.current ?? launched));
+  desktop?.pushState();
+}
 /** Her pronoun, in the shell's text and the pages'. */
 const genderOf = (id: string | null) => {
-  const gender = config.characterCatalog && id ? catalogGender(config.characterCatalog, id) : undefined;
+  const gender = config.characters.find((c) => c.id === id)?.gender;
   setCharacterGender(gender);
   return { gender: gender ?? null };
 };
@@ -1183,13 +1200,14 @@ function opsContext(surface: Surface): OpsContext {
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
       runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
       unloadable: (id, pkg) => unloadable?.of(id, pkg) ?? null,
+      roster,
       rosterChanged: () => {
         try {
           const fresh = readConfig();
-          config.characters = fresh.characters;
+          catalogCharacters = config.characters = fresh.characters;
           config.character = fresh.character;
-          config.damagedCharacters = fresh.damagedCharacters;
           if (!switcher.busy) runtime.set(genderOf(switcher.current ?? null));
+          void roster.ask().then(rosterRead);
         } catch (e) {
           companionLog(`roster not refreshed: ${errorText(e)}`);
         }
@@ -1284,7 +1302,7 @@ function makeServe(): UiServe | null {
     }
     const catalog = config.characterCatalog;
     const gameUi = packagedPages === null ? GAME_UI : null;
-    return uiServer(root, art, catalog === null ? null : (id, kind) => characterArt(catalog, id, kind), gameUi,
+    return uiServer(root, art, catalog === null ? null : (id, kind) => roster.art(id, kind), gameUi,
       (id, look) => lookThumbs.bytes(id, look));
   } catch (e) {
     log(`no web UI (${errorText(e)}); showing the error page`);
@@ -1779,8 +1797,6 @@ void app.whenReady().then(async () => {
   if (start.open === 'main') openMainAt(start.route, configError !== null);
   else if (start.open === 'onboarding') guide.begin();
   else if (process.argv.includes(SHOW_MAIN)) openMainAt('/home', false);
-  const wanted = configError === null && startupCharacter(config, lastCharacter(supportDir));
-  if (wanted && launched !== '' && wanted !== launched) saysStandIn(wanted);
   started();
   updater.start();
   // A test run records what came up, then quits as the tray's 退出 does.
