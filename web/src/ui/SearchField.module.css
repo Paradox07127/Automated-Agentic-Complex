@@ -63,7 +63,7 @@
 }
 
 .clear:hover {
-  background: var(--ef-kit-drop);
+  background: var(--ef-dropdown-field);
   color: var(--ef-kit-input-ink);
 }
 

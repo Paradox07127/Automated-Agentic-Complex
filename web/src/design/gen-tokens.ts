@@ -50,13 +50,16 @@ function renderTokensCss(t: Tokens): string {
   ];
   assertUnique([t.color.dark, t.chart.dark, ...shared]);
   const dark = { ...t.color.dark, ...t.chart.dark };
-  // Light repeats every themed key so a nested [data-theme] subtree resolves aliases on itself.
+  // Light repeats every alias so a nested [data-theme] subtree resolves aliases on itself.
   const light = { ...t.color.dark, ...t.color.light, ...t.chart.dark, ...t.chart.light };
-  const rest = Object.assign({}, ...shared) as Vars;
+  // Equal in both themes and no alias: written once, as no subtree can read it otherwise.
+  const same = (k: string) => dark[k] === light[k] && !dark[k]!.includes('var(');
+  const of = (vars: Vars, once: boolean) => Object.fromEntries(Object.entries(vars).filter(([k]) => same(k) === once));
+  const rest = Object.assign(of(dark, true), ...shared) as Vars;
   return [
     HEADER,
-    block(':root,\n[data-theme="dark"]', dark, ['color-scheme: dark;']),
-    block('[data-theme="light"]', light, ['color-scheme: light;']),
+    block(':root,\n[data-theme="dark"]', of(dark, false), ['color-scheme: dark;']),
+    block('[data-theme="light"]', of(light, false), ['color-scheme: light;']),
     block(':root', rest),
     media('(prefers-reduced-transparency: reduce)', block(':root', t.hud.reduceTransparency)),
     block('[data-reduce-motion]', t.motion.reduceMotion),

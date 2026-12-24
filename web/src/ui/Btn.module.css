@@ -216,7 +216,7 @@
 }
 
 .primary {
-  --btn-fill: var(--ef-kit-cap-yellow);
+  --btn-fill: var(--ef-accent);
 }
 
 .secondary {
@@ -229,7 +229,7 @@
 }
 
 .danger {
-  --btn-fill: var(--ef-danger-kit-cap);
+  --btn-fill: var(--ef-danger-vivid);
   --btn-fg: var(--ef-danger-kit-cap-ink);
   --btn-gap: var(--ef-danger-kit-cap-gap);
   --btn-line: var(--ef-danger-kit-cap-line);

@@ -205,7 +205,7 @@
   bottom: 1px;
   left: calc(-1 * (var(--gt-ic-on) + 1px));
   width: 3px;
-  background: var(--ef-kit-ttab-bar);
+  background: var(--ef-accent);
 }
 
 @container (max-width: 420px) {

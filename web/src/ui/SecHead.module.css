@@ -15,7 +15,7 @@
 }
 
 .head[data-hue='yellow'] {
-  --sec-ink: var(--ef-set-title);
+  --sec-ink: var(--ef-accent-text);
   --sec-rule: var(--ef-set-rule);
   --sec-bar: var(--ef-set-title-bar);
 }

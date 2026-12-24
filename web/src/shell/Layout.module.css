@@ -133,7 +133,7 @@
   padding: 0 var(--ef-space-page);
   border-top: 1px solid var(--ef-line-subtle);
   background: var(--ef-canvas);
-  color: var(--ef-canvas-fg);
+  color: var(--ef-text-1);
 }
 
 .bottomBar:empty {

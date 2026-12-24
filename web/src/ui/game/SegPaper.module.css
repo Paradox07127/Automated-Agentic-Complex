@@ -5,3 +5,11 @@
   --plate-seg-knob-ink: var(--ef-kit-seg-paper-knob-ink);
   --plate-seg-ink: var(--ef-kit-seg-paper-ink);
 }
+
+/* A dark plate on a light page (the character page is light in both themes) keeps the switch's own look. */
+:global([data-theme='light'] [data-theme='dark']) .paper {
+  --plate-seg-track: initial;
+  --plate-seg-knob: initial;
+  --plate-seg-knob-ink: initial;
+  --plate-seg-ink: initial;
+}

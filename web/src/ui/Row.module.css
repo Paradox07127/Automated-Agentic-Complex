@@ -117,7 +117,7 @@
 .row[aria-pressed='true'] {
   background: var(--ef-mission-row-sel);
   --row-line: var(--ef-hud-ink);
-  --ef-focus: var(--ef-mission-row-sel-text);
+  --ef-focus: var(--ef-on-accent);
 }
 
 .row:focus-visible {
@@ -203,7 +203,7 @@
 
 .row[aria-pressed='true'] .ico {
   border-right-color: var(--ef-k-b30);
-  color: var(--ef-mission-row-sel-text);
+  color: var(--ef-on-accent);
 }
 
 .main {
@@ -280,7 +280,7 @@
 
 /* White text fails on the light band over the dark base, so the selected row reads dark (tokens: mission-row-sel-text). */
 .row[aria-pressed='true'] :is(.inner, .side) {
-  color: var(--ef-mission-row-sel-text);
+  color: var(--ef-on-accent);
 }
 
 .row[aria-pressed='true'] .sub {

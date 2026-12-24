@@ -127,8 +127,6 @@ html {
 /* The bundled face draws kanji in Simplified Chinese shapes; a Japanese UI takes them from 'EF Japanese'. On html itself so the :root composites (--ef-t-*) pick it up. */
 html:lang(ja) {
   --ef-font-sans: "EF Japanese","HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
-  --ef-font-ui: var(--ef-font-sans);
-  --ef-font-num: var(--ef-font-sans);
   --ef-font-mono: ui-monospace,Menlo,Consolas,var(--ef-font-sans);
 }
 

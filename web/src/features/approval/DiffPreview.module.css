@@ -21,7 +21,7 @@
   max-height: 160px;
   overflow: auto;
   background: var(--ef-base);
-  color: var(--ef-base-fg);
+  color: var(--ef-text-1);
   font: var(--ef-t-mono);
   white-space: pre;
 }

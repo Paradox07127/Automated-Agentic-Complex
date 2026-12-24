@@ -18,6 +18,7 @@ import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, Field, Fold, IconBtn, PresetField, ReadIssue, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
 import { DarkRow, FootBar, GameSeg, PowerState, StatusLamp } from '../../ui/game';
 import { MODELS_KEY } from '../settings/groups/BreezeModels';
+import { useAppTheme } from './useAppTheme';
 import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
@@ -157,6 +158,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   const qc = useQueryClient();
   const breezeLang = voice.language === 'zh' || voice.language === 'en' ? voice.language : null;
   const breeze = voiceInterface(provider) === 'breeze';
+  const theme = useAppTheme() ?? 'dark';
   const breezeVoice = useQuery({ queryKey: voiceKey(character), queryFn: () => readBreezeVoice(character), enabled: breeze });
   const breezeRefs = useQuery({
     queryKey: refsKey(character, breezeLang ?? 'zh'),
@@ -440,7 +442,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
     : resetBtn(cur.reference_id === null, () => set({ reference_id: null }));
   const advanced = (defaults: Partial<Record<Param, number | null>>) => (
     <Fold label={t('voice.advanced')} summary={t('voice.advancedSummary', { state: setParams > 0 ? t('voice.advancedSet', { count: setParams }) : t('voice.advancedDefault') })}>
-      <div className={rowStyles.plate} data-theme="dark">
+      <div className={rowStyles.plate} data-theme={theme}>
         {params.map((x) => {
           const fallback = defaults[x.key];
           const value = cur[x.key];
@@ -512,7 +514,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   const section = (title: string, rows: ReactNode, reset?: ReactNode) => (
     <>
       <SecHead title={title} right={reset} />
-      <div className={rowStyles.plate} data-theme="dark">
+      <div className={rowStyles.plate} data-theme={theme}>
         {rows}
       </div>
     </>

@@ -6,7 +6,7 @@
   height: 15px;
   /* 2 px on top only: lowers the figures 1 px so their ink, not the line box with its descent, sits centred. */
   padding: var(--ef-sp-2) var(--ef-sp-6) 0;
-  background: var(--ef-danger-kit-cap);
+  background: var(--ef-danger-vivid);
   color: var(--ef-danger-kit-cap-ink);
   font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;

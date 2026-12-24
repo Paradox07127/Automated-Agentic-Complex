@@ -13,7 +13,7 @@
 .tip {
   min-width: 0;
   overflow: hidden;
-  color: var(--ef-k-w60);
+  color: var(--ef-ink-soft);
   font: var(--ef-t-meta);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -35,10 +35,6 @@
   display: none;
 }
 
-:global([data-theme='light']) .tip {
-  color: var(--ef-k-b60);
-}
-
 /* Key hint (.a-hint): the key cap, then what it does in 12 px at 60 % white (55 % black on a light page); no plate. */
 .hint {
   composes: hit from '../../ui/Parts.module.css';
@@ -49,7 +45,7 @@
   align-items: center;
   gap: var(--ef-sp-6);
   padding: 0 var(--ef-sp-10);
-  color: var(--ef-k-w60);
+  color: var(--ef-ink-soft);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 18px var(--ef-font-sans);
   white-space: nowrap;
 }
@@ -64,10 +60,6 @@
   box-sizing: border-box;
   height: 18px;
   padding-top: var(--ef-sp-2);
-}
-
-:global([data-theme='light']) .hint {
-  color: var(--ef-k-b60);
 }
 
 .hint:hover {

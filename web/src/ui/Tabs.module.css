@@ -141,11 +141,11 @@
   right: -6px;
   width: 22px;
   height: 22px;
-  background: linear-gradient(var(--ef-kit-dot), var(--ef-kit-dot)) center / 8px 8px no-repeat;
+  background: linear-gradient(var(--ef-g-reddot), var(--ef-g-reddot)) center / 8px 8px no-repeat;
   filter: drop-shadow(0 0 3px var(--ef-kit-dot-glow));
 }
 
 :global(html[data-kit]) .mark {
-  background: var(--ef-kit-dot);
+  background: var(--ef-g-reddot);
   mask: url('/game-ui/kit/red_dot.png') center / 26px 26px no-repeat;
 }

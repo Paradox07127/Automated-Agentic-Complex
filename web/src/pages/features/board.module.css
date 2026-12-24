@@ -200,7 +200,7 @@
 }
 
 .alts[data-miss] .chip:not([data-on]) {
-  background: var(--ef-kit-tag-orange);
+  background: var(--ef-g-reddot);
   color: var(--ef-kit-tag-ink-light);
 }
 
@@ -214,8 +214,8 @@
 .warn {
   margin: var(--ef-sp-8) 0 0;
   padding: var(--ef-sp-6) var(--ef-sp-10);
-  box-shadow: inset 3px 0 0 var(--ef-kit-tag-orange);
-  background: color-mix(in srgb, var(--ef-kit-tag-orange) 15%, transparent);
+  box-shadow: inset 3px 0 0 var(--ef-g-reddot);
+  background: color-mix(in srgb, var(--ef-g-reddot) 15%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-small) var(--ef-font-sans);
 }
 
@@ -235,7 +235,7 @@
 }
 
 .sec > small {
-  color: var(--ef-kit-tag-orange);
+  color: var(--ef-g-reddot);
   font-weight: var(--ef-fw-regular);
   letter-spacing: 0;
 }
@@ -278,7 +278,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ef-kit-tag-orange);
+  color: var(--ef-g-reddot);
   font: inherit;
 }
 

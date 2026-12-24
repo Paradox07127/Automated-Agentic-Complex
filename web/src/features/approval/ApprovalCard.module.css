@@ -14,7 +14,7 @@
   border: var(--ef-lw-hair) solid var(--ef-line-subtle);
   border-radius: var(--ef-r-panel);
   background: var(--ef-raised);
-  color: var(--ef-raised-fg);
+  color: var(--ef-text-1);
   font: var(--ef-t-meta);
 }
 
@@ -155,7 +155,7 @@
   border: var(--ef-lw-hair) solid var(--ef-line-subtle);
   border-radius: var(--ef-r-panel);
   background: var(--ef-base);
-  color: var(--ef-base-fg);
+  color: var(--ef-text-1);
   font: var(--ef-t-mono);
   white-space: pre-wrap;
   word-break: break-all;

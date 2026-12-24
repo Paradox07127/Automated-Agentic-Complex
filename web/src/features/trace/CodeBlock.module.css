@@ -4,7 +4,7 @@
   border: var(--ef-lw-hair) solid var(--ef-line-subtle);
   border-radius: var(--ef-r-panel);
   background: var(--ef-base);
-  color: var(--ef-base-fg);
+  color: var(--ef-text-1);
 }
 
 .tools {

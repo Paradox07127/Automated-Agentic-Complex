@@ -18,6 +18,6 @@
 }
 
 .tag[data-state='lock'] {
-  background: var(--ef-kit-tag-orange);
+  background: var(--ef-g-reddot);
   color: var(--ef-kit-tag-ink-light);
 }

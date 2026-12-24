@@ -3,7 +3,7 @@
 .root {
   --annotate-line: var(--ef-popup-band);
   --annotate-glow: color-mix(in srgb, var(--ef-popup-band) 55%, transparent);
-  --annotate-edge: color-mix(in srgb, var(--ef-bg-canvas) 60%, transparent);
+  --annotate-edge: color-mix(in srgb, var(--ef-canvas) 60%, transparent);
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -84,7 +84,7 @@
   overflow-wrap: anywhere;
   font: var(--ef-fw-semibold) var(--ef-fs-title-1) / var(--ef-lh-title-1) 'Kaiti SC', 'KaiTi', 'Yu Kyokasho', cursive;
   color: var(--annotate-line);
-  text-shadow: 0 1px 2px var(--ef-bg-canvas), 0 0 4px var(--ef-paper);
+  text-shadow: 0 1px 2px var(--ef-canvas), 0 0 4px var(--ef-paper);
 }
 
 .write {

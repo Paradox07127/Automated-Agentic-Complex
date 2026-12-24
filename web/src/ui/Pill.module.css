@@ -1,8 +1,8 @@
 /* Capsule tag (board .g-tagy), shared by Pill and StatusTag: 17 px high, one of six hues by data-hue; lg is the value
    pill (board .g-pill, 20 high); the words name the state, the hue only repeats it. Outline looks: accent is a yellow frame, dashed is inferred. */
 .pill {
-  --pill-bg: var(--ef-kit-tag-grey);
-  --pill-fg: var(--ef-kit-tag-ink-light);
+  --pill-bg: var(--ef-tag-grey);
+  --pill-fg: var(--ef-tag-grey-ink);
   --pill-line: transparent;
   display: inline-flex;
   flex: none;
@@ -33,18 +33,10 @@
 
 .pill[data-size='lg'][data-hue='grey'] {
   --pill-bg: var(--ef-kit-pill);
-  --pill-fg: var(--ef-kit-pill-ink);
-}
-
-/* The second selector: a light area inside the dark app, but not a dark panel inside that area. */
-:global([data-theme='light']) .pill[data-hue='grey']:not(:global([data-theme='dark']) .pill),
-:global([data-theme='dark'] [data-theme='light']) .pill[data-hue='grey']:not(:global([data-theme='light'] [data-theme='dark']) .pill) {
-  --pill-bg: var(--ef-tag-grey);
-  --pill-fg: var(--ef-text-1);
 }
 
 .pill[data-hue='yellow'] {
-  --pill-bg: var(--ef-kit-tag-yellow);
+  --pill-bg: var(--ef-accent);
   --pill-fg: var(--ef-kit-tag-ink);
 }
 
@@ -54,17 +46,17 @@
 }
 
 .pill[data-hue='red'] {
-  --pill-bg: var(--ef-danger-kit-tag);
+  --pill-bg: var(--ef-danger-vivid);
   --pill-fg: var(--ef-kit-tag-ink-light);
 }
 
 .pill[data-hue='green'] {
-  --pill-bg: var(--ef-kit-tag-green);
+  --pill-bg: var(--ef-g-mission-green);
   --pill-fg: var(--ef-kit-tag-ink);
 }
 
 .pill[data-hue='orange'] {
-  --pill-bg: var(--ef-kit-tag-orange);
+  --pill-bg: var(--ef-g-reddot);
   --pill-fg: var(--ef-kit-tag-ink-light);
 }
 

@@ -44,7 +44,7 @@
   flex: none;
   width: var(--ef-lw-hair);
   height: 12px;
-  background: var(--ef-k-w40);
+  background: var(--ef-rule-soft);
 }
 
 .where > :is(.when, .cut) {
@@ -200,10 +200,6 @@
 
 :global([data-theme='light']) .where > .when {
   color: var(--ef-text-2);
-}
-
-:global([data-theme='light']) .rule {
-  background: var(--ef-k-b40);
 }
 
 :global([data-theme='light']) .scroll {
