@@ -7,7 +7,7 @@ export type * from './cardAction';
 export { isEnded, stateVisual } from './status';
 export { sortPending, versionOf } from './pending';
 export { dayKey, formatDuration, formatElapsed, formatMs, formatRemaining, isUrgent, localMidnight, nextMorning } from './time';
-export { fpsReadout, formatTokens } from './num';
+export { fpsReadout, formatTokens, parseTokens } from './num';
 export { ellipsize } from './text';
 export type * from './wire';
 export { activityLabel, CORRECTABLE_ACTIVITIES } from './activity';

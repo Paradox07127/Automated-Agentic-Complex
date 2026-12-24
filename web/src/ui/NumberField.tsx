@@ -18,6 +18,8 @@ export interface NumberFieldProps {
   prefix?: string;
   unit?: string;
   format?: (value: number) => string;
+  /** What `format` writes beyond a plain number, read back; null for other text. */
+  parse?: (text: string) => number | null;
   snap?: boolean;
   freeInput?: boolean;
   unread?: boolean;
@@ -28,7 +30,7 @@ export interface NumberFieldProps {
   onChange?: (value: number | null) => void;
 }
 
-export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, autoFocus, size, disabled, disabledReason, onChange }: NumberFieldProps) {
+export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, parse, snap, freeInput, unread, autoFocus, size, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');
   const shown = value == null && unread ? min : value;
   const [draft, setDraft] = useState<string | null>(null);
@@ -36,6 +38,7 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
   const [note, tell] = useValueNote({ label, min, max, unit });
   const text = draft ?? (shown == null ? '' : format && !focused ? format(shown) : String(shown));
 
+  const read = (text: string) => (shown != null && text.trim() === format?.(shown) ? shown : (parse?.(text) ?? parseNumber(text)));
   const put = (v: number | null) => {
     setDraft(null);
     if (v !== shown) onChange?.(v);
@@ -44,12 +47,12 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
   const commit = () => {
     if (draft === null || disabled) return setDraft(null);
     if (draft.trim() === '') return nullable ? put(null) : setDraft(null);
-    const n = parseNumber(draft);
+    const n = read(draft);
     tell(n);
     if (Number.isNaN(n)) return setDraft(null);
-    put(clamp(snap && !freeInput ? Math.round(n / step) * step : n));
+    put(n === shown ? n : clamp(snap && !freeInput ? Math.round(n / step) * step : n));
   };
-  const typed = draft === null ? NaN : parseNumber(draft);
+  const typed = draft === null ? NaN : read(draft);
   const cur = Number.isNaN(typed) ? shown : typed;
   const by = (steps: number) => {
     if (disabled) return;

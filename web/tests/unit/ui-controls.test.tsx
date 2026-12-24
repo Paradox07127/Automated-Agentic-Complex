@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { toast, ToastHost } from '../../src/shell/toast';
+import { formatTokens, parseTokens } from '../../src/domain';
 import { Btn, Menu, NumberField, RadioDot, Select, Slider, Switch, Toast } from '../../src/ui';
 
 afterEach(cleanup);
@@ -99,4 +100,23 @@ it('later notices, and the same failure again, push no unread failure out, and s
   act(() => toast('没删除', { severity: 'danger' }));
   act(() => toast('已复制'));
   expect(shown()).toEqual(['没保存', '没发出', '没删除', '已复制']);
+});
+
+it('a number box takes back what it shows, and a count written with K or M', () => {
+  const change = vi.fn();
+  render(<NumberField label="上下文长度" value={131_072} min={4096} max={2_000_000} step={4096} int snap freeInput format={formatTokens} parse={parseTokens} onChange={change} />);
+  const box = screen.getByRole('spinbutton') as HTMLInputElement;
+  const enter = (value: string) => {
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value } });
+    fireEvent.blur(box);
+  };
+  const shown = box.value;
+  enter(shown);
+  enter('128 Q');
+  expect(change).not.toHaveBeenCalled();
+  enter('128K');
+  enter('1.5m');
+  enter('200000');
+  expect(change.mock.calls).toEqual([[128_000], [1_500_000], [200_000]]);
 });
