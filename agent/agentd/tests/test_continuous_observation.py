@@ -146,10 +146,11 @@ class ObservationTests(unittest.TestCase):
 
     def test_a_start_that_cannot_read_the_switches_reads_nothing_stored_before_it_and_deletes_none(self):
         self.ready();kept=[self.record('Compile failed'),self.picture(),self.hook(tool_name='exec_command',tool_input={'command':'Compile'})]
+        now=time.time();self.o.clock=lambda:now  # one tick of a coarse clock
         self.tasked();consent=self.server.consent
         def restart(unread):
             consent.unread_at_start=unread
-            self.c.observations=self.o=ObservationService(self.c)
+            self.c.observations=self.o=ObservationService(self.c,lambda:now)
         self.addCleanup(setattr,consent,'unread_at_start',False)
         restart(True)
         self.assertEqual(([self.o.get(i) for i in kept],self.found(),self.o.read(kept[0]),self.o.tasks(),self.o.coding(0)),
