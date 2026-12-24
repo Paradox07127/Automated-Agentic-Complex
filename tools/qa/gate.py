@@ -63,7 +63,7 @@ DRIFT_LIMIT = 20
 UNHASHED_DIRS = {*source_fingerprint.EXCLUDED_PARTS, 'build', 'obj', '.venv'}
 # Suites that read the character library the checkout's release profile names; their keys cover its current.json.
 LIBRARY_SUITES = {'agentd-smoke', 'charbuild-sources', 'charbuild-chain', 'player-core', 'metal-native-pack', 'metal-host',
-                  'renderer-private', 'generated-motion-library'}
+                  'renderer-private', 'generated-motion-library', 'renderer-win-present'}
 # Seconds a suite (each module of a suite with modules) may run.
 SUITE_TIMEOUT = 1800
 # A module of a modules suite is stopped at 10 times its last run, at least MODULE_FLOOR s, at most SUITE_TIMEOUT.
