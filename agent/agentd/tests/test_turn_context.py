@@ -2,7 +2,6 @@
 import json
 from pathlib import Path
 import sys
-import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -11,6 +10,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
 from character_agent.services.knowledge import NOTED_NOTE  # noqa: E402
+from daemon.line import Line  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
@@ -35,7 +35,8 @@ class TurnContextTests(unittest.TestCase):
 
     def prepare(self, text, **trace):
         self.index += 1
-        answer = self.c.prepare('turn-' + str(self.index), text, threading.Event(),
+        self.asked = Line(self.server)
+        answer = self.c.prepare('turn-' + str(self.index), text, self.asked,
                                 self.server.turn_generation, 'text', {'remember': True, 'history': -1, **trace})
         self.assertIsNone(answer.error)
         return answer
@@ -71,6 +72,7 @@ class TurnContextTests(unittest.TestCase):
         for text in ('window "收件箱"', 'typed: "写给 [已遮蔽:邮箱]"', 'selected "选中的字"', '回电 [已遮蔽:电话]，周五交稿'):
             self.assertIn(text, shared)
         self.assertNotIn('旧窗口"', shared)  # the summary covers it
+        self.assertIn('sessions', self.asked.kinds)  # what of the live context it was given: a deletion of that cuts the line
         for on, gone in (({'window_text': True}, '写给'), ({'typed_text': True}, '选中的字')):
             with self.subTest(on=on):
                 self.assertNotIn(gone, prompt(**on))
@@ -173,7 +175,7 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('just read as its controls', self.sessions[-1].calls[-1]['prompt'])
 
     def tap(self, line_id):
-        answer = self.c.prepare(line_id, '', threading.Event(), self.server.turn_generation, 'tap',
+        answer = self.c.prepare(line_id, '', Line(self.server), self.server.turn_generation, 'tap',
                                 {'remember': True, 'history': -1})
         self.assertIsNone(answer.error)
         return answer
@@ -204,7 +206,7 @@ class TurnContextTests(unittest.TestCase):
     def test_the_openings_of_her_event_lines_pass_egress(self):
         from brain.persona import cue
         self.said(cue('back', '管理员 came back.', 'Welcome them back.'), 'token=42，测试还开着。')
-        answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), threading.Event(),
+        answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), Line(self.server),
                                 self.server.turn_generation, 'proactive', {'remember': True, 'history': -1})
         self.assertIsNone(answer.error)
         tail = [s for s in self.sessions if s.calls][-1].calls[-1]['prompt'].split('</observed_context>', 1)[1]
@@ -220,7 +222,7 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn('postgres://root:[已遮蔽:', call['prompt'])
         self.assertNotIn('Wind0wPw77', str(call))
         # An event of the app's own may quote a window title.
-        self.c.prepare('event-1', '<event kind="back">\n' + shown + '\n</event>', threading.Event(), self.server.turn_generation,
+        self.c.prepare('event-1', '<event kind="back">\n' + shown + '\n</event>', Line(self.server), self.server.turn_generation,
                        'proactive', {'remember': True, 'history': -1})
         self.assertNotIn('Wind0wPw77', str([s.calls for s in self.sessions]))
 

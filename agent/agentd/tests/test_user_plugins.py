@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from character_agent.integration import turn_mode
 from daemon.agentd_server import AgentdServer
+from daemon.line import Message
 from plugins.manifest import MAX_BYTES, PluginError, load
 from plugins.store import UserPlugins
 from test_plugin_routes import request
@@ -215,7 +216,7 @@ class RoutesTest(Scratch):
         self.server.server_port = 48810
         self.server.user_plugins = self.store()
         self.said = []
-        self.server.say = lambda text, **options: self.said.append((text, options)) or (202, {"line_id": "l1"})
+        self.server.say = lambda said: self.said.append(said) or (202, {"line_id": "l1"})
 
     def install(self, manifest=EXAMPLE):
         status, body = request(self.server, "POST", "/plugins/install", {"path": str(package(self.tmp / "src", manifest))})
@@ -252,9 +253,8 @@ class RoutesTest(Scratch):
             self.assertEqual(self.said, [])
             self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/translate", {"look_window": window}),
                              (202, {"line_id": "l1"}))
-        self.assertEqual(self.said, [("把截图里的字翻成en，用一两句话告诉我。", {
-            "source": "text", "remember": False, "look": True, "look_window": window, "quote": None,
-            "surface": f"plugin:{ID}.translate", "plugin": f"{ID}.translate"})])
+        self.assertEqual(self.said, [Message("把截图里的字翻成en，用一两句话告诉我。", remember=False, look=True, look_window=window,
+                                            surface=f"plugin:{ID}.translate", plugin=f"{ID}.translate")])
 
     def test_a_plug_in_made_in_the_app_runs_with_what_it_reads_and_stays_after_a_restart(self):
         window = {"window_id": 5, "pid": 7, "app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes.txt"}
@@ -270,8 +270,8 @@ class RoutesTest(Scratch):
                     self.assertEqual(request(self.server, "POST", path, {}), (400, {"error": "input_missing", "input": reads}))
                 self.said.clear()
                 self.assertEqual(request(self.server, "POST", path, sent)[0], 202)
-                (text, options), = self.said
-                self.assertEqual((text, options["remember"], options["look"], options["look_window"], options["quote"]),
+                said, = self.said
+                self.assertEqual((said.text, said.remember, said.look, said.look_window, said.quote),
                                  ("用{一}句话说", False, reads == "screenshot", sent.get("look_window"), sent.get("quote")))
 
     def test_editing_one_made_in_the_app_keeps_it_off_and_touches_no_imported_one(self):

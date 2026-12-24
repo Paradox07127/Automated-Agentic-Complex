@@ -1,9 +1,9 @@
 """How every character calls the user comes from the memory's name fact: the prompts read it."""
-import threading
 import unittest
 import uuid
 
 import support  # noqa: F401
+from daemon.line import Line
 from character_agent.services.memory_service import MemoryTurn
 
 from brain.persona import CALLED_RULE  # noqa: E402
@@ -33,10 +33,11 @@ class SaidNameTest(unittest.TestCase):
         import test_server
         self.server.speech = test_server.FakeRelay()
         self.c.engine.session_factory_override = lambda definitions: self.chats.append(FakeSession(chat)) or self.chats[-1]
-        s, line = self.server, "turn-" + text
-        trace = s._open_trace(line, s.turn_generation, "text", text, remember=True)
-        trace["conversation_id"] = s._active_conversation()
-        s._run_character_line(line, text, threading.Event(), s.turn_generation, trace=trace, remember=True)
+        s = self.server
+        line = Line(s, "turn-" + text, s.turn_generation, "text", text)
+        line.trace = s._open_trace(line.line_id, s.turn_generation, "text", text, remember=True)
+        line.trace["conversation_id"] = s._active_conversation()
+        line.run()
         return self.chats[-1].calls[-1]["prompt"]
 
     def test_a_name_marked_not_to_mention_again_is_not_used(self):

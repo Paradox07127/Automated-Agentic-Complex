@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.line import Message  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.facing_decisions import GLANCE_LEASE  # noqa: E402
@@ -139,7 +140,7 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
 
         self.script = script
         self.server.usage = UsageMeter(self.db, lock=self.server.history.lock)
-        status, body = self.server.say("你好")
+        status, body = self.server.say(Message("你好"))
         self.assertEqual(status, 202, body)
         until(self, lambda: not self.server._live_lines, timeout=HANG)
         events = self.server.trace.turn(body["trace_id"])["events"]

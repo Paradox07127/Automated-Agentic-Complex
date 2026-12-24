@@ -7,6 +7,7 @@ import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from daemon.line import Line
 from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
 from sessions.tasks import TaskLedger
@@ -321,7 +322,7 @@ class ChatInjectionTest(ServerFixture):
             "partial": True, "sources": [], "requires": []})
 
     def prompt(self, text, remember=True, **options):
-        answer = self.c.prepare('turn-' + text, text, threading.Event(), self.server.turn_generation, 'text',
+        answer = self.c.prepare('turn-' + text, text, Line(self.server), self.server.turn_generation, 'text',
                                 {'remember': remember, 'history': -1}, **options)
         self.assertIsNone(answer.error)
         return self.sessions[-1].calls[-1]['prompt']

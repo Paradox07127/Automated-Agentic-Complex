@@ -171,8 +171,8 @@ class LifecycleMixin:
                 and self.capture.result(self._look) == "pending"
             if self._live_lines or self._voiced is not None or look_pending:
                 self.cancel_turn("client_cancel")
-                for cancel in tuple(self._live_lines):
-                    cancel.set()
+                for line in tuple(self._live_lines):
+                    line.set()
 
     def _wait_for_closing_turns(self, deadline):
         while self._live_lines and time.monotonic() < deadline:
@@ -195,7 +195,7 @@ class LifecycleMixin:
         with self.runs.lock:
             rows = self.runs.db.execute("SELECT run_id,dependencies FROM character_runs WHERE ended_at IS NULL OR ended_at>=?",
                                         (since,)).fetchall()
-        seen = {run_id for run_id, kinds in tuple(self._line_context.values()) if set(kinds) & set(SEEN)}
+        seen = self.runs_that_read(SEEN)
         affected = {run_id for run_id, raw in rows
                     if run_id in seen or any(d.get("source") in DERIVED for d in json.loads(raw))}
         affected |= self.runs.continuations(affected)

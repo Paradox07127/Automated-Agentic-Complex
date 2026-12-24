@@ -438,9 +438,8 @@ class KernelLines:
         used = []
         context = self.server.context(wait, refused, used)
         self.server.mouth.window = [turn for _, turn in self.server.window()]
-        material = self.server._line_material.pop(cancel, None)
-        self.server._line_context[cancel] = (line_id, {kind for kind, _ in used})
-        return MouthReply(self.server.mouth, material or context)
+        cancel.kinds = {kind for kind, _ in used}
+        return MouthReply(self.server.mouth, cancel.material or context)
 
     def delivered(self, line_id):
         pass

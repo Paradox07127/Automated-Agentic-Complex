@@ -10,11 +10,10 @@ LOG = logging.getLogger(__name__)
 
 
 class MemorySyncMixin:
-    def _use_facts(self, trace, cancel, facts):
+    def _use_facts(self, line, facts):
         """facts: those the reply was given; which of them it says is recorded once its words are known."""
         with self._write_lock:
-            self._turn_facts = {"line_id": trace["turn_id"], "cancel": cancel,
-                                "facts": [(fact["fact_id"], fact["version"], fact["text"]) for fact in facts]}
+            self._turn_facts = {"line": line, "facts": [(fact["fact_id"], fact["version"], fact["text"]) for fact in facts]}
 
     def _facts_deleted(self, fact_ids):
         self.delete_facts(fact_ids, lambda: None)
@@ -58,8 +57,8 @@ class MemorySyncMixin:
                 remember(self._erased, run_id, True, LINE_ENTRIES)
         said = [line_id for fact_id in fact_ids for line_id in self.memory.lines(fact_id)]
         turn = self._turn_facts
-        if turn is not None and turn["cancel"] in self._live_lines and fact_ids & {fact_id for fact_id, *_ in turn["facts"]}:
-            said.append(turn["line_id"])
+        if turn is not None and turn["line"] in self._live_lines and fact_ids & {fact_id for fact_id, *_ in turn["facts"]}:
+            said.append(turn["line"].line_id)
         if not said and not speaking:
             return
         with self._mouth_lock:
@@ -82,12 +81,11 @@ class MemorySyncMixin:
     def _context_changed(self, kind, *, reason="context_changed", since=None):
         if self.character_agent is not None:
             self.character_agent.cancel(reason, context_kind=kind, since=since)
-        line = self._line_cancel
+        line = self._line
         live = line in self._live_lines and not line.is_set()
-        line_id, kinds = self._line_context.get(line, (None, ()))
-        if kind not in kinds or not (live or self.speech is not None and self._voiced is not None
-                                     and self._voiced[0] == line_id and self.speech.busy()):
+        if kind not in line.kinds or not (live or self.speech is not None and self._voiced is not None
+                                     and self._voiced[0] == line.line_id and self.speech.busy()):
             return False
         if live:
-            self._context_cut.add(line)
+            line.context_cut = True
         return self.cancel_turn("context_cleared")[2]["line"]

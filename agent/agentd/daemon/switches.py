@@ -185,7 +185,7 @@ class SwitchesMixin:
                     checkpoint(self.memory)
                 self._assembled = None
                 for line in tuple(self._live_lines):
-                    self._context_cut.add(line)
+                    line.context_cut = True
                     line.set()
                 if self._live_lines:
                     self.cancel_turn("context_cleared")

@@ -3,6 +3,7 @@ import threading
 import unittest
 
 from support import HANG, until
+from daemon.line import Message
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
 from test_plugin_routes import request
@@ -22,7 +23,7 @@ class ChatRouteTests(unittest.TestCase):
 
     def test_quote_uses_only_the_named_topics_displayed_words(self):
         s = self.server
-        self.assertEqual(s.say('first question')[0], 202)
+        self.assertEqual(s.say(Message('first question'))[0], 202)
         self.wait_settled()
         path = '/conversations/' + s.history.conversations.active + '/messages'
         ident = s.history.page()[0][0]['turn_id']
@@ -49,7 +50,7 @@ class ChatRouteTests(unittest.TestCase):
             if event == 'conversation' or event == 'line' and data['final']:
                 reads.append(request(s, 'GET', '/conversations')[1]['busy'])
         s.feed.publish = read_after
-        self.assertEqual(s.say('first question')[0], 202)
+        self.assertEqual(s.say(Message('first question'))[0], 202)
         self.wait_settled()
         until(self, lambda: reads and not reads[-1], HANG)
 
@@ -61,7 +62,7 @@ class ChatRouteTests(unittest.TestCase):
             stopped.wait(HANG)
         self.sessions[-1].script = slow
         reads.clear()
-        self.assertEqual(s.say('second question')[0], 202)
+        self.assertEqual(s.say(Message('second question'))[0], 202)
         self.assertTrue(going.wait(HANG))
         s.cancel_turn('client_cancel')
         until(self, lambda: reads, HANG)  # the page shows the stop at once, before the run has let go
@@ -71,7 +72,7 @@ class ChatRouteTests(unittest.TestCase):
 
     def test_the_turn_being_answered_is_read_whole_until_it_ends(self):
         s, going, over = self.server, threading.Event(), threading.Event()
-        self.assertEqual(s.say('first question')[0], 202)
+        self.assertEqual(s.say(Message('first question'))[0], 202)
         self.wait_settled()
         path = '/conversations/' + s.history.conversations.active + '/turns'
 
@@ -83,7 +84,7 @@ class ChatRouteTests(unittest.TestCase):
             going.set()
             over.wait(HANG)
         self.sessions[-1].script = slow
-        line = s.say('second question', source='voice')[1]['line_id']
+        line = s.say(Message('second question', source='voice'))[1]['line_id']
         self.assertTrue(going.wait(HANG))
         said = lambda: [i['data'] for i in s.feed.since(0) if i.get('event') == 'line' and i['data']['line_id'] == line]  # noqa: E731
         until(self, lambda: ''.join(d['text_delta'] for d in said()) == 'One, two', HANG)

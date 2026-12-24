@@ -199,9 +199,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             quoted.append('\nYour line the user is replying to: "' + replied + '"')
         directives.append('This message replies to your line quoted in the material; carry on from it.' if replied
                           else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
-    material = server._line_material.pop(cancel, None)
-    if material:
-        quoted.append("\nReminder source material: " + material)
+    if cancel.material:
+        quoted.append("\nReminder source material: " + cancel.material)
     lore_parts = []
     for tier, header in LORE_LABELS.items():
         entries = [f"\n- {entry['text']}" for entry in lore if entry["tier"] == tier]
@@ -212,7 +211,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     dynamic_context = egress.observed(context).lstrip("\n")
     lore_block = egress.observed("\n".join(lore_parts)) if lore_parts else ""
     directives_text = egress.observed("\n".join(directives)) if directives else ""
-    server._line_context[cancel] = (line_id, {kind for kind, _ in used})
+    cancel.kinds = {kind for kind, _ in used}
     # Stable material (lore) precedes dynamic per-turn context and Local time to maximize prompt prefix reuse.
     parts = [part for part in (lore_block, dynamic_context) if part]
     episode = knowledge.recalled_episode(text, max_chars=RECALLED_EPISODE_CHARS)

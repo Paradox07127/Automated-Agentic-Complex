@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from daemon.line import Line
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.routes.http import route
@@ -59,10 +60,10 @@ class AgentItemStreamTests(unittest.TestCase):
 
     def deliver(self, remember=True, run='run'):
         s = self.server
-        cancel = threading.Event()
-        trace = s._open_trace(run, s.turn_generation, 'text', 'Question', remember=remember)
-        trace['conversation_id'] = s._active_conversation()
-        s._run_character_line(run, 'Question', cancel, s.turn_generation, trace=trace, remember=remember)
+        line = Line(s, run, s.turn_generation, 'text', 'Question')
+        line.trace = s._open_trace(run, s.turn_generation, 'text', 'Question', remember=remember)
+        line.trace['conversation_id'] = s._active_conversation()
+        line.run()
 
     def events(self, kind):
         return [e['data'] for e in self.server.feed.since(0) if e['event'] == kind]

@@ -17,6 +17,7 @@ from daemon.error_record import ErrorLog
 from daemon.inbox import Inbox
 from daemon.ingest import IngestMixin
 from daemon.lifecycle import LifecycleMixin
+from daemon.line import Line
 from daemon.memory_sync import MemorySyncMixin
 from daemon.rituals_glue import RitualsGlueMixin
 from daemon.speech_control import SpeechControlMixin
@@ -302,15 +303,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         """Plug-in id -> what else its switch does while agentd runs, called with whether it runs now."""
         self.session_logs = None
         self.spatial_thread = None
-        self._line_cancel = threading.Event()
         self._live_lines = set()
+        self._line = self._last_delivered = Line(self)  # the newest line of the main session; the last one that delivered
         self._voice_trials = set()
-        self._side_lines = set()
-        self._line_context = {}
-        self._line_consent = {}
-        self._line_material = {}
-        self._context_cut = set()
-        self._user_cut = set()
         self._turn_lock = threading.RLock()
         self._look = None  # request_id the current turn waits for
         self._looks = set()  # request_ids of implicit looks asked for under _turn_lock, which a stop withdraws

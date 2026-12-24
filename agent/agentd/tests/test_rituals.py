@@ -10,6 +10,7 @@ import support
 import test_server
 from test_thoughts import FakeSemantic
 
+from daemon.line import Line
 from brain.egress import EgressPolicy
 from daemon.start_behavior import start_thoughts
 from infra.store import open_store
@@ -128,26 +129,26 @@ class FirstGreetingTest(test_server.FeedServerCase):
                 self.assertEqual(self.said(), [("ritual", "morning")])
 
     def test_do_not_disturb_that_starts_while_she_words_it_keeps_it_for_later(self):
-        started = self.server._run_character_line
+        run = Line.run
 
-        def disturbed(*args, **kwargs):
+        def disturbed(line, **asked):
             self.server.gate.dnd = True
-            started(*args, **kwargs)
-        with patch.object(self.server, "_run_character_line", disturbed):
+            run(line, **asked)
+        with patch.object(Line, "run", disturbed):
             self.assertEqual(self.returns(8), [])
         self.server.gate.dnd = False
         self.assertEqual(self.said(), [("ritual", "morning")])
 
     def test_a_message_that_cuts_it_while_she_words_it_only_puts_it_off_and_a_stop_ends_it(self):
-        started = self.server._run_character_line
+        run = Line.run
         for cut, said in (("supersede", [("ritual", "morning")]), ("stop", [])):
-            def interrupted(*args, **kwargs):
+            def interrupted(line, **asked):
                 self.server._cut(cut)
-                started(*args, **kwargs)
+                run(line, **asked)
             with self.subTest(cut):
                 self.db.execute("DELETE FROM ritual_log")
                 self.db.commit()
-                with patch.object(self.server, "_run_character_line", interrupted):
+                with patch.object(Line, "run", interrupted):
                     self.assertEqual(self.returns(8), [])
                 self.assertEqual([self.said(), self.said()], [said, []])
 

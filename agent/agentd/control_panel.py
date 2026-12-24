@@ -4,6 +4,7 @@ from api.views import _add_failures, _add_guide_actions
 from character_agent.services.taken_back import stop_readers
 from daemon.constants import MAX_MESSAGE, say_text
 from daemon.lifecycle import line_end
+from daemon.line import Message
 from infra.store import checkpoint
 from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
 
@@ -97,7 +98,7 @@ def route(h, method, path):
                                                'text': row['user_text'] if user else row['reply']}
             if answered is not None:
                 return reply(*controller.answer(*answered))
-            return reply(*server.say(body['text'], conversation_id=ident, **options))
+            return reply(*server.say(Message(body['text'], conversation_id=ident, **options)))
         with server._switch_lock:
             if server.closing:
                 return reply(503, {'error': 'unavailable'})

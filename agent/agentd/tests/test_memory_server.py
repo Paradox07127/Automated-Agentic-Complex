@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.line import Message  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from character_library import Library  # noqa: E402
@@ -110,7 +111,7 @@ class RememberTest(MemoryServerCase):
     def test_a_plug_in_action_leaves_no_row_and_no_words_in_the_trace(self):
         said = "nomem-marker-7c1f今天好累"
         conn, response = self.open_feed()
-        status, body = self.server.say(said, remember=False)
+        status, body = self.server.say(Message(said, remember=False))
         self.assertEqual(status, 202)
         self.lines_until_final(response)
         conn.close()
@@ -374,7 +375,7 @@ class DerivedFactsTest(MemoryServerCase):
         self.server.sync_privacy()
         facts, other, line_id, count = self.derive([self.episode(self.now - 1200)], ["obs-1"])
         config.write_text(json.dumps({"share_screen_text": False}), encoding="utf-8")
-        with self.server._mouth_lock:  # a line holds it while it reads its context (_run_line)
+        with self.server._mouth_lock:  # a line holds it while it reads its context (Line.deliver)
             noticed = threading.Thread(target=self.server.sync_privacy, daemon=True)
             noticed.start()
             noticed.join(HANG)

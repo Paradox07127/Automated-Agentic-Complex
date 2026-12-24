@@ -1,6 +1,7 @@
 import re
 
 from daemon.constants import MAX_MESSAGE, say_text
+from daemon.line import Message
 from plugins.manifest import text as pick
 
 
@@ -34,6 +35,6 @@ def run(server, plugin_id, action_id, typed=None, quote=None, look_window=None):
     if "typed" in inputs:
         prompt += "\n\n" + typed
     name = f"{plugin_id}.{action_id}"
-    return server.say(prompt, source="text", remember=False, look="screenshot" in inputs,
-                      look_window=look_window if "screenshot" in inputs else None,
-                      quote=quote if "selection" in inputs else None, surface="plugin:" + name, plugin=name)
+    return server.say(Message(prompt, remember=False, look="screenshot" in inputs,
+                              look_window=look_window if "screenshot" in inputs else None,
+                              quote=quote if "selection" in inputs else None, surface="plugin:" + name, plugin=name))

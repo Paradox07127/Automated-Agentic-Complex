@@ -109,7 +109,7 @@ class SpeechControlMixin:
 
     def _line_facts(self, line_id):
         turn = self._turn_facts
-        return turn["facts"] if turn is not None and turn["line_id"] == line_id else []
+        return turn["facts"] if turn is not None and turn["line"].line_id == line_id else []
 
     def _dropped(self, voiced):
         if voiced is None:
@@ -181,12 +181,18 @@ class SpeechControlMixin:
                 self.speech.generation = self.turn_generation
             return self.turn_generation
 
+    def _sides(self):
+        return [line for line in tuple(self._live_lines) if line.side]
+
+    def runs_that_read(self, kinds):
+        """The runs of the lines that are live, or were last of the main session, whose context held one of kinds."""
+        return {line.line_id for line in (*tuple(self._live_lines), self._line, self._last_delivered) if line.kinds & set(kinds)}
+
     def cancel_turn(self, reason, generation=None, line_id=None):
         """("stale_line", None) unless line_id is None or names a line still live or speaking."""
         with self._turn_lock:
             if line_id is not None:
-                lines = [c for c in (self._line_cancel, *self._side_lines) if c in self._live_lines and not c.is_set()]
-                current = {c.line_id for c in lines}
+                current = {line.line_id for line in (self._line, *self._sides()) if line in self._live_lines and not line.is_set()}
                 if self.speech is not None and self._voiced is not None and self.speech.busy():
                     current.add(self._voiced[0])
                 if line_id not in current:
@@ -197,17 +203,17 @@ class SpeechControlMixin:
         if self.character_agent is None or not self.character_agent.busy():
             return kind
         if line_id is not None:
-            spare = line_id != getattr(self._line_cancel, "line_id", None)
+            spare = line_id != self._line.line_id
         else:
-            spare = any(c in self._live_lines and not c.is_set() for c in tuple(self._side_lines))
+            spare = any(not side.is_set() for side in self._sides())
         return KEEPS[kind] if kind == "barge_in" or spare else kind
 
     def stop_turn(self, kind, generation=None, line_id=None):
         """("not_stopped",) when the harness run of a line it ended still runs STOP_WAIT seconds later."""
         with self._turn_lock:
             kind = self._keeping(kind, line_id)
-            ending = {c.line_id for c in ([self._line_cancel] if CUTS[kind]["line"] else []) + self._ending_sides(kind)
-                      if c in self._live_lines}
+            ending = {line.line_id for line in ([self._line] if CUTS[kind]["line"] else []) + self._ending_sides(kind)
+                      if line in self._live_lines}
             result = self.cancel_turn(kind, generation, line_id)
             if result[0] == "stale_line" and line_id in ending and self._harness_runs({line_id}):
                 result = "cancelled", self.turn_generation, {"line": False, "speech": False, "observation": False}
@@ -230,11 +236,11 @@ class SpeechControlMixin:
 
     def _ending_sides(self, kind):
         which = CUTS[kind]["sides"]
-        return [side for side in tuple(self._side_lines)
-                if which == "all" or which and (not getattr(side, "running", None) or side.running["reply"])]
+        return [side for side in self._sides()
+                if which == "all" or which and (not (running := side.running) or running["reply"])]
 
     def _end_sides(self, sides, reason):
-        cut = any(side in self._live_lines and not side.is_set() for side in sides)
+        cut = any(not side.is_set() for side in sides)
         for side in sides:
             side.set()
         if sides and self.character_agent is not None:
@@ -262,8 +268,8 @@ class SpeechControlMixin:
                 self.character_agent.tools.desktop.stop(kind)
             sides = self._ending_sides(kind)
             if row["by"] is not None:
-                self._cancel_requested(row["by"], ([self._line_cancel] if row["line"] else []) + sides)
-            line, cut = self._line_cancel, False
+                self._cancel_requested(row["by"], ([self._line] if row["line"] else []) + sides)
+            line, cut = self._line, False
             if row["line"]:
                 cut = line in self._live_lines and not line.is_set()
                 line.set()
@@ -272,10 +278,10 @@ class SpeechControlMixin:
                 if line in self._live_lines and self.character_agent is not None:
                     self.character_agent.cancel("turn_cancelled")
             cut = self._end_sides(sides, reason) or cut
-            going = [side for side in tuple(self._side_lines) if not side.is_set()]
+            going = [side for side in self._sides() if not side.is_set()]
             if row["by"] == "ptt":
                 for side in going:
-                    side.trace["held"] = True  # the user is speaking: its answer is only shown
+                    side.held = True  # the user is speaking: its answer is only shown
             voiced = self._voiced
             # before the generation moves: a clause_end stream must be kept before its relay sees the new one
             speech = self._cancel_speech(reason, immediate=row["speech"] == "immediate")
@@ -308,7 +314,8 @@ class SpeechControlMixin:
     def _cancel_requested(self, by, lines):
         """Call once, before the generation moves."""
         if by != "system":
-            self._user_cut.update(line for line in lines if line in self._live_lines)
+            for line in lines:
+                line.user_cut = True
         trace = self._turn_trace
         if trace is None or trace["cancel"] is not None \
                 or trace["done"] and not (self.speech is not None and self.speech.busy()):

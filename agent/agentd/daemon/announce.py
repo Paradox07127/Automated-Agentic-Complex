@@ -14,7 +14,7 @@ from character_agent.services.observation import expire as expire_observations
 from character_agent.services.work import coding_session
 from daemon.error_record import WINDOW_S
 from daemon.lifecycle import derived_stores
-from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
+from daemon.line import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
 from observation.summary import Summarizer
 from observation.timeline import KEEP_S
@@ -258,7 +258,7 @@ class AnnounceMixin:
         for run in runs:
             with FAILURES("submit_schedule"):
                 self._submit_schedule(store, run)
-        # before the reports: a claimed line that ends unvoiced meanwhile clears it (_unvoiced)
+        # before the reports: a claimed line that ends unvoiced meanwhile clears it (_report_unvoiced)
         self._reports_marker, self._reports_retry_at = marker, float("inf")
         untold = [work for work in self._ended_work() if not self._tell_work(work)]
         if untold:

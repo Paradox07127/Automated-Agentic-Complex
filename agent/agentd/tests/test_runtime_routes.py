@@ -16,6 +16,7 @@ from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import DEFAULTS, RuntimeSettings, engine_on
 from daemon.agentd_server import AgentdServer
+from daemon.line import Message
 import test_character_agent_semantic as semantic_fixture
 import test_route_registry
 from test_character_agent_runtime import FakeSession
@@ -105,7 +106,7 @@ class RuntimeRouteTests(unittest.TestCase):
         self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local'})
         signed_in[0] = False
         clock[0] += 60; self.request('GET'); self.quiet()
-        said = lambda: self.server.say('你好', conversation_id='other')[1]['error']  # noqa: E731
+        said = lambda: self.server.say(Message('你好', conversation_id='other'))[1]['error']  # noqa: E731
         self.assertEqual(said(), 'native_login_required')
         signed_in[0] = True
         self.assertEqual(said(), 'conversation_not_active')

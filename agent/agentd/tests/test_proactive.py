@@ -157,6 +157,21 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.assertIn(thoughts[0], json.dumps(self.model.calls[-1], ensure_ascii=False))
         self.assertNotIn("is done", json.dumps(self.model.calls[-1]))
 
+    def test_a_report_that_outlives_a_clear_of_the_history_leaves_no_words(self):
+        self.server.character_agent.end_waiting = self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
+        self.server.character_agent.deliveries = None
+        asked = []
+
+        def recheck():
+            asked.append(len(asked))
+            if len(asked) == 2:  # its words are about to show
+                self.server.clear_history()
+            return True
+        self.assertTrue(self.server.claim_line("one", "SECRET is done", recheck=recheck, plain="SECRET is done", scripted=("work_report", "SECRET is done")))
+        until(self, lambda: not self.server._live_lines)
+        self.assertEqual(len(asked), 2)
+        self.assertEqual(self.server.proactive_log.recent(9), [])
+
     def test_a_line_made_with_a_memory_the_user_deletes_is_never_said_and_is_written_again_without_it(self):
         memory, run = self.server.memory, self.model.run
         self.server.character_agent.forget_facts = lambda ids: None

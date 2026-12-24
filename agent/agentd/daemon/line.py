@@ -1,0 +1,624 @@
+import contextvars
+import logging
+import re
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass
+
+from brain.language import SUPPORTED, mismatch
+from brain.markers import MarkerStream, Unsounded, unsounded
+from brain.persona import recorded
+from character.binding import effective, motion_service_available
+from character.moment import RESULT
+from character_agent.harness.transport import failure_detail
+from daemon.constants import LINE_ENTRIES
+from daemon.error_record import failure
+from infra import plugins
+from infra.localtime import ms_since
+from infra.secrets import ModelError
+from observation.privacy import saved_switch
+from personal.memory import mentions
+from sessions.registry import remember
+from traces.trace_format import OBSERVATION_STATES
+from traces.trace_store import TURN_TRACE, new_span_id
+from voice.clauses import MIN_CLAUSE, ClauseSplitter
+from voice.speech import PLAYING
+from voice.voice_provider import ENGINE_INFO
+
+LOG = logging.getLogger(__name__)
+LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image description before answering anyway
+LOOK_POLL_MIN = 0.005  # seconds
+LOOK_POLL_MAX = 0.05  # seconds
+SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech before it to end
+PROGRESS_GAP = 1.0  # seconds between two writes of an unfinished reply to its history row
+# how long the host keeps her speaking after a text-only line: ms per shown character, at most ms
+TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
+OBSERVED = {"ready": "ok", "declined": "ok", "unavailable": "ok", "cancelled": "cancelled", "expired": "expired"}
+
+
+def _marked(markers, chunk):
+    text, intents, emotions, at, felt = "", [], [], [], []
+    for part in re.split(r"(?<=\])", chunk):
+        found = markers.feed(part)
+        text += found[0]
+        intents += found[1]
+        emotions += found[2]
+        at += [(len(text), intent) for intent in found[1]]
+        felt += [(len(text), emotion) for emotion in found[2]]
+    return (text, intents, emotions), at, felt
+
+
+@dataclass(frozen=True)
+class Message:
+    """What the user says to her, as the route checked it."""
+    text: str
+    source: str = "text"
+    remember: bool = True
+    look: bool = False
+    voice_timing: dict | None = None  # Unix ms
+    scope_id: str | None = None
+    expected_outputs: dict | None = None
+    resume_run_id: str | None = None
+    surface: str | None = None
+    quote: dict | None = None
+    reply_to: dict | None = None
+    look_window: dict | None = None
+    conversation_id: str | None = None
+    ready_chat: dict | None = None  # the chat route, when the caller has just read it
+    read_url: str | None = None  # the page whose site this turn's web_fetch reads without asking
+    plugin: str | None = None
+    question: str | None = None  # the id of her question that text answers, which the caller claimed
+
+
+class Line(threading.Event):
+    """One line she says, from what asks for it to its end. Set: it was cut."""
+
+    def __init__(self, daemon, line_id=None, generation=0, source="text", text="", *, side=False, scripted=None, plain=None,
+                 own=False, material=None, recheck=None, why=None, on_voiced=None):
+        """scripted: its whole words, which no model writes. plain: the line tells a result, and says this where no model can.
+        own: a line of her own, shown without her voice where Moment.voice says so. material: observed text for its live
+        context only; history never keeps it. recheck() -> whether it may still be said.
+        why: what a line of her own comes from, for the log and the pages."""
+        super().__init__()
+        self.daemon, self.line_id, self.generation, self.source, self.text = daemon, line_id, generation, source, text
+        self.side, self.scripted, self.plain, self.own, self.material = side, scripted, plain, own, material
+        self.recheck, self.why, self.on_voiced = recheck, why, on_voiced
+        self.trace = {}
+        self.conversation_id = None
+        self.running = None  # what a page that opens now shows of the turn
+        self.answer = None  # the StreamedReply its run writes to
+        self.consent = None  # the consent epoch it may use, once it is read
+        self.kinds = set()  # of the live context its model was given
+        self.context_cut = self.user_cut = False  # who cut it
+        self.held = self.quiet = self.voiced = False  # shown without her voice; only written; said or shown
+        self.utterance_id = None
+        self.end = None  # (final_item_id, guide_actions) of its answer
+        self.state = self.error = self.message = self.detail = self.outcome = None
+        self.waiting_user, self.model_route, self.history_event = False, {}, None
+        self.glance_over = None
+
+    def stale(self):
+        daemon = self.daemon
+        if daemon.closing:
+            return True
+        if self.consent is not None and self.consent != daemon.consent.snapshot()[1]:
+            daemon.sync_privacy()  # a revocation applies now and cuts each live line as context_cleared
+            return True
+        return self.is_set() or daemon.turn_generation != self.generation
+
+    def end_glance(self, ended):
+        over, self.glance_over = self.glance_over, None
+        if over is not None:
+            over(ended)
+
+    def run(self, **asked):
+        """The harness runs outside the delivery lock; only its completed reply enters the speech pipeline."""
+        started, traced = time.monotonic(), TURN_TRACE.set(self.trace["trace_id"])
+        try:
+            if self.scripted is not None:
+                self.deliver(scripted=self.scripted)
+            else:
+                self._answer(**asked)
+        except Exception as error:
+            self.error, self.message = failure(error)
+            self.state, self.end = "failed", (None, [])
+            self._record("", "failed", time.time())
+            self._tell("", [], final=True, error=self.error)
+        finally:
+            try:
+                self.settle(started)
+            finally:
+                TURN_TRACE.reset(traced)
+
+    def _answer(self, *, wait=None, refused=None, controls=None, image_later=None, **asked):
+        """wait: the request_id of the look it waits for; refused: why there is none."""
+        daemon, trace = self.daemon, self.trace
+        trace["run_id"] = None if self.side else self.line_id
+        if self.source in ("text", "voice"):
+            self._record("", "failed", time.time(), begin=True)
+        _, self.consent = daemon.sync_privacy()
+        if self.recheck is not None and not self.recheck():
+            self.set()
+            return
+        looked = time.monotonic()
+        wait, refused = self.gather(wait, refused, controls, image_later, looked)
+        if self.stale():
+            self.deliver()
+            return
+        prepared, worker = self.generate(lambda: daemon.character_agent.prepare(
+            self.line_id, trace.get("words", self.text), self, self.generation, self.source, trace, wait=wait, refused=refused,
+            side=self.side, look_wait_ms=ms_since(looked), **asked))
+        try:
+            if prepared is not None:
+                self.end = prepared.final_item_id, list(prepared.guide_actions)
+            speech = daemon.speech
+            if self.side and speech is not None:
+                self._wait_while(speech.busy, time.monotonic() + SIDE_SPEECH_WAIT)
+            self.deliver(prepared, self.plain if prepared is None else None)
+        except Exception:
+            self.set()
+            raise
+        finally:
+            if worker is not None:
+                worker.join()
+        if not self.side and not self.stale():
+            daemon.character_agent.delivered(self.line_id)
+
+    def gather(self, wait, refused, controls, image_later, looked):
+        """What it reads off the screen first -> (wait, refused) for its context."""
+        daemon, trace = self.daemon, self.trace
+        if not self.stale():
+            if motion_service_available(daemon):
+                daemon.motion.warm(effective(daemon)["motion"]["driver"])
+            if controls is not None and plugins.on("screen_reading"):
+                read, trace["controls_read"] = daemon.guide.observe(controls)
+                if read is not None and self.stale():
+                    LOG.info("guide snapshot dropped: the turn went stale")
+                    trace["controls_read"] = {"reason": "stale"}
+                elif read is not None and "look_window" not in trace and daemon.screen_paused():
+                    LOG.info("guide snapshot dropped: she is hidden or observation is paused")
+                    trace["controls_read"] = {"reason": "paused"}
+                elif read is not None:
+                    trace["snapshot_id"], trace["controls"] = read
+                    refused = None
+                    if wait is not None:
+                        daemon.capture.cancel(wait, "controls_read")
+                        daemon._step(trace, "observation.settled", trace["observation"], status="cancelled",
+                                     attrs={"request_id": wait, "state": "cancelled"}, duration_ms=ms_since(looked))
+        if "controls" in trace:
+            return wait, refused
+        if image_later is not None:
+            with daemon._turn_lock:  # a stop comes before the picture is asked for, or finds it in daemon._look
+                if not self.stale():
+                    wait, refused = daemon._ask_look(trace, image_later[0], True)
+                    if wait is not None:
+                        daemon._looks.add(wait)
+                        if daemon._look is None:
+                            daemon._look = wait
+        if wait is not None:
+            wait = self._await_look(wait)
+            seen = daemon.capture.result(wait)
+            if seen == "pending":
+                seen = "cancelled" if self.stale() else "expired"
+            seen = seen if seen in OBSERVATION_STATES else "failed"
+            daemon._step(trace, "observation.settled", trace["observation"], status=OBSERVED.get(seen, "failed"),
+                         attrs={"request_id": wait, "state": seen}, duration_ms=ms_since(looked))
+        return wait, refused
+
+    def _wait_while(self, pending, deadline):
+        step = LOOK_POLL_MIN
+        while not self.stale() and (left := deadline - time.monotonic()) > 0 and pending():
+            self.wait(min(step, left))
+            step = min(step * 2, LOOK_POLL_MAX)
+
+    def _await_look(self, wait):
+        daemon, deadline = self.daemon, time.monotonic() + LOOK_WAIT
+        while True:
+            self._wait_while(lambda: daemon.capture.result(wait) == "pending", deadline)
+            seen = daemon.capture.observation(wait)
+            if self.stale() or time.monotonic() >= deadline or seen is None \
+                    or seen["mode"] != "text" or seen["reason"] not in ("ax_empty", "ax_unavailable"):
+                return wait
+            status, looked = daemon.capture.look(window_id=seen["window_id"], mode="image")
+            if status != 202:
+                return wait
+            previous = wait
+            wait = looked["request_id"]
+            if daemon._look == previous:
+                daemon._look = wait
+
+    def generate(self, prepare):
+        """(its reply, the thread that still writes it or None). A line that tells a result has its reply whole, or None when
+        no model gave one."""
+        if self.plain is not None:
+            try:
+                reply = prepare()
+            except Exception as error:
+                LOG.info("result told in plain words: %s", type(error).__name__)
+                return None, None
+            return None if reply.error or not reply.text.strip() else reply, None
+        from character_agent.presentation import StreamedReply
+        streamed = self.answer = StreamedReply()
+
+        def settled():
+            self.end = streamed.final_item_id, list(streamed.guide_actions)
+            if not streamed.memory_changed:
+                self.daemon._use_facts(self, streamed.facts)
+        streamed.settled = settled
+
+        def write():
+            try:
+                streamed.prepared(prepare())
+            except Exception as error:
+                streamed.prepared(failure=error)
+        worker = threading.Thread(target=contextvars.copy_context().run, args=(write,), daemon=True)
+        worker.start()
+        if streamed.begun():
+            return streamed, worker
+        worker.join()
+        if streamed.failure is not None:
+            raise streamed.failure
+        return streamed.reply, None
+
+
+    def deliver(self, prepared=None, scripted=None):
+        """Shows, speaks and records its reply; without one, that it ended."""
+        with self.daemon._mouth_turn():
+            self._deliver(prepared, scripted)
+
+    def _deliver(self, prepared, scripted):
+        daemon, trace, line_id, source, generation = self.daemon, self.trace, self.line_id, self.source, self.generation
+        started_at = time.time()
+        state, error, shown = "failed", None, None
+        try:
+            with daemon._mouth_lock:
+                if scripted is not None and self.recheck is not None and not self.recheck():
+                    self.set()
+                if self.stale():  # stopped while waiting: no paid model call
+                    state = "cancelled"
+                    self._record("", state, started_at)
+                    self._tell("", [], final=True)
+                    daemon._cancel_acked(trace)
+                    return
+            markers, spoken, raw, intents = MarkerStream(), [], [], []
+            said, relay = [], None
+            marks = []
+            felt = []
+            last_clause = None
+            shown_intent = False
+            shown_none = False
+            asked = False
+            framed = 0
+            performed = 0
+            policy = "clause_end" if source == "proactive" else "immediate"
+            language = (daemon.reply_language_now() if daemon.character_agent else daemon.ui_language) \
+                or getattr(daemon.speech, "language", None)
+            breeze = daemon.speech is not None and ENGINE_INFO[daemon.speech.engine.provider].breeze
+            splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
+                                      breeze, breeze and saved_switch(daemon.privacy_config, "voice_inline_sounds"))
+            shown_text = Unsounded()
+
+            def cue(start, end):
+                intent = next((intent for at, intent in marks if start <= at < end), None)
+                if intent is None and any(start <= at < end for at, _ in felt):
+                    intent = next((intent for at, intent in reversed(marks) if at < end), "none")
+                return intent, next((emotion for at, emotion in reversed(felt) if at < end), None)
+
+            def intend(intent, emotion, clause=None):
+                daemon._clause_intent(line_id, intent, emotion, generation, trace["trace_id"], clause)
+
+            def voice(clauses, last=False):
+                nonlocal relay, last_clause
+                end = said[-1].end if said else 0
+                said.extend(clauses)
+                if last and not clauses and last_clause is not None and not last_clause[1] and not self.stale():
+                    intent, emotion = cue(end, float("inf"))
+                    if intent is not None:
+                        intend(intent, emotion, relay.clause_ref(last_clause[0]))
+                for n, clause in enumerate(clauses):
+                    start, end = end, clause.end  # marks are offsets in the shown text, code and all
+                    if last and n == len(clauses) - 1:
+                        end = float("inf")
+                    if daemon.speech is None or relay is not None and relay is not daemon.speech or self.held \
+                            or daemon._text_only(source) or self.stale():
+                        return
+                    if self.utterance_id is None:
+                        if self.recheck is not None and not asked and not self.recheck():
+                            self.set()
+                            return
+                        self._heard_of(unsounded("".join(spoken)).strip())
+                        relay = daemon.speech
+                        self.utterance_id = daemon._begin_utterance(line_id, generation, trace["trace_id"], policy)
+                    intent, emotion = cue(start, end)
+                    speech_id = relay.add_clause(self.utterance_id, clause, emotion=emotion)
+                    if speech_id is not None:
+                        pointed = [element for at, element in markers.elements if start <= at < end]
+                        if pointed and trace.get("snapshot_id") and ("look_window" in trace or not daemon.screen_paused()):
+                            daemon.guide.cue(speech_id, trace["snapshot_id"], pointed, self)
+                        daemon._speech_requested(trace, speech_id, line_id, clause)  # after the cue: see its failure
+                        last_clause = (speech_id, intent is not None)
+                        if intent is not None:
+                            intend(intent, emotion, relay.clause_ref(speech_id))
+
+            def shown_cue(last):
+                """A text-only line's one (intent, emotion); None while its first marker's clause is still coming."""
+                at, intent = marks[0] if marks else ((float("inf"), intents[0]) if intents else (felt[0][0], "none"))
+                end = next((clause.end for clause in said if clause.end > at), float("inf") if last else None)
+                return None if end is None else (intent, next((emotion for o, emotion in reversed(felt) if o < end), None))
+
+            def delivered(text):
+                nonlocal asked
+                if asked or self.recheck is None or not text.strip() or self.utterance_id is not None:
+                    return True
+                asked = True
+                if self.recheck():
+                    return True
+                self.set()
+                return False
+
+            def show(text):
+                nonlocal shown, shown_intent, shown_none, framed
+                if self.quiet or self.utterance_id is not None or not (daemon.speech is None or self.held or daemon._text_only(source)) \
+                        or self.stale() or not delivered(text):
+                    return
+                if shown is None and text.strip():
+                    shown = 0
+                    daemon._text_line(line_id, generation, trace["trace_id"])
+                if shown is not None and trace.get("snapshot_id"):
+                    if "look_window" in trace or not daemon.screen_paused():
+                        for _, element in markers.elements[framed:]:
+                            daemon.guide.show(trace["snapshot_id"], element)
+                    framed = len(markers.elements)
+                cued = shown_cue(False) if shown is not None and (intents or felt) \
+                    and (not shown_intent or shown_none and intents) else None
+                if cued is not None:
+                    shown_intent, shown_none = True, not intents
+                    intend(*cued)
+
+            _, self.consent = daemon.sync_privacy()
+            if scripted is None:
+                self.material = None
+                prepared.dispatch_allowed = lambda: not self.stale()
+            if not self.side:
+                daemon._last_delivered = self
+            self.quiet = self.only_written()
+            self.held = self.held or daemon.speech is not None and not daemon._text_only(source) \
+                and (not daemon.voice.voiced() or self.quiet or self.own and not daemon.gate.moment().voice)
+            if scripted is None:
+                from character_agent.presentation import StreamedReply
+                if isinstance(prepared, StreamedReply):
+                    with daemon._write_lock:
+                        daemon._turn_facts = None
+                else:
+                    daemon._use_facts(self, prepared.facts)
+                stream = prepared.stream(self.text, "")
+            else:
+                stream = (scripted,)
+            progressed = -PROGRESS_GAP
+            try:
+                if self.stale():
+                    self.set()
+                    stream = iter(())
+                for delta in stream:
+                    if self.stale():
+                        break
+                    raw.append(delta)
+                    piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], []), [], [])
+                    if self.quiet:
+                        piece, at, at_felt = (piece[0], [], []), [], []
+                    seen = shown_text.feed(piece[0])
+                    if not delivered(seen):
+                        break
+                    if len(markers.motions) > performed and not self.quiet:
+                        motion = daemon.motion  # None: no performer, the marker is dropped
+                        driver = None if motion is None else effective(daemon)["motion"]["driver"]
+                        if driver in ("generated", "game"):
+                            play = motion.start if driver == "generated" and motion_service_available(daemon) else motion.gesture
+                            for parts in markers.motions[performed:]:
+                                play(parts, generation, trace["trace_id"], trace["remember"], source in ("text", "voice"))
+                        performed = len(markers.motions)
+                    marks += [(sum(map(len, spoken)) + offset, intent) for offset, intent in at]
+                    felt += [(sum(map(len, spoken)) + offset, emotion) for offset, emotion in at_felt]
+                    spoken.append(piece[0])
+                    intents += piece[1]
+                    self._tell(seen, piece[1])
+                    clauses = splitter.feed(piece[0], at_felt)
+                    voice(clauses)  # first: show's cue reads the clauses it cut
+                    show(seen)
+                    if time.monotonic() - progressed >= PROGRESS_GAP:
+                        progressed = time.monotonic()
+                        self._record_progress(unsounded("".join(spoken)).strip(), "".join(raw))
+            except Exception as e:
+                error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
+                self.detail = failure_detail((getattr(e, "failure", None) or {}).get("detail") or getattr(e, "detail", None))
+            finally:
+                close = getattr(stream, "close", None)
+                if close is not None:
+                    close()
+            tail = markers.close()
+            spoken.append(tail[0])
+            if not self.quiet:
+                intents += tail[1]
+            words = unsounded("".join(spoken)).strip()
+            state = "cancelled" if self.stale() else "failed" if error else "completed"
+            if state == "cancelled":
+                error = None
+            given = daemon._line_facts(line_id)
+            if not error and not self.stale():
+                voice(splitter.feed(tail[0]) + splitter.close(), last=True)
+                if self.stale():
+                    state = "cancelled"
+            utterance = self.utterance_id
+            if utterance is not None:
+                relay.end_utterance(utterance)
+            if state == "cancelled" and self.context_cut:
+                error = "context_cleared"
+            user_cut = state == "cancelled" and not error and self.user_cut
+            cut = user_cut and utterance is not None and daemon.speech_readers
+            kept = daemon._heard.get(line_id) if cut else words if user_cut else None
+            if cut and kept is None \
+                    and not any(clause["played"] in PLAYING for clause in relay.utterance(utterance)):
+                kept = relay.heard_utterance(utterance)
+            if kept:
+                state = "interrupted"
+            if given and (state in ("completed", "interrupted") or user_cut):
+                daemon.memory.record_uses([(fact_id, version) for fact_id, version, fact in given if mentions(words, fact)],
+                                          line_id, "mentioned")
+            self._record(words, state, started_at, kept or "".join(raw))
+            for dropped in markers.dropped:
+                daemon._step(trace, "marker.dropped", new_span_id(), attrs=dropped)
+            daemon._step(trace, "line.parsed", new_span_id(), texts={"text": words},
+                         attrs={"line_id": line_id, "intents": intents})
+            if state == "completed":
+                show(words)
+                agent = daemon.character_agent
+                reply_language = None if agent is None else agent.settings.snapshot()["reply_language"]
+                if reply_language in SUPPORTED:
+                    daemon.language_lines += 1
+                    daemon.language_mismatched += mismatch(reply_language, words)
+            if utterance is None and (intents or felt) and state == "completed" \
+                    and (not shown_intent or shown_none and intents) and not self.stale():
+                intend(*shown_cue(True))
+            self._tell(shown_text.feed(tail[0]) + shown_text.close(), tail[1], final=True, error=error)
+            if trace.get("snapshot_id"):
+                if state == "completed":
+                    daemon.guide.settle(self)
+                else:
+                    daemon.guide.clear(state, self)
+            if shown is not None and state == "completed":
+                shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
+            if utterance is None and words and not error and not self.stale():
+                self._heard_of(words)
+            if source == "proactive" and utterance is not None and words:
+                daemon._log_proactive_line(self, words)
+            if self.stale():
+                daemon._cancel_acked(trace)
+                if cut or kept:
+                    with daemon._write_lock:
+                        if daemon._current(trace) and line_id not in daemon._erased:
+                            if kept:
+                                if trace["remember"]:
+                                    try:
+                                        daemon.history.interrupt(line_id, kept, cut=True)
+                                    except sqlite3.Error:
+                                        LOG.exception("history_write_failed")
+                            else:
+                                remember(daemon._cut_lines, line_id, daemon._line_facts(line_id), LINE_ENTRIES)
+                    if not kept:
+                        daemon._dropped((line_id, utterance, None))
+            if line_id in daemon._heard:
+                daemon._settle(line_id, daemon._heard[line_id])
+        finally:
+            self.state, self.error = state, error
+            if shown is not None:
+                daemon._text_line(line_id, generation, trace["trace_id"], shown)
+            trace["done"] = True
+
+    def _heard_of(self, words):
+        """The user begins to hear or to read it."""
+        if self.source == "proactive":
+            self.daemon._log_proactive_line(self, words)
+        if self.on_voiced is not None:
+            self.voiced = True
+            self.on_voiced()
+
+    def only_written(self):
+        moment = self.daemon.gate.moment(RESULT)
+        return self.plain is not None and bool(moment.why) and not moment.waits
+
+    def settle(self, started):
+        """The one end of every line."""
+        daemon, trace = self.daemon, self.trace
+        try:
+            self.end_glance("line_ended")
+            state = self.state or ("cancelled" if self.is_set() else "failed")
+            if state == "completed" and self.waiting_user:
+                state = "waiting_user"
+            try:
+                daemon._turn_settled(trace, state, started, self.error, self.outcome, self.message, self.detail)
+            except sqlite3.Error as exc:
+                LOG.error("turn settlement trace failed: %s", type(exc).__name__)
+            trace["done"] = True
+            if "question" in trace:
+                daemon.character_agent.answer_over(trace["question"], state, self.error)
+            if self.on_voiced is not None and not self.voiced:
+                daemon._report_unvoiced(self.line_id, self.state == "cancelled")
+        finally:
+            daemon._live_lines.discard(self)
+            # The final goes out while the line is still live, a stopped one's while its run winds down: this tells its topic is free.
+            daemon.feed.publish("conversation", {"action": "settled", "conversation_id": trace["conversation_id"]})
+
+    def _record(self, reply, state, started_at, raw_reply=None, begin=False):
+        daemon, trace = self.daemon, self.trace
+        if not plugins.on("light_ai") or not trace["remember"]:
+            return
+        if self.plain is not None and state in ("cancelled", "failed"):
+            return  # told again
+        with daemon._write_lock:
+            if not daemon._current(trace):
+                return
+            try:
+                character = trace["character_id"]
+                revision = None if self.scripted is not None else daemon.characters.revision(character)
+                if self.history_event is not None:
+                    event_id, self.history_event = self.history_event, None
+                    daemon.history.finish(event_id, persona_revision=revision, reply=reply, state=state, raw_reply=raw_reply)
+                else:
+                    event_id = daemon.history.record(
+                        turn_id=self.line_id, source=self.source, character_id=character, persona_revision=revision,
+                        user_text=self.text if self.source in ("text", "voice") else recorded(self.text),
+                        reply=reply, state=state, started_at=started_at,
+                        raw_reply=raw_reply, conversation_id=trace.get("conversation_id"),
+                        resume_run_id=trace.get("resume_run_id"), unfinished=begin, quote=trace.get("quote"))
+                    if begin:
+                        self.history_event = event_id
+                if self.line_id in daemon._erased:
+                    daemon.history.retract(self.line_id, blank=True)
+            except sqlite3.Error:
+                LOG.exception("history_write_failed")  # a lost row must not end the line
+
+    def _record_progress(self, reply, raw_reply):
+        if self.history_event is None:
+            return
+        with self.daemon._write_lock:
+            if not self.daemon._current(self.trace):
+                return
+            try:
+                self.daemon.history.progress(self.history_event, reply, raw_reply)
+            except sqlite3.Error:
+                LOG.exception("history_write_failed")
+
+    def _tell(self, text, intents, final=False, error=None):
+        """Sends the pages its next words."""
+        if not (text or intents or final):
+            return
+        daemon, trace = self.daemon, self.trace
+        # What she changed stays changed when the reply fails or is stopped: so does the button that puts it back.
+        guide = trace.get("product_guide")
+        actions = self.end and self.end[1] or guide and guide.undo and [guide.undo]
+        # applying a revocation may emit cancellation traces, which also take _write_lock; one that failed may fail again
+        stale = daemon.closing if self.consent is None and error is not None else self.stale()
+        with daemon._write_lock:
+            run_id = trace.get("run_id")
+            daemon.feed.publish("line", {"line_id": self.line_id, "text_delta": text, "intents": intents,
+                                         "final": final,
+                                         "speak": daemon.speech is not None and not self.held and not daemon._text_only(self.source),
+                                         "utterance_id": self.utterance_id,
+                                         "cancelled": stale or self.is_set() or daemon.turn_generation != self.generation, "error": error,
+                                         **({"detail": self.detail} if error and self.detail else {}),
+                                         "generation": self.generation, "reason": self.why,
+                                         **({"quiet": True} if self.quiet else {}),
+                                         "remembered": bool(trace["remember"] and plugins.on("light_ai")),
+                                         "run_id": run_id,
+                                         **(self.model_route if final else {}),
+                                         "lane": "agent" if run_id else "side" if self.side else "character",
+                                         "conversation_id": trace["conversation_id"],
+                                         **({"final_item_id": self.end[0]} if final and self.end else {}),
+                                         **({"guide_actions": actions} if final and actions else {})})
+            if final:
+                self.running = None
+            elif self.running is not None:
+                self.running.update(reply=self.running["reply"] + text, seq=daemon.feed.seq)
+            if text and not stale and not self.quiet:
+                daemon._tell_unspoken(self.source)

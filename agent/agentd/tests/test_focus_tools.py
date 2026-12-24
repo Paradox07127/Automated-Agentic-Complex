@@ -1,12 +1,12 @@
 """The focus-session tools a typed turn offers: focus_start, focus_status and focus_stop."""
 from pathlib import Path
 import sys
-import threading
 import time
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from daemon.line import Line  # noqa: E402
 from support import until  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 from test_character_agent_runtime import chat  # noqa: E402
@@ -59,7 +59,7 @@ class FocusToolTests(integration.IntegrationFixture):
     def test_her_own_lines_cannot_start_a_focus_session(self):
         results = self.using(('focus_start', {'minutes': 25}))
         trace = {'remember': True, 'history': None}
-        self.controller.prepare('gift-1', 'hello', threading.Event(), self.server.turn_generation, 'gift', trace)
+        self.controller.prepare('gift-1', 'hello', Line(self.server), self.server.turn_generation, 'gift', trace)
         self.assertEqual(results[0]['error']['code'], 'tool_not_allowed_in_mode')
         self.assertFalse(self.server.focus.running())
 

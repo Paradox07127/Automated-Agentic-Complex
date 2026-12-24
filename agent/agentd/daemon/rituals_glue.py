@@ -163,11 +163,13 @@ class RitualsGlueMixin:
                                               "error": None, "reason": {"code": event}, "lane": "character",
                                               "conversation_id": THOUGHTS, "offer": data["offer"], "reply": data["reply"]})
 
-    def _log_proactive_line(self, line_id, text, reason):
-        scene = self.activity()
+    def _log_proactive_line(self, line, text):
+        scene, why = self.activity(), line.why
         subject = scene and (scene.get("subject") or scene.get("focus_id"))
-        self.proactive_log.shown(line_id, "line", reason and (reason.get("kind") or reason["code"]) or "line", subject,
-                                 text, None, None, self.clock())
+        with self._write_lock:
+            if self._current(line.trace) and line.line_id not in self._erased:
+                self.proactive_log.shown(line.line_id, "line", why and (why.get("kind") or why["code"]) or "line", subject,
+                                         text, None, None, self.clock())
 
     def feedback(self, line_id, value):
         with self._feedback_lock:

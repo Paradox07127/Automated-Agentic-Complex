@@ -2,7 +2,6 @@
 import json
 from pathlib import Path
 import sys
-import threading
 import time
 import unittest
 
@@ -15,6 +14,7 @@ from support import budget_store, enable_plugins, open_timeline, give_stores, ty
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from character_agent.services.observation import ObservationService
+from daemon.line import Line
 from daemon.start_observation import startup_privacy
 from personal.episodes import Episodes
 from sessions.events import normalize_claude
@@ -156,7 +156,8 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
             store.finish(ident,'completed',task_id='task-'+ident,dependencies=used)
             with store.lock:
                 store.db.execute('UPDATE character_runs SET ended_at=? WHERE run_id=?',(ended,ident));store.db.commit()
-        self.server._line_context={threading.Event():('last-line',{'activity'})}
+        self.server._last_delivered=line=Line(self.server,'last-line')
+        line.kinds={'activity'}
 
     def runs(self, *taken):
         """run -> (its words, its task's title), and what they are with every run but taken kept."""

@@ -34,6 +34,7 @@ from character_agent.harness.registry import native_web
 from character_agent.harness.transport import HarnessError
 from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file)
 from character.looks import OUTFITS_LIST_TOOL, Looks
+from daemon.line import Message
 from infra import paths, plugins
 from infra.secrets import MemorySecrets
 from motion.performer import MOVE_TOOL, move_spec
@@ -464,7 +465,7 @@ class CharacterAgentController:
                     self.interactions.hold(ident)
                     return {'state': 'answered'}
                 going_on = self._going_on(row)
-                code, value = self.server.say(words, conversation_id=row['conversation_id'], ready_chat=chat, question=ident, **going_on)
+                code, value = self.server.say(Message(words, conversation_id=row['conversation_id'], ready_chat=chat, question=ident, **going_on))
                 if code != 202: raise ValueError(value['error'])
                 if 'resume_run_id' not in going_on: self.end_lost_task(row['run_id'])
                 return {'state': 'sent', 'run_id': value['run_id']}
@@ -474,7 +475,7 @@ class CharacterAgentController:
             raise
 
     def _going_on(self, row):
-        """What say() takes with the words that answer a question of a chat turn."""
+        """What a Message has besides the words that answer a question of a chat turn."""
         run_id, checkpoint = row['run_id'], self.resumable(row['run_id'])
         reply_to = {'kind': 'turn', 'id': run_id, 'speaker': row['data']['character_id'], 'text': question_text(row)}
         if checkpoint is None: return {'reply_to': reply_to, 'scope_id': self._scope_of(run_id)}
@@ -745,7 +746,7 @@ class CharacterAgentController:
             active = runtime._active
             if active and all(active[key] == value for key, value in identity.items()):
                 if active['cancel'] in self.server._live_lines:
-                    self.server._user_cut.add(active['cancel'])
+                    active['cancel'].user_cut = True
                 if runtime is self.runtime: self.drop_waiting()
 
     def cancel_conversation(self, conversation_id, run_id, generation):
@@ -874,8 +875,8 @@ class CharacterAgentController:
                 affected.update(run_id for run_id, raw in rows if any(stale(d) for d in json.loads(raw)))
                 affected.update(line_id for fact_id in fact_ids for line_id in self.server.memory.lines(fact_id))
             if context_kind is not None:
-                affected.update(run_id for run_id, kinds in tuple(self.server._line_context.values()) if context_kind in kinds
-                                and (ran is None or run_id in ran or self.store.get(run_id) is None))
+                affected.update(run_id for run_id in self.server.runs_that_read((context_kind,))
+                                if (ran is None or run_id in ran or self.store.get(run_id) is None))
             affected.discard(None)
             if scope_id is None:
                 affected |= self.store.continuations(affected)
@@ -1106,7 +1107,8 @@ class CharacterAgentController:
         setting = snapshot['reply_language']
         server = self.server
         _, consent_epoch = server.sync_privacy()
-        consent_epoch = server._line_consent.get(cancel, consent_epoch)
+        if cancel.consent is not None:
+            consent_epoch = cancel.consent
         current = lambda: not cancel.is_set() and server.turn_generation == generation \
             and server.consent.snapshot()[1] == consent_epoch
         main = runtime is None
@@ -1185,9 +1187,7 @@ class CharacterAgentController:
         def first_token():
             begun()
             server._step(trace, "model.first_token", span)
-            over = trace.pop("glance_over", None)
-            if over is not None:
-                over("first_token")
+            cancel.end_glance("first_token")
         try:
             with self.tools.session(line_id, trace.get("began")):
                 answer = runtime.run(run_id=line_id, text=text, system_prompt=system, history=history,
@@ -1204,8 +1204,8 @@ class CharacterAgentController:
             # `busy` turns false when the run lets go of the runtime, after its last event.
             self.engine._runtime_changed()
         result = answer.result or {}
-        trace["waiting_user"] = result.get("state") == "waiting_user"
-        trace["outcome"] = "background_pending" if result.get("background_jobs") else "failed" if result.get("ok") is False else None
+        cancel.waiting_user = result.get("state") == "waiting_user"
+        cancel.outcome = "background_pending" if result.get("background_jobs") else "failed" if result.get("ok") is False else None
         if self.jobs: self.job_runner._settle_background_parent(line_id)
         if self.deliveries:
             self.deliveries.produce(line_id, remember=trace.get('remember', True), summary=answer.text)
@@ -1215,7 +1215,7 @@ class CharacterAgentController:
         for fact_id in memory.stored:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
         provider, channel = account(config)
-        trace["model_route"] = {"provider": provider, "account_label": channel, "model": answer.model}
+        cancel.model_route = {"provider": provider, "account_label": channel, "model": answer.model}
         duration_ms = int((time.monotonic() - started) * 1000)
         server._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
             duration_ms=duration_ms, attrs=finished_attrs(answer, provider, channel))

@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.line import Message  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import history_double  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
@@ -443,7 +444,7 @@ class TurnTest(test_server.FeedServerCase):
         self.assertFalse(self.server._live_lines)
         [line] = [item["data"] for item in self.server.feed.since(0) if item["event"] == "line"]
         self.assertEqual((line["line_id"], line["final"], line["cancelled"]), (said["line_id"], True, True))
-        self.assertEqual(self.server.say("你好"), (503, {"error": "shutting_down"}))
+        self.assertEqual(self.server.say(Message("你好")), (503, {"error": "shutting_down"}))
         self.assertFalse(self.server.start_line("late-proactive", "你好"))
         self.assertEqual(self.server.mouth.calls, [])
 

@@ -1,8 +1,8 @@
 """Character-owned topics and shared or private user facts at their product boundaries."""
-import threading
 import unittest
 
 import test_character_agent_semantic as semantic
+from daemon.line import Line
 from character_agent.services.memory_service import MemoryTurn
 from test_plugin_routes import request
 
@@ -21,7 +21,7 @@ class OwnershipTest(unittest.TestCase):
     def test_each_character_keeps_her_own_active_topic(self):
         a = request(self.server, 'POST', '/conversations', {'title': 'A'})[1]
         before = self.c._ensure_runtime()
-        self.server._live_lines.add(threading.Event())
+        self.server._live_lines.add(Line(self.server))
         code, b = request(self.server, 'POST', '/conversations', {'character_id': 'birch', 'title': 'B'})
         self.assertEqual(code, 201)
         request(self.server, 'POST', '/conversations', {'character_id': 'birch', 'title': 'B2'})
@@ -91,7 +91,7 @@ class OwnershipTest(unittest.TestCase):
             self.assertEqual({row['fact_id'] for row in knowledge.facts()}, expected)
             self.assertEqual({row['id'] for row in knowledge.call('knowledge_search', {'query': 'tea'})['items']}, expected)
             self.server.set_character(cid)
-            turn = self.c.prepare('prompt-' + cid, 'tea', threading.Event(), self.server.turn_generation,
+            turn = self.c.prepare('prompt-' + cid, 'tea', Line(self.server), self.server.turn_generation,
                                   'text', {'remember': True, 'history': -1})
             self.assertIsNone(turn.error)
             prompt = self.sessions[-1].calls[-1]['system_prompt']

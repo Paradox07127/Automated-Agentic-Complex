@@ -12,6 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import control_panel
+from daemon.line import Message
 from character_agent.services.memory_pipeline import MemoryPipeline
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.work import SENT, UNPRESSED, WAITING
@@ -402,7 +403,7 @@ class WorkToolTests(unittest.TestCase):
         self.server.memory.delete(fact)
         self.server._facts_deleted([fact])
         self.assertEqual((jobs.get(ident)['state'], self.controller.interactions.list()), ('interrupted', []))
-        self.assertEqual(self.server.say('给老板看')[0], 202)
+        self.assertEqual(self.server.say(Message('给老板看'))[0], 202)
         self.settled()
         [turn] = self.server.history.conversations.turns(self.server.history.conversations.active)['turns']
         self.assertEqual((turn['user_text'], turn['reply'], turn['state']), ('给老板看', '好了', 'completed'))
@@ -475,7 +476,7 @@ class WorkToolTests(unittest.TestCase):
                 yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '张三的工资给谁看？'}]})
             yield {'type': 'result', 'success': True, 'text': '好了'}
         self.script, topic = script, history.conversations.active
-        self.server.say('算一下张三的工资')
+        self.server.say(Message('算一下张三的工资'))
         until(self, lambda: self.controller.interactions.list() and not self.server._live_lines, HANG)
         [work] = self.manage('read')['works']
         history.conversations.create()
@@ -511,7 +512,7 @@ class WorkToolTests(unittest.TestCase):
     def test_a_task_that_went_on_in_another_chat_keeps_no_words_of_its_deleted_topic(self):
         def resumes(work_id):
             checkpoint = self.controller.store.load_checkpoint(task_id=work_id)
-            self.server.say('继续', scope_id=checkpoint['scope_id'], resume_run_id=checkpoint['run_id'])
+            self.server.say(Message('继续', scope_id=checkpoint['scope_id'], resume_run_id=checkpoint['run_id']))
         _, stored = self.taken_over(2, resumes)
         self.assertNotIn('张三', stored)
 

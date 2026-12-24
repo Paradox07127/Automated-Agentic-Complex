@@ -1,10 +1,10 @@
-import threading
 import time
 from unittest.mock import Mock, patch
 
 from support import until
 from infra.schema import KEYWORDS
 from character_agent.runtime import PersonalAgentRuntime
+from daemon.line import Line
 import test_character_agent_integration as integration
 from tool_gateway.computer_use import ComputerControlConfig
 
@@ -23,7 +23,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         scope = self.scope_id()
         self.line('整理资料', scope_id=scope)
         self.assertLessEqual({*DESKTOP, *EMBODIED, *ORCHESTRATION}, names())
-        self.controller.prepare('side-1', 'hello', threading.Event(), self.server.turn_generation, 'text',
+        self.controller.prepare('side-1', 'hello', Line(self.server), self.server.turn_generation, 'text',
                                 {'remember': True, 'history': None}, side=True)
         self.assertEqual(acting & names(), {'reminders_list', 'reminder_create', 'reminder_update', 'focus_start', 'focus_status',
                                             'focus_stop', 'memory_propose'})
@@ -70,7 +70,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertEqual(start(), {'knowledge_search', 'knowledge_read', 'memory_propose', 'reminder_create', 'app_docs_search',
                                    'app_config_change', 'avatar_move', 'ask_user', 'artifact_write', 'work_start', 'work_manage'})
         self.assertGreater(len(self.definitions[-1]), 30)
-        self.controller.prepare('side-1', 'hello', threading.Event(), self.server.turn_generation, 'text',
+        self.controller.prepare('side-1', 'hello', Line(self.server), self.server.turn_generation, 'text',
                                 {'remember': True, 'reset': None, 'history': None}, side=True)
         self.assertEqual(start(), {d['name'] for d in self.definitions[-1]})
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', self.scope_id())

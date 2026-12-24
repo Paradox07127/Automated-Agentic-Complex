@@ -8,6 +8,7 @@ from character_agent.harness import acp_agents, model_list
 from character_agent.harness.registry import HARNESSES
 from character_agent.engine import KernelNotReady
 from brain.language import localized
+from daemon.line import Message
 from infra.secrets import ModelError
 from route_registry import (CANONICAL_TASK_DETAIL_PATH, CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, INTERACTION_PATH,
                             JOB_ACTION_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
@@ -234,7 +235,7 @@ def route(handler, method, path):
         if checkpoint is None:
             return reply(409, {"error": "checkpoint_missing"})
         text = body.get("text", "").strip() or localized(CONTINUE_TEXT, server.reply_language_now())
-        return reply(*server.say(text, scope_id=checkpoint["scope_id"], resume_run_id=checkpoint["run_id"]))
+        return reply(*server.say(Message(text, scope_id=checkpoint["scope_id"], resume_run_id=checkpoint["run_id"])))
     except DeliveryError as error:
         return reply(error.status, {'error': error.code})
     except (ValueError, WorkspaceError) as error:

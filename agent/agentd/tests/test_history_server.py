@@ -10,6 +10,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.line import Line, Message  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from brain.persona import cue  # noqa: E402
 from personal.history import History  # noqa: E402
@@ -103,14 +104,14 @@ class WindowTest(HistoryServerCase):
 
 class RevocationTest(HistoryServerCase):
     def test_a_turn_whose_pending_revocation_cannot_be_stored_never_reaches_the_model(self):
-        server, run = self.server, self.server._run_character_line
+        server, run = self.server, Line.run
 
-        def revoked_as_it_starts(*args, **kwargs):
+        def revoked_as_it_starts(line, **asked):
             server.timeline = Mock(**{"clear_typed_text.side_effect": OSError("disk full")})
             server.consent.revoke(("typed_text",))
-            run(*args, **kwargs)
+            run(line, **asked)
         self.addCleanup(setattr, server, "timeline", None)
-        with patch.object(server, "_run_character_line", revoked_as_it_starts):
+        with patch.object(Line, "run", revoked_as_it_starts):
             self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
             self.assertTrue(wait_for(lambda: [r["state"] for r in self.rows()] == ["failed"] and not server._live_lines))
         self.assertEqual(self.fake.calls, [])
@@ -202,7 +203,7 @@ class UnfinishedTurnTest(HistoryServerCase):
     def hold_reply(self, text, **options):
         """A turn whose reply stops after its first chunk, which ends a clause; its line_id."""
         self.fake.chunks, self.fake.hold = self.LONG, threading.Event()
-        status, said = self.server.say(text, **options)
+        status, said = self.server.say(Message(text, **options))
         self.assertEqual(status, 202)
         self.assertTrue(wait_for(lambda: any(e["event"] == "line" and e["data"].get("text_delta")
                                              and e["data"].get("line_id") == said["line_id"]

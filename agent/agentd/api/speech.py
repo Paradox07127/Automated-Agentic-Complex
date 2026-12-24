@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_MESSAGE, say_text
+from daemon.line import Message
 from infra import plugins
 from infra.secrets import ModelError
 from voice.providers.gsv_cpp import package_profile, voice_clip
@@ -85,9 +86,9 @@ class SpeechMixin:
             return 400, {"error": str(error)}
         if reply_to is not None:
             self.server.inbox.drop_unread(reply_to["id"])
-        return self.server.say(text, source, look=body.get("look", False),
-                               voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
-                               look_window=look_window, read_url=read_url, **options)
+        return self.server.say(Message(text, source, look=body.get("look", False),
+                                       voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
+                                       look_window=look_window, read_url=read_url, **options))
 
     def _speech_cancel(self, body):
         relay = self.server.speech

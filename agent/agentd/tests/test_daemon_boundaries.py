@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 import support
 import test_character_agent_semantic as fixture
+from daemon.line import Message
 from api.handler import Handler
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
@@ -40,7 +41,7 @@ class DaemonBoundariesTest(unittest.TestCase):
                 marker = f'coding prompt marker {sharing}'
                 s.observe_agent_event(claude('UserPromptSubmit', time.time()), {'prompt': marker}, logged=True)
                 before = sum(len(session.calls) for session in self.sessions)
-                status, reply = s.say('How are things going?')
+                status, reply = s.say(Message('How are things going?'))
                 self.assertEqual(status, 202, reply)
                 s._wait_for_closing_turns(time.monotonic() + 5)
                 self.assertGreater(sum(len(session.calls) for session in self.sessions), before)
@@ -79,7 +80,7 @@ class DaemonBoundariesTest(unittest.TestCase):
                             " VALUES('result','task','done','aster',1,'produced','succeeded','automatic_checks',"
                             "'Report','{}',1)")
         delivery = self.c.deliveries.get('result')
-        status, result = self.server.say('Search for the latest report')
+        status, result = self.server.say(Message('Search for the latest report'))
         self.assertEqual(status, 202, result)
         self.server._wait_for_closing_turns(time.monotonic() + 5)
         self.assertTrue(self.c.store.list())
