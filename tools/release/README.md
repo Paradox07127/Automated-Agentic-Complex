@@ -228,7 +228,7 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 
 `tools/release/publish_github.py` 把两个平台的包传到同一个 GitHub 草稿。它读 `releases/` 旁边的 `release-receipt.json`，拒绝自己用的包和试用包；两个平台的包必须来自同一个提交，草稿里每个平台一份 `app-<平台>.json`，记着这个提交和这个 app 能用哪些组件（取自 receipt 的 `accepts`：它提供什么、各组件最低要哪个版本）。
 
-组件不放在每个版本的 release 里，而是放在 tag 为 `downloads` 的固定 release（预发布，没有时由脚本建）。它是公开的，传上去马上就能下载，所以只有加了 `--downloads` 才会传 `components/` 里的压缩包；不加时只传 `--component` 点名的。脚本先核对每个压缩包的大小和 sha256 与它的条目一致，再传压缩包，最后重读一次目录、并进新条目，先传备份 `components-index.backup.json`，再传 `components-index.json`：
+组件不放在每个版本的 release 里，而是放在 tag 为 `downloads` 的固定 release（预发布，没有时由脚本建）。有自己项目的组件放在那个项目的仓库里：`service.motion` 在 `multilingual-kimodo`，`service.mocap` 在 `live-mocap`，`voice.gsv` 在 `local-tts-engines`（`publish_github.py` 的 `HOMES`）；其余的和目录 `components-index.json` 在应用的仓库里，所以 `VPK_TOKEN` 要能写这四个仓库。用 `--repo` 试发时全部放在那个试用仓库里。这些 release 是公开的，传上去马上就能下载，所以只有加了 `--downloads` 才会传 `components/` 里的压缩包；不加时只传 `--component` 点名的。脚本先核对每个压缩包的大小和 sha256 与它的条目一致，再传压缩包，最后重读一次目录、并进新条目，先传备份 `components-index.backup.json`，再传 `components-index.json`：
 
 - 同一 id、版本和平台已经在目录里、压缩包也在时不再传，保留已发布的那一份。所以组件内容变了一定要加版本。
 - 已经传上去的包从不覆盖。包在而目录里没有（上次中断）时，内容相同就补进目录，不同就拒绝，要加版本。
