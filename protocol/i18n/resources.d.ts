@@ -8216,7 +8216,7 @@ export interface Resources {
         "hint": "暂停非紧急提醒，到期自动恢复",
         "words": "quiet dnd 安静 勿扰",
         "done": "已进入免打扰 30 分钟，提醒暂停",
-        "fail": "没能进入免打扰：{{reason}}。可以稍后重试"
+        "fail": "没能进入免打扰：{{reason}}"
       },
       "recheck": {
         "label": "重新检测 AI 引擎",
@@ -8616,7 +8616,6 @@ export interface Resources {
         "background": "后台执行中",
         "unknown": "状态未知"
       },
-      "backgroundTask": "后台任务",
       "approval": "操作需要确认",
       "tool": {
         "command": "执行命令中",
@@ -8751,10 +8750,7 @@ export interface Resources {
       "focus": "打开协作栏"
     },
     "track": {
-      "tag": "{{ta}}在做",
-      "open": "在任务页打开：{{title}}",
-      "needOne": "等你回答一个问题",
-      "needMany": "等你回答 {{n}} 个问题"
+      "needOne": "等你回答一个问题"
     }
   };
   "tasks": {

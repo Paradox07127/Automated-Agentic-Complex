@@ -64,6 +64,12 @@ describe('her wheel', () => {
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   });
 
+  it('shows her again from the same slot while she is hidden', async () => {
+    const { action, press } = await wheelOn({ hidden: true });
+    await press('4');
+    expect(action.mock.calls).toEqual([['show']]);
+  });
+
   it('the held right button opens 动作, then 舞蹈, by resting on them, and its release on a dance plays it', async () => {
     const { bridge, command, open } = await wheelOn();
     const dance = (id: string, label: string): AvatarAction => ({ id, label, enabled: true, section: 'mmd', durationS: 252, playable: true });

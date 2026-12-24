@@ -69,8 +69,10 @@
   overflow-wrap: anywhere;
 }
 
+/* Keys in the body reach a little below their own box: within what scrolls, or it cuts them. */
 .card:not([data-actions]) .body {
-  margin-bottom: var(--ef-sp-16);
+  margin-bottom: 0;
+  padding-bottom: var(--ef-sp-16);
 }
 
 .close {

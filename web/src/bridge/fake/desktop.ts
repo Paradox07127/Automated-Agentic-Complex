@@ -83,7 +83,7 @@ export function createFakeDesktop(
       quietUntil: null,
       dock: { open: query().get('dock') !== 'closed', side: 'right', compact: false },
       characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name })),
-      hotkeys: { hk_quick: '⌃⌥Space', hk_ptt: '右⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' },
+      hotkeys: { hk_quick: 'control+option+space', hk_ptt: 'right_option', hk_look: 'control+option+l', hk_hide: 'control+option+h', hk_pass: 'control+option+p', hk_wheel: 'control+option+r' },
       pips: { voice: 'on' },
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),
       capture: true,
@@ -93,7 +93,7 @@ export function createFakeDesktop(
   };
   // The shape of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, at most 3 rows per list.
   const presence = (): DesktopPresenceResponse => {
-    // `demo=chip-run`: the status chip (`#/chip`) over her run, with nothing pending.
+    // `demo=chip-run`: the status chip (`#/chip`) over her run and a background task, with nothing pending.
     const running = query().get('demo') === 'chip-run';
     const of = <K extends PendingItem['kind']>(kind: K) =>
       (running ? [] : PENDING.filter((p): p is Extract<PendingItem, { kind: K }> => p.kind === kind)).sort((a, b) => b.since - a.since);
@@ -110,7 +110,7 @@ export function createFakeDesktop(
     };
     return {
       sampled_at: NOW / 1000,
-      role: { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: [], body: { activity: 'think', mood: 'normal' } },
+      role: { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度' }] : [], body: { activity: 'think', mood: 'normal' } },
       sessions: [],
       pending,
       ritual: null,

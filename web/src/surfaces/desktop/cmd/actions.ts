@@ -9,7 +9,7 @@ import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
-  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
+  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'show' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
   | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom'
   | 'collaborate' | 'stopShare';
@@ -53,7 +53,8 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
     { id: 'view', label: t('surfaces:ring.view'), icon: 'g-image', deeper: true },
-    { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
+    s?.hidden ? { id: 'show', label: t('surfaces:console.show'), icon: 'eye' }
+      : { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
     // 半身 has one thing to place: back to the bottom of her screen. Her size is in 调整半身.
     s?.framing === 'bust' ? { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') }
       : { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },

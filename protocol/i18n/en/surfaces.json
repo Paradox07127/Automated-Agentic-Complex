@@ -294,7 +294,6 @@
       "background": "Working in Background",
       "unknown": "Unknown State"
     },
-    "backgroundTask": "Background Task",
     "approval": "An Action Needs Your Approval",
     "tool": {
       "command": "Running a Command",
@@ -434,9 +433,6 @@
     "focus": "Open collaboration bar"
   },
   "track": {
-    "tag": "The Operator is on it",
-    "open": "Open in Tasks: {{title}}",
-    "needOne": "A question waits for your answer",
-    "needMany": "{{n}} questions wait for your answer"
+    "needOne": "A question waits for your answer"
   }
 }

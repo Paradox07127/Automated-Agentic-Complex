@@ -41,7 +41,7 @@
       "hint": "Pause non-urgent reminders until it ends",
       "words": "quiet dnd do not disturb silence mute",
       "done": "Do Not Disturb on for 30 minutes; reminders paused",
-      "fail": "Couldn’t turn on Do Not Disturb: {{reason}}. You can retry in a moment."
+      "fail": "Couldn’t turn on Do Not Disturb: {{reason}}"
     },
     "recheck": {
       "label": "Recheck AI Engine",

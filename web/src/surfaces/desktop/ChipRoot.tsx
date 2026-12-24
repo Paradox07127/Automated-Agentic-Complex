@@ -23,9 +23,9 @@ import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
 import { MoodMark, moodWord } from './tags/MoodMark';
-import { columnOf, count, doingOf, type PrimaryMark, uncarded } from './tags/presence';
+import { ACTIVE, columnOf, count, doingOf, type PrimaryMark, uncarded } from './tags/presence';
+import { taskLines, usePlans } from './tags/usePlans';
 import { useRitual, type Ritual } from './tags/useRitual';
-import { TaskTrack, usePlans } from './TaskTrack';
 import styles from './ChipRoot.module.css';
 
 /** A screen read lights the eye this long. */
@@ -214,16 +214,22 @@ export function ChipRoot() {
   const drawn = [...(mood && !near ? ['mood'] : []), ...primaries.map((i) => i.key), ...signs.map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
   const focusLeft = presence?.focus ? Math.ceil((presence.focus.until * 1000 - now) / 60_000) : 0;
-  const background = presence?.role?.background.length ?? 0;
+  const role = presence?.role, background = role?.background ?? [];
+  const agent = plugins.personal_agent;
+  // Her own run's plan, else the first background task.
+  const own = agent && role?.run_id && ACTIVE.has(role.state) ? plans[role.run_id] : undefined;
+  const behind = agent && !own ? background[0] : undefined;
   // Her face tells what she does, and her states that hold no icon.
   const moodTip = mood ? [
     mood === 'busy' ? t('chip.moodDoing', { mood: moodWord(mood), doing: doingOf(presence) }) : moodWord(mood),
+    ...(own ? taskLines(null, own) : []),
     state?.quiet && t('chip.quiet'),
     presence?.voice?.muted && t('chip.muted'),
     focusLeft > 0 && t('chip.focus', { minutes: focusLeft }),
-    background > 0 && t('chip.background', { count: background }),
+    background.length > 0 && t('chip.background', { count: background.length }),
+    ...(behind ? taskLines(behind.title, plans[behind.run_id]) : []),
     gpuLoad && t(gpuLoad === 'settings' ? 'chip.loadSettings' : 'chip.loadBackground'),
-  ].filter(Boolean).join('\n') : '';
+  ].filter((line) => typeof line === 'string') : [];
 
   return (
     <div
@@ -239,9 +245,9 @@ export function ChipRoot() {
           {mood && !near && (
             <div className={styles.slot}>
               <span className={styles.face} data-region="" {...hover('mood')}>
-                <MoodMark mood={mood} label={moodTip} />
+                <MoodMark mood={mood} label={moodTip.join('\n')} onClick={own || behind ? () => bridge.window.openMain(navRoute({ page: 'tasks' })) : undefined} />
               </span>
-              {hovered === 'mood' && <div className={styles.tip} data-lines="" role="tooltip">{moodTip}</div>}
+              {hovered === 'mood' && <div className={styles.tip} data-lines="" role="tooltip">{moodTip.map((line, i) => <div key={i}>{line}</div>)}</div>}
             </div>
           )}
           {[...primaries, ...signs].map((it) => (
@@ -254,7 +260,6 @@ export function ChipRoot() {
           ))}
         </div>
       )}
-      {shown && !near && <TaskTrack presence={presence} on={plugins.personal_agent} plans={plans} />}
     </div>
   );
 }

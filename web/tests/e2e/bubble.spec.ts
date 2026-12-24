@@ -35,6 +35,14 @@ test('a line longer than the bubble holds opens the window and fills it between 
   expect(await talk.getByRole('log').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
+test('a question card shows its keys whole', async ({ page }) => {
+  await open(page, { demo: 'question', plugins: 'all' });
+  const body = page.locator('[data-stub="PopWin"] section > div');
+  await body.getByRole('textbox').fill('包含');
+  await expect(body.getByRole('button', { name: '提交回答' })).toBeVisible();
+  expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+});
+
 for (const lang of ['zh-Hans', 'en', 'ja'])
   test(`a dangerous call with a long command shows its rule whole and keeps both decisions inside the card in ${lang}`, async ({ page }) => {
     await open(page, { demo: 'confirm-danger', lang });

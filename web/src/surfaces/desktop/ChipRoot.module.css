@@ -95,10 +95,19 @@
   animation: chip-tip 120ms var(--ef-ease-g-fade) both;
 }
 
-/* Her face's: a line for each state. */
+/* Her face's: a line for each state, down from its top, where the panel has the room. */
 .tip[data-lines] {
+  top: 2px;
   display: block;
-  white-space: pre-line;
+  translate: none;
+}
+
+.tip[data-lines] > div {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .root[data-tip='right'] .tip {
@@ -115,29 +124,4 @@
     opacity: 0;
     transform: translateX(var(--tip-from));
   }
-}
-
-/* 任务追踪 (TaskTrack) at the top of the panel beside the column, on the side away from her, as the tips are. */
-.track {
-  position: absolute;
-  top: 0;
-  width: 230px;
-}
-
-.root[data-tip='right'] .track {
-  left: calc(50% + 36px);
-}
-
-.root[data-tip='left'] .track {
-  right: calc(50% + 36px);
-}
-
-.track > button {
-  all: unset;
-  display: block;
-}
-
-.track > button:focus-visible {
-  outline: 3px double var(--ef-focus);
-  outline-offset: 2px;
 }

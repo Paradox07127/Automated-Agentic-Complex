@@ -1,4 +1,4 @@
-// What the 状态签 and 任务轨 show of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, ≤3 rows per list.
+// What the status column shows of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, ≤3 rows per list.
 import type { DesktopPresenceResponse } from '../../../bridge/agentd-routes.generated';
 import type { StackPayload } from '../../../bridge/protocol';
 import i18next from '../../../i18n';
@@ -48,7 +48,7 @@ const ACTIVITY_LABEL = {
 const word = <K extends string>(labels: Readonly<Record<string, K>>, key: string | null): K | undefined =>
   key !== null && Object.hasOwn(labels, key) ? labels[key] : undefined;
 
-/** The 正在做 line of the status column, 任务追踪 and 控制台's card. */
+/** The 正在做 line of the status column and 控制台's card. */
 export function doingOf(p: DesktopPresence | null): string {
   if (p?.offline) return i18next.t('surfaces:agentd.unreachable');
   const { state, tool, body } = p?.role ?? { state: 'idle', tool: null, body: { activity: null } };

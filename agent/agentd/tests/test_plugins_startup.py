@@ -153,6 +153,13 @@ def probe():
             snapshot["on_disk"] = [on_disk.count(b"kept-frame-pixels"),
                                    sorted(c for c in consents if f"kept-{c}-words".encode() in on_disk),
                                    b"kept-thought-words" in on_disk]
+        if os.environ.get("TEST_ASKED"):
+            snapshot["cards"] = [card["kind"] for card in server.stack_view.view()["cards"]]
+            with server.runs.lock:
+                server.runs.db.execute("INSERT OR IGNORE INTO character_interactions VALUES ('q','r','question','answered',1,?,?,?,0,NULL,0)", (
+                    json.dumps({"questions": [{"id": "a", "question": "Which day?", "options": []}]}),
+                    json.dumps({"answers": {"a": ["Friday"]}}), time.time()))
+                server.runs.db.commit()
         if clear := os.environ.get("TEST_CLEAR"):
             if clear == "store":
                 png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"pixels"
@@ -227,6 +234,11 @@ class PluginStartupTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("Exception in thread", result.stderr)
         return json.loads(next(line[9:] for line in result.stdout.splitlines() if line.startswith("snapshot ")))
+
+    def test_a_question_agentd_gives_back_as_it_starts_is_on_the_desktop_once_it_is_ready(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cards = [self.snapshot("--plugin-on", "light_ai", "--plugin-on", "personal_agent", directory=directory, TEST_ASKED="1")["cards"] for _ in range(2)]
+        self.assertEqual(cards, [[], ["question"]])
 
     def test_a_plug_in_that_is_off_or_a_character_hidden_does_no_background_work(self):
         with tempfile.TemporaryDirectory() as directory:

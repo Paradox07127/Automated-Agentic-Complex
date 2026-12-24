@@ -22,7 +22,7 @@ Counting clockwise from the top:
 | 1 | Motions › | Dances (pick one and she dances at once; the last slot opens the Dance page), the setlist, Poses. Becomes **Stop Motion** while she plays a motion |
 | 2 | DND › | See below. Becomes **End DND** while it is on |
 | 3 | Display › | Upper Body, Adjust Camera, Take Photo |
-| 4 | Hide | Makes her disappear. For how to call her back, see [Show or hide her](hide.md) |
+| 4 | Hide | Makes her disappear. For how to call her back, see [Show or hide her](hide.md). Becomes **Show** while she is hidden |
 | 5 | Spot & Size › | Resize, Reset Spot, Free Roam. In upper-body framing it is **Reset Spot** directly |
 | 6 | Open Chat | Opens the Chat page in the main window. This slot is missing when **AI Chat** is off |
 | 7 | Give Gift | Plays her gift-receiving motion, then she says a line. Grey when the Operator has no such motion |

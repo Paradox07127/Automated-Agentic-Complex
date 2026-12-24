@@ -44,6 +44,17 @@ for (const [path, params] of [['/bubble', { demo: 'thought' }], ['/dock', {}], [
   });
 }
 
+test('chip: the tip of her face shows whole within the panel, a line for each thing she does', async ({ page }) => {
+  await open(page, '/chip', { demo: 'chip-run', dock: 'closed', plugins: 'all' });
+  await page.locator('[data-item="mood"]').hover();
+  const tip = page.getByRole('tooltip');
+  await expect(tip.locator('> *')).toHaveCount(3);
+  await settle(page);
+  const [root, box] = [(await page.locator('[data-surface-root="chip"]').boundingBox())!, (await tip.boundingBox())!];
+  expect(box.y).toBeGreaterThanOrEqual(root.y);
+  expect(box.y + box.height).toBeLessThanOrEqual(root.y + root.height);
+});
+
 test('bubble: its hidden hover row is no region; on hover the whole row is one, flush with the card', async ({ page }) => {
   const sent = await watchOps(page);
   await open(page, '/bubble', { demo: 'thought' });

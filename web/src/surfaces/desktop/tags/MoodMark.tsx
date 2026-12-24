@@ -121,15 +121,17 @@ const FACE: Record<MoodKey, ReactNode> = {
 export interface MoodMarkProps {
   mood: MoodKey;
   label: string;
+  /** 不给时只是状态，不是按钮 */
+  onClick?: () => void;
 }
 
-export function MoodMark({ mood, label }: MoodMarkProps) {
-  return (
-    <span className={`${mark.mark} ${mark.disc}`} data-stub="MoodMark" role="img" aria-label={label}>
-      <svg key={mood} className={styles.face} width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" focusable="false"
-        fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        {FACE[mood]}
-      </svg>
-    </span>
+export function MoodMark({ mood, label, onClick }: MoodMarkProps) {
+  const props = { className: `${mark.mark} ${mark.disc}`, 'data-stub': 'MoodMark', 'aria-label': label };
+  const face = (
+    <svg key={mood} className={styles.face} width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" focusable="false"
+      fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {FACE[mood]}
+    </svg>
   );
+  return onClick ? <button type="button" {...props} onClick={onClick}>{face}</button> : <span role="img" {...props}>{face}</span>;
 }

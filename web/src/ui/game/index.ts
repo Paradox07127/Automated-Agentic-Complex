@@ -20,7 +20,6 @@ export * from './NewsBanner';
 export * from './OptionStack';
 export * from './PageMark';
 export * from './PanelHead';
-export * from './TrackNote';
 export * from './Ground';
 export * from './Pop';
 export * from './PowerState';

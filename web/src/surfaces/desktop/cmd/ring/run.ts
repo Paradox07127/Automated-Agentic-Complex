@@ -41,6 +41,7 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<void
         await dealCards();
         return;
       case 'hide':
+      case 'show':
       case 'photo':
       case 'resize':
       case 'adjustCamera':

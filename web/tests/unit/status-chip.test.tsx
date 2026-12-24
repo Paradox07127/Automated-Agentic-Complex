@@ -75,7 +75,7 @@ it('leaves what she does and her other states to her face, whose tip tells them 
   await h.push.state(state({ quiet: true, gpuLoad: 'background' }));
   expect(screen.getAllByRole('img')).toHaveLength(1);
   fireEvent.mouseEnter(screen.getByRole('img').closest('[data-item]')!);
-  expect(screen.getByRole('tooltip').textContent!.split('\n')).toEqual(
+  expect(Array.from(screen.getByRole('tooltip').children, (line) => line.textContent)).toEqual(
     ['在处理任务：读取文件中', '免打扰中', '已静音', '专注 剩余 2 分钟', '后台任务 1 个', '其他程序显卡占用较高，画面可能卡顿']);
 });
 

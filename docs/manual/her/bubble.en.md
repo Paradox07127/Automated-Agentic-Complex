@@ -42,7 +42,7 @@ An approval card shows the action, where it runs and the time left. It does not 
 > [!WARNING]
 > An action marked in red with **Matches a danger rule** can delete or change your files. Make sure you understand the command before you approve it. These take two presses.
 
-When she has a question for you during a task, the icons show **A question waits for your answer**. Open the main window and answer on the dial on the [Home](app:home) page.
+When she has a question for you during a task, an icon beside her shows that something waits for you. Open the main window and answer on the dial on the [Home](app:home) page.
 
 For approving tasks and their results, see [Dispatching tasks](../tasks/dispatch-tasks.md).
 
@@ -56,7 +56,7 @@ Click ✕ to close it at once. While the input box is open and you are not typin
 
 ## The icons beside her
 
-At the top is her face: her mood, or what she is doing. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the background tasks and the GPU load. The icons below it are of two kinds: what waits for you, and what she is listening to or watching.
+At the top is her face: her mood, or what she is doing. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. The icons below it are of two kinds: what waits for you, and what she is listening to or watching.
 
 ### Waiting for you
 
@@ -79,8 +79,6 @@ These always stay visible.
 | Microphone | Recording what you say | |
 | Eye | Observing the desktop. It flashes once right after she reads the screen | |
 | Spinner, microphone or eye (while collaborating) | [Live Desktop Collaboration](../sense/screen-live.md) is on: a spinner while she answers, a microphone while she listens to you, an eye while she watches your screen | Open the collaboration bar |
-
-When Tasks & Schedules is on, the icons also show **The Operator is on it** with the step the task has reached. Click it to see the details.
 
 ## Buttons on hover
 
@@ -106,7 +104,7 @@ In **Desktop Overlays** in [Settings › Character & Desktop](app:settings/behav
 
 | Setting | Default | What happens when you turn it off or change it |
 | --- | --- | --- |
-| Status Icon | On | Off hides the whole column of icons and **The Operator is on it** |
+| Status Icon | On | Off hides the whole column of icons |
 | Speech Bubble | On | Off hides what she says and her thoughts. Reminders, approvals, errors and results still appear |
 | Bubble Opacity | 90% | 60% to 100%. The icons change with it |
 | Shortcut Hints on Hover | On | Off: no buttons appear when the mouse rests on her |
