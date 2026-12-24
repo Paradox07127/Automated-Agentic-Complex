@@ -37,11 +37,7 @@ class IngestMixin:
             if after and after.state in FOCUS_ENDS and after.state != was and not any(
                     "event" not in i and (i["display_session"], i["state"]) == (after.display_id, after.state)
                     for i in registry.intents_since(seq)):
-                occurrence = registry.occurrence_of(after)
-                if not registry.withheld(occurrence):
-                    registry.publish_event("session_reaction", {
-                        "display_session": after.display_id, "state": after.state,
-                        "turn_generation": registry.turn_generation, "occurrence_id": occurrence})
+                registry.withheld(registry.occurrence_of(after))  # counts it for her welcome when the user is back
         if self.timed is not None:
             for outcome in done:
                 self.timed.happened("session_done", agent=outcome["source"], session_id=outcome["session_id"],

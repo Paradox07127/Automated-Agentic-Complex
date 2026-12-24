@@ -141,6 +141,21 @@ class IngestRacesTest(test_server.FeedServerCase):
                 undo()
                 self.assertIn(" thinking", self.server.context())
 
+    def test_a_session_that_ended_behind_another_is_first_told_as_it_comes_to_the_front(self):
+        from test_registry import claude  # noqa: E402
+        registry, now = self.server.registry, time.time()
+
+        def told():
+            return [(i.get("event"), i["state"], i["display_session"]) for i in registry.intents_since(0) if i.get("occurrence_id")]
+        approval = claude("PermissionRequest", now, tool_name="Write")
+        approval.request_id = "r1"
+        self.server.ingest(approval)
+        self.server.ingest(claude("UserPromptSubmit", now, session="B"))
+        self.server.ingest(claude("StopFailure", now, session="B", error="api"))
+        self.assertEqual(told(), [], "the renderer drops a later intent with an occurrence it had before")
+        self.server.ingest(claude("SessionEnd", now))
+        self.assertEqual(told(), [(None, "error", "claude:B")])
+
 
 if __name__ == "__main__":
     unittest.main()
