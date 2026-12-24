@@ -417,6 +417,9 @@ class KernelLines:
     def drop_waiting(self):
         pass  # it asks no question
 
+    def cancel_sides(self, events, reason):
+        pass  # its lines end by themselves
+
     def refresh_presentation(self):
         pass
 

@@ -299,7 +299,7 @@ class AttentionStore:
             self._pruned = now
 
     def _range(self, bucket, since, until):
-        self._flush_bucket(bucket)
+        self._flush_open(commit=True)
         rows = self.db.execute("SELECT start, duration, data FROM events WHERE bucket = :bucket AND start < :until"
                                f" AND start + duration > :since {REACHES} ORDER BY start",
                                {"bucket": bucket, "since": since, "until": until}).fetchall()
@@ -310,7 +310,7 @@ class AttentionStore:
         if since is not None:
             sql += f" AND start + duration >= :since {REACHES}"
         with self.lock:
-            self._flush_bucket(bucket)
+            self._flush_open(commit=True)
             rows = self.db.execute(sql + " ORDER BY start", args).fetchall()
         return [{"start": s, "duration": d, "data": json.loads(data)} for s, d, data in rows]
 
