@@ -238,6 +238,13 @@ def offered(work):
     work.write(EXPRESSIONS, doc)
 
 
+def unmeasured(profile):
+    """profile without the steps and stop travel measured on the base's body, which the player then measures on hers."""
+    if 'steps' not in profile:return profile
+    stop = lambda s: {k: v for k, v in s.items() if k not in ('travel', 'rate_hz')}
+    return {k: stop(v) if k == 'stop' else [stop(s) for s in v] if k == 'stops' else v for k, v in profile.items() if k != 'steps'}
+
+
 def retold(work, character, model, fit, contacts, names):
     interaction = work.pack['interaction']; factor = float(fit.scale)
     interaction['data'] = [r for r in interaction['data'] if r['file'].rsplit('/', 1)[-1] not in DROPPED]
@@ -248,6 +255,7 @@ def retold(work, character, model, fit, contacts, names):
         if base in LENGTHS:
             doc = scaled(doc, LENGTHS[base], factor)
             if 'minimum_move_m' in doc:doc['minimum_move_m'] = float(np.clip(doc['minimum_move_m'], *LEAST_MOVE))
+            if base == 'directional-locomotion.json':doc['profiles'] = [unmeasured(p) for p in doc['profiles']]
         elif base == 'rig-profile.json':doc = profile(doc, character, fit, contacts)
         elif base == 'window-poses.json':
             for pose in doc.values():

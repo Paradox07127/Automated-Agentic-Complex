@@ -36,6 +36,13 @@ class ModelImportBuild(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '^unsupported_base:entry_name:'):work.write((outside/'doc.json').as_posix(), {})
             self.assertEqual(list(outside.iterdir()), [])
 
+    def test_a_stop_measured_on_the_base_is_measured_again_on_the_model(self):
+        stop = dict(clip='halt', length=1., contacts=[]); measured = dict(rate_hz=60, travel=[0., .1])
+        walk = dict(id='walk', travel=[0., 1.], rate_hz=30)
+        self.assertEqual(build.unmeasured(dict(walk, steps=[0., .5], stop=dict(stop, **measured), stops=[dict(stop, foot='L', **measured)])), dict(walk, stop=stop, stops=[dict(stop, foot='L')]))
+        given = dict(walk, stop=dict(stop, **measured))
+        self.assertEqual(build.unmeasured(given), given, 'the travel the game gives stays')
+
 
 if __name__ == '__main__':
     unittest.main()
