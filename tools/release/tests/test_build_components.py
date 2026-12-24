@@ -12,24 +12,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_components
 from test_harness_runtime import prepared_fixture
 
-# voice/gsv/build_mac.sh's interface: it writes OUT_DIR/gsv_server. This one also counts its runs beside itself.
-FAKE_GSV_BUILD = ('#!/bin/bash\nset -e\necho built >> "$(dirname "$0")/builds"\n'
-                  'printf \'#!/bin/sh\\necho "gsv_server 0.1.3"\\n\' > "$1/gsv_server"\nchmod 755 "$1/gsv_server"\n')
-# voice/gsv/build_windows.py's interface: it writes OUT_DIR/gsv_server.exe and the ggml DLLs.
-FAKE_GSV_WINDOWS_BUILD = ('import pathlib, sys\nout = pathlib.Path(sys.argv[1])\n'
-                          'for name in ' + repr(build_components.GSV_WINDOWS_FILES) + ': (out / name).write_text("built " + name)\n')
+# voice/gsv/build.py's interface: it writes OUT_DIR/gsv_server, or on Windows gsv_server.exe and the ggml DLLs. This one
+# writes both and counts its runs beside itself.
+FAKE_GSV_BUILD = ('import pathlib, sys\nout = pathlib.Path(sys.argv[1])\n'
+                  'with open(pathlib.Path(__file__).with_name("builds"), "a") as runs: print("built", file=runs)\n'
+                  'for name in ' + repr(('gsv_server', *build_components.GSV_WINDOWS_FILES)) + ':\n'
+                  '    (out / name).write_text("#!/bin/sh\\necho gsv_server 0.1.3\\n"); (out / name).chmod(0o755)\n')
 # voice/gsv/stage_frontend.py's interface: it writes <out_dir>/tools/text_sidecar.py, frontend/ and LICENSES/.
 FAKE_GSV_FRONTEND = ('import pathlib, sys\nout = pathlib.Path(sys.argv[1])\n'
                      'for name in ("tools/text_sidecar.py", "frontend/__init__.py", "LICENSES/gsv.cpp-LICENSE"):\n'
                      '    (out / name).parent.mkdir(parents=True, exist_ok=True); (out / name).write_text("frontend " + name)\n')
 VC_RUNTIME = ('Microsoft.VC143.CRT/msvcp140.dll', 'Microsoft.VC143.CRT/vcruntime140.dll', 'Microsoft.VC143.CRT/vcruntime140_1.dll',
               'Microsoft.VC143.OpenMP/vcomp140.dll')
-# voice/breeze/build_mac.sh's interface: it writes OUT_DIR/breeze-server.
-FAKE_BREEZE_BUILD = ('#!/bin/bash\nset -e\n'
-                     'printf \'#!/bin/sh\\necho "breeze-server"\\n\' > "$1/breeze-server"\nchmod 755 "$1/breeze-server"\n')
-# voice/breeze/build_windows.py's interface: it writes OUT_DIR/breeze-server.exe alone.
-FAKE_BREEZE_WINDOWS_BUILD = ('import pathlib, sys\n'
-                             '(pathlib.Path(sys.argv[1]) / "breeze-server.exe").write_text("built breeze-server.exe")\n')
+# voice/breeze/build.py's interface: it writes OUT_DIR/breeze-server, or on Windows breeze-server.exe.
+FAKE_BREEZE_BUILD = ('import pathlib, sys\nout = pathlib.Path(sys.argv[1])\nfor name in ("breeze-server", "breeze-server.exe"):\n'
+                     '    (out / name).write_text("#!/bin/sh\\necho breeze-server\\n"); (out / name).chmod(0o755)\n')
 
 
 def sha256(path):
@@ -47,11 +44,10 @@ def fake_studio(test, root):
 
 
 def fake_gsv(test, root):
-    """Points build_components at a synthetic voice/gsv under root (the build scripts and the frontend stager above and
+    """Points build_components at a synthetic voice/gsv under root (the build script and the frontend stager above and
     licenses), a Visual Studio redist under root and a gsv cache under root; returns the synthetic voice/gsv."""
     gsv = Path(root) / 'gsv'; (gsv / 'LICENSES/windows').mkdir(parents=True)
-    (gsv / 'build_mac.sh').write_text(FAKE_GSV_BUILD, encoding='utf-8')
-    (gsv / 'build_windows.py').write_text(FAKE_GSV_WINDOWS_BUILD, encoding='utf-8')
+    (gsv / 'build.py').write_text(FAKE_GSV_BUILD, encoding='utf-8')
     (gsv / 'stage_frontend.py').write_text(FAKE_GSV_FRONTEND, encoding='utf-8')
     (gsv / 'LICENSES/gsv.cpp-MIT.txt').write_text('gsv.cpp MIT', encoding='utf-8')
     (gsv / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms', encoding='utf-8')
@@ -65,11 +61,10 @@ def fake_gsv(test, root):
 
 
 def fake_breeze(test, root):
-    """Points build_components at a synthetic voice/breeze under root (the build scripts above and licenses), a Visual
+    """Points build_components at a synthetic voice/breeze under root (the build script above and licenses), a Visual
     Studio redist under root and a breeze cache under root; returns the synthetic voice/breeze."""
     breeze = Path(root) / 'breeze'; (breeze / 'LICENSES/windows').mkdir(parents=True)
-    (breeze / 'build_mac.sh').write_text(FAKE_BREEZE_BUILD, encoding='utf-8')
-    (breeze / 'build_windows.py').write_text(FAKE_BREEZE_WINDOWS_BUILD, encoding='utf-8')
+    (breeze / 'build.py').write_text(FAKE_BREEZE_BUILD, encoding='utf-8')
     (breeze / 'LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt').write_text('Breeze-TTS-2.cpp Apache-2.0', encoding='utf-8')
     (breeze / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms', encoding='utf-8')
     (breeze / 'lock.json').write_text(json.dumps(dict(vc_runtime=fake_studio(test, root))), encoding='utf-8')
@@ -118,12 +113,12 @@ class BuildComponentsTests(unittest.TestCase):
                 self.assertEqual({path.name for path in (self.stage / name / 'bin').iterdir()}, files)
 
     def test_a_failed_windows_build_or_a_vc_runtime_off_its_pin_is_refused(self):
-        build, frontend = self.gsv / 'build_windows.py', self.gsv / 'frontend.lock.json'
+        build, frontend = self.gsv / 'build.py', self.gsv / 'frontend.lock.json'
         prepared = prepared_fixture(self.root / 'windows', 'win32-x64')
         dll = self.root / 'Visual Studio/VC/Redist/MSVC/14.44.1/x64/Microsoft.VC143.OpenMP/vcomp140.dll'
         for damage, change, error in (
                 ('new inputs, old version', lambda: frontend.write_text('[1]', encoding='utf-8'), 'voice_gsv_version_unchanged'),
-                ('build fails', lambda: build.write_text('raise SystemExit(3)\n', encoding='utf-8'), 'voice_gsv_build_failed: .*build_windows.py exited 3'),
+                ('build fails', lambda: build.write_text('raise SystemExit(3)\n', encoding='utf-8'), 'voice_gsv_build_failed: .*build.py exited 3'),
                 ('runtime bytes', lambda: dll.write_text('other', encoding='utf-8'), 'voice_gsv_vc_runtime_mismatch: .*vcomp140.dll'),
                 ('no redist', lambda: shutil.rmtree(self.root / 'Visual Studio'), 'voice_gsv_vc_runtime_missing: 14.44.1')):
             with self.subTest(damage):

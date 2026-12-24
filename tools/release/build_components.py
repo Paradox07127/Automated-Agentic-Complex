@@ -11,9 +11,11 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
+sys.path.append(str(ROOT / 'voice'))
 from character_library import write_json
 import component_index
 import component_manifest
+from engine_build import visual_studios
 from harness_runtime import LAYOUT
 from infra.platform import lock_file
 from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES, digest
@@ -35,15 +37,14 @@ PYTHON_SKIPPED = ('include', 'share', 'lib/pkgconfig', 'lib/libpython3.12.dylib'
                     'lib2to3', 'pydoc_data', 'config-3.12-darwin', 'lib-dynload/_tkinter.cpython-312-darwin.so')))
 # Tcl/Tk libraries in lib/ and the launchers in bin/ of the modules left out; their names carry versions.
 PYTHON_SKIPPED_PREFIXES = {'lib': ('tcl', 'tk', 'itcl', 'thread', 'libtcl'), 'bin': ('2to3', 'idle3', 'pip')}
-# voice.gsv's sources: lock.json, build_mac.sh, build_windows.py, stage_frontend.py (the text sidecar) and LICENSES/
-# (windows/ on Windows only).
+# voice.gsv's sources: lock.json, build.py, stage_frontend.py (the text sidecar) and LICENSES/ (windows/ on Windows only).
 GSV = ROOT / 'voice/gsv'
 VOICE_REQUIREMENTS = ROOT / 'app/packaging/requirements-voice-frontend.lock'
 # The built gsv_server per platform and build key; tools/qa/gate_daemon.py links it into each checkout.
 GSV_CACHE = ROOT / '.local/cache/gsv-server'
-# What voice/gsv/build_windows.py writes: gsv_server.exe and the ggml DLLs it loads from its own directory.
+# What voice/gsv/build.py writes on Windows: gsv_server.exe and the ggml DLLs it loads from its own directory.
 GSV_WINDOWS_FILES = ('gsv_server.exe', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll', 'ggml-vulkan.dll')
-# voice.breeze's sources: lock.json, build_mac.sh, build_windows.py and LICENSES/ (windows/ on Windows only).
+# voice.breeze's sources: lock.json, build.py and LICENSES/ (windows/ on Windows only).
 BREEZE = ROOT / 'voice/breeze'
 # The built breeze-server per platform and build key; tools/qa/gate_daemon.py links it into each checkout.
 BREEZE_CACHE = ROOT / '.local/cache/breeze-server'
@@ -265,12 +266,13 @@ def stage_runtime_python_windows(stage, *, python, prepared_site):
     return dict(id='runtime.python', version=version, entrypoints={'python': 'python.exe'}, provides={}, requires={})
 
 
-def cached_build(source, cache, engine, script, command, platform, files):
-    """The directory holding files as source/<script> (run by command, its output directory last) builds them, kept in
-    cache under the sha256 of source/lock.json, of the script and of source/patches/*.patch: it runs again only when one
-    of them changes."""
+def cached_build(source, cache, engine, platform, files):
+    """The directory holding files as source/build.py builds them on this system, kept in cache under the sha256 of
+    source/lock.json, of the script, of voice/engine_build.py and of source/patches/*.patch: it runs again only when one of
+    them changes."""
+    script = source / 'build.py'
     def key():
-        inputs = [source / 'lock.json', source / script, *sorted((source / 'patches').glob('*.patch'))]
+        inputs = [source / 'lock.json', script, ROOT / 'voice/engine_build.py', *sorted((source / 'patches').glob('*.patch'))]
         return hashlib.sha256(b''.join(hashlib.sha256(path.read_bytes()).digest() for path in inputs)).hexdigest()
     cache.mkdir(parents=True, exist_ok=True)
     # The scripts share one work directory, which each run empties first.
@@ -279,9 +281,9 @@ def cached_build(source, cache, engine, script, command, platform, files):
         before = key()
         built = cache / (platform + '-' + before[:16])
         if all((built / name).is_file() for name in files): return built
-        done = subprocess.run([*command, str(source / script), temporary])
+        done = subprocess.run([sys.executable, '-I', str(script), temporary])
         if done.returncode:
-            raise ValueError(f'voice_{engine}_build_failed: {source / script} exited {done.returncode}; its output is above')
+            raise ValueError(f'voice_{engine}_build_failed: {script} exited {done.returncode}; its output is above')
         if key() != before:
             raise ValueError(f'voice_{engine}_inputs_changed: {source} changed during the build; build again')
         built.mkdir(exist_ok=True)
@@ -290,41 +292,26 @@ def cached_build(source, cache, engine, script, command, platform, files):
 
 
 def gsv_server_macos():
-    """gsv_server as voice/gsv/build_mac.sh builds it, from cached_build's cache."""
-    return cached_build(GSV, GSV_CACHE, 'gsv', 'build_mac.sh', ['bash'], 'macos-arm64', ('gsv_server',)) / 'gsv_server'
+    return cached_build(GSV, GSV_CACHE, 'gsv', 'macos-arm64', ('gsv_server',)) / 'gsv_server'
 
 
 def gsv_server_windows():
-    """The directory of gsv_server.exe and its ggml DLLs as voice/gsv/build_windows.py builds them (with Visual Studio's x64
-    tools and the Vulkan SDK), from cached_build's cache."""
-    return cached_build(GSV, GSV_CACHE, 'gsv', 'build_windows.py', [sys.executable, '-I'], 'windows-x64', GSV_WINDOWS_FILES)
+    """The directory of gsv_server.exe and its ggml DLLs."""
+    return cached_build(GSV, GSV_CACHE, 'gsv', 'windows-x64', GSV_WINDOWS_FILES)
 
 
 def breeze_server_macos():
-    """breeze-server as voice/breeze/build_mac.sh builds it (ggml and its Metal library linked in), from cached_build's cache."""
-    return cached_build(BREEZE, BREEZE_CACHE, 'breeze', 'build_mac.sh', ['bash'], 'macos-arm64', ('breeze-server',)) / 'breeze-server'
+    return cached_build(BREEZE, BREEZE_CACHE, 'breeze', 'macos-arm64', ('breeze-server',)) / 'breeze-server'
 
 
 def breeze_server_windows():
-    """breeze-server.exe as voice/breeze/build_windows.py builds it (ggml linked in, with Visual Studio's x64 tools and the
-    Vulkan SDK), from cached_build's cache."""
-    return cached_build(BREEZE, BREEZE_CACHE, 'breeze', 'build_windows.py', [sys.executable, '-I'], 'windows-x64',
-                        ('breeze-server.exe',)) / 'breeze-server.exe'
-
-
-def visual_studios():
-    """The installation directories of the Visual Studio instances vswhere.exe lists; none without vswhere."""
-    vswhere = Path(os.environ.get('ProgramFiles(x86)', 'C:\\Program Files (x86)')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
-    if not vswhere.is_file(): return []
-    listed = subprocess.check_output([str(vswhere), '-all', '-products', '*', '-property', 'installationPath'],
-                                     text=True, encoding='utf-8')
-    return [Path(line.strip()) for line in listed.splitlines() if line.strip()]
+    return cached_build(BREEZE, BREEZE_CACHE, 'breeze', 'windows-x64', ('breeze-server.exe',)) / 'breeze-server.exe'
 
 
 def vc_runtime(pin, engine):
     """{file name: path} of the VC++ runtime DLLs pin (voice/<engine>/lock.json's vc_runtime) names, from the x64 redist
     directory of its MSVC version in a Visual Studio vswhere lists; each must have its pinned sha256."""
-    redist = next((path for path in (studio / 'VC/Redist/MSVC' / pin['redist'] / 'x64' for studio in visual_studios())
+    redist = next((path for path in (studio / 'VC/Redist/MSVC' / pin['redist'] / 'x64' for studio in visual_studios('-all'))
                    if path.is_dir()), None)
     if redist is None:
         raise ValueError(f'voice_{engine}_vc_runtime_missing: ' + pin['redist'] + f', the MSVC redist voice/{engine}/lock.json '

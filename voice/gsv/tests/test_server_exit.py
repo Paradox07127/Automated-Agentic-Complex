@@ -2,7 +2,7 @@
 reports that and exits 1, not an abort; asked to exit over /control it is gone within seconds, not after its job janitor's
 sleep. And the text it sends its sidecar carries upstream GPT-SoVITS's punctuation.
 
-gsv_server is what voice/gsv/build_mac.sh builds from the current lock.json (tools/release/build_components.py's cache,
+gsv_server is what voice/gsv/build.py builds from the current lock.json (tools/release/build_components.py's cache,
 built on first use). The models come from GSV_BASE_DIR, else from the installed app's voice base for agentd's base
 manifest. They are used in place (gsv_server only reads them), on the CPU device so the exit path is tested apart from
 Metal's buffer accounting; the failed load runs on the GPU, as ggml-metal aborts at exit while any buffer of the freed
@@ -32,7 +32,7 @@ MISSING = 'gsv-dit-f16all.gguf'
 LOADED = ('gsv-refcode.gguf', 'gsv-cond-f16.gguf', 'resampy_kaiser_best.bin', 'gsv-bert-f16.gguf', 'gsv-ar-q8.gguf')
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'gsv_server is built by build_mac.sh on macOS only')
+@unittest.skipUnless(sys.platform == 'darwin', 'the exits are tested on macOS only')
 class FailedLoadExitTest(unittest.TestCase):
     def test_missing_dit_exits_1(self):
         base = base_dir()
@@ -54,7 +54,7 @@ class FailedLoadExitTest(unittest.TestCase):
         self.assertIn(MISSING, err)
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'gsv_server is built by build_mac.sh on macOS only')
+@unittest.skipUnless(sys.platform == 'darwin', 'the exits are tested on macOS only')
 class ServerExitTest(unittest.TestCase):
     def setUp(self):
         self.base = base_dir()
@@ -136,7 +136,7 @@ class RecordingSidecar(BaseHTTPRequestHandler):
         self.reply({'phones': phones, 'word2ph': [1] * len(phones), 'bert_ids': [], 'bert_segs': []})
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'gsv_server is built by build_mac.sh on macOS only')
+@unittest.skipUnless(sys.platform == 'darwin', 'the exits are tested on macOS only')
 class ServerPunctuationTest(unittest.TestCase):
     setUp, command = ServerExitTest.setUp, ServerExitTest.command
 
