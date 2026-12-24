@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { BridgeFailure, handle, type Handler } from '../src/common/bridge.ts';
 import type { AvatarHello } from '../src/common/c3.ts';
 import { type ImportProgress, ImportTracker } from '../src/common/import-state.ts';
@@ -748,43 +749,37 @@ over('character.import tells what each dropped file holds and sends each to its 
 });
 
 over('cancelling a model\'s conversion ends every process and deletes every file; she can be switched meanwhile', async (f) => {
-  let grandchild = 0;
-  try {
-    const tools = join(f.dir, 'tools');
-    mkdirSync(tools);
-    catalog(f, ['si', 'aster']);
-    // A conversion that never ends, with a process of its own that ignores SIGTERM and holds its pipes.
-    writeFileSync(join(tools, 'model_tool.mjs'), `
-      import { spawn } from 'node:child_process';
-      import { writeFileSync } from 'node:fs';
-      import { join } from 'node:path';
-      const args = process.argv.slice(2), scratch = args[args.indexOf('--scratch') + 1];
-      if (args[0] === 'inspect') console.log(${JSON.stringify(JSON.stringify(modelLine()))});
-      else if (args[0] === 'build') {
-        writeFileSync(join(scratch, 'half'), 'x');
-        const child = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); console.log(JSON.stringify({ event: "progress", stage: "textures", fraction: 0.2 })); setInterval(() => {}, 1000)'],
-          { stdio: 'inherit' });
-        writeFileSync(${JSON.stringify(join(f.dir, 'pid'))}, String(child.pid));
-        setInterval(() => {}, 1000);
-      }
-    `);
-    f.tool = (script, args, progress, signal) => runAgentdTool(process.execPath, [], tools, script.replace('.py', '.mjs'), args, progress, signal);
-    f.switcher.switchOutcome = async () => ({ kind: 'switched' });
-    const { task } = await f.import({ step: 'inspect' }, [join(f.dir, 'Box.vrm')]);
-    const start = f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si' });
-    const state = async () => await f.call('character.importState') as { running: boolean; stage: string | null };
-    assert.ok(await until(10, async () => (await state()).stage === 'textures'));
-    grandchild = Number(readFileSync(join(f.dir, 'pid'), 'utf8'));
-    assert.deepEqual([f.switcher.held, await f.call('character.switchTo', 'aster')], [false, { ok: true }]);
-    assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: true });
-    assert.deepEqual([readdirSync(MODELS(f)), activeToolCount(), (await state()).running, (await start).reason], [[], 0, false, 'cancelled']);
-    const alive = () => { try { return process.kill(grandchild, 0); } catch { return false; } };
-    assert.ok(await until(5, () => !alive()), 'the process the tool started is gone');
-    grandchild = 0;
-    assert.deepEqual(f.ran('install'), []);
-  } finally {
-    try { if (grandchild > 0) process.kill(grandchild, 'SIGKILL'); } catch { /* already gone: keep the assertion's error */ }
-  }
+  const tools = join(f.dir, 'tools');
+  mkdirSync(tools);
+  catalog(f, ['si', 'aster']);
+  // A conversion that never ends, with a process of its own that ignores SIGTERM, holds its pipes and writes while it lives.
+  const lives = join(f.dir, 'lives');
+  writeFileSync(join(tools, 'model_tool.mjs'), `
+    import { spawn } from 'node:child_process';
+    import { writeFileSync } from 'node:fs';
+    import { join } from 'node:path';
+    const args = process.argv.slice(2), scratch = args[args.indexOf('--scratch') + 1];
+    if (args[0] === 'inspect') console.log(${JSON.stringify(JSON.stringify(modelLine()))});
+    else if (args[0] === 'build') {
+      writeFileSync(join(scratch, 'half'), 'x');
+      spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); console.log(JSON.stringify({ event: "progress", stage: "textures", fraction: 0.2 })); setInterval(() => require("node:fs").appendFileSync(process.argv[1], "."), 20)', ${JSON.stringify(lives)}],
+        { stdio: 'inherit' });
+      setInterval(() => {}, 1000);
+    }
+  `);
+  f.tool = (script, args, progress, signal) => runAgentdTool(process.execPath, [], tools, script.replace('.py', '.mjs'), args, progress, signal);
+  f.switcher.switchOutcome = async () => ({ kind: 'switched' });
+  const { task } = await f.import({ step: 'inspect' }, [join(f.dir, 'Box.vrm')]);
+  const start = f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si' });
+  const state = async () => await f.call('character.importState') as { running: boolean; stage: string | null };
+  assert.ok(await until(10, async () => (await state()).stage === 'textures'));
+  assert.ok(await until(10, () => existsSync(lives)));
+  assert.deepEqual([f.switcher.held, await f.call('character.switchTo', 'aster')], [false, { ok: true }]);
+  assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: true });
+  assert.deepEqual([readdirSync(MODELS(f)), activeToolCount(), (await state()).running, (await start).reason], [[], 0, false, 'cancelled']);
+  const written = () => readFileSync(lives).length;
+  assert.ok(await until(5, async () => { const before = written(); await delay(200); return written() === before; }), 'the process the tool started is gone');
+  assert.deepEqual(f.ran('install'), []);
 });
 
 over('a rebuilt model installs once no switch is under way, cannot be cancelled then, replaces her and has her load it', async (f) => {
