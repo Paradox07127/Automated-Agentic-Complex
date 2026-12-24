@@ -151,8 +151,7 @@
     "render_aa": {
       "ssaa": "超采样 SSAA",
       "taa": "时域 TAA",
-      "off": "关闭",
-      "smaa": "空间 SMAA"
+      "off": "关闭"
     },
     "render_shadow": {
       "2048": "极高（2048）",

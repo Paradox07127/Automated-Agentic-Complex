@@ -151,8 +151,7 @@
     "render_aa": {
       "ssaa": "Supersampling SSAA",
       "taa": "Temporal TAA",
-      "off": "Off",
-      "smaa": "Spatial SMAA"
+      "off": "Off"
     },
     "render_shadow": {
       "2048": "Very High (2048)",

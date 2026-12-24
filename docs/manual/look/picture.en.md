@@ -60,17 +60,17 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 | Setting | Effect | Mainly affects |
 | --- | --- | --- |
 | [Desktop Render Scale](app:settings/render/rnd.scale) | 50% to 100%. The lower, the blurrier; her size stays the same | GPU |
-| [Image Enhancement](app:settings/render/rnd.aa) | Smooths jagged edges. **Supersampling SSAA** is the best and the most costly; **Temporal TAA** may leave trails in fast motion; **Spatial SMAA** costs less; you can also turn it **Off** | GPU |
+| [Image Enhancement](app:settings/render/rnd.aa) | Smooths jagged edges. **Supersampling SSAA** is the best and the most costly; **Temporal TAA** may leave trails in fast motion; you can also turn it **Off** | GPU |
 | [Model Triangles](app:settings/render/rnd.detail) | Simplifies her body, hair and clothes; her face stays the same | GPU (small) |
 | [Texture Resolution](app:settings/render/rnd.texLimit) | The lower, the less memory; patterns blur up close | Memory |
 | [Bloom](app:settings/render/rnd.bloom) | Glowing parts get a soft halo | GPU (small) |
 | [Operator Particles](app:settings/render/rnd.particles) | Particles that come with outfits and motions | GPU (with particles) |
 | [Ground Shadow](app:settings/render/rnd.ground) | **Contact** is a small patch under her feet; **Real-time** follows her pose; you can also turn it off | Memory |
-| [Extra Lights](app:settings/render/rnd.lights) | Adds light to her face and clothes | Looks |
+| [Extra Lights](app:settings/render/rnd.lights) | Adds light to her face and clothes. Off only takes these lights away; the main light and the overall colour stay | Looks |
 | [Self Shadows](app:settings/render/rnd.selfShadow) | Hair and clothes cast shadows on her | Looks |
 | [Shadow Quality](app:settings/render/rnd.shadow) | 512, 1024 or 2048. The higher, the finer the shadow edges | Looks |
 | [Texture Filtering](app:settings/render/rnd.texture) | Patterns stay clearer when seen at an angle. Default 4× | Not marked |
-| [Sharpening](app:settings/render/rnd.sharpen) | Sharper edges. Default 0; goes back to zero when you change the level | Not marked |
+| [Sharpening](app:settings/render/rnd.sharpen) | Sharper edges. Changes with the level: 0 on High and Very High, 35% on Medium and Low, 20% on Light | Not marked |
 
 In this table, "Memory" means video memory on a Windows computer with a dedicated graphics card.
 

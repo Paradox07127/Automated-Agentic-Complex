@@ -52,7 +52,7 @@ export function lookArguments(s: Record<string, unknown>): string[] {
     '--agentic-complex-ssaa', aa === 'ssaa' ? '2' : '1',
     '--agentic-complex-temporal-aa', aa === 'taa' ? '1' : '0',
     ...args,
-    '--agentic-complex-spatial-aa', aa === 'off' ? '0' : '1',
+    '--agentic-complex-sharpen', option('render_sharpen'),
     '--agentic-complex-ground-shadow', option('render_ground_shadow'),
     '--agentic-complex-render-scale', String(Math.round(Number(option('render_scale')) * 100)),
   ];
@@ -67,7 +67,6 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
   return [
     ...lookArguments(s),
     '--agentic-complex-render-fps', option('render_fps'),
-    '--agentic-complex-sharpen', option('render_sharpen'),
     '--agentic-complex-camera-yaw', String(camera.yaw),
     '--agentic-complex-camera-pitch', String(camera.pitch),
     '--agentic-complex-facing-mode', option('render_facing_mode'),

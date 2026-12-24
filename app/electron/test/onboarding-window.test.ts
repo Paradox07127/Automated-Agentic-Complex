@@ -120,7 +120,7 @@ test('the guide saves only its own rows, at once, restarts agentd for a row the 
     assert.equal(g.restarts(), 1, 'a hot key needs no restart');
     const tier = await call(g.ops, 'settings.save', [{ 'rnd.quality': 'low' }]) as { value: { restart: string; values: Record<string, unknown> } };
     assert.equal(tier.value.restart, 'avatar');
-    assert.deepEqual([tier.value.values['rnd.quality'], tier.value.values['rnd.aa'], tier.value.values['rnd.bloom']], ['low', 'smaa', false]);
+    assert.deepEqual([tier.value.values['rnd.quality'], tier.value.values['rnd.detail'], tier.value.values['rnd.bloom']], ['low', '75', false]);
     assert.equal(g.config().render_quality, 'low');
     for (const id of ['plugins.computer_use', 'login', 'kernel']) {
       assert.deepEqual(await call(g.ops, 'settings.save', [{ mute: true, [id]: true }]),

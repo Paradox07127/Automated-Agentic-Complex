@@ -11,10 +11,17 @@ test('each preset round-trips on both hosts and restores earlier manual choices 
       assert.deepEqual(plan.effects, [{ kind: 'restartAvatar' }]);
       const picked = { ...mine, ...plan.write };
       assert.equal(current(picked, null, platform).values.render_quality, tier);
-      assert.equal(picked.render_sharpen, 0);
+      assert.equal(picked.render_sharpen, QUALITY_TIERS[tier].render_sharpen);
       assert.deepEqual({ ...picked, ...planSave(picked, null, mine, platform).write }, mine);
     }
   }
+});
+
+test('a saved tier takes its rows of today, which stay when one of them changes', () => {
+  const saved = { render_quality: 'low', render_aa: 'smaa', render_scale: 0.7 };
+  assert.deepEqual({ ...current(saved, null, 'mac').values, ...QUALITY_TIERS.low }, current(saved, null, 'mac').values);
+  const later = { ...saved, ...planSave(saved, null, { render_bloom: true }, 'mac').write };
+  assert.deepEqual({ ...current(later, null, 'mac').values, ...QUALITY_TIERS.low, render_bloom: true, render_quality: 'custom' }, current(later, null, 'mac').values);
 });
 
 test('a tier sent back with one of its rows holds only while no other row of it changed since', () => {

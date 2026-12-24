@@ -151,8 +151,7 @@
     "render_aa": {
       "ssaa": "スーパーサンプリング SSAA",
       "taa": "テンポラル TAA",
-      "off": "OFF",
-      "smaa": "空間 SMAA"
+      "off": "OFF"
     },
     "render_shadow": {
       "2048": "最高（2048）",

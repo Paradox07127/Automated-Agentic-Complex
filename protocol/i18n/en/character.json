@@ -117,8 +117,8 @@
       "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU."
     },
     "rnd": {
-      "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom and particles, and reset sharpening. FPS, weather and texture filtering stay unchanged.",
-      "aa": "SSAA uses the most graphics power. TAA may leave trails during fast motion. SMAA processes only the current frame. Off leaves jagged edges.",
+      "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom, particles and sharpening. FPS, weather and texture filtering stay unchanged.",
+      "aa": "SSAA uses the most graphics power. TAA may leave trails during fast motion. Off leaves jagged edges.",
       "texture": "Higher filtering keeps patterns clear at an angle. Lower Texture Resolution to save graphics memory.",
       "scale": "50% halves both dimensions. Only desktop rendering changes. Hit areas, animation speed and the FPS limit stay the same.",
       "detail": "Simplifies larger body, hair and clothing meshes to the selected percentage. The actual total can be higher to preserve seams, faces and partial outfit replacements.",

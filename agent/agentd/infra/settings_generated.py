@@ -202,7 +202,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'restart': 'none'},
  {'key': 'render_aa',
   'kind': 'dropdown',
-  'options': ['ssaa', 'taa', 'smaa', 'off'],
+  'options': ['ssaa', 'taa', 'off'],
   'default': 'taa',
   'restart': 'avatar'},
  {'key': 'render_shadow',

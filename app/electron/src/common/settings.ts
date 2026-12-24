@@ -4,7 +4,7 @@ import { isObject, oneOf } from './json.ts';
 import { SETTING_ROWS } from './looks.ts';
 import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { tierOf, withQuality } from '../../../../protocol/settings/quality.mts';
+import { QUALITY_KEYS, QUALITY_TIERS, type QualityTier, tierOf, withQuality } from '../../../../protocol/settings/quality.mts';
 import { type Setting, SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
@@ -191,9 +191,10 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
     }
   }
   values.hide_on_screen_capture = captureMode(saved);
-  // 画质总档 never saved, or a stored tier its rows no longer match, reads as the tier its rows match.
-  if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!, saved.render_quality)
-    || (values.render_quality !== 'custom' && tierOf(values) !== values.render_quality)) values.render_quality = tierOf(values);
+  // A saved 画质总档 has the rows of today's tier, whatever was saved with it; one never saved is the tier its rows match.
+  const tier = saved.render_quality;
+  if (typeof tier === 'string' && Object.hasOwn(QUALITY_TIERS, tier)) Object.assign(values, QUALITY_TIERS[tier as QualityTier]);
+  else if (tier !== 'custom') values.render_quality = tierOf(values);
   if (login !== null) values.launch_at_login = login;
   if (saved.update_channel === undefined) values.update_channel = packed ?? 'stable';
   if (saved.dev_mode === undefined) values.dev_mode = packed === null;
@@ -382,6 +383,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (changed.length === 0) return { write: {}, values, effects: [], restart: 'none' };
   const write: Record<string, SettingValue> = {};
   for (const key of changed) write[key] = next[key]!;
+  // The rows a tier stood for, once it no longer does.
+  if (write.render_quality === 'custom') for (const key of QUALITY_KEYS) if (saved[key] !== next[key]) write[key] = next[key]!;
   const effects: SaveEffect[] = [];
   // revokedKinds takes window text and the screenshots.
   for (const { id, key, revoke } of ROWS) {

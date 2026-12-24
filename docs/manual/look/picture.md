@@ -60,17 +60,17 @@ related: camera, window-play, app-look, avatar-missing
 | 设置 | 效果 | 主要耗 |
 | --- | --- | --- |
 | [桌面渲染比例](app:settings/render/rnd.scale) | 50% 到 100%。越低越糊，她的大小不变 | 显卡 |
-| [画面增强](app:settings/render/rnd.aa) | 抹平锯齿。「超采样 SSAA」最好也最耗；「时域 TAA」动得快时可能有拖影；「空间 SMAA」较省；也可以关闭 | 显卡 |
+| [画面增强](app:settings/render/rnd.aa) | 抹平锯齿。「超采样 SSAA」最好也最耗；「时域 TAA」动得快时可能有拖影；也可以关闭 | 显卡 |
 | [模型面数](app:settings/render/rnd.detail) | 简化身体、头发和衣服，脸不变 | 显卡（小） |
 | [贴图分辨率](app:settings/render/rnd.texLimit) | 越低越省内存，近看花纹会糊 | 内存 |
 | [泛光](app:settings/render/rnd.bloom) | 发光的地方带一圈柔光 | 显卡（小） |
 | [角色粒子特效](app:settings/render/rnd.particles) | 服装和动作自带的粒子 | 显卡（有粒子时） |
 | [地面阴影](app:settings/render/rnd.ground) | 「接触阴影」是脚下一小片，「实时投影」跟着姿势变，也可以关闭 | 内存 |
-| [附加灯光](app:settings/render/rnd.lights) | 给脸和衣服补光 | 只影响外观 |
+| [附加灯光](app:settings/render/rnd.lights) | 给脸和衣服补光。关掉只是少几盏补光，主光和整体色调不变 | 只影响外观 |
 | [角色自阴影](app:settings/render/rnd.selfShadow) | 头发、衣服在她身上投下影子 | 只影响外观 |
 | [自阴影精度](app:settings/render/rnd.shadow) | 512、1024 或 2048，越高影子边缘越细 | 只影响外观 |
 | [纹理过滤](app:settings/render/rnd.texture) | 斜着看时花纹更清楚。默认 4× | 没有标注 |
-| [锐化](app:settings/render/rnd.sharpen) | 边缘更锐利。默认 0，换档时归零 | 没有标注 |
+| [锐化](app:settings/render/rnd.sharpen) | 边缘更锐利。换档时跟着变：「高」和「极高」是 0，「中」和「低」是 35%，「轻量」是 20% | 没有标注 |
 
 表里的「内存」，在有独立显卡的 Windows 电脑上是显存。
 

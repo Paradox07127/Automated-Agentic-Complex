@@ -793,7 +793,6 @@ const TABLE = [
     "options": [
       "ssaa",
       "taa",
-      "smaa",
       "off"
     ],
     "default": "taa",
