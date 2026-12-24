@@ -7,6 +7,7 @@ import threading
 import time
 
 from brain.egress import EgressPolicy
+from brain.language import SUPPORTED
 from brain.parser import parse_command
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
@@ -165,15 +166,17 @@ class _Live:
 
 
 class LiveSessions:
-    """voice() -> the relay to voice a reply on, None to show it only. router(key) -> its Router or None."""
+    """voice() -> the relay to voice a reply on, None to show it only. router(key) -> its Router or None. reply_language() -> the
+    language code the replies keep to, None to follow the user's."""
 
     def __init__(self, guide, publish, paused, provider, language, voice, clock=time.monotonic,
                  api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", trace=None, allow_text=lambda: False,
                  user_turn=lambda active: None,
                  router=lambda key: None, secure_input=lambda: False, window_blocked=lambda window_id: None,
-                 egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None):
+                 egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None, reply_language=lambda: None):
         self._router = router
+        self._reply_language = reply_language
         self._speech_cancelled = speech_cancelled
         self.egress = egress
         self._user_turn = user_turn
@@ -380,7 +383,8 @@ class LiveSessions:
             language = self._language()
             name = self._provider()
             key = self._api_key() if name in CLOUD else ""
-            prompt = PROMPT.format(language=language, scope="the large display under the cursor and smaller read-only previews"
+            prompt = PROMPT.format(language=SUPPORTED.get(self._reply_language(), "the user's language"),
+                                   scope="the large display under the cursor and smaller read-only previews"
                                    if scope == "display" else "the front window; the rest of its display is black")
             prompt += f" Use {SHORTCUT_MODIFIER} for primary keyboard shortcuts on this computer."
             character = self._character()

@@ -353,7 +353,7 @@ class Realtime:
                                 "command arrays. One array per line. No other text or markdown."} if focused else {}
                 if mode in ("plain", "blind"):
                     instructions["instructions"] = (self._system + " No screen was requested. Do not claim to see a screen."
-                        ' Answer concisely in the user’s language. Output only ["say","answer"].'
+                        ' Answer concisely. Output only ["say","answer"].'
                         ' For current external information only, output ["lookup"].'
                         + (' If the answer depends on what is on the screen, output only ["look"].' if mode == "plain" else ""))
                 if mode == "act":

@@ -5,7 +5,7 @@ import time
 from infra import plugins
 from infra.loop_failures import LoopFailures
 from infra.store import truncate_owed
-from brain.language import localized
+from brain.language import SUPPORTED, localized
 from character import dispatch_report
 from character.moment import OWN, RESULT, TIMED
 from daemon.error_record import WINDOW_S
@@ -53,6 +53,12 @@ class AnnounceMixin:
         """The one "auto" pinned included; None under "harness" or without a character agent."""
         agent = self.character_agent
         return None if agent is None else agent.reply_language.current(agent.settings.snapshot()['reply_language'])
+
+    def reply_language_fixed(self):
+        """The one the setting names; None when it follows the user, under "harness" or without a character agent."""
+        agent = self.character_agent
+        setting = None if agent is None else agent.settings.snapshot()['reply_language']
+        return setting if setting in SUPPORTED else None
 
     def listen_language_now(self):
         """The language to recognize the user's speech in; None as in reply_language_now."""

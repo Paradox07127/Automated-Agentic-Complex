@@ -142,7 +142,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                             api_key=lambda: self.live_key.read() if self.live_key else "",
                             router=lambda key: Router(key) if key else None,
                             character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
-                            language=lambda: self.word_language(),
+                            language=lambda: self.word_language(), reply_language=lambda: self.reply_language_fixed(),
                             voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
                             and not self._text_only("text") else None)
 

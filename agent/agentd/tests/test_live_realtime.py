@@ -5,15 +5,19 @@ from pathlib import Path
 import queue
 import sys
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from brain.egress import EgressPolicy
+from brain.language import ReplyLanguage
+from daemon.agentd_server import AgentdServer
 from infra import plugins
 from live import provider, realtime
 from live.desktop import Refused, View
+from live.lookup import _ANSWER
 from live.session import LiveSessions
 from test_live_session import FakeRouter, arm, opens, window_view
 from character.guide import Guide
@@ -90,6 +94,27 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(self.images(request), [b"image" + bytes([seq])])
         self.reply("response.created", response={"id": ident, "metadata": request["metadata"]})
         return request["input"][-1]["content"][0]["text"]
+
+    def test_every_instruction_asks_for_the_language_the_reply_setting_names(self):
+        support.enable_plugins(self)
+        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
+            server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI, events_token="events")
+        self.addCleanup(server.server_close)
+        for setting, named in (("ja", "Answer briefly in Japanese."), ("auto", "Answer briefly in the user's language.")):
+            server.character_agent = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: {"reply_language": setting}),
+                                                     reply_language=ReplyLanguage(), server=server, close=lambda: None)
+            self.live = server._live_sessions()
+            self.live._provider, self.live._api_key = lambda: provider.REALTIME, lambda: "offline_test"
+            self.live._router, self.live._publish = lambda key: self.router, self.emit
+            self.router.always = {"route": "ask", "view": False}
+            with self.subTest(setting=setting):
+                self.assertEqual(self.live.start()[0], 200)
+                self.request("text", "auto", text="讲个笑话")
+                opened = self.receive("session.update")["session"]["instructions"]
+                for told in (opened, self.receive("response.create")["response"]["instructions"], opened + _ANSWER):
+                    self.assertIn(named, told)
+                    self.assertNotRegex(told.replace(named, ""), r"user['’]s\s+language")
+            self.live.stop()
 
     def test_a_request_that_refuses_the_internet_or_needs_a_guide_or_the_page_is_not_looked_up(self):
         from live.lookup import requested
