@@ -263,7 +263,7 @@ def main(secret_store=None):
           f"ui runtime: {runtime.resolve()}; character: {args.character}; "
           f"mouth: {'on' if mouth else f'off ({mouth_off})'}",
           flush=True)
-    derived = [path_of(store.db) for store in (server.tally, server.timeline, server.trace) if store is not None]
+    derived = [path_of(store.db) for store in (server.tally, server.seen_stores["timeline"], server.trace)]
     threading.Thread(target=check_derived, args=(derived,), name="derived-check", daemon=True).start()
     if silenced and args.privacy_config is not None:
         threading.Thread(target=carry_over_silence, args=(server, store_db, store_lock), name="carry-silence", daemon=True).start()

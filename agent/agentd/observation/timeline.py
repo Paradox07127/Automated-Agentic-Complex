@@ -35,7 +35,7 @@ INPUTS = 500
 
 class Timeline:
     def __init__(self, path, blacklist, summaries=None, clock=time.time):
-        """summaries: the Summaries of its segments; None for a caller that only deletes."""
+        """summaries: the Summaries of its segments; None for a caller that only clears."""
         self.blacklist, self.summaries, self.clock = blacklist, summaries, clock
         self.lock = threading.Lock()
         self.floor = float("-inf")  # clock time of the last clear; nothing from before it is stored
@@ -55,7 +55,6 @@ class Timeline:
         db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
         row = db.execute("SELECT state FROM now").fetchone()
         self.state = json.loads(row[0]) if row else now_rules.EMPTY
-        self._expire(self.clock())  # no other file is read here: damage found counts as this one's
 
     @property
     def revision(self):
@@ -208,22 +207,17 @@ class Timeline:
             records.append(r)
         return records
 
-    def oldest(self):
-        with self.lock:
-            return self.db.execute("SELECT MIN(ts) FROM timeline").fetchone()[0]
-
-    def _expire(self, now):
-        self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,))
-        self._prune(lambda _, ts: ts < now - KEEP_S)
-        self.db.commit()
-
     def expire(self, now):
         with self.lock:
             old = [segment for segment, in self.db.execute(f"SELECT DISTINCT {SEGMENT} FROM timeline WHERE ts < ? AND {SHOWN}",
                                                            (now - KEEP_S,))]
-            if old and self.summaries is not None and not self.summaries.summarized().issuperset(old):
+            if old and not self.summaries.summarized().issuperset(old):
                 self._revision += 1
-            self._expire(now)
+            deleted = self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,)).rowcount
+            self._prune(lambda _, ts: ts < now - KEEP_S)
+            self.db.commit()
+            if deleted:
+                self.db.truncate_wal()
 
     def clear(self, since=None):
         with self.lock:

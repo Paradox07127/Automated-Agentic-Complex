@@ -112,6 +112,13 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         return self.attention if self.attention is not None else self.her_tally
 
     @property
+    def seen_stores(self):
+        """{name: store} of what was seen, typed and worked on, each open whichever features are on: a deletion clears each."""
+        stores = {"timeline": self.idle_timeline if self.timeline is None else self.timeline, "frames": self.frames,
+                  "coding": self.coding, "summaries": self.summaries, "attention": self.tally}
+        return {name: store for name, store in stores.items() if store is not None}
+
+    @property
     def voice(self):
         return self._voice
 
@@ -171,6 +178,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.attention = attention
         self.her_tally = None
         self.timeline = None
+        self.idle_timeline = None  # the open timeline while Screen Awareness, which writes it, is off
+        self.frames = None
         self.coding = None
         self.activity_db = None
         self.runs = None

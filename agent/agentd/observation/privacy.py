@@ -98,32 +98,6 @@ def read_consent(path, capabilities):
                               and body.get(switch_of(kind)) in (True, "ask"))
 
 
-def delete_stored(db):
-    with db.lock, db:
-        for table in ("observation_analyses", "observation_frames"):
-            db.execute("DELETE FROM " + table)
-    db.truncate_wal()
-
-
-def delete_stored_since(db, cutoff):
-    with db.lock, db:
-        for table in ("observation_analyses", "observation_frames"):
-            db.execute("DELETE FROM " + table + " WHERE at>=?", (cutoff,))
-    db.truncate_wal()
-
-
-def delete_stored_hidden(db, hides, summaries):
-    """The frames of windows hides() names, and the analyses that cite one of summaries."""
-    with db.lock, db:
-        frames = [ident for ident, meta in db.execute("SELECT id, metadata FROM observation_frames") if hides(json.loads(meta))]
-        sources = set(summaries)
-        analyses = [ident for ident, raw in db.execute("SELECT id,dependencies FROM observation_analyses")
-                    if any(d["id"] in sources for d in json.loads(raw))]
-        for table, gone in (("observation_frames", frames), ("observation_analyses", analyses)):
-            db.execute(f"DELETE FROM {table} WHERE id IN (SELECT value FROM json_each(?))", (dump(gone),))
-    db.truncate_wal()
-
-
 def scope_signature(kept):
     return dump({"granted": sorted(kept)})
 

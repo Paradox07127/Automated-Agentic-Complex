@@ -8,7 +8,7 @@ from daemon.error_record import RESTARTED
 from infra import paths, plugins
 from infra.store import open_activity
 from observation.attention import AttentionStore
-from observation.blacklist import Blacklist
+from observation.frames import Frames
 from observation.privacy import read_consent
 from observation.summary import Summaries
 from observation.timeline import FROM_SCREEN, Timeline
@@ -87,6 +87,7 @@ def open_stores(server, store_db, memory, lists):
     """What is kept whichever features are on; a feature that is off only writes nothing."""
     lock, state_dir = store_db.lock, server.state_dir
     server.activity_db = open_activity(paths.activity_db(state_dir))
+    server.frames = Frames(server.activity_db)
     server.coding = CodingLog(server.activity_db, server.stored_blacklist, lambda: server.clock(), server.session_titles)
     server.trace = TraceStore(server.activity_db, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.memory, memory.blacklist = memory, lists
@@ -109,8 +110,11 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     shutil.rmtree(state_dir / "trace-archive", ignore_errors=True)  # an earlier version's copies of expired run records
     lists = server.stored_blacklist()
     open_stores(server, store_db, memory, lists)
+    timeline = Timeline(paths.timeline_db(state_dir), lists, server.summaries)
     if plugins.on("screen_awareness"):
-        server.timeline = Timeline(paths.timeline_db(state_dir), lists, server.summaries)
+        server.timeline = timeline
+    else:
+        server.idle_timeline = timeline
     server.mouth_factory = mouth_factory
     server.models = models
     from live.credential import LiveCredential
@@ -139,6 +143,6 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     server.load_quiet()
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
     if attention is None:  # Screen Awareness, which keeps her days' counts with its own, is off
-        server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
+        server.her_tally = AttentionStore(paths.attention_db(state_dir), lists)
     server.tally.retention = server.history_retention
     server.spatial.director.parked = lambda on: server.desk.span("edge", on)

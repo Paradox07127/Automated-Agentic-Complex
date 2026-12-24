@@ -97,11 +97,11 @@ class CodingLog:
             self.db.execute("UPDATE coding_entries SET text = '', tag = NULL WHERE text != '' AND at < ?", (now - TEXT_KEEP_S,))
             self.db.execute("DELETE FROM coding_entries WHERE at < ?", (now - KEEP_S,))
 
-    def clear(self, since=float("-inf"), dry=False):
+    def clear(self, since=None, dry=False):
         if dry:
             with self.lock:
                 return self.db.execute("SELECT COUNT(*) FROM coding_entries").fetchone()[0]
-        return self._forget("at >= ?", (since,))
+        return self._forget("at >= ?", (float("-inf") if since is None else since,))
 
     def delete_hidden(self, hides):
         with self.lock:

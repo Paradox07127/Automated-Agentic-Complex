@@ -16,14 +16,15 @@ from observation.capture import CaptureManager
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
 from sessions.coding_log import KEEP_S as CODING_KEEP_S
-from observation.timeline import KEEP_S, SEGMENT_S
+from observation.frames import IMAGE_KEEP_S
+from observation.timeline import KEEP_S, SEGMENT_S, Timeline
 from observation.privacy import ConsentPolicy, switch_of
 from daemon.start_observation import startup_privacy
 from infra import paths, plugins
 from support import budget_store, open_timeline  # noqa: E402
 from sessions.events import normalize_claude, normalize_codex
 from infra.canonical_json import digest, dump
-from character_agent.services.observation import IMAGE_KEEP_S, ObservationService
+from character_agent.services.observation import ObservationService
 
 PNG=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
 SEEN=('window_text','typed_text','agent_sessions')  # the kinds with a text of their own
@@ -141,7 +142,7 @@ class ObservationTests(unittest.TestCase):
         self.ready();ident=self.picture(title='Quarterly plan',url_host='docs.secret.example')
         for field,value in (('titles','Yearly'),('titles','Quarterly')):
             self.assertIsNotNone(self.o.get(ident))
-            self.o.forget_hidden(lambda window:entry_hides(field,value,window),True)
+            self.server.frames.delete_hidden(lambda window:entry_hides(field,value,window),())
         self.assertIsNone(self.o.get(ident))
 
     def test_a_start_that_cannot_read_the_switches_reads_nothing_stored_before_it_and_deletes_none(self):
@@ -291,9 +292,9 @@ class ObservationTests(unittest.TestCase):
                 self.server.consent.snapshot();self.server.consent.revoked.clear()  # a new process
                 if awareness: self.c.observations=self.o=ObservationService(self.c)
                 else:
-                    timeline,self.server.timeline=self.server.timeline,None  # the file it left stays
+                    timeline=self.server.idle_timeline=self.server.timeline;self.server.timeline=None  # what it stored stays
                     with patch.dict(plugins.resolved,{'screen_awareness':False}): self.server.forget_rescoped_observations()
-                    self.server.timeline=timeline
+                    self.server.timeline,self.server.idle_timeline=timeline,None
                 self.assertEqual((self.shown(rows),self.on_disk()),(set(),set()))
 
     def test_a_scope_an_earlier_version_saved_is_read_once_and_rewritten(self):
@@ -325,18 +326,16 @@ class ObservationTests(unittest.TestCase):
 
     def test_what_is_kept_goes_at_its_time_limit_with_screen_awareness_off_too(self):
         self.ready();s=self.server;now=time.time();self.picture();self.record('Compile failed');self.typed('my diary')
-        path=paths.timeline_db(s.state_dir);opened=[]
-        s.timeline.close();s.timeline=None
+        path=paths.timeline_db(s.state_dir)
         kept=lambda:s.activity_db.execute('SELECT image IS NOT NULL FROM observation_frames').fetchall()
         on_disk=lambda:[word for word in ('Compile failed','my diary') for file in path.parent.glob(path.name+'*') if word.encode() in file.read_bytes()]
-        with patch('observation.timeline.Timeline.close',autospec=True,side_effect=lambda store:(opened.append(1),store.db.close())):
-            for offset,pictures,texts,opens in ((0,[(1,)],['Compile failed','my diary'],1),(IMAGE_KEEP_S+9,[(0,)],['Compile failed','my diary'],1),
-                                                (KEEP_S+9,[],[],2),(2*KEEP_S,[],[],2)):
-                with self.subTest(offset=offset):
-                    s.expire_stored(now+offset)
-                    self.assertEqual((kept(),on_disk(),len(opened)),(pictures,texts,opens),'its file is opened only once some of it is due')
-        path.unlink();s._timeline_due=0.0;s.expire_stored(now)
-        self.assertFalse(path.exists())
+        s.timeline.close();s.timeline=None
+        # Opening a store takes nothing, however old: only the tick keeps the time limits.
+        s.idle_timeline=Timeline(path,s.capture.blacklist,s.summaries,clock=lambda:now+2*KEEP_S);self.addCleanup(s.idle_timeline.close)
+        for offset,pictures,texts in ((0,[(1,)],['Compile failed','my diary']),(IMAGE_KEEP_S+9,[(0,)],['Compile failed','my diary']),(KEEP_S+9,[],[])):
+            with self.subTest(offset=offset):
+                s.expire_stored(now+offset)
+                self.assertEqual((kept(),on_disk()),(pictures,texts))
         copy=paths.before_update(s.state_dir);copy.touch()
         for days,stays in ((13,True),(15,False)):
             s.expire_stored(now+days*86400);self.assertEqual(copy.exists(),stays)

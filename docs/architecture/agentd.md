@@ -95,7 +95,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 - `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空；迁移前要改的表另存一份 `agentd.before-update.sqlite`，留 14 天。
 - `activity.sqlite`：追踪事件和屏幕记录。版本变了就清空重来。删除时先删这里并提交，再删 `agentd.sqlite`。
 - `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
-- `attention.sqlite` 和 `timeline.sqlite`：应用使用时间，和用户做过、读到、输入过什么的唯一一份记录（留 24 小时），用到它们的功能打开后才有。
+- `attention.sqlite` 和 `timeline.sqlite`：应用使用时间，和用户做过、读到、输入过什么的唯一一份记录（留 24 小时）。不管功能开没开，启动时都打开；`AgentdServer.seen_stores` 列出所有存这类内容的库，删除时逐个清。
 
 几把锁一起拿时的顺序：`runs.sqlite`、`agentd.sqlite`、`activity.sqlite`，最后是用户的授权（`observation/privacy.py`）。
 

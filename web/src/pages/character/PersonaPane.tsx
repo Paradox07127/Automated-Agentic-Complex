@@ -16,7 +16,7 @@ interface Catchphrase {
   when: string;
 }
 
-/** The card fields agentd lets a character's binding override (binding_routes.py), in the order the pane draws them. */
+/** The card fields agentd lets a character's binding override (character/binding.py), in the order the pane draws them. */
 interface Persona {
   identity: string;
   personality: string;

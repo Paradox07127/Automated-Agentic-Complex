@@ -119,7 +119,7 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(timeline.ingest([row(self.now)]), 1)
         self.assertEqual(timeline.db.execute("SELECT COUNT(*) FROM timeline").fetchone()[0], 1)
 
-    def test_a_damaged_file_of_the_summaries_does_not_empty_the_timeline(self):
+    def test_opening_the_timeline_drops_no_record_and_reads_no_other_file(self):
         path = self.root / "sound.sqlite"
         timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
         timeline.ingest([row(self.now), row(self.now - KEEP_S + 60)])
@@ -129,7 +129,7 @@ class TimelineTest(unittest.TestCase):
         summaries = MagicMock(summarized=MagicMock(side_effect=damaged))
         timeline = Timeline(path, self.timeline.blacklist, summaries, clock=lambda: self.now + 120)
         self.addCleanup(timeline.close)
-        self.assertEqual(timeline.db.execute("SELECT COUNT(*) FROM timeline").fetchone()[0], 1)
+        self.assertEqual(timeline.db.execute("SELECT COUNT(*) FROM timeline").fetchone()[0], 2)
 
     def test_clear_typed_text_leaves_the_rest_of_the_record(self):
         self.timeline.ingest([row(T0 + 1, text="你好", value_len=2)])

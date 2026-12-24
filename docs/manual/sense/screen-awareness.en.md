@@ -68,7 +68,7 @@ To stop her watching the screen while she still talks, turn off [Screen Awarenes
 
 Memories made from these records are deleted with them, and the daily and weekly reports that used them are withdrawn. When you clear only a recent period, the other daily and weekly reports stay. Your conversations with her are not affected. For what each way of deleting removes, see [Recap and Projects](review.en.md).
 
-While Screen Awareness is on and you delete nothing, screenshots stay 2 hours, text in raw observations stays 24 hours, and work segments stay up to 30 days (shorter when [History Retention](app:settings/privacy/archive) is set shorter).
+If you delete nothing, screenshots stay 2 hours, text in raw observations stays 24 hours, and work segments stay up to 30 days (shorter when [History Retention](app:settings/privacy/archive) is set shorter).
 
 ## After you turn it off
 

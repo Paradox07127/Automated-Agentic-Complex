@@ -1,13 +1,11 @@
-from contextlib import ExitStack
 import math
 
 import idna
 
 from observation.blacklist import bare_host, entry_deletes, entry_hides, normal_host
-from observation.privacy import QUIET_MAX, delete_stored_hidden, delete_stored_since
+from observation.privacy import QUIET_MAX
 from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
-from daemon.lifecycle import derived_stores
 from infra.store import checkpoint
 from infra.localtime import midnight, wall
 from infra.platform import start_menu_programs
@@ -60,47 +58,28 @@ class ObservationMixin:
         server = self.server
         now = server.clock()
         cutoff = now - RANGES[span] if span in RANGES else midnight(now)
-        with ExitStack() as dormant:
-            attention, timeline = self._observed_stores(dormant)
-            events = attention.delete_since(cutoff) if attention is not None else 0
-            if timeline is not None:
-                timeline.clear(since=cutoff)
-            server.coding.clear(cutoff)
-            server.summaries.clear(since=cutoff)
-            controller = server.character_agent
-            continuous = getattr(controller, "observations", None)
-            if continuous:
-                continuous.delete_since(cutoff)
-            else:
-                delete_stored_since(server.activity_db, cutoff)
-            server.forget_user_state()
-            ids = server.episodes.delete_since(cutoff)
-            observations =server.capture.forget_since(cutoff) if server.capture is not None else 0
-            facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES) if server.memory is not None else []
-            for fact_id in facts:
-                server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
-            server._memories_changed(facts, reason="observations_deleted")
-            derived = server._forget_derived(ids, reason="observations_deleted")
-            server.worklog.forget_days(lambda source: source.startswith("tl-") and int(source[3:]) > cutoff - SEGMENT_S)
-            server.proactive_log.forget_texts("thought", cutoff)
-            for kind in SEEN:
-                server._context_changed(kind, reason="observations_deleted", since=cutoff)
-            if controller is None:
-                server.forget_observed_runs(cutoff, "observations_deleted")
-            body = {"events": events, "observations": observations,
-                    "facts": len(set(facts) | set(derived))}
-            self._deleted({**body, "episodes": len(ids)},
-                          attention, timeline, server.trace, server.episodes)
+        deleted = {name: store.clear(cutoff) for name, store in server.seen_stores.items()}
+        server.forget_user_state()
+        ids = server.episodes.delete_since(cutoff)
+        observations = server.capture.forget_since(cutoff) if server.capture is not None else 0
+        facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES) if server.memory is not None else []
+        for fact_id in facts:
+            server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
+        server._memories_changed(facts, reason="observations_deleted")
+        derived = server._forget_derived(ids, reason="observations_deleted")
+        server.worklog.forget_days(lambda source: source.startswith("tl-") and int(source[3:]) > cutoff - SEGMENT_S)
+        server.proactive_log.forget_texts("thought", cutoff)
+        for kind in SEEN:
+            server._context_changed(kind, reason="observations_deleted", since=cutoff)
+        if server.character_agent is None:
+            server.forget_observed_runs(cutoff, "observations_deleted")
+        self._deleted({"events": deleted.get("attention", 0), "observations": observations,
+                       "facts": len(set(facts) | set(derived)), "episodes": len(ids)})
 
-    def _observed_stores(self, dormant):
-        server = self.server
-        if server.state_dir is None:
-            return server.tally, server.timeline
-        return derived_stores(dormant, server.state_dir, server.errors, server.tally, server.timeline)
-
-    def _deleted(self, body, *stores):
+    def _deleted(self, body):
         """500 delete_incomplete when a reader kept a WAL, which holds copies of the deleted rows, from emptying."""
-        if [store for store in stores if store is not None and not checkpoint(store)]:
+        stores = (*self.server.seen_stores.values(), self.server.episodes, self.server.trace)
+        if not all([checkpoint(store) for store in {id(store.db): store for store in stores if store is not None}.values()]):
             return self.json(500, {"error": "delete_incomplete"})
         self.json(200, body)
 
@@ -133,9 +112,10 @@ class ObservationMixin:
         dropped = 0
         if self.server.capture is not None:
             dropped = self.server.capture.forget_hidden(hides, delete_existing)
-        observations=getattr(getattr(self.server,'character_agent',None),'observations',None)
-        if observations: observations.forget_hidden(hides, delete_existing, summaries)
-        elif delete_existing: delete_stored_hidden(self.server.activity_db, hides, summaries)
+        if delete_existing:
+            self.server.frames.delete_hidden(hides, summaries)
+        else:
+            self.server.frames.epoch += 1
         return dropped
 
     def _blacklist_add(self, body):
@@ -151,11 +131,10 @@ class ObservationMixin:
         hides = lambda window: any(entry_deletes(*entry, window) for entry in entries)  # noqa: E731
         summaries = ()
         if body["delete_existing"]:
-            with ExitStack() as dormant:
-                attention, timeline = self._observed_stores(dormant)
-                # Before the observation purge: it also takes what cites a summary dropped here, by its "tl-" id.
-                segments = timeline.delete_hidden(hides) if timeline is not None else ()
-                deleted["events"] = attention.delete_hidden(hides) if attention is not None else 0
+            stores = self.server.seen_stores
+            # Before the observation purge: it also takes what cites a summary dropped here, by its "tl-" id.
+            segments = stores["timeline"].delete_hidden(hides) if "timeline" in stores else ()
+            deleted["events"] = stores["attention"].delete_hidden(hides) if "attention" in stores else 0
             summaries = [f"tl-{segment}" for segment in self.server.summaries.delete_hidden(hides, segments)]
         deleted["observations"] = self._forget_hidden(hides, body["delete_existing"], summaries, changed=added)
         if body["delete_existing"]:

@@ -1207,7 +1207,7 @@ class HeldSceneTest(ObservedCase):
         s = self.server
         for name, change in {
                 "a beat": lambda: self.beat("other.py"),
-                "a deletion": lambda: s.attention.delete_since(self.now - 60),
+                "a deletion": lambda: s.attention.clear(self.now - 60),
                 "typed text off": s.timeline.clear_typed_text,
                 "sessions off": lambda: setattr(s, "share_agent_sessions", False),
                 "an exclusion": lambda: s.attention.blacklist.add("app_names", "Mail"),

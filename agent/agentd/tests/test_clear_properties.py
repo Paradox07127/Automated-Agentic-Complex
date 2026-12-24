@@ -118,8 +118,8 @@ class World:
         self.controller.store.close()
         if self.controller.workspace is not None:
             self.controller.workspace.close()
-        server.timeline.close()
-        server.attention.close()
+        server.seen_stores["timeline"].close()
+        server.tally.close()
         self.db.close()
         self.tmp.cleanup()
 
@@ -311,6 +311,13 @@ class Run:
         self.late.append(end)
         self.add("extract", mark, conversation=conversation, late=True)
 
+    def awareness_off(self):
+        """agentd after a start with Screen Awareness off: what the feature stored stays, and nothing uses it."""
+        server = self.world.server
+        server.idle_timeline, server.timeline = server.timeline, None
+        server.her_tally, server.attention = server.attention, None
+        self.world.controller.observations = None
+
     def clear(self, kind, pick, target):
         """(status, body) of the clear's request; target: the id of the conversation, fact or summary it deletes."""
         world = self.world
@@ -430,6 +437,8 @@ def plan(rng):
         marks = [args["mark"] for step, args in steps if step == name]
         clears += [(name, rng.choice(marks))] if marks else []
     kind, pick = rng.choice(clears)
+    if rng.random() < 0.5:
+        steps.append(("awareness_off", {}))
     return steps + [("clear", {"kind": kind, "pick": pick})]
 
 

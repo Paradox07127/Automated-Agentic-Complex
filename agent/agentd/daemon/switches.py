@@ -1,16 +1,14 @@
 from concurrent.futures import Future
 import contextlib
-from contextlib import ExitStack
 import datetime
 import math
 import secrets
 import threading
 
 from character.interactions import preset
-from daemon.lifecycle import derived_stores
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import delete_stored, read_consent, same_scope, saved_plugins, saved_settings, scope_signature, stored_grants
+from observation.privacy import read_consent, same_scope, saved_plugins, saved_settings, scope_signature, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -77,15 +75,9 @@ class SwitchesMixin:
 
     def forget_stored(self):
         """Every picture, text and step kept of what was seen, whichever kind was taken back, also of a feature that is off now."""
-        with ExitStack() as dormant:
-            timeline = self.timeline if self.state_dir is None else \
-                derived_stores(dormant, self.state_dir, self.errors, self.tally, self.timeline)[1]
-            if timeline is not None:
-                timeline.clear()
-        if self.coding is not None:
-            self.coding.clear()
-        if self.activity_db is not None:
-            delete_stored(self.activity_db)
+        for name, store in self.seen_stores.items():
+            if name in ("timeline", "coding", "frames"):
+                store.clear()
 
     def mark_forgotten(self):
         """What was seen before now was excluded, or deleted without ending the runs that read it: a record of it that is
@@ -132,11 +124,12 @@ class SwitchesMixin:
             checkpoint(self.memory)
 
     def _forget_kinds(self, kinds, wait=False):
-        if self.timeline is not None:
+        timeline = self.seen_stores.get("timeline")
+        if timeline is not None:
             if "typed_text" in kinds:
-                self.timeline.clear_typed_text()
+                timeline.clear_typed_text()
             if "window_text" in kinds:
-                self.timeline.clear_screen()
+                timeline.clear_screen()
         if "agent_sessions" in kinds and self.coding is not None:
             self.coding.clear()
         if kinds and self.memory is not None:
@@ -238,9 +231,9 @@ class SwitchesMixin:
         counts = dict.fromkeys(("task_understanding", "typed_values", "episodes", "facts"), 0)
         if not revoked:
             return counts
-        texts = 0
-        if self.timeline is not None:
-            counts["typed_values"], texts = self.timeline.clear_typed_text(dry=True), self.timeline.clear_screen(dry=True)
+        texts, timeline = 0, self.seen_stores.get("timeline")
+        if timeline is not None:
+            counts["typed_values"], texts = timeline.clear_typed_text(dry=True), timeline.clear_screen(dry=True)
         gone = self.episodes.delete_permissions(revoked, dry=True)
         with self.activity_db.lock:
             frames = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]

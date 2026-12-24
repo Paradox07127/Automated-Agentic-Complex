@@ -396,19 +396,26 @@ class AttentionStore:
         start = last[1] if since is None or since > last[1] else since
         return start, last[1] + last[2] - start, last[3]
 
-    def delete_since(self, cutoff):
+    def clear(self, since=None):
+        """The number of events that went. The statistics lose whole hours, and the clips whole days."""
         with self.lock:
             self.revision += 1
             self._flush_tally(force=True)
-            cut = datetime.fromtimestamp(cutoff)
-            self.db.execute("DELETE FROM rollup WHERE day > ? OR day = ? AND hour >= ?",
-                            (cut.date().isoformat(), cut.date().isoformat(), cut.hour))
-            self.db.execute("DELETE FROM clips WHERE day >= ?", (cut.date().isoformat(),))
-            self._her = None
             self._flush_open()
+            self._her = None
             self.raw_floor = self.clock()
-            events = self.db.execute("DELETE FROM events WHERE start >= ?", (cutoff,)).rowcount
-            self.db.execute("UPDATE events SET duration = ? - start WHERE start + duration > ?", (cutoff, cutoff))
+            if since is None:
+                events = self.db.execute("DELETE FROM events").rowcount
+                self.db.execute("DELETE FROM rollup")
+                self.db.execute("DELETE FROM clips")
+                self._declared = None
+            else:
+                cut = datetime.fromtimestamp(since)
+                self.db.execute("DELETE FROM rollup WHERE day > ? OR day = ? AND hour >= ?",
+                                (cut.date().isoformat(), cut.date().isoformat(), cut.hour))
+                self.db.execute("DELETE FROM clips WHERE day >= ?", (cut.date().isoformat(),))
+                events = self.db.execute("DELETE FROM events WHERE start >= ?", (since,)).rowcount
+                self.db.execute("UPDATE events SET duration = ? - start WHERE start + duration > ?", (since, since))
             self.db.commit()
             self.db.truncate_wal()
             self._open.clear()
@@ -428,23 +435,6 @@ class AttentionStore:
             self._open_flush_ts = float("-inf")
         return len(events)
 
-    def clear_tables(self):
-        with self.lock:
-            self.revision += 1
-            self._flush_open()
-            self.raw_floor = self.clock()
-            deleted = {"events": self.db.execute("DELETE FROM events").rowcount}
-            self.db.execute("DELETE FROM rollup")
-            self.db.execute("DELETE FROM clips")
-            self._tally.clear()
-            self._played.clear()
-            self._her = None
-            self.db.commit()
-            self.db.truncate_wal()
-            self._open.clear()
-            self._open_flush_ts = float("-inf")
-            self._declared = None
-        return deleted
 
 
 def _union(spans):

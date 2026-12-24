@@ -1,4 +1,3 @@
-from contextlib import ExitStack
 import logging
 import secrets
 import threading
@@ -11,14 +10,11 @@ from infra.store import truncate_owed
 from brain.language import SUPPORTED, localized
 from character import work_report
 from character.moment import OWN, RESULT, TIMED
-from character_agent.services.observation import expire as expire_observations
 from character_agent.services.work import coding_session
 from daemon.error_record import WINDOW_S
-from daemon.lifecycle import derived_stores
 from daemon.line import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
 from observation.summary import Summarizer
-from observation.timeline import KEEP_S
 from observation.user_now import ABSENT
 from sessions.dispatch import HEADLINES as NOT_STARTED
 from sessions.registry import APPS
@@ -65,7 +61,6 @@ HEADLINES = {
 
 class AnnounceMixin:
     _reports_marker = None
-    _timeline_due = 0.0  # clock time when a record of the timeline no feature has open reaches its time limit; inf: it has none
     _reports_retry_at = 0.0  # time.monotonic() when what is still untold is tried again; inf: nothing is
 
     def reply_language_now(self):
@@ -98,26 +93,14 @@ class AnnounceMixin:
 
     def expire_stored(self, now):
         """What was seen and typed goes at its time limit, whichever features are on now."""
-        for name in ("timeline", "coding", "summaries", "tally"):
-            store = getattr(self, name)
-            if store is not None:
-                with FAILURES(name + ".expire"):
-                    store.expire(now)
-        if self.activity_db is not None:
-            with FAILURES("observations.expire"):
-                expire_observations(self.activity_db, now)
+        for name, store in self.seen_stores.items():
+            with FAILURES(name + ".expire"):
+                store.expire(now)
         if self.state_dir is not None:
             old = before_update(self.state_dir)
             with FAILURES("before_update.expire"):
                 if old.exists() and now - old.stat().st_mtime > BEFORE_UPDATE_KEEP:
                     old.unlink()
-        if self.timeline is None and self.state_dir is not None and now >= self._timeline_due:
-            with FAILURES("timeline.expire"), ExitStack() as dormant:
-                timeline = derived_stores(dormant, self.state_dir, self.errors, self.tally)[1]
-                if timeline is not None:
-                    timeline.expire(now)
-                oldest = timeline and timeline.oldest()
-                self._timeline_due = float("inf") if oldest is None else oldest + KEEP_S
 
     def _tick_loop(self, interval):
         second = expiry = errors = 0.0  # time.monotonic() when each is due

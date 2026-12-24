@@ -22,7 +22,7 @@ from observation.capture import CaptureManager
 from observation.timeline import COLUMNS, Timeline
 from character.gate import Gate
 from daemon.start_storage import merge_text_consents
-from observation.privacy import ConsentPolicy, delete_stored, saved_switch, scope_signature, switch_of
+from observation.privacy import ConsentPolicy, saved_switch, scope_signature, switch_of
 from daemon.agentd_server import AgentdServer
 from infra import paths, plugins
 from infra.localtime import wall
@@ -129,10 +129,12 @@ class PrivacyRevocationTest(unittest.TestCase):
                 self.save(share_screen_text=saved);s.sync_privacy()
                 merge_text_consents(s.memory,s.activity_db,self.config)
                 self.assertEqual(what(),self.EARLIER)
-                with closing(Timeline(paths.timeline_db(s.state_dir),self.attention.blacklist)) as timeline:  # Screen Awareness is off
+                with closing(Timeline(paths.timeline_db(s.state_dir),self.attention.blacklist)) as s.idle_timeline:  # Screen Awareness is off
+                    timeline=s.idle_timeline
                     timeline.ingest([{**dict.fromkeys(COLUMNS),'ts':time.time(),'kind':'click','app':'Xcode','tree':None}])
                     self.save(share_screen_text=False);s.sync_privacy()
                     self.assertEqual(timeline.segments(),[])
+                s.idle_timeline=None
                 self.assertEqual(what(),[[],['day of episode:9'],['of a chat'],['inferred','said and seen','added by hand']])
 
     def test_with_the_text_switch_off_already_an_update_deletes_nothing_an_earlier_version_kept(self):
@@ -305,7 +307,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         s.episodes.clear()
         with self.work.lock,self.work.db:
             self.work.db.execute('DELETE FROM session_summaries')
-        delete_stored(s.activity_db)
+        s.frames.clear()
         with s.activity_db as activity: activity.execute('DELETE FROM coding_entries')
         with self.timeline.lock,self.timeline.db: self.timeline.db.execute('DELETE FROM timeline')
 

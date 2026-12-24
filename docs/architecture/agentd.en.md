@@ -95,7 +95,7 @@ agentd keeps these stores under `--state-dir`. It opens the first three whicheve
 - `agentd.sqlite`: what the user must not lose: conversations, memory, reminders, tasks, projects, reports, the ten-minute summaries and the usage of each day. An update migrates it in place (`infra/store.py`) and never empties it; the tables it changes are first copied to `agentd.before-update.sqlite`, which stays for 14 days.
 - `activity.sqlite`: trace events and screen records. Another version starts over empty. A deletion commits here first, then in `agentd.sqlite`.
 - `character-agent/runs.sqlite`: one `character_runs` row per model run: state, times, purpose, AI Engine, model and usage. A run that sorts memories, and the facts a chat turn noted, also keep the text they were read from (`detail`) for 48 hours, or until something it quotes is deleted.
-- `attention.sqlite` and `timeline.sqlite`: app use, and the one record of what the user did, read and typed (kept 24 hours), there once a feature that uses them was on.
+- `attention.sqlite` and `timeline.sqlite`: app use, and the one record of what the user did, read and typed (kept 24 hours). agentd opens both whichever features are on; `AgentdServer.seen_stores` lists every store of such data, and a deletion clears each.
 
 Locks taken together are taken in the order `runs.sqlite`, `agentd.sqlite`, `activity.sqlite`, then the consent (`observation/privacy.py`).
 

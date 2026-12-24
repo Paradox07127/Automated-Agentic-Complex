@@ -1,5 +1,4 @@
 """Plug-in checks at the HTTP boundary, including requests that stay available."""
-from contextlib import closing
 import io
 import json
 from pathlib import Path
@@ -121,9 +120,10 @@ class PluginRoutesTest(unittest.TestCase):
     def test_the_exclusion_list_is_written_with_screen_awareness_off_and_deletes_what_it_kept_before(self):
         server, bank = self.server, {"app": "Bank", "bundle_id": "x.bank", "window_id": 7, "title": "statement"}
         lists = Blacklist(server.state_dir / "blacklist.json")
-        with closing(AttentionStore(server.state_dir / "attention.sqlite", lists)) as attention:
-            for ts in (1000.0, 1001.0):
-                attention.ingest({"ts": ts, "front": bank, "mouse": None, "idle_s": 0})
+        attention = server.her_tally = AttentionStore(server.state_dir / "attention.sqlite", lists)
+        self.addCleanup(attention.close)
+        for ts in (1000.0, 1001.0):
+            attention.ingest({"ts": ts, "front": bank, "mouse": None, "idle_s": 0})
         with server.activity_db as db:
             for ident, app in (("a", "Bank"), ("b", "Notes")):
                 db.execute("INSERT INTO observation_frames VALUES(?,'aster',1000,'[]','k',?,'h',NULL)", (ident, json.dumps({"app": app})))
@@ -134,8 +134,7 @@ class PluginRoutesTest(unittest.TestCase):
         self.assertEqual((status, body["added"], body["deleted"]["events"] > 0), (200, True, True))
         self.assertEqual([app for (app,) in server.activity_db.execute("SELECT json_extract(metadata,'$.app') FROM observation_frames")], ["Notes"])
         self.assertEqual(server.activity_db.execute("SELECT agent FROM coding_entries").fetchall(), [("Notes",)])
-        with closing(AttentionStore(server.state_dir / "attention.sqlite", lists)) as attention:
-            self.assertEqual(attention.db.execute("SELECT COUNT(*) FROM events WHERE data LIKE '%Bank%'").fetchone(), (0,))
+        self.assertEqual(attention.db.execute("SELECT COUNT(*) FROM events WHERE data LIKE '%Bank%'").fetchone(), (0,))
         self.assertIn("Bank", request(server, "GET", "/blacklist")[1]["app_names"])
         self.assertEqual(request(server, "DELETE", "/blacklist", entry), (200, {"removed": True}))
         self.assertEqual(request(server, "POST", "/blacklist/defaults", {}), (200, {"added": 0}))

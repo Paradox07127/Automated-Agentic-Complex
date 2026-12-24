@@ -9,10 +9,12 @@ import time
 from daemon.constants import SEEN
 from daemon.inbox import forget_set_aside
 from infra import paths
-from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows, path_of
+from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows
 from motion.installed import RUN_DIR
 from motion.performer import TRIED_DIR
+from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
+from observation.timeline import Timeline
 
 LOG = logging.getLogger(__name__)
 # what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
@@ -29,31 +31,6 @@ def forget_workspace(state_dir):
     if (directory / paths.WORKSPACE_DB).is_file():
         with closing(WorkspaceService(directory)) as service:
             service.forget()
-
-
-def derived_stores(stack, state_dir, errors=None, attention=None, timeline=None):
-    """(attention, timeline): each one given, else opened into stack from its file, None without the file."""
-    from observation.attention import AttentionStore
-    from observation.timeline import Timeline
-    if attention is None and paths.attention_db(state_dir).is_file():
-        attention = stack.enter_context(closing(AttentionStore(paths.attention_db(state_dir),
-            Blacklist(paths.blacklist(state_dir), errors))))
-    if timeline is None and paths.timeline_db(state_dir).is_file():
-        timeline = stack.enter_context(closing(Timeline(paths.timeline_db(state_dir),
-            Blacklist(paths.blacklist(state_dir), errors))))
-    return attention, timeline
-
-
-def clear_derived(state_dir, deleted, files):
-    """Deleted rows go into deleted, their files into files (table -> file)."""
-    with ExitStack() as dormant:
-        attention, timeline = derived_stores(dormant, state_dir)
-        if attention is not None:
-            cleared = attention.clear_tables()
-            deleted.update(cleared)
-            files.update(dict.fromkeys(cleared, path_of(attention.db)))
-        if timeline is not None:
-            deleted["timeline"], files["timeline"] = timeline.clear(), path_of(timeline.db)
 
 
 def usable(path):
@@ -98,7 +75,12 @@ def reset_local_data(state_dir):
     forget_workspace(state_dir)
     deleted.update(lifecycle.counts())
     lifecycle.clear()
-    clear_derived(state_dir, deleted, files)
+    lists = Blacklist(paths.blacklist(state_dir))
+    for table, path, opener in (("events", paths.attention_db(state_dir), AttentionStore),
+                                ("timeline", paths.timeline_db(state_dir), Timeline)):
+        if path.is_file():
+            with closing(opener(path, lists)) as store:
+                deleted[table], files[table] = store.clear(), path
     kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
     for name in ("inbox.json", *paths.OLD_LOGS):
         (state_dir / name).unlink(missing_ok=True)
@@ -147,7 +129,7 @@ class LifecycleMixin:
                 ("attention", lambda: self.tally and self.tally.close()),
                 # the tick thread expires the timeline and the summary thread writes it: both end before it closes
                 ("summaries", lambda: self.summarizer and self.summarizer.thread and self.summarizer.thread.join(2.0)),
-                ("timeline", lambda: self.timeline and self.timeline.close()),
+                ("timeline", lambda: "timeline" in self.seen_stores and self.seen_stores["timeline"].close()),
                 ("run records", lambda: self.activity_db and self.activity_db.truncate_wal()),
                 ("voice", lambda: self.voice.close()),
                 ("motion generation", lambda: self.motion and self.motion.installed and self.motion.installed.close()),

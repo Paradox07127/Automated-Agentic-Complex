@@ -1,4 +1,4 @@
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 import datetime
 from functools import partial
 import hashlib
@@ -451,33 +451,24 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self.json(200, {"version": version})
 
     def _attention_delete(self):
-        with ExitStack() as dormant:
-            attention, timeline = self._observed_stores(dormant)
-            if self.server.capture is not None:
-                self.server.capture.clear()
-            trace = self.server.trace
-            deleted = sum(attention.clear_tables().values()) if attention is not None else 0
-            if timeline is not None:
-                timeline.clear()
-            self.server.forget_stored()
-            self.server.summaries.clear()
-            self.server.forget_user_state()
-            self.server.episodes.clear()
-            self.server._forget_derived(None)
-            controller = self.server.character_agent
-            if getattr(controller, "observations", None) is not None:
-                controller.observations.clear()
-            self.server.worklog.forget_days(lambda source: True)
-            self.server.forget_said()
-            self.server.proactive_log.forget_texts("thought")
-            for kind in SEEN:
-                self.server._context_changed(kind, since=0)
-            if controller is None:
-                self.server.forget_observed_runs(0, "context_changed")
-            with self.server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
-                self.server.trace_generation += 1
-                trace_deleted = trace.clear() if trace is not None else 0
-            self._deleted({"deleted": deleted, "trace_deleted": trace_deleted}, attention, timeline, trace, self.server.episodes)
+        server = self.server
+        if server.capture is not None:
+            server.capture.clear()
+        deleted = {name: store.clear() for name, store in server.seen_stores.items()}
+        server.forget_user_state()
+        server.episodes.clear()
+        server._forget_derived(None)
+        server.worklog.forget_days(lambda source: True)
+        server.forget_said()
+        server.proactive_log.forget_texts("thought")
+        for kind in SEEN:
+            server._context_changed(kind, since=0)
+        if server.character_agent is None:
+            server.forget_observed_runs(0, "context_changed")
+        with server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
+            server.trace_generation += 1
+            trace_deleted = server.trace.clear() if server.trace is not None else 0
+        self._deleted({"deleted": deleted.get("attention", 0), "trace_deleted": trace_deleted})
 
     def _idempotent(self, run, body):
         key = self.headers.get("Idempotency-Key")

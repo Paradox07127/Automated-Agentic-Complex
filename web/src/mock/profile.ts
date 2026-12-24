@@ -1,4 +1,4 @@
-// GET /characters/:character_id/profile (character/profile_routes.py): `si` and `voice_a` have game data; `cedar`'s package has none.
+// GET /characters/:character_id/profile (character/routes.py): `si` and `voice_a` have game data; `cedar`'s package has none.
 import { CHARACTERS } from './fixtures';
 import { bad, ok } from './respond';
 import type { MockRoute } from './types';

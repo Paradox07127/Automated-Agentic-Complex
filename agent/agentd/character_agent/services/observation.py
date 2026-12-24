@@ -10,16 +10,15 @@ import uuid
 
 from observation.capture import image_size
 from observation.summary import FIELD, MAX_TASKS
+from observation.frames import REJECT_KEEP
 from observation.timeline import KEEP_S, SEGMENT_S, typed_only
-from observation.privacy import delete_stored, delete_stored_hidden, delete_stored_since, same_scope, scope_signature, stored_grants
+from observation.privacy import same_scope, scope_signature, stored_grants
 from infra.canonical_json import digest, dump
 from tool_gateway.registry import tool
 
 LOG = logging.getLogger(__name__)
 
-IMAGE_KEEP_S = 2*3600
 TASK_KEEP = 8*3600  # seconds a task is shown after the last summary that worked on it
-REJECT_KEEP = 24*3600  # seconds a task the user rejected stays away, and a title of theirs stays without work on its task
 TASK_FRESH = 300  # seconds after its end a summary still tells what the user does now
 TASKS = 32  # kept at most
 PICTURES = 4  # of its ten minutes a summary may read
@@ -30,23 +29,13 @@ TYPED = {'text_input':'input_event','selection':'selection'}  # a record's kind 
 def task_id(key): return 'hyp-'+digest(key)[:32]
 
 
-def expire(db, now):
-    with db.lock:
-        with db:
-            db.execute('DELETE FROM observation_analyses WHERE at<?',(now-REJECT_KEEP,))
-            db.execute('DELETE FROM observation_frames WHERE at<?',(now-KEEP_S,))
-            db.execute('UPDATE observation_frames SET image=NULL WHERE image IS NOT NULL AND at<?',(now-IMAGE_KEEP_S,))
-        db.execute('PRAGMA incremental_vacuum(2000)').fetchall()
-
-
 class ObservationService:
     def __init__(self, controller, clock=time.time):
         self.controller,self.server,self.clock = controller,controller.server,clock
         self.memory = self.server.memory
-        self.db = self.server.activity_db
-        self.lock = self.db.lock  # never held into memory's
+        self.frames = self.server.frames
+        self.db, self.lock = self.frames.db, self.frames.lock
         self.stopped = threading.Event()
-        self.epoch = 0  # a deletion since takes what was read before it along
         self.on_tasks = None  # (the tasks before, those written) of a summary whose ten minutes ended just now
         self.unread_before=-math.inf  # nothing stored before this may be read: the switches it was kept under are not known
         self._restore_permissions()
@@ -54,6 +43,10 @@ class ObservationService:
     @property
     def character(self):
         return self.server.character
+
+    @property
+    def epoch(self):
+        return self.frames.epoch
 
     def _restore_permissions(self):
         old=self.memory.setting('observation_permission_signature')
@@ -306,17 +299,7 @@ class ObservationService:
                 'unavailable when capture, permission or the window does not allow it; it never clicks, types, scrolls or activates an app.',
                  {'mode':{'type':'string','enum':['text','ocr','image']},'observation_id':ident})]
 
-    def delete_since(self, cutoff):
-        self.epoch += 1
-        delete_stored_since(self.db, cutoff)
-
-    def forget_hidden(self, hides, delete_existing, summaries=()):
-        self.epoch += 1
-        if delete_existing: delete_stored_hidden(self.db, hides, summaries)
-
-    def clear(self):
-        self.epoch+=1
-        delete_stored(self.db)
+    def clear(self): self.frames.clear()
 
     def pictured(self, since):
         """The ten-minute segments from since on that hold background pictures."""
@@ -403,4 +386,4 @@ class ObservationService:
         return {'id':ident,**made}
 
     def close(self):
-        self.stopped.set();self.epoch+=1
+        self.stopped.set();self.frames.epoch+=1

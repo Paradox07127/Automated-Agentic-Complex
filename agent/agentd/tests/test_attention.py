@@ -110,7 +110,7 @@ class AttentionTest(unittest.TestCase):
         self.assertIsNone(self.store.events("window")[0]["data"]["url_host"])
 
     def test_beats_from_before_a_clear_are_not_stored(self):
-        for delete in (lambda: self.store.delete_since(T0), self.store.clear_tables):
+        for delete in (lambda: self.store.clear(T0), self.store.clear):
             with self.subTest(delete=delete):
                 self.now = T0 + 10
                 delete()
@@ -133,9 +133,9 @@ class AttentionTest(unittest.TestCase):
     def test_what_a_delete_a_reader_blocked_removes_leaves_the_disk_once_the_reader_goes(self):
         marker = "mc7-marker-" + "7c41d2" * 8
 
-        deletes = {"delete_since": lambda s: s.delete_since(T0),
+        deletes = {"since": lambda s: s.clear(T0),
                    "delete_hidden": lambda s: s.delete_hidden(lambda data: True),
-                   "clear_tables": lambda s: s.clear_tables()}
+                   "all": lambda s: s.clear()}
         for name, delete in deletes.items():
             with self.subTest(name):
                 self.store = self.open(f"{name}.sqlite")
