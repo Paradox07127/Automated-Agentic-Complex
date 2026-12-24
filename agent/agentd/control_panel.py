@@ -105,6 +105,9 @@ def turns(h, ident):
         sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
         for source, facts in server.memory.learned(sources, store.get(ident)['character_id']).items():
             sources[source]['learned'] = facts
+        used = server.memory.used(turn['turn_id'] for turn in page['turns'])
+        for turn in page['turns']:
+            if turn['turn_id'] in used: turn['used'] = used[turn['turn_id']]
     return 200, page
 
 

@@ -34,7 +34,7 @@ import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { useSettledTurns, useTurnFacts } from './useTurnData';
+import { useSettledTurns } from './useTurnData';
 import { SnsHead } from './SnsHead';
 import styles from './Chat.module.css';
 import { newTopic, useSendState } from './useSendState';
@@ -90,7 +90,6 @@ export function ChatPage() {
   // that settled completed, today's, makes such a turn an empty reply.
   const wordless = useMemo(() => turns.messages.filter((m) => m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length), [turns.messages]);
   const settled = useSettledTurns(wordless.flatMap((m) => ('turn_id' in m && m.turn_id && m.at >= now - DAY ? [m.turn_id] : [])));
-  const facts = useTurnFacts();
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -178,7 +177,6 @@ export function ChatPage() {
     const helps = canRetry(f?.code, turn.started_at * 1000, runtime.data?.wire.mended_at) || later.some((w) => w.state === 'completed');
     return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: f?.detail ?? null, helps, ...(said && !answered ? { retry: () => void resend.current(said) } : {}) };
   };
-  const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? '') });
 
   const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(conv, character, wire);
   // The refused send the user's last 重新检测 was made for.
@@ -360,7 +358,6 @@ export function ChatPage() {
           names={chars.data?.names ?? {}}
           headUrl={who?.head}
           now={now}
-          memsOf={memsOf}
           failureOf={failureOf}
           selectedTurn={aim?.turn ?? null}
           textOnly={textOnly && replies.length === 0}

@@ -577,11 +577,7 @@ export interface MemoryResponse {
     evidence: string[];
     occurred_at: number | null;
     recorded_at: number;
-    last_used_at: number | null;
-    score: number;
     quiet: boolean;
-    use_count: number;
-    recent_uses: Array<{ line_id: string; at: number; mode: 'injected' | 'mentioned' }>;
   }>;
   counts: {
     asserted_by_user: number;
@@ -1438,6 +1434,7 @@ export interface TraceTurnResponse {
     text?: Record<string, unknown>;
   }>;
   skew_ms: Record<string, number>;
+  used: Array<{ id: string; text: string }>;
 }
 
 /** protocol/C6-agentd-api/schemas/episode-evidence.json */
@@ -1501,6 +1498,7 @@ export interface ConversationsTurnsResponse {
       done?: boolean;
     }>;
     learned?: Array<{ id: string; text: string }>;
+    used?: Array<{ id: string; text: string }>;
     quote?: null | { text: string; app: string | null };
     files?: Array<{ run_id: string; path: string; absolute_path: string; version: number }>;
   }>;
@@ -1978,7 +1976,7 @@ export interface LiveStateResponse {
 export interface SessionStartedResponse { session_id: string; state: 'accepted' }
 
 /** protocol/C6-agentd-api/schemas/memory-fact-added.json */
-export interface MemoryFactAddedResponse { fact_id: string; reinforced?: true }
+export interface MemoryFactAddedResponse { fact_id: string; known?: true }
 
 /** protocol/C6-agentd-api/schemas/blacklist-add.json */
 export interface BlacklistAddResponse { added: boolean; deleted: { events: number; observations: number } }

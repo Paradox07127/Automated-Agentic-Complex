@@ -17,7 +17,6 @@ import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet, ReadIssue } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
 import { useMaxWidth } from '../../shell/pageHooks';
@@ -58,7 +57,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const narrow = useMaxWidth(1199);
   const [drawer, setDrawer] = useState(() => turnParam != null);
   const showsTurnDetail = tab === 'turns' && (!narrow || drawer);
-  const facts = useTurnFacts(showsTurnDetail);
   const convs = useConvTitles(showsTurnDetail);
   const [q, setQ] = useState('');
   const [group, setGroup] = useState<SrcGroup>('all');
@@ -81,8 +79,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const ev = useTurnEvents(showsTurnDetail ? selRow : null);
   const items = useTurnItems(selRow, showsTurnDetail && plugins.personal_agent);
   const turn = useMemo(
-    () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: facts.data?.get(selRow.turn_id) ?? [] }) : null),
-    [selRow, ev.data, items.data, facts.data],
+    () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: ev.data.used }) : null),
+    [selRow, ev.data, items.data],
   );
 
   const onItem = useCallback((kind: 'trace' | 'decision', it: WireDiagItem) => {

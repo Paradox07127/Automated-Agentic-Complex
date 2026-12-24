@@ -127,23 +127,10 @@
             }
           },
           "learned": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "text": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "text"
-              ],
-              "additionalProperties": false
-            }
+            "$ref": "trace-turn.json#/properties/used"
+          },
+          "used": {
+            "$ref": "trace-turn.json#/properties/used"
           },
           "quote": {
             "anyOf": [
@@ -285,7 +272,13 @@
           "state": "completed",
           "started_at": 1793503660.1,
           "ended_at": 1793503662.4,
-          "raw_reply": "在呢"
+          "raw_reply": "在呢",
+          "used": [
+            {
+              "id": "5651041b-72d4-4e6f-9c5f-8b6df0b9dd24",
+              "text": "回答先给结论"
+            }
+          ]
         },
         {
           "id": 42,

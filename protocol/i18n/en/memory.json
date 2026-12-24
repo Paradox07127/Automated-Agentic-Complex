@@ -48,7 +48,7 @@
     "deleted": "Deleted: {{text}}",
     "quieted": "Won’t be mentioned: {{text}} │ The memory is kept",
     "unquieted": "Can be mentioned again: {{text}}",
-    "reinforced": "This memory already exists; it’s been strengthened",
+    "known": "This memory already exists",
     "added": "Added 1 memory",
     "paused": "Paused recording new memories and organizing Projects; existing memories are still used. The daily report goes on, without the chats of this time. Screen observing goes on; to stop it, turn off Screen Awareness in Features",
     "resumed": "Memory recording resumed",
@@ -93,11 +93,6 @@
     "yesterday": "Yesterday",
     "date": "{{month}}/{{day}}"
   },
-  "sort": {
-    "new": "Newest",
-    "used": "Most Used",
-    "idle": "Unused Longest"
-  },
   "errors": {
     "invalid_text": "The content is empty or longer than 500 characters",
     "unknown_character": "This Operator is no longer in the Operator list. Open memories again from the Operator list, or add it as a shared memory"
@@ -127,7 +122,6 @@
     "all": "All",
     "categories": "Categories",
     "search": "Search memories",
-    "sort": "Sort",
     "add": "Add",
     "detailLabel": "Memory details",
     "off": "Memory is off or the background service isn’t running"

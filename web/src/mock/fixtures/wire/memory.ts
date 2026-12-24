@@ -1,7 +1,7 @@
 // Memory, episodes and attention as agentd sends them.
 import type { WireAttention, WireEpisode, WireFact } from '../../../domain/wire';
 import { dayKey } from '../../../domain/time';
-import { at, DAY, isoAt, NOW, seeded, TODAY } from '../clock';
+import { at, DAY, isoAt, NOW, TODAY } from '../clock';
 import { CHARACTER, E1, E2, E3, E4, E5, v31Id } from '../ids';
 
 type Kind = WireFact['kind'];
@@ -15,48 +15,12 @@ interface Seed {
   text: string;
   src: Source;
   upd: number;
-  uses: number;
-  n14: number;
-  idle: number;
   origin: Origin;
   /** The character it is private to; absent: shared. */
   owner?: string;
 }
 
 const S = (ms: number) => ms / 1000;
-
-/** Use counts per day over 14 days (index 13 = today), seeded by key, the last `idle` days empty. */
-function spark(key: string, n: number, idle: number): number[] {
-  const out = Array<number>(14).fill(0);
-  if (!n || idle >= 14) return out;
-  const rnd = seeded([...key].reduce((a, c) => a + c.charCodeAt(0) * 7, 3));
-  const last = 13 - idle;
-  out[last] = 1;
-  for (let k = 1; k < n; k++) {
-    const i = Math.floor(Math.pow(rnd(), 0.6) * (last + 1));
-    out[i] = (out[i] ?? 0) + 1;
-  }
-  return out;
-}
-
-const TODAY_TIMES: Array<[number, number]> = [[14, 22], [11, 40], [10, 7], [9, 30], [9, 12]];
-const PAST_TIMES: Array<[number, number]> = [[16, 0], [11, 0], [21, 0], [9, 40]];
-
-/** Use times newest first: the 14-day spark, then the older uses from the idle day back. */
-function useTimes(seed: Seed): number[] {
-  const out: number[] = [];
-  const sp = spark(seed.key, seed.n14, seed.idle);
-  for (let i = 13; i >= 0; i--) {
-    const ago = 13 - i;
-    for (let j = 0; j < sp[i]!; j++) {
-      const [h, m] = (ago === 0 ? TODAY_TIMES : PAST_TIMES)[j % 4]!;
-      out.push(at(h, m) - ago * DAY);
-    }
-  }
-  const from = Math.max(seed.idle, 14);
-  for (let k = 0; out.length < seed.uses; k++) out.push(at(10, 30) - (from + k) * DAY);
-  return out.filter((t) => t <= NOW).sort((a, b) => b - a);
-}
 
 function evidenceOf(s: Seed): string[] {
   if ('chat' in s.origin) {
@@ -70,7 +34,6 @@ function evidenceOf(s: Seed): string[] {
 const QUIET = ['x4'];
 
 function wire(s: Seed): WireFact {
-  const times = useTimes(s);
   const recorded = s.upd > 0 ? at(21, 30) - s.upd * DAY : s.key === 'x1' ? at(11, 52) : at(14, 20);
   return {
     fact_id: v31Id(s.key),
@@ -82,38 +45,34 @@ function wire(s: Seed): WireFact {
     evidence: evidenceOf(s),
     occurred_at: null,
     recorded_at: S(recorded),
-    last_used_at: times[0] != null ? S(times[0]) : null,
-    score: s.src === 'observed_context' || s.src === 'inferred_hypothesis' ? 0.58 : 0,
     quiet: QUIET.includes(s.key),
-    use_count: times.length,
-    recent_uses: times.slice(0, 5).map((t, i) => ({ line_id: `l-${s.key}-${i}`, at: S(t), mode: i % 3 === 2 ? 'mentioned' : 'injected' })),
   };
 }
 
 const chat = (m: number, d: number, h: number, min: number, quote: string): Origin => ({ chat: [m, d, h, min, quote] });
 
 const SEEDS: Seed[] = [
-  { key: 'a1', kind: 'name', text: '小林', src: 'confirmed_by_user', upd: 21, uses: 31, n14: 18, idle: 0, origin: chat(10, 8, 20, 14, '叫我小林就行。') },
-  { key: 'a2', kind: 'birthday', text: '3月2日', src: 'confirmed_by_user', upd: 21, uses: 1, n14: 0, idle: 40, origin: chat(10, 8, 20, 16, '我生日是 3 月 2 号。') },
-  { key: 'a3', kind: 'fact', text: '在 demo-app 仓库开发角色应用，主要改 app/ 和 agent/', src: 'observed_context', upd: 0, uses: 9, n14: 9, idle: 0, origin: { ep: E3 } },
-  { key: 'a4', kind: 'fact', text: '时区：上海', src: 'confirmed_by_user', upd: 21, uses: 4, n14: 3, idle: 2, origin: chat(10, 8, 20, 18, '对，我在上海。') },
-  { key: 'p1', kind: 'preference', text: '回答先给结论，再给细节', src: 'asserted_by_user', upd: 11, uses: 12, n14: 10, idle: 0, origin: chat(10, 18, 10, 2, '先说结论，细节放后面。') },
-  { key: 'p2', kind: 'preference', text: '晚上 10 点后不主动提醒', src: 'asserted_by_user', upd: 14, uses: 2, n14: 2, idle: 9, origin: chat(10, 15, 22, 31, '十点以后别提醒我了。') },
-  { key: 'p3', kind: 'preference', text: '长测试交给 Codex，重构交给 Claude Code', src: 'inferred_hypothesis', upd: 5, uses: 4, n14: 4, idle: 1, origin: { ep: 1150, date: '2026-10-24' } },
-  { key: 'p4', kind: 'preference', text: '查文档常用 developer.apple.com', src: 'observed_context', upd: 0, uses: 2, n14: 2, idle: 0, origin: { ep: E2 } },
-  { key: 'p5', kind: 'preference', text: '咖啡不加糖', src: 'asserted_by_user', upd: 29, uses: 3, n14: 0, idle: 33, origin: chat(9, 30, 9, 12, '咖啡别加糖。') },
-  { key: 'g1', kind: 'agreement', text: '每周五下午写周报', src: 'confirmed_by_user', upd: 1, uses: 3, n14: 2, idle: 0, origin: chat(10, 24, 16, 5, '对，周五下午写。') },
-  { key: 'g2', kind: 'agreement', text: '提交前先跑 swift test', src: 'asserted_by_user', upd: 8, uses: 6, n14: 6, idle: 0, origin: chat(10, 21, 18, 40, '以后提交前先跑一遍 swift test。') },
-  { key: 'g3', kind: 'agreement', text: '超过 10 分钟的任务完成后出声提醒', src: 'confirmed_by_user', upd: 11, uses: 5, n14: 5, idle: 1, origin: chat(10, 18, 11, 20, '长任务跑完叫我一声。') },
-  { key: 'x1', kind: 'experience', text: '10-27 改了 HostLink 心跳超时，之后开始断线', src: 'observed_context', upd: 0, uses: 3, n14: 3, idle: 0, origin: { ep: E1 } },
-  { key: 'x2', kind: 'experience', text: '近期在调 Metal 角色渲染的帧率', src: 'inferred_hypothesis', upd: 0, uses: 1, n14: 1, idle: 0, origin: chat(10, 29, 10, 7, '帧率掉到 40 了，帮我看看 P95。') },
-  { key: 'x3', kind: 'experience', text: '周报 v1 按日期分组，曾被要求重写', src: 'confirmed_by_user', upd: 6, uses: 2, n14: 2, idle: 6, origin: chat(10, 23, 17, 45, '按日期分不好看，重写。') },
-  { key: 'x4', kind: 'experience', text: '10 月中旬搬家', src: 'asserted_by_user', upd: 32, uses: 2, n14: 0, idle: 32, origin: chat(10, 15, 22, 20, '下周搬家，帮我列个清单。') },
-  { key: 'c1', kind: 'agreement', text: '周报按项目分组，不按日期', src: 'inferred_hypothesis', upd: 0, uses: 0, n14: 0, idle: 0, origin: chat(10, 29, 14, 22, '按项目分组，不要按日期。') },
-  { key: 'c2', kind: 'preference', text: '写代码时减少主动发言', src: 'inferred_hypothesis', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 } },
-  { key: 'c3', kind: 'fact', text: '构建习惯用 swift build -c release', src: 'observed_context', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 } },
-  { key: 'o1', kind: 'preference', text: '提醒我时只说一句，不展开', src: 'asserted_by_user', upd: 4, uses: 2, n14: 2, idle: 1, origin: chat(10, 25, 9, 20, '你提醒我的时候一句话就行。'), owner: CHARACTER },
-  { key: 'o2', kind: 'agreement', text: '约好：周五下班前一起收个尾', src: 'confirmed_by_user', upd: 3, uses: 1, n14: 1, idle: 2, origin: chat(10, 26, 18, 5, '周五下班前我们一起收个尾。'), owner: CHARACTER },
+  { key: 'a1', kind: 'name', text: '小林', src: 'confirmed_by_user', upd: 21, origin: chat(10, 8, 20, 14, '叫我小林就行。') },
+  { key: 'a2', kind: 'birthday', text: '3月2日', src: 'confirmed_by_user', upd: 21, origin: chat(10, 8, 20, 16, '我生日是 3 月 2 号。') },
+  { key: 'a3', kind: 'fact', text: '在 demo-app 仓库开发角色应用，主要改 app/ 和 agent/', src: 'observed_context', upd: 0, origin: { ep: E3 } },
+  { key: 'a4', kind: 'fact', text: '时区：上海', src: 'confirmed_by_user', upd: 21, origin: chat(10, 8, 20, 18, '对，我在上海。') },
+  { key: 'p1', kind: 'preference', text: '回答先给结论，再给细节', src: 'asserted_by_user', upd: 11, origin: chat(10, 18, 10, 2, '先说结论，细节放后面。') },
+  { key: 'p2', kind: 'preference', text: '晚上 10 点后不主动提醒', src: 'asserted_by_user', upd: 14, origin: chat(10, 15, 22, 31, '十点以后别提醒我了。') },
+  { key: 'p3', kind: 'preference', text: '长测试交给 Codex，重构交给 Claude Code', src: 'inferred_hypothesis', upd: 5, origin: { ep: 1150, date: '2026-10-24' } },
+  { key: 'p4', kind: 'preference', text: '查文档常用 developer.apple.com', src: 'observed_context', upd: 0, origin: { ep: E2 } },
+  { key: 'p5', kind: 'preference', text: '咖啡不加糖', src: 'asserted_by_user', upd: 29, origin: chat(9, 30, 9, 12, '咖啡别加糖。') },
+  { key: 'g1', kind: 'agreement', text: '每周五下午写周报', src: 'confirmed_by_user', upd: 1, origin: chat(10, 24, 16, 5, '对，周五下午写。') },
+  { key: 'g2', kind: 'agreement', text: '提交前先跑 swift test', src: 'asserted_by_user', upd: 8, origin: chat(10, 21, 18, 40, '以后提交前先跑一遍 swift test。') },
+  { key: 'g3', kind: 'agreement', text: '超过 10 分钟的任务完成后出声提醒', src: 'confirmed_by_user', upd: 11, origin: chat(10, 18, 11, 20, '长任务跑完叫我一声。') },
+  { key: 'x1', kind: 'experience', text: '10-27 改了 HostLink 心跳超时，之后开始断线', src: 'observed_context', upd: 0, origin: { ep: E1 } },
+  { key: 'x2', kind: 'experience', text: '近期在调 Metal 角色渲染的帧率', src: 'inferred_hypothesis', upd: 0, origin: chat(10, 29, 10, 7, '帧率掉到 40 了，帮我看看 P95。') },
+  { key: 'x3', kind: 'experience', text: '周报 v1 按日期分组，曾被要求重写', src: 'confirmed_by_user', upd: 6, origin: chat(10, 23, 17, 45, '按日期分不好看，重写。') },
+  { key: 'x4', kind: 'experience', text: '10 月中旬搬家', src: 'asserted_by_user', upd: 32, origin: chat(10, 15, 22, 20, '下周搬家，帮我列个清单。') },
+  { key: 'c1', kind: 'agreement', text: '周报按项目分组，不按日期', src: 'inferred_hypothesis', upd: 0, origin: chat(10, 29, 14, 22, '按项目分组，不要按日期。') },
+  { key: 'c2', kind: 'preference', text: '写代码时减少主动发言', src: 'inferred_hypothesis', upd: 0, origin: { ep: E3 } },
+  { key: 'c3', kind: 'fact', text: '构建习惯用 swift build -c release', src: 'observed_context', upd: 0, origin: { ep: E3 } },
+  { key: 'o1', kind: 'preference', text: '提醒我时只说一句，不展开', src: 'asserted_by_user', upd: 4, origin: chat(10, 25, 9, 20, '你提醒我的时候一句话就行。'), owner: CHARACTER },
+  { key: 'o2', kind: 'agreement', text: '约好：周五下班前一起收个尾', src: 'confirmed_by_user', upd: 3, origin: chat(10, 26, 18, 5, '周五下班前我们一起收个尾。'), owner: CHARACTER },
 ];
 
 /** `GET /memory` facts. */

@@ -3,13 +3,6 @@ import type { MemoryResponse } from '../bridge/agentd-routes.generated';
 import type { WireGuideAction, WireTurn } from './wire/context';
 import type { FactKind, MemorySource, TurnResult } from './states';
 
-/** One recent use of a fact: `injected` into a prompt or `mentioned` in a reply. */
-export interface FactUse {
-  how: 'injected' | 'mentioned';
-  at: number;
-  line_id: string;
-}
-
 /** `GET /memory` fact. */
 export interface Fact {
   /** fact_id. */
@@ -24,10 +17,6 @@ export interface Fact {
   recorded_at: number;
   /** "怎么得知" line. */
   how: string;
-  /** Lines that ever used it; `uses` keeps the latest 5 only. */
-  use_count: number;
-  last_used_at: number | null;
-  uses: FactUse[];
   /** Raw evidence refs (`quote:{date}:{words}`, `episode:{id}@{date}`, `agent_run:…`). */
   evidence: string[];
   /** The `episode:{id}@{date}` refs of `evidence`. */
@@ -79,7 +68,7 @@ export interface Conversation {
 export type Message =
   | { kind: 'me'; at: number; text: string }
   /** `turn_id`: the `/trace/turns` row of this reply; absent when trace cannot pair it. */
-  | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[]; learned?: WireTurn['learned']; files?: WireTurn['files'] }
+  | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[]; learned?: WireTurn['learned']; files?: WireTurn['files']; used?: WireTurn['used'] }
   /** `question_id`: 32 hex request id. */
   | { kind: 'question'; question_id: string; at: number };
 

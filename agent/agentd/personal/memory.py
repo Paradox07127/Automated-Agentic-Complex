@@ -18,13 +18,9 @@ from personal.quotes import QUOTE, unquoted
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
 TRUSTED = ("asserted_by_user", "confirmed_by_user")
 OBSERVED = ("observed_context", "inferred_hypothesis")
-COLUMNS = ("fact_id", "version", "kind", "text", "source", "evidence", "occurred_at", "recorded_at", "last_used_at",
-           "reinforcement", "reinforced_at", "owner")
-# N.E.K.O. memory/evidence.py (Apache-2.0) EVIDENCE_REIN_HALF_LIFE_DAYS = 30; there is no disputation signal here.
-REINFORCE_HALF_LIFE = 30 * 86400
+COLUMNS = ("fact_id", "version", "kind", "text", "source", "evidence", "occurred_at", "recorded_at", "owner")
 RELEVANT = 0.15  # one bigram shared with a fact of up to six bigrams
 MENTION_RUN, MENTION_OVERLAP = 4, 0.3  # CJK characters in a row, or the share of tokens and bigrams
-RECENT_USES = 5
 CAME_KEEP_S = 30 * 86400  # seconds the time of a character before is kept, as long as the summaries
 CLEARS = {"facts": " WHERE kind NOT IN ('name', 'birthday')", "all": " WHERE 1"}
 _CJK_RUN = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+")
@@ -201,18 +197,13 @@ class Memory:
             self.revision += 1
         return fact_id
 
-    def reinforce(self, text, kind, source, owner):
-        """+1 for an active fact the user said again; its fact_id, or None when there is none."""
+    def known(self, text, kind, source, owner):
+        """The fact_id of the active fact that says just this, or None."""
         with self.lock:
-            row = self.db.execute("SELECT id, fact_id FROM facts WHERE state = 'active' AND kind = ? AND text = ?"
+            row = self.db.execute("SELECT fact_id FROM facts WHERE state = 'active' AND kind = ? AND text = ?"
                                   " AND source = ? AND (owner IS NULL OR owner = ?) ORDER BY id DESC",
                                   (kind, text, source, owner)).fetchone()
-            if row is None:
-                return None
-            self.db.execute("UPDATE facts SET reinforcement = reinforcement + 1, reinforced_at = ? WHERE id = ?",
-                            (self.clock(), row[0]))
-            self.db.commit()
-        return row[1]
+        return None if row is None else row[0]
 
     def _suppressed(self, text):
         return self.db.execute('SELECT 1 FROM memory_tombstones WHERE digest=?', (_digest(text),)).fetchone() is not None
@@ -295,12 +286,23 @@ class Memory:
                 " AND f.changed_by = 'pipeline' AND (f.owner IS NULL OR f.owner = ?) AND NOT EXISTS (SELECT 1 FROM"
                 " fact_sightings e WHERE e.fact_id = s.fact_id AND e.rowid < s.rowid) ORDER BY f.id",
                 (*source_ids, character_id)).fetchall()
-            hidden = self._judge([(source, evidence) for *_, source, evidence in rows])
-        learned = {}
-        for source_id, fact_id, text, source, evidence in rows:
+            return self._grouped(rows)
+
+    def used(self, line_ids):
+        """line id -> [{id, text}] of the facts still kept that its run read with a tool or its words repeat."""
+        with self.lock:
+            return self._grouped(self.db.execute(
+                "SELECT DISTINCT u.line_id, f.fact_id, f.text, f.source, f.evidence FROM fact_uses u JOIN facts f USING(fact_id)"
+                " WHERE u.line_id IN (SELECT value FROM json_each(?)) AND f.state = 'active' ORDER BY f.id",
+                (json.dumps(list(line_ids)),)).fetchall())
+
+    def _grouped(self, rows):
+        """key -> [{id, text}] of (key, fact_id, text, source, evidence) rows, without the hidden facts."""
+        hidden, found = self._judge([(source, evidence) for *_, source, evidence in rows]), {}
+        for key, fact_id, text, source, evidence in rows:
             if not hidden(source, evidence):
-                learned.setdefault(source_id, []).append({"id": fact_id, "text": text})
-        return learned
+                found.setdefault(key, []).append({"id": fact_id, "text": text})
+        return found
 
     def requires(self, fact):
         """The permissions a fact needs, none for the user's own word; window_text for an episode that is gone and names none, and
@@ -365,12 +367,9 @@ class Memory:
             facts = [dict(zip((*COLUMNS, "quiet"), row)) for row in rows]
             hidden = self._judge([(fact["source"], fact["evidence"]) for fact in facts])
             facts = [fact for fact in facts if not hidden(fact["source"], fact["evidence"])]
-        now = self.clock()
         for fact in facts:
             fact["quiet"] = bool(fact["quiet"])
             fact["evidence"] = [ref for ref in json.loads(fact["evidence"]) if not ref.startswith(WINDOWS)]
-            fact["score"] = fact.pop("reinforcement") * \
-                0.5 ** (max(0, now - (fact.pop("reinforced_at") or now)) / REINFORCE_HALF_LIFE)
         return facts
 
     def text(self, fact_id):
@@ -387,8 +386,6 @@ class Memory:
                                 " WHERE fact_id=? AND version=? AND line_id=? AND mode=?)",
                                 [(fact_id, version, line_id, at, mode, fact_id, version, line_id, mode)
                                  for fact_id, version in uses])
-            self.db.executemany("UPDATE facts SET last_used_at = ? WHERE fact_id = ? AND state = 'active'",
-                                [(at, fact_id) for fact_id, _ in uses])
             self.db.commit()
 
     def lines(self, fact_id):
@@ -396,18 +393,6 @@ class Memory:
             rows = self.db.execute("SELECT line_id FROM fact_uses WHERE fact_id = ? AND mode = 'mentioned'"
                                    " ORDER BY rowid", (fact_id,)).fetchall()
         return list(dict.fromkeys(line_id for line_id, in rows))
-
-    def uses(self):
-        with self.lock:
-            totals = self.db.execute("SELECT fact_id, COUNT(DISTINCT line_id) FROM fact_uses GROUP BY fact_id").fetchall()
-            recent = self.db.execute(
-                "SELECT fact_id, line_id, used_at, mode FROM (SELECT fact_id, line_id, used_at, mode,"
-                " ROW_NUMBER() OVER (PARTITION BY fact_id ORDER BY used_at DESC, rowid DESC) AS n FROM fact_uses)"
-                " WHERE n <= ? ORDER BY fact_id, n", (RECENT_USES,)).fetchall()
-        found = {fact_id: {"use_count": count, "recent_uses": []} for fact_id, count in totals}
-        for fact_id, line_id, at, mode in recent:
-            found[fact_id]["recent_uses"].append({"line_id": line_id, "at": at, "mode": mode})
-        return found
 
     def paused(self):
         with self.lock:

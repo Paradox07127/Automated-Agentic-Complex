@@ -107,12 +107,32 @@
       "additionalProperties": {
         "type": "number"
       }
+    },
+    "used": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
     "trace_id",
     "events",
-    "skew_ms"
+    "skew_ms",
+    "used"
   ],
   "additionalProperties": false,
   "examples": [
@@ -165,7 +185,8 @@
       ],
       "skew_ms": {
         "agentd/1797803966": 0
-      }
+      },
+      "used": []
     }
   ]
 }

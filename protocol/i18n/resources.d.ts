@@ -3884,7 +3884,7 @@ export interface Resources {
       "deleted": "已删除：{{text}}",
       "quieted": "已设为不再提及：{{text}} │ 记忆仍保留",
       "unquieted": "已恢复提及：{{text}}",
-      "reinforced": "已存在该条记忆，已强化权重",
+      "known": "这条记忆已经有了",
       "added": "已新增 1 条记忆",
       "paused": "已暂停记录新记忆和整理「项目」，既有记忆仍正常使用。日报照常生成，但不含暂停期间的对话。屏幕观察不受影响；不想让{{ta}}看屏幕，请到「功能」关闭「屏幕感知」",
       "resumed": "已恢复记忆记录",
@@ -3927,11 +3927,6 @@ export interface Resources {
       "yesterday": "昨天",
       "date": "{{month}}月{{day}}日"
     },
-    "sort": {
-      "new": "最新记录",
-      "used": "最常调用",
-      "idle": "最久未用"
-    },
     "errors": {
       "invalid_text": "内容为空或超过 500 个字符",
       "unknown_character": "该角色已不在角色列表中。请从角色列表重新打开记忆，或改记为共享记忆"
@@ -3961,7 +3956,6 @@ export interface Resources {
       "all": "全部",
       "categories": "分类",
       "search": "搜索记忆",
-      "sort": "排序",
       "add": "新增",
       "detailLabel": "记忆详情",
       "off": "记忆功能已关闭或后台服务未运行，当前无法操作"

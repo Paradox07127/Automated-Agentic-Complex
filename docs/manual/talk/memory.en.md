@@ -32,7 +32,7 @@ Sorting this out uses the model and costs a little of your quota.
 
 ## Edit, delete, don’t mention
 
-When there are many entries, use “Search memories” at the top, or sort by “Newest”, “Most Used” or “Unused Longest”.
+When there are many entries, use “Search memories” at the top. The newest come first.
 
 Open a memory and click “Edit”, or choose one of the other two under “More”:
 

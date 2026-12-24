@@ -517,8 +517,8 @@ class MemoryPipeline:
                 if any(ref.startswith(QUOTE) for ref in prior): quotes = []
                 # A confirmed fact what was seen only reinforced stays when that is forgotten.
                 if trust in TRUSTED: evidence = [ref for ref in evidence if ref.startswith('agent_run:')]
-                db.execute("UPDATE facts SET evidence=?,reinforcement=reinforcement+1,reinforced_at=? WHERE fact_id=? AND state='active'",
-                           (json.dumps(list(dict.fromkeys(prior+evidence+quotes)),ensure_ascii=False), self.clock(), ident))
+                db.execute("UPDATE facts SET evidence=? WHERE fact_id=? AND state='active'",
+                           (json.dumps(list(dict.fromkeys(prior+evidence+quotes)),ensure_ascii=False), ident))
             else:
                 ident, version = (renamed[0], renamed[1]+1) if renamed else (str(uuid.uuid4()), 1)
                 if renamed: memory._supersede(ident)

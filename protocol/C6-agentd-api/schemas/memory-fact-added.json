@@ -4,7 +4,7 @@
     "fact_id": {
       "type": "string"
     },
-    "reinforced": {
+    "known": {
       "const": true
     }
   },

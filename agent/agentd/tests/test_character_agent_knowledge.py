@@ -236,7 +236,7 @@ class KnowledgeTests(unittest.TestCase):
         service = self.make_service(behavior_context=lambda: cues)
         self.assertTrue(service.call("knowledge_read", {"source": "memory", "id": ident})["text"])
         self.assertIn("coding", service.call("knowledge_search", {"query": "在忙什么", "sources": ["behavior"]})["items"][0]["text"])
-        self.db.execute("UPDATE facts SET evidence='[\"agent_run:again\"]',reinforcement=reinforcement+1 WHERE fact_id=?", (ident,))
+        self.db.execute("UPDATE facts SET evidence='[\"agent_run:again\"]' WHERE fact_id=?", (ident,))
         cues.update(observed_at=self.now + 60, expires_at=self.now + 180, activity="reading")
         self.assertTrue(service.valid())
         self.now += 3600

@@ -71,7 +71,7 @@ it('a day skipped off screen is measured again when an older page adds rows to i
   });
   const at = new Date(2026, 0, 5, 12).getTime();
   const line = (text: string): Message => ({ kind: 'me', text, at });
-  const props = { roleName: '祀', headUrl: null, requests: [], roleId: null, names: {}, now: at, memsOf: () => ({}), failureOf: () => null, selectedTurn: null, onQuote: () => {}, onOpenTrace: () => {} } as unknown as MessageListProps;
+  const props = { roleName: '祀', headUrl: null, requests: [], roleId: null, names: {}, now: at, failureOf: () => null, selectedTurn: null, onQuote: () => {}, onOpenTrace: () => {} } as unknown as MessageListProps;
   const { container, rerender } = render(<MessageList {...props} messages={[line('b')]} />);
   const day = container.firstElementChild as HTMLElement;
   leave();

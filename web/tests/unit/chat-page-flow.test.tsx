@@ -359,3 +359,16 @@ describe('the turn agentd is answering', () => {
     expect(live(thread)).toHaveLength(0);
   });
 });
+
+it('a reply names the memories it used in its menu', async () => {
+  chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: C1_TURNS.map((t) => (t.turn_id === 'tr7' ? { ...t, used: [{ id: 'fact-1', text: '喜欢按项目分组' }] } : { ...t, used: undefined })), before: null } }) }]);
+  const thread = await mountChat();
+  const items = async (text: RegExp) => {
+    fireEvent.contextMenu(await within(thread).findByText(text));
+    const found = screen.getAllByRole('menuitem').map((x) => x.textContent);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    return found;
+  };
+  expect(await items(/^改好了/)).toContain('查看引用的 1 条记忆');
+  expect((await items(/^初步看是/)).join()).not.toContain('引用的');
+});

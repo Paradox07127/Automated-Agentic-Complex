@@ -11,7 +11,8 @@ class DiagMixin:
         found = store.turn(trace_id, self.arg("with_text") == "1")
         if not found["events"]:
             return self.json(404, {"error": "unknown_trace"})
-        self.json(200, found)
+        memory, turn_id = self.server.memory, next((e["turn_id"] for e in found["events"] if e["turn_id"]), None)
+        self.json(200, {**found, "used": [] if memory is None else memory.used([turn_id]).get(turn_id, [])})
 
     def _trace_turns(self):
         store = self.server.trace

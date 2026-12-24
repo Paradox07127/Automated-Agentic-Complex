@@ -5,12 +5,12 @@ import type { Fact } from '../../domain';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { Btn, Empty, Kbd, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
+import { Btn, Empty, Kbd, pageKeysOff, Pill, SecHead, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import type { Evidence } from './data';
 import { Detail } from './Detail';
 import { LeftCol, Plate } from './Index';
-import { catName, catOf, CATS, factText, matches, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
+import { catName, catOf, CATS, factText, matches, SRC, ymd, type Cat } from './model';
 import { AddPop, DeleteCard } from './Papers';
 import { DetailCol, List, Panel, Row, SrcMark, useNarrow } from './parts';
 import type { FactWrites } from './useFacts';
@@ -74,7 +74,6 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
   const ai = usePlugins().light_ai;
   const all = facts ?? EMPTY_FACTS;
   const [cat, setCat] = useState<Pick>('all');
-  const [sort, setSort] = useState<Sort>('new');
   const [sel, setSel] = useState<string | null>(initialSel);
   const [drawer, setDrawer] = useState(initialSel != null);
   const [editing, setEditing] = useState(false);
@@ -87,12 +86,12 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
   const blank = loaded && all.length === 0;
   const count = (c: Pick) => (!loaded ? '—' : c === 'all' ? all.length : all.filter((f) => catOf(f) === c).length);
   const shown = useMemo(
-    () => all.filter((f) => (cat === 'all' || catOf(f) === cat) && matches(f, q)).sort(SORTERS[sort]),
-    [all, cat, q, sort],
+    () => all.filter((f) => (cat === 'all' || catOf(f) === cat) && matches(f, q)).sort((a, b) => b.recorded_at - a.recorded_at),
+    [all, cat, q],
   );
   const groups = useMemo(
-    () => (cat === 'all' && sort === 'new' && !searching ? CATS.map((c) => ({ ...c, rows: shown.filter((f) => catOf(f) === c.id) })).filter((c) => c.rows.length > 0) : null),
-    [cat, sort, searching, shown],
+    () => (cat === 'all' && !searching ? CATS.map((c) => ({ ...c, rows: shown.filter((f) => catOf(f) === c.id) })).filter((c) => c.rows.length > 0) : null),
+    [cat, searching, shown],
   );
   const order = groups ? groups.flatMap((c) => c.rows) : shown;
   const open = all.find((f) => f.id === sel) ?? (narrow ? undefined : order[0]);
@@ -234,7 +233,6 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
       <section className={styles.ccol} aria-label={t('common:nav.memory')}>
         <div className={styles.crow}>
           <span className={styles.sp} />
-          {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width="max-content" onChange={(v) => setSort(v as Sort)} />}
           <Btn disabled={!interactive || !ai} disabledReason={ai ? t('archive.off') : offReason('light_ai')} onClick={() => setAdding({})}>
             {t('archive.add')}
           </Btn>

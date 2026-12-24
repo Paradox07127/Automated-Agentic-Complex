@@ -58,7 +58,7 @@ export function useWrites(owner: string | null) {
     add: (text: string, kind: FactKind) =>
       run('save', async () => {
         const r = await post<MemoryFactAddedResponse>('/memory/facts', { text, kind, ...(owner ? { owner: `character:${owner}` } : {}) });
-        return r.reinforced ? t('toast.reinforced') : t('toast.added');
+        return r.known ? t('toast.known') : t('toast.added');
       }),
   };
 }

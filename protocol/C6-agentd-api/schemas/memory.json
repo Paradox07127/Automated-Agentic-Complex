@@ -50,46 +50,8 @@
           "recorded_at": {
             "type": "number"
           },
-          "last_used_at": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "score": {
-            "type": "number"
-          },
           "quiet": {
             "type": "boolean"
-          },
-          "use_count": {
-            "type": "number"
-          },
-          "recent_uses": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "line_id": {
-                  "type": "string"
-                },
-                "at": {
-                  "type": "number"
-                },
-                "mode": {
-                  "enum": [
-                    "injected",
-                    "mentioned"
-                  ]
-                }
-              },
-              "required": [
-                "line_id",
-                "at",
-                "mode"
-              ],
-              "additionalProperties": false
-            }
           }
         },
         "required": [
@@ -102,11 +64,7 @@
           "evidence",
           "occurred_at",
           "recorded_at",
-          "last_used_at",
-          "score",
-          "quiet",
-          "use_count",
-          "recent_uses"
+          "quiet"
         ],
         "additionalProperties": false
       }
@@ -158,17 +116,7 @@
           ],
           "occurred_at": 1793500000.5,
           "recorded_at": 1793500000.5,
-          "last_used_at": 1793503662.4,
-          "score": 0.0,
-          "quiet": false,
-          "use_count": 1,
-          "recent_uses": [
-            {
-              "line_id": "line-1",
-              "at": 1793503662.4,
-              "mode": "injected"
-            }
-          ]
+          "quiet": false
         }
       ],
       "counts": {

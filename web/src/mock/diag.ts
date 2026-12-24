@@ -264,7 +264,7 @@ function turnEvents(id: string, withText = false): TraceTurnResponse | null {
   const r = TRACE_TURNS.find((x) => x.trace_id === id);
   const events = [...(r ? eventsOf(r, withText) : []), ...DECISIONS.filter((e) => e.trace_id === id)].sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall));
   if (events.length === 0) return null;
-  return { trace_id: id, events, skew_ms: { 'agentd/1': 0 } };
+  return { trace_id: id, events, skew_ms: { 'agentd/1': 0 }, used: C1_TURNS.find((t) => t.turn_id === r?.turn_id)?.used ?? [] };
 }
 
 const OFFLINE = { status: 0, body: null, error: { code: 'offline' } };

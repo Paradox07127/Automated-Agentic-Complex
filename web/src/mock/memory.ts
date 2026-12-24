@@ -103,11 +103,11 @@ export const routes: MockRoute[] = [
     handler: ({ body }) => {
       const { text: t, kind = 'fact' } = body as { text: string; kind?: WireFact['kind'] };
       const same = facts().find((f) => f.text === t);
-      if (same) return ok({ fact_id: same.fact_id, reinforced: true });
+      if (same) return ok({ fact_id: same.fact_id, known: true });
       newIds += 1;
       const fact_id = `f0new${String(newIds).padStart(27, '0')}`;
       const source = kind === 'name' || kind === 'birthday' ? 'confirmed_by_user' : 'asserted_by_user';
-      setFacts([{ fact_id, version: 1, owner: null, kind, text: t, source, evidence: [], recorded_at: NOW_S, last_used_at: null, score: 0, quiet: false, use_count: 0, recent_uses: [], occurred_at: null }, ...facts()]);
+      setFacts([{ fact_id, version: 1, owner: null, kind, text: t, source, evidence: [], recorded_at: NOW_S, quiet: false, occurred_at: null }, ...facts()]);
       return ok({ fact_id }, 201);
     },
   },

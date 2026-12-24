@@ -35,9 +35,6 @@ class MemoryMixin:
         facts, memory = self._facts(), self.server.memory
         if facts is None:
             return
-        uses = memory.uses()
-        unused = {"use_count": 0, "recent_uses": []}
-        facts = [{**fact, **uses.get(fact["fact_id"], unused)} for fact in facts]
         self.json(200, {"paused": memory.paused(), "facts": facts,
                          "counts": {source: sum(f["source"] == source for f in facts) for source in SOURCES}})
 
@@ -62,9 +59,9 @@ class MemoryMixin:
                     return self.json(400, {"error": "unknown_character"})
                 if kind in ("name", "birthday"):
                     return self.json(400, {"error": "invalid_kind"})
-            fact_id = memory.reinforce(text, kind, source, owner)
+            fact_id = memory.known(text, kind, source, owner)
             if fact_id is not None:
-                return self.json(200, {"fact_id": fact_id, "reinforced": True})
+                return self.json(200, {"fact_id": fact_id, "known": True})
             self.json(201, {"fact_id": memory.add(text, source, kind=kind, manual=True, owner=owner)})
 
     def _fact_quiet_put(self, fact_id):

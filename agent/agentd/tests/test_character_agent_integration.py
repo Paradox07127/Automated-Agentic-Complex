@@ -204,6 +204,26 @@ class IntegrationTests(IntegrationFixture):
                 self.assertEqual((kept()['text'], len(kept()['evidence'][1])), (said[-1], len('quote:2026-12-24:')))
                 self.assertNotIn('叫我', json.dumps(self.db.execute('SELECT evidence FROM facts').fetchall(), ensure_ascii=False))
 
+    def test_a_reply_names_the_memories_it_repeats_or_looked_up_and_none_only_in_the_instructions(self):
+        tea, _, piano = (self.server.memory.add(text, 'asserted_by_user') for text in ('每天早上喝绿茶', '在写一个编译器', '周末学弹钢琴'))
+        def script(session, prompt, options):
+            if '绿茶' not in prompt:
+                options['tool_handler']('knowledge_read', {'source': 'memory', 'id': piano})
+            yield {'type': 'result', 'success': True, 'text': '你每天早上喝绿茶呀' if '绿茶' in prompt else '好'}
+        self.script = script
+        trace = self.server.trace = TraceStore(open_activity(self.root / 'activity.sqlite'), 1)
+        self.addCleanup(trace.db.close)
+        told = [self.line('我是不是爱喝绿茶')[0]['line_id'] for _ in range(6)]
+        looked = self.line('我周末干什么')[0]['line_id']
+        until(self, lambda: not self.server._live_lines)
+        named = lambda: {turn['turn_id']: [fact['id'] for fact in turn.get('used', ())]  # noqa: E731
+                         for turn in self.request('GET', f'/conversations/{self.server.history.conversations.active}/turns')[1]['turns']}
+        self.assertEqual(named(), {**{line_id: [tea] for line_id in told}, looked: [piano]})
+        [row] = self.request('GET', f'/trace/turns?turn_id={looked}')[1]['turns']
+        self.assertEqual(self.request('GET', f"/trace/turns/{row['trace_id']}")[1]['used'], [{'id': piano, 'text': '周末学弹钢琴'}])
+        self.assertEqual(self.request('DELETE', f'/memory/facts/{tea}?expected_version=1')[0], 200)
+        self.assertEqual(named(), {**{line_id: [] for line_id in told}, looked: [piano]})
+
     def test_a_question_that_waits_goes_with_a_memory_her_instructions_held(self):
         fact, sent = self.server.memory.add('对花生过敏', 'asserted_by_user', kind='preference'), []
         def script(session, prompt, options):

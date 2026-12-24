@@ -85,15 +85,6 @@ export function stamp(t: number, now: number): string {
   return `${dayText(t, now)} ${formatClock(t)}`;
 }
 
-export type Sort = 'new' | 'used' | 'idle';
-export const SORTS: Sort[] = ['new', 'used', 'idle'];
-const lastUse = (f: Fact) => f.last_used_at ?? f.recorded_at;
-export const SORTERS: Record<Sort, (a: Fact, b: Fact) => number> = {
-  new: (a, b) => b.recorded_at - a.recorded_at,
-  used: (a, b) => b.use_count - a.use_count || lastUse(b) - lastUse(a),
-  idle: (a, b) => lastUse(a) - lastUse(b),
-};
-
 export function matches(f: Fact, q: string): boolean {
   const s = q.trim().toLowerCase();
   return !s || `${factText(f)} ${SRC[f.source].short}${SRC[f.source].full} ${catLabel(f)}`.toLowerCase().includes(s);

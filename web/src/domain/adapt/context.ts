@@ -1,6 +1,6 @@
 // agentd conversation and memory rows → domain objects.
 import i18next from '../../i18n';
-import type { AppTime, Conversation, Episode, Fact, FactUse, Message } from '../context';
+import type { AppTime, Conversation, Episode, Fact, Message } from '../context';
 import type { FactKind } from '../states';
 import { isoToMs, secToMs, secToMsOrNull } from '../units';
 import type {
@@ -62,6 +62,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
         ...(t.guide_actions ? { guide_actions: t.guide_actions } : {}),
         ...(t.learned ? { learned: t.learned } : {}),
         ...(t.files ? { files: t.files } : {}),
+        ...(t.used ? { used: t.used } : {}),
       });
   }
   return out;
@@ -70,7 +71,6 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
 const EPISODE_REF = /^episode:(\d+)@(\d{4}-\d{2}-\d{2})$/;
 
 export function fromFact(w: WireFact): Fact {
-  const uses: FactUse[] = w.recent_uses.map((u) => ({ at: secToMs(u.at), line_id: u.line_id, how: u.mode }));
   const episodeRefs = w.evidence.flatMap((e) => {
     const m = EPISODE_REF.exec(e);
     return m?.[1] && m[2] ? [{ id: m[1], date: m[2] }] : [];
@@ -84,9 +84,6 @@ export function fromFact(w: WireFact): Fact {
     source: w.source,
     recorded_at: secToMs(w.recorded_at),
     how: i18next.t(`domain:fact.source.${w.source}`),
-    use_count: w.use_count,
-    last_used_at: secToMsOrNull(w.last_used_at),
-    uses,
     evidence: w.evidence,
     episode_refs: episodeRefs,
     quiet: w.quiet,
