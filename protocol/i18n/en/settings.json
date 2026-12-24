@@ -335,7 +335,7 @@
     "addedPurged_other": "Added “{{value}}” and deleted {{count}} records already kept, with the related activity summaries, work records and memories",
     "purgeTitle": "Add “{{value}}” and delete what was already kept?",
     "purgeWarning": "This can’t be undone",
-    "purgeNote": "Deletes the activity, context, observation records and action timeline kept from these windows, along with the activity summaries, work records and memories made from them. Daily summaries, weekly summaries and projects made from these windows together with others are deleted whole, including projects whose goal you changed. This can’t be undone.",
+    "purgeNote": "Deletes the activity, context, observation records and action timeline kept from these windows, along with the activity summaries, work records and memories made from them. Daily summaries, weekly summaries and projects made from these windows together with others are deleted whole, including projects whose goal you changed. For a site or a title, what you typed while “Read Text on Screen” was off goes too, as it was kept without its window. The text of all recorded proactive remarks is cleared. This can’t be undone.",
     "purgeConfirm": "Add and Delete",
     "removed": "Removed “{{value}}”; it will be read normally again",
     "removeFailed": "Couldn’t remove “{{value}}”",

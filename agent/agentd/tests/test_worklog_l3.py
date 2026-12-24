@@ -4,6 +4,7 @@ import datetime
 from pathlib import Path
 import sys
 import threading
+from types import SimpleNamespace as NS
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -237,6 +238,36 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
                     self.lists.remove("app_names", app)
                 self.log.forget_days(f"tl-{int(T0)}".__eq__)
                 self.assertEqual(self.reports(), [])
+
+    def test_a_coding_session_and_its_reports_are_judged_by_every_title_and_the_terminal_it_had(self):
+        lists = self.log.blacklist = Blacklist(Path(self.tmp.name) / "blacklist.json")
+        self.obs.log.titles = lambda agent, session: {"Budget meeting"} if session == "s1" else {None}
+
+        def work(at, words, title):
+            for n, role in enumerate(("prompt_submit", "prompt_submit", "stop")):
+                event = NS(ts=at + n * MIN, source="claude", session_id="s1", kind=role, tool_name=None, cwd="/w/app")
+                self.obs.log.add("aster", event, {"prompt": words} if role == "prompt_submit" else {"last_assistant_message": words},
+                                 title=title, bundle_id="x.Terminal", mask=str, current=lambda: True)
+        work(T0, "算一下", "Payroll sheet")
+        self.now = T0 + 30 * MIN
+        self.service.client = Client([summary("整理表格"), summary("收尾")])
+        self.service.tick(self.now)
+        self.obs.log.db.execute("DELETE FROM coding_entries")  # the second one knows of the first title only through the summary before it
+        self.now = T0 + HOUR
+        work(self.now, "收尾", "Tidy up")
+        self.now += 30 * MIN
+        self.service.tick(self.now)
+        self.service.deep = Client([reply("一天")])
+        self.assertEqual(self.service._write("day", DAY), "completed")
+        shown = lambda: ([row["title"] for row in self.log.sessions()], [headline for *_, headline in self.reports()])  # noqa: E731
+        self.assertEqual(shown(), (["整理表格", "收尾"], ["一天"]))
+        self.assertNotIn("Budget", str(self.service.deep.calls))
+        for field, value in (("titles", "budget"), ("titles", "payroll"), ("bundle_ids", "x.Terminal")):
+            lists.add(field, value)
+            self.assertEqual(shown(), ([], []), value)
+            lists.remove(field, value)
+        self.assertEqual(self.log.delete_matching(lambda window: "holiday" in (window["title"] or "")), [])
+        self.assertEqual(len(self.log.delete_matching(lambda window: "Payroll" in (window["title"] or ""))), 3)
 
     def test_the_page_lists_every_report_that_is_kept(self):
         days = [(datetime.date(2026, 11, 3) - datetime.timedelta(days=n)).isoformat() for n in range(29)]

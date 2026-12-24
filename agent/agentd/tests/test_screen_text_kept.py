@@ -5,6 +5,7 @@ import json
 import logging
 from pathlib import Path
 import sys
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -74,6 +75,21 @@ class KeptTextTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/context/text", body)[0], 202)
         state, row = self.server.capture.windows[9], self.server.timeline.record(1)
         self.assert_masked(state["meta"]["title"], state["text"], row["window_title"], row["tree"]["text"])
+
+    def test_a_windows_text_that_was_being_read_while_the_user_cleared_what_was_seen_is_not_kept(self):
+        body = {"window_id": 9, "app": "Code", "bundle_id": "x.Code", "pid": 1, "title": "日记", "url_host": None, "source": "ax",
+                "text": "昨天的事", "incognito": False, "secure_input": False}
+        self.server.clock = self.server.timeline.clock = time.time
+        read = self.server.capture.text
+
+        def cleared_meanwhile(*args, **kwargs):
+            self.server.timeline.clear()
+            return read(*args, **kwargs)
+        for text, count in ((cleared_meanwhile, 0), (read, 1)):
+            self.server.capture.text = text
+            time.sleep(0.02)  # past one tick of the Windows clock
+            self.assertEqual(self.request("POST", "/context/text", body), (202, {"accepted": True}))
+            self.assertEqual(self.server.timeline.db.execute("SELECT COUNT(*) FROM timeline").fetchone(), (count,))
 
     def test_what_was_typed_is_kept_masked_with_the_screen_text_off(self):
         self.save(share_screen_text=False, share_typed_text=True)

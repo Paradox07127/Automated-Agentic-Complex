@@ -4,7 +4,7 @@ import json
 import threading
 import time
 from observation.blacklist import judges
-from observation.timeline import WINDOW
+from observation.timeline import made_from
 from personal.history import match_query, terms
 
 COLUMNS = ("id", "start", "end", "title", "description", "threads", "open_questions", "apps", "hosts", "created_at",
@@ -50,12 +50,14 @@ def _hidden(hides, row, hides_text=None):
     episode = dict(zip(COLUMNS, row))
     try:
         apps, hosts, titles = _strings(episode["apps"]), _strings(episode["hosts"]), json.loads(episode["titles"])
+        threads = json.loads(episode["threads"])
         # The WINDOW fields of each window; an earlier version kept only the titles.
-        windows = [dict(zip(WINDOW, window, strict=True)) for window in titles if isinstance(window, list)]
-        topics = [thread.get("topic") for thread in json.loads(episode["threads"])]
+        windows = made_from([window for window in titles if isinstance(window, list)],
+                            {kind for thread in threads for kind in thread.get("requires", ())})
+        topics = [thread.get("topic") for thread in threads]
     except (ValueError, TypeError, AttributeError):
         return None
-    texts = [*(title for title in titles if not isinstance(title, list)), *(window["window_title"] for window in windows),
+    texts = [*(title for title in titles if not isinstance(title, list)), *(window["title"] for window in windows),
              episode["title"], episode["description"], *topics]
     if not all(text is None or isinstance(text, str) for text in texts):
         return None
@@ -143,10 +145,12 @@ class Episodes:
                 f"SELECT id FROM episodes WHERE id IN ({', '.join('?' * len(ids))})", list(ids))]
             return self._delete(found)
 
-    def delete_matching(self, hides):
+    def delete_matching(self, hides, summaries=()):
+        """Those made from a window hides() names, or from one of summaries."""
         with self.lock:
             rows = self.db.execute(SELECT).fetchall()
-            return self._delete([row[0] for row in rows if _hidden(hides, row) is True])
+            return self._delete([row[0] for row in rows if _hidden(hides, row) is True
+                                 or any(f'"{ident}"' in row[COLUMNS.index("threads")] for ident in summaries)])
 
     def delete_permissions(self, revoked, dry=False):
         with self.lock:

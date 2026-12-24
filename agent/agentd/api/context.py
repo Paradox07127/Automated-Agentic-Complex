@@ -182,6 +182,7 @@ class ContextInputMixin:
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
         server, title = self.server, body.get("title")
+        now = server.clock()  # before the text is worked on, so a clear() meanwhile drops it
         mask = _masks(server)(body.get("app"), body.get("bundle_id"), body.get("url_host"), title)
         if mask is not None:
             body = {**body, "text": mask(body["text"]), "title": title and mask(title)[:TITLE_MAX]}
@@ -194,7 +195,7 @@ class ContextInputMixin:
             # Recorded actions bring the text the window's controls give; other text only comes here.
             ocr = body["source"] == "ocr"
             timeline.ingest([_read_record(READ if ocr else "preview", "ocr" if ocr else "window_text",
-                                          server.clock(), body["text"],
+                                          now, body["text"],
                                           **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})],
                             lambda: self._gone(counts), live=False)
         self.json(202,result)

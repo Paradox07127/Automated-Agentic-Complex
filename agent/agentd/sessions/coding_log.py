@@ -78,7 +78,7 @@ class CodingLog:
         return self._judged(self._hides(), rows)[1]
 
     def _judged(self, hides, rows):
-        """(the hidden ones, the others) of the entries in rows: each goes by every title its session has had."""
+        """(the hidden ones, the others) of the entries in rows: each goes by every title its session has had, its "titles"."""
         with self.lock:
             stored = self.db.execute("SELECT DISTINCT agent, session, title FROM coding_entries").fetchall()
         titles, parts = {}, ([], [])
@@ -88,7 +88,8 @@ class CodingLog:
         for key in {(entry["agent"], entry["session"]) for entry in entries}:
             titles.setdefault(key, {None}).update(self.titles(*key))
         for entry in entries:
-            parts[not _hidden(hides, entry, titles[entry["agent"], entry["session"]])].append(entry)
+            entry["titles"] = titles[entry["agent"], entry["session"]]
+            parts[not _hidden(hides, entry, entry["titles"])].append(entry)
         return parts
 
     def expire(self, now):

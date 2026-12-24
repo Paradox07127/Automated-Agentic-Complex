@@ -222,6 +222,10 @@ class WorkLogService:
         previous = self._previous(segment)
         full = {**segment, "entries": entries, "sources": [entry["id"] for entry in entries],
                 "requires": sorted({"agent_sessions", *(previous["requires"] if previous else ())})}
+        mask = self.controller.knowledge().sanitize  # a session's title of now comes as it is
+        # The WINDOW fields the lists judge the summary by.
+        full["windows"] = sorted({(e["agent"], e["bundle_id"], None, mask(title)) for e in entries for title in e["titles"]}
+                                 | {tuple(w) for w in (previous["windows"] if previous else ())}, key=str)
         material = digest(full, previous)
         ident = self.log.add_segment(
             full["kind"], full["session_key"], full["start"], full["end"],
@@ -255,7 +259,8 @@ class WorkLogService:
         row = max(rows, key=lambda row: row["start"])
         body = row["body"]
         return {"title": body["title"], "status": body.get("status", ""),
-                "next_steps": [step["text"] for step in body.get("next_steps", [])], "requires": row["requires"]}
+                "next_steps": [step["text"] for step in body.get("next_steps", [])], "requires": row["requires"],
+                "windows": body.get("windows", [])}
 
     def _call(self, purpose, system, material, schema, generation, automatic=True):
         """(None or an error code, model, value, reply language); generation: the log's, read before material was, so a
@@ -278,6 +283,7 @@ class WorkLogService:
             return code if code in CAPS else "unavailable"
         result = None if value is None else self.validate_session(value, material, reply)
         if result is not None:
+            result["windows"] = segment["windows"]
             if segment["cut"] == "length":
                 result["status"] = "ongoing"
         state = "completed" if result is not None else "failed"

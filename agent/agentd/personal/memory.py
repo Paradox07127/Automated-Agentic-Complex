@@ -10,6 +10,7 @@ import unicodedata
 import uuid
 
 from observation.blacklist import judges
+from observation.timeline import made_from
 from personal.episodes import SELECT as SELECT_EPISODE, _hidden as episode_hidden
 from personal.history import match_query, terms
 from personal.quotes import QUOTE, unquoted
@@ -103,8 +104,9 @@ WINDOWS = "windows:"  # evidence: the [app, bundle_id, url_host, title] of the w
 
 
 def _seen_hidden(hides, evidence):
-    return any(hides(dict(zip(("app", "bundle_id", "url_host", "title"), window))) for ref in json.loads(evidence)
-               if ref.startswith(WINDOWS) for window in json.loads(ref[len(WINDOWS):]))
+    refs = json.loads(evidence)
+    requires = {ref.removeprefix("requires:") for ref in refs if ref.startswith("requires:")}
+    return any(hides(window) for ref in refs if ref.startswith(WINDOWS) for window in made_from(json.loads(ref[len(WINDOWS):]), requires))
 
 
 CHARACTER_OWNER_PREFIX = "character:"

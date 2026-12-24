@@ -505,6 +505,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 controller.observations.clear()
             self.server.worklog.forget_days(lambda source: True)
             self.server.forget_said()
+            self.server.proactive_log.forget_texts("thought")
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
             if controller is None:

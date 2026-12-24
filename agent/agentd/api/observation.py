@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 import idna
 
-from observation.blacklist import bare_host, entry_hides, normal_host
+from observation.blacklist import bare_host, entry_deletes, entry_hides, normal_host
 from observation.privacy import QUIET_MAX, delete_stored_hidden, delete_stored_since
 from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
@@ -83,6 +83,7 @@ class ObservationMixin:
             server._memories_changed(facts, reason="observations_deleted")
             derived = server._forget_derived(ids, reason="observations_deleted")
             server.worklog.forget_days(lambda source: source.startswith("tl-") and int(source[3:]) > cutoff - SEGMENT_S)
+            server.proactive_log.forget_texts("thought", cutoff)
             for kind in SEEN:
                 server._context_changed(kind, reason="observations_deleted", since=cutoff)
             if controller is None:
@@ -148,7 +149,7 @@ class ObservationMixin:
             entries += [("bundle_ids", program) for program in start_menu_programs(value)]
         added = any([self.server.stored_blacklist().add(*entry) for entry in entries])
         deleted = {"events": 0, "observations": 0}
-        hides = lambda window: any(entry_hides(*entry, window) for entry in entries)  # noqa: E731
+        hides = lambda window: any(entry_deletes(*entry, window) for entry in entries)  # noqa: E731
         summaries = ()
         if body["delete_existing"]:
             with ExitStack() as dormant:
@@ -163,7 +164,10 @@ class ObservationMixin:
             self.server.forget_user_state()
             self.server.memory.forget_prompts("observations_deleted")
             self.server.worklog.delete_matching(hides)
-            self.server._forget_derived(self.server.episodes.delete_matching(hides), hides=hides)
+            self.server.worklog.forget_days(set(summaries).__contains__)
+            self.server._forget_derived(self.server.episodes.delete_matching(hides, summaries), hides=hides)
+            self.server.forget_said()
+            self.server.proactive_log.forget_texts("thought")
             checkpoint(self.server.episodes)
         self.json(200, {"added": added, "deleted": deleted})
 

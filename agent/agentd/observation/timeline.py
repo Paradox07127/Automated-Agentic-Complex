@@ -20,6 +20,9 @@ TEXTS = f"(tree_mode IN {MODES} OR kind IN {TYPES} AND text IS NOT NULL)"
 TEXT_MAX, TREE_MAX = 2000, 32000  # characters of a record's text and tree its other readers get
 FROM_SCREEN, FROM_PICTURE = 1, 4  # bits of a summary's `screen`: what it was made from; an earlier version set 2 for a web page
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
+# a typed text as typed_only() leaves it
+UNPLACED = f"({TYPED}) AND COALESCE(window_title, url_host, doc, tree_text, " \
+    + ", ".join(f"json_extract(target, '$.{key}')" for key in ("title", "description", "identifier")) + ") IS NULL"
 ACTION = f"kind NOT IN {TYPES} OR NOT ({TYPED})"  # a click, a key or a window is what the user did on the screen
 COLUMNS = ("ts", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "doc", "target", "keys",
            "text", "value_len", "shrink", "edits", "tree_mode", "tree_text")
@@ -238,9 +241,9 @@ class Timeline:
     def delete_hidden(self, hides):
         """The segments that lost a record a summary is made from."""
         with self.lock:
-            rows = self.db.execute(f"SELECT id, {SEGMENT}, {SHOWN}, {', '.join(WINDOW)} FROM timeline").fetchall()
-            gone = {rowid: shown and segment for rowid, segment, shown, *window in rows
-                    if hides(_window(dict(zip(WINDOW, window))))}
+            rows = self.db.execute(f"SELECT id, {SEGMENT}, {SHOWN}, {UNPLACED}, {', '.join(WINDOW)} FROM timeline").fetchall()
+            gone = {rowid: shown and segment for rowid, segment, shown, unplaced, *window in rows
+                    if hides({**_window(dict(zip(WINDOW, window))), "unplaced": unplaced})}
             self.db.executemany("DELETE FROM timeline WHERE id = ?", [(rowid,) for rowid in gone])
             self._prune(lambda rowid, _: rowid in gone)
             segments = {segment for segment in gone.values() if segment}
@@ -307,8 +310,16 @@ def _hidden(hides, record):
     return record["app"] == HIDDEN["app"] or hides(_window(record))
 
 
-def made_hidden(hides, windows):
-    return any(hides(_window(dict(zip(WINDOW, w)))) for w in json.loads(windows))
+def made_from(windows, requires=()):
+    """The WINDOW rows something was made from, as the lists judge them. requires: its consents; without window_text among them,
+    what was typed came without its title and site."""
+    typed = "typed_text" in requires and "window_text" not in requires
+    made = [_window(dict(zip(WINDOW, window, strict=True))) for window in windows]
+    return [{**window, "unplaced": typed and not (window["title"] or window["url_host"])} for window in made]
+
+
+def made_hidden(hides, windows, requires=()):
+    return any(map(hides, made_from(json.loads(windows), requires)))
 
 
 def _window(record):

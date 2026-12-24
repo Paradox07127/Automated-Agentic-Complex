@@ -6,7 +6,7 @@ import threading
 import time
 
 from observation.blacklist import judges
-from observation.timeline import WINDOW
+from observation.timeline import made_from
 from personal.episodes import NO_WINDOW, hides_any
 
 SESSION_COLUMNS = ("id", "character_id", "kind", "agent", "session_key", "project", "cwd", "day", "start", "end",
@@ -53,7 +53,10 @@ def _strings(value):
 
 def _session_judged(row):
     key, agent, *texts, body = row
-    return [{**NO_WINDOW, "app": agent, "bundle_id": agent}] if agent else [], [key, *texts, *_strings(json.loads(body))]
+    body = json.loads(body)
+    windows = made_from(body.pop("windows", []))
+    return [{**NO_WINDOW, "app": agent, "bundle_id": agent}] * bool(agent) + windows, \
+        [key, *texts, *_strings(body), *(window["title"] for window in windows)]
 
 
 class WorkLog:
@@ -80,14 +83,14 @@ class WorkLog:
             made_of = [_session_judged(row) for row in self.db.execute(f"{SESSION_JUDGED} WHERE task_id = ?",
                                                                        (ident,)).fetchall()]
         else:
-            row = self.db.execute("SELECT period, headline, inject, body, sources FROM day_summaries WHERE id = ?",
+            row = self.db.execute("SELECT period, headline, inject, body, sources, requires FROM day_summaries WHERE id = ?",
                                   (ident,)).fetchone()
             if row is None:
                 return [], []
-            period, headline, inject, body, sources = row
+            period, headline, inject, body, sources, requires = row
             body = json.loads(body)
-            windows = [dict(zip(WINDOW, window)) for window in body.pop("windows", [])]
-            texts = [headline, inject, *_strings(body), *(window.pop("window_title") for window in windows)]
+            windows = made_from(body.pop("windows", []), json.loads(requires))
+            texts = [headline, inject, *_strings(body), *(window["title"] for window in windows)]
             made_of = [(windows, [])] + [
                 self._judged("session_summaries" if source.startswith("ses-") else "day_summaries", source)
                 for source in json.loads(sources) if period == "week" or source.startswith("ses-")]

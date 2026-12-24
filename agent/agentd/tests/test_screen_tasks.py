@@ -1,4 +1,5 @@
 """The ten-minute summary keeps the task list up to date: over the real HTTP server, with a fixture model."""
+import datetime
 import json
 from pathlib import Path
 import time
@@ -6,7 +7,7 @@ import unittest
 from unittest.mock import MagicMock
 
 import support
-from support import budget_store, give_stores, open_timeline
+from support import add_episode, budget_store, give_stores, open_timeline
 import test_server
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
@@ -15,6 +16,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.capture import PICTURE_REPEAT, CaptureManager
 from observation.summary import SEGMENT_S, SETTLE_S, Summarizer
+from observation.timeline import typed_only
 from test_character_agent_runtime import FakeSession
 
 T0 = time.time() // SEGMENT_S * SEGMENT_S - 6 * SEGMENT_S
@@ -93,6 +95,49 @@ class ScreenTasksTest(test_server.FeedServerCase):
         kept = self.server.timeline.db.execute("SELECT * FROM timeline WHERE text IS NOT NULL").fetchall()
         self.assertIn("Mail", str(kept))
         self.assertNotRegex(str(kept), "旧|old")
+
+    def test_what_was_typed_without_its_window_goes_with_any_site_or_title_excluded_and_deleted_and_so_does_what_was_made_of_it(self):
+        s, segment, date = self.server, int(T0), datetime.date.today()
+        self.observations.clock = time.time
+        lost, seen = ["Mail", "x.Mail", None, None], [["Code", "x.Code", None, "server.py"], ["Finder", "x.Finder", None, None]]
+
+        def made(name, requires, windows, source, day):
+            episode = add_episode(s.episodes, 1, 2, name, projects=[{"subject": name, "evidence": [source]}], requires=requires, titles=windows)
+            s.memory.add(name, "observed_context", evidence=[f"episode:{episode}@{date}"] + [f"requires:{kind}" for kind in requires] + ["windows:" + json.dumps(windows)])
+            s.worklog.put_day("day", (date - datetime.timedelta(days=day)).isoformat(), {
+                "headline": name, "body": {"windows": windows}, "inject": "", "partial": False, "sources": [source], "requires": requires})
+
+        def left():
+            rows = lambda db, sql: {value for value, in db.execute(sql)}  # noqa: E731
+            return (rows(s.timeline.db, "SELECT text FROM timeline WHERE text IS NOT NULL"), s.summaries.summarized(),
+                    *(rows(self.db, sql) for sql in ("SELECT title FROM episodes", "SELECT headline FROM day_summaries",
+                                                     "SELECT text FROM facts WHERE state = 'active'")))
+        for field, value, other in (("domains", "bank.example", "shop.example"), ("titles", "工资", "周报")):
+            with self.subTest(field):
+                self.save(share_typed_text=True)
+                s.timeline.floor = 0  # the switch above cleared what was seen until now
+                self.assertEqual(self.request("POST", "/context/timeline", {"records": [support.typed(
+                    time.time(), "转给小王", app="Mail", bundle_id="x.Mail", window_title="工资", url_host="bank.example")]})[1]["stored"], 1)
+                s.timeline.ingest([typed_only(support.typed(segment + n, "转给小王", app="Mail", bundle_id="x.Mail")) for n in range(3)])
+                Summarizer(s)._run(segment)
+                self.save(share_screen_text=True, share_typed_text=True)
+                click = {**support.typed(segment + 5404, None, app="Finder", bundle_id="x.Finder", window_title=None), "kind": "click"}
+                s.timeline.ingest([support.typed(segment + 5400 + n, "买菜") for n in range(3)] + [click])
+                Summarizer(s)._run(segment + 5400)
+                made("只有打的字", ["typed_text"], [lost], "tl-1", 1)
+                made("混在一起", ["typed_text", "window_text"], [lost, *seen], f"tl-{segment}", 2)
+                made("看得见窗口", ["typed_text", "window_text"], seen, f"tl-{segment + 5400}", 3)
+                everything = left()
+                self.assertEqual((everything[1], len(everything[2])), ({segment, segment + 5400}, 3))
+                exclude = lambda field, value, delete: self.assertEqual(self.request(  # noqa: E731
+                    "POST", "/blacklist", {"field": field, "value": value, "delete_existing": delete})[0], 200)
+                exclude("app_names", "Notes", True)
+                exclude(field, other, False)
+                self.assertEqual(left(), everything)
+                exclude(field, value, True)
+                self.assertEqual(left(), ({"买菜"}, {segment + 5400}, {"看得见窗口"}, {"看得见窗口"}, {"看得见窗口"}))
+                self.blacklist.remove(field, value)
+                s.timeline.db.execute("DELETE FROM timeline")
 
     def test_one_call_of_each_ten_minutes_moves_the_tasks_and_tells_her_only_what_is_new_now(self):
         self.summarize(0, task("render", "working"), task("report", "waiting", "写周报"))

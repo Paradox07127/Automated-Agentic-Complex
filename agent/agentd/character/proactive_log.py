@@ -50,10 +50,10 @@ class ProactiveLog:
             return self.db.execute(f"SELECT COUNT(*) FROM proactive_log WHERE shown_at >= ? AND trigger IN ({', '.join('?' * len(triggers))})",
                                    (since, *triggers)).fetchone()[0]
 
-    def forget_texts(self, channel):
+    def forget_texts(self, channel, since=0):
         with self._lock, self.db:
             self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL"
-                            " WHERE channel = ? AND text != ''", (channel,))
+                            " WHERE channel = ? AND text != '' AND shown_at >= ?", (channel, since))
 
     def withhold(self):
         """No model hears again of what she has said so far, which may tell of what is gone; the words stay for the user."""

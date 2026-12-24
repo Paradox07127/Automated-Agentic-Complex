@@ -207,6 +207,11 @@ def entry_hides(field, value, window):
     return _folded(value) in _folded(window.get("title") or "")
 
 
+def entry_deletes(field, value, window):
+    """Whether an entry whose kept records go takes window's: nobody can say that a text without its title and site is of another one."""
+    return entry_hides(field, value, window) or field in ("domains", "titles") and window.get("unplaced", False)
+
+
 def _folded(text):
     """A rule may name a Windows path with either slash."""
     return text.casefold().replace("\\", "/")

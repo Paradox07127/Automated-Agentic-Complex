@@ -133,8 +133,9 @@ class Summaries:
     def delete_hidden(self, hides, segments=()):
         """The segments whose summary went: made from a window hides() names, or one of segments."""
         with self.lock:
-            return self._forget_segments(segment for segment, windows in self.db.execute("SELECT segment, windows FROM screen_summaries")
-                                         if segment in segments or made_hidden(hides, windows))
+            return self._forget_segments(
+                segment for segment, windows, screen, typed in self.db.execute("SELECT segment, windows, screen, typed FROM screen_summaries")
+                if segment in segments or made_hidden(hides, windows, summary_requires(screen, typed)))
 
     def _forget_segments(self, segments):
         gone = list(segments)
