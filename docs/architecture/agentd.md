@@ -75,7 +75,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 收到 SIGTERM、SIGINT，或 `--parent-pid` 给出的进程退出时（Windows 上标准输入的管道关闭也算），agentd 按这个顺序关闭：
 
-1. 停接任务：`POST /sessions*`、`POST /say` 和 Claude 的 PermissionRequest hook 回 503 `{"error": "shutting_down"}`，读端点照常。
+1. 停接任务，正在做的后台任务记成「已中断」，下次启动后可以接着做：`POST /sessions*`、`POST /say` 和 Claude 的 PermissionRequest hook 回 503 `{"error": "shutting_down"}`，读端点照常。
 2. 撤掉所有待决卡（等着的 hook 回 `{}`）。
 3. 打断忙着的自有会话，停掉全部自有会话进程，总共最多等 5 s。每个自有会话进程在自己的进程组里，停止时信号发给整组，CLI 自己起的子进程一起结束。
 4. 等正在收尾的那一轮结束，关掉 AI 引擎，停服务；再等用到观察存储的线程结束后关闭这些存储，最后关语音、动捕和错误日志。顺序就是 `shutdown_cleanly`（`daemon/lifecycle.py`）里的列表；某一项出错或用了 2 s 以上只记日志，接着停下一项。
@@ -354,7 +354,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 后台任务
 
 - 稳定的 `job_id` 标识工作，每次续接建新的 `run_id`。异步结果按 `expected_run_id` 比较后提交，旧执行不能覆盖新执行。
-- 前台一轮、两个后台执行槽和一个安静语义槽分开管理；用户正等着的小模型问题不占这个槽，也不排队。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
+- 前台一轮、四个后台执行槽和一个安静语义槽分开管理；等用户批准的后台任务把槽让给下一件；用户正等着的小模型问题不占这个槽，也不排队。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
 - 原用户要求作为用户输入，模型生成的分工作为观察资料。后台不能递归扇出，不能扩大原范围。
 - 对话用两个工具管她手上的活（`services/work.py`）：`work_start` 交出一件，由她自己在后台做，或由用户的 Claude Code、Codex 做（`engine`）；`work_manage` 读、送一句话、停。每轮的材料里列出最近的活和 `work_id`；没给 `work_id` 时，只有一件可能才动，否则返回候选让她问用户。
 - 每件活只存一处：后台任务是 `agentd.sqlite` 的一行 `personal_jobs`，结果、说过的时间（`told_at`）和打开过的文件（`opened`）都在它的 `result` 里；对话里写文件或动桌面的一轮只存在 `runs.sqlite`，标题取自检查点的 `goal`，状态和打开过的文件取自运行的结果，同一件的几轮 `task_id` 相同；Claude Code 和 Codex 做的也是后台任务，`payload` 里多 `engine`、`folder` 和用户允许的 `mode`；做它的会话在 `own_sessions`，`origin` 是 `job_id`。`tasks` 和 `personal_deliveries` 是旧版本留下的对话里的活，只读、清理，不再新增；旧版本记在 `tasks` 里的 Claude Code、Codex 任务在启动时改成后台任务（`make_coding_tasks_jobs`）。由后台任务接着做的一轮，任务的 `job_id` 由那一轮的 `run_id` 算出，列表据此只列任务。

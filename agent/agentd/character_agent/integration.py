@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import datetime
 from itertools import takewhile
@@ -158,7 +159,8 @@ class CharacterAgentController:
         self._presentation_lock = threading.RLock()
         self.interactions = InteractionService(self.store, self._interaction_event, waiting=self._waiting_interaction)
         self.approvals = WorkApprovals(server.broker, self.store, lambda: server.egress, self._job_of,
-                                       changed=self._card_changed, asked=self._asked)
+                                       changed=self._card_changed, asked=self._asked,
+                                       waiting=lambda run_id: self.jobs.waiting(run_id) if self.jobs else nullcontext())
         self._lock = threading.RLock()
         enter("character_agent.engine")
         self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,

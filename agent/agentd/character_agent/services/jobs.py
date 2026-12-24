@@ -1,5 +1,6 @@
 """A job's state and its event commit together."""
-from contextlib import nullcontext
+from collections import Counter
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import logging
@@ -329,20 +330,41 @@ class JobStore:
 
 
 class JobCoordinator:
-    def __init__(self, store, execute, cancel_runner, emit=lambda e: None, concurrency=2):
+    def __init__(self, store, execute, cancel_runner, emit=lambda e: None, concurrency=4):
         self.store, self.execute, self.cancel_runner, self.emit = store, execute, cancel_runner, emit
         self.concurrency = concurrency
         self.lock = threading.RLock(); self.stopped = threading.Event()
         self.workers, self.cancels = [], {}
+        self.asking = Counter()  # run id: its open approval cards
 
     def start(self):
         with self.lock:
             if not self.workers and not self.stopped.is_set():  # stopped, a job in line goes on at the next start
+                for _ in range(self.concurrency): self._hire()
                 # Coding work only begins on its worker, so it neither takes one of the others nor waits for it.
-                self.workers = [threading.Thread(target=self._work, args=(coding,), name='personal-job-' + str(i), daemon=True)
-                                for i, coding in enumerate((*[False] * self.concurrency, True))]
-                for worker in self.workers: worker.start()
+                self._hire(coding=True)
             self.store.notify()
+
+    def _hire(self, coding=False):
+        worker = threading.Thread(target=self._work, args=(coding,), name='personal-job', daemon=True)
+        self.workers.append(worker)
+        worker.start()
+
+    @contextmanager
+    def waiting(self, run_id):
+        """While the run waits for the user's yes another job has its place."""
+        with self.lock:
+            lends = run_id in self.cancels and not self.stopped.is_set()
+            if lends:
+                self.asking[run_id] += 1
+                if self.asking[run_id] == 1: self._hire()
+        try: yield
+        finally:
+            if lends:
+                with self.lock:
+                    self.asking[run_id] -= 1
+                    if not self.asking[run_id]: del self.asking[run_id]
+                self.store.notify()
 
     def publish(self):
         """False when an event is left to send again."""
@@ -371,6 +393,8 @@ class JobCoordinator:
                 seen = self.store.revision
                 published = self.publish()
                 with self.lock:
+                    if not coding and len(self.workers) > 1 + self.concurrency + len(self.asking):
+                        return self.workers.remove(threading.current_thread())  # the run whose place it had goes on
                     job = self.store.claim(coding) if not self.stopped.is_set() else None
                     if job:
                         cancel = threading.Event(); self.cancels[job['run_id']] = (job['job_id'], cancel)
@@ -433,4 +457,5 @@ class JobCoordinator:
 
     def close(self, reason='shutdown'):
         self.pause(reason)
-        for worker in self.workers: worker.join(timeout=3)
+        until = time.monotonic() + 3
+        for worker in self.workers.copy(): worker.join(max(0, until - time.monotonic()))

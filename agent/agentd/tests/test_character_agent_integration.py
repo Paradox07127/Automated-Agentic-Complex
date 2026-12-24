@@ -1794,9 +1794,36 @@ class ScopedCancelTests(unittest.TestCase):
             self.assertEqual(self.stored(ident)['result']['reason'], reason)
         self.assertTrue(all(work['reply'] for work in self.server._ended_work()))
 
+    def test_four_jobs_run_at_a_time_and_one_that_waits_for_the_users_yes_leaves_its_place_to_the_next(self):
+        asks, work = set(), self.factory
+        def factory(definitions):
+            turn = work(definitions).script
+            def asking(session, prompt, options):
+                if options['run_id'] in asks:
+                    self.c.approvals.ask(options['run_id'], 'npm install', '', valid=lambda: not options['cancelled']())
+                yield from turn(session, prompt, options)
+            return FakeSession(asking)
+        self.c.engine.session_factory_override = factory
+        submit = lambda: self.c.submit_job('work', 'synthetic work', 'synthetic work')  # noqa: E731
+        at_work = lambda jobs: [job['run_id'] in self.sessions for job in jobs]  # noqa: E731
+        with patch.object(self.c.jobs, 'start'):  # all are in line before the first begins
+            first, then = [submit() for _ in range(4)], [submit() for _ in range(5)]
+        asks |= {job['run_id'] for job in first}
+        self.c.jobs.start()
+        self.wait(lambda: len(self.server.broker.pending()) == 4)
+        self.wait(lambda: at_work(then) == [True] * 4 + [False])
+        for card in self.server.broker.pending(): self.server.broker.decide(card['request_id'], card['generation'], 'allow')
+        self.wait(lambda: at_work(first) == [True] * 4)
+        self.assertEqual(self.stored(then[4]['job_id'])['state'], 'queued')
+        self.release.set()
+        self.wait(lambda: all(self.stored(job['job_id'])['state'] == 'succeeded' for job in first + then))
+        self.release.clear(); self.sessions.clear()
+        again = [submit() for _ in range(5)]
+        self.wait(lambda: at_work(again) == [True] * 4 + [False])
+
     def test_coding_work_waits_for_none_of_her_own_and_takes_no_place_of_it(self):
         folder, _ = self.coding_work()
-        mine = [self.job(self.a) for _ in range(2)]
+        mine = [self.job(self.a) for _ in range(4)]
         _, session = self.coding_session(folder)
         self.release.set()
         self.wait(lambda: all(self.stored(job['job_id'])['state'] == 'succeeded' for job in mine))

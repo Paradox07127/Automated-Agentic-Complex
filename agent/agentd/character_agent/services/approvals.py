@@ -1,4 +1,5 @@
 """The approval cards of what she does in a turn or a job. A card waits until the user answers it or its work is over."""
+from contextlib import nullcontext
 import json
 import os
 import re
@@ -124,11 +125,13 @@ class Call(NamedTuple):
 
 
 class WorkApprovals:
-    def __init__(self, broker, store, egress, job_of, changed=lambda run_id=None: None, asked=lambda card: None):
+    def __init__(self, broker, store, egress, job_of, changed=lambda run_id=None: None, asked=lambda card: None,
+                 waiting=lambda run_id: nullcontext()):
         """egress(): masks what a card shows. job_of(run_id): the id of the job a run belongs to, or None. changed(run_id) is called
-        after a card of the run opened and after it closed, changed() after several did; asked(request) once a card waits."""
+        after a card of the run opened and after it closed, changed() after several did; asked(request) once a card waits;
+        waiting(run_id) is held while one does."""
         self.broker, self.store, self.egress, self.job_of = broker, store, egress, job_of
-        self.changed, self.asked = changed, asked
+        self.changed, self.asked, self.waits = changed, asked, waiting
         self.granted = set()  # (place(), engine, key of Call.grant): what the user allowed for a whole conversation
 
     def place(self, run):
@@ -152,7 +155,8 @@ class WorkApprovals:
         self.changed(run_id)
         self.asked(request)
         try:
-            decision = self.broker.wait(request.request_id, valid=valid)
+            with self.waits(run_id):
+                decision = self.broker.wait(request.request_id, valid=valid)
         finally:
             self.changed(run_id)
         if decision is None or not valid():
