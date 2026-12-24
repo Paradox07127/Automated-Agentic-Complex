@@ -125,7 +125,12 @@ def cpu_seconds(pids):
 def private_bytes(pids):
     """{process name: the summed physical footprint of its processes}, which leaves out what they share with others."""
     argv = ['footprint', '-f', 'bytes', *(arg for pid in pids for arg in ('-p', str(pid)))]
-    out, sizes, name = subprocess.run(argv, capture_output=True, text=True).stdout, {}, ''
+    read = lambda: subprocess.run(argv, capture_output=True, text=True, timeout=60).stdout  # noqa: E731
+    try:
+        out = read()
+    except subprocess.TimeoutExpired:  # on a loaded Mac footprint now and then never ends; the next one does
+        out = read()
+    sizes, name = {}, ''
     for line in out.splitlines():
         if head := re.match(r'(.+) \[\d+\]: ', line): name = head[1]
         elif size := re.match(r'\s*phys_footprint: (\d+) B', line): sizes[name] = sizes.get(name, 0) + int(size[1])
