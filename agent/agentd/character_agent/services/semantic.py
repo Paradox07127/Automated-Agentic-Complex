@@ -321,7 +321,7 @@ class SemanticJudge:
             'bad time' + (': judge from category and dwell_min' if window else '') + '). evidence.questions are the questions to answer.\n'
             'Good moments: the user sits at a sticking point and one line will not cut into typing in progress, such as failed true '
             '(a failed command sitting there).\n'
-            'Bad moments: coding, typing (writing right now), meeting (a meeting or call), sharing (their screen is shown to others), '
+            'Bad moments: coding while failed is false, typing (writing right now), meeting (a meeting or call), sharing (their screen is shown to others), '
             'watching, gaming, fullscreen content, reading (focused reading).\n'
             'Clearly useful: one concrete help tied to the current activity, such as offering to look at the error after a failed '
             'command. Small talk, praising their effort or a vague offer of help do not count.\n'
