@@ -1236,7 +1236,7 @@ def main(scenarios=None):
     if not desktop:
         checks.skip('no visible desktop: ' + ', '.join(s.__name__ for s in DESKTOP))
     got = fill_models()
-    checks.expect(got.name == 'ready', 'MODELS holds the speech model', got)
+    checks.expect(got.state == 'ready', 'MODELS holds the speech model', got)
     Window.base = Window('C12 replay', 0, 0, 200, 80).hwnd
     for scenario in scenarios or (DESKTOP if desktop else ()) + ALWAYS:
         started = time.monotonic()
