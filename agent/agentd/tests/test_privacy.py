@@ -74,6 +74,18 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.config.write_text('{', encoding='utf-8')
         self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context())
 
+    def test_a_config_windows_holds_for_a_moment_while_it_is_replaced_changes_no_permission(self):
+        before=self.server.sync_privacy()
+        for held in ('open','stat'):
+            with self.subTest(held=held):
+                self.save();refusals=[PermissionError(13,'Permission denied')]
+                real=getattr(Path,held)
+                def refused(path,*args,**kwargs):
+                    if path==self.config and refusals: raise refusals.pop()
+                    return real(path,*args,**kwargs)
+                with patch.object(Path,held,refused): self.assertEqual(self.server.sync_privacy(),before)
+                self.assertEqual(refusals,[])
+
     def test_until_the_user_says_whether_one_text_switch_replaces_the_narrower_ones_nothing_is_read_and_what_they_gathered_stays(self):
         self.server.memory=Memory(open_store(self.root/'domain.sqlite'));self.addCleanup(self.server.memory.db.close)
         work=self.server.worklog=WorkLog(self.server.memory.db,lambda:'c')

@@ -26,15 +26,22 @@ def _stamp(info):
 def _saved(path):
     path = Path(path)
     key_path = str(path)
-    cached = _PARSED.get(key_path)
-    if cached is not None and cached[2] == _stamp(path.stat()):
-        return cached[1]
     for attempt in range(4):
-        at = time.time_ns()
-        with path.open("rb") as source:
-            read = os.fstat(source.fileno())
-            data = source.read()
-        current = path.stat()
+        if attempt:
+            time.sleep(0.01)
+        try:
+            cached = _PARSED.get(key_path)
+            if cached is not None and cached[2] == _stamp(path.stat()):
+                return cached[1]
+            at = time.time_ns()
+            with path.open("rb") as source:
+                read = os.fstat(source.fileno())
+                data = source.read()
+            current = path.stat()
+        except PermissionError:  # Windows refuses a file for the moment in which the shell replaces it
+            if attempt == 3:
+                raise
+            continue
         if (read.st_ino, read.st_mtime_ns) == (current.st_ino, current.st_mtime_ns):
             # a same-size rewrite within one clock tick (15.6 ms on Windows) keeps inode and mtime
             stamp = _stamp(read) if at - max(read.st_mtime_ns, read.st_ctime_ns) > SETTLED_NS else None
@@ -44,8 +51,6 @@ def _saved(path):
                 raise ValueError("changing policy")
             _PARSED[key_path] = (data, body, stamp)
             return body
-        if attempt < 3:
-            time.sleep(0.01)
     raise ValueError("changing policy")
 
 
