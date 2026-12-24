@@ -138,7 +138,6 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `missing_display_name` | library | 角色包缺少角色名 | 换一个正确的角色包再导入 | 导入角色包 |
 | `character_definition_too_large` | library | 角色包的角色定义文件过大 | 换一个正确的角色包再导入 | 导入角色包 |
 | `invalid_package` | library | 角色包内容损坏或格式不对 | 重新导入这个角色包 | 导入角色包 |
-| `catalog_sync_unconfirmed` | library | 角色库变更已可见，但可能没有存到磁盘 | 再操作一次 | — |
 | `nothing_to_undo` | library | 没有可撤销的角色包改动 | 改动后过了 7 天或又有新改动，就不能再撤销 | — |
 | `cleanup_unfinished` | library | 这个角色的记忆还没有删完 | 等后台服务就绪后再试 | — |
 | `file_in_use` | library | 有别的程序正在使用角色包的文件 | 关闭那个程序或稍等片刻，再试一次 | — |

@@ -456,7 +456,6 @@ export interface Resources {
       "chooseBgmMessage": "与动作同步播放的背景音乐",
       "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
       "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
-      "confirmRemoveDamaged": "确认移除损坏的角色包 {{id}}？\n仅移除此角色包文件，保留记忆、状态与会话记录；您也可以取消并重新导入该角色包。",
       "exportPack": "导出角色包",
       "outfitFolder": "选择原来的模组文件夹",
       "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
@@ -920,15 +919,13 @@ export interface Resources {
     "importPane": {
       "busy": "上一项更改尚未完成",
       "running": "导入​中…",
-      "readFailed": "读取导入的动作失败：{{error}}",
       "rename": "重命名",
       "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；{{ta}}会自动重新加载"
     },
     "packages": {
       "relation": {
         "older": "低于已安装版本",
-        "same_version_different_content": "版本相同、内容不同",
-        "damaged": "已安装的角色包损坏"
+        "same_version_different_content": "版本相同、内容不同"
       },
       "kept": {
         "outfits_other": "{{count}} 套服装",
@@ -941,16 +938,15 @@ export interface Resources {
       "list": "角色包",
       "left": "「{{name}}」搬不到新版本，需要原来的模组文件夹",
       "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
+      "damaged": "已安装的角色包损坏，导入的外观和动作可能带不过来",
       "noteJoin": "；",
-      "repair": "修复已安装角色包",
       "replace": "覆盖已安装版本",
       "new": "新角色",
       "version": "当前 {{from}} → {{to}}",
       "switch": "{{action}}：{{name}}",
       "notSupported": "当前版本暂不支持该功能",
       "sum": {
-        "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{pending}}{{details}}{{lost}}",
-        "pending": "、同步待确认 {{count}}",
+        "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{details}}{{lost}}",
         "detail": "；{{name}}：{{reason}}",
         "lost": "；「{{name}}」未能迁移至新版本，已为你保留",
         "gone": "；「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹"
@@ -1213,6 +1209,7 @@ export interface Resources {
       "removed": "已卸载 {{name}}",
       "remove": {
         "title": "卸载 {{name}}？",
+        "damaged": "角色包已损坏。撤销卸载放回来的仍是损坏的角色包；想修好{{ta}}，请取消，然后重新导入{{ta}}的角色包。",
         "last": "这是最后一个角色，卸载后桌面上不再显示角色。",
         "current": "卸载前会先切换到其他角色。",
         "confirm": "卸载",
@@ -1226,6 +1223,7 @@ export interface Resources {
         "title_other": "卸载 {{count}} 个角色？",
         "note": "{{freed}}所选角色的记忆将统一保留或一并删除。{{more}}",
         "freed": "不能再撤销时释放 {{size}}。",
+        "damaged": "其中有损坏的角色包，撤销卸载放回来的仍是损坏的。",
         "all": "这是全部角色，卸载后桌面上不再显示角色。",
         "confirm_other": "卸载 {{count}} 个"
       },
@@ -1242,9 +1240,6 @@ export interface Resources {
       "empty": "当前无可用角色",
       "importOperator": "导入…",
       "importFolder": "导入文件夹",
-      "catalogChanged": "角色目录已更新并重新加载，请再次确认卸载操作。",
-      "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
-      "rereading": "正在重新读取…",
       "undone": "已撤销上次改动",
       "undoFailed": "撤销失败：{{reason}}"
     },
@@ -2242,7 +2237,6 @@ export interface Resources {
         "reasonNext": "{{reason}}，{{next}}"
       },
       "conflict": "已在其他位置更新",
-      "catalogSyncWarning": "角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次",
       "code": {
         "state_unreadable": "插件状态文件读不出，已全部按关处理。重新打开要用的插件即可，原文件会另存一份；如果文件暂时打不开，请稍后再试",
         "usage_cap": "今天的用量已到你设的上限，明天继续；也可以在「设置 › AI 引擎」调整用量限制",
@@ -2721,10 +2715,6 @@ export interface Resources {
     "invalid_package": {
       "reason": "角色包内容损坏或格式不对",
       "next": "重新导入这个角色包"
-    },
-    "catalog_sync_unconfirmed": {
-      "reason": "角色库变更已可见，但可能没有存到磁盘",
-      "next": "再操作一次"
     },
     "nothing_to_undo": {
       "reason": "没有可撤销的角色包改动",

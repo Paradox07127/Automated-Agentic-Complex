@@ -33,6 +33,7 @@ class Repository:
         self._refresh_lock = threading.Lock()
         self._packages = {}
         self._unavailable = {}
+        self._damaged = []
         self._checks = {}
         self._verified = None
         self._cards = {}
@@ -60,7 +61,7 @@ class Repository:
                     self._cards = {key: cached for key in keys if (cached := self._cards.get(key)) is not None}
 
     def _reload(self):
-        from character_library import Library, PackageError, package_failure
+        from character_library import Library, PackageError, package_failure, refused_read
         paths = [self.catalog]
         stamps = _stamps(paths)
         library = Library(self.catalog.parent, catalog_name=self.catalog.name)
@@ -69,43 +70,45 @@ class Repository:
         except ValueError as error:
             LOG.warning("character catalog unreadable, no characters until it changes: %s", error)
             snapshot = dict(revision="", characters=[])
-        checks, packages, unavailable = {}, {}, {}
+        checks, packages, unavailable, damaged = {}, {}, {}, []
         for entry in snapshot["characters"]:
             cid, ref = entry["id"], entry["package"]
             previous = self._checks.get(cid)
             watch = previous[1] if previous is not None and previous[0] == ref else []
             seen = _stamps(watch)
-            if previous is not None and previous[:3] == (ref, watch, seen):
-                package, error = previous[3:]
+            # One that was only held or denied is tried again: no stamp tells when it is let go.
+            if previous is not None and previous[:3] == (ref, watch, seen) and (previous[3] is not None or previous[5]):
+                package, error, broken = previous[3:]
             else:
                 try:
-                    package, error = library.load_entry(entry), None
+                    package, error, broken = library.load_entry(entry, snapshot), None, False
                     watch = [package.path, package.overlay]
                     seen = _stamps(watch)
                     self._read_package_card(package, preparing=True)
                 except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as caught:
                     if not watch:
                         with suppress(PackageError, OSError):
-                            watch = [library.damaged_root(entry)]
+                            watch = [library.damaged_root(entry), library.overlay_dir(cid, entry["version"])]
                         seen = _stamps(watch)
                     code, detail = package_failure(caught)
-                    if isinstance(caught, OSError):
+                    if isinstance(caught, OSError) and code != "file_in_use":
                         code = "missing_or_escaping_file"
-                    elif not isinstance(caught, PackageError):
+                    elif not isinstance(caught, (PackageError, OSError)):
                         code = "invalid_persona_or_lore"
-                    package, error = None, code + (f": {detail}" if detail else "")
+                    package, error, broken = None, code + (f": {detail}" if detail else ""), not refused_read(caught)
                     if previous is None or previous[4] is None:
                         LOG.warning("character package %s unavailable: %s", cid, code)
-            checks[cid] = (ref, watch, seen, package, error)
+            checks[cid] = (ref, watch, seen, package, error, broken)
             paths.extend(watch)
             stamps.extend(seen)
             if package is None:
                 unavailable[cid] = error
+                if broken: damaged.append(self._refusal(cid, error))
             else:
                 packages[cid] = package
-        self._checks, self._packages, self._unavailable = checks, packages, unavailable
+        self._checks, self._packages, self._unavailable, self._damaged = checks, packages, unavailable, damaged
         self._default = snapshot.get("default_character")
-        self._verified = (paths, stamps)
+        self._verified = (paths, stamps) if len(packages) + len(damaged) == len(checks) else None
 
     def ids(self):
         self._refresh()
@@ -144,10 +147,17 @@ class Repository:
         """What GET /state says of the character startup did not take, None for no character."""
         self._refresh()
         cid = self.default() if requested is None else requested
-        if cid not in self._unavailable:
-            return None
-        code, _, detail = self._unavailable[cid].partition(": ")
+        return self._refusal(cid, self._unavailable[cid]) if cid in self._unavailable else None
+
+    @staticmethod
+    def _refusal(cid, error):
+        code, _, detail = error.partition(": ")
         return {"id": cid, "code": code, **({"detail": detail} if detail else {})}
+
+    def damaged(self):
+        """The refusal of each character whose package is damaged; one that could not be read just now is not among them."""
+        self._refresh()
+        return self._damaged
 
     def package(self, cid):
         self._refresh(cid)

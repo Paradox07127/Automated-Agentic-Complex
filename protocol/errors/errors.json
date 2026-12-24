@@ -37,7 +37,6 @@
     {"code": "missing_display_name", "component": "library", "severity": "error", "actions": ["open_import"]},
     {"code": "character_definition_too_large", "component": "library", "severity": "error", "actions": ["open_import"]},
     {"code": "invalid_package", "component": "library", "severity": "error", "actions": ["open_import"]},
-    {"code": "catalog_sync_unconfirmed", "component": "library", "severity": "warning", "actions": []},
     {"code": "nothing_to_undo", "component": "library", "severity": "warning", "actions": []},
     {"code": "cleanup_unfinished", "component": "library", "severity": "warning", "actions": []},
     {"code": "file_in_use", "component": "library", "severity": "error", "retry": true, "actions": []},

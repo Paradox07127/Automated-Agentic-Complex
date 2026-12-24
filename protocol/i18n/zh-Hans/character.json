@@ -275,16 +275,14 @@
   },
   "importPane": {
     "busy": "上一项更改尚未完成",
-    "running": "导入​中…",
-    "readFailed": "读取导入的动作失败：{{error}}",
+    "running": "导入\u200b中…",
     "rename": "重命名",
     "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；{{ta}}会自动重新加载"
   },
   "packages": {
     "relation": {
       "older": "低于已安装版本",
-      "same_version_different_content": "版本相同、内容不同",
-      "damaged": "已安装的角色包损坏"
+      "same_version_different_content": "版本相同、内容不同"
     },
     "kept": {
       "outfits_other": "{{count}} 套服装",
@@ -297,16 +295,15 @@
     "list": "角色包",
     "left": "「{{name}}」搬不到新版本，需要原来的模组文件夹",
     "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
+    "damaged": "已安装的角色包损坏，导入的外观和动作可能带不过来",
     "noteJoin": "；",
-    "repair": "修复已安装角色包",
     "replace": "覆盖已安装版本",
     "new": "新角色",
     "version": "当前 {{from}} → {{to}}",
     "switch": "{{action}}：{{name}}",
     "notSupported": "当前版本暂不支持该功能",
     "sum": {
-      "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{pending}}{{details}}{{lost}}",
-      "pending": "、同步待确认 {{count}}",
+      "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{details}}{{lost}}",
       "detail": "；{{name}}：{{reason}}",
       "lost": "；「{{name}}」未能迁移至新版本，已为你保留",
       "gone": "；「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹"
@@ -569,6 +566,7 @@
     "removed": "已卸载 {{name}}",
     "remove": {
       "title": "卸载 {{name}}？",
+      "damaged": "角色包已损坏。撤销卸载放回来的仍是损坏的角色包；想修好{{ta}}，请取消，然后重新导入{{ta}}的角色包。",
       "last": "这是最后一个角色，卸载后桌面上不再显示角色。",
       "current": "卸载前会先切换到其他角色。",
       "confirm": "卸载",
@@ -582,6 +580,7 @@
       "title_other": "卸载 {{count}} 个角色？",
       "note": "{{freed}}所选角色的记忆将统一保留或一并删除。{{more}}",
       "freed": "不能再撤销时释放 {{size}}。",
+      "damaged": "其中有损坏的角色包，撤销卸载放回来的仍是损坏的。",
       "all": "这是全部角色，卸载后桌面上不再显示角色。",
       "confirm_other": "卸载 {{count}} 个"
     },
@@ -598,9 +597,6 @@
     "empty": "当前无可用角色",
     "importOperator": "导入…",
     "importFolder": "导入文件夹",
-    "catalogChanged": "角色目录已更新并重新加载，请再次确认卸载操作。",
-    "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
-    "rereading": "正在重新读取…",
     "undone": "已撤销上次改动",
     "undoFailed": "撤销失败：{{reason}}"
   },

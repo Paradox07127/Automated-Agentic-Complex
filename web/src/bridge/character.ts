@@ -1,5 +1,5 @@
 // The bridge's `character` ops: the roster, switching, and the packages, motions, outfits and MMD list a character holds.
-import type { CharacterLayer, ImportedMotionsResult, MotionFileResult, MotionImportResult, MotionPlaylist, MotionRemoveResult, MotionRenameResult,
+import type { ImportedMotionsResult, MotionFileResult, MotionImportResult, MotionPlaylist, MotionRemoveResult, MotionRenameResult,
   OutfitImportResult, OutfitRemoveResult } from './avatarDetails';
 import type { ImportStateOps } from './mmd';
 import type { Unsubscribe } from './protocol';
@@ -77,7 +77,7 @@ export interface ModelOrigin {
 export type CharacterSwitchResult = { ok: true } | { ok: false; /** null: the switch did not begin. */ stage: 'avatar' | 'commit' | null; reason: string; detail?: string };
 
 /** A package's relation to the installed package of its id (character_tool `check`). */
-export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
+export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
 
 /** What a package holds; the pictures are data URLs. */
 export interface PackageAbout {
@@ -95,12 +95,12 @@ export interface PackageAbout {
 }
 
 /** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name.
- *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `ownModel`: it is
+ *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id, none of a `damaged` one; `ownModel`: it is
  *  a model of the user's own, whose kept source goes with it;
  *  `outfitsLeft`: her outfits this version can take only from their mod folder, which is not kept. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
   | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation;
-    installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean;
+    installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean; damaged?: boolean;
     /** `character.import` only. */
     about?: PackageAbout }
   | { error: string }
@@ -216,15 +216,16 @@ export type CharacterOps = ImportStateOps & {
   import(request: { step: 'start'; task: string; indices: number[]; as: 'dance' }): Promise<{ ok: true; drop: string } | Refused>;
   /** Stops a model's conversion and answers once it is gone; false once it installs. */
   import(request: { step: 'cancel'; task: string }): Promise<{ ok: boolean }>;
-  /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. `catalog_changed`
-   *  when the package is not damaged or healthy as the page last read it; nothing is removed. */
-  removePackage(id: string | { id: string; damaged: true } | { id: string; intent: string } | { recover: true }, forget?: boolean, more?: boolean): Promise<PackageRemoval>;
+  /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. */
+  removePackage(id: string | { id: string; intent: string } | { recover: true }, forget?: boolean, more?: boolean): Promise<PackageRemoval>;
   /** The last change to the library while `undo` can take it back: until the next one, `until` (unix seconds) at most. `bytes`: the disk space kept for it. */
   lastChange(): Promise<LibraryChange | null>;
   /** Of the change `id` alone: `nothing_to_undo` once another is the last. */
   undo(id: string): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }>;
-  /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
-  exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;
+  /** What the user added to `id`, each of which the export can leave out; `voice`: her voice is never exported. */
+  exportContents(id: string): Promise<{ ok: true; items: ExportItem[]; voice: boolean } | { ok: false; reason: string; detail?: string }>;
+  /** Writes `id`'s package where the user picks, without the additions `leftOut`. */
+  exportPackage(id: string, leftOut: Pick<ExportItem, 'kind' | 'id'>[]): Promise<{ ok: true; file: string } | { ok: false; reason: string; detail?: string }>;
   /** Her library motion `id` (agentd's `/motions/library`) joins `character`'s motion table; `title` names it while it runs. Resolves once the avatar is back with it; `already_imported` when it is there. */
   addHerMotion(character: string, id: string, title: string): Promise<MotionImportResult>;
   /** The user picks the mod folder `appearanceId` was imported from: kept for her next versions, and she gets the outfit if her package lacks it. */

@@ -10,8 +10,8 @@ import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { ErrBar, Skel } from '../../ui';
-import { ChainKey, FilePlate, type GameTab } from '../../ui/game';
+import { Skel } from '../../ui';
+import { KitGlyph, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
@@ -35,8 +35,8 @@ import { Transport, useActionTransport } from '../../features/character/Transpor
 import { blockedReason, deckLine, groupMotions, useMotions } from './useMotions';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
-import { useLayers } from './useLayers';
-import { useLook, useRosterFollowsLook } from './useLook';
+import { useWeapon } from './useWeapon';
+import { useLook, useRosterFollowsLook } from '../../features/character/useLook';
 import { type NewOutfit, useOutfitImport } from './useOutfitImport';
 import { useSectionSwitch } from './useSectionSwitch';
 import { pendingHead, type SwitchState } from './useSwitch';
@@ -66,7 +66,6 @@ export interface OperatorProps {
   importPicking: 'files' | 'folder' | null;
   onRebuild: (c: CharacterProfile) => void;
   onRemovePackage: (cs: CharacterProfile[]) => void;
-  rereading?: boolean;
   onExportPackage: (c: CharacterProfile) => void;
   undo?: PackActions['undo'];
   pane?: Pane;
@@ -204,7 +203,7 @@ export function Operator(p: OperatorProps) {
   const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<PackageProfile>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const modTab = mods != null || modTable.failed != null;
-  const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
+  const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'weapon' && weaponShown === undefined) ? 'look' : lookTab;
   // A pick goes when the character or the tab changes: the bar never plays another character's motion.
   const onGenerate = pane === 'motion' && motionTab === 'generate';
   if (herPick && (herPick.character !== p.current || !onGenerate)) setHerPick(null);
@@ -398,7 +397,6 @@ export function Operator(p: OperatorProps) {
     pending: pendingHead(p.sw.state, switching),
     offline: p.offline,
     importing,
-    rereading: p.rereading === true,
     onPick: p.sw.request,
   };
   const cantLoad = p.offline && !hidden ? unloadable(p.avatarFailure ?? null, ch) : null;

@@ -234,7 +234,6 @@
     "chooseBgmMessage": "Audio to play with the motion",
     "cleanupUnconfirmed": "The background service isn’t running or didn’t confirm the cleanup",
     "packProgress": "{{index}} of {{total}}: {{name}}",
-    "confirmRemoveDamaged": "Remove the damaged Operator Pack {{id}}?\nOnly this Operator Pack is removed; memory, state and sessions are kept. You can also cancel and import it again.",
     "exportPack": "Export Operator Pack",
     "outfitFolder": "Choose the original mod folder",
     "importOutfitMessage": "Choose an appearance folder containing mod.ini (imported to this computer only)",

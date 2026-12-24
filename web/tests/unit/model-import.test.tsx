@@ -170,14 +170,6 @@ it('says in words what of a motion it left out or filled in', async () => {
   expect(motionDone(action)).toBe('已导入「挥手」（VRMA）');
 });
 
-it("reads the roster again and offers no second try when the installed model's sync is unconfirmed", async () => {
-  const { toast, onChanged } = await open(held(), () => ({ ok: false, reason: 'catalog_sync_unconfirmed', detail: '' }));
-  await press(key('导入'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；方块：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning' }));
-  expect(onChanged).toHaveBeenCalledWith([]);
-  expect(screen.queryByRole('dialog')).toBeNull();
-});
-
 it('runs one import in the window: another page\'s waits, and does not take the running one\'s 取消导入', async () => {
   let end: (r: unknown) => void = () => {};
   const { calls, unmount } = await open(held(), () => new Promise((r) => (end = r)));

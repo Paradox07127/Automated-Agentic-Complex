@@ -18,6 +18,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import outfit_tool
+from brain.characters import Repository
 from character_library import LAST, NEW, Library, package_failure, read_json, write_json
 from motion_tool import content_module
 from support import pack
@@ -133,7 +134,7 @@ class CharacterUpdateTests(unittest.TestCase):
             with self.subTest(version):
                 [entry] = self.library.snapshot()["characters"]
                 (self.library.root / entry["package"]).write_bytes(b"cut off")
-                self.library.install(self.package(version, looks=[dict(id="new")]), replace=True, repair=True)
+                self.library.install(self.package(version, looks=[dict(id="new")]), replace=True)
                 self.assertEqual((self.looks(), self.worn(), self.records()), (["default", "armed", "new", "mod_a"], ["mod_a"], [("mod_a", "雨衣", None)]))
 
     def test_what_earlier_releases_marked_not_carried_over_comes_back(self):
@@ -378,21 +379,92 @@ class CharacterUpdateTests(unittest.TestCase):
 
     def test_a_failed_or_a_damaged_package_of_a_batch_leaves_the_undo_of_the_others(self):
         other = self.root / "other"; fixture(other, "other"); self.library.install(pack(other))
-        before = self.content()
-        damage = lambda: self.library.package("other").path.write_bytes(b"cut")
+        before, broken = self.content(), self.library.package("other").path
+        damage = lambda: broken.write_bytes(b"cut")
         def failed():
             with mock.patch.object(Library, "_trim", side_effect=OSError(28, "No space left on device")), self.assertRaises(OSError):
                 self.library.install(self.package("1.0.2"), replace=True, undo=LAST)
-        def repaired(): damage(); self.library.install(pack(other), replace=True, repair=True, undo=LAST)
+        def repaired(): damage(); self.library.install(pack(other), replace=True, undo=LAST)
         def older(): self.library.install(self.package("1.0.0", bones=5), replace=True, undo=LAST)
-        def removed(): damage(); self.library.remove("other", damaged=True, undo=LAST)
+        def removed(): damage(); self.library.remove("other", undo=LAST)
         for later in (failed, older, repaired, removed):
             with self.subTest(later.__name__):
                 self.library.install(self.package("1.0.1"), replace=True, undo=NEW)
                 later()
+                start = before if later in (failed, older) else (before[0], before[1] | {row["package"]: b"cut" for row in before[0] if row["id"] == "other"})
                 self.library.undo()
-                self.assertEqual(self.library.package("fixture").version, "1.0.0")
-                if later in (failed, older): self.assertEqual(self.content(), before)
+                self.assertEqual(self.content(), start)
+
+    def test_a_damaged_package_is_removed_and_replaced_like_any_other_and_undo_puts_back_what_was_there(self):
+        other = self.root / "other"; fixture(other, "other"); self.library.install(pack(other)); self.dress()
+        file = self.library.package("fixture").path; whole = file.read_bytes()
+        denied = PermissionError(13, "denied")
+        def change(name):
+            if name == "remove": self.library.remove("fixture", undo=NEW)
+            else: self.library.install(self.package(name, looks=[dict(id="new")]), replace=True, undo=NEW)
+        for data in (whole[:len(whole) // 2], None):
+            for name in ("remove", "1.0.1", "1.0.0"):
+                with self.subTest(name, missing=data is None):
+                    file.unlink(missing_ok=True)
+                    if data is not None: file.write_bytes(data)
+                    before = self.content()
+                    # What is only held open now is not damaged: nothing of hers goes.
+                    with mock.patch.object(Library, "load_entry", side_effect=denied), self.assertRaises(PermissionError): change(name)
+                    self.assertEqual(self.content(), before)
+                    change(name)
+                    if name == "1.0.0": self.assertEqual(self.looks(), ["default", "armed", "new", "mod_a"])
+                    if name != "remove": self.assertEqual((self.library.package("fixture").version, self.worn()), (name, ["mod_a"]))
+                    self.assertEqual(self.library.package("other").id, "other")
+                    self.assertTrue(self.library.last_change()["changes"][0]["damaged"])
+                    self.library.undo()
+                    self.assertEqual(self.content(), before)
+
+    def test_over_a_damaged_package_the_check_says_so_and_what_did_not_come_along_is_named(self):
+        self.dress(); package = self.library.package("fixture"); newer = self.package("1.0.1")
+        check = lambda: (lambda row: (row["relation"], row["damaged"], row["outfits_left"]))(self.library.check(newer))
+        self.assertEqual(check(), ("newer", False, []))
+        (package.overlay / "character.json").write_bytes(b"{cut")
+        self.assertEqual(check(), ("newer", True, []))
+        self.assertEqual(self.library.install(newer, replace=True)[1], ["雨衣"])
+        self.assertEqual((self.worn(), self.records()), ([], [("mod_a", "雨衣", None)]))
+
+    def test_a_cut_json_file_of_the_overlay_is_damage_that_an_import_mends_and_undo_puts_back(self):
+        self.dress(); overlay = self.library.package("fixture").overlay
+        names = [name for name in tree(overlay) if name.endswith(".json")]
+        self.assertLessEqual({"presentation.json", "animation/palette.json"}, {*names})
+        for name in names:
+            with self.subTest(name):
+                file, whole = overlay / name, (overlay / name).read_bytes(); healthy = self.content()
+                file.unlink(); file.write_bytes(bytes(len(whole))); cut = self.content(); newer = self.package("1.0.1")
+                # A package that opens is still shown.
+                if name == "presentation.json": self.assertTrue(Repository(self.library.root / "current.json").available("fixture"))
+                self.assertTrue(self.library.check(newer)["damaged"])
+                self.assertEqual((self.library.install(newer, replace=True, undo=NEW)[1], self.worn()), (["雨衣"], []))
+                self.library.undo(); self.assertEqual(self.content(), cut)
+                self.library.remove("fixture", undo=NEW); self.library.undo(); self.assertEqual(self.content(), cut)
+                file.unlink(); file.write_bytes(whole)
+                # Cut once the undo holds it: undo still puts it back, and an import mends it.
+                self.library.install(newer, replace=True, undo=NEW)
+                [kept] = self.library.undo_dir.glob("*/fixture/overlay"); (kept / name).unlink(); (kept / name).write_bytes(b"")
+                self.library.undo(); self.assertEqual(file.read_bytes(), b"")
+                self.library.install(self.package("1.0.0", looks=[dict(id="new")]), replace=True); self.assertEqual(self.looks(), ["default", "armed", "new"])
+                self.library.remove("fixture"); shutil.rmtree(self.library.root / "user/fixture", ignore_errors=True)
+                self.library.install(self.package("1.0.0")); self.dress(); self.assertEqual({*self.content()[1]}, {*healthy[1]})
+
+    def test_a_running_agentd_sees_a_mended_overlay_and_a_package_let_go(self):
+        self.dress(); package = self.library.package("fixture"); overlay = package.overlay
+        def started(): agentd = Repository(self.library.root / "current.json"); return agentd, agentd.available("fixture"), [row["id"] for row in agentd.damaged()]
+        whole = self.root / "whole"; shutil.copytree(overlay, whole); (overlay / "character.json").write_bytes(b"{cut")
+        with self.assertLogs("brain.characters", "WARNING"): agentd, *read = started()
+        self.assertEqual(read, [False, ["fixture"]])
+        shutil.rmtree(overlay); os.rename(whole, overlay)
+        self.assertEqual((agentd.available("fixture"), agentd.damaged()), (True, []))
+        held = PermissionError(13, "Permission denied")
+        with mock.patch.object(Library, "load_entry", side_effect=held), self.assertLogs("brain.characters", "WARNING"):
+            agentd, *read = started()
+            self.assertEqual((read, agentd.refusal("fixture")), ([False, []], dict(id="fixture", code="file_in_use")))
+            self.assertEqual(package_failure(held), ("file_in_use", None))
+        self.assertTrue(agentd.available("fixture"))
 
     def test_undo_brings_back_the_source_of_a_character_made_again_from_the_users_model(self):
         def make(tag, replaces):

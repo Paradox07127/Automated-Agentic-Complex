@@ -11,6 +11,7 @@ export interface StateResponse {
   epoch: number;
   character: string | null;
   not_loaded: { id: string; code: string; detail?: string } | null;
+  damaged: Array<{ id: string; code: string; detail?: string }>;
   turn_generation: number;
   reply_language: string | null;
   listen_language: string | null;

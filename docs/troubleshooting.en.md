@@ -138,7 +138,6 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `missing_display_name` | library | The Operator pack is missing the Operator’s name | Import a valid Operator pack instead | Import Operator pack |
 | `character_definition_too_large` | library | The Operator pack’s character definition file is too large | Import a valid Operator pack instead | Import Operator pack |
 | `invalid_package` | library | The Operator pack is damaged or in the wrong format | Re-import this Operator pack | Import Operator pack |
-| `catalog_sync_unconfirmed` | library | The Operator library change is visible, but it may not have been saved to disk | Try again | — |
 | `nothing_to_undo` | library | There is no Operator Pack change to undo | A change can be undone for 7 days, until the next one | — |
 | `cleanup_unfinished` | library | The deletion of this Operator’s memories hasn’t finished | Try again once the background service is ready | — |
 | `file_in_use` | library | Another program is using a file of the Operator Pack | Close that program or wait a moment, then try again | — |

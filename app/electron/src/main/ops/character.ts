@@ -43,7 +43,7 @@ import { holdingMotions, idleCharacter, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
 import { readJson, writeJson } from '../files.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
-import { agentdError, CATALOG_CHANGED } from '../../../../../protocol/ui-bridge/shell.mts';
+import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
 type Json = Record<string, unknown>;
 
@@ -56,7 +56,6 @@ const NO_LIBRARY_DIR = () => i18n.t('appMain:shared.noLibraryDir');
 const CHANGED = () => i18n.t('appMain:shared.changed');
 const BUSY = () => i18n.t('appMain:shared.switchingOrImporting');
 const STALE_CHECK = () => i18n.t('appMain:shared.staleScan');
-const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
 const CLEANUP_PATH = '/memory?scope=uninstalled_character';
 const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const CLEANUP_STAGES: readonly unknown[] = ['facts', 'state', 'complete', 'superseded'];
@@ -316,14 +315,28 @@ function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, exp
 
 /** agentd's character (`GET /state`); while agentd does not answer, the switch's current one. Null for none. */
 async function currentCharacter(ctx: OpsContext): Promise<string | null> {
-  const read = await agentdCharacter(ctx);
-  return read !== undefined ? read : ctx.switcher?.current ?? null;
+  const read = await agentdState(ctx);
+  return read ? read.character : ctx.switcher?.current ?? null;
 }
 
-/** agentd's `GET /state` character, null without one; undefined when it cannot be read. */
-async function agentdCharacter(ctx: OpsContext): Promise<string | null | undefined> {
+/** agentd's `GET /state`: its character, null without one, and the packages it cannot open; null when it does not answer. */
+async function agentdState(ctx: OpsContext): Promise<{ character: string | null; damaged: { id: string }[] } | null> {
   const reply = await ctx.agentd?.json('GET', '/state').catch(() => null);
-  return reply?.status === 200 ? reply.body?.character as string | null : undefined;
+  return reply?.status === 200 ? reply.body as { character: string | null; damaged: { id: string }[] } : null;
+}
+
+const opened = (root: string, entry: CatalogEntry): ReturnType<typeof readCatalogEntry> | null => {
+  try {
+    return readCatalogEntry(root, entry);
+  } catch {
+    return null;
+  }
+};
+
+/** Whether the package of `id` cannot be opened, here or by agentd while it answers; false for an id the catalog lacks. */
+async function isDamaged(ctx: OpsContext, catalog: string, id: string): Promise<boolean> {
+  const { root, entries } = readCatalogDocument(catalog), entry = entries.find((e) => e.id === id);
+  return entry !== undefined && (opened(root, entry) === null || ((await agentdState(ctx))?.damaged.some((d) => d.id === id) ?? false));
 }
 
 /** The current character `expected`. */
@@ -498,15 +511,15 @@ async function make(ctx: OpsContext, path: string, body: Json, key: string, idle
 
 /** One package found by `character_tool check`; web/src/bridge/character.ts says what its fields mean. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
-  installedVersion: string | null; relation: 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
-  installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean } | { error: string });
+  installedVersion: string | null; relation: 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
+  installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean; damaged: boolean } | { error: string });
 
 function checkedPackages(rows: Json[]): PackageCandidate[] {
   return rows.map((row, index) => {
     const at = { index, source: row.source as string, file: basename(row.source as string) };
     return ('error' in row ? { ...at, error: row.error }
       : { ...at, id: row.id, name: row.name, incomingVersion: row.incoming_version, installedVersion: row.installed_version, relation: row.relation,
-        installedImports: row.installed_imports, outfitsLeft: row.outfits_left, ownModel: row.own_model }) as PackageCandidate;
+        installedImports: row.installed_imports, outfitsLeft: row.outfits_left, ownModel: row.own_model, damaged: row.damaged }) as PackageCandidate;
   });
 }
 
@@ -665,34 +678,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   let inspected: { task: string; files: InspectedFile[]; packages: PackageCandidate[]; rebuild: { id: string; name: string } | null } | null = null;
   let inspecting: AbortController | null = null;
   let converting: Conversion | null = null;
-  /** The damaged characters of the page's last roster and their package files. */
-  let damaged = new Map<string, string>();
-  /** The scan of the catalog at `revision`; dropped when it fails or the roster changes. */
-  let scanned: { revision: number; damage: Promise<Map<string, string>> } | null = null;
-
-  async function scanDamage(catalog: string): Promise<Map<string, string>> {
-    const rows = await run(ctx, 'character_tool', ['damage', '--library', dirname(catalog)]) as unknown as { id: string; package: string }[];
-    return new Map(rows.map((row) => [row.id, row.package]));
-  }
-
-  /** `scanDamage` once per catalog revision; a failed scan runs again at the next read. */
-  function revisionDamage(catalog: string, revision: number): Promise<Map<string, string>> {
-    if (scanned?.revision === revision) return scanned.damage;
-    const entry = scanned = { revision, damage: scanDamage(catalog) };
-    entry.damage.catch(() => { if (scanned === entry) scanned = null; });
-    return entry.damage;
-  }
-
   function rosterChanged(): void {
-    scanned = null;
     ctx.library!.rosterChanged();
     ctx.preview?.packagesChanged();
-  }
-
-  /** The page's roster is not the disk's: its next read scans again, as a package can be repaired or break at one revision. */
-  function catalogChanged() {
-    scanned = null;
-    return { ok: false, reason: CATALOG_CHANGED } as const;
   }
 
   /** `body` on `expected` while the switch is held; then the renderer restarts, unless `reload` is false. */
@@ -739,12 +727,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** The library has new packages: the roster and the preview read them, and she loads again when what she shows was replaced. */
-  async function published(o: { installed: number; replaced: string[]; repaired: string[]; unconfirmed: boolean }): Promise<void> {
+  async function published(o: { installed: number; replaced: string[]; repaired?: boolean }): Promise<void> {
     rosterChanged();
     if (o.installed === 0) return;
-    ctx.mmdSync?.sync.replaced(o.replaced);
-    // A generic child restart resolves the refreshed roster's default again.
-    if (o.unconfirmed) return;
     const current = await currentCharacter(ctx), { supervisor } = ctx;
     // A renderer stopped for want of a character starts on the new roster; one showing a replaced package loads it again.
     if (current === null && supervisor) {
@@ -753,9 +738,17 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       supervisor.restartAvatar();
       return;
     }
-    if (o.repaired.length > 0 && supervisor && supervisor.state().kind !== 'running') supervisor.restart();
-    if (o.repaired.length > 0 && supervisor && supervisor.avatar().kind !== 'running') supervisor.restartAvatar();
-    else if (current !== null && o.replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx);
+    if (o.repaired && startStopped()) return;
+    if (current !== null && o.replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx);
+  }
+
+  /** Starts agentd and the renderer where they do not run: the damaged package that is gone now may be why. Whether the renderer was started. */
+  function startStopped(): boolean {
+    const { supervisor } = ctx;
+    if (supervisor && supervisor.state().kind !== 'running') supervisor.restart();
+    const avatar = supervisor != null && supervisor.avatar().kind !== 'running';
+    if (avatar) supervisor.restartAvatar();
+    return avatar;
   }
 
   type Picture = ReturnType<typeof pictures>;
@@ -892,15 +885,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (signal.aborted) throw fail('cancelled');
         conversion.installing = true;
         progress({ stage: 'publish', fraction: 0.95 });
-        try {
-          lost = lostIn(await run(ctx, 'character_tool', ['install', model.package as string, '--library', library, '--model', model.model as string,
-            ...(rebuilt.length > 0 ? ['--replace'] : [])], (p) => progress({ stage: 'publish', fraction: 0.95 + 0.05 * p.fraction }), quitting.signal));
-        } catch (e) {
-          if (motionFailure(e).reason === CATALOG_SYNC_UNCONFIRMED) rosterChanged();
-          throw e;
-        }
+        lost = lostIn(await run(ctx, 'character_tool', ['install', model.package as string, '--library', library, '--model', model.model as string,
+          ...(rebuilt.length > 0 ? ['--replace'] : [])], (p) => progress({ stage: 'publish', fraction: 0.95 + 0.05 * p.fraction }), quitting.signal));
         return model;
-      }), () => published({ installed: 1, replaced: rebuilt, repaired: [], unconfirmed: false }));
+      }), () => published({ installed: 1, replaced: rebuilt }));
       return { ok: true, id: made.character, name: made.name, leftOut: made.left_out, ...lost };
     } catch (e) {
       const failure = motionFailure(e);
@@ -967,7 +955,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const now = checkedPackages(await run(ctx, 'character_tool', ['check', ...replacing.map((c) => c.source), '--library', library],
       undefined, quitting.signal) as unknown as Json[]);
     const shown = (c: PackageCandidate | undefined) => (c === undefined || 'error' in c ? null
-      : JSON.stringify([c.id, c.name, c.incomingVersion, c.relation, c.installedVersion, c.ownModel, c.installedImports.outfits,
+      : JSON.stringify([c.id, c.name, c.incomingVersion, c.relation, c.installedVersion, c.ownModel, c.damaged, c.installedImports.outfits,
         c.installedImports.motions]));
     const left = (c: PackageCandidate) => ('error' in c ? [] : c.outfitsLeft.map((o) => o.id));
     return replacing.every((c) => {
@@ -988,11 +976,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const hold = ctx.switcher?.hold();
     if (!hold) return refusal(BUSY());
     checked = null;
-    const results: Json[] = [], replaced: string[] = [], repaired: string[] = [];
-    let installed = 0, finished = false, unconfirmed = false;
+    const results: Json[] = [], replaced: string[] = [];
+    let installed = 0, repaired = false, finished = false;
     const finish = async () => {
       finished = true;
-      await published({ installed, replaced, repaired, unconfirmed });
+      await published({ installed, replaced, repaired });
     };
     try {
       // Another window may have installed over them since; the hold keeps every other install out from here on.
@@ -1008,17 +996,15 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           results.push({ ...base, outcome: 'skipped', reason: step });
           continue;
         }
-        const i = todo.indexOf(c), replace = c.relation !== 'new', repair = c.relation === 'damaged';
+        const i = todo.indexOf(c), replace = c.relation !== 'new';
         try {
           const lost = await imports(ctx).tracker.run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
+            const wasDamaged = replace && await isDamaged(ctx, catalog, c.id);
             const line = await run(ctx, 'character_tool', ['install', c.source, '--library', library, '--expect', c.id,
-              ...(replace ? ['--replace'] : []), ...(repair ? ['--repair'] : []), ...(installed > repaired.length ? ['--same-change'] : [])], progress, quitting.signal);
+              ...(replace ? ['--replace'] : []), ...(installed > 0 ? ['--same-change'] : [])], progress, quitting.signal);
             installed += 1;
-            if (repair) {
-              repaired.push(c.id);
-              damaged.delete(c.id);
-            }
             if (replace) replaced.push(c.id);
+            repaired ||= wasDamaged;
             return lostIn(line);
           }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
           results.push({ ...base, outcome: 'installed', ...lost });
@@ -1028,14 +1014,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             continue;
           }
           importFailed(c.source, e.failure);
-          if (e.failure.reason === CATALOG_SYNC_UNCONFIRMED) {
-            unconfirmed = true;
-            damaged.delete(c.id);
-            results.push({ ...base, outcome: 'failed', reason: CATALOG_SYNC_UNCONFIRMED });
-          } else results.push({ ...base, outcome: 'failed', ...said(e.failure) });
+          results.push({ ...base, outcome: 'failed', ...said(e.failure) });
         }
       }
-      if (!finished && (installed > 0 || unconfirmed)) await finish();
+      if (!finished && installed > 0) await finish();
     } finally {
       hold.release();
     }
@@ -1045,12 +1027,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Before the characters `gone` leave the library: the current one, when she is among them, is switched to the default, or to the
    *  first other one. Who is current then, or the reply that refuses. */
   async function leave(doc: ReturnType<typeof readCatalogDocument>, gone: string[], hold: CharacterHold): Promise<{ current: string | null } | { refused: ReturnType<typeof refusal> }> {
-    const sw = ctx.switcher!, others = doc.entries.map((e) => e.id).filter((x) => !gone.includes(x)), read = await agentdCharacter(ctx);
-    const current = read !== undefined ? read : sw.current, leaving = current !== null && gone.includes(current);
+    const sw = ctx.switcher!, others = doc.entries.map((e) => e.id).filter((x) => !gone.includes(x)), read = await agentdState(ctx);
+    const current = read ? read.character : sw.current, leaving = current !== null && gone.includes(current);
     if (gone.length === 0 || others.length === 0) return { current };
     // Without a linked renderer the switch only remembers the target while agentd stays on her, and when agentd does not
     // answer either, the one removed may be the one it speaks as.
-    if (sw.current === null && (leaving || (read === undefined && ctx.agentd))) return { refused: refusal(NOT_LINKED()) };
+    if (sw.current === null && (leaving || (read === null && ctx.agentd))) return { refused: refusal(NOT_LINKED()) };
     if (!leaving) return { current };
     const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
     const outcome = await hold.switchOutcome(target);
@@ -1098,9 +1080,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             if (typeof wore === 'string' && ctx.config.supportDir !== null) saveLastAppearance(ctx.config.supportDir, id, wore);
           }
         }
-        for (const id of characters) damaged.delete(id);
         if (restartedWithout(ids, left.current, 'change undone')) rosterChanged();
-        else await published({ installed: 1, replaced: characters, repaired: [], unconfirmed: false });
+        else await published({ installed: 1, replaced: characters });
         return { ok: true };
       });
     } catch (e) {
@@ -1112,47 +1093,21 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** Uninstalls `id`; `intent`: agentd's record under which it also deletes her memory; `more`: undo takes it back with the last change. */
-  async function removePackage(catalog: string, id: string, removingDamage: boolean, intent: string | null, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
+  async function removePackage(catalog: string, id: string, intent: string | null, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
     const hold = ctx.switcher?.hold();
     if (!hold) return refusal(BUSY());
     const remove = async () => {
-      const doc = readCatalogDocument(catalog), entry = doc.entries.find((e) => e.id === id);
-      if (removingDamage !== (entry !== undefined && damaged.get(id) === entry.package)) return catalogChanged();
-      if (!removingDamage && entry) {
-        // A healthy package that broke since the page read it.
-        try {
-          readCatalogEntry(doc.root, entry);
-        } catch {
-          return catalogChanged();
-        }
-      }
-      const left = await leave(doc, removingDamage ? [] : [id], hold);
-      if ('refused' in left) return left.refused;
+      const wasDamaged = await isDamaged(ctx, catalog, id), left = await leave(readCatalogDocument(catalog), [id], hold);
+      // A damaged one may be current with no renderer up to switch with; the restart below takes her away.
+      if ('refused' in left && !wasDamaged) return left.refused;
+      const current = 'refused' in left ? await currentCharacter(ctx) : left.current;
       const args = ['remove', id, '--library', dirname(catalog), ...(more ? ['--same-change'] : [])];
-      if (removingDamage) {
-        if (!(await scanDamage(catalog)).has(id)) return catalogChanged();
-        if (!await ctx.confirm(i18n.t('appMain:character.confirmRemoveDamaged', { id }))) return CANCELLED;
-        args.push('--damaged');
-      }
       if (intent !== null) args.push('--cleanup', dirname(ctx.agentd!.runtimePath), intent);
-      let ids: string[];
-      try {
-        ids = (await run(ctx, 'character_tool', args)).ids as string[];
-      } catch (e) {
-        if (motionFailure(e).reason !== CATALOG_SYNC_UNCONFIRMED) throw e;
-        damaged.delete(id);
-        rosterChanged();
-        ctx.log(`character removal ${id}: ${CATALOG_SYNC_UNCONFIRMED}`);
-        return { ok: false, reason: CATALOG_SYNC_UNCONFIRMED };
-      }
-      damaged.delete(id);
+      const ids = (await run(ctx, 'character_tool', args)).ids as string[];
       rosterChanged();
       // Before the restart below, which takes agentd away.
-      const cleanup = intent === null ? null : await forgetCharacter(id, intent), { supervisor } = ctx;
-      if (!restartedWithout(ids, left.current, `character ${id} removed`) && removingDamage && supervisor) {
-        if (supervisor.state().kind !== 'running') supervisor.restart();
-        if (supervisor.avatar().kind !== 'running') supervisor.restartAvatar();
-      }
+      const cleanup = intent === null ? null : await forgetCharacter(id, intent);
+      if (!restartedWithout(ids, current, `character ${id} removed`) && wasDamaged) startStopped();
       return { ok: true, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
     };
     try {
@@ -1168,25 +1123,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.list': async () => {
       const catalog = ctx.library?.catalog;
       if (!catalog) throw new BridgeFailure('failed', NO_LIBRARY_DIR());
-      const current = await currentCharacter(ctx);
+      const state = await agentdState(ctx), current = state ? state.character : ctx.switcher?.current ?? null;
       const doc = readCatalogDocument(catalog);
-      // A copy: the read failures below join it, not the revision's scan.
-      damaged = new Map(doc.entries.length === 0 ? [] : await revisionDamage(catalog, doc.revision).catch((e: unknown) => {
-        const { reason, detail } = motionFailure(e);
-        ctx.log(`character damage scan failed: ${reason}: ${detail}`);
-        return [];
-      }));
       const dances = readDoc(doc.root, 'mmd-library', 'index.json');
       return doc.entries.map((entry) => {
-        let read: ReturnType<typeof readCatalogEntry> | null = null;
-        try {
-          read = readCatalogEntry(doc.root, entry);
-        } catch {
-          // Whether or not the scan marked it.
-          damaged.set(entry.id, entry.package);
-        }
-        const at = installedAt(doc.root, entry);
-        if (read === null || damaged.get(entry.id) === entry.package) {
+        const read = opened(doc.root, entry), at = installedAt(doc.root, entry);
+        if (read === null || state?.damaged.some((d) => d.id === entry.id)) {
           let listed = characterEntry({ id: entry.id }, entry.id, false);
           try {
             if (read) listed = characterEntry(read.json, entry.id, false);
@@ -1212,7 +1154,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
-      if (damaged.has(id)) return { ok: false, stage: null, reason: 'invalid_package' };
+      if (ctx.library?.catalog && await isDamaged(ctx, ctx.library.catalog, id)) return { ok: false, stage: null, reason: 'invalid_package' };
       if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED());
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
@@ -1245,18 +1187,18 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (typeof change !== 'string' || !/^[0-9a-f]+$/.test(change)) throw new BridgeFailure('bad_args', 'character.undo');
       return ctx.library?.catalog ? undoChange(ctx.library.catalog, change) : refusal(NO_LIBRARY_DIR());
     },
-    /** Of `id`; `{id, damaged: true}`, a damaged one, which the user confirms; `{id, intent}`, the memory cleanup of an earlier
+    /** Of `id`; `{id, intent}`, the memory cleanup of an earlier
      *  removal again; `{recover: true}`, every cleanup agentd still has. With `forget` agentd also deletes her memory and state;
      *  `more`: undo takes it back with the last change. */
     'character.removePackage': async ([of, forget, more]) => {
-      const o = asObject(of), id = motionID(o ? o.id : of), removingDamage = o?.damaged === true;
+      const o = asObject(of), id = motionID(o ? o.id : of);
       if (o?.recover === true) return recoverUninstallCleanups();
       if (id !== null && typeof o?.intent === 'string' && CLEANUP_INTENT.test(o.intent)) return { ok: true, cleanup: await forgetCharacter(id, o.intent) };
-      if (id === null || (o && !removingDamage)) throw new BridgeFailure('bad_args', 'character.removePackage');
+      if (id === null || o) throw new BridgeFailure('bad_args', 'character.removePackage');
       const catalog = ctx.library?.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
       try {
-        return await removePackage(catalog, id, removingDamage, forget === true && !removingDamage ? randomUUID() : null, more === true);
+        return await removePackage(catalog, id, forget === true ? randomUUID() : null, more === true);
       } catch (e) {
         if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
         throw e;

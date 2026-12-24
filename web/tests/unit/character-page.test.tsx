@@ -107,27 +107,6 @@ it('offers in the ··· to take the last change back, with the disk space it ta
   await waitFor(() => expect(screen.queryByRole('menuitem', { name: /撤销/ })).toBeNull());
 });
 
-it('reads the roster again when an uninstall finds the catalog changed, and asks anew instead of removing', async () => {
-  const remove = vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request) =>
-    typeof request === 'string' ? { ok: false, reason: 'catalog_changed' } : { ok: true, cleanups: [] });
-  const roster = await bridge.character.list();
-  const list = vi.spyOn(bridge.character, 'list');
-  await mount('&pane=manage');
-  const manage = within(await screen.findByRole('region', { name: '角色管理' }));
-  await act(async () => {});
-  let settle!: (r: typeof roster) => void;
-  list.mockImplementation(() => new Promise((ok) => (settle = ok)));
-  await click(manage.getByRole('button', { name: '卸载 佩丽卡' }));
-  await click(within(screen.getByRole('alertdialog', { name: '卸载 佩丽卡？' })).getByRole('button', { name: '卸载' }));
-  await waitFor(() => expect(settle).toBeTypeOf('function'));
-  expect(isDisabled(manage.getByRole('button', { name: '卸载 陈千语' }))).toBe(true);
-  await act(async () => settle(roster.map((c) => (c.id === 'voice_a' ? { ...c, name: '示例丁' } : c))));
-  expect(await screen.findByText('角色目录已更新并重新加载，请再次确认卸载操作。')).toBeTruthy();
-  await click(manage.getByRole('button', { name: '卸载 示例丁' }));
-  expect(screen.getByRole('alertdialog', { name: '卸载 示例丁？' })).toBeTruthy();
-  expect(remove.mock.calls.filter(([request]) => typeof request === 'string')).toEqual([['voice_a', false, false]]);
-});
-
 it('says so when the uninstall cleanup check fails', async () => {
   vi.spyOn(bridge.character, 'removePackage').mockRejectedValue({ code: 'internal_error', detail: 'internal_error' });
   await mount();

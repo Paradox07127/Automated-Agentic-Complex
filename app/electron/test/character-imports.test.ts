@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CATALOG_CHANGED } from '../../../protocol/ui-bridge/shell.mts';
 import { handle, type Handler } from '../src/common/bridge.ts';
 import type { AvatarHello } from '../src/common/c3.ts';
 import type { ImportProgress } from '../src/common/import-state.ts';
@@ -269,7 +268,7 @@ over('an edit or a list meant for a character no longer current is refused and r
   }
   assert.deepEqual(f.tools, []);
   assert.equal(readFileSync(join(f.dir, 'config.json'), 'utf8'), '{}');
-}, { agentd: { json: async () => ({ status: 200, body: { character: 'si' } }) } as unknown as OpsContext['agentd'] });
+}, { agentd: { json: async () => ({ status: 200, body: { character: 'si', damaged: [] } }) } as unknown as OpsContext['agentd'] });
 
 over('the playlist is one for every character; saving it keeps the other config keys, a bad one saves nothing', async (f) => {
   const config = join(f.dir, 'config.json'), list = { items: ['b', 'c'], loop: 'all', speed: 0.5 };
@@ -298,6 +297,20 @@ over('character.list names every character though one package is broken, and say
   assert.equal((await listed())[2]![3], undefined, 'gone once she loads');
 });
 
+over('a package that agentd cannot open is damaged too while agentd answers; no one switches to a damaged one', async (f) => {
+  catalog(f, ['si', 'cedar', 'birch']);
+  f.tool = () => done([]);
+  writeFileSync(join(f.library, 'packages', 'cedar', '1.0.0.acchar'), 'not a package');
+  let status = 200;
+  f.ctx.agentd = { json: async () => ({ status, body: { character: 'si', damaged: [{ id: 'birch', code: 'invalid_persona_or_lore' }] } }) } as unknown as OpsContext['agentd'];
+  const damaged = async () => (await f.call('character.list') as Listed).filter((c) => c.damaged).map((c) => c.id);
+  assert.deepEqual(await damaged(), ['cedar', 'birch']);
+  for (const id of ['cedar', 'birch']) assert.deepEqual(await f.call('character.switchTo', id), { ok: false, stage: null, reason: 'invalid_package' });
+  status = 503;
+  assert.deepEqual(await damaged(), ['cedar']);
+  assert.deepEqual(f.tools, [], 'no tool runs to learn it');
+});
+
 over('character.list names the outfits of hers that her package lacks, and whether their mod folder is kept', async (f) => {
   catalog(f, ['si']);
   const record = (appearance: string, removed_at: string | null = null) => ({ appearance, name: appearance, created_at: '2026-12-01T00:00:00Z', removed_at });
@@ -311,6 +324,7 @@ over('character.list names the outfits of hers that her package lacks, and wheth
 
 /** character_tool's check of three packages, of another one it cannot read, and the request that inspected them. */
 function packages(f: Fixture) {
+  catalog(f, ['si', 'birch']);
   const row = (id: string, installed: string | null, relation: string) => ({ source: `/${id}.acchar`, id, name: id, incoming_version: '2.0.0',
     installed_version: installed, relation, installed_imports: { outfits: 0, motions: 0 }, outfits_left: [], own_model: false,
     profile: [], appearances: [], motions: 0, expressions: 0, voice_languages: [], bytes: 9 });
@@ -383,43 +397,17 @@ over('a package imported into an empty library starts agentd and the renderer on
   assert.deepEqual([f.rosters, f.restarts], [1, ['agentd held=true', 'avatar held=true']]);
 });
 
-over('a repaired package is installed over the damaged one and leaves the character on the screen alone', async (f) => {
-  const { rows, inspect } = packages(f);
-  rows[1]!.relation = 'damaged';
-  catalog(f, ['si', 'birch']);
-  f.switcher.current = 'birch';
-  const reply = await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] }) as unknown as Installed;
-  assert.deepEqual([outcomes(reply)[1], f.restarts], [['si', 'installed'], []]);
-  assert.ok(f.ran('install')[0]!.includes('--repair'));
-});
-
-const UNSYNCED = refused('catalog_sync_unconfirmed: si\n');
-
-over('an install the disk did not confirm is a failure that still shows in the roster, and restarts no one on it', async (f) => {
-  const { install, inspect } = packages(f);
-  install.aster = UNSYNCED;
-  const reply = await f.import({ step: 'start', task: await inspect(), items: [{ index: 0, replace: false }, { index: 1, replace: true }] }) as unknown as Installed;
-  assert.deepEqual(outcomes(reply).slice(0, 2), [['aster', 'failed', 'catalog_sync_unconfirmed'], ['si', 'installed']]);
-  assert.deepEqual([f.rosters, f.restarts, f.switcher.held], [1, [], false]);
-});
-
-test('a package installed over the current character gets her dances again', async () => {
-  const synced: string[] = [], events = new PushSource('sync');
-  const sync = new MmdSync({ run: async (character) => { synced.push(character); return null; }, reload: async () => {}, current: () => 'si',
-    send: (s) => events.send(s), log: () => {} });
-  const f = fixture({ mmdSync: { sync, events } });
-  try {
-    await sync.follow('si');
+for (const stopped of [false, true]) {
+  over(`a damaged package is replaced as any other, and ${stopped ? 'what she had stopped starts' : 'the character on the screen is left alone'}`, async (f) => {
     const { inspect } = packages(f);
-    await f.import({ step: 'start', task: await inspect(), items: [{ index: 0, replace: false }] });
-    assert.deepEqual(synced, ['si'], 'another package leaves her as she is');
-    await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] });
-    assert.deepEqual(synced, ['si', 'si']);
-  } finally {
-    await flushLogs();
-    rmSync(f.dir, { recursive: true, force: true });
-  }
-});
+    writeFileSync(join(f.library, 'packages', 'si', '1.0.0.acchar'), 'not a package');
+    f.switcher.current = stopped ? 'si' : 'birch';
+    if (stopped) for (const child of ['state', 'avatar'] as const) f.ctx.supervisor![child] = () => ({ kind: 'failed' }) as never;
+    const reply = await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] }) as unknown as Installed;
+    assert.deepEqual([outcomes(reply)[1], f.restarts], [['si', 'installed'], stopped ? ['agentd held=true', 'avatar held=true'] : []]);
+    assert.deepEqual(f.ran('install').map((t) => t.slice(2)), [['/si.acchar', '--library', f.library, '--expect', 'si', '--replace']]);
+  });
+}
 
 test('a motion import stops the automatic dance sync, waits for its tool to exit, and the sync runs again after it, failed or not', async () => {
   for (const fails of [false, true]) {
@@ -474,7 +462,7 @@ over('character.removePackage of the current character switches to the default f
 
 test('character.removePackage removes nothing while no renderer is linked and she is, or may be, the current character', async () => {
   for (const status of [200, 503]) {
-    const f = fixture({ agentd: { json: async () => ({ status, body: status === 200 ? { character: 'si' } : null }) } as unknown as OpsContext['agentd'] });
+    const f = fixture({ agentd: { json: async () => ({ status, body: status === 200 ? { character: 'si', damaged: [] } : null }) } as unknown as OpsContext['agentd'] });
     try {
       catalog(f, ['birch', 'si']);
       const sw = new CharacterSwitch({ agentdRunning: () => true, readAgentd: async () => null, setCharacter: () => false, restartAvatar: () => {},
@@ -523,7 +511,7 @@ over('undo puts back the switches and the look of the changed characters, and on
 
 over('a motion imported again is on, and one deleted keeps its switch for undo', async (f) => {
   const put: unknown[] = [];
-  f.ctx.agentd = { json: async (method: string, path: string, body: unknown) => (method === 'PUT' && put.push([path, body]), { status: 200, body: {} }) } as unknown as OpsContext['agentd'];
+  f.ctx.agentd = { json: async (method: string, path: string, body: unknown) => (method === 'PUT' && put.push([path, body]), { status: 200, body: { character: 'si', damaged: [] } }) } as unknown as OpsContext['agentd'];
   catalog(f, ['aster', 'si'], 'si');
   f.picks = [join(f.dir, 'wave.fbx')];
   f.tool = () => done({ ok: true, action: { id: 'm', title: 'wave', duration_s: 1, has_bgm: false } });
@@ -571,7 +559,7 @@ over('removing her when the character switched to meanwhile left the library too
 /** agentd that answers each cleanup with `stage`, or loses the reply; `calls` are its deletions. */
 function cleaning(stage: string, calls: string[] = []): OpsContext['agentd'] {
   return { runtimePath: join(tmpdir(), 'ui-runtime.json'), json: async (method: string, path: string) => {
-    if (method === 'GET') return { status: 200, body: { character: 'si' } };
+    if (method === 'GET') return { status: 200, body: { character: 'si', damaged: [] } };
     calls.push(`${method} ${path}`);
     if (stage === 'unknown') throw new Error('test disconnect');
     const query = new URLSearchParams(path.split('?')[1]);
@@ -595,7 +583,7 @@ over('a cleanup answered for another removal does not count as hers', async (f) 
   const r = await f.call('character.removePackage', 'aster', true) as { forgetFailed?: string; cleanup: { stage: string } };
   assert.deepEqual([r.cleanup.stage, r.forgetFailed !== undefined], ['unknown', true]);
 }, { agentd: { runtimePath: join(tmpdir(), 'ui-runtime.json'),
-  json: async () => ({ status: 200, body: { character: 'si', id: 'aster', intent: 'other', stage: 'complete' } }) } as unknown as OpsContext['agentd'] });
+  json: async () => ({ status: 200, body: { character: 'si', damaged: [], id: 'aster', intent: 'other', stage: 'complete' } }) } as unknown as OpsContext['agentd'] });
 
 const retried: string[] = [];
 over('a cleanup retry carries the original intent and never removes a package again', async (f) => {
@@ -605,47 +593,19 @@ over('a cleanup retry carries the original intent and never removes a package ag
   assert.deepEqual([retried, f.tools], [[`DELETE /memory?scope=uninstalled_character&character=aster&intent=${intent}`], []]);
 }, { agentd: cleaning('complete', retried) });
 
-const forgotten: string[] = [];
-over('a removal the disk did not confirm is a failure that forgets nothing, restarts nothing and shows in the roster', async (f) => {
-  catalog(f, ['si', 'aster'], 'aster');
-  f.link.currentCharacter = f.switcher.current = 'aster';
-  f.tool = () => UNSYNCED;
-  assert.deepEqual(await f.call('character.removePackage', 'aster', true), { ok: false, reason: 'catalog_sync_unconfirmed' });
-  assert.deepEqual([forgotten, f.rosters, f.restarts, f.switcher.held], [[], 1, [], false]);
-}, { agentd: { ...cleaning('complete', forgotten), json: async (method: string, path: string) => {
-  if (method !== 'GET') forgotten.push(path);
-  return { status: 200, body: { character: 'si' } };
-} } as unknown as OpsContext['agentd'] });
-
-let confirmed = false;
-over('a package is removed only as the page last read it, damaged or healthy, and a damaged one only once confirmed', async (f) => {
-  const damage = { id: 'si', package: 'packages/si/1.0.0.acchar' };
-  let found: object[] = [];
+over('a damaged package is removed as any other, though no renderer is up to switch away from her', async (f) => {
   catalog(f, ['si', 'aster'], 'si');
-  f.tool = (_script, args) => (args[0] === 'damage' ? done(found) : removed(['aster']));
-  const damaged = async () => (await f.call('character.list') as Listed)[0]!.damaged ?? false;
-  const changed = { ok: false, reason: CATALOG_CHANGED };
-  assert.equal(await damaged(), false);
-  assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), changed, 'never read as damaged');
-  // It breaks after the page read it as healthy.
-  writeFileSync(join(f.library, damage.package), 'not a package');
-  found = [damage];
-  assert.deepEqual(await f.call('character.removePackage', 'si', false), changed);
-  assert.equal(await damaged(), true);
-  assert.deepEqual(await f.call('character.removePackage', 'si', false), changed);
-  catalog(f, ['si', 'aster'], 'si');
-  assert.equal(await damaged(), true);
-  assert.deepEqual(await f.call('character.removePackage', 'si', false), changed, 'marked by the scan alone');
-  found = [];
-  assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), changed, 'healthy on disk again');
-  found = [damage];
-  assert.equal(await damaged(), true);
-  assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), { ok: false, reason: 'cancelled' });
-  assert.deepEqual(f.ran('remove'), []);
-  confirmed = true;
-  assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), { ok: true });
-  assert.ok(f.ran('remove')[0]!.includes('--damaged'));
-}, { confirm: async () => confirmed });
+  writeFileSync(join(f.library, 'packages', 'si', '1.0.0.acchar'), 'not a package');
+  f.tool = () => removed(['aster']);
+  f.switcher.switchOutcome = async () => ({ kind: 'failed', stage: 'avatar', reason: 'load_failed' });
+  assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
+  assert.deepEqual(f.ran('remove').map((t) => t.slice(2)), [['si', '--library', f.library]]);
+  assert.deepEqual(f.restarts, ['agentd held=true', 'avatar held=true']);
+  // With one up she is left first, so agentd no longer speaks as her when her memories go.
+  f.restarts.length = 0;
+  f.switcher.switchOutcome = async (id) => (f.switcher.current = id, { kind: 'switched' });
+  assert.deepEqual([await f.call('character.removePackage', 'si'), f.switcher.current, f.restarts], [{ ok: true }, 'aster', []]);
+});
 
 over('character.exportPackage replaces the chosen file only once the export succeeded, and leaves no partial one', async (f) => {
   catalog(f, ['si']);
@@ -721,6 +681,7 @@ over('cancelling a model\'s conversion ends every process and deletes every file
   try {
     const tools = join(f.dir, 'tools');
     mkdirSync(tools);
+    catalog(f, ['si', 'aster']);
     // A conversion that never ends, with a process of its own that ignores SIGTERM and holds its pipes.
     writeFileSync(join(tools, 'model_tool.mjs'), `
       import { spawn } from 'node:child_process';

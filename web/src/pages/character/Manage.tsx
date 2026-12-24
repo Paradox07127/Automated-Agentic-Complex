@@ -32,7 +32,6 @@ export interface ManageProps {
   picking: 'files' | 'folder' | null;
   onRebuild: (c: CharacterProfile) => void;
   onRemove: (cs: CharacterProfile[]) => void;
-  rereading: boolean;
   onExport: (c: CharacterProfile) => void;
   run: ImportState | null;
   /** Why the current one's package does not load while she is not running; null when that is not why. */

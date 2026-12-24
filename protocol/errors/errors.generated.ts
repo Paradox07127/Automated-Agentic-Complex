@@ -39,7 +39,6 @@ export type FailureCode =
   | 'missing_display_name'
   | 'character_definition_too_large'
   | 'invalid_package'
-  | 'catalog_sync_unconfirmed'
   | 'nothing_to_undo'
   | 'cleanup_unfinished'
   | 'file_in_use'

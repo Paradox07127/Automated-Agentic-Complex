@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { ExportItem, PackageCleanup } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
-import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, shellReason } from '../../domain/errorText';
+import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
@@ -23,7 +23,7 @@ import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
-import { ROSTER_KEY, useRoster } from '../../data/roster';
+import { useRoster } from '../../data/roster';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
 import type { NewOutfit } from './useOutfitImport';
@@ -32,7 +32,6 @@ import styles from './Page.module.css';
 import { useCharacterState } from '../../data/characterState';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
 import { SAVED_QUERY } from '../../data/settings';
-import { CATALOG_CHANGED } from '../../../../protocol/ui-bridge/shell.mts';
 
 type Roster = CharacterEntry[];
 
@@ -70,13 +69,11 @@ function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) =
     </div>
   );
 }
-/** The batch uninstall confirm: the chosen characters as chips, then one 删除 | 保留 for all their memories (保留 unless switched);
- *  a damaged package keeps its memories either way, so only the healthy ones count and none leaves no switch. */
+/** The batch uninstall confirm: the chosen characters as chips, then one 删除 | 保留 for all their memories (保留 unless switched). */
 function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange: (forget: boolean) => void }) {
   const { t } = useTranslation(['character', 'common']);
   const [forget, setForget] = useState(false);
-  const healthy = chosen.filter((c) => !c.damaged).length;
-  const label = t('page.forgetAll', { count: healthy });
+  const label = t('page.forgetAll', { count: chosen.length });
   return (
     <>
       <ul className={styles.chips} aria-label={t('page.chosen')}>
@@ -88,25 +85,22 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
           </li>
         ))}
       </ul>
-      {healthy > 0 && (
-        <div className={styles.forget} data-batch="">
-          <span aria-hidden="true">{label}</span>
-          <GameSeg
-            size="sm"
-            label={label}
-            value={forget ? 'forget' : 'keep'}
-            options={[{ value: 'forget', label: t('common:actions.delete') }, { value: 'keep', label: t('page.keep') }]}
-            onChange={(v) => (setForget(v === 'forget'), onChange(v === 'forget'))}
-          />
-        </div>
-      )}
+      <div className={styles.forget} data-batch="">
+        <span aria-hidden="true">{label}</span>
+        <GameSeg
+          size="sm"
+          label={label}
+          value={forget ? 'forget' : 'keep'}
+          options={[{ value: 'forget', label: t('common:actions.delete') }, { value: 'keep', label: t('page.keep') }]}
+          onChange={(v) => (setForget(v === 'forget'), onChange(v === 'forget'))}
+        />
+      </div>
     </>
   );
 }
 
-/** How one uninstall went: `reason` is a failure's words, `thrown` a rejected call, `sync` an unconfirmed catalog sync,
- *  `changed` a catalog that is not what the page read, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
-type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
+/** How one uninstall went: `reason` is a failure's words, `thrown` a rejected call, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
+type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; unclean?: boolean; reported?: boolean };
 
 export function CharacterPage() {
   const { t } = useTranslation(['character', 'common', 'features']);
@@ -228,27 +222,11 @@ export function CharacterPage() {
     if (importing.running) return fb.toast(t('heads.importing'), { severity: 'warning' });
     packages.drop([...e.dataTransfer.files]);
   };
-  // Read again, not removed again: the user confirms on what the roster now says. No uninstall until it is read; a failed
-  // read shows the list's own failure bar. Resolves to whether the read succeeded.
-  const [rereading, setRereading] = useState(false);
-  const reread = async () => {
-    setRereading(true);
-    const since = Date.now();
-    // A read already under way may have started before the refusal: it is dropped and the roster read afresh. Another
-    // change to the roster may replace that read on the way; the one that replaced it is waited for.
-    await qc.cancelQueries({ queryKey: ROSTER_KEY, exact: true });
-    let read = await list.refetch();
-    while (read.isFetching) read = await list.refetch({ cancelRefetch: false });
-    setRereading(false);
-    return read.isSuccess && read.dataUpdatedAt >= since;
-  };
   const removeOne = (c: CharacterProfile, forget: boolean, more = false): Promise<Outcome> =>
-    (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true }) : getBridge().character.removePackage(c.id, forget, more)).then(
+    getBridge().character.removePackage(c.id, forget, more).then(
       (r): Outcome => {
         if (!r.ok) {
           if (r.reason === 'cancelled') return { removed: false };
-          if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, reason: catalogSyncWarning(), sync: true };
-          if (r.reason === CATALOG_CHANGED) return { removed: false, changed: true };
           return { removed: false, reason: failureLine({ code: r.reason ?? '', detail: r.detail }), danger: true };
         }
         if (r.cleanup) {
@@ -263,24 +241,18 @@ export function CharacterPage() {
   const removePackage = (c: CharacterProfile) => {
     const remove = (forget = false) =>
       void removeOne(c, forget).then((o) => {
-        if (o.changed) return void reread().then((ok) => ok && fb.toast(t('page.catalogChanged'), { severity: 'warning' }));
-        if (o.sync) {
-          refreshCharacters();
-          return fb.toast(o.reason!, { severity: 'warning' });
-        }
+        refreshCharacters();
         if (o.reason !== undefined) return fb.toast(t('page.removeFailed', { reason: o.reason }), { severity: 'danger' });
         if (!o.removed) return;
         if (o.unclean) fb.toast(t('page.removedUnclean', { name: c.name }), { severity: 'danger' });
         else if (!o.reported) fb.toast(t('page.removed', { name: c.name }));
-        refreshCharacters();
       });
-    if (c.damaged) return remove(); // the shell asks for this exact damaged package
     const last = roster?.length === 1;
     let forget = false;
     fb.ask({
       title: t('page.remove.title', { name: c.name }),
       alarm: t('page.remove.alarm', { count: 1 }),
-      note: last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : undefined,
+      note: `${c.damaged ? t('page.remove.damaged') : ''}${last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : ''}` || undefined,
       children: <ForgetRow name={c.name} onChange={(on) => (forget = on)} />,
       danger: true,
       confirmLabel: t('page.remove.confirm'),
@@ -297,13 +269,11 @@ export function CharacterPage() {
     const run = async () => {
       const order = [...cs.filter((c) => c.id !== cur), ...cs.filter((c) => c.id === cur)];
       const outcomes: Outcome[] = [];
-      for (const c of order) outcomes.push(await removeOne(c, forget, outcomes.some((o, i) => o.removed && !order[i]!.damaged)));
+      for (const c of order) outcomes.push(await removeOne(c, forget, outcomes.some((o) => o.removed)));
       refreshCharacters();
-      const read = outcomes.some((o) => o.changed) && (await reread());
-      const changed = t(read ? 'page.catalogChanged' : 'page.catalogChangedUnread');
       const lines = outcomes.flatMap((o, i) => {
         const name = order[i]!.name;
-        const line = o.changed ? t('page.batch.line', { name, reason: changed }) : o.unclean ? t('page.batch.unclean', { name }) : o.reason !== undefined ? t('page.batch.line', { name, reason: o.reason }) : undefined;
+        const line = o.unclean ? t('page.batch.unclean', { name }) : o.reason !== undefined ? t('page.batch.line', { name, reason: o.reason }) : undefined;
         return line ? [t('page.batch.sep', { line })] : [];
       });
       const sum = t('page.batch.sum', { done: outcomes.filter((o) => o.removed).length, count: order.length, lines: lines.join('') });
@@ -316,7 +286,7 @@ export function CharacterPage() {
       alarm: t('page.remove.alarm', { count: cs.length }),
       note: t('page.batch.note', {
         freed: freed !== null ? t('page.batch.freed', { size: sizeText(freed) }) : '',
-        more: all ? t('page.batch.all') : withCur ? t('page.remove.current') : '',
+        more: `${cs.some((c) => c.damaged) ? t('page.batch.damaged') : ''}${all ? t('page.batch.all') : withCur ? t('page.remove.current') : ''}`,
       }),
       children: <BatchRows chosen={cs} onChange={(on) => (forget = on)} />,
       danger: true,
@@ -438,7 +408,6 @@ export function CharacterPage() {
           importPicking={packages.picking}
           onRebuild={packages.rebuild}
           onRemovePackage={removePackages}
-          rereading={rereading}
           onExportPackage={(c) => void exportPackage(c)}
           undo={undo}
           pane={isPane(pane) ? pane : 'overview'}

@@ -1,4 +1,6 @@
 """Character package helpers other tests build fixtures with, and the library of package files with their overlays."""
+import contextlib
+import io
 import json
 import subprocess
 from pathlib import Path, PureWindowsPath
@@ -191,6 +193,17 @@ class CharacterLibraryTests(unittest.TestCase):
                           "user/fixture/imports/motion/imports.json", "user/gone/imports/outfit/imports.json"])
         self.assertEqual(sorted(p.name for p in (root / "packages").iterdir()), ["fixture"])
         self.assertEqual(sorted(p.name for p in (root / "user/gone").iterdir()), ["imports"])
+
+    def test_an_install_whose_catalog_directory_does_not_sync_is_done_and_keeps_the_file_before_it(self):
+        library = Library(self.root / "library"); library.install(published(self.root / "one"))
+        before = library.package("fixture").path
+        def sync(path):
+            if path == library.root: raise OSError(5, "Input/output error")
+        with mock.patch("character_library.sync_directory", sync), contextlib.redirect_stderr(io.StringIO()) as said:
+            snapshot = library.install(published(self.root / "two", version="1.1.0"), replace=True)[0]
+        self.assertEqual((snapshot, library.package("fixture").version), ({key: value for key, value in library.snapshot().items() if key != "unread"}, "1.1.0"))
+        self.assertIn("Input/output error", said.getvalue())
+        self.assertTrue(before.exists(), "a crash can bring back the catalog that names it")
 
     def test_prune_deletes_nothing_while_the_catalog_holds_a_row_it_cannot_read(self):
         library = Library(self.root / "character-libraries" / "main")

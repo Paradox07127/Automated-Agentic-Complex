@@ -89,6 +89,7 @@ class BrokenCharacterTest(NoCharacterTest):
         super().test_starts_without_a_character()
         lost = self.request("GET", "/state")[1]["not_loaded"]
         self.assertEqual((lost["id"], lost["code"]), ("fixture", "invalid_package"))
+        self.assertEqual(self.request("GET", "/state")[1]["damaged"], [lost])
 
 
 if __name__ == "__main__":

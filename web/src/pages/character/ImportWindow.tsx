@@ -55,16 +55,18 @@ export const firstChoice = (f: HeldFile): FileChoice => ({
 export const withChoice = (choices: Choices, index: number, c: Partial<FileChoice>): Choices =>
   ({ ...choices, files: { ...choices.files, [index]: { ...choices.files[index]!, ...c } } });
 
-/** 覆盖 at first: on for a newer package only, and never over a character made from the user's own model or when an outfit stays behind. */
-const updates = (c: Readable) => c.relation === 'newer' && !c.ownModel && c.outfitsLeft.length === 0;
+/** 覆盖 at first: on for a newer package only, and never over a character made from the user's own model, a damaged package or when an outfit stays behind. */
+const updates = (c: Readable) => c.relation === 'newer' && !c.ownModel && !c.damaged && c.outfitsLeft.length === 0;
 
 export const firstChoices = ({ files, packages }: Held): Choices => ({
   replace: Object.fromEntries(packages.filter(replaceable).map((c) => [c.index, !('error' in c) && updates(c)])),
   files: Object.fromEntries(files.map((f) => [f.index, firstChoice(f)])),
 });
 
-const note = (r: PackageRelation) =>
-  r === 'older' || r === 'same_version_different_content' || r === 'damaged' ? i18next.t(`character:packages.relation.${r}`) : null;
+const relationNote = (r: PackageRelation) =>
+  r === 'older' || r === 'same_version_different_content' ? i18next.t(`character:packages.relation.${r}`) : null;
+const note = (c: Readable) =>
+  [relationNote(c.relation), c.damaged ? i18next.t('character:packages.damaged') : null].filter(Boolean).join(i18next.t('character:packages.noteJoin')) || null;
 
 /** What replacing the installed package keeps of the user's imports; null when they imported nothing into it. */
 const importsNote = ({ outfits, motions }: { outfits: number; motions: number }) => {
@@ -85,7 +87,7 @@ export const withFolder = (held: Held, choices: Choices, index: number, id: stri
 /** Why a package is not imported as things stand; null when it is. */
 const packageOff = (c: PackageCandidate, replace: boolean): string | null =>
   'error' in c ? i18next.t('character:packages.nothing') : c.relation === 'same' ? i18next.t('character:importer.same')
-    : replaceable(c) && !replace ? (note(c.relation) ?? i18next.t('character:packages.nothing')) : null;
+    : replaceable(c) && !replace ? (note(c) ?? i18next.t('character:packages.nothing')) : null;
 
 const noBase = () => i18next.t('character:importer.noBase');
 const baseless = (f: HeldFile, c: FileChoice) => c.as === 'model' && f.error === null && c.base === '';
@@ -147,7 +149,7 @@ function Who({ art, name, tags }: { art: ReactNode; name: ReactNode; tags: React
 
 function ReplaceRow({ c, on, onChange, size }: { c: Readable; on: boolean; onChange: (on: boolean) => void; size?: 'sm' }) {
   const { t } = useTranslation('character');
-  const action = c.relation === 'damaged' ? t('packages.repair') : t('packages.replace');
+  const action = t('packages.replace');
   return (
     <span className={styles.act}>
       <span aria-hidden="true">{action}</span>
@@ -157,7 +159,7 @@ function ReplaceRow({ c, on, onChange, size }: { c: Readable; on: boolean; onCha
 }
 
 const replaceNote = (c: Readable, on: boolean) =>
-  [note(c.relation), c.ownModel ? i18next.t('character:packages.own') : null, on ? importsNote({ ...c.installedImports, outfits: c.installedImports.outfits - c.outfitsLeft.length }) : null].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
+  [note(c), c.ownModel ? i18next.t('character:packages.own') : null, on ? importsNote({ ...c.installedImports, outfits: c.installedImports.outfits - c.outfitsLeft.length }) : null].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
 
 function PackageView({ c, on, reading, onReplace, onFolder }: { c: Readable; on: boolean; reading: boolean; onReplace: (on: boolean) => void; onFolder: (outfit: string) => void }) {
   const { t } = useTranslation(['character', 'common']);

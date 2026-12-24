@@ -3,7 +3,7 @@ import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import type { HeldKind, InspectRequest, ModelImportResult } from '../../bridge/character';
 import type { CharacterProfile, WireRuntimePublic } from '../../domain';
-import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, parseFailure } from '../../domain/errorText';
+import { bridgeFailure, parseFailure } from '../../domain/errorText';
 import { converting, importFlow } from '../../features/character/conversion';
 import { hostText } from '../../features/character/labels';
 import type { Toast } from '../../shell/feedback';
@@ -24,7 +24,7 @@ type Phase =
   | { at: 'running'; name: string; rebuild: boolean }
   | { at: 'made'; made: Made; desk: boolean; engine: boolean };
 
-interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; pending: string[]; notes: string[]; lost: string[]; gone: string[] }
+interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; notes: string[]; lost: string[]; gone: string[] }
 
 const PATIENCE = 300;
 
@@ -243,7 +243,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     // The motions and appearances are hers, whoever is current by their turn.
     const her = page.current.current?.id ?? '';
     const chosen = held.packages.length + held.files.length, only = chosen === 1;
-    const t: Tally = { installed: [], done: 0, skipped: chosen - plan.items.length - plan.files.length, failed: [], pending: [], notes: [], lost: [], gone: [] };
+    const t: Tally = { installed: [], done: 0, skipped: chosen - plan.items.length - plan.files.length, failed: [], notes: [], lost: [], gone: [] };
     const join = i18next.t('character:outfitImport.warningJoin');
     const detail = (name: string, reason: string) => i18next.t('character:packages.sum.detail', { name, reason });
     const running = (name: string) => {
@@ -271,18 +271,18 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         if (x.outcome === 'installed') {
           t.done++;
           if (x.id) t.installed.push(x.id);
-        } else if (x.reason === CATALOG_SYNC_UNCONFIRMED) t.pending.push(detail(x.name, catalogSyncWarning()));
+        }
         // The skipped ones and those the check could not read are the plan's, counted above.
         else if (x.outcome === 'failed' && plan.items.some((i) => i.index === x.index)) t.failed.push(detail(x.name, packageReason(x.reason, x.detail)));
         t.lost.push(...(x.notCarriedOver ?? []));
         t.gone.push(...(x.notKept ?? []));
       }
-      if (t.done > 0 || t.pending.length > 0) page.current.onChanged(t.installed);
+      if (t.done > 0) page.current.onChanged(t.installed);
       if (only && t.done === 1 && !('error' in of)) made = { id: of.id, name: of.name, art: of.about?.head ?? undefined, gender: genderOf(of), rebuilt: false, lost: t.lost, gone: t.gone, leftOut: [] };
     }
     /** After a cancel, `left` things more of the plan stay undone; true when nothing is done and the window goes. */
     const stopped = (left: number) => {
-      if (t.done + t.failed.length + t.pending.length === 0) {
+      if (t.done + t.failed.length === 0) {
         setPhase(null);
         toast(i18next.t('character:packages.canceled'));
         return true;
@@ -309,9 +309,6 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
             leftOut: r.leftOut.filter((code) => !told.has(code)) };
           if (!only && r.leftOut.length > 0)
             t.notes.push(detail(name, i18next.t('character:save.backItem', { label: i18next.t('character:importer.fields.leftOut'), reason: leftOutGroups(r.leftOut).map((g) => g.what).join(join) })));
-        } else if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
-          t.pending.push(detail(name, catalogSyncWarning()));
-          page.current.onChanged([]);
         } else if (r.reason === 'cancelled') {
           if (stopped(files.length - at)) return;
           break;
@@ -365,17 +362,16 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     }
     if (only && made) return present(made);
     setPhase(null);
-    if (t.done + t.failed.length + t.pending.length > 0) {
+    if (t.done + t.failed.length > 0) {
       const sum = i18next.t('character:packages.sum.text', {
         installed: t.done,
         skipped: t.skipped,
         failed: t.failed.length,
-        pending: t.pending.length > 0 ? i18next.t('character:packages.sum.pending', { count: t.pending.length }) : '',
-        details: [...t.failed, ...t.pending, ...t.notes].join(''),
+        details: [...t.failed, ...t.notes].join(''),
         lost: lostText(t),
       });
       if (t.failed.length > 0) toast(sum, { severity: 'danger' });
-      else if (t.pending.length + t.notes.length + t.lost.length + t.gone.length > 0) toast(sum, { severity: 'warning' });
+      else if (t.notes.length + t.lost.length + t.gone.length > 0) toast(sum, { severity: 'warning' });
       else toast(sum);
     }
     if (dances.length > 0) openDance(held.task, dances);

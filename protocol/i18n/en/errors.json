@@ -79,10 +79,6 @@
     "reason": "The Operator pack is damaged or in the wrong format",
     "next": "Re-import this Operator pack"
   },
-  "catalog_sync_unconfirmed": {
-    "reason": "The Operator library change is visible, but it may not have been saved to disk",
-    "next": "Try again"
-  },
   "nothing_to_undo": {
     "reason": "There is no Operator Pack change to undo",
     "next": "A change can be undone for 7 days, until the next one"

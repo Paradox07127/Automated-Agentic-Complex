@@ -32,6 +32,28 @@
       ],
       "additionalProperties": false
     },
+    "damaged": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ],
+        "additionalProperties": false
+      }
+    },
     "turn_generation": {
       "type": "number"
     },
@@ -98,6 +120,7 @@
     "epoch",
     "character",
     "not_loaded",
+    "damaged",
     "turn_generation",
     "reply_language",
     "listen_language",
@@ -110,6 +133,7 @@
       "epoch": 1793500000,
       "character": "voice_a",
       "not_loaded": null,
+      "damaged": [],
       "turn_generation": 0,
       "reply_language": "zh-Hans",
       "listen_language": "zh-Hans",

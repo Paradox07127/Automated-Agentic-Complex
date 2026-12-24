@@ -95,14 +95,11 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'interaction_character_changed',
 ]);
 
+
 /** Someone else changed what the call wrote: an agentd error with a CONFLICT_CODES code, whatever its status. By name: bridge/agentd.ts imports the domain. */
 export const isConflict = (e: unknown): boolean => e instanceof Error && e.name === 'AgentdCallError' && CONFLICT_CODES.has((e as Error & { code: string }).code);
 
 const conflictText = (): string => i18next.t('domain:errorText.conflict');
-
-/** The Shell verified a visible character catalog change whose directory sync failed. */
-export const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
-export const catalogSyncWarning = (): string => i18next.t('domain:errorText.catalogSyncWarning');
 
 /** The sentence for a known code (protocol/i18n domain `errorText.code`, then the shared failure table); null for any other. */
 export function codeText(code: string | null | undefined): string | null {

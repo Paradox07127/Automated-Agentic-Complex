@@ -79,10 +79,6 @@
     "reason": "角色包内容损坏或格式不对",
     "next": "重新导入这个角色包"
   },
-  "catalog_sync_unconfirmed": {
-    "reason": "角色库变更已可见，但可能没有存到磁盘",
-    "next": "再操作一次"
-  },
   "nothing_to_undo": {
     "reason": "没有可撤销的角色包改动",
     "next": "改动后过了 7 天或又有新改动，就不能再撤销"

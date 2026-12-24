@@ -233,7 +233,6 @@
     "chooseBgmMessage": "与动作同步播放的背景音乐",
     "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
     "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
-    "confirmRemoveDamaged": "确认移除损坏的角色包 {{id}}？\n仅移除此角色包文件，保留记忆、状态与会话记录；您也可以取消并重新导入该角色包。",
     "exportPack": "导出角色包",
     "outfitFolder": "选择原来的模组文件夹",
     "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",

@@ -46,12 +46,12 @@ describe('the character page header', () => {
     render(<CharacterHeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={() => {}} onImport={() => {}} onExport={() => {}} onRemove={() => {}} {...p} />);
   const item = (name: string) => screen.getByRole('menuitem', { name: new RegExp(`^${name}`) });
 
-  it('holds export and remove while the roster is read again, saying why', () => {
-    page({ rereading: true });
+  it('holds export and remove while an import runs, saying why', () => {
+    page({ importing: true });
     fireEvent.contextMenu(head('示例甲'), { clientX: 10, clientY: 20 });
     for (const name of ['导出', '卸载']) {
       expect(isDisabled(item(name))).toBe(true);
-      expect(item(name).title).toBe('正在重新读取…');
+      expect(item(name).title).toBe('导入中');
     }
     expect(isDisabled(screen.getByRole('button', { name: '导入角色…' }))).toBe(true);
   });

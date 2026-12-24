@@ -395,6 +395,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, {"epoch": self.server.registry.epoch,
                                 "character": self.server.character,
                                 "not_loaded": self.server.not_loaded,
+                                "damaged": self.server.characters.damaged(),
                                 "turn_generation": self.server.turn_generation,
                                 "reply_language": self.server.reply_language_now(),
                                 "listen_language": self.server.listen_language_now(),

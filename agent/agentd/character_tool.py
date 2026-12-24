@@ -120,8 +120,7 @@ def main():
         sub = commands.add_parser(name); sub.add_argument("source", type=Path)
         if name == "install":
             sub.add_argument("--library", type=Path, required=True)
-            sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
-            sub.add_argument('--repair', action='store_true', help='recheck that the selected installed package is damaged before replacing it')
+            sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version, damaged or not")
             sub.add_argument("--expect", metavar="ID", help="refuse a source that names another character than ID, the one the user confirmed")
             sub.add_argument("--model", type=Path, help="the directory model_tool made with this package, kept in the library with it")
             sub.add_argument("--same-change", action="store_true", help="undo takes it back together with the last change")
@@ -134,11 +133,9 @@ def main():
     sub = commands.add_parser("last-change", help="the change undo takes back, with the disk space it takes"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser("undo", help="put back what the last change started from"); sub.add_argument("--library", type=Path, required=True); sub.add_argument("--change", required=True, help="its id, as last-change gave it")
     sub.add_argument("--state-dir", type=Path, help="agentd's, whose open deletion of a removed character's memories goes first")
-    sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
     sub = commands.add_parser('prune'); sub.add_argument('--catalog', type=Path, required=True)
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
-    sub.add_argument('--damaged', action='store_true', help='remove the damaged package of character')
     sub.add_argument("--same-change", action="store_true", help="undo takes it back together with the last change")
     sub = commands.add_parser("check", help="what install would do with each package among the sources, files or folders")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
@@ -151,7 +148,7 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
-            doc, lost = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model, expect=args.expect,
+            doc, lost = library.install(args.source, replace=args.replace, model=args.model, expect=args.expect,
                                         undo=LAST if args.same_change else NEW,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             import outfit_tool
@@ -171,11 +168,10 @@ def main():
             doc, change = Library(args.library).undo(args.change, args.state_dir)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], undone=change["id"],
                           characters=[c["character"] for c in change["changes"]])
-        elif args.command == 'damage': result = Library(args.library).damaged_entries()
         elif args.command == 'prune':
             result = {'status': Library.prune(args.catalog, lambda line: print(line, file=sys.stderr))}
         elif args.command == "remove":
-            doc = Library(args.library).remove(args.character, args.cleanup, damaged=args.damaged, undo=LAST if args.same_change else NEW)
+            doc = Library(args.library).remove(args.character, args.cleanup, undo=LAST if args.same_change else NEW)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "check":
             library, result, seen = Library(args.library), [], set()

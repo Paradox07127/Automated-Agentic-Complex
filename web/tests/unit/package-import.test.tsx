@@ -66,8 +66,15 @@ describe('the import confirm', () => {
     expect(installed()).toEqual([{ index: 0, replace: false }, { index: 2, replace: true }]);
   });
 
+  it('leaves 覆盖 off over a damaged package, however new the one to import, and says what may not come along', async () => {
+    const { dialog } = await confirm([CANDIDATES[0]!, { ...CANDIDATES[1]!, damaged: true } as PackageCandidate]);
+    expect(replace(1)?.getAttribute('aria-checked')).toBe('false');
+    expect(row(1).textContent).toContain('已安装的角色包损坏，导入的外观和动作可能带不过来');
+    expect(within(dialog).getByRole('button', { name: '导入 1 个' })).toBeTruthy();
+  });
+
   it('leaves 覆盖 off for a character made from the user\'s own model, however new the package, and says what it deletes', async () => {
-    const { dialog } = await confirm([CANDIDATES[0]!, { ...CANDIDATES[1]!, ownModel: true } as PackageCandidate, { ...CANDIDATES[2]!, relation: 'damaged', ownModel: true } as PackageCandidate]);
+    const { dialog } = await confirm([CANDIDATES[0]!, { ...CANDIDATES[1]!, ownModel: true } as PackageCandidate, { ...CANDIDATES[2]!, relation: 'same_version_different_content', ownModel: true } as PackageCandidate]);
     expect(replace(1)?.getAttribute('aria-checked')).toBe('false');
     for (const at of [1, 2]) expect(row(at).textContent).toContain('会换掉你自己的模型，留着用来重做的原文件也会删除');
     expect(within(dialog).getByRole('button', { name: '导入 1 个' })).toBeTruthy();
@@ -120,22 +127,6 @@ async function confirm(candidates: PackageCandidate[]) {
 }
 
 describe('usePackageImport', () => {
-  it('asks before repairing a damaged package with the same version', async () => {
-    const candidate = { index: 0, ...src('si'), id: 'si', name: '损坏角色',
-      incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'damaged', ...none } as const;
-    const calls = answer([candidate], [{ index: 0, source: '/picked/si', name: '损坏角色', id: 'si', outcome: 'installed' }]);
-    render(<Harness />);
-    await click(screen.getByRole('button', { name: '开始' }));
-    const dialog = await screen.findByRole('dialog', { name: '导入「损坏角色」' });
-    const repair = within(dialog).getByRole('switch', { name: '修复已安装角色包：损坏角色' });
-    expect(repair.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(within(dialog).getByRole('button', { name: '导入' }));
-    expect(requests(calls)).toEqual([{ step: 'inspect', folder: false }]);
-    fireEvent.click(repair);
-    await click(within(dialog).getByRole('button', { name: '导入' }));
-    expect(requests(calls).at(-1)).toEqual({ step: 'start', task: 't1', items: [{ index: 0, replace: true }] });
-  });
-
   it('asks about a batch, then lists each failure with its reason', async () => {
     answer(CANDIDATES, [
       { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'invalid_package', detail: 'body.bin' },
@@ -149,17 +140,6 @@ describe('usePackageImport', () => {
     await click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 4、失败 2；新角色：角色包内容损坏或格式不对，重新导入这个角色包；较新：角色包校验未通过', { severity: 'danger' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('reads the roster again and warns when an install could not be confirmed on disk', async () => {
-    answer(CANDIDATES.slice(0, 1), [{ index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'catalog_sync_unconfirmed' }]);
-    const toast = vi.fn();
-    const changed = vi.fn();
-    render(<Harness toast={toast} onChanged={changed} />);
-    await click(screen.getByRole('button', { name: '开始' }));
-    await click(within(await screen.findByRole('dialog', { name: '导入「新角色」' })).getByRole('button', { name: '导入' }));
-    await waitFor(() => expect(changed).toHaveBeenCalledWith([]));
-    expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；新角色：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning' });
   });
 
   it('names each import the new package could not take in the result', async () => {
@@ -264,35 +244,6 @@ describe('the character page', () => {
     await waitFor(() => expect(pane.getAllByRole('listitem').map((r) => r.textContent?.slice(0, 3))).toEqual(['佩丽卡']));
   });
 
-  it('counts only the healthy ones of a batch in 同时删除, and offers none for damaged ones only', async () => {
-    const roster = await bridge.character.list();
-    vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => (c.active ? c : { ...c, damaged: true })));
-    const pane = await openManage();
-    await click(pane.getByRole('button', { name: '多选' }));
-    await click(screen.getByRole('button', { name: '全选' }));
-    await click(pane.getByRole('button', { name: '卸载所选' }));
-    const all = within(screen.getByRole('alertdialog', { name: '卸载 3 个角色？' }));
-    expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）' })).toBeTruthy();
-    await click(all.getByRole('button', { name: '取消' }));
-    await click(pane.getByRole('checkbox', { name: '祀' }));
-    await click(pane.getByRole('button', { name: '卸载所选' }));
-    expect(within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' })).queryByRole('radiogroup')).toBeNull();
-  });
-
-  it('reads the roster again and warns when a removal could not be confirmed on disk', async () => {
-    const other = (await bridge.character.list()).find((c) => !c.active)!;
-    const real = bridge.character.removePackage.bind(bridge.character);
-    vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request, forget) => {
-      const done = await real(request, forget);
-      return typeof request === 'string' ? { ok: false, reason: 'catalog_sync_unconfirmed' } : done;
-    });
-    const pane = await openManage();
-    await click(pane.getByRole('button', { name: `卸载 ${other.name}` }));
-    await click(within(screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' }));
-    expect(await screen.findByText('角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次')).toBeTruthy();
-    await waitFor(() => expect(pane.queryByRole('button', { name: `卸载 ${other.name}` })).toBeNull());
-  });
-
   it('an export lists what the user added, all ticked, and leaves out what is unticked; without any it asks nothing', async () => {
     const items = [{ kind: 'outfit' as const, id: 'mod_1', name: '夏装' }, { kind: 'dance' as const, id: 'mmd_1', name: '极乐净土' }, { kind: 'music' as const, id: 'mmd_1', name: '极乐净土' }];
     const contents = vi.spyOn(bridge.character, 'exportContents').mockResolvedValue({ ok: true, items, voice: true });
@@ -316,17 +267,28 @@ describe('the character page', () => {
     expect(save.mock.lastCall![1]).toEqual([]);
   });
 
-  it('marks only the damaged role and delegates its scoped confirmation to the shell', async () => {
+  it('marks a damaged character, and removes her like any other once the user has read what the undo brings back', async () => {
     const roster = await bridge.character.list();
     const other = roster.find((c) => !c.active)!;
     vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => c.id === other.id ? { ...c, damaged: true } : c));
-    const remove = vi.spyOn(bridge.character, 'removePackage').mockResolvedValue({ ok: false, reason: 'cancelled' });
+    const remove = vi.spyOn(bridge.character, 'removePackage').mockResolvedValue({ ok: true });
     const pane = await openManage();
     expect(pane.getByText('角色包损坏')).toBeTruthy();
     expect(pane.queryByRole('button', { name: `导出 ${other.name}` })).toBeNull();
-    await click(pane.getByRole('button', { name: `卸载 ${other.name}` }));
-    expect(remove).toHaveBeenCalledWith({ id: other.id, damaged: true });
-    expect(screen.queryByRole('switch', { name: `同时删除 ${other.name} 的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）` })).toBeNull();
+    const removals = () => remove.mock.calls.filter(([request]) => typeof request === 'string');
+    for (const answer of ['取消', '卸载']) {
+      await click(pane.getByRole('button', { name: `卸载 ${other.name}` }));
+      const ask = screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` });
+      expect(ask.textContent).toContain('撤销卸载放回来的仍是损坏的角色包');
+      expect(removals()).toEqual([]);
+      await click(within(ask).getByRole('button', { name: answer }));
+    }
+    expect(removals()).toEqual([[other.id, false, false]]);
+    expect(await screen.findByText(`已卸载 ${other.name}`)).toBeTruthy();
+    await click(pane.getByRole('button', { name: '多选' }));
+    await click(screen.getByRole('button', { name: '全选' }));
+    await click(pane.getByRole('button', { name: '卸载所选' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('其中有损坏的角色包，撤销卸载放回来的仍是损坏的');
   });
 
   it('reports the unfinished phase and retries the same authorization after the roster no longer contains that character', async () => {

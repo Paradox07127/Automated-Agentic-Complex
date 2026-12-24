@@ -278,15 +278,13 @@
   "importPane": {
     "busy": "The last change hasn’t finished yet",
     "running": "Importing…",
-    "readFailed": "Could not read imported motions: {{error}}",
     "rename": "Rename",
     "removeNote": "You can undo this under “···” of the Operator Package for 7 days, until the next change; the Operator will reload"
   },
   "packages": {
     "relation": {
       "older": "Older than the installed version",
-      "same_version_different_content": "Same version, different content",
-      "damaged": "The installed Operator pack is damaged"
+      "same_version_different_content": "Same version, different content"
     },
     "kept": {
       "outfits_one": "{{count}} outfit",
@@ -302,16 +300,15 @@
     "list": "Operator packs",
     "left": "“{{name}}” can’t carry over to the new version without its original mod folder",
     "own": "This replaces your own model and also deletes the original file kept to rebuild it",
+    "damaged": "The installed pack is damaged; imported appearances and motions may not carry over",
     "noteJoin": "; ",
-    "repair": "Repair Installed Pack",
     "replace": "Replace Installed Version",
     "new": "New Operator",
     "version": "Installed {{from}} → {{to}}",
     "switch": "{{action}}: {{name}}",
     "notSupported": "This feature isn’t supported in this version yet",
     "sum": {
-      "text": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}{{pending}}{{details}}{{lost}}",
-      "pending": ", awaiting sync confirmation {{count}}",
+      "text": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}{{details}}{{lost}}",
       "detail": "; {{name}}: {{reason}}",
       "lost": "; “{{name}}” could not be carried over to the new version and is kept for you",
       "gone": "; “{{name}}” couldn’t be carried over and its files are incomplete; choose its original mod folder under Appearance"
@@ -583,6 +580,7 @@
     "removed": "Uninstalled {{name}}",
     "remove": {
       "title": "Uninstall {{name}}?",
+      "damaged": "This Operator pack is damaged, and undoing the removal brings back the damaged pack. To repair it, cancel and import the pack again.",
       "last": " This is the last Operator; after uninstalling, no Operator appears on the desktop.",
       "current": " It switches to another Operator first.",
       "confirm": "Uninstall",
@@ -599,6 +597,7 @@
       "title_other": "Uninstall {{count}} Operators?",
       "note": "{{freed}}Memories can only be kept or deleted together.{{more}}",
       "freed": "Frees {{size}} once it can no longer be undone. ",
+      "damaged": " Some of these packs are damaged, and undoing the removal brings them back damaged.",
       "all": " These are all your Operators; after uninstalling, no Operator appears on the desktop.",
       "confirm_one": "Uninstall {{count}}",
       "confirm_other": "Uninstall {{count}}"
@@ -616,9 +615,6 @@
     "empty": "No Operators available",
     "importOperator": "Import…",
     "importFolder": "Import Folder",
-    "catalogChanged": "The Operator catalog changed and has been reloaded. Confirm the removal again.",
-    "catalogChangedUnread": "The Operator catalog changed and couldn’t be reloaded.",
-    "rereading": "Reloading…",
     "undone": "Last change undone",
     "undoFailed": "Couldn’t undo: {{reason}}"
   },

@@ -16,7 +16,6 @@ export interface HeadStripProps {
   pending: string | null;
   offline: boolean;
   importing: boolean;
-  rereading?: boolean;
   onPick: (c: CharacterProfile) => void;
   listRef?: RefObject<HTMLDivElement | null>;
   onImport: () => void;
@@ -33,9 +32,9 @@ interface CharKeysProps extends Omit<HeadStripProps, 'listRef' | 'onImport' | 'o
   en?: string | undefined;
 }
 
-/** Why a package's export and uninstall wait now: a switch, an import or the roster read again; null while they can run. */
-export function packBusy(p: Pick<HeadStripProps, 'pending' | 'importing' | 'rereading'>, t: (key: 'heads.switching' | 'heads.importing' | 'page.rereading') => string): string | null {
-  return p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
+/** Why a package's export and uninstall wait now: a switch or an import; null while they can run. */
+export function packBusy(p: Pick<HeadStripProps, 'pending' | 'importing'>, t: (key: 'heads.switching' | 'heads.importing') => string): string | null {
+  return p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : null;
 }
 
 export function HeadStrip(p: HeadStripProps) {

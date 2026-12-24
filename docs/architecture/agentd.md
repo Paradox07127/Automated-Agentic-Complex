@@ -116,7 +116,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 
 ## 角色与对话请求
 
-- `--character <id>` 选启动时的角色，不给时用角色库的 `default_character`；她的包加载不了时启动后没有角色，`GET /state` 的 `not_loaded` 写着是谁和原因，外壳随后换下一个能加载的角色重启。运行中用 `POST /character` 换角色；外壳等新角色显示后才调用。agentd 不存角色，重启时由 外壳 传 `--character`。
+- `--character <id>` 选启动时的角色，不给时用角色库的 `default_character`；她的包加载不了时启动后没有角色，`GET /state` 的 `not_loaded` 写着是谁和原因，外壳随后换下一个能加载的角色重启。`damaged` 列出库里每个打不开的角色包和原因，一时读不了的不算。运行中用 `POST /character` 换角色；外壳等新角色显示后才调用。agentd 不存角色，重启时由 外壳 传 `--character`。
 - 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就没有角色库，启动后没有角色，和空角色库一样。卡、设定和默认角色读时不改写。
 - 角色卡（`<id>/persona.json`，10 节）渲染成 system。每轮另加：用户说过或确认过的记忆、关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 token 预算），以及现场情况。
 - 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。她自己的状态偏离平常时（很困、很投入、心情离基线较远）加一句摘要。
