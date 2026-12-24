@@ -18,7 +18,7 @@ function shellWith(t: TestContext, avatar_click: string) {
     after: (ms: number) => { t.mock.timers.tick(ms); return calls.splice(0); } };
 }
 
-test('she answers a run of clicks once, as it ends; a double click opens the chat instead; each right click is one wheel', (t) => {
+test('she answers a run of clicks once, as it ends; a double click opens the chat instead; a right click opens the wheel', (t) => {
   const { shell, click, after } = shellWith(t, 'interact');
   click();
   assert.deepEqual(after(500), []);
@@ -29,7 +29,7 @@ test('she answers a run of clicks once, as it ends; a double click opens the cha
   shell.click({ kind: 'double' });
   assert.deepEqual(after(2000), ['chat']);
   shell.click({ kind: 'right', at: { x: 300, y: 400 } });
-  assert.deepEqual(after(0), ['/interaction/record', 'menu 300,400 false']);
+  assert.deepEqual(after(0), ['menu 300,400 false']);
 });
 
 test('set to 打开快速输入, a click opens it at once and she says nothing; a double click leaves only the chat open', (t) => {

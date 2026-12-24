@@ -182,7 +182,6 @@ def _same_place(a, b):
 class Director:
     def __init__(self, port, rng, routine, interaction):
         self.port, self.rng, self.routine, self.interaction = port, rng, routine, interaction
-        self.parked = lambda on: None
         self.arrived = lambda place, on_way=False, unit=False, why=None: None
         self._rows = set()
         self.loop_end = None  # clock time of her routine plan's end while the last poll waits for it
@@ -266,8 +265,6 @@ class Director:
         self._waiting = None
 
     def stage_event(self, name):
-        if self._edge is not None and self._edge["parked"]:
-            self.parked(False)
         self._latched = {scope: latch for scope, latch in self._latched.items()
                          if scope[0] != "target" or _window_of(latch[2][0]) is not None}
         self._edge = {"pending": True, "walk": None, "parked": False} if name == "stage.quiet" else None
@@ -321,7 +318,6 @@ class Director:
                 edge["pending"] = True
             else:
                 edge["parked"] = True
-                self.parked(True)
         if record["behavior"]["type"] == "dispatch_unit":
             self._unit_ended(record, reason)
 
@@ -674,7 +670,6 @@ class Director:
             else "switch_off" if self.port.forbidden("short_walk", EDGE) else None
         if parked is not None:
             edge.update(pending=False, parked=True)
-            self.parked(True)
             self._untaken(edge, spec, parked)
             return
         if self.port.performing():

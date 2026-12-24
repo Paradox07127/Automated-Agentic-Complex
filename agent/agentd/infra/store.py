@@ -92,7 +92,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS character_state_log (id INTEGER PRIMARY KEY, character_id TEXT NOT NULL,"
     " at REAL NOT NULL, energy REAL NOT NULL, valence REAL NOT NULL, cause TEXT)",
     "CREATE INDEX IF NOT EXISTS character_state_log_at ON character_state_log (character_id, at)",
-    # until: NULL for a touch or greeting; a visible or edge span's end, or while it runs the last time it held
+    # until: NULL for a touch; the end of a time she was visible, or while it runs the last time it held
     "CREATE TABLE IF NOT EXISTS desk_log (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at REAL NOT NULL, until REAL)",
     "CREATE INDEX IF NOT EXISTS desk_log_at ON desk_log (at)",
     "CREATE TABLE IF NOT EXISTS ritual_log (day TEXT NOT NULL, kind TEXT NOT NULL, line_id TEXT NOT NULL,"

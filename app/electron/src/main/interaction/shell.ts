@@ -79,13 +79,6 @@ export function interactionShell(o: InteractionOptions): Interaction {
     o.desktop()?.pushState();
   };
 
-  const rightClicked = (at: { x: number; y: number }, held: boolean) => {
-    void o.request('POST', '/interaction/record', { kind: 'wheel' }).then((r) => r.status, () => 0).then((status) => {
-      if (status !== 204) o.log(`RECORD kind=wheel status=${status}`);
-    });
-    o.onContextMenu(at, held);
-  };
-
   return {
     click: (e) => {
       if (e.kind === 'left') leftClicked(e.region);
@@ -94,9 +87,9 @@ export function interactionShell(o: InteractionOptions): Interaction {
         if (opened) o.desktop()?.closeQuickInput();
         opened = false;
         o.openChat();
-      } else rightClicked(e.at, false);
+      } else o.onContextMenu(e.at, false);
     },
-    rightDrag: (e) => (e.phase === 'down' ? rightClicked(e.at, true) : o.onRingPointer(e.phase, e.at)),
+    rightDrag: (e) => (e.phase === 'down' ? o.onContextMenu(e.at, true) : o.onRingPointer(e.phase, e.at)),
     actions: {
       gift: async () => {
         const link = o.link;

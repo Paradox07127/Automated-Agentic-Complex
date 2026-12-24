@@ -24,8 +24,7 @@ class Return:
                 while len(self._ended) > ENDED_KEPT:
                     self._ended.popitem(last=False)
 
-    def returned(self, event, greeted):
-        """greeted() is called under Spatial's lock."""
+    def returned(self, event):
         ts, away = event["ts"], event["data"]["away_s"]
         with self._lock:
             ended = sum(1 for at in self._ended.values() if ts - away <= at <= ts)
@@ -38,9 +37,4 @@ class Return:
         why = "short" if row is None else "greet_off" if not self.greet() \
             else "stage" if self.spatial.stage() in BLOCKING else None
         LOG.info("user.return away_s=%.0f ended=%s row=%s why=%s", away, ended, row, why)
-
-        def played(part):
-            if part == "welcome":
-                greeted()
-
-        return self.spatial.perform_return({"row": row, "away_s": away, "ended": ended, "why": why}, played)
+        return self.spatial.perform_return({"row": row, "away_s": away, "ended": ended, "why": why})

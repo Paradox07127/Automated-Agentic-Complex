@@ -5,9 +5,7 @@
       "enum": [
         "pat",
         "pinch",
-        "greet",
-        "drag",
-        "wheel"
+        "drag"
       ]
     }
   },

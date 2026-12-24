@@ -41,20 +41,17 @@ class RowTest(test_spatial.SpatialCase):
         self.addCleanup(tmp.cleanup)
         self.wear(MotionChooser(greeting_pack(tmp.name)))
         self.connect("aster", {"face": True, "sit": True, "listen": True, "hold_window_edge": True})
-        self.greeted = 0
         self.returning = Return(self.spatial, lambda: self.greet, clock=lambda: self.now)
         self.spatial.consumed.seen = self.returning.ended
         self.run_clock(1)
 
     def back(self, away_s):
         """What she does over ten seconds for the user who comes back after away_s."""
-        def greeted():
-            self.greeted += 1
         self.step(away_s)
         self.stage = "normal"
         mark = len(self.sent)
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": "a-1", "away_s": away_s}}, greeted)
+                                 "data": {"absence_id": "a-1", "away_s": away_s}})
         self.flush()
         self.run_clock(10)
         self.assertValid()
@@ -68,7 +65,6 @@ class RowTest(test_spatial.SpatialCase):
         shown = [(c, at) for at, c in self.figure.shown]
         [wave] = [at for c, at in shown if c == "wave"]
         self.assertGreaterEqual(next(at for c, at in shown if c == "point") - wave, 2.0)
-        self.assertEqual(self.greeted, 1)
 
     def test_in_her_seat_she_looks_up_and_waves_and_at_a_window_s_edge_she_looks_up_and_both_stay(self):
         for act, kind, gestures in (("quiet_sit", "sit", ["wave"]), ("window_edge", "hold_window_edge", [])):
@@ -81,7 +77,6 @@ class RowTest(test_spatial.SpatialCase):
                 self.assertEqual((look["type"], look["target"]), ("listen", {"kind": "user"}))
                 self.assertEqual([(m["clip"]["id"], m["layer"], m["within"]) for m in waves], [(c, "overlay", place) for c in gestures])
                 self.assertIn(place, self.unity)
-                self.assertEqual(self.greeted, len(waves))
 
     def test_on_a_seat_the_user_put_her_on_she_looks_up_and_waves_too(self):
         self.spatial.body_report({**test_spatial.BODY, "rev": 2, "holder": "window_seat"})
@@ -89,11 +84,9 @@ class RowTest(test_spatial.SpatialCase):
         look, wave = self.back(150)
         self.assertEqual((look["type"], wave["clip"]["id"], wave["layer"]), ("listen", "wave", "overlay"))
         self.assertNotIn("within", wave)
-        self.assertEqual(self.greeted, 1)
 
     def test_back_within_two_minutes_she_does_nothing(self):
         self.assertEqual(self.back(100), [])
-        self.assertEqual(self.greeted, 0)
 
 
 class ServerCase(unittest.TestCase):

@@ -2,9 +2,7 @@
 import threading
 import time
 
-COUNTED = ("pat", "pinch", "greet", "drag", "wheel")
-SPANS = ("visible", "edge")
-TICK = 60  # seconds between writes of a running span's until: what a crash can take off its end
+TICK = 60  # seconds between writes of the running span's until: what a crash can take off its end
 PURGE_EVERY = 3600
 
 
@@ -13,7 +11,7 @@ class DeskLog:
         """retention() -> seconds a row is kept, None to keep every row."""
         self.db, self.clock, self.retention = db, clock, retention
         self.lock = threading.Lock() if lock is None else lock
-        self._running = {}
+        self._row = None  # of the span that runs while she is visible
         self._ticked = self._purged = None
 
     def count(self, kind):
@@ -23,36 +21,37 @@ class DeskLog:
             self.db.execute("INSERT INTO desk_log (kind, at) VALUES (?, ?)", (kind, now))
             self.db.commit()
 
-    def span(self, kind, on):
+    def visible(self, on):
         with self.lock:
-            now, running = self.clock(), kind in self._running
-            if on and not running:
-                self._purge(now)
-                self._running[kind] = self._start(kind, now)
-            elif not on and running:
-                self.db.execute("UPDATE desk_log SET until = ? WHERE id = ?", (now, self._running.pop(kind)))
-            else:
+            if on == (self._row is not None):
                 return
+            now = self.clock()
+            if on:
+                self._purge(now)
+                self._start(now)
+            else:
+                self.db.execute("UPDATE desk_log SET until = ? WHERE id = ?", (now, self._row))
+                self._row = None
             self.db.commit()
 
     def tick(self):
         with self.lock:
             now = self.clock()
             self._purge(now)
-            if not self._running or self._ticked is not None and now - self._ticked < TICK:
+            if self._row is None or self._ticked is not None and now - self._ticked < TICK:
                 return
             self._ticked = now
-            for kind, row in list(self._running.items()):
-                if not self.db.execute("UPDATE desk_log SET until = ? WHERE id = ?", (now, row)).rowcount:
-                    self._running[kind] = self._start(kind, now)
+            if not self.db.execute("UPDATE desk_log SET until = ? WHERE id = ?", (now, self._row)).rowcount:
+                self._start(now)
             self.db.commit()
 
     def running(self):
+        """The row of the span that runs, or None."""
         with self.lock:
-            return {row for row in self._running.values() if row is not None}
+            return self._row
 
-    def _start(self, kind, now):
-        return self.db.execute("INSERT INTO desk_log (kind, at, until) VALUES (?, ?, ?)", (kind, now, now)).lastrowid
+    def _start(self, now):
+        self._row = self.db.execute("INSERT INTO desk_log (kind, at, until) VALUES ('visible', ?, ?)", (now, now)).lastrowid
 
     def _purge(self, now):
         if self._purged is not None and now - self._purged < PURGE_EVERY:

@@ -245,4 +245,4 @@ export const behaviorCapabilities = (m: Actions): Record<string, boolean> | null
 /** `speech_cancelled.reason` as agentd's `/speech/cancel` reason. */
 export const SPEECH_CANCEL_REASONS: Record<string, string> = { client_cancel: 'client_cancel', playback_failed: 'error' };
 
-export type ReactionTrigger = 'pat' | 'pinch' | 'greet';
+export type ReactionTrigger = 'pat' | 'pinch';

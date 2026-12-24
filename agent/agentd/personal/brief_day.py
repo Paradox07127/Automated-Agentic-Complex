@@ -271,7 +271,7 @@ def _desk_log(rows, running, start, stop, end):
         if kind in touch:
             touch[kind] += 1
         elif kind == 'visible':
-            a, b = max(at, start), min(end if row in running else until, end)
+            a, b = max(at, start), min(end if row == running else until, end)
             if b > a:
                 visible.append((a, b))
     return touch, sum(b - a for a, b in _union(visible)) / 60 if visible else None
@@ -396,7 +396,7 @@ def brief_day(server, day: date, now: float):
             if key == 'active':
                 fg_hours[hour] += seconds / 60
     focus.update(categories=categories if focus['enabled'] else [], quiet=seen['quiet'] if focus['enabled'] else [])
-    touch, on_desk = _desk_log(rows, server.desk.running() if server.desk is not None else set(), start, stop, end)
+    touch, on_desk = _desk_log(rows, server.desk.running() if server.desk is not None else None, start, stop, end)
 
     def counted(key):
         today = totals[key].pop(day, 0)

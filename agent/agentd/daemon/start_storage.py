@@ -189,4 +189,3 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     if attention is None:  # Screen Awareness, which keeps her days' counts with its own, is off
         server.her_tally = AttentionStore(paths.attention_db(state_dir), lists)
     server.tally.retention = server.history_retention
-    server.spatial.director.parked = lambda on: server.desk.span("edge", on)

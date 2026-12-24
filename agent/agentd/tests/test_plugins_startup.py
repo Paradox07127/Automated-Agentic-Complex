@@ -115,7 +115,7 @@ def probe():
                         "works": {"sessions": server.sessions is not None, "jobs": agent.jobs is not None,
                                   "brief": agent.worklog is not None and any(t.name == "worklog" for t in threading.enumerate()),
                                   "thoughts": [server.signals.worklog is server.worklog, server.signals.sessions is server.sessions]},
-                        "counts": sorted(server.desk._running),
+                        "counts": server.desk.running() is not None,
                         "desktop": server.computer_control is not None, "generates": server.motion.service_url}
 
             server.set_avatar(True, "user")
@@ -324,7 +324,7 @@ class PluginStartupTest(unittest.TestCase):
             *[arg for i in live for arg in (way, i)], "--computer-control-socket", str(Path(tempfile.gettempdir()) / "none.sock"),
             settings={"share_screen_text": True, "services": {"motion": {"mode": "url", "url": "http://127.0.0.1:9"}}}, TEST_SWITCH="1")["switched"]
         [off, begun, ended, again], [on, *_] = run("--plugin-off"), run("--plugin-on")
-        self.assertEqual((off["runs"], on["runs"], off["counts"], on["counts"]), ([], live, ["visible"], ["visible"]))
+        self.assertEqual((off["runs"], on["runs"], off["counts"], on["counts"]), ([], live, True, True))
         self.assertEqual((off["answers"], off["outside"], off["reads"], off["desktop"], off["generates"]),
                          (dict.fromkeys(on["answers"], 409), [False, 409], [], False, None))
         self.assertEqual((on["answers"], on["outside"], on["reads"], on["desktop"], on["generates"]),

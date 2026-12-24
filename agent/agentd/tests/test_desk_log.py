@@ -1,5 +1,4 @@
-"""character.desk_log: its rows across a restart, the running spans' heartbeat, retention and reset, and the edge parking
-Spatial reports."""
+"""character.desk_log: its rows across a restart, the running span's heartbeat, retention and reset."""
 from pathlib import Path
 import tempfile
 import unittest
@@ -29,7 +28,7 @@ class DeskLogTest(unittest.TestCase):
         return self.desk.db.execute('SELECT kind,at,until FROM desk_log ORDER BY id').fetchall()
 
     def test_retention_and_reset_delete_the_rows(self):
-        self.desk.count('wheel')
+        self.desk.count('pat')
         self.at += 8 * 86400
         self.desk.count('pinch')
         self.assertEqual(len(self.rows()), 2)
@@ -37,22 +36,22 @@ class DeskLogTest(unittest.TestCase):
         self.at += 3600
         self.desk.count('drag')
         self.assertEqual([row[0] for row in self.rows()], ['pinch', 'drag'])
-        self.desk.span('edge', True)
+        self.desk.visible(True)
         DataLifecycle([self.desk.db]).clear()
         self.assertEqual(self.rows(), [])
         self.at += TICK
         self.desk.tick()
-        self.assertEqual(self.rows(), [('edge', self.at, self.at)])
+        self.assertEqual(self.rows(), [('visible', self.at, self.at)])
 
     def test_with_the_daily_brief_off_the_rows_are_kept_until_their_retention(self):
         began = self.at
         with patch.dict(plugins.resolved, daily_brief=False):
             self.desk.count('pat')
-            self.desk.span('visible', True)
+            self.desk.visible(True)
             self.at += TICK
             self.desk.tick()
             self.assertEqual(self.rows(), [('pat', began, None), ('visible', began, self.at)])
-            self.desk.span('visible', False)
+            self.desk.visible(False)
             self.keep = 7 * 86400
             self.at += 8 * 86400
             self.desk.tick()

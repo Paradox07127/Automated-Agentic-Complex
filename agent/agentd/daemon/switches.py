@@ -346,7 +346,7 @@ class SwitchesMixin:
             self._greeting_owed = True
         elif event["name"] == "user.return":
             if not self.live.active():
-                self.returning.returned(event, self._greeted)
+                self.returning.returned(event)
             if self.thoughts is not None:
                 self.thoughts.back(event["data"]["away_s"], self.greeting_owed())
 
@@ -354,10 +354,6 @@ class SwitchesMixin:
         self._trace("egress.checked", TURN_TRACE.get() or new_trace_id(), attrs={
             "result": "pass", "category": max(counts, key=counts.get), "redactions": sum(counts.values()),
             "kinds": counts})
-
-    def _greeted(self):
-        if self.desk is not None:
-            self.desk.count("greet")
 
     def load_quiet(self):
         if self.memory is None:

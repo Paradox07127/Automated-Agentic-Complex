@@ -888,10 +888,9 @@ class Spatial:
             if intent is not None:
                 self.motion({"kind": "clause_end", "intent": intent})
 
-    def perform_return(self, decision, played):
+    def perform_return(self, decision):
         """decision: Return's {row, away_s, ended, why}; why None: she turns to the user, welcomes and points to the news, or
-        looks up and waves from where she sits or holds on. Returns the record diag() shows; played(part) is called under the
-        lock as a part runs."""
+        looks up and waves from where she sits or holds on. Returns the record diag() shows, which each part joins as it runs."""
         with self._lock:
             record = self.last_return = {**decision, "played": []}
             s, now, chooser = self._seen, self.clock(), self.chooser
@@ -901,7 +900,6 @@ class Spatial:
                 def ran(part):
                     def runs():
                         record["played"].append(part)
-                        played(part)
                         self._log_return()
                     return runs
                 self._enter = False
