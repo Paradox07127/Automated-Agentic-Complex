@@ -218,6 +218,23 @@ TAKE_INPUTS = ("format", "source", "take")
 MMD_FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *VMD_INPUTS, "bgm", "foot_lock", "has_face", "project", "failures"}
 
 
+@contextlib.contextmanager
+def recorded(library, package, action, has):
+    """Around a publication and the import records its body writes before it, so a tool killed between the two leaves none that is wrong
+    for good. A publication that fails puts the records back unless package has action (has) or lacks it as it was to."""
+    files = (library.import_index(package.id, "motion"), library.root / "mmd-library/index.json")
+    before = [read_json(path) if path.exists() else None for path in files]
+    try: yield
+    except Exception:
+        try: made = any(row["id"] == action for row in animation_rows(library.package(package.id))) == has
+        except (PackageError, OSError): made = False
+        if not made:
+            for path, was in zip(files, before):
+                if was is not None: write_json(path, was)
+                else: path.unlink(missing_ok=True)
+        raise
+
+
 def inputs_of(entry, keys):
     value = lambda key: (entry[key] and entry[key]["file"]) if key in VMD_INPUTS else entry[key]
     return dict({key: value(key) for key in keys},
@@ -498,28 +515,20 @@ def run(args):
                               bgm=dict(kept(bgm), offset_s=bgm_start) if bgm else None,
                               zip=kept(args.source) if zipped else None,
                               created_at=created, removed_at=None)
-            if fmt == "vmd":
-                # mmd-sync removes an imported row no library entry names, so the entry is saved before the row is published.
-                before = json.loads(json.dumps(shared))
-                entry = live_entry(shared, record["id"])
-                if entry is None: shared["entries"] = [e for e in shared["entries"] if e["id"] != record["id"]] + [record]
-                else: entry["failures"].pop(package.id, None)
-                save_mmd(library, shared)
-                kept_music = None
-            try: library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if args.same_change else undo)
-            except Exception:
+            with recorded(library, package, parts["action"]["id"], True):
                 if fmt == "vmd":
-                    try: held = library.package(package.id)
-                    except (PackageError, OSError): held = None
-                    if held is None or record["id"] not in mmd_rows(held): save_mmd(library, before)
-                raise
-            kept_music = None
+                    entry = live_entry(shared, record["id"])
+                    if entry is None: shared["entries"] = [e for e in shared["entries"] if e["id"] != record["id"]] + [record]
+                    else: entry["failures"].pop(package.id, None)
+                    save_mmd(library, shared)
+                    kept_music = None
+                else:
+                    # One of the same inputs waited for a package that can take it; one of the same name was never published.
+                    imports["imports"] = [e for e in imports["imports"] if inputs_of(e, TAKE_INPUTS) != given and e["action"] != record["action"]] + [record]
+                    write_json(sources / "imports.json", imports)
+                library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if args.same_change else undo)
         finally:
             if kept_music is not None: kept_music.unlink(missing_ok=True)
-        if fmt != "vmd":
-            # One of the same inputs waited for a package that can take it.
-            imports["imports"] = [e for e in imports["imports"] if inputs_of(e, TAKE_INPUTS) != given] + [record]
-            write_json(sources / "imports.json", imports)
     progress("publish", 1)
     return take.build_result(character=package.id, version=package.version, created_at=created,
                              **dict(parts, warnings=parts["warnings"] + ignored))
@@ -627,19 +636,21 @@ def remove(args):
             with publishing(library, package, stages, args.same_change): pass  # for undo
             entry["removed_at"] = now(); save_mmd(library, shared)
             return result
-        with publishing(library, package, stages, args.same_change) as (staged, stage):
+        index = library.import_index(package.id, "motion")
+        imports = read_json(index) if index.exists() else None
+        with recorded(library, package, args.action, False), publishing(library, package, stages, args.same_change) as (staged, stage):
             try: motion_import(".edit").edit_package(staged, stage, action=args.action)
             except PackageError as error:
                 if str(error) in ("unknown_action", "not_imported", "outside_package"): fail(str(error), error)
                 raise
-        if entry is not None: entry["removed_at"] = now(); save_mmd(library, shared)
-        index = library.import_index(package.id, "motion")
-        if index.exists():
-            imports = read_json(index)
-            imports["imports"] = [e for e in imports["imports"] if e["action"] != args.action]
-            imports.get("titles", {}).pop(args.action, None)
-            write_json(index, imports)
-            reclaim(index.parent, imports)
+            if entry is not None: entry["removed_at"] = now(); write_json(library.root / "mmd-library/index.json", shared)
+            if imports is not None:
+                imports["imports"] = [e for e in imports["imports"] if e["action"] != args.action]
+                imports.get("titles", {}).pop(args.action, None)
+                write_json(index, imports)
+        # Only now: a publication that failed needs the files again.
+        if entry is not None: reclaim_mmd(library.root / "mmd-library/sources", shared)
+        if imports is not None: reclaim(index.parent, imports)
     return result
 
 

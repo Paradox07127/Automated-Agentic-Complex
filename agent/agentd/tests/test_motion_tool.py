@@ -352,6 +352,33 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(rows(), {"mmd_late"})
 
     @needs_numpy
+    def test_a_motion_stopped_around_its_publish_has_a_record_as_long_as_her_package_has_it(self):
+        import motion_tool
+        from test_bvh_import import cmu_bvh_text
+        library, motion = self.installed()
+        source = self.root / "walk.bvh"
+        source.write_text(cmu_bvh_text(), encoding="utf-8")
+        original = motion_tool.Library.publish_overlay
+        def cut(error, published, *args):
+            def publish(self, *a, **k):
+                if published: original(self, *a, **k)
+                raise error
+            with mock.patch.object(motion_tool.Library, "publish_overlay", publish):
+                try: self.main(library, *args)
+                except KeyboardInterrupt: pass  # as a killed tool: nothing after it runs
+        records = lambda: [e["action"] for e in library.read_imports("fixture", "motion")["imports"]]
+        rows = lambda: [r["id"] for r in motion_tool.animation_rows(library.package("fixture")) if r["id"].startswith("bvh_")]
+        add, delete = ("import", "--source", source), ("remove", "--action", "bvh_walk")
+        cut(OSError("full"), False, *add)
+        self.assertEqual((records(), rows()), ([], []))
+        cut(KeyboardInterrupt(), True, *add)
+        self.assertEqual((records(), rows()), (["bvh_walk"], ["bvh_walk"]))
+        cut(OSError("full"), False, *delete)
+        self.assertEqual((records(), rows()), (["bvh_walk"], ["bvh_walk"]))
+        cut(KeyboardInterrupt(), True, *delete)
+        self.assertEqual((records(), rows()), ([], []))
+
+    @needs_numpy
     def test_a_dance_whose_report_an_older_version_wrote_is_listed_given_other_music_and_deleted(self):
         library, motion = self.installed()
         dance = motion("import", "--source", self.vmd(), "--bgm", self.wav("first.wav"))["action"]
