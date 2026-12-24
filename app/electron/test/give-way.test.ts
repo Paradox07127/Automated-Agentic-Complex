@@ -30,3 +30,15 @@ test('she does not walk off a text field while the user types in it, and does on
   const out = at(6, 5);
   assert.deepEqual(typeof out === 'object' && out?.send.rects, [field]);
 });
+
+test('a field asks her to move only once her last walk is 8 s over; a dialog does not wait', () => {
+  const s = new KeepClearState(), body = { x: 0, y: 0, w: 100, h: 400 };
+  const asked = (kind: 'text_input' | 'dialog', x: number, now: number) =>
+    s.update([{ kind, frame: { x, y: 0, w: 60, h: 24 } }], body, 60, false, now, 1) !== null;
+  asked('text_input', 0, 0);
+  assert.equal(asked('text_input', 0, 2), true);
+  s.walk('started', 2);
+  assert.deepEqual([asked('text_input', 40, 12), asked('dialog', 40, 12)], [false, true], 'while she walks');
+  s.walk('ended', 20);
+  assert.deepEqual([asked('text_input', 90, 27), asked('text_input', 90, 28)], [false, true], 'after it');
+});

@@ -17,7 +17,7 @@ FULL_VISIBLE = 0.02  # share of her body visible below which a window covers her
 FULL_CLEAR = 0.05  # share visible from which a full cover is over
 FULL_DWELL = 0.3  # seconds a full cover lasts before she acts: a window passing over her
 FULL_LIMIT = 1.0  # seconds of full cover by which she is visible again unless the renderer started a give-way
-GIVE_WAY_WAIT = 3.0  # seconds for a give-way asked for or started: 3x its shortest walk's 0.94 s
+GIVE_WAY_WAIT = 3.0  # seconds for a give-way asked for to start; its end is always reported
 FULL_RECHECK = 0.1  # seconds between observations while a full cover is pending
 FAR_WALK = 2.0  # her widths' walk to the nearest spot clear of a full cover past which she comes in front instead
 GAP = 16  # points; the renderer's give-way kGap
@@ -168,14 +168,12 @@ class WindowScene:
         with self._lock:
             return self._sent is not None
 
-    def body_action(self, kind, phase, window_id, reason):
+    def body_action(self, kind, phase, window_id):
         if kind not in ("give_way", "give_way_stand", "peek"):
             return
         with self._lock:
             if window_id is None or window_id != self._sent:
                 return
-            if phase == "refused" and reason in ("walking", "busy"):
-                phase = "waiting"
             if kind == "give_way_stand":  # she walks once she stands
                 phase = "standing" if phase == "started" else "waiting"
             self._answer = {"phase": phase, "at": self.clock()}
@@ -393,9 +391,9 @@ class WindowScene:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
                     return True
-                if answer is not None and answer["phase"] == "started" and now - answer["at"] < GIVE_WAY_WAIT:
+                if answer is not None and answer["phase"] == "started":
                     reply["why"] = "full_cover_give_way"
-                    recheck.append(min(FULL_RECHECK, GIVE_WAY_WAIT - (now - answer["at"])))
+                    recheck.append(FULL_RECHECK)
                     return True
         else:
             contact = next(((w, s) for w in mask for s in [side_contact(body, w)] if s is not None), None)
@@ -413,14 +411,12 @@ class WindowScene:
         return True
 
     def _left(self, window_id, now):
-        """Seconds the renderer has left for its give-way to window_id, at most 0 once that is over."""
+        """Seconds the renderer has left to start its give-way to window_id, all of them while it walks, at most 0 once that is over."""
         if self._sent != window_id:
             return GIVE_WAY_WAIT
         answer = self._answer
-        if answer is not None and answer["phase"] == "standing":
-            return GIVE_WAY_WAIT
-        if answer is not None and answer["phase"] not in ("started", "waiting"):
-            return 0.0
+        if answer is not None and answer["phase"] != "waiting":
+            return GIVE_WAY_WAIT if answer["phase"] in ("standing", "started") else 0.0
         return GIVE_WAY_WAIT - (now - (self._sent_at if answer is None else answer["at"]))
 
     def _keep_giving(self, scene, ctx, now, reply, recheck):

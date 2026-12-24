@@ -31,9 +31,15 @@ const rank = (kind: KeepClearKind) => PRIORITY.indexOf(kind);
 
 export class KeepClearState {
   private runSince: number | null = null;
+  /** She walks off a request until it ends, or did less than `cooldown` ago. */
   private cooldownUntil = -Infinity;
   private sentIds: string[] = [];
   private outstanding = false;
+
+  /** Her walk off a request, as the renderer reports it. */
+  walk(phase: 'started' | 'ended', now: number): void {
+    this.cooldownUntil = phase === 'ended' ? now + KEEP_CLEAR.cooldown : Infinity;
+  }
 
   update(rects: KeepClearRect[], body: Rect | null, keyIdle: number, blocked: boolean, now: number, unit: number): KeepClearOutput | null {
     const valid = rects.filter((r) => r.frame.w > 0 && r.frame.h > 0);
@@ -53,7 +59,6 @@ export class KeepClearState {
     if (this.sentIds.includes(id)) return null;
     const ordered = [...hits].sort((a, b) => rank(a.kind) - rank(b.kind));
     const others = valid.filter((r) => !hits.includes(r)).sort((a, b) => gap(a.frame, body!) - gap(b.frame, body!));
-    this.cooldownUntil = now + KEEP_CLEAR.cooldown;
     this.sentIds.push(id);
     if (this.sentIds.length > KEEP_CLEAR.rememberedIds) this.sentIds.splice(0, this.sentIds.length - KEEP_CLEAR.rememberedIds);
     this.outstanding = true;

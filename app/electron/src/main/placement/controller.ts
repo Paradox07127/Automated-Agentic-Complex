@@ -241,6 +241,9 @@ export class AvatarPlacer {
         this.resizeFoot?.(anchor);
         break;
       }
+      case 'body_action':
+        if (m.kind === 'give_way' && m.window_id === null && m.phase !== 'refused') this.keepClear.walk(m.phase, seconds());
+        break;
       case 'character_changed': {
         // The renderer keeps the last line: a character without a saved one goes back to the bottom.
         const character = this.o.link.currentCharacter;

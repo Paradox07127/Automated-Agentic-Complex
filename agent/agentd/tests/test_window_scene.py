@@ -76,7 +76,7 @@ class WindowSceneCase(unittest.TestCase):
     def answer(self, phase, at=0.35, window_id=640, kind="give_way"):
         """The renderer reports a body action at `at`."""
         self.now = at
-        self.sp.window_scene.body_action(kind, phase, window_id, None)
+        self.sp.window_scene.body_action(kind, phase, window_id)
 
 
 class FullCoverTest(WindowSceneCase):
@@ -89,12 +89,12 @@ class FullCoverTest(WindowSceneCase):
         replies = self.cover()
         self.assertEqual(replies[3]["covered"]["window_id"], 640)
         self.answer("started")
-        for at_s in (0.5, 1.0, 1.5, 2.0):
+        for at_s in (0.5, 1.0, 2.0, 4.0):
             reply = self.post(at_s, scene([COVER, REAR]))
             self.assertEqual((reply["why"], reply["mask"], reply["covered"]["window_id"]),
                              ("full_cover_give_way", [640, 500], 640), at_s)
             self.assertIsNotNone(reply["recheck_s"])
-        out = self.post(2.2, scene([COVER, REAR], body=at(40)))
+        out = self.post(4.2, scene([COVER, REAR], body=at(40)))
         self.assertEqual((out["why"], out["mask"], out["covered"]), ("rest", [], None), "walked clear of both")
 
     def test_a_refused_or_ended_give_way_brings_her_in_front_at_once(self):

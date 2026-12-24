@@ -563,7 +563,7 @@ class Spatial:
                 for record in self.active.values():
                     if record["behavior"]["type"] in SEATED:
                         record["leaving_seat"] = True
-        self.window_scene.body_action(body["kind"], body["phase"], body["window_id"], body["reason"])
+        self.window_scene.body_action(body["kind"], body["phase"], body["window_id"])
 
     def unit_state(self, body):
         """(applied, why): why is None, unknown_behavior or after_terminal."""
