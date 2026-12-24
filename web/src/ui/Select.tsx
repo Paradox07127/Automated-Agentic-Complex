@@ -22,8 +22,8 @@ export interface SelectProps {
   label: string;
   prefix?: string;
   disabled?: boolean;
-  /** 宽度 px，默认填满控件列；dark 款默认按字宽 */
-  width?: number;
+  /** 宽度 px，默认填满控件列；max-content 和 dark 款默认按字宽 */
+  width?: number | 'max-content';
   /** light 浅色胶囊（默认）；dark 深色小胶囊（顶栏上的图名，.mg-gname）：28 高、#2c2c2c 底、浅灰细描边、14 px 白字、小三角 */
   look?: 'light' | 'dark';
   onChange?: (value: string) => void;

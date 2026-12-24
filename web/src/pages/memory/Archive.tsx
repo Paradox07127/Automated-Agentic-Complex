@@ -234,7 +234,7 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
       <section className={styles.ccol} aria-label={t('common:nav.memory')}>
         <div className={styles.crow}>
           <span className={styles.sp} />
-          {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width={124} onChange={(v) => setSort(v as Sort)} />}
+          {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} width="max-content" onChange={(v) => setSort(v as Sort)} />}
           <Btn disabled={!interactive || !ai} disabledReason={ai ? t('archive.off') : offReason('light_ai')} onClick={() => setAdding({})}>
             {t('archive.add')}
           </Btn>
