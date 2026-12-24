@@ -5,7 +5,7 @@ import math
 
 import c1
 from character.behavior import POINTS
-from character.routine import ACTS, WINDOW_TOP
+from character.routine import ACTS, FILLER, WINDOW_TOP
 from observation.body_state import settled
 from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
@@ -31,6 +31,7 @@ TICKED = {"idle": (("full_body",), ("speech_start",)),
           "sit": (("full_body", "contact"), ("target_gone", "user_drag")),
           "hold_window_edge": (("full_body", "contact"), ("target_gone", "user_drag"))}
 RIM_SETTLE = 1.5  # seconds the rim must have been near
+TOUCH_FOR = (2.0, 4.0)  # seconds her hand rests on a window side she stopped beside
 RIM_LEASE = 6.0  # the Companion only renews while the edge remains usable
 POSTURE = ("full_body", "contact")
 REST_EXITS = ("speech_start", "session_state", "user_typing", "user_drag")
@@ -184,7 +185,7 @@ class Director:
         self.parked = lambda on: None
         self.arrived = lambda place, on_way=False, unit=False, why=None: None
         self._rows = set()
-        self._loop_end = None  # clock time of her routine plan's end while the last poll waits for it
+        self.loop_end = None  # clock time of her routine plan's end while the last poll waits for it
         self._facts = None
         self._waiting = None
         # scope -> (_key or None for any, why, context): an intent in scope is held back while _lasts
@@ -373,7 +374,7 @@ class Director:
             self.on_loop(now, s)
 
     def poll(self, s, now, facts=None):
-        self._loop_end = None
+        self.loop_end = None
         self._follow_guide(now)
         sitting = any(r["behavior"]["type"] == "sit" for r in self.port.active.values())
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
@@ -653,6 +654,14 @@ class Director:
             self.routine.take(now, WINDOW_TOP, behavior_id)
         return admitted
 
+    def touch(self, window_id, side, s, now):
+        """Her hand rests for a moment on the window side she stopped beside, if she has nothing else to do."""
+        target, plan = _window(window_id, side), self.routine.plan
+        chooser = self.port.chooser
+        if self.level in ("routine", "idle") and not self._meeting and (plan is None or plan["name"] in (FILLER, "observe")) \
+                and (chooser is None or chooser.ready()) and self._free(s, now, "hold_window_edge", target):
+            self._offer(self._tick_spec("hold_window_edge", target, "window_touch", self.rng.uniform(*TOUCH_FOR), None), s, now)
+
     def _edge_walk(self, s, now):
         edge = self._edge
         if edge is None or not edge["pending"]:
@@ -888,8 +897,7 @@ class Director:
                 **({"hold_s": {c: round(t, 3) for c, t in timed.items()}} if timed else {})}
         lifetime = ttl_s or sum(pack.lengths[c] + timed.get(c, 0.0) for c in [start] + chain) + ONE_SHOT_WAIT
         spec = _spec("perform", None, *GUIDE, GUIDE_PRIORITY, c1.LAYER_CHANNELS["base"], exits, lifetime)
-        spec.update(clip=clip, layer="base", **({"ttl_s": ttl_s} if ttl_s else {}),
-                    blend_s=round(min(pack.blend_in.get(start, pack.crossfade), c1.BLEND_S[1]), 3))
+        spec.update(clip=clip, layer="base", **({"ttl_s": ttl_s} if ttl_s else {}))
         return self._offer(spec, s, now)
 
     def _draw(self, s, now):
@@ -1114,10 +1122,8 @@ class Director:
                 if self.routine.doing(now) or keep_seat and record["behavior"]["type"] == "sit":
                     plan["end"] = None
                     return
-                if plan["end"] is None:
-                    plan["end"] = now + (self.port.loop_left() or 0.0)
-                if now < plan["end"]:
-                    self._loop_end = plan["end"]
+                if now < self._ends_at(now):
+                    self.loop_end = plan["end"]
                     return
                 self.port.cancel(record, "expired", "_follow_routine")
             self.routine.end(now)
@@ -1148,11 +1154,21 @@ class Director:
             return
         self.routine.plan["id"] = behavior_id
 
+    def _ends_at(self, now):
+        """The clock time from which her activity ends without cutting a clip."""
+        plan = self.routine.plan
+        if plan["end"] is None:
+            plan["end"] = now + (self.port.loop_left() or 0.0)
+        elif now >= plan["end"] and (left := self.port.seat_act_left()) > 0.05:  # it began a moment after it was due
+            plan["end"] = now + left
+        return plan["end"]
+
     def on_loop(self, now, s):
-        if self._loop_end is not None and now >= self._loop_end:
-            self._loop_end = None
-            record = self._playing()
-            if record is not None:
+        if self.loop_end is not None and now >= self.loop_end:
+            self.loop_end, record = None, self._playing()
+            if record is not None and now < self._ends_at(now):
+                self.loop_end = self.routine.plan["end"]
+            elif record is not None:
                 self.port.cancel(record, "expired", "on_loop")
         if self.level in ("routine", "idle") and not self.port.body_taken() \
                 and self._playing() is None:

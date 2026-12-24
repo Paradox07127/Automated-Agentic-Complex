@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 import support
+from fake_body import Body
 
 import c1  # noqa: E402
 import c1_files  # noqa: E402
@@ -26,7 +27,7 @@ from motion.performer import _perform_spec  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
-from test_motion_chooser import add_clips, edit, prefs_pack  # noqa: E402
+from test_motion_chooser import acting_pack, add_clips, edit, prefs_pack  # noqa: E402
 
 T0 = 1760900000.0
 COMPLETED_BY = ("speech_end", "session_state", "focus_change")  # these exits complete; the rest cancel
@@ -92,7 +93,8 @@ class Quiet(Routine):
 
 class SpatialCase(unittest.TestCase):
     """Drives a Spatial with an injected clock and RNG; a fake renderer answers each behavior with prepared and
-    running, cancels what a newer one replaces or a behavior_cancel names, and expires what runs out."""
+    running, cancels what a newer one replaces or a behavior_cancel names, and expires what runs out. Once she wears a
+    package, its clips play as long as they are and it tells each one's start and end."""
 
     def setUp(self):
         self.now, self.s, self.generation = T0, situation(), 3
@@ -108,11 +110,48 @@ class SpatialCase(unittest.TestCase):
         self.unsupported = set()
         self.busy = set()  # perform clips or types the fake renderer answers with rejected / busy
         self.busy_detail = None  # the body_state block its busy rejections name
+        self.figure = None
 
     def connect(self, character, capabilities):
         """A renderer connects: its capabilities, then its first body_state."""
         self.spatial.set_capabilities(character, capabilities)
         self.spatial.body_report(BODY)
+
+    def wear(self, chooser):
+        self.spatial.use_motion(chooser)
+        self.figure = Body(chooser.pack, self.shown, self.now)
+
+    def shown(self, behavior_id, phase, clip):
+        """The figure's word on a behavior's clip."""
+        self.now = self.figure.now
+        message = self.unity.get(behavior_id)
+        if message is not None and "ran" not in message and phase == "started":
+            message["ran"] = True
+            self.receipt(behavior_id, "running")
+        if phase != "over":
+            self.spatial.motion_state({"behavior_id": behavior_id, "origin": "agent", "phase": phase, "clip": clip,
+                                       "resting": False, "busy": True})
+        elif message is not None:
+            self.receipt(behavior_id, "completed")
+        self.flush()
+
+    def run_clock(self, seconds):
+        """Her motions over `seconds`: a step whenever Spatial is woken or due, the figure's clips in between."""
+        end = self.now + seconds
+        while True:
+            self.spatial._motion_wake.clear()
+            due = self.spatial.motion_step()
+            self.flush()
+            if self.spatial._motion_wake.is_set():
+                continue
+            if self.now >= end - 1e-9:
+                return
+            at = min(end, self.figure.next_at(), end if due is None else max(due, self.now + 0.01))
+            self.figure.run(at)
+            self.now = max(self.now, at)
+
+    def performs(self):
+        return [m for m in self.sent if m["type"] == "perform"]
 
     def use(self, rng):
         self.spatial.director.rng = self.rng = rng
@@ -144,16 +183,49 @@ class SpatialCase(unittest.TestCase):
                 if old is not None:
                     self.receipt(message["replaces"], "cancelled")
                 self.unity[message["behavior_id"]] = message
+                if self.figure is not None and self.wears(message, old):
+                    continue
                 if not renewal:  # a renewal has no entry motion
                     self.receipt(message["behavior_id"], "prepared")
                 if (message["target"] or {}).get("kind") == "session" and message["target"]["window_id"] is None:
                     self.receipt(message["behavior_id"], "blocked", "target_gone")  # nowhere to look
                 else:
                     self.receipt(message["behavior_id"], "running")
-            elif message["event"] == "behavior_cancel" and message["behavior_id"] in self.unity \
-                    and message.get("condition") != "request_end":  # a released chain plays on to its end
+            elif message["event"] == "behavior_cancel" and message.get("condition") == "request_end":
+                if self.figure is not None:  # a released chain plays on to its end
+                    self.figure.now = self.now
+                    self.figure.release(message["behavior_id"], self.unity[message["behavior_id"]]["clip"].get("release") == "now")
+            elif message["event"] == "behavior_cancel" and message["behavior_id"] in self.unity:
+                if self.figure is not None:
+                    self.undresses(message["behavior_id"])
                 done = message["reason"] == "exit" and message["condition"] in COMPLETED_BY
                 self.receipt(message["behavior_id"], "completed" if done else "cancelled")
+
+    def wears(self, message, old):
+        """Whether the figure plays message, whose clips' starts then say it runs."""
+        if message["type"] == "sit":
+            use = self.figure.pack.seat_use
+            self.figure.hold(use["enter"], use["loop"])
+        if message["type"] != "perform" or "clip" not in message:
+            return False
+        clip = message["clip"]
+        if old is not None and (old["type"], old.get("clip"), old.get("loop")) == ("perform", clip, message.get("loop")):
+            self.figure.renew(old["behavior_id"], message["behavior_id"])
+            message["ran"] = True
+            self.receipt(message["behavior_id"], "running")
+            return True
+        self.receipt(message["behavior_id"], "prepared")
+        self.figure.now = self.now
+        self.figure.play(message["behavior_id"], [clip["id"], *clip.get("chain", [])], message["layer"], clip.get("hold"),
+                         clip.get("hold_s"), message.get("start", "now"), bool(message.get("loop")))
+        return True
+
+    def undresses(self, behavior_id):
+        self.figure.now = self.now
+        if self.unity[behavior_id]["type"] == "sit":
+            use = self.figure.pack.seat_use
+            self.figure.hold(*([use["exit"]] if use.get("exit") else []), self.figure.pack.normal)
+        self.figure.stop(behavior_id)
 
     def receipt(self, behavior_id, phase, reason=None, generation=None, detail=None):
         own = next((m["turn_generation"] for m in self.sent if m["behavior_id"] == behavior_id), self.generation)
@@ -168,7 +240,10 @@ class SpatialCase(unittest.TestCase):
         return answer
 
     def step(self, seconds=1.0, **over):
-        self.now += seconds
+        after = self.now + seconds
+        if self.figure is not None:
+            self.figure.run(after)
+        self.now = after
         self.s.update(over)
         for behavior_id, message in list(self.unity.items()):
             if message["expires_at_ms"] <= self.now * 1000:
@@ -330,13 +405,13 @@ class MotionWakeServerTest(ServerCase):
         self.addCleanup(stop.set)
         return stepped
 
-    def test_showing_her_resumes_the_motion_clock_within_one_wake(self):
+    def test_hidden_she_takes_no_motion_step_until_she_is_shown(self):
         self.server.spatial.avatar_visible = lambda: self.server.avatar["visible"]
         self.server.set_avatar(False, "user")
         stepped = self.run_spatial()
-        self.assertFalse(stepped.wait(3 * spatial.MOTION_WAKE))
+        self.assertFalse(stepped.wait(0.3))
         self.server.set_avatar(True, "user")
-        self.assertTrue(stepped.wait(spatial.MOTION_WAKE))
+        self.assertTrue(stepped.wait(1.0))
 
 
 class SwitchServerTest(ServerCase):
@@ -387,37 +462,18 @@ class ChooserTest(SpatialCase):
         self.spatial.stage = lambda: self.stage
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
-        self.at = {}  # behavior_id -> clock time the fake renderer got it
-        self.spatial.use_motion(MotionChooser(PACK))
-
-    def flush(self):
-        SpatialCase.flush(self)
-        for message in self.sent:
-            self.at.setdefault(message["behavior_id"], self.now)
-
-    def run_clock(self, seconds):
-        """The motion clock's wakes over `seconds`."""
-        for _ in range(round(seconds / spatial.MOTION_WAKE)):
-            self.now += spatial.MOTION_WAKE
-            self.spatial.motion_step()
-            self.flush()
-
-    def performs(self):
-        return [m for m in self.sent if m["type"] == "perform"]
+        self.wear(MotionChooser(PACK))
 
     def test_a_character_starts_on_its_idle_loop_and_the_base_layer_never_lapses(self):
-        self.run_clock(spatial.MOTION_WAKE)
+        self.run_clock(0)
         [loop] = self.performs()
         self.assertEqual({k: loop[k] for k in ("clip", "layer", "loop", "ttl_s", "channels", "priority")},
                          {"clip": {"id": "base_loop"}, "layer": "base", "loop": True, "ttl_s": spatial.REST_TTL,
                           "channels": ["full_body"], "priority": 0})
-        self.run_clock(120)
-        base = [m for m in self.performs() if m["layer"] == "base"]
-        self.assertGreaterEqual(len(base), 3)
-        for a, b in zip(base, base[1:]):  # the base layer never lapses
-            if a.get("loop"):
-                self.assertLess(self.at[b["behavior_id"]] - self.at[a["behavior_id"]], a["ttl_s"], (a, b))
-        self.assertLess(self.now - self.at[base[-1]["behavior_id"]], spatial.REST_TTL)
+        self.run_clock(600)
+        self.assertGreater(len(self.performs()), 10)
+        self.assertNotIn("expired", {p for m in self.sent for p, _ in self.receipts(m["behavior_id"])})
+        self.assertTrue(self.unity)
         self.assertValid()
 
     def test_a_motion_that_walks_her_is_drawn_only_where_it_fits_and_plays_from_her_library(self):
@@ -443,10 +499,11 @@ class ChooserTest(SpatialCase):
 
     def test_the_chooser_runs_on_after_the_wall_clock_steps_back(self):
         self.run_clock(5)
-        before = self.spatial.chooser.t_s
-        self.now -= 60  # a manual change or an NTP step
-        self.run_clock(30)
-        self.assertGreater(self.spatial.chooser.t_s, before + 25)
+        self.now -= 3600  # a manual change
+        self.figure = Body(self.figure.pack, self.shown, self.now)
+        self.sent.clear()
+        self.run_clock(60)
+        self.assertTrue({"nod", "shrug", "stretch"} & {m["clip"]["id"] for m in self.performs()})
 
 
 class RestartTest(SpatialCase):
@@ -596,84 +653,122 @@ def think_pack(root):
 
 class HandoverTest(SpatialCase):
     """The chooser's performs hand the body over: a chain's next clip, the end of a sit."""
-    run_clock, performs, flush = ChooserTest.run_clock, ChooserTest.performs, ChooserTest.flush
 
     def setUp(self):
         super().setUp()
-        self.stage, self.at = "normal", {}
+        self.stage = "normal"
         self.spatial.stage = lambda: self.stage
         self.registry.on_intent = self.spatial.motion_intent
-        self.spatial.use_motion(MotionChooser(PACK))
+        self.wear(MotionChooser(PACK))
 
     def think(self):
         """Her session thinking on the think pack; the perform of the chain's start."""
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         self.connect("think", {"perform": True})
-        self.spatial.use_motion(MotionChooser(think_pack(root)))
+        self.wear(MotionChooser(think_pack(root)))
         self.run_clock(1)
         self.registry.set_role_focus(role("thinking"), generation=self.generation)
-        self.run_clock(spatial.MOTION_WAKE)
+        self.run_clock(0)
         return self.performs()[-1]
-
-    def state(self, behavior_id, clip, phase, busy=True):
-        self.spatial.motion_state({"behavior_id": behavior_id, "origin": "agent", "phase": phase, "clip": clip,
-                                   "resting": False, "busy": busy})
 
     def after(self, message):
         return self.performs()[self.performs().index(message) + 1:]
 
     def test_her_session_s_loop_comes_back_after_the_user_s_own_play_without_a_new_intent(self):
         start = self.think()
-        self.state(start["behavior_id"], "think1_loop", "started")
+        self.run_clock(3)
         self.spatial.user_play(True)
         self.receipt(start["behavior_id"], "cancelled", "user_play")
         play = {"behavior_id": None, "origin": "user", "clip": "wave"}
         self.spatial.motion_state({**play, "phase": "started", "resting": False, "busy": True})
-        self.run_clock(1)
+        self.run_clock(5)
         self.assertEqual(self.after(start), [])
         self.spatial.motion_state({**play, "phase": "ended", "resting": True, "busy": False})
-        self.run_clock(1)
-        self.assertEqual([m["clip"]["id"] for m in self.after(start)], ["think1_start"])
+        self.run_clock(5)
+        self.assertIn("think1_start", [m["clip"]["id"] for m in self.after(start)])
 
-    def test_a_held_think_chain_is_renewed_released_with_request_end_and_its_completed_ends_the_request(self):
+    def test_a_held_think_chain_is_renewed_released_with_request_end_and_ends_through_its_end_clip(self):
         start = self.think()
         self.assertEqual((start["clip"], start["exit"], start["ttl_s"]),
                          ({"id": "think1_start", "chain": ["think1_loop", "think1_end"], "hold": "think1_loop",
-                           "release": "now"}, ["request_end"], spatial.LOOP_TTL))
+                           "release": "now"}, ["request_end"], spatial.LOOP_TTL + 1.0))
+        written = []
+        self.spatial.lane.emit = lambda kind, trace_id, **fields: written.append((kind, fields["attrs"].get("phase")))
         self.run_clock(25)
         [renewal] = self.after(start)
         self.assertEqual((renewal["clip"], renewal["replaces"]), (start["clip"], start["behavior_id"]))
-        chain, chooser = renewal["behavior_id"], self.spatial.chooser
-        written = []
-        self.spatial.lane.emit = lambda kind, trace_id, **fields: written.append((kind, fields["attrs"].get("phase")))
-        self.state(chain, "think1_loop", "started")
-        self.state(chain, "think1_loop", "cycle_end")
-        self.assertEqual([w for w in written if w[0] == "motion.state"], [("motion.state", "started")])
+        self.assertEqual({p for kind, p in written if kind == "motion.state"}, {"started", "ended"})  # no cycle of a loop
         self.registry.set_role_focus(role("done"), generation=self.generation)
-        self.run_clock(spatial.MOTION_WAKE)
-        self.assertEqual(self.cancels(), [(chain, "exit", "request_end")])
+        self.run_clock(0)
+        self.assertEqual(self.cancels(), [(renewal["behavior_id"], "exit", "request_end")])
         self.assertEqual(self.after(renewal), [])  # the renderer plays the end clip itself
-        self.state(chain, "think1_loop", "ended")
-        self.state(chain, "think1_end", "started")
-        self.receipt(chain, "completed")
-        self.run_clock(spatial.MOTION_WAKE)
-        self.assertIsNone(chooser.requested)
-        self.run_clock(1)
-        self.assertEqual([m["clip"] for m in self.after(renewal)], [{"id": "base_loop"}, {"id": "cheer"}])
+        self.run_clock(2)
+        self.assertEqual([c for _, c in self.figure.shown][-4:], ["think1_loop", "think1_end", "base_loop", "cheer"])
         self.assertValid()
+
+    def test_a_gesture_plays_to_its_end_also_when_her_speech_ends_before_it(self):
+        self.think()
+        self.spatial.chooser.pack.contexts["intent.explain"] = ["think1_start"]
+        self.step(speaking=True, voicing=True)
+        self.spatial.motion({"kind": "voice", "on": True})
+        self.spatial.motion_clause(("u", "c"), "explain")
+        self.run_clock(0.5)
+        self.spatial.motion({"kind": "voice", "on": False})  # what she observes says so a poll later
+        self.run_clock(8)
+        self.assertEqual([clip for _, clip in self.figure.over_her], ["think1_start", "think1_loop", "think1_end"])
+        self.assertValid()
+
+    def test_what_she_does_in_her_seat_ends_through_its_own_clips_also_when_she_begins_to_speak(self):
+        pack = self.spatial.chooser.pack
+        pack.seat_clips, pack.moves = {"still": "nod"}, {("sit_loop", "nod"): "shrug", ("nod", "sit_loop"): "stretch"}
+        self.connect("demo", {"sit": True})
+        self.do("quiet_sit")
+        for _ in range(40):
+            if self.figure.clip() != "shrug":
+                self.run_clock(0.5)
+        self.step(0.1, speaking=True, voicing=True)
+        self.spatial.motion({"kind": "voice", "on": True})
+        self.run_clock(8)
+        self.assertEqual([clip for _, clip in self.figure.shown][-4:], ["shrug", "nod", "stretch", "sit_loop"])
+
+    def test_a_character_who_comes_in_shows_her_entrance_before_what_she_does_next(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        edit(pack, "animation/intent-motion-map.json",
+             lambda d: d["events"].update({"character.enter": {"pool": [{"clip": "wave"}], "interrupt": "mid"}}))
+        self.wear(MotionChooser(pack))
+        self.step()
+        self.spatial.motion({"kind": "activity", "activity": "relax"})
+        self.run_clock(1)
+        self.assertEqual(self.performs()[0]["clip"]["id"], "wave")
+
+    def test_a_motion_the_renderer_refuses_is_asked_for_less_and_less_often(self):
+        self.run_clock(1)
+        self.unsupported.add("wave")
+        self.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.run_clock(50)
+        waves = [m for m in self.performs() if m["clip"]["id"] == "wave"]
+        self.assertLessEqual(len(waves), 7)
+
+    def test_she_sends_no_step_a_second_while_nothing_changes(self):
+        """An idle hour of her rest loop wakes her daemon for its cycles, its renewals and her idle motions only."""
+        self.run_clock(1)
+        steps, step = [], self.spatial.motion_step
+        self.spatial.motion_step = lambda: steps.append(self.now) or step()
+        self.run_clock(600)
+        self.assertLess(len(steps), 600)
 
 
 class BodyHolderTest(SpatialCase):
     """The renderer's body_state against the chooser's performs and the proposals refused busy."""
     PLACES = {"floor_seat": True, "window_tops": [], "edges": [], "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}
-    run_clock, performs, flush = ChooserTest.run_clock, ChooserTest.performs, ChooserTest.flush
 
     def setUp(self):
         super().setUp()
-        self.stage, self.at = "normal", {}
-        self.spatial.stage = lambda: self.stage
-        self.spatial.use_motion(MotionChooser(PACK))
+        self.spatial.stage = lambda: "normal"
+        self.wear(MotionChooser(PACK))
 
     def body(self, holder, blocks=()):
         self.rev = getattr(self, "rev", 0) + 1
@@ -685,7 +780,7 @@ class BodyHolderTest(SpatialCase):
         self.run_clock(5)
         self.assertEqual(self.performs(), [])
         self.spatial.body_report(BODY)
-        self.run_clock(spatial.MOTION_WAKE)
+        self.run_clock(0)
         self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
 
     def test_while_the_user_drags_her_the_chooser_sends_nothing_on_her_body(self):
@@ -697,7 +792,7 @@ class BodyHolderTest(SpatialCase):
         self.run_clock(5)
         self.assertEqual(self.performs(), [])
         self.body(None)
-        self.run_clock(spatial.HOLD_RETRY + spatial.MOTION_WAKE)
+        self.run_clock(1)
         self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
         self.assertValid()
 

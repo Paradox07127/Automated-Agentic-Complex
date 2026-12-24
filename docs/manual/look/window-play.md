@@ -16,7 +16,7 @@ related: move, behavior, camera, click-through
 | 她做的事 | 由哪一行决定 | 默认 |
 | --- | --- | --- |
 | 自己坐到窗口顶上，窗口移动时跟着走 | [允许坐在窗口顶部](app:settings/desktop/beh.sit) | 开 |
-| 站在窗口旁边，伸手扶着 | [允许扶靠窗口边缘](app:settings/desktop/beh.lean) | 开 |
+| 在窗口旁边停下时，用手指扣住窗边几秒 | [允许扶靠窗口边缘](app:settings/desktop/beh.lean) | 开 |
 | 你把她放到窗口侧边，她把窗口推开一点 | [允许她轻推窗口](app:settings/desktop/beh.push) | 关 |
 | 被你拖动时，身体跟着摆 | [拖动惯性](app:settings/behavior/beh.inertia) | 开 |
 | 走到窗口后面一小段，再从边上探出身来 | 没有单独的开关 | 开 |

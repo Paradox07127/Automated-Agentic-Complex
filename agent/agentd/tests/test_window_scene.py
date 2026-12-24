@@ -188,14 +188,38 @@ class DepthTest(WindowSceneCase):
         self.assertEqual([(r["why"], r["mask"]) for r in bust], [("rest", [])] * 3, "she cannot walk out in bust")
 
 
-class SupportTest(WindowSceneCase):
-    def test_her_hand_rests_on_a_window_side_only_while_the_edge_hold_is_on(self):
+class WalkTest(WindowSceneCase):
+    def body_state(self, holder):
+        self.sp.body_report({"rev": self.seq + 100, "at_ms": 1, "holder": holder, "blocks": [], "places": {
+            "floor_seat": True, "window_tops": [], "edges": [{"window_id": 500, "generation": 1, "side": "left", "reach": True, "why": None}],
+            "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}})
+
+    def test_a_window_she_walks_behind_never_ends_her_walk_and_she_comes_out_after_it(self):
+        self.body_state("walk")
+        self.walk_in()
+        for n, middle in enumerate(range(200, 360, 20)):
+            reply = self.post(0.4 * (n + 1), scene([REAR], body=at(middle)))
+            self.assertEqual((reply["mask"], reply["covered"]), ([500], None))
+        self.body_state(None)
+        whys = [self.post(3.3 + 0.1 * n, scene([REAR], body=at(340)))["why"] for n in range(8)]
+        self.assertTrue({"deep_give_way", "full_cover_give_way"} & set(whys), whys)
+        self.assertEqual([m for m in self.registry.intents_since(0) if m.get("event") == "behavior_cancel"], [])
+
+    def test_a_window_side_she_stops_beside_gets_her_hand_for_a_moment_once(self):
         for on in (True, False):
             with self.subTest(on=on):
                 self.setUp()
                 self.switches(hold_window_edge=on)
-                whys = {self.post(n * 0.1, scene([REAR]))["why"] for n in range(6)}
-                self.assertEqual("support" in whys, on)
+                self.sp.director.routine.choose = lambda *a: None
+                self.body_state(None)
+                self.sp.poll()
+                replies = [self.post(n * 0.1, scene([REAR], body=at(215))) for n in range(20)]
+                self.assertEqual({r["pose"]["push"] for r in replies}, {0})
+                held = [m for m in self.registry.intents_since(0) if m.get("type") == "hold_window_edge"]
+                self.assertEqual([(m["target"]["window_id"], m["target"]["side"], m["priority"]) for m in held],
+                                 [(500, "left", 0)] if on else [])
+                for m in held:
+                    self.assertTrue(2.0 <= m["expires_at_ms"] / 1000 - DAY <= 4.5)
 
 
 if __name__ == "__main__":

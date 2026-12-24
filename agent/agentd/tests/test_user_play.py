@@ -7,7 +7,6 @@ import support
 
 from character.interactions import PRESETS  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
-from observation import spatial  # noqa: E402
 from test_server import FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
 from test_spatial import BODY, PACK, SpatialCase  # noqa: E402
 
@@ -29,15 +28,12 @@ def end_play(sp, clip):
 class UserPlayTest(SpatialCase):
     def setUp(self):
         super().setUp()
-        self.spatial.use_motion(MotionChooser(PACK))
+        self.wear(MotionChooser(PACK))
 
     def performs(self):
         """What her chooser sends within two seconds."""
         self.sent.clear()
-        for _ in range(20):
-            self.now += spatial.MOTION_WAKE
-            self.spatial.motion_step()
-            self.flush()
+        self.run_clock(2)
         return self.sent
 
     def test_a_play_ends_with_the_renderer_that_played_it(self):

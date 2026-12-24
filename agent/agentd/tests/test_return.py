@@ -13,10 +13,7 @@ import test_spatial
 from character.returning import Return  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
-from observation import spatial  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
-
-WAVE, CROSSFADE = 2.0, 0.25  # the demo pack's wave clip and its crossfade
 
 
 def greeting_pack(root):
@@ -40,41 +37,63 @@ class RowTest(test_spatial.SpatialCase):
         self.spatial.stage = lambda: self.stage
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
-        self.at = {}  # behavior_id -> clock time the fake renderer got it
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
-        self.connect("aster", {"face": True})
+        self.wear(MotionChooser(greeting_pack(tmp.name)))
+        self.connect("aster", {"face": True, "sit": True, "listen": True, "hold_window_edge": True})
+        self.greeted = 0
         self.returning = Return(self.spatial, lambda: self.greet, clock=lambda: self.now)
         self.spatial.consumed.seen = self.returning.ended
         self.run_clock(1)
 
-    def flush(self):
-        super().flush()
-        for message in self.sent:
-            self.at.setdefault(message["behavior_id"], self.now)
+    def back(self, away_s):
+        """What she does over ten seconds for the user who comes back after away_s."""
+        def greeted():
+            self.greeted += 1
+        self.step(away_s)
+        self.stage = "normal"
+        mark = len(self.sent)
+        self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
+                                 "data": {"absence_id": "a-1", "away_s": away_s}}, greeted)
+        self.flush()
+        self.run_clock(10)
+        self.assertValid()
+        return [m for m in self.sent[mark:] if m["trigger"]["source"] == "user"]
 
-    def run_clock(self, seconds):
-        """The motion clock's wakes over `seconds`."""
-        for _ in range(round(seconds / spatial.MOTION_WAKE)):
-            self.now += spatial.MOTION_WAKE
-            self.spatial.motion_step()
-            self.flush()
     def test_ten_minutes_or_more_with_work_ended_welcomes_then_reports_once_the_welcome_played(self):
         self.stage = "offstage"
         self.run_clock(1)
         self.registry.set_role_focus(test_spatial.role("done"), generation=self.generation)  # a run ends while they are away
-        self.step(1800)
-        self.stage, mark = "normal", len(self.sent)
-        self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": "a-1", "away_s": 1800}}, lambda: None)
-        self.flush()
-        self.run_clock(10)
-        wave, point = [m for m in self.sent[mark:] if m["trigger"]["source"] == "user"]
-        self.assertEqual([(m["type"], m["clip"]["id"]) for m in (wave, point)], [("perform", "wave"), ("perform", "point")])
-        self.assertGreaterEqual(self.at[point["behavior_id"]] - self.at[wave["behavior_id"]], WAVE - CROSSFADE - 0.01)
-        self.assertEqual(point["replaces"], wave["behavior_id"])
-        self.assertValid()
+        self.assertEqual([(m["type"], m["clip"]["id"]) for m in self.back(1800)], [("perform", "wave"), ("perform", "point")])
+        shown = [(c, at) for at, c in self.figure.shown]
+        [wave] = [at for c, at in shown if c == "wave"]
+        self.assertGreaterEqual(next(at for c, at in shown if c == "point") - wave, 2.0)
+        self.assertEqual(self.greeted, 1)
+
+    def test_in_her_seat_she_looks_up_and_waves_and_at_a_window_s_edge_she_looks_up_and_both_stay(self):
+        for act, kind, gestures in (("quiet_sit", "sit", ["wave"]), ("window_edge", "hold_window_edge", [])):
+            with self.subTest(act):
+                self.setUp()
+                self.do(act)
+                self.run_clock(3)
+                [place] = [m["behavior_id"] for m in self.sent if m["type"] == kind]
+                look, *waves = self.back(150)
+                self.assertEqual((look["type"], look["target"]), ("listen", {"kind": "user"}))
+                self.assertEqual([(m["clip"]["id"], m["layer"], m["within"]) for m in waves], [(c, "overlay", place) for c in gestures])
+                self.assertIn(place, self.unity)
+                self.assertEqual(self.greeted, len(waves))
+
+    def test_on_a_seat_the_user_put_her_on_she_looks_up_and_waves_too(self):
+        self.spatial.body_report({**test_spatial.BODY, "rev": 2, "holder": "window_seat"})
+        self.run_clock(3)
+        look, wave = self.back(150)
+        self.assertEqual((look["type"], wave["clip"]["id"], wave["layer"]), ("listen", "wave", "overlay"))
+        self.assertNotIn("within", wave)
+        self.assertEqual(self.greeted, 1)
+
+    def test_back_within_two_minutes_she_does_nothing(self):
+        self.assertEqual(self.back(100), [])
+        self.assertEqual(self.greeted, 0)
 
 
 class ServerCase(unittest.TestCase):
@@ -93,6 +112,7 @@ class ServerCase(unittest.TestCase):
         self.server.spatial.body_report(test_spatial.BODY)
         self.server.spatial.stage = lambda: "normal"
         self.server.spatial.motion_step()
+        run_sent(self.server, 0)
         self.config = Path(tmp.name) / "config.json"
 
     def back(self, away_s=900, ts=None, run=True):
@@ -101,6 +121,7 @@ class ServerCase(unittest.TestCase):
         self.server.user_event({"revision": 1, "ts": time.time() if ts is None else ts, "name": "user.return",
                                 "data": {"absence_id": "a-1", "away_s": away_s}})
         if run:
+            self.server.spatial.motion_step()
             run_sent(self.server, since)
         return self.server.spatial.diag()["return"]
 
@@ -121,6 +142,9 @@ def run_sent(server, since):
         if message.get("event") == "behavior":
             server.spatial.receipt({"behavior_id": message["behavior_id"], "phase": "running", "reason": None,
                                     "at_ms": int(time.time() * 1000), "turn_generation": message["turn_generation"]})
+            if "clip" in message:
+                server.spatial.motion_state({"behavior_id": message["behavior_id"], "origin": "agent", "phase": "started",
+                                             "clip": message["clip"]["id"], "resting": False, "busy": True})
 
 
 class GreetSettingTest(ServerCase):

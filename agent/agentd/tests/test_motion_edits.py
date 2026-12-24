@@ -79,7 +79,6 @@ class MotionEditsTest(unittest.TestCase):
         edit(self.pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"][0]["pool"].append({"clip": "glance", "weight": 5}))
         chooser = self.chooser()
         self.assertEqual({c: w for c, w in chooser.pool_overrides["idle.t1"] if c in ("glance", "wave", gone)}, {"glance": 5, "wave": 3})
-        self.assertEqual(round(chooser.pack.blend_override["wave"], 3), 0.4)
 
     def test_links_taken_from_her_package_first_leave_the_rest_to_be_taken_from_the_config(self):
         self.config.write_text(json.dumps({"action_switches": {"aster": {"touch_tap": False}}, "motion_overrides": {"aster": {
@@ -87,8 +86,8 @@ class MotionEditsTest(unittest.TestCase):
         edits = MotionEdits(self.root / "edits", self.config)
         edits.put_links("aster", {"shrug": {"next": "stretch"}})
         chooser = self.chooser()
-        self.assertEqual((chooser.switches["touch_tap"], chooser.pool_overrides["idle.t1"], chooser.pack.blend_override.keys()),
-                         (False, [("wave", 3)], {"wave"}))
+        self.assertEqual((chooser.switches["touch_tap"], chooser.pool_overrides["idle.t1"], json.loads((self.root / "edits/aster.json").read_text(encoding="utf-8"))["blend"]),
+                         (False, [("wave", 3)], {"wave": 0.4}))
         self.assertEqual(edits.links("aster"), {"shrug": {"next": "stretch"}})
 
     def test_a_link_to_a_clip_the_package_lacks_leaves_the_package_s_own(self):
@@ -108,8 +107,8 @@ class MotionEditsTest(unittest.TestCase):
             "pools": {"idle.t1": [{"clip": "wave", "weight": 3}], "idle.t2": [{"clip": "wave"}], "work.nod": "wave"},
             "blend_in": {"wave": 0.4, "nod": "long"}}}}), encoding="utf-8")
         chooser = self.chooser()
-        self.assertEqual((chooser.switches["touch_tap"], chooser.pool_overrides["idle.t1"], chooser.pack.blend_override.keys()),
-                         (False, [("wave", 3)], {"wave"}))
+        self.assertEqual((chooser.switches["touch_tap"], chooser.pool_overrides["idle.t1"], json.loads((self.root / "edits/aster.json").read_text(encoding="utf-8"))["blend"]),
+                         (False, [("wave", 3)], {"wave": 0.4}))
 
     def test_a_config_that_does_not_read_is_read_at_the_next_start(self):
         self.config.write_text("{", encoding="utf-8")

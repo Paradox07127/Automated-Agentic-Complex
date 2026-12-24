@@ -8,13 +8,13 @@ import time
 
 import c1
 from fsutil import atomic_write_json, read_json
-from character.director import ONE_SHOT_WAIT, Director, _asked, _key, _needs_user, _spec, _speech
+from character.director import EYES, ONE_SHOT_WAIT, SEATED_POSTURES, Director, _asked, _key, _needs_user, _spec, _speech
 from character.interactions import PRESETS
 from infra import plugins
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
-from motion.chooser import CHAINED_STEPS, REGION_KEYS
+from motion.chooser import REGION_KEYS, SEAT_FADE, Ask
 from observation.body_state import BodyState
 from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
@@ -22,10 +22,8 @@ from observation.window_scene import WindowScene
 
 LOG = logging.getLogger(__name__)
 POLL = 1.0  # seconds
-LASTING = ("unsupported", "switch_off")
 EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the renderer's terminal receipt
-RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready
-RETURN_PARTS = ("face", "welcome", "report")
+RETURN_LOOK = 5.0  # seconds she looks up at the user on a return she does not stand for
 GAVE_WAY_REST = 9.0  # seconds after a cover in which she starts no walk or window seat of her own
 TAKEN = ("drag", "user", "local", "pose")
 SEATS = ("seat", "window_seat")
@@ -45,31 +43,20 @@ HELD = ("sit", "hold_window_edge", "short_walk")
 IN_PLACE = ("face", "idle", "think", "listen", "accompany")
 BLOCKING = ("offstage",)
 CONSUMING = BLOCKING + ("quiet",)
-GATED = ("stage", "speech")
-FRAME = 1 / 60  # seconds
-MOTION_WAKE = 0.1  # seconds between the motion clock's wakes
-CATCH_UP = 2.0  # seconds of frames a late wake still runs
-LOOP_TTL = 30.0  # seconds
+LOOP_TTL = 30.0  # seconds, and those of the clips after the loop
 REST_TTL = 120.0  # seconds, C1's longest
-LOOP_RENEW = 10.0  # seconds of ttl_s left at which a held base loop is renewed
-HOLD_RETRY = 1.0  # seconds
+LOOP_RENEW = 10.0  # seconds left at which a loop is renewed, and those of the clips after it
+RETRY = (1.0, 32.0)  # seconds until a refused choice is made again: doubled each time, at most
 REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.cheek", "drag_lift": "drag.lift",
                    "present": "present.snap", "hover": "user.hover", "click_repeat": "click.repeat",
                    "pinch_annoyed": "pinch.annoyed", "drop": "drag.land"}
 REGION_TRIGGERS = {"click_head": "head_top", "click_cheek": "cheek_l", "click_hand": "hand_l"}
 BASE_REACTIONS = ("drag_lift", "drop")
-# the least fade_s of a loop within a sit: HostSeat's offLoopReturnBlend
-WITHIN_FADE = 0.8
-RETURN_PRIORITY = 1
-
-
-def _chained(choice, after=None):
-    return choice["kind"] == "chain" and choice["step"] in CHAINED_STEPS and after in (None, choice["after"])
 
 
 def _waits(spec):
-    return spec["type"] == "perform" and bool(spec.get("chosen")) and "clip" in spec and "chain" not in spec["clip"] \
-        and spec.get("start", "now") in ("now", "after_exit")
+    """Whether it follows her one-shot clip, which plays to its end."""
+    return bool(spec.get("chosen")) and spec.get("start") == "after_exit"
 
 
 def _asked_walk(spec):
@@ -186,37 +173,24 @@ class Spatial:
         self.body_state = BodyState()
         self.consumed = Consumed(lambda: self.stage())
         self.chooser = None
-        self._motion_at = None
-        self._intents = deque()
-        self._hidden_intent = deque(maxlen=1)
-        self._chosen = []
-        self._base_id = None
-        self._base_since = 0.0
-        self._overlay = None
-        self._staged = None
-        self._hold_at = 0.0
-        self._held = False
+        self._intents = deque(maxlen=KEPT)
+        self._retry = 0.0  # seconds the last refused choice waits, 0 once one went out
+        self._retry_at = -math.inf
+        self._told = None  # (gate, attending) at the last poll
         self._user_play = False  # the shell asked for a play of the user's and no body_state has shown it yet
         self._user_clip = None  # the clip that play reported started
         self._table = None
         self._covered_at = -math.inf
-        self._waiting = None
-        self._refused_local = []
         self.asked_acting = lambda: False
         self._deferred = []
         self._enter = False
-        self._within = None
         self._seated = self._voice = False
         self._act = None
         self._clauses = OrderedDict()
         self._reactions = None
         self._standing, self._body_posture = True, "stand"
         self._seen = None
-        self._return = None
-        self._return_wait = None  # (clock time of the return, welcome, report) while it waits for the chooser
-        self._returned = []
         self.last_return = None
-        self._return_played = None
         self._clips = {}  # (origin, behavior_id, clip) -> clock time it started
         self._lock = threading.RLock()
         self._wake = threading.Event()
@@ -247,12 +221,17 @@ class Spatial:
         with self._lock:
             self.director.window_rim(target, self.clock())
 
+    def window_touch(self, window_id, side):
+        with self._lock:
+            if self._seen is not None:
+                self.director.touch(window_id, side, self._seen, self.clock())
+
     def window_context(self):
         with self._lock:
             seen, switches = self._seen or {}, self.switches
             return {"typing": bool(seen.get("typing")), "stay": switches["stay_in_place"],
                     "bust": switches.get("bust_framing", False), "seated": self._sit() is not None,
-                    "push": switches.get("window_push", False), "hold_edge": switches["hold_window_edge"]}
+                    "push": switches.get("window_push", False), "walking": self.body_state.holder == "walk"}
 
     def trace_window(self, attrs):
         with self._lock:
@@ -261,9 +240,6 @@ class Spatial:
     def end_window_seat(self):
         self._cancel_each(lambda r: r["behavior"]["type"] == "sit"
                           and (r["behavior"]["target"] or {}).get("kind") == "window", SEAT_COVERED, "end_window_seat")
-
-    def end_walk_for_cover(self):
-        self._cancel_each(lambda r: r["behavior"]["type"] == "short_walk", SEAT_COVERED, "end_walk_for_cover")
 
     def _cancel_each(self, which, reason, source):
         with self._lock:
@@ -290,9 +266,6 @@ class Spatial:
                         if not expired:
                             self._cancel(record, "expired", "poll")
                         self._end(record, "expired")
-                        if record["behavior"]["behavior_id"] == self._base_id and self.chooser is not None \
-                                and self._steps(record) is not None:
-                            self._chain_over(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
             self._flush_deferred(s, now)
@@ -300,6 +273,9 @@ class Spatial:
                 self._covered_at = now
             self.director.poll(s, now, facts)
             self._exit(s)
+            if self.chooser is not None and self._told != (told := (self._gate(s), self._attending(s))):
+                self._told = told
+                self._motion_wake.set()
 
     def _flush_deferred(self, s, now):
         """Under the lock: the deferred offers go out in order, each once nothing holds it off and she left its seat."""
@@ -410,9 +386,6 @@ class Spatial:
         def end(records, reason):
             for record in records:
                 self.cancel(record, reason, "set_capabilities")
-            if self.chooser is not None and any(r["behavior"]["behavior_id"] == self._base_id
-                                                and self._steps(r) is not None for r in records):
-                self.chooser.interrupt(*self._played())
 
         with self._lock:
             same = self.capability_character == character and self.capabilities == capabilities
@@ -455,7 +428,6 @@ class Spatial:
             self.director.forget()
             self._unsupported.clear()
             self._came_free()
-            self._waiting, self._refused_local = None, []
             self._drop_deferred("expired")
             if reason == "character_switch":
                 self.capabilities = None
@@ -483,8 +455,6 @@ class Spatial:
                 record.setdefault("running_at", now)
             if "receipt" in record["spec"]:
                 record["spec"]["receipt"](phase, body.get("reason"))
-            if "return" in record:
-                self._return_receipt(record["return"], phase, body.get("reason"))
             self.last_receipt = {"behavior_id": body["behavior_id"], "phase": phase, "reason": body.get("reason"),
                                  "detail": body.get("detail"), "at": now}
             if phase in c1.ENDED:
@@ -493,6 +463,11 @@ class Spatial:
                 self.records.move_to_end(body["behavior_id"])
             if phase == "rejected" and body.get("reason") == "target_gone" and "within" in record["spec"]:
                 self.records[record["spec"]["within"]]["leaving_seat"] = True
+            play = record.get("play")
+            if phase in c1.ENDED and play is not None and record["ended"] is None and play.id == body["behavior_id"]:
+                self.chooser.over(play, now)
+                if phase == "rejected":
+                    self._try_later(now)
             if phase == "rejected" and record["ended"] is None:
                 replaced = record["behavior"]["replaces"]
                 self._restore(replaced, now)
@@ -500,15 +475,6 @@ class Spatial:
                     for kept in self.active.values():
                         if kept["spec"].get("within") == body["behavior_id"]:
                             kept["spec"]["within"] = kept["behavior"]["within"] = replaced
-                if body["behavior_id"] == self._base_id and not record["spec"].get("loop"):
-                    self._unchoose(record, phase, body.get("reason"))
-                elif self.chooser is not None and (record["spec"].get("layer") == "overlay" or "within" in record["spec"]) \
-                        and record["spec"].get("chosen") and body.get("reason") not in LASTING:
-                    self.chooser.refused(record.get("plan"), body.get("reason") or phase)
-                    if record["spec"]["layer"] == "overlay" and record["spec"]["clip"]["id"] == self._overlay:
-                        self._overlay = None
-                if self._within == body["behavior_id"]:
-                    self._within = None
             if phase == "rejected" and body.get("reason") == "unsupported" \
                     and record["character"] == self.capability_character:
                 behavior = record["behavior"]
@@ -520,23 +486,18 @@ class Spatial:
                 self._wait_busy(spec, body.get("detail"))
             elif phase in c1.ENDED and (phase != "rejected"
                                         or record["ended"] is None and body.get("reason") != "busy"):
-                # before on_ended and _chain_over, which may send what waited for this end
+                # before on_ended, which may send what waited for this end
                 self._came_free()
             if phase in c1.ENDED:
                 self.director.on_ended(record, body.get("reason"))
-            if phase in ("completed", "cancelled", "expired") and record["ended"] is None \
-                    and body["behavior_id"] == self._base_id and self._steps(record) is not None:
-                self._chain_over(record, phase)
-            if phase in ("cancelled", "rejected", "expired") and record["ended"] is None \
-                    and body["behavior_id"] == self._base_id and record["spec"].get("loop") \
-                    and self.chooser.pack.posture(record["spec"]["clip"]["id"]) != "stand":
-                self._unchoose(record, phase, body.get("reason"))
             if body.get("reason") == "connection_lost":
                 self._unsupported.clear()
             if phase in c1.ENDED and s is not None:
                 self._flush_deferred(s, now)
             if phase == "blocked":
                 self.director.on_blocked(record, body["reason"], s, now)
+            if phase in c1.ENDED:
+                self._motion_wake.set()
             return True, None
 
     def body_action(self, body):
@@ -577,15 +538,8 @@ class Spatial:
         self.active[behavior_id] = record
         for key in sorted(self.active, key=lambda i: self.active[i]["behavior"]["seq"]):
             self.active.move_to_end(key)
-
-    def _unchoose(self, record, phase, reason):
-        replaced = self.active.get(record["behavior"]["replaces"])
-        if replaced is not None and replaced["spec"].get("chosen") and replaced["spec"]["layer"] == "base":
-            self._base_id = replaced["behavior"]["behavior_id"]
-        if phase == "rejected" and reason not in LASTING:
-            self.chooser.refused(record.get("plan"), reason or phase, *self._played())
-        else:
-            self.chooser.interrupt(*self._played())
+        if "play" in record and self.chooser is not None:
+            self.chooser.back(record["play"])
 
     def trace_link(self, behavior_id, epoch):
         """(trace_id, its dispatched event, trace turn id, type); None when it was not traced in epoch."""
@@ -614,7 +568,8 @@ class Spatial:
         """(True, None), or (False, the first check that fails). Changes nothing. lapsed: records owning no channel."""
         with self._lock:
             kind, target, source = spec["type"], spec["target"], spec["trigger"]["source"]
-            renewal = self.running_key(_key(spec))
+            follows = spec.get("follows", False)  # the rest of a motion that began plays also while she speaks
+            renewal = follows or self.running_key(_key(spec))
             body = bool(set(spec["channels"]) & set(BODY))
             speaking = self.speaking(s)
             if "turn_generation" in spec and spec["turn_generation"] != self.generation():
@@ -645,7 +600,7 @@ class Spatial:
             if spec.get("chosen") and spec["layer"] == "base" and not spec.get("loop") \
                     and (self.asked_acting() or any(d[0].get("asked") for d in self._deferred)):
                 return False, "speech"
-            if speaking and source in SPOKEN and body and self.holds_posture():
+            if speaking and source in SPOKEN and body and not follows and self.holds_posture():
                 return False, "posture"
             if self._contended(spec, lapsed) or self.busy_on(kind, target, _key(spec)):
                 return False, "busy"
@@ -665,26 +620,21 @@ class Spatial:
                    and (r.get("exiting") or r not in lapsed and (r["behavior"]["priority"] > spec["priority"]
                                                                  or spec.get("chosen") and not r["spec"].get("chosen")
                                                                  or spec["priority"] <= 1 and self._committed(r)
-                                                                 and not (_waits(spec)
-                                                                          and r["spec"]["type"] == "perform")))
+                                                                 and not (_waits(spec) and "play" in r)))
                    for r in self.active.values())
 
     def _committed(self, record):
         """Under the lock: whether record plays what priority 1 or less never cuts: a walk (the renderer would skip its
-        stop step), a chosen one-shot, or a chain before its first loop."""
+        stop step) or a clip the chooser drew, but for a loop."""
         spec = record["spec"]
         if spec["type"] == "short_walk":
             return record["phase"] == "running" or _asked_walk(spec)
-        if spec.get("start") == "after_exit" and "running_at" not in record:
+        if _waits(spec) and "running_at" not in record:
             return True
         if not spec.get("chosen") or spec.get("loop") or self.chooser is None:
             return False
         steps = self._steps(record)
-        if steps is None:
-            return True
-        on = record["step"][0] if "step" in record else self.chooser.playhead()[0]
-        on = steps.index(on) if on in steps else 0
-        return not any(self.chooser.pack.loop(c) for c in steps[:on + 1])
+        return steps is None or not self.chooser.pack.loop(record.get("step", steps[0]))
 
     def offer(self, spec):
         """Never call it holding registry.cv: it takes the Spatial lock, then registry.cv. receipt() runs under it."""
@@ -729,9 +679,6 @@ class Spatial:
     def stage_event(self, name):
         with self._lock:
             self.director.stage_event(name)
-            if name == "stage.offstage" and self.returning():
-                self.last_return["why"] = "stage"
-                self._return_over()
             if name == "stage.quiet":
                 self.motion({"kind": "quiet"})
             self.publish("snapshot", self._snapshot())  # `consumed`: her face shows none of what ended meanwhile
@@ -742,25 +689,21 @@ class Spatial:
         with self._lock:
             yaw = self.body_state.facing_yaw
             look = None if yaw is None or not opened else "look." + _own_side(side == "right", yaw)
-            chooser, now, choices = self.chooser, self.clock(), []
+            chooser, now = self.chooser, self.clock()
             if not opened and chooser is not None:
                 chooser.look_away()
-            if look is not None and chooser is not None:
-                self._advance(now)  # a queued intent goes in before ready() is read
-                self._propose(s, now)
+            if chooser is not None:
+                self._drain()
             why = "closed" if not opened else "no_facing" if look is None else "no_motion" if chooser is None \
                 else "seated" if self._seated else "not_ready" if not chooser.ready() \
                 else "speech" if self.speaking(s) or chooser.speaking else None
-            if why is None:
-                choices = chooser.send({"kind": "event", "key": look})
-                if not choices:
-                    chooser.drop_event(look)
-                    why = "not_chosen"
             self.lane.write("motion.panel", self.trace_id(), None, {
                 "panel": kind, "open": opened, "side": side, "facing_yaw": yaw, "look": look, "why": why}, input=True)
-            if choices:
-                self._take(choices, "user", "event")
-                self._propose(s, now)
+            if why is None:
+                chooser.send({"kind": "event", "key": look}, now)
+                self._choose(s, now)
+                chooser.drop(look)
+                self._motion_wake.set()
 
     def user_typing(self):
         if not self.avatar_visible():
@@ -799,22 +742,18 @@ class Spatial:
         with self._lock:
             if chooser is not None and reactions is None:
                 reactions = self.prepare_motion(chooser)
-            self.chooser, self._motion_at, self._chosen, self._base_id = chooser, None, [], None
-            self._overlay = self._staged = self._return = self._return_wait = None
-            self._returned = []
-            self._hold_at, self._seated, self._voice, self._held = 0.0, False, False, False
-            self._enter, self._within, self._act, self._user_play = chooser is not None, None, None, False
-            self._user_clip = None
-            self._waiting, self._refused_local = None, []
+            self.chooser, self._told = chooser, None
+            self._seated = self._voice = self._user_play = False
+            self._enter, self._act, self._user_clip = chooser is not None, None, None
             self.director.reset()
             self.window_scene.reset()
             self._came_free()
             self._intents.clear()
-            self._hidden_intent.clear()
             self._clauses.clear()
             self._standing, self._body_posture = True, "stand"
             self._reactions = reactions
             self.publish("snapshot", {**(self.shown()[1] or {}), **self._snapshot(self._reactions or {})})
+            self._motion_wake.set()
 
     def reload_motion(self, chooser):
         with self._lock:
@@ -822,29 +761,17 @@ class Spatial:
                 self.use_motion(chooser)
             else:
                 chooser.set_framing(self._framing())
-                clip, time_s = self._played()
-                shift = chooser.t_s - self.chooser.t_s
-                self._base_since += shift
-                for record in self.active.values():
-                    if "step" in record:
-                        record["step"] = (record["step"][0], record["step"][1] + shift)
-                    if "plan" in record:  # the old chooser's plan ids: a late refusal must not undo the new one's
-                        record["plan"] = None
-                base = self.active.get(self._base_id)
-                if base is not None and any(c not in chooser.pack.lengths
-                                            for c in self._steps(base) or [base["spec"]["clip"]["id"]]):
-                    self._base_id = None
-                self.chooser, self._motion_at, self._chosen = chooser, None, []
-                self._overlay = self._staged = self._waiting = None
-                self._refused_local = []
+                self._drain()
+                chooser.carry(self.chooser)
+                self.chooser = chooser
                 self._unsupported.clear()
                 self.director.reset()
                 self.director.forget()
-                if clip in chooser.pack.lengths:
-                    chooser.report_playhead(clip, time_s)
+                self._came_free()
                 self._reactions = None
                 self._publish_reactions()
                 self._seated = self._voice = False
+                self._motion_wake.set()
 
     def keep(self, path):
         try:
@@ -865,7 +792,7 @@ class Spatial:
                 base = saved["base"]
                 if base is not None and self.chooser is not None and base["pack"] == self.chooser.pack.id \
                         and self.clock() * 1000 < base["until_ms"] and self.chooser.pack.loop(base["clip"]):
-                    self.chooser.report_playhead(base["clip"], 0.0)
+                    self.chooser.base = base["clip"]
                     self._kept_base, self._enter = base, False
             self._save()
 
@@ -884,6 +811,7 @@ class Spatial:
         with self._lock:
             refused = self.chooser.set_action_switches(switches)
             self._publish_reactions()
+            self._motion_wake.set()
             return refused
 
     def set_motion_overrides(self, overrides):
@@ -921,26 +849,26 @@ class Spatial:
                 "display_session": intent["display_session"]}
         if withheld:
             item.update(intent="idle", state=None)
-        if not self.avatar_visible():
-            self._hidden_intent.append((self.clock(), item))  # the motion thread pops _intents under a lock this lacks
-            return
-        self._intents.append((self.clock(), item))
-        self._motion_wake.set()
+        self._intents.append(item)  # without the lock: only the drain removes
+        if self.avatar_visible():
+            self._motion_wake.set()
+
+    def _drain(self):
+        while self._intents:
+            self.chooser.send(self._intents.popleft(), self.clock())
 
     def motion(self, item):
         """Never call it holding registry.cv: it takes the Spatial lock, then registry.cv."""
         with self._lock:
             if self.chooser is None:
                 return
-            now = self.clock()
-            if item["kind"] in ("quiet", "activity"):
-                self._intents.append((now, item))
-                self._advance(now)
-            else:
-                self._advance(now)
-                self._input(item, "speech")
+            self._drain()
+            if item["kind"] == "voice":
+                self._voice = item["on"]
+            self.chooser.send(item, self.clock())
             if self._seen is not None:
-                self._propose(self._seen, now)
+                self._choose(self._seen, self.clock())
+            self._motion_wake.set()
 
     def motion_clause(self, key, intent):
         with self._lock:
@@ -951,16 +879,8 @@ class Spatial:
 
     def gesture(self, intent):
         with self._lock:
-            chooser, s, now = self.chooser, self._seen, self.clock()
-            if chooser is None or s is None or self.posture() != "stand" or self._overlay is not None:
-                return
-            self._advance(now)
-            if not chooser.gesture_ready(intent):
-                return
-            semantic = chooser.semantic
-            self._take(chooser.send({"kind": "clause", "intent": intent}), "user", "clause")
-            self._propose(s, now)
-            chooser.send({"kind": "semantic", "intent": semantic})
+            if self.chooser is not None and self.posture() == "stand" and self.chooser.gesture_ready(intent):
+                self.motion({"kind": "clause", "intent": intent})
 
     def motion_clause_end(self, key):
         with self._lock:
@@ -969,117 +889,56 @@ class Spatial:
                 self.motion({"kind": "clause_end", "intent": intent})
 
     def perform_return(self, decision, played):
-        """decision: Return's {row, away_s, ended, why}; why None: a face, the welcome and the report gesture in turn.
-        Returns the record diag() shows, which receipts update; played(part) is called under the lock as a part runs."""
+        """decision: Return's {row, away_s, ended, why}; why None: she turns to the user, welcomes and points to the news, or
+        looks up and waves from where she sits or holds on. Returns the record diag() shows; played(part) is called under the
+        lock as a part runs."""
         with self._lock:
-            if self.returning():
-                self.last_return["why"] = self.last_return["why"] or "replaced"
-                self._return_over()
             record = self.last_return = {**decision, "played": []}
-            self._return_played = played
-            s, now = self._seen, self.clock()
-            if decision["why"] is None and self.director.pointing():
-                record["why"] = "guide"
-            if record["why"] is not None or s is None:
-                record["why"] = record["why"] or "no_motion"
-                self._log_return()
-                return record
-            look, welcome, report = self.director.return_activity(decision["row"])
-            if look is not None:
-                face = self._face(s, *look, "user", "user_return")
-                if face["accepted"]:
-                    self._return_part(face["behavior_id"], "face")
-                    self._enter = False
+            s, now, chooser = self._seen, self.clock(), self.chooser
+            record["why"] = decision["why"] or ("guide" if self.director.pointing() else
+                                                "no_motion" if s is None or chooser is None else None)
+            if record["why"] is None:
+                def ran(part):
+                    def runs():
+                        record["played"].append(part)
+                        played(part)
+                        self._log_return()
+                    return runs
+                self._enter = False
+                chooser.at(now)
+                chooser.drop("character.enter")
+                if self.posture() in SEATED_POSTURES or any(r["behavior"]["type"] == "hold_window_edge" for r in self.active.values()):
+                    look = _spec("listen", {"kind": "user"}, "user", "user_return", 1, EYES, (), RETURN_LOOK)
+                    if self._send(look, s, now)[0]:
+                        ran("look")()
+                    own = self.body_state.holder in SEATS and not any(r["behavior"]["type"] == "sit" for r in self.active.values())
+                    wave = chooser.greet_seated() if own or self._open_sit() is not None else None  # an edge has her hands
+                    if wave is not None:
+                        wave.ask = Ask("intent", "greet", ran=ran("welcome"))
+                        self._put(wave, s, now)
                 else:
-                    record["why"] = face["reason"]
-            if self.chooser is None:
-                record["why"] = "no_motion"
-            elif self._seated:
-                record["why"] = "seated"
-            elif not self.chooser.ready():
-                self._return_wait = (now, welcome, report)
-                return record
-            else:
-                self._return_start(s, now, welcome, report)
-                return record
-            self._log_return()
+                    look, welcome, report = self.director.return_activity(decision["row"])
+                    if look is not None and self._face(s, *look, "user", "user_return")["accepted"]:
+                        ran("look")()
+                    intents = {"small": ("acknowledge", "greet"), "full": ("greet", "acknowledge"), None: ()}[welcome]
+                    if welcome == "full" and chooser.pool("user.greet"):
+                        chooser.ask("event", "user.greet", ran("welcome"))
+                    elif (greet := next(filter(chooser.has, intents), None)) is not None:
+                        chooser.ask("intent", greet, ran("welcome"))
+                    if report and chooser.has("explain"):
+                        chooser.ask("intent", "explain", ran("report"))
+                    if not self.returning() and not record["played"]:
+                        record["why"] = "no_clip"
+                self._motion_wake.set()
+            if record["why"] is not None:
+                self._log_return()
             return record
-
-    def _return_start(self, s, now, welcome, report):
-        self._advance(now)
-        self._propose(s, now)
-        steps = deque(self._return_steps(welcome, report))
-        self._return = {"steps": steps, "part": None, "clip": None, "intent": None, "semantic": self.chooser.semantic}
-        if self._return_next():
-            self._propose(s, now)
-            return
-        self.last_return["why"] = "no_clip"
-        self._return_over()
-
-    def _return_due(self, s, now):
-        at, welcome, report = self._return_wait
-        pointing = self.director.pointing()
-        if not pointing and self.chooser.ready() and not self._seated:
-            self._return_wait = None
-            self._return_start(s, now, welcome, report)
-        elif pointing or now - at >= RETURN_WAIT:
-            self.last_return["why"] = "guide" if pointing else "not_ready"
-            self._return_over()
-
-    def _return_steps(self, welcome, report):
-        pack = self.chooser.pack
-        intent = lambda name: {"kind": "clause", "intent": name} \
-            if pack.primary(name) or pack.contexts.get("intent." + name) else None  # noqa: E731
-        greet, nod = intent("greet"), intent("acknowledge")
-        pool = {"kind": "event", "key": "user.greet"} if self.chooser.pool("user.greet") else None
-        steps = (("welcome", {"small": [nod or greet], "full": [pool, greet or nod], None: []}[welcome]),
-                 ("report", [intent("explain") if report else None]))
-        return [(part, [item for item in items if item is not None]) for part, items in steps if any(items)]
-
-    def _return_next(self):
-        ret = self._return
-        while ret["steps"]:
-            ret["part"], items = ret["steps"].popleft()
-            ret["clip"] = None
-            for item in items:
-                choices = self.chooser.send(item)
-                if item["kind"] == "clause":
-                    ret["intent"] = item["intent"]
-                elif not choices:
-                    self.chooser.drop_event(item["key"])
-                self._take(choices, "user", "return")
-                if choices:
-                    return True
-        return False
-
-    def _return_over(self):
-        ret, self._return, self._return_wait = self._return, None, None
-        if ret is not None and ret["intent"] is not None and self.chooser.semantic == ret["intent"]:
-            self.chooser.send({"kind": "semantic", "intent": ret["semantic"]})
-        self._log_return()
-
-    def _return_part(self, behavior_id, part):
-        self.records[behavior_id]["return"] = (self.last_return, part, self._return_played)
-
-    @staticmethod
-    def _return_receipt(returned, phase, reason):
-        record, part, played = returned
-        if phase == "running" and part not in record["played"]:
-            record["played"].append(part)
-            record["played"].sort(key=RETURN_PARTS.index)
-            played(part)
-        elif phase == "rejected":
-            record["why"] = reason
 
     def _log_return(self):
         r = self.last_return
         LOG.info("return performance row=%s played=%s why=%s", r["row"], ",".join(r["played"]) or "none", r["why"])
         self.lane.write("motion.returned", self.trace_id(), None,
                         {"row": r["row"], "played": list(r["played"]), "why": r["why"]})
-
-    def _lapsed(self):
-        self._returned = [i for i in self._returned if i in self.active]
-        return [] if self._return is not None else [self.active[i] for i in self._returned]
 
     def motion_state(self, body):
         with self._lock:
@@ -1101,22 +960,24 @@ class Spatial:
                 elif body["phase"] == "ended" or not body["busy"]:
                     self._user_play_over()
                 return
-            if self.chooser is not None and steps is not None:
-                if self.active.get(self._base_id) is record and record["ended"] is None:
-                    self._chain_state(record, steps, body)
+            clip = body["clip"]
+            if steps is not None and body["phase"] == "started" and clip in steps:
+                record["step"] = clip
+            if body["phase"] in ("cycle_end", "ended"):
+                self._came_free()
+            play = record and record.get("play")
+            if play is None or clip not in play.steps:
                 return
-            if self.chooser is None or record is None or not record["spec"].get("chosen") \
-                    or body["phase"] not in ("cycle_end", "ended"):
-                return
-            self._came_free()
-            clip = record["spec"]["clip"]["id"]
-            current, time_s, _ = self.chooser.playhead()
-            if current != clip:
-                return
-            if body["phase"] == "cycle_end":
-                self._report_cycle_end(clip, time_s)
-            else:
-                self.chooser.report_playhead(clip, self.chooser.pack.lengths[clip])
+            now = self.clock()
+            if body["phase"] == "started":
+                self.chooser.started(play, clip, now)
+                self._keep_base(record, clip)
+                if self._seen is not None and (rest := play.steps[play.steps.index(clip) + 1:]) \
+                        and play.one_by_one and clip != play.hold and record["ended"] is None:
+                    self._put(play, self._seen, now, rest[0], "after_exit")
+            elif body["phase"] == "cycle_end":
+                self.chooser.went_round(play, now)
+            self._motion_wake.set()
 
     def body_report(self, state):
         with self._lock:
@@ -1134,9 +995,10 @@ class Spatial:
             if before == "drag" and state["holder"] != "drag":
                 self.director.dropped(self.clock())
             if taken and not self._taken_from_chooser():
-                self._local_over()
+                self._came_free()
             if state["holder"] == "drag" and self._rising():
                 self._drop_deferred("user_drag")
+            self._motion_wake.set()
 
     def user_play(self, playing):
         with self._lock:
@@ -1161,23 +1023,11 @@ class Spatial:
                 self._cancel_each(lambda r: not self._table_own(r["spec"]), "replaced", "table")
             elif self._table is None and held:
                 self.director.forget()
-                self._hold_at = 0.0
-                if self.chooser is not None:
-                    self.chooser.interrupt(*self._played())
+                self._came_free()
+                self._motion_wake.set()
 
     def _table_own(self, spec):
         return spec["type"] == "perform" and (spec.get("action") or {}).get("id") in self._table
-
-    def _local_over(self):
-        """Under the lock: once her body is free, the base choices refused meanwhile go out from their chain's start."""
-        if self._taken_from_chooser() or self.chooser is None or self._seen is None:
-            return
-        refused, self._refused_local = self._refused_local, []
-        if self._sit() is not None and not self._seated:
-            return
-        if not self._from_start(refused):
-            self._hold_at = 0.0
-            self._hold(self._seen, self.clock())
 
     def _user_plays(self):
         return self._user_play or self._user_clip is not None or self.body_state.holder == "user"
@@ -1186,417 +1036,204 @@ class Spatial:
         self._user_play, self._user_clip = False, None
         self._came_free()
         self.director.forget()
-        if self.chooser is not None:
-            self.chooser.interrupt(*self._played())
+        self._motion_wake.set()
 
     def motion_step(self):
+        """What she does next, when anything changed or was due; the clock time it is due again, None while only the renderer
+        or an input can bring it."""
         if self._seen is None:
             self._seen = self.observe()
         with self._lock:
             if self.chooser is None:
-                return
-            now = self.clock()
-            self._advance(now)
-            self.director.on_loop(now, self._seen)
+                return None
+            s, now = self._seen, self.clock()
+            self._drain()
+            self.director.on_loop(now, s)
             sit = self._sit()
             if (sit is not None) != self._seated:
                 self._seated = sit is not None
-                if sit is None:
-                    if self._within in self.active:
-                        self._end(self.active[self._within], "replaced")
-                    self._within = None
-                    self.chooser.interrupt(*self._played())
-                self._input({"kind": "sit", "act": sit.get("seat_act")} if sit else {"kind": "stand"}, None)
+                self.chooser.send({"kind": "sit", "act": sit.get("seat_act")} if sit else {"kind": "stand"}, now)
             elif sit is not None and sit.get("seat_act") != self._act:
-                self._input({"kind": "sit_act", "act": sit.get("seat_act")}, None)
+                self.chooser.send({"kind": "sit_act", "act": sit.get("seat_act")}, now)
             self._act = sit and sit.get("seat_act")
-            posture = self._body_posture if self._seated else self.chooser.pack.posture(self._user_clip or self._played()[0])
+            posture = self._body_posture if self._seated else self.chooser.pack.posture(self._user_clip or self.chooser.clip)
             standing = (self._seated or posture == "stand") and self.body_state.holder not in SEATS \
                 and not any(r["phase"] == "running" and r["behavior"]["type"] in HELD for r in self.active.values())
             if (standing, posture) != (self._standing, self._body_posture):
                 self._standing, self._body_posture = standing, posture
                 self._publish_reactions()
-            if self._enter and not self._seated and self.stage() not in BLOCKING:
-                self._enter = False
-                self._input({"kind": "event", "key": "character.enter"}, None)
-            if self._return_wait is not None:
-                self._return_due(self._seen, now)
-            self._propose(self._seen, now)
-            self._hold(self._seen, now)
+            self._choose(s, now)
+            due = [self.chooser.due(now), self.director.loop_end, self._renew(s, now),
+                   self._retry_at if self._retry_at > now else None]
+            return min((at for at in due if at is not None), default=None)
 
     def _motion_loop(self, stop):
-        # frames follow the wall clock: a slow wake delays the choices, never their times
-        wait = MOTION_WAKE
-        failures = LoopFailures(LOG)
+        due, failures = None, LoopFailures(LOG)
         while True:
-            self._motion_wake.wait(wait)
+            self._motion_wake.wait(None if due is None else max(0.0, due - self.clock()))
             self._motion_wake.clear()
             if stop.is_set():
                 return
-            wait = MOTION_WAKE if self.avatar_visible() else None
-            if wait is None:
-                with self._lock:
-                    self._motion_at = None
-                continue
-            with failures("spatial.motion_step"):
-                self.motion_step()
-
-    def _advance(self, now):
-        if self._hidden_intent:  # motion_intent, without the lock, only appends: the places read here hold
-            at, item = self._hidden_intent.popleft()
-            for queued in [q for q in list(self._intents) if q[1]["kind"] == "intent" and q[0] <= at]:
-                self._intents.remove(queued)
-            self._intents.insert(sum(q[0] <= at for q in list(self._intents)), (at, item))
-        if self._yields():
-            # removed in place, as motion_intent appends unlocked
-            queued = list(self._intents)
-            newest = {q[1]["kind"]: q for q in queued}
-            for old in [q for q in queued if newest[q[1]["kind"]] is not q]:
-                self._intents.remove(old)
-        if self._motion_at is None or now < self._motion_at:
-            self._motion_at = now
-        self._motion_at = max(self._motion_at, now - CATCH_UP)
-        gate = self._gate()
-        if gate == "stage":
-            self._motion_at = now
-        s = self._seen
-        attending = bool(s and (_speech(s) or self.speaking(s) or _needs_user(s)))
-        if self._seated or self._return is not None or any(r["behavior"]["type"] in HELD for r in self.active.values()):
-            attending = None
-        for _ in range(int((now - self._motion_at) / FRAME + 1e-6)):
-            self._motion_at += FRAME
-            while self._due(self._motion_at):
-                self._input(self._intents.popleft()[1], None)
-            self._take(self.chooser.tick(FRAME, gate, attending=attending), None, "tick")
-        while self._due(now):
-            self._input(self._intents.popleft()[1], None)
-
-    def _due(self, at):
-        """Whether the first queued input goes in at clock time at: not over a transition, whose cut leaves a blend."""
-        if not self._intents or self._intents[0][0] > at or self.chooser.moving \
-                or self._return is None and self.performing() or self._yields():
-            return False
-        return self._intents[0][1]["kind"] != "quiet" or not self.returning()
+            due = None
+            if self.avatar_visible():
+                due = self.clock() + POLL
+                with failures("spatial.motion_step"):
+                    due = self.motion_step()
 
     def _yields(self):
         return self._blocked("body_locked:give_way") \
             or self._seen is not None and not self._seated and self.gives_way()
 
-    def _gate(self):
-        s = self._seen
-        if self.stage() == "offstage" or self.body_taken() or self._yields():
+    def _gate(self, s):
+        """MotionChooser.choose's gate."""
+        if self.stage() == "offstage" or self.body_taken() or self._yields() \
+                or (self._open_sit() is None if self._seated else self._held()):
             return "stage"
-        if s is not None and self.speaking(s) and not self.chooser.speaking:
-            return "speech"
-        return None
+        return "speech" if self.speaking(s) and not self.chooser.speaking else None
 
-    def _input(self, item, source):
-        if item["kind"] == "voice":
-            if item["on"] == self._voice:
-                return
-            self._voice = item["on"]
-        self._take(self.chooser.send(item), source, item["kind"])
+    def _held(self):
+        """Under the lock: whether something else than a clip of the chooser's has her body."""
+        return any(c1.contends(r["behavior"], {"type": "perform", "clip": {}}) and "play" not in r
+                   and set(r["behavior"]["channels"]) & set(c1.LAYER_CHANNELS["base"]) for r in self.active.values())
 
-    def _take(self, choices, source, kind):
-        blends = self.chooser.blends
-        if not (choices or blends):
-            return
-        cause = (self.trace_id(), None) if kind == "tick" else self.lane.newest or (self.trace_id(), None)
-        for attrs in blends:
-            self.lane.write("motion.blend", *cause, attrs)
-        blends.clear()
-        if choices:
-            clip, _, blend = self.chooser.playhead()
-            self._chosen += [(c, source, kind, blend if c["clip"] == clip else None, cause) for c in choices]
+    def _open_sit(self):
+        """The id of the sit she does not leave, within which clips play."""
+        return next((i for i, r in self.active.items() if r["behavior"]["type"] == "sit"
+                     and not (r.get("exiting") or r.get("leaving_seat"))), None)
 
-    def _propose(self, s, now):
-        chosen, self._chosen = self._chosen, []
-        for choice, source, kind, blend, cause in chosen:
-            self._choose(choice, source, kind, blend, s, now, cause)
+    def _attending(self, s):
+        if self._seated or any(r["behavior"]["type"] in HELD for r in self.active.values()):
+            return None
+        return bool(_speech(s) or self.speaking(s) or _needs_user(s))
 
-    def _choose(self, choice, source, kind, blend, s, now, cause):
-        clip, why = choice["clip"], choice["why"]
-        chosen = {"clip": clip, "why": why, "t_s": choice["t_s"], "cause": cause, "plan": choice["plan"]}
-        if self._table is not None:
-            self._trace_chosen(chosen, None, None)
-            self.chooser.refused(choice["plan"], "table", *self._played())
-            return
-        if self._seated:
-            self._choose_within(choice, source, blend, s, now, chosen)
-            return
-        if choice["kind"] == "seat":
-            self._trace_chosen(chosen, None, None)
-            self.chooser.refused(choice["plan"], "stand")
-            return
-        if clip in self.chooser.walks:
-            self._trace_chosen(chosen, None, None)
-            played = self.chooser.walks[clip][1](lambda spec: self.submit(spec, s, now)[:2])
-            if played and played["accepted"]:
-                self.chooser.interrupt(*self._played())
-            else:
-                self.chooser.refused(choice["plan"], (played or {}).get("reason"), *self._played())
-            return
-        ret = self._return
-        if ret is not None and ret["clip"] is not None and clip not in self.chooser.pack.chain(ret["clip"]):
-            pointing = self.director.pointing()
-            if not pointing and self._return_next():
-                self._trace_chosen(chosen, None, None)
-                return
-            if pointing and ret["steps"]:
-                self.last_return["why"] = "guide"
-            self._return_over()
-            ret = None
-            if pointing:
-                self.wake()
-        elif ret is not None and ret["clip"] is None and not (choice.get("stage") or choice.get("toward")):
-            ret["clip"] = clip
-        if kind == "clause" and choice.get("stage"):
-            self._staged = choice["stage"]
-            self._trace_chosen(chosen, None, None)
-            return
-        overlay = kind == "clause" or choice["kind"] == "gesture" or clip == self._staged \
-            or self._overlay is not None and _chained(choice, self._overlay)
-        base = self.active.get(self._base_id)
-        steps = self._steps(base)
-        if not overlay:
-            self._overlay = None
-            if steps is not None and clip in steps[1:] and _chained(choice):
-                self._chain_step(base, steps, clip)
-                self.chooser.commit(choice["plan"])
-                self._trace_chosen(chosen, "base", base["behavior"]["behavior_id"])
-                return
-            if steps is not None and base.get("ending"):
-                if self._waiting is None or self._waiting[0] != base["behavior"]["behavior_id"]:
-                    self._waiting = (base["behavior"]["behavior_id"], [])
-                self._waiting[1].append((choice, source, kind, blend, cause))
-                self._trace_chosen(chosen, None, None)
-                return
-            if steps is None and base is not None and base["spec"]["clip"]["id"] == clip:
-                self.chooser.commit(choice["plan"])
-                self._trace_chosen(chosen, "base", base["behavior"]["behavior_id"])
-                return
-        spec = self._chosen_spec(clip, "overlay" if overlay else "base",
-                                 "user" if ret is not None else source or self._source(choice), why, blend)
-        single = overlay or ret is not None or choice["kind"] == "bridge" or _chained(choice)
-        chain = None if single else self._chain_clip(clip)
-        if chain is not None:
-            self._chain_spec(spec, chain)
-        restart = chain is not None and steps is not None and steps[0] == clip
-        if ret is not None:
-            spec["priority"] = RETURN_PRIORITY
-        left = self._return_left(base) if not overlay and _chained(choice) and choice["step"] == "exit" else 0.0
-        if left > 0:
-            spec.update(start="after_exit", lifetime=spec["lifetime"] + left)
-        if self._user_plays() and not overlay:
-            admitted, refused = False, "user_play"
-            self._trace_chosen(chosen, "base", None, spec, refused)
-        elif self.busy_on(spec["type"], spec["target"], _key(spec)):
-            admitted, refused = False, "busy"
-        else:
-            if restart:
-                self._end(base, "replaced")
-                if self.admit(spec, s, now, self._lapsed())[0]:
-                    self._cancel(base, "replaced", "_choose")
-            admitted, refused, behavior_id = self._send(spec, s, now, self._lapsed(), chosen)
-            if restart and not admitted:
-                self._restore(base["behavior"]["behavior_id"], now)
-        if ret is not None and admitted:
-            self._returned.append(behavior_id)
-            if not (choice.get("stage") or choice.get("toward")):
-                self._return_part(behavior_id, ret["part"])
+    def _choose(self, s, now):
+        """Under the lock: sends what the chooser wants next."""
+        chooser, gate = self.chooser, self._gate(s)
+        if self._enter and not self._seated and self.stage() not in BLOCKING:
             self._enter = False
-        elif ret is not None:
-            self.last_return["why"] = refused
-            self._return_over()
-        if not admitted:
-            if refused == "local" and not overlay:
-                self._refused_local.append((choice, source, kind, blend, cause))
-            elif refused in LASTING:
-                self.chooser.interrupt(*self._played())
-            elif refused != "local":
-                self.chooser.refused(choice["plan"], refused, *self._played())
-        elif overlay:
-            self._overlay, self._staged = clip, None
-        else:
-            self._new_base(now, behavior_id)
-            self._base_since = self.chooser.t_s + left
-            self._held = True
-            if left > 0:
-                self.chooser.report_playhead(clip, -left)
+            chooser.send({"kind": "event", "key": "character.enter"}, now)
+        overlay = chooser.choose_overlay(now, gate)
+        if overlay is not None:
+            self._put(overlay, s, now)
+        if now < self._retry_at or self._seated and self.director.loop_end is not None:  # she is about to stand up
+            return
+        play = chooser.choose(now, gate, self._attending(s))
+        if play is None:
+            return
+        if play is chooser.play:
+            self._release(play, s, now)
+        elif not self._put(play, s, now) and chooser.play is None and play.kind[0] != "rest" and not self._seated:
+            self._put(chooser.rest(), s, now)
 
-    def _choose_within(self, choice, source, blend, s, now, chosen):
-        clip, why = choice["clip"], choice["why"]
-        sit = next((r for r in self.active.values() if r["behavior"]["type"] == "sit"), None)
-        if self._user_plays():
-            self._trace_chosen(chosen, "base", None, self._chosen_spec(clip, "base", source or self._source(choice), why,
-                                                                       blend), "user_play")
-            self.chooser.refused(choice["plan"], "user_play")
-            return
-        if sit is None or sit.get("exiting") or sit.get("leaving_seat") or not self.chooser.seated:
-            self._trace_chosen(chosen, None, None)
-            return
-        within = self.active.get(self._within)
-        if choice["kind"] == "seat":
-            if choice["move"] == "loop" and within is not None and within["spec"].get("loop"):
-                self._end(within, "expired")
-                fade = round(min(max(WITHIN_FADE, blend or 0.0), c1.FADE_S[1]), 3)
-                self._cancel(within, "expired", "_choose_within", mode="fade_out", fade_s=fade)
-            self.chooser.commit(choice["plan"])
-            self._trace_chosen(chosen, "base", sit["behavior"]["behavior_id"])
-            return
-        spec = self._chosen_spec(clip, "base", source or self._source(choice), why, blend)
-        spec["within"] = sit["behavior"]["behavior_id"]
-        if self.busy_on(spec["type"], spec["target"], _key(spec)):
-            self.chooser.refused(choice["plan"], "busy")
-            return
-        admitted, refused, behavior_id = self._send(spec, s, now, chosen=chosen)
+    def _put(self, play, s, now, clip=None, start=None):
+        """Under the lock: sends play, or its step clip where the renderer plays no chain; whether it went out."""
+        chooser, first = self.chooser, clip is None
+        clip = clip or play.steps[0]
+        if clip in chooser.walks:
+            self.lane.write("motion.chosen", self.trace_id(), None, {"clip": clip, "why": play.why, "layer": None, "behavior_id": None})
+            played = chooser.walks[clip][1](lambda spec: self.submit(spec, s, now)[:2])
+            if played and played["accepted"]:
+                chooser.ran(play)
+                return True
+            self._try_later(now)
+            return False
+        spec = self._play_spec(play, clip, start or play.start)
+        spec["follows"] = not first
+        if play.seated and (sit := self._open_sit()) is not None:
+            spec["within"] = sit
+        elif play.seated and play.layer == "base":  # she is about to leave the seat
+            chooser.over(play, now)
+            return False
+        admitted, _, behavior_id = self._send(spec, s, now, play=play)
         if admitted:
-            self._within = behavior_id
-        elif refused not in LASTING:
-            self.chooser.refused(choice["plan"], refused)
+            play.id = behavior_id
+            if first:
+                chooser.sent(play)
+            self._retry, self._retry_at = 0.0, -math.inf
+        elif first:
+            self._try_later(now)
+        else:  # the rest of a play whose next clip is refused
+            chooser.over(play, now)
+        return admitted
 
-    def _new_base(self, now, behavior_id):
-        self._refused_local = []
-        self._base_id = behavior_id
-        record = self.active[self._base_id]
-        spec = record["spec"]
-        kept = {"pack": self.chooser.pack.id, "clip": spec["clip"]["id"],
-                "until_ms": min(record["behavior"]["expires_at_ms"], int((now + spec["ttl_s"]) * 1000))} \
-            if spec.get("loop") else None
-        if kept != self._kept_base or self._unsaved:
+    def _try_later(self, now):
+        self._retry = min(max(RETRY[0], 2 * self._retry), RETRY[1])
+        self._retry_at = now + self._retry
+
+    def _release(self, play, s, now):
+        """Under the lock: the loop play holds ends: a chain goes on with its way out, a seat's loop goes back to the seat's own."""
+        play.released, record = True, self.active.get(play.id)
+        if record is None:
+            self.chooser.over(play, now)
+        elif not play.seated:
+            self._cancel(record, "exit", "_release", condition="request_end")
+        elif play.hold != play.steps[-1]:
+            self._put(play, s, now, play.steps[-1], "cycle_end")
+        else:
+            self._cancel(record, "expired", "_release", mode="fade_out", fade_s=SEAT_FADE)
+            self._end(record, "expired")
+
+    def _renew(self, s, now):
+        """Under the lock: renews the loop she holds; the clock time that is due next, None without one."""
+        play = self.chooser.play
+        record = play and self.active.get(play.id)
+        if record is None or not (record["spec"].get("loop") or play.hold is not None) or play.released:
+            return None
+        lead = LOOP_RENEW + (0.0 if play.one_by_one else self._way_out(play))
+        due = record["behavior"]["expires_at_ms"] / 1000 - lead
+        if now < due:
+            return due
+        if self.body_taken() or self._blocked("body_locked:give_way") or any(r.get("exiting") for r in self.active.values()):
+            return now + RETRY[0]
+        spec = {k: v for k, v in record["spec"].items() if k != "start"}
+        admitted, _, behavior_id = self._send(spec, s, now, play=play, renews=record)
+        if not admitted:
+            return now + RETRY[0]
+        play.id, renewed = behavior_id, self.active[behavior_id]
+        if "step" in record:
+            renewed["step"] = record["step"]
+        self._keep_base(renewed, play.step)
+        return renewed["behavior"]["expires_at_ms"] / 1000 - lead
+
+    def _way_out(self, play):
+        """Seconds of the clips after the loop play holds."""
+        return sum(self.chooser.pack.lengths[c] for c in play.steps[play.steps.index(play.hold) + 1:]) if play.hold else 0.0
+
+    def _keep_base(self, record, clip):
+        """The loop a restart within its time goes on from."""
+        kept = {"pack": self.chooser.pack.id, "clip": clip, "until_ms": record["behavior"]["expires_at_ms"]} \
+            if self.chooser.pack.loop(clip) and "within" not in record["spec"] and record["spec"]["layer"] == "base" else None
+        if record["spec"]["layer"] == "base" and (kept != self._kept_base or self._unsaved):
             self._kept_base = kept
             self._save()
 
-    def _return_left(self, base):
-        """Seconds on the chooser's clock; 0 for any clip but the return's one-shot."""
-        if base is None or base["behavior"]["behavior_id"] not in self._returned or base["spec"].get("loop"):
-            return 0.0
-        played = self.chooser.t_s - self._base_since
-        return max(0.0, self.chooser.pack.lengths[base["spec"]["clip"]["id"]] - played)
-
-    def _hold(self, s, now):
-        if self.body_taken() or self._blocked("body_locked:give_way") or any(r.get("exiting") for r in self.active.values()):
-            return
-        base = self.active.get(self._base_id)
-        steps = self._steps(base)
-        if steps is not None and not base.get("ending") and self.chooser.playhead()[0] not in steps:
-            steps = None  # the chooser left it while its choice could not go out: its loop takes the base layer
-        # a released chain is not renewed: at least LOOP_RENEW of its ttl_s is left for the steps after its hold
-        renewed = base is not None and (base["spec"].get("loop") or steps is not None
-                                        and "hold" in base["spec"]["clip"] and not base.get("ending"))
-        if renewed and base["behavior"]["expires_at_ms"] <= (now + LOOP_RENEW) * 1000:
-            spec = {k: v for k, v in base["spec"].items() if k != "start"}
-            if self._return is None:
-                spec["priority"] = 0
-            if self.busy_on(spec["type"], spec["target"], _key(spec)):
-                return
-            admitted, _, behavior_id = self._send(spec, s, now, self._lapsed(), renews=base)
-            if admitted:
-                self._new_base(now, behavior_id)
-                if "step" in base:
-                    self.active[self._base_id]["step"] = base["step"]
-            return
-        if steps is not None:
-            return
-        clip, _, blend = self.chooser.playhead()
+    def _play_spec(self, play, clip, start):
         pack = self.chooser.pack
-        if self._seated or now < self._hold_at or not pack.loop(clip) \
-                or base is not None and base["spec"]["clip"]["id"] == clip:
-            return
-        if blend is None:
-            blend = pack.blend_in.get(clip, pack.crossfade)
-        spec = self._chosen_spec(clip, "base", self._source(), "hold", blend)
-        if self.busy_on(spec["type"], spec["target"], _key(spec)):
-            return
-        if not spec.get("rest") and self.gives_way():
-            return
-        r = self.chooser.requested
-        if r is not None and clip != r.start and clip in pack.chain(r.start) and clip not in pack.idle_bases:
-            self.chooser.interrupt(*self._played(), resume=True)
-            return
-        self._hold_at = now + HOLD_RETRY
-        if not self._held:
-            spec["start"] = "sync"
-        admitted, _, behavior_id = self._send(spec, s, now, self._lapsed())
-        if admitted:
-            self._new_base(now, behavior_id)
-            self._base_since = self.chooser.t_s
-            self._held = True
-
-    def _source(self, choice=None):
-        """choice: None for the chooser's loop held again."""
-        base = self.active.get(self._base_id)
-        if self._gate() == "speech":
-            bases = self.chooser.pack.idle_bases
-            if choice is None or choice.get("toward") in bases or choice["clip"] in bases:
-                return "speech"
-        if choice is not None and base is not None and _chained(choice, base["spec"]["clip"]["id"]):
-            return base["spec"]["trigger"]["source"]
-        if choice is not None and (choice.get("pool") or "").startswith("session."):
-            return "session"
-        return "speech" if self.chooser.speaking else "tick"
-
-    def _chosen_spec(self, clip, layer, source, why, blend):
-        pack = self.chooser.pack
-        loop = layer == "base" and pack.loop(clip)
-        rest = loop and clip in pack.idle_bases
-        ttl = REST_TTL if rest else LOOP_TTL
-        spec = _spec("perform", None, source, why, 0, c1.LAYER_CHANNELS[layer], (),
-                     ttl if loop else pack.lengths[clip] + ONE_SHOT_WAIT)
-        spec.update(clip={"id": clip}, layer=layer, chosen=True)
-        if loop:
-            spec.update(loop=True, ttl_s=ttl, rest=rest)
-        if blend is not None:
-            spec["blend_s"] = round(min(blend, c1.BLEND_S[1]), 3)
+        source = "user" if play.ask is not None and play.ask.ran is not None else "session" if play.kind[0] == "session" \
+            else "speech" if self.chooser.speaking or play.kind[0] == "rest" and self.speaking(self._seen) else "tick"
+        spec = _spec("perform", None, source, play.why, 0, c1.LAYER_CHANNELS[play.layer], (), None)
+        spec.update(clip={"id": clip}, layer=play.layer, start=start, chosen=True)
+        after = [] if play.one_by_one else play.steps[1:]
+        if after:
+            spec["clip"]["chain"] = after
+            if play.timed:
+                spec["clip"]["hold_s"] = {c: round(t, 3) for c, t in play.timed.items()}
+        if after and play.hold is not None:
+            exits = pack.entries.get(play.hold)
+            spec["clip"].update(hold=play.hold, release="now" if exits is not None and exits.exits_at_once else "cycle_end")
+            lifetime = min(LOOP_TTL + self._way_out(play), REST_TTL)
+            spec.update(exit=["request_end"], ttl_s=lifetime, lifetime=lifetime)
+        elif not after and play.layer == "base" and pack.loop(clip):
+            rest = clip in pack.idle_bases
+            spec.update(loop=True, rest=rest, ttl_s=REST_TTL if rest else LOOP_TTL, lifetime=REST_TTL if rest else LOOP_TTL)
+        else:
+            before = self.chooser.overlay.step if play.layer == "overlay" and self.chooser.overlay is not None else self.chooser.clip
+            waits = 0.0 if start == "now" else pack.lengths[before or clip]
+            spec["lifetime"] = waits + sum(max(pack.lengths[c], pack.goes_on_at(c) or 0.0) for c in [clip, *after]) + ONE_SHOT_WAIT
         return spec
 
-    def _chain_clip(self, clip):
-        """The clip object of the chain that starts at clip, None when its clips go out one perform each: a renderer's
-        chain has timed loops, one held loop and its exit; variants, detours and source returns stay the chooser's."""
-        chooser, pack = self.chooser, self.chooser.pack
-        if clip in pack.landings:
-            return None
-        held, steps = pack.requested_loop(clip), pack.held_chain(clip)
-        if held is not None:
-            r, e = chooser.requested, pack.entries[held]
-            if r is None or r.start != clip or r.stopping or r.owner[0] not in ("activity", "session") \
-                    or e.idle_variants or pack.posture(held) != "stand":
-                return None
-        if not 2 <= len(steps) <= c1.CHAIN_MAX + 1 or len(set(steps)) < len(steps):
-            return None
-        timed = {}
-        for i, c in enumerate(steps):
-            rule, e = pack.rules.get(c), pack.entries.get(c)
-            if rule is None or rule.return_clip:
-                return None
-            if c != held and rule.loop:
-                if e is None or e.hold_seconds is None or held is not None and i > steps.index(held) \
-                        or not round(e.hold_seconds, 3) > 0:
-                    return None
-                timed[c] = round(e.hold_seconds, 3)
-        if held is not None and sum(pack.lengths[c] for c in steps[steps.index(held):]) > LOOP_RENEW:
-            return None
-        chain = {"id": clip, "chain": steps[1:]}
-        if held is not None:
-            chain.update(hold=held, release="now" if pack.entries[held].exits_at_once else "cycle_end")
-        if timed:
-            chain["hold_s"] = timed
-        return chain
-
-    def _chain_spec(self, spec, chain):
-        pack = self.chooser.pack
-        for key in ("loop", "ttl_s", "rest"):
-            spec.pop(key, None)
-        spec["clip"] = chain
-        if "hold" in chain:
-            spec.update(exit=["request_end"], ttl_s=LOOP_TTL, lifetime=LOOP_TTL)
-        else:
-            timed = chain.get("hold_s", {})
-            spec["lifetime"] = sum(pack.lengths[c] + timed.get(c, 0.0) for c in [chain["id"]] + chain["chain"]) \
-                + ONE_SHOT_WAIT
-
     def _length(self, spec):
-        """Seconds a one-shot perform plays; None for a loop, a held chain, clips without a chooser or another type."""
+        """Seconds a one-shot perform plays from its start; None for a loop, a held chain, clips without a chooser or another type."""
         if spec["type"] != "perform" or spec.get("loop"):
             return None
         payload = spec.get("motion") or spec.get("action")
@@ -1612,73 +1249,6 @@ class Spatial:
         """The clips a chain perform plays, its first one first; None for any other record or none."""
         clip = record and record["spec"].get("clip") or {}
         return [clip["id"]] + clip["chain"] if "chain" in clip else None
-
-    def _chain_step(self, record, steps, clip):
-        hold = record["spec"]["clip"].get("hold")
-        at = steps.index(clip)
-        if hold is not None and at > steps.index(hold) or hold is None and at == len(steps) - 1:
-            if hold is not None and not record.get("ending"):
-                self._cancel(record, "exit", "_chain_step", condition="request_end")
-            record["ending"] = True
-
-    def _report_cycle_end(self, clip, time_s):
-        length = self.chooser.pack.lengths[clip]
-        self.chooser.report_playhead(clip, max(1, round(time_s / length)) * length)
-
-    def _chain_state(self, record, steps, body):
-        if body["phase"] in ("cycle_end", "ended"):
-            self._came_free()
-        clip, (current, time_s, _) = body.get("clip"), self.chooser.playhead()
-        if body["phase"] == "started" and clip in steps \
-                and ("step" not in record or steps.index(clip) > steps.index(record["step"][0])):
-            record["step"] = (clip, self.chooser.t_s)
-        if clip not in steps or current not in steps:
-            return
-        at, on, hold = steps.index(clip), steps.index(current), record["spec"]["clip"].get("hold")
-        if at < on or hold is not None and on <= steps.index(hold) < at:
-            return
-        pack = self.chooser.pack
-        if at > on and body["phase"] == "started":
-            self.chooser.report_playhead(clip, 0.0)
-            self._chain_step(record, steps, clip)
-        elif at == on and body["phase"] == "cycle_end":
-            self._report_cycle_end(clip, time_s)
-        elif at == on and body["phase"] == "ended" and not pack.loop(clip):
-            self.chooser.report_playhead(clip, pack.lengths[clip])
-
-    def _chain_over(self, record, phase):
-        waiting, self._waiting = self._waiting, None
-        if phase != "completed":
-            self.chooser.interrupt(*self._played())
-            return
-        pack, steps = self.chooser.pack, self._steps(record)
-        current = self.chooser.playhead()[0]
-        if waiting is not None and waiting[0] == record["behavior"]["behavior_id"] and self._seen is not None \
-                and self._from_start(waiting[1]):
-            return
-        if current in steps:
-            last = steps[-1]
-            self.chooser.report_playhead(last, max(pack.lengths[last], record["spec"]["clip"].get("hold_s", {})
-                                                   .get(last, 0.0)))
-
-    def _from_start(self, choices):
-        chain, at = self.chooser.pack.chain, len(choices) - 1
-        while at > 0 and choices[at][0]["clip"] in chain(choices[at - 1][0]["clip"]):
-            at -= 1
-        if at < 0 or self.chooser.playhead()[0] not in chain(choices[at][0]["clip"]):
-            return False
-        choice, source, kind, blend, cause = choices[at]
-        self.chooser.report_playhead(choice["clip"], 0.0)
-        self._choose(choice, source, kind, blend, self._seen, self.clock(), cause)
-        return True
-
-    def _played(self):
-        """(clip, seconds into it) of the base layer; without a chosen perform the renderer's default, the overview."""
-        base = self.active.get(self._base_id)
-        if base is not None:
-            clip, since = base.get("step") or (base["spec"]["clip"]["id"], self._base_since)
-            return clip, self.chooser.t_s - since
-        return self.chooser.pack.overview, 0.0
 
     def _exit(self, s):
         speech = _speech(s)
@@ -1781,7 +1351,7 @@ class Spatial:
         return state is None or state["holder"] in TAKEN
 
     def returning(self):
-        return self._return is not None or self._return_wait is not None
+        return self.chooser is not None and self.chooser.welcomes()
 
     def performing(self):
         return self._rising() or any(self._committed(r) and r["spec"].get("layer") != "overlay"
@@ -1789,6 +1359,7 @@ class Spatial:
 
     def _came_free(self):
         self._frees += 1
+        self._retry_at = -math.inf
 
     def posture(self):
         if self._sit() is not None:
@@ -1833,7 +1404,10 @@ class Spatial:
 
     def loop_left(self):
         """Seconds; None when unknown."""
-        return self.chooser.loop_left() if self.chooser is not None else None
+        return self.chooser.loop_left(self.clock()) if self.chooser is not None else None
+
+    def seat_act_left(self):
+        return self.chooser.seat_act_left(self.clock()) if self.chooser is not None else 0.0
 
     def set_activity(self, name, mood):
         self.motion({"kind": "activity", "activity": name, "mood": mood})
@@ -1843,9 +1417,7 @@ class Spatial:
             return self.chooser is not None and self.chooser.fidget(mood)
 
     def acting(self, name):
-        return self.chooser is not None and (
-            any(item["kind"] == "activity" and item["activity"] == name for _, item in tuple(self._intents))
-            or self.chooser.acting(name))
+        return self.chooser is not None and self.chooser.acting(name)
 
     def submit(self, spec, s, now, lapsed=(), renews=None):
         admitted, reason, behavior_id = self._send(spec, s, now, lapsed, renews=renews)
@@ -1867,23 +1439,20 @@ class Spatial:
         self._end(record, reason)
         self._cancel(record, reason, source, **fields)
 
-    def _send(self, spec, s, now, lapsed=(), chosen=None, renews=None):
+    def _send(self, spec, s, now, lapsed=(), play=None, renews=None):
+        if renews is not None:
+            lapsed = [r for r in self.active.values()
+                      if r is renews or r["spec"].get("within") == renews["behavior"]["behavior_id"]]
         admitted, reason = self.admit(spec, s, now, lapsed)
-        if not admitted and spec.get("chosen") and reason in GATED:
-            if chosen is not None:
-                self._trace_chosen(chosen, None, None)
-            return admitted, reason, None
         if not admitted:
             if reason == "busy" and spec.get("chosen") and renews is None:
                 self._latch_busy(spec)
             self._refused[reason] = self._refused.get(reason, 0) + 1
             LOG.debug("behavior %s from %s refused: %s", spec["type"], spec["trigger"]["source"], reason)
-            if chosen is not None:
-                self._trace_chosen(chosen, spec["layer"], None, spec, reason)
-            elif "trace_turn_id" not in spec:
+            if "trace_turn_id" not in spec:
                 self._trace_refused(spec, reason, *self._cause(spec, renews))
             return admitted, reason, None
-        trace_id, cause = (chosen["cause"][0], None) if chosen is not None else self._cause(spec, renews)
+        trace_id, cause = self._cause(spec, renews)
         trace_epoch = spec.get("trace_epoch") or self.trace_epoch()
         self._count += 1
         behavior_id = spec.get("behavior_id") or f"b-{self.epoch}-{self._count}"
@@ -1899,8 +1468,6 @@ class Spatial:
         kept = [r for r in gone if (renewal or renews is not None) and named is not None
                 and r["spec"].get("within") == named["behavior"]["behavior_id"]]
         gone = [r for r in gone if r not in kept]
-        if spec["priority"] <= 1 and _waits(spec) and any(self._committed(r) for r in gone):
-            spec["start"] = "after_exit"
         behavior = {"behavior_id": behavior_id, "type": spec["type"], "target": spec["target"],
                     "trigger": dict(spec["trigger"]), "display_session": spec["display_session"],
                     "turn_id": spec["turn_id"], "turn_generation": self.generation(), "priority": spec["priority"],
@@ -1914,7 +1481,7 @@ class Spatial:
         for record in gone:
             if record is not named:
                 self._cancel(record, "replaced", "_send")
-            self._end(record, "replaced")
+            self._end(record, "replaced", by=play)
         for record in kept:
             record["spec"]["within"] = record["behavior"]["within"] = behavior_id
         seq = self.publish("behavior", behavior)
@@ -1925,14 +1492,14 @@ class Spatial:
                   "session": (spec["display_session"], (spec["trigger"]["event"] or "").removeprefix("session_state:"))}
         if renewal and "running_at" in named:
             record["running_at"] = named["running_at"]
-        if chosen is not None:
-            record["plan"] = chosen["plan"]
-            self.chooser.commit(chosen["plan"])
+        if play is not None:
+            record["play"] = play
         self.active[behavior_id] = self.records[behavior_id] = record
         while len(self.records) > KEPT + len(self.active):
             del self.records[next(i for i in self.records if i not in self.active)]
-        if chosen is not None:
-            cause = self._trace_chosen(chosen, spec["layer"], behavior_id)
+        if play is not None and renews is None:
+            cause = self.lane.write("motion.chosen", trace_id, cause, {
+                "clip": spec["clip"]["id"], "why": play.why, "layer": play.layer, "behavior_id": behavior_id})
         if "trace_turn_id" not in spec:
             renewed = renews if renews is not None else named if renewal else None
             target = spec["target"] or {}
@@ -1960,26 +1527,20 @@ class Spatial:
             return self.trace_id(), None
         return self.lane.newest or (self.trace_id(), None)
 
-    def _trace_chosen(self, chosen, layer, behavior_id, spec=None, refused=None):
-        """Its event_id. layer None: it proposed no perform."""
-        trace_id, cause = chosen["cause"]
-        event_id = self.lane.write("motion.chosen", trace_id, cause, {
-            "clip": chosen["clip"], "why": chosen["why"], "layer": layer, "behavior_id": behavior_id,
-            "t_s": chosen["t_s"]})
-        if refused is not None:
-            self._trace_refused(spec, refused, trace_id, event_id)
-        return event_id
-
     def _trace_refused(self, spec, reason, trace_id, cause):
         self.lane.write("behavior.refused", trace_id, cause, {
             "behavior_type": spec["type"], "trigger_source": spec["trigger"]["source"],
             "trigger_event": spec["trigger"]["event"], "priority": spec["priority"],
             "channels": list(spec["channels"]), "reason": reason})
 
-    def _end(self, record, why):
+    def _end(self, record, why, by=None):
+        """by: the chooser's play that takes its place."""
         record["ended"] = why
         self.active.pop(record["behavior"]["behavior_id"], None)
         self.records.move_to_end(record["behavior"]["behavior_id"])
         if why != "replaced":
             self._came_free()
+        play = record.get("play")
+        if play is not None and by is None and play.id == record["behavior"]["behavior_id"]:
+            self.chooser.over(play, self.clock(), expired=why == "expired")
         self.director.on_dropped(record, why)

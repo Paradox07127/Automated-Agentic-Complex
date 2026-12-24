@@ -16,7 +16,7 @@ The switches are under **Window Interaction** in [Settings › Desktop](app:sett
 | What she does | Set by | Default |
 | --- | --- | --- |
 | Sits on top of a window by herself, and moves with it when the window moves | [Allow Sitting on Window Tops](app:settings/desktop/beh.sit) | On |
-| Stands next to a window and holds on to it | [Allow Leaning on Window Edges](app:settings/desktop/beh.lean) | On |
+| Hooks her fingers on the edge of a window for a few seconds when she stops beside it | [Allow Leaning on Window Edges](app:settings/desktop/beh.lean) | On |
 | When you put her at the side of a window, she pushes the window a little | [Allow Operator to Nudge Windows](app:settings/desktop/beh.push) | Off |
 | Her body swings while you drag her | [Drag Inertia](app:settings/behavior/beh.inertia) | On |
 | Walks a little way behind a window, then leans out from the side | No switch of its own | On |

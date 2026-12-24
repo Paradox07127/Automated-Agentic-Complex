@@ -52,7 +52,7 @@ All in [Settings › Operator](app:settings/behavior/beh.mouse). They apply to e
 | Setting | Effect | Default |
 | --- | --- | --- |
 | [Look at the Mouse Pointer](app:settings/behavior/beh.mouse) | She looks at the mouse while it moves, and looks elsewhere about 4 seconds after it stops | On |
-| [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a few minutes away, she glances at you; after more than 10 minutes away, she says hello | On |
+| [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a few minutes away, she glances at you; after more than 10 minutes away, she says hello. In a seat she looks up at you and waves | On |
 | [Expressions Synced with Voice](app:settings/behavior/beh.face) | While she talks, her face follows the mood of what she says | On |
 | [Hair and Clothing Physics](app:settings/behavior/beh.physics) | Hair and clothes swing with her movements | On |
 | [Enhanced Physics for Dances and Motion Capture](app:settings/behavior/beh.importedPhysics) | When she plays an imported dance, a generated motion or a video motion capture, her clothes and hair are less likely to pass through her body. Her own built-in motions are not affected | On |

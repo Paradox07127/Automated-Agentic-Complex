@@ -32,12 +32,6 @@ class DirectedCase(SpatialCase):
         self.spatial.director.behavior = Behavior(
             self.registry.set_activity, lambda *_: None, clock=lambda: self.now, routine=self.routine)
 
-    def run_clock(self, seconds):
-        for _ in range(round(seconds / spatial.MOTION_WAKE)):
-            self.now += spatial.MOTION_WAKE
-            self.spatial.motion_step()
-            self.flush()
-
     def scene(self, scene, seq=1):
         """The shell's window scene, her body its visual too."""
         self.spatial.window_scene.post(seq, {"visual": dict(scene["body"]), "her": "free",
@@ -48,7 +42,7 @@ class DirectedCase(SpatialCase):
         """Her routine sits her down on the floor with rising_pack's chooser, and her seat's enter plays."""
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        self.spatial.use_motion(MotionChooser(rising_pack(root)))
+        self.wear(MotionChooser(rising_pack(root)))
         self.spatial._enter = False  # no entrance
         self.flush()
         self.use(Prefer())
@@ -286,13 +280,13 @@ class LeavingSeatTest(DirectedCase):
     def test_a_seat_the_renderer_is_leaving_gets_no_more_gestures_and_the_next_one_does(self):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        self.spatial.use_motion(MotionChooser(families_pack(root)))
+        self.wear(MotionChooser(families_pack(root)))
         self.use(Prefer())
 
         def sit():
             self.do("quiet_sit")
             sat = next(m["behavior_id"] for m in reversed(self.sent) if m["type"] == "sit")
-            for _ in range(300):
+            for _ in range(600):
                 self.run_clock(0.1)
                 if self.sent[-1].get("within") == sat:
                     return sat
@@ -300,6 +294,7 @@ class LeavingSeatTest(DirectedCase):
 
         first = sit()
         gestures = [m["behavior_id"] for m in self.sent if m.get("within") == first]
+        self.undresses(gestures[-1])
         self.assertEqual(self.receipt(gestures[-1], "rejected", "target_gone"), (True, None))
         self.run_clock(30)
         self.assertEqual([m["behavior_id"] for m in self.sent if m.get("within") == first], gestures)
@@ -307,6 +302,7 @@ class LeavingSeatTest(DirectedCase):
         self.run_clock(5)
         second = sit()
         gestures = [m["behavior_id"] for m in self.sent if m.get("within") == second]
+        self.undresses(gestures[-1])
         self.receipt(gestures[-1], "completed")
         self.spatial.body_action({"kind": "give_way_stand", "phase": "started", "window_id": None, "reason": None})
         self.run_clock(30)
@@ -315,7 +311,7 @@ class LeavingSeatTest(DirectedCase):
 
 class FullscreenTest(DirectedCase):
     def test_a_fullscreen_video_keeps_her_at_the_edge_but_not_frozen_in_one_pose(self):
-        self.spatial.use_motion(MotionChooser(PACK))
+        self.wear(MotionChooser(PACK))
         self.directed()
         self.do("walk")
         self.spatial.stage = lambda: "quiet"

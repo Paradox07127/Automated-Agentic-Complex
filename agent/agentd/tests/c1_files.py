@@ -48,8 +48,8 @@ def _play(m):
         problems.append("loop is true or false, and only on a base perform")
     if "ttl_s" in m and not TTL_S[0] <= m["ttl_s"] <= TTL_S[1]:
         problems.append(f"ttl_s is a number in {TTL_S[0]}-{TTL_S[1]}")
-    if "within" in m and (layer != "base" or "clip" not in m):
-        problems.append("within is only on a base clip perform")
+    if "within" in m and "clip" not in m:
+        problems.append("within is only on a clip perform")
     return problems
 
 
