@@ -39,6 +39,7 @@ class FailureCodeTest(unittest.TestCase):
 class RouteErrorTest(unittest.TestCase):
     def setUp(self):
         support.enable_plugins(self)
+        self.enterContext(patch("daemon.announce.WINDOW_S", 0.0))  # before the tick loop plans its first flush
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         support.give_stores(self, self.server)
         self.lines = []
@@ -54,13 +55,12 @@ class RouteErrorTest(unittest.TestCase):
 
     def test_a_repeated_error_is_written_with_its_count_after_the_window_while_agentd_runs(self):
         now = [1000.0]
-        with patch("daemon.announce.WINDOW_S", 0.0):
-            log = ErrorLog(self.lines.append, clock=lambda: now[0])
-            for _ in range(3):
-                log.record("fixture", "again")
-            self.server.errors = log
-            now[0] += WINDOW_S
-            support.until(self, lambda: len(self.lines) == 2)
+        log = ErrorLog(self.lines.append, clock=lambda: now[0])
+        for _ in range(3):
+            log.record("fixture", "again")
+        self.server.errors = log
+        now[0] += WINDOW_S
+        support.until(self, lambda: len(self.lines) == 2)
         self.assertEqual([r["count"] for r in records(self.lines)], [1, 2])
 
     def test_a_4xx_is_recorded_with_route_status_and_code_but_no_body_or_query_value(self):
