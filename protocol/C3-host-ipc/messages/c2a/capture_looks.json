@@ -77,7 +77,6 @@
     "height",
     "looks"
   ],
-  "x-capability": "capture_looks",
   "examples": [
     {
       "v": 1,

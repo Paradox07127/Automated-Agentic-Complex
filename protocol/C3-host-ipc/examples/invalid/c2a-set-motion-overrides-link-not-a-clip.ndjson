@@ -1,2 +1,2 @@
-{"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["actions","motion_overrides","play_chain"]}
+{"v":1,"type":"hello","role":"companion","pid":777,"protocol":2,"capabilities":[]}
 {"v":1,"type":"set_motion_overrides","character":"birch","links":{"A_clip_birch_customized_state_think_start":{"next":false}},"blend_in":{}}

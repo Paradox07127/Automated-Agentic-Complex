@@ -169,7 +169,7 @@ export interface LinkOptions {
   onSpeechCancelled?(speechId: string, reason: string): void;
   /** At a drop, `interrupted` `connection_lost` for each speech still open. */
   onPlayback?(body: Body<A2c['playback']>): void;
-  /** With it the hello lists SURFACE_CAPABILITIES. */
+  /** With it the hello lists `surfaces`. */
   onSurfaceTrack?(e: SurfaceTrackEvent): void;
   onDrop?(d: DropEvent): void;
   onDragBegin?(): void;
@@ -1258,7 +1258,7 @@ export class HostLink {
   /** Opens her card table, or closes it; the `ack` of an open carries her seat. */
   sendRoom(r: { open: true } | { close: true },
     onResult?: (r: CommandResult, ack: A2c['ack'] | null) => void): boolean {
-    const c = this.listing('room_switch');
+    const c = this.conn;
     return c !== null && this.command(c, { v: 1, type: 'room', ...r }, onResult as OpenRequest['done'], LINK_TIMING.room);
   }
 

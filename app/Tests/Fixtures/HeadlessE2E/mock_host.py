@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """Headless stand-in for the avatar host that speaks C3 over --agentic-complex-host-socket.
 
-It lists `heartbeat` and `ack`, as both renderers do, and acks every command with a `req`.
+It answers a set_character and acks every other command with a `req`.
 Its C3 traffic, heartbeats left out, goes to <support>/run/e2e-host-<pid>.jsonl.
 """
 import argparse
@@ -76,8 +76,8 @@ class Host:
             time.sleep(0.1)
 
     def run(self):
-        self.send({"type": "hello", "role": "avatar", "pid": os.getpid(), "protocol": 1, "character": self.character,
-                   "capabilities": ["heartbeat", "ack"]})
+        self.send({"type": "hello", "role": "avatar", "pid": os.getpid(), "protocol": 2, "character": self.character,
+                   "capabilities": []})
         threading.Thread(target=self.heartbeats, daemon=True).start()
         handshaken = False
         for line in self.sock.makefile("rb"):
@@ -96,7 +96,7 @@ class Host:
             elif kind == "set_character":
                 ms = 0 if m["id"] == self.character else 100
                 self.character = m["id"]
-                self.send({"type": "character_changed", "id": m["id"], "ms": ms})
+                self.send({"type": "character_changed", "req": m["req"], "id": m["id"], "ms": ms})
             elif "req" in m:
                 self.send({"type": "ack", "req": m["req"], "ok": True})
         # C3: EOF counts as quit.

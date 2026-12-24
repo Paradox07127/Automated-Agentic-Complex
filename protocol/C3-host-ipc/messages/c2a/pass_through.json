@@ -20,7 +20,6 @@
     "type",
     "rects"
   ],
-  "x-capability": "pass_through",
   "examples": [
     {
       "v": 1,

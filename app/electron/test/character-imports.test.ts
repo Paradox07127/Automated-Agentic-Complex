@@ -27,7 +27,7 @@ import { sleep, until } from './wait.ts';
 import { listed, writeLibrary } from './character-library.ts';
 
 class Link {
-  hello: AvatarHello | null = { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['actions'] };
+  hello: AvatarHello | null = { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 2, capabilities: ['actions'] };
   currentCharacter: string | null = 'si';
   currentAppearance: string | null = 'mod_1';
   appearances = [{ id: 'default', name: '默认' }, { id: 'mod_1', name: '模组', kind: 'imported' }];

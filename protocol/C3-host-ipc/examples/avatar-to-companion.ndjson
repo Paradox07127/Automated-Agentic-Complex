@@ -1,4 +1,4 @@
-{"v":1,"type":"hello","role":"avatar","pid":51234,"protocol":1,"capabilities":[],"character":"birch","appearance":"default","appearances":[{"id":"default","name":"默认"},{"id":"toppotential","name":"满潜"}]}
+{"v":1,"type":"hello","role":"avatar","pid":51234,"protocol":2,"capabilities":[],"character":"birch","appearance":"default","appearances":[{"id":"default","name":"默认"},{"id":"toppotential","name":"满潜"}]}
 {"v":1,"type":"window_frame","frame":{"x":825.0,"y":78.0,"w":270.0,"h":390.0},"scale":2.0,"window_number":4711}
 {"v":1,"type":"hit_capsules","capsules":[{"a":[135.0,60.0],"b":[135.0,250.0],"r":38.0},{"a":[135.0,250.0],"b":[135.0,330.0],"r":30.0}]}
 {"v":1,"type":"hit_capsules","capsules":[]}

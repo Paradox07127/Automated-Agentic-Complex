@@ -51,11 +51,6 @@ def a2c_hello_rules(m):
     return errors
 
 
-def c2a_hello_rules(m):
-    return ["hello.trace_epoch is required when the companion lists trace"] if "trace" in m["capabilities"] and \
-        "trace_epoch" not in m else []
-
-
 def segments_rules(window, path):
     errors = []
     for i, edge in enumerate(window["edges"]):
@@ -103,7 +98,6 @@ RULES = {
     "chain" in m and m["chain"] != m["id"] else [],
     ("a2c", "action_progress"): lambda m: ["action_progress.t_s must be a number from 0 to duration_s"] if
     m["t_s"] > m["duration_s"] else [],
-    ("c2a", "hello"): c2a_hello_rules,
     ("c2a", "surfaces"): surfaces_rules,
     ("c2a", "surface"): lambda m: segments_rules(m["window"], "surface.window") if m["state"] == "tracking" else [],
     ("c2a", "capture_looks"): lambda m: ["capture_looks.looks ids must be distinct"] if

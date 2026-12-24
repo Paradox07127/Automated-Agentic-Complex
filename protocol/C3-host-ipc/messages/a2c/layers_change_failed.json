@@ -29,7 +29,6 @@
     "hidden",
     "reason"
   ],
-  "x-capability": "layers",
   "examples": [
     {
       "v": 1,

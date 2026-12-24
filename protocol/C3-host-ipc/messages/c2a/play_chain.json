@@ -41,7 +41,6 @@
     "character",
     "start"
   ],
-  "x-capability": "play_chain",
   "examples": [
     {
       "v": 1,

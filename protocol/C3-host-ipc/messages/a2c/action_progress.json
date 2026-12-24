@@ -33,7 +33,6 @@
     "paused"
   ],
   "additionalProperties": false,
-  "x-capability": "action_transport",
   "examples": [
     {
       "v": 1,

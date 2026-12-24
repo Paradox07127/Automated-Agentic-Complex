@@ -15,19 +15,8 @@
       "properties": {
         "yaw": {
           "type": "number",
-          "anyOf": [
-            {
-              "type": "number",
-              "minimum": -90,
-              "maximum": 90
-            },
-            {
-              "type": "number",
-              "minimum": -180,
-              "maximum": 180,
-              "x-capability": "camera_free"
-            }
-          ]
+          "minimum": -180,
+          "maximum": 180
         },
         "pitch": {
           "type": "number",
@@ -37,76 +26,63 @@
         "zoom": {
           "type": "number",
           "minimum": 1,
-          "maximum": 4,
-          "x-capability": "camera_free"
+          "maximum": 4
         },
         "sway": {
-          "type": "boolean",
-          "x-capability": "camera_free"
+          "type": "boolean"
         },
         "closeup": {
-          "type": "boolean",
-          "x-capability": "camera_free"
+          "type": "boolean"
         },
         "live": {
-          "type": "boolean",
-          "x-capability": "camera_free"
+          "type": "boolean"
         },
         "track": {
           "enum": [
             "off",
             "stage"
-          ],
-          "x-capability": "camera_track"
+          ]
         },
         "framing": {
           "enum": [
             "full",
             "bust"
-          ],
-          "x-capability": "camera_bust"
+          ]
         },
         "distance": {
           "type": "number",
           "minimum": 0.5,
-          "maximum": 3,
-          "x-capability": "camera_lens"
+          "maximum": 3
         },
         "fov": {
           "type": "number",
           "minimum": 20,
-          "maximum": 60,
-          "x-capability": "camera_lens"
+          "maximum": 60
         },
         "head": {
           "type": "number",
           "minimum": 0.4,
-          "maximum": 0.75,
-          "x-capability": "camera_lens"
+          "maximum": 0.75
         },
         "size": {
           "type": "number",
           "minimum": 0.5,
-          "maximum": 2,
-          "x-capability": "camera_lens"
+          "maximum": 2
         },
         "rise": {
           "type": "number",
           "minimum": 0,
-          "maximum": 0.7,
-          "x-capability": "camera_lens"
+          "maximum": 0.7
         },
         "edge": {
           "enum": [
             "auto",
             "fade",
             "cut"
-          ],
-          "x-capability": "camera_lens"
+          ]
         },
         "cover": {
-          "type": "boolean",
-          "x-capability": "camera_lens"
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -254,7 +230,6 @@
       ]
     }
   ],
-  "x-capability": "render_live",
   "examples": [
     {
       "v": 1,

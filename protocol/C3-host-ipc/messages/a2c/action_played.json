@@ -35,8 +35,7 @@
     "chain": {
       "type": "string",
       "minLength": 1,
-      "maxBytes": 128,
-      "x-capability": "play_chain"
+      "maxBytes": 128
     }
   },
   "required": [

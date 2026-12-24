@@ -22,7 +22,6 @@
     "req",
     "background"
   ],
-  "x-capability": "capture",
   "examples": [
     {
       "v": 1,

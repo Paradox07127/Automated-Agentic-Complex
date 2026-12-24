@@ -28,8 +28,7 @@
       "$ref": "../hidden_layers.json"
     },
     "mod_settings": {
-      "$ref": "../mod_table.json",
-      "x-capability": "mod_settings"
+      "$ref": "../mod_table.json"
     }
   },
   "required": [

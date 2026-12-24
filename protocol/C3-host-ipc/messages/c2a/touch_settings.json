@@ -28,7 +28,6 @@
     "pinch",
     "greet"
   ],
-  "x-capability": "touch",
   "examples": [
     {
       "v": 1,

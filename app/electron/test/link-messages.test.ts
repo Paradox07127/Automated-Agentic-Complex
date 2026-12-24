@@ -28,7 +28,7 @@ async function withLink(extra: Partial<LinkOptions>, body: (link: HostLink) => P
 }
 async function attach(link: HostLink, hello: Record<string, unknown>, waitsOut?: string): Promise<FakeAvatar> {
   const a = new FakeAvatar(link, { waitsOut });
-  a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [], ...hello });
+  a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: [], ...hello });
   assert.ok(await until(2, () => a.last('fps_tier') !== undefined && link.connected), `${a.types()}`);
   return a;
 }
@@ -40,7 +40,7 @@ test('another peer cannot take the link from a connected renderer; the next rend
     const peer = new FakeAvatar(link);
     let peerClosed = false;
     peer.socket.on('close', () => { peerClosed = true; });
-    peer.send({ type: 'hello', role: 'avatar', pid: 100, protocol: 1, character: 'aster', capabilities: [] });
+    peer.send({ type: 'hello', role: 'avatar', pid: 100, protocol: 2, character: 'aster', capabilities: [] });
     peer.send({ type: 'click', button: 'left', count: 2, x: 1, y: 1 });
     assert.ok(await until(2, () => peerClosed));
     assert.deepEqual([link.hello?.pid, peer.got, clicks], [99, [], []]);
@@ -62,7 +62,7 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
     link.setVisible(false);
     for (const pid of [99, 100]) {
       // The second was launched with the arguments of a character it could not load.
-      const a = await attach(link, { pid, capabilities: ['touch', 'mod_settings', 'actions'],
+      const a = await attach(link, { pid, capabilities: ['actions'],
         ...(pid === 100 && { fallback: { requested: 'birch', code: 'load_failed' } }) });
       a.send({ type: 'actions', character: 'aster', actions: [], switches: { wave: true }, behavior_capabilities: { short_walk: true } });
       assert.ok(await until(2, () => a.last('set_action_switches') !== undefined), `${a.types()}`);
@@ -96,7 +96,7 @@ test('the chosen sound output goes to each renderer, and again when it is change
 
 test('a message that breaks its definition or whose handling throws is dropped and the link keeps reading; she speaks until the speech ends', async () => {
   await withLink({ onPlayback: (p) => { if (p.speech_id === 'bad') throw new TypeError('not a list'); } }, async (link) => {
-    const a = await attach(link, { capabilities: ['playback'] });
+    const a = await attach(link, { capabilities: [] });
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0 });
     a.send({ type: 'playback', speech_id: 'bad', clause_id: 'c0', state: 'ended', sample: 0, rate: 48000 });
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0, rate: 48000 });
@@ -107,7 +107,7 @@ test('a message that breaks its definition or whose handling throws is dropped a
   });
 });
 
-const CAPABILITIES = ['ack', 'actions', 'capture', 'motion_overrides', 'render_live'];
+const CAPABILITIES = ['actions', 'capture'];
 
 test('a capture ends with her reply, her refusal or the lost link', async () => {
   await withLink({}, async (link) => {
@@ -139,7 +139,7 @@ test('a capture ends with her reply, her refusal or the lost link', async () => 
 
 test('all the page waits for ends at once when the link is lost: a play, her list, a save, a switch of character, look and layers', async () => {
   await withLink({}, async (link) => {
-    const a = await attach(link, { capabilities: ['ack', 'actions', 'layers'] }), failed: string[] = [];
+    const a = await attach(link, { capabilities: ['actions'] }), failed: string[] = [];
     link.on((e) => { if ((e.kind === 'character' || e.kind === 'appearance' || e.kind === 'layers') && e.event.kind === 'failed') failed.push(`${e.kind} ${e.event.reason}`); });
     const waiting = { play: link.playAction('aster', 'wave', 1, false), list: link.actions('aster'), save: link.saveSwitches('aster', { wave: false }) };
     for (const [name, p] of Object.entries(waiting)) p.catch((e: Error) => failed.push(`${name} ${e.message}`));
@@ -183,8 +183,8 @@ test('a renderer of another contract is not taken, nor anything it says before a
   await withLink({ onClick: (c) => clicks.push(c) }, async (link) => {
     const a = new FakeAvatar(link), hello = { type: 'hello', role: 'avatar', pid: 99, character: 'aster', capabilities: [] };
     a.send({ type: 'click', button: 'left', count: 2, x: 1, y: 1 });
-    a.send({ ...hello, pid: 98, protocol: 2 });
-    a.send({ ...hello, protocol: 1 });
+    a.send({ ...hello, pid: 98, protocol: 1 });
+    a.send({ ...hello, protocol: 2 });
     assert.ok(await until(2, () => link.connected));
     assert.deepEqual([link.hello?.pid, clicks], [99, []]);
     a.close();
@@ -215,7 +215,7 @@ test('the socket\'s folder is the user\'s alone: one open to others is closed, a
 
 test('an answer that comes late or out of turn ends only the request it names', async () => {
   await withLink({}, async (link) => {
-    const a = await attach(link, { capabilities: ['ack', 'layers'] });
+    const a = await attach(link, { capabilities: [] });
     const first = link.sendSetLayers(['coat']), second = link.sendSetLayers([]);
     assert.ok(await until(1, () => a.last('set_layers')?.hidden !== undefined && a.got.filter((m) => m.type === 'set_layers').length === 2));
     const [one, two] = a.got.filter((m) => m.type === 'set_layers').map((m) => m.req);
@@ -370,7 +370,7 @@ test('a button held since off her never hits her; one held since a hit goes past
 test('a chain she answers busy, getting up from a sit, is asked again with its id until she starts it; a refused one is not', async () => {
   const userPlays: boolean[] = [];
   await withLink({ onUserPlay: (playing) => userPlays.push(playing) }, async (link) => {
-    const a = await attach(link, { capabilities: ['actions', 'ack'] });
+    const a = await attach(link, { capabilities: ['actions'] });
     const answers = [{ phase: 'rejected', reason: 'busy' }, { phase: 'started', reason: null }];
     a.onReceive = (m) => {
       if (m.type !== 'play_chain') return;

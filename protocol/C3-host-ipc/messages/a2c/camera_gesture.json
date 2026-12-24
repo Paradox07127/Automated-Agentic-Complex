@@ -37,7 +37,6 @@
     "dy",
     "zoom"
   ],
-  "x-capability": "camera_gesture",
   "examples": [
     {
       "v": 1,

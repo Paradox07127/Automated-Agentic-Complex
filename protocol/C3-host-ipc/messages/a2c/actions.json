@@ -96,8 +96,7 @@
               "face",
               "camera"
             ],
-            "additionalProperties": false,
-            "x-capability": "motion_media"
+            "additionalProperties": false
           },
           "pose": {
             "enum": [

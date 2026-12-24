@@ -24,8 +24,8 @@ const SEAT = { head: { x: 400, y: 40, width: 60, height: 70 }, hand: { x: 300, y
 /** SEAT in the page of an overlay over the visible frame (0, 0) 1440x875 at 2 placement units per CSS px. */
 const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x: 250, y: 352.5, width: 100, height: 20 } };
 
-/** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd. */
-async function withTable(capabilities: string[], body: (t: {
+/** A link with a fake renderer, the cards overlay over fake windows and a CardTable on a fake agentd. */
+async function withTable(body: (t: {
   a: FakeAvatar; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   notified: string[];
   pushed: unknown[]; subscribe(): void; setGame(g: unknown): void;
@@ -51,7 +51,7 @@ async function withTable(capabilities: string[], body: (t: {
   link.rendererStarted();
   const a = new FakeAvatar(link);
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', ...capabilities] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: [] });
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
@@ -75,7 +75,7 @@ async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknow
 }
 
 test('start: C3 room open, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
-  await withTable(['room_switch'], async ({ a, table, overlay, posted, calls, notified, pushed, subscribe }) => {
+  await withTable(async ({ a, table, overlay, posted, calls, notified, pushed, subscribe }) => {
     table.feed(event(OPEN));
     const open = await ackRoom(a, 0, SEAT);
     assert.equal(posted.length, 0, 'no receipt before the ack');
@@ -106,7 +106,7 @@ test('start: C3 room open, the receipt once she sits, the overlay up with her se
 });
 
 test('an open the renderer refuses as busy: the overlay stays down and the user is told why', async () => {
-  await withTable(['room_switch'], async ({ a, table, overlay, posted, notified }) => {
+  await withTable(async ({ a, table, overlay, posted, notified }) => {
     table.feed(event(OPEN));
     assert.ok(await until(2, () => a.got.some((m) => m.type === 'room')), a.types().join(','));
     a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
@@ -117,7 +117,7 @@ test('an open the renderer refuses as busy: the overlay stays down and the user 
 });
 
 test('agentd back without a game at the open table: C3 room close and the overlay down; with the game still on, nothing', async () => {
-  await withTable(['room_switch'], async ({ a, table, overlay, posted, setGame }) => {
+  await withTable(async ({ a, table, overlay, posted, setGame }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
@@ -136,7 +136,7 @@ test('agentd back without a game at the open table: C3 room close and the overla
 });
 
 test('hiding her or losing the renderer takes the overlay down; the next open shows no old seat', async () => {
-  await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribe }) => {
+  await withTable(async ({ a, table, overlay, pushed, subscribe }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
@@ -156,7 +156,7 @@ test('hiding her or losing the renderer takes the overlay down; the next open sh
 const rooms = (a: FakeAvatar) => a.got.filter((m) => m.type === 'room').length;
 
 test('a close the renderer refuses as busy is sent again, and agentd hears once it took effect', async () => {
-  await withTable(['room_switch'], async ({ a, table, overlay, posted }) => {
+  await withTable(async ({ a, table, overlay, posted }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
@@ -173,7 +173,7 @@ test('a close the renderer refuses as busy is sent again, and agentd hears once 
 });
 
 test('离场 takes the overlay down at once, and a game asked for while she still leaves opens once she has', async () => {
-  await withTable(['room_switch'], async ({ a, table, overlay, posted, notified }) => {
+  await withTable(async ({ a, table, overlay, posted, notified }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
@@ -194,7 +194,7 @@ test('离场 takes the overlay down at once, and a game asked for while she stil
 });
 
 test('left again before she stood up from the last game: the next open waits for both closes', async () => {
-  await withTable(['room_switch'], async ({ a, table }) => {
+  await withTable(async ({ a, table }) => {
     table.feed(event(CLOSE));
     table.feed(event({ ...CLOSE, seq: 6 }));
     assert.ok(await until(2, () => rooms(a) === 2));

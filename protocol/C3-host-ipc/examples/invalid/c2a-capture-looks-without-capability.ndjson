@@ -1,2 +1,0 @@
-{"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["capture"]}
-{"v":1,"type":"capture_looks","req":1,"package":"/p/birch.acchar","character":"birch","width":276,"height":256,"looks":[{"id":"a","file":"/t/a.png"}]}

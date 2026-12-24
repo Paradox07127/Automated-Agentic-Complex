@@ -5,13 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { LookThumbs } from '../src/main/renderer/look-thumbs.ts';
-import type { HostLink } from '../src/main/renderer/link.ts';
 import { until } from './wait.ts';
 
 test('another package version and an imported look draw her again and drop the old pictures; a refused package is asked once', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'thumbs-'));
   let asked = 0, refused = false;
-  const thumbs = new LookThumbs({ dir, log: () => {}, link: { connected: true, hidden: false, currentCharacter: 'si', hello: { capabilities: ['capture_looks'] } as HostLink['hello'],
+  const thumbs = new LookThumbs({ dir, log: () => {}, link: { connected: true, hidden: false, currentCharacter: 'si',
     captureLooks: async (r) => {
       asked += 1;
       if (refused) throw Object.assign(new Error('package unreadable'), { code: 'failed' });
@@ -42,7 +41,7 @@ test('a character name that is a path deletes nothing outside the pictures\' fol
   const dir = mkdtempSync(join(tmpdir(), 'thumbs-'));
   try {
     mkdirSync(join(dir, 'elsewhere/kept'), { recursive: true });
-    const thumbs = new LookThumbs({ dir: join(dir, 'thumbs'), log: () => {}, link: { connected: false, hidden: false, currentCharacter: null, hello: null,
+    const thumbs = new LookThumbs({ dir: join(dir, 'thumbs'), log: () => {}, link: { connected: false, hidden: false, currentCharacter: null,
       captureLooks: async () => [] } });
     assert.deepEqual(thumbs.urls({ character: '../elsewhere', package: join(dir, 'a.acchar'), overlay: null, looks: [] }), {});
     assert.deepEqual(readdirSync(join(dir, 'elsewhere')), ['kept']);

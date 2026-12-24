@@ -123,7 +123,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
   const connect = async () => {
     a = new FakeAvatar(link, { waitsOut: WAITS_OUT });
     stage.attach(a);
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['actions'] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.hello !== null && link.currentCharacter === 'aster'));
   };
   const ctx = opsContext(dir, { avatar: link });

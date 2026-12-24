@@ -1,9 +1,6 @@
 // A change of the character library: the switch is held while it runs, then she loads the new package where she stands.
 import type { CharacterSwitch, SwitchOutcome } from '../../common/switch.ts';
-import type { AvatarHost } from './avatar.ts';
 import type { OpsContext } from './context.ts';
-
-export const listed = (host: Pick<AvatarHost, 'hello'>): string[] => host.hello?.capabilities ?? [];
 
 /** Her package changed: she loads it again where she stands. */
 export async function reloadAvatar(ctx: { switcher: Pick<CharacterSwitch, 'reload'>; preview?: { packagesChanged(): void } | null }): Promise<void> {

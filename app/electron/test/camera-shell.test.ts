@@ -34,8 +34,8 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
     link.rendererStarted();
     const a = new FakeAvatar(link, { replies: true });
     try {
-      a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster',
-        capabilities: ['ack', 'actions', 'poses', 'camera_gesture', 'render_live', 'camera_free'] });
+      a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster',
+        capabilities: ['actions', 'poses'] });
       // The link counts as connected at her hello; its own hello reaches her a moment later.
       assert.ok(await until(2, () => link.connected && a.got.length > 0));
 
@@ -83,7 +83,7 @@ test('shellCamera sends 半身\'s box from config.json at her hello, which no la
   link.rendererStarted();
   const a = new FakeAvatar(link, { replies: true });
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'render_live', 'camera_free', 'camera_bust', 'camera_lens'] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: [] });
     assert.ok(await until(2, () => a.got.some((m) => m.type === 'set_render')), `${a.types()}`);
     assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera, { head: 0.5, size: 1.4, rise: 0.25, cover: false, edge: 'fade' });
   } finally {

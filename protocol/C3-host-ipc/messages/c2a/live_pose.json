@@ -87,7 +87,6 @@
     "type",
     "active"
   ],
-  "x-capability": "live_pose",
   "examples": [
     {
       "v": 1,

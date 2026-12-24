@@ -19,7 +19,6 @@
     "play_id"
   ],
   "additionalProperties": false,
-  "x-capability": "action_loop",
   "examples": [
     {
       "v": 1,

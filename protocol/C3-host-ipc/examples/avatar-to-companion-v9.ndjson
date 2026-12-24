@@ -1,4 +1,4 @@
-{"v":1,"type":"hello","role":"avatar","pid":51234,"protocol":1,"character":"aster","capabilities":["heartbeat","ack","drag_motion","placement"],"build":{"git":"9aa40677","plugin":"3f2a91c0d4e7"}}
+{"v":1,"type":"hello","role":"avatar","pid":51234,"protocol":2,"character":"aster","capabilities":[],"build":{"git":"9aa40677","plugin":"3f2a91c0d4e7"}}
 {"v":1,"type":"window_frame","frame":{"x":0.0,"y":0.0,"w":1512.0,"h":949.0},"scale":2.0,"window_number":4711,"display_id":1}
 {"v":1,"type":"placement","x":1180.0,"y":0.0,"scale":1.0,"display_id":1,"reason":"start"}
 {"v":1,"type":"heartbeat","frames":0,"render":"idle"}

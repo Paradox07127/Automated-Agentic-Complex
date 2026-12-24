@@ -17,7 +17,6 @@ import {
 import { playChain } from '../renderer/play-chain.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
-import { listed } from './holding.ts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -352,7 +351,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       // motion_import/generated.py names the clip of the action `generated_…` `imported_generated_…`.
       if (speed === 1 && start.startsWith('imported_') && await walked(start.slice('imported_'.length))) return null;
       await link.linked().catch(() => { throw new BridgeFailure('failed', i18n.t('appMain:avatar.linkLost')); });
-      if (!listed(link).includes('actions')) throw new BridgeFailure('not_implemented', UNLISTED());
+      if (link.hello?.capabilities.includes('actions') !== true) throw new BridgeFailure('not_implemented', UNLISTED());
       // Answers once she reports the play started; an `ack` error ends it at once.
       const end = await playChain(link, character, start, speed as ActionSpeed, () => true);
       switch (end.kind) {

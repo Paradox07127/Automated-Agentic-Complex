@@ -11,7 +11,7 @@ import type { CameraOverlayWindow } from './overlay.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface CameraPorts {
-  link: Pick<HostLink, 'capabilities' | 'lastPipeline' | 'connected' | 'sendCameraLive' | 'sendSetRender'>;
+  link: Pick<HostLink, 'lastPipeline' | 'connected' | 'sendCameraLive' | 'sendSetRender'>;
   configPath: string;
   /** Merges `values` into config.json as a settings save does; throws when it is not written. */
   save(values: Record<string, string | number | boolean>): void;

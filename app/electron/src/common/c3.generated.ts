@@ -161,7 +161,7 @@ export interface A2c {
     v: 1;
     type: 'hello';
     pid: number;
-    protocol: 1;
+    protocol: 2;
     build?: { git: string; version?: string; plugin?: string; renderer?: string };
     capabilities: string[];
     role: 'avatar';
@@ -369,7 +369,7 @@ export interface C2a {
     v: 1;
     type: 'hello';
     pid: number;
-    protocol: 1;
+    protocol: 2;
     build?: { git: string; version?: string; plugin?: string };
     capabilities: string[];
     role: 'companion';
@@ -550,7 +550,7 @@ const A2C: Record<string, Shape> = {
   'drag': {"type":"object","required":["v","type","phase"],"properties":{"v":{"const":1},"type":{"const":"drag"},"phase":{"enum":["begin","move","end"]},"x":{"type":"number"},"y":{"type":"number"},"grab":{"type":"object","required":["x","y"],"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"vx":{"type":"number"},"vy":{"type":"number"}},"anyOf":[{"properties":{"phase":{"enum":["begin","end"]}}},{"required":["x"]}]},
   'drop': {"type":"object","required":["v","type","x","y","items"],"properties":{"v":{"const":1},"type":{"const":"drop"},"x":{"type":"number"},"y":{"type":"number"},"truncated":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","required":["kind"],"properties":{"kind":{"enum":["file","url","text"]},"path":{"type":"string"},"url":{"type":"string"},"text":{"type":"string"}},"anyOf":[{"type":"object","required":["kind","path"],"properties":{"kind":{"const":"file"},"path":{}}},{"type":"object","required":["kind","url"],"properties":{"kind":{"const":"url"},"url":{}}},{"type":"object","required":["kind","text"],"properties":{"kind":{"const":"text"},"text":{}}}]}}}},
   'heartbeat': {"type":"object","required":["v","type","frames","render"],"properties":{"v":{"const":1},"type":{"const":"heartbeat"},"frames":{"type":"integer"},"render":{"enum":["active","idle"]}}},
-  'hello': {"type":"object","required":["v","type","role","pid","protocol","capabilities"],"properties":{"v":{"const":1},"type":{"const":"hello"},"pid":{"type":"integer"},"protocol":{"const":1},"build":{"type":"object","required":["git"],"properties":{"git":{"type":"string"},"version":{"type":"string"},"plugin":{"type":"string"},"renderer":{"type":"string"}}},"capabilities":{"type":"array","items":{"type":"string"}},"role":{"const":"avatar"},"character":{"type":"string"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}},"fallback":{"type":"object","required":["requested","code"],"properties":{"requested":{"type":"string"},"code":{"type":"string"},"detail":{"type":"string"}}}}},
+  'hello': {"type":"object","required":["v","type","role","pid","protocol","capabilities"],"properties":{"v":{"const":1},"type":{"const":"hello"},"pid":{"type":"integer"},"protocol":{"const":2},"build":{"type":"object","required":["git"],"properties":{"git":{"type":"string"},"version":{"type":"string"},"plugin":{"type":"string"},"renderer":{"type":"string"}}},"capabilities":{"type":"array","items":{"type":"string"}},"role":{"const":"avatar"},"character":{"type":"string"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}},"fallback":{"type":"object","required":["requested","code"],"properties":{"requested":{"type":"string"},"code":{"type":"string"},"detail":{"type":"string"}}}}},
   'hit_capsules': {"type":"object","required":["v","type","capsules"],"properties":{"v":{"const":1},"type":{"const":"hit_capsules"},"space":{"enum":["window","global"]},"capsules":{"type":"array","items":{"type":"object","required":["a","b","r"],"properties":{"a":{"type":"array","items":{"type":"number"}},"b":{"type":"array","items":{"type":"number"}},"r":{"type":"number"}}}},"visual":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]},"head":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"}]},"stand":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]}}},
   'layers_change_failed': {"type":"object","required":["v","type","req","hidden","reason"],"properties":{"v":{"const":1},"type":{"const":"layers_change_failed"},"req":{"type":"integer"},"hidden":{"type":"array","items":{"type":"string"}},"reason":{"enum":["superseded","switching","unknown_layer","load_failed"]}}},
   'layers_changed': {"type":"object","required":["v","type","req","hidden"],"properties":{"v":{"const":1},"type":{"const":"layers_changed"},"req":{"type":"integer"},"hidden":{"type":"array","items":{"type":"string"}}}},

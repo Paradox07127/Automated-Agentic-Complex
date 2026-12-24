@@ -23,7 +23,7 @@ test('she is offered to draw her weapon and, holding it, to put it away; hiding 
   const a = new FakeAvatar(link, { replies: true });
   const weapon = () => desktopPoses(poses!)!.slots.filter((s) => s.title.includes('武器'));
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'actions', 'poses', 'layers'],
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions', 'poses'],
       layers: [{ id: 'weapon', name: '武器' }], hidden_layers: [] });
     assert.ok(await until(2, () => link.connected && a.got.length > 0));
     a.send({ type: 'actions', character: 'aster', switches: {}, actions: [row('stand', 'stand'), row('draw', 'weapon')] });

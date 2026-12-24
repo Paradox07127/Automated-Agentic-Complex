@@ -61,7 +61,6 @@
     "appearance",
     "values"
   ],
-  "x-capability": "mod_settings",
   "examples": [
     {
       "v": 1,

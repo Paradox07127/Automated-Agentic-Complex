@@ -105,7 +105,6 @@
     "y",
     "items"
   ],
-  "x-capability": "drop",
   "examples": [
     {
       "v": 1,

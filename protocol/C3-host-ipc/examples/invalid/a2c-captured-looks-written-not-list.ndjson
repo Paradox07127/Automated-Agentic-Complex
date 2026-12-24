@@ -1,2 +1,2 @@
-{"v":1,"type":"hello","role":"avatar","pid":1,"protocol":1,"capabilities":["capture_looks"]}
+{"v":1,"type":"hello","role":"avatar","pid":1,"protocol":2,"capabilities":[]}
 {"v":1,"type":"captured_looks","req":1,"character":"birch","width":276,"height":256,"written":"a"}

@@ -30,7 +30,6 @@
     "near",
     "shake"
   ],
-  "x-capability": "pointer",
   "examples": [
     {
       "v": 1,

@@ -36,7 +36,6 @@
     "id",
     "lock"
   ],
-  "x-capability": "poses",
   "examples": [
     {
       "v": 1,

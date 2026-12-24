@@ -25,7 +25,6 @@
     "type",
     "track_id"
   ],
-  "x-capability": "layering",
   "examples": [
     {
       "v": 1,

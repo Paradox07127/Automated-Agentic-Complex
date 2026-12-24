@@ -16,7 +16,7 @@ test('her progress of the play reaches the page until its end; pause and seek na
   link.rendererStarted();
   const a = new FakeAvatar(link);
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'actions', 'action_transport'] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.connected));
     const play = link.playAction('aster', 'mmd_dance', 1, false);
     assert.ok(await until(2, () => a.last('play_action') !== undefined));

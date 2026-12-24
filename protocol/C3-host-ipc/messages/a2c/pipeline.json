@@ -115,36 +115,29 @@
               ]
             },
             "distance": {
-              "type": "number",
-              "x-capability": "camera_lens"
+              "type": "number"
             },
             "fov": {
-              "type": "number",
-              "x-capability": "camera_lens"
+              "type": "number"
             },
             "head": {
-              "type": "number",
-              "x-capability": "camera_lens"
+              "type": "number"
             },
             "size": {
-              "type": "number",
-              "x-capability": "camera_lens"
+              "type": "number"
             },
             "rise": {
-              "type": "number",
-              "x-capability": "camera_lens"
+              "type": "number"
             },
             "edge": {
               "enum": [
                 "auto",
                 "fade",
                 "cut"
-              ],
-              "x-capability": "camera_lens"
+              ]
             },
             "cover": {
-              "type": "boolean",
-              "x-capability": "camera_lens"
+              "type": "boolean"
             },
             "face": {
               "type": "array",
@@ -152,8 +145,7 @@
                 "type": "number"
               },
               "minItems": 2,
-              "maxItems": 2,
-              "x-capability": "camera_lens"
+              "maxItems": 2
             }
           },
           "additionalProperties": false
@@ -284,7 +276,6 @@
     "clip",
     "error"
   ],
-  "x-capability": "pipeline",
   "examples": [
     {
       "v": 1,

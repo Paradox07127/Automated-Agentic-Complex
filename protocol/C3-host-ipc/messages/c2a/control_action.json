@@ -58,7 +58,6 @@
       }
     }
   ],
-  "x-capability": "action_transport",
   "examples": [
     {
       "v": 1,

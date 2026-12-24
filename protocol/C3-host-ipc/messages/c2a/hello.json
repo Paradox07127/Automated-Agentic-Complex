@@ -12,7 +12,7 @@
       "minimum": 1
     },
     "protocol": {
-      "const": 1
+      "const": 2
     },
     "build": {
       "type": "object",
@@ -69,19 +69,8 @@
       "type": "hello",
       "role": "companion",
       "pid": 4242,
-      "protocol": 1,
-      "capabilities": [
-        "capsules_global",
-        "watchdog",
-        "actions",
-        "keep_clear",
-        "action_loop",
-        "layers",
-        "mod_settings",
-        "motion_overrides",
-        "play_chain",
-        "action_transport"
-      ]
+      "protocol": 2,
+      "capabilities": []
     }
   ]
 }

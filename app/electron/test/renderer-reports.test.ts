@@ -82,7 +82,7 @@ test('her motion edits are asked of agentd with each list and go to the renderer
   link.rendererStarted();
   const a = new FakeAvatar(link);
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['actions', 'ack', 'motion_overrides', 'playback'] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions'] });
     for (const [n, wave] of [false, true].entries()) {
       state.switches = { wave, a_chain: false };
       a.send({ type: 'actions', character: 'aster', actions: [], switches: { wave: true, look_cursor: true, drag_sway: true } });

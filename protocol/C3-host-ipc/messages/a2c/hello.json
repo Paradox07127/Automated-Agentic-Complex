@@ -12,7 +12,7 @@
       "minimum": 1
     },
     "protocol": {
-      "const": 1
+      "const": 2
     },
     "build": {
       "type": "object",
@@ -128,13 +128,10 @@
       "type": "hello",
       "role": "avatar",
       "pid": 4711,
-      "protocol": 1,
+      "protocol": 2,
       "character": "aster",
       "capabilities": [
-        "ack",
-        "actions",
-        "action_loop",
-        "action_transport"
+        "actions"
       ]
     }
   ]

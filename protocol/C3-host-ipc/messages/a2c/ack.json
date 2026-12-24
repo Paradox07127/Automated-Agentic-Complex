@@ -22,12 +22,10 @@
       ]
     },
     "head": {
-      "$ref": "../room_rect.json",
-      "x-capability": "room_switch"
+      "$ref": "../room_rect.json"
     },
     "hand": {
-      "$ref": "../room_rect.json",
-      "x-capability": "room_switch"
+      "$ref": "../room_rect.json"
     }
   },
   "required": [

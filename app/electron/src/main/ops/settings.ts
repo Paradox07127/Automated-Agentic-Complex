@@ -20,7 +20,6 @@ import { danceOn } from './character.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
-import { listed } from './holding.ts';
 import { askForPluginGrants } from './permissions.ts';
 import { parseJson } from '../../common/json.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -166,7 +165,7 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     },
     'settings.schema': () => schema(platform, ctx.glassSupported),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
-      listed(ctx.avatar).includes('camera_bust'), platform,
+      ctx.avatar.hello !== null, platform,
       refused(), ctx.glassSupported, ctx.app.updateChannel, ctx.hotkeyRefusalCodes()),
     'settings.save': ([changes]) => {
       const asked = asObject(changes);

@@ -43,7 +43,6 @@
     "height",
     "written"
   ],
-  "x-capability": "capture_looks",
   "examples": [
     {
       "v": 1,

@@ -30,8 +30,7 @@
       ]
     },
     "loop": {
-      "type": "boolean",
-      "x-capability": "action_loop"
+      "type": "boolean"
     }
   },
   "required": [

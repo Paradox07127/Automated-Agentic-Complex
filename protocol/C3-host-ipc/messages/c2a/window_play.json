@@ -47,7 +47,6 @@
     "peek",
     "push"
   ],
-  "x-capability": "window_play",
   "examples": [
     {
       "v": 1,

@@ -5,7 +5,7 @@ import { afterSeconds } from '../../common/sleep.ts';
 interface CloseupPorts {
   /** config.json `render_camera_auto_closeup`. */
   setting(): unknown;
-  link: { readonly connected: boolean; readonly capabilities: string[]; sendCloseup(on: boolean): boolean };
+  link: { readonly connected: boolean; sendCloseup(on: boolean): boolean };
   /** Tells one avatar process's connections from the next's. */
   avatarPid(): number | null | undefined;
 }

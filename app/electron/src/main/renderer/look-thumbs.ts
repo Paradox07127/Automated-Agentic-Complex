@@ -11,7 +11,7 @@ import type { HostLink } from './link.ts';
 /** The pixels of a picture: twice the wardrobe's 138×128 cell. */
 const LOOK_THUMB_SIZE = { width: 276, height: 256 } as const;
 
-type ThumbsLink = Pick<HostLink, 'connected' | 'hidden' | 'currentCharacter' | 'hello' | 'captureLooks'>;
+type ThumbsLink = Pick<HostLink, 'connected' | 'hidden' | 'currentCharacter' | 'captureLooks'>;
 
 /** A character's looks as the list gives them, with the package and overlay directory they are drawn from. */
 interface LookSource {

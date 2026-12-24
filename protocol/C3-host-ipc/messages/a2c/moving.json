@@ -17,7 +17,6 @@
     "moving"
   ],
   "additionalProperties": false,
-  "x-capability": "moving",
   "examples": [
     {
       "v": 1,

@@ -38,7 +38,7 @@ test('over C3: photo.capture sends `capture` and answers her `captured`', async 
   const o = overlayWith(link, captureDir, (file) => saved.push(file));
   try {
     const a = new FakeAvatar(link);
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'render_live', 'capture'] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['capture'] });
     assert.ok(await until(2, () => link.hello?.pid === 99));
 
     assert.equal(o.overlay.begin(), true);

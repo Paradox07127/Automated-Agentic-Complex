@@ -1,4 +1,4 @@
-{"v":1,"type":"hello","role":"companion","pid":51200,"protocol":1,"capabilities":[]}
+{"v":1,"type":"hello","role":"companion","pid":51200,"protocol":2,"capabilities":[]}
 {"v":1,"type":"fps_tier","tier":"interactive"}
 {"v":1,"type":"cursor","x":140.0,"y":200.0,"inside":true,"hit":true}
 {"v":1,"type":"cursor","x":-20.0,"y":410.5,"inside":false,"hit":false}

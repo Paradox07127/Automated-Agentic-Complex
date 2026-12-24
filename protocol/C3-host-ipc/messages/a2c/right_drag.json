@@ -33,7 +33,6 @@
     "y"
   ],
   "additionalProperties": false,
-  "x-capability": "right_drag",
   "examples": [
     {
       "v": 1,

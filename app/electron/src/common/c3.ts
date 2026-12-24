@@ -7,7 +7,7 @@ import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The longest line in bytes, its `\n` included; a longer one closes the connection. */
 export const MAX_LINE = 65536;
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 /** A line as decodeLine reads it, before its definition is checked: `v` 1 and a `type`; unknown fields are kept and ignored. */
 export interface C3Message { v: 1; type: string; [field: string]: unknown }
@@ -47,14 +47,6 @@ export type Actions = A2c['actions'];
 export type ActionRow = Actions['actions'][number];
 export type ActionPlayed = A2c['action_played'];
 
-/** What this shell takes and sends, as its `hello` lists it. */
-const COMPANION_CAPABILITIES = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings', 'trace',
-  'behavior_receipt', 'pointer', 'motion_requests', 'drop', 'reactions', 'touch', 'poses', 'camera_gesture', 'right_drag', 'moving',
-  'pass_through', 'motion_overrides', 'play_chain', 'action_transport', 'render_live', 'capture', 'camera_free', 'camera_track',
-  'camera_bust', 'camera_lens', 'live_pose', 'room_switch', 'capture_looks'];
-/** Listed too while the windows around her are read. */
-const SURFACE_CAPABILITIES = ['surfaces', 'opacity', 'layering', 'window_play'];
-
 /** The message as one line with its `\n`; throws when it would exceed MAX_LINE bytes. */
 export function encodeLine(message: { type: string }): string {
   const line = `${JSON.stringify(message)}\n`;
@@ -68,9 +60,10 @@ export function decodeLine(line: string): C3Message | null {
   return isObject(value) && value.v === 1 && typeof value.type === 'string' ? value as C3Message : null;
 }
 
+/** `surfaces`: the windows around her are read, and tracked for her. */
 export function companionHello(pid: number, build: CompanionBuild, surfaces: boolean, traceEpoch?: number): C2a['hello'] {
   return { v: 1, type: 'hello', role: 'companion', pid, protocol: PROTOCOL,
-    capabilities: [...COMPANION_CAPABILITIES, ...(surfaces ? SURFACE_CAPABILITIES : [])], build, trace_epoch: traceEpoch };
+    capabilities: surfaces ? ['motion_requests', 'surfaces'] : ['motion_requests'], build, trace_epoch: traceEpoch };
 }
 
 export type CompanionBuild = NonNullable<C2a['hello']['build']>;

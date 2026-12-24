@@ -20,7 +20,6 @@
     "head",
     "hand"
   ],
-  "x-capability": "room_switch",
   "examples": [
     {
       "v": 1,

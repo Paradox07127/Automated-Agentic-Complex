@@ -1,4 +1,4 @@
-{"v":1,"type":"hello","role":"companion","pid":4243,"protocol":1,"capabilities":["watchdog"]}
+{"v":1,"type":"hello","role":"companion","pid":4243,"protocol":2,"capabilities":[]}
 {"v":1,"type":"set_audio_output","device":"BuiltInSpeakerDevice"}
 {"v":1,"type":"set_audio_output","device":"{0.0.0.00000000}.{b3f8fa53-0004-438e-9003-51a46e139bfc}"}
 {"v":1,"type":"set_audio_output","device":""}

@@ -115,7 +115,6 @@
       }
     }
   ],
-  "x-capability": "motion_requests",
   "examples": [
     {
       "v": 1,

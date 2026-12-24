@@ -47,7 +47,8 @@ test('one malformed place drops only itself; a file that is no JSON is set aside
 
 /** A HostLink stand-in: records what the placement sends. */
 class FakeLink implements PlacementLink {
-  capabilities = ['placement', 'keep_clear', 'ack'];
+  capabilities = ['keep_clear'];
+  connected = true;
   currentCharacter: string | null = 'aster';
   hidden = false;
   readonly sent: C3Message[] = [];
@@ -58,12 +59,12 @@ class FakeLink implements PlacementLink {
   }
   emit(e: LinkEvent): void { for (const l of this.listeners) l(e); }
   message(m: Record<string, unknown>): void { this.emit({ kind: 'message', message: { v: 1, ...m } as A2cMessage }); }
-  hello(): void { this.emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: [] } }); }
+  hello(): void { this.emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 2, capabilities: [] } }); }
   send(m: C3Message): boolean { this.sent.push(m); return true; }
   /** What the next set_placement is answered; `ok` without one. */
   readonly answers: CommandResult[] = [];
   sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean {
-    if (!this.capabilities.includes('placement')) return false;
+    if (!this.connected) return false;
     this.sent.push({ v: 1, type: 'set_placement', ...p });
     onResult?.(this.answers.shift() ?? { ok: true });
     return true;
@@ -137,9 +138,9 @@ test('a size she did not take is not kept: the same one goes out again', async (
   const set = async () => call([1.5], new PageSession(() => {}));
   try {
     s.link.message({ type: 'placement', x: 0, y: 0, scale: 1, display_id: 1 });
-    s.link.capabilities = [];
+    s.link.connected = false;
     await assert.rejects(set);
-    s.link.capabilities = ['placement'];
+    s.link.connected = true;
     s.link.answers.push({ ok: false, reason: 'busy' });
     await assert.rejects(set);
     await set();
