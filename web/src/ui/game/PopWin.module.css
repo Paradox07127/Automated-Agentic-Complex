@@ -46,7 +46,14 @@
   pointer-events: none;
 }
 
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .aside {
+  flex: none;
   margin-left: auto;
   color: var(--ef-k-ink-555);
   font: var(--ef-fw-medium) var(--ef-fs-12h) / 1 var(--ef-font-num);

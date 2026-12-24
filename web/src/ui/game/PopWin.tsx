@@ -3,7 +3,7 @@ import styles from './PopWin.module.css';
 
 /** 桌面上的小号黄标题带窗（.d-appr .g-pop） */
 export interface PopWinProps {
-  title: ReactNode;
+  title: string;
   aside?: ReactNode;
   /** 正文：13 px 深灰字 */
   children?: ReactNode;
@@ -19,7 +19,9 @@ export function PopWin({ title, aside, children, actions, close, tail }: PopWinP
       <section className={styles.win} data-theme="light">
         {tail}
         <p className={styles.band} data-drag="">
-          {title}
+          <span className={styles.title} title={title}>
+            {title}
+          </span>
           {aside != null && <span className={styles.aside}>{aside}</span>}
         </p>
         <div className={styles.body}>{children}</div>

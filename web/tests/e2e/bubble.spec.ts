@@ -55,3 +55,12 @@ for (const lang of ['zh-Hans', 'en', 'ja'])
       expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height);
     }
   });
+
+test('a long title gives way to the countdown beside it', async ({ page }) => {
+  await open(page, { demo: 'confirm-danger' });
+  const band = page.locator('[data-stub="PopWin"] [data-drag]');
+  await band.locator('span').first().evaluate((s) => void (s.textContent = '逐个修好失败的测试并写清原因'.repeat(6)));
+  const [win, timer] = await Promise.all([band.boundingBox(), page.getByRole('timer').boundingBox()]);
+  expect(timer!.x + timer!.width).toBeLessThanOrEqual(win!.x + win!.width);
+  expect(await band.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+});
