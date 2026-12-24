@@ -10,7 +10,7 @@ interface CloseupPorts {
   link: { readonly hidden: boolean; sendCloseup(on: boolean): boolean };
 }
 
-/** Seconds from the end of the last event until she goes back; a line's pauses between clauses are shorter. */
+/** Seconds from the end of the last event until she goes back. */
 const EXIT_DELAY = 1.5;
 
 export class CameraCloseupDriver {

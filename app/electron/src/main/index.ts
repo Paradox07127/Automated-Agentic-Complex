@@ -383,7 +383,7 @@ const reports = rendererReports({
   log: hostlinkLog,
   companionLog,
   speechChanged: () => collaboration.speaks(hostLink.speaking),
-  spokeUp: () => camera.spokeUp(),
+  ownLine: (goesOn) => camera.ownLine(goesOn),
   playbackChanged: () => desktop?.pushState(),
   motionEdits: (character, edits) => hostLink?.saveMotionEdits(character, edits),
   withBodyState: forwarding.withBodyState,

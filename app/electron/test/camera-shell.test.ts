@@ -58,17 +58,19 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
     }
   });
 
-/** The camera, the link and the reports as index.ts wires them, a fake avatar, and an agentd that calls the speeches in `own` hers. */
+/** The camera, the link and the reports as index.ts wires them, a fake avatar, and an agentd that has the speeches in `own` as one line of hers. */
 async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'closeup-')), configPath = join(dir, 'config.json');
   const save = (values: Record<string, unknown>) => writeFileSync(configPath, JSON.stringify(values));
   save(saved);
   let camera: ShellCamera | null = null;
   const reports = rendererReports({
-    agentd: { request: async (_method, _path, json) =>
-      ({ status: 200, body: Buffer.from(JSON.stringify({ applied: true, why: null, own: own.includes((json as { speech_id: string }).speech_id) })) }) },
+    agentd: { request: async (_method, _path, json) => {
+      const { speech_id, state } = json as { speech_id: string; state: string };
+      return { status: 200, body: Buffer.from(JSON.stringify({ applied: true, why: null, own: own.includes(speech_id) && !(state === 'ended' && speech_id === own.at(-1)) })) };
+    } },
     agentdRunning: () => false, withBodyState: (put) => put(null), settings: () => ({}), weaponHidden: () => false, log: () => {}, companionLog: () => {},
-    motionEdits: () => {}, spokeUp: () => camera!.spokeUp() });
+    motionEdits: () => {}, ownLine: (goesOn) => camera!.ownLine(goesOn) });
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
   camera = shellCamera({ link, configPath, save: () => {}, restartAvatar: () => {}, figure: () => link.avatarFrame, overlay: null, log: () => {} });
   await link.start();
@@ -116,7 +118,7 @@ test('a pat and a pinch during it bring her near at once and once, and she goes 
   }
 });
 
-test('a line of her own brings her near from its first sound to its end, over the pause between clauses and a pat during it; an answer does not', async () => {
+test('a line of her own brings her near from its first sound to its end, over a long pause between two sentences and a pat during it; an answer does not', async () => {
   const rig = await closeupRig({ render_camera_auto_closeup: 'events' }, ['own-1', 'own-2']);
   try {
     const a = await rig.connect();
@@ -129,7 +131,7 @@ test('a line of her own brings her near from its first sound to its end, over th
     rig.touch(a, 'pat', 'began');
     rig.touch(a, 'pat', 'ended');
     rig.clause(a, 'own-1', 'ended');
-    await sleep(800);
+    await sleep(2200);
     rig.clause(a, 'own-2', 'started');
     await sleep(1800);
     assert.deepEqual(rig.asked(a), [true], 'the line goes on');

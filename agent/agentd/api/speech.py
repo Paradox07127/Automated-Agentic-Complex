@@ -123,14 +123,15 @@ class SpeechMixin:
         self.json(200, {"ok": True})
 
     def _speech_playback(self, body):
-        if self.server.speech is None:
+        relay, speech_id = self.server.speech, body["speech_id"]
+        if relay is None:
             return self.json(503, {"error": "no_speech"})
         if body["state"] in ("interrupted", "failed", "degraded") and not 0 < len((body.get("reason") or "").encode()) <= 64:
             return self.json(400, {"error": "invalid_payload"})
-        applied, why = self.server.playback(body["speech_id"], body["state"], body["sample"], body["rate"],
-                                            body.get("reason"))
-        turn = self.server.speech.turn_of(body["speech_id"])
-        self.json(200, {"applied": applied, "why": why, "own": turn is not None and self.server.of_her_own(turn)})
+        applied, why = self.server.playback(speech_id, body["state"], body["sample"], body["rate"], body.get("reason"))
+        turn = relay.turn_of(speech_id)
+        self.json(200, {"applied": applied, "why": why,
+                        "own": turn is not None and self.server.of_her_own(turn) and relay.goes_on(speech_id)})
 
     def _turn_cancel(self, body):
         generation, line_id = body.get("generation"), body.get("line_id")

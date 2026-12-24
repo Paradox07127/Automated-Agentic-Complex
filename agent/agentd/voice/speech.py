@@ -544,6 +544,15 @@ class SpeechRelay:
             self._expire(speech)
             return speech.played
 
+    def goes_on(self, speech_id):
+        """Whether the user is still to hear some of the clause's line: a clause plays or waits, or another may come."""
+        with self._lock:
+            speech = self._speeches[speech_id]
+            if speech.interrupted and speech.replaced_by is None:
+                return False
+            utterance = self._utterances[speech.v2["utterance_id"]]
+            return not utterance.closed and utterance.stopped is None or any(self._playing(c) for c in utterance.clauses)
+
     def turn_of(self, speech_id):
         speech = self._speeches.get(speech_id)
         return speech.turn_id if speech is not None else None

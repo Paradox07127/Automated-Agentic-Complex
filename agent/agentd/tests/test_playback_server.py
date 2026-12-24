@@ -68,7 +68,27 @@ class NoticedAnswerTest(PlaybackCase):
 
 
 class OwnLineTest(PlaybackCase):
-    """The camera moves in on a line she says unasked, by the answer to its receipt."""
+    """The camera is near while she says a line unasked, by the answers to its receipts."""
+
+    def test_her_own_line_goes_on_until_its_last_sentence_ended_over_a_long_pause_between_two(self):
+        utterance = self.relay.begin_utterance("announce-7")
+        first = self.relay.add_clause(utterance, "第一句。")
+        self.assertTrue(wait_for(lambda: self.relay._speeches[first].done.is_set()))
+        self.receipt(first, "started")
+        self.assertIs(self.receipt(first, "ended", 2 * HALF)[1]["own"], True)  # the next sentence is not written yet
+        second = self.relay.add_clause(utterance, "第二句。")
+        self.relay.end_utterance(utterance)
+        self.assertTrue(wait_for(lambda: self.relay._speeches[second].done.is_set()))
+        self.assertIs(self.receipt(second, "started")[1]["own"], True)
+        self.assertIs(self.receipt(second, "ended", 2 * HALF)[1]["own"], False)
+
+    def test_a_stopped_line_of_her_own_is_over_with_the_sentence_it_was_stopped_in(self):
+        utterance = self.relay.begin_utterance("announce-7")
+        first = self.relay.add_clause(utterance, "第一句。")
+        self.relay.add_clause(utterance, "第二句。")
+        self.assertTrue(wait_for(lambda: self.relay._speeches[first].done.is_set()))
+        self.receipt(first, "started")
+        self.assertIs(self.receipt(first, "interrupted", HALF, reason="user_stop")[1]["own"], False)
 
     def test_a_receipt_says_whether_the_line_is_her_own(self):
         for source, line_id, own in (("text", "t1", False), ("proactive", "p1", True), ("announce", "announce-7", True), ("gift", "g1", False)):
