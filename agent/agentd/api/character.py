@@ -286,8 +286,6 @@ class CharacterMixin:
                 self.json(500, {"error": "not_stored", "detail": str(failure)})
 
     def _record(self, body):
-        if self.server.desk is None:
-            return self.json(503, {"error": "no_desk_log"})
         self.server.desk.count(body["kind"])
         self._no_content()
 

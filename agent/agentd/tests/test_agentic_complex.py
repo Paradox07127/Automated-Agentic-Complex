@@ -16,6 +16,7 @@ from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
+from personal.memory import Memory  # noqa: E402
 from personal.timed import Timed  # noqa: E402
 from tools import agentic_complex  # noqa: E402
 import support  # noqa: E402
@@ -70,7 +71,7 @@ class CliTest(unittest.TestCase):
         db = open_store(self.state / "agentd.sqlite")
         self.addCleanup(db.close)
         self.server = AgentdServer(("127.0.0.1", 0), "hook", support.UI, gate=Gate(enabled=False), integration_token="it")
-        self.server.timed = Timed(db)
+        self.server.timed, self.server.memory = Timed(db), Memory(db)
         thread = support.serve_in_thread(self.server)
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close(), thread.join(2)))
         self.connect("it")
@@ -101,7 +102,7 @@ class CliTest(unittest.TestCase):
         [card] = self.server.broker.pending()
         self.assertEqual((card["source"], card["tool_name"]), ("shell", "reminder"))
         self.assertEqual(self.run_cli("reminder-status", proposed["request_id"])[1]["state"], "pending")
-        self.assertEqual(self.run_cli("memory-search", "茶"), (1, {"error": "no_memory"}))
+        self.assertEqual(self.run_cli("memory-search", "茶"), (0, {"paused": False, "facts": []}))
         self.assertEqual(self.run_cli("character-say", "构建完成"), (0, {"delivered": "card", "reason": "disabled"}))
         self.assertEqual(self.run_cli("character-motions"), (1, {"error": "no_motion"}))
         self.assertEqual(self.run_cli("character-motion", "nods her head", "--seconds", "2.5"), (1, {"error": "no_motion"}))

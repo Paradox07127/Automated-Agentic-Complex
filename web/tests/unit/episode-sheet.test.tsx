@@ -32,7 +32,7 @@ function mount() {
     surface: 'main',
     still: true,
     routes: [
-      { method: 'GET', path: '/episodes', handler: () => ({ status: 200, body: { date: DAY, enabled: true, episodes: [EPISODE], threads: [] } }) },
+      { method: 'GET', path: '/episodes', handler: () => ({ status: 200, body: { date: DAY, episodes: [EPISODE], threads: [] } }) },
     ],
   });
   const reads: string[] = [];
@@ -58,18 +58,18 @@ it('with 屏幕感知 off reads only the episodes and the memory; no app ranking
   expect(reads.filter((p) => /^\/(task-understanding|attention|blacklist|diag\/state)/.test(p))).toEqual([]);
 });
 
-it('evidence agentd refuses for a setting names that setting', async () => {
+it('evidence agentd refuses says why', async () => {
   window.agenticComplex = createFakeBridge({
     surface: 'main',
     still: true,
-    routes: [{ method: 'GET', path: '/episodes/:id/evidence', handler: () => ({ status: 403, body: { error: 'screen_text_off' } }) }],
+    routes: [{ method: 'GET', path: '/episodes/:id/evidence', handler: () => ({ status: 403, body: { error: 'source_permission_revoked' } }) }],
   });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <EpisodeEvidence id="7" onClose={() => {}} />
     </QueryClientProvider>,
   );
-  await screen.findByText(/未开启「读取屏幕文字」/);
+  await screen.findByText(/来源授权已撤销/);
 });
 
 it.each([[false], [true]])('the source of an episode names its engine, model and time only in developer mode (%s)', async (dev) => {

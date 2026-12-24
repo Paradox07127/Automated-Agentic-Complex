@@ -23,6 +23,7 @@ from observation.capture import CaptureManager
 from personal.history import History
 from personal.memory import Memory
 from route_registry import PLUGIN_PREFIXES, PLUGINS, REGISTRY
+import test_server
 
 
 # A minimal request each user_data route answers with its own handler.
@@ -67,6 +68,7 @@ class PluginRoutesTest(unittest.TestCase):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
             support.give_stores(self, server)
         server.server_port = 48810
+        server.character_agent = test_server.KernelLines(server)
         self.server = server
         self.addCleanup(server.server_close)
 

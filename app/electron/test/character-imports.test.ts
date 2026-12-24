@@ -639,7 +639,7 @@ function forgetting(status: number, calls: string[]): OpsContext['agentd'] {
     if (method === 'GET') return { status: 200, body: { character: 'si' } };
     calls.push(`${method} ${path}`);
     if (status === 0) throw new Error('test disconnect');
-    return { status, body: status === 200 ? { facts_deleted: 1 } : { error: 'no_memory' } };
+    return { status, body: status === 200 ? { facts_deleted: 1 } : { error: 'delete_incomplete' } };
   } } as unknown as OpsContext['agentd'];
 }
 
@@ -656,7 +656,7 @@ over('what she remembers is deleted once she is off the desktop, and then her pa
   assert.deepEqual(await f.call('character.removePackage', 'aster', true), { ok: false, reason: 'package_busy', detail: 'in use', forgotten: true });
 }, { agentd: forgetting(200, deletions) });
 
-for (const [status, code] of [[503, 'no_memory'], [0, 'offline']] as const) {
+for (const [status, code] of [[500, 'delete_incomplete'], [0, 'offline']] as const) {
   over(`a removal whose memories are not deleted (${code}) keeps the package and says why`, async (f) => {
     catalog(f, ['aster', 'si'], 'si');
     assert.deepEqual(await f.call('character.removePackage', 'aster', true), { error: code });

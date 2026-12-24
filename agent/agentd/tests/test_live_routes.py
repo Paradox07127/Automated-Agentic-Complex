@@ -20,6 +20,7 @@ from live.credential import LiveCredential  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
 from test_live_session import ACT, ASK, FakeRouter, ScriptedSession  # noqa: E402
+import test_server  # noqa: E402
 
 HOOK = "hook-token"
 WINDOW = {"x": 0, "y": 25, "width": 1280, "height": 800}
@@ -143,6 +144,7 @@ class LiveRoutesTest(unittest.TestCase):
 
     def test_a_session_uses_the_ai_engines_openai_key_until_it_has_its_own(self):
         self.server.avatar["visible"] = True
+        self.server.character_agent = test_server.KernelLines(self.server)
         models = self.server.models = ModelSettings(self.config.parent, self.secrets)
         self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
         self.provide(provider.REALTIME)

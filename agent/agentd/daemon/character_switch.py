@@ -44,8 +44,6 @@ class CharacterSwitchMixin:
             # The last one has nobody to give way to, and a damaged one may have no renderer to switch with.
             if cid == self.character and self.characters.ids() != [cid] and self.characters.available(cid):
                 return 409, {"error": "character_changed"}
-            if self.memory is None:
-                return 503, {"error": "no_memory"}
             tried = self.state_dir / TRIED_DIR / cid
             if tried.exists():
                 shutil.rmtree(tried)

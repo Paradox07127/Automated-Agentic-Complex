@@ -258,11 +258,6 @@ class ForgetCharacterTest(MemoryServerCase):
                 self.assertEqual(self.request("DELETE", route)[0], 200)
                 self.assertEqual((self.left()[0], stop.call_args.args[0]), (before - facts, facts))
 
-    def test_a_store_that_is_not_open_stops_it_before_anything_is_deleted(self):
-        with patch.object(self.server, "memory", None):
-            self.assertEqual(self.request("DELETE", self.route)[0], 503)
-        self.assertEqual(self.left(), self.ALL)
-
     def record(self, stage="facts", state_dir=None):
         folder = self.library.root / ".uninstall-cleanup"
         folder.mkdir(exist_ok=True)

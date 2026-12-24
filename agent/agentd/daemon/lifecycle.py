@@ -6,7 +6,6 @@ import sqlite3
 import threading
 import time
 
-from daemon.constants import SEEN
 from daemon.inbox import forget_set_aside
 from infra import paths
 from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows
@@ -172,14 +171,6 @@ class LifecycleMixin:
         if getattr(self, "_read_blacklist", None) is None:
             self._read_blacklist = Blacklist(paths.blacklist(self.state_dir), self.errors)
         return self._read_blacklist
-
-    def forget_observed_runs(self, since, reason):
-        """While no character agent runs."""
-        from character_agent.services.taken_back import blank_runs, seen_runs
-        from character_agent.services.work_list import many_changed
-        blank_runs(self, seen_runs(self, SEEN, since), reason, interrupted=True, screen=True)
-        many_changed(self)
-        self.memory.forget_prompts(reason)
 
     def clear_history(self):
         from character_agent.services.taken_back import stop_readers

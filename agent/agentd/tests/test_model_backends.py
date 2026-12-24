@@ -24,6 +24,7 @@ from models.model_auth import ChatGPTAuth, ISSUER, read_json
 from models.model_backends import ModelSettings
 from daemon.agentd_server import AgentdServer
 from support import give_stores, assert_private, link_file, serve_in_thread
+import test_server
 
 
 class CredentialFileTests(unittest.TestCase):
@@ -390,6 +391,7 @@ class ModelEndpointsTest(unittest.TestCase):
             server = AgentdServer(("127.0.0.1", 0), "hook", "ui", events_token="events")
             give_stores(self, server)
             server.models = ModelSettings(directory, MemorySecrets())
+            server.character_agent = test_server.KernelLines(server)
             thread = serve_in_thread(server)
             try:
                 def call(method, path, token, body=None):

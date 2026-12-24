@@ -1,4 +1,4 @@
-"""GET /episodes?date= lists one day's episodes, DELETE /episodes/<id> takes one and the facts drawn from it."""
+"""DELETE /episodes/<id> takes an episode and the facts drawn from it."""
 import datetime
 from pathlib import Path
 import sys
@@ -29,19 +29,10 @@ class EpisodesServerTest(test_server.FeedServerCase):
 
     def setUp(self):
         super().setUp()
-        self.server.character_agent = None  # these routes' paths without a character agent
         self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(self.db.close)
         self.episodes = self.server.episodes = Episodes(self.db, clock=lambda: at(DAY, 23))
         self.memory = self.server.memory = Memory(self.db)
-        self.server.share_screen_text = True
-
-    def test_get_without_window_text_is_disabled_and_empty(self):
-        ident = add(self.episodes, at(DAY, 9), at(DAY, 9, 10), "上午", apps=["Code"])
-        self.server.share_screen_text = False
-        self.assertEqual(self.request("GET", f"/episodes?date={DAY}"),
-                         (200, {"date": DAY, "enabled": False, "episodes": []}))
-        self.assertEqual(self.request("GET", f"/episodes/{ident}/evidence"), (403, {"error": "screen_text_off"}))
 
     def test_delete_takes_the_episode_and_the_facts_drawn_from_it(self):
         gone = add(self.episodes, at(DAY, 9), at(DAY, 9, 10), "上午", apps=["Code"])

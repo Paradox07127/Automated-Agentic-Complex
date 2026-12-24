@@ -22,15 +22,6 @@ def _memory_run(run):
             "finished_at": run["ended_at"], "state": (run["result"] or {}).get("outcome", run["state"])}
 
 
-def _guard(server):
-    """The (status, body) refusing every request while closing or without a controller; else None."""
-    if server.closing:
-        return 503, {"error": "shutting_down"}
-    if server.character_agent is None:
-        return 503, {"error": "character_runtime_unavailable"}
-    return None
-
-
 def _her_tasks(controller):
     """Whether her own tasks are on; off, the list has the sessions the user began alone."""
     on = plugins.on('personal_agent')
@@ -45,9 +36,8 @@ SNAPSHOT = {'interactions': lambda controller: {'requests': controller.interacti
 
 def _answered(server, action):
     """(status, body) of action(controller), or of its refusal."""
-    refused = _guard(server)
-    if refused:
-        return refused
+    if server.closing:
+        return 503, {"error": "shutting_down"}
     try:
         return action(server.character_agent)
     except WorkError as error:

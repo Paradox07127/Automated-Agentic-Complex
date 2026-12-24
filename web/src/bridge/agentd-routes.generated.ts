@@ -1384,7 +1384,6 @@ export interface PluginsInstallResponse {
 /** protocol/C6-agentd-api/schemas/episodes.json */
 export interface EpisodesResponse {
   date: string;
-  enabled: boolean;
   episodes: Array<{
     id: number;
     start: string;

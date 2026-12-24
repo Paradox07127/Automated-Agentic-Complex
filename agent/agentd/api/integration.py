@@ -165,8 +165,6 @@ def search_memory(h):
     memory, q, limit = h.server.memory, h.query.get("q", [""])[0], h.query.get("limit", ["5"])[0]
     if 'owner' in h.query or not q.strip() or not limit.isdigit() or not 1 <= int(limit) <= MEMORY_LIMIT:
         return h.json(400, {"error": "invalid_query"})
-    if memory is None:
-        return h.json(503, {"error": "no_memory"})
     if h.server.observation_paused():
         return h.json(200, {"paused": True, "facts": []})
     facts = [f for f in memory.active(owner="shared")
@@ -181,8 +179,6 @@ def search_memory(h):
 
 def propose_fact(h, body):
     text, memory = body["text"], h.server.memory
-    if memory is None:
-        return h.json(503, {"error": "no_memory"})
     with memory.lock:
         rejected, paused = memory._suppressed(text), memory._paused()
     if rejected:

@@ -24,7 +24,6 @@ class ControlPanelTest(test_server.FeedServerCase):
 
     def setUp(self):
         super().setUp()
-        self.server.character_agent = None  # these routes' paths without a character agent
         self.addCleanup(self.tmp.cleanup)
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)

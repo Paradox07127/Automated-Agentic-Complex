@@ -459,10 +459,12 @@ class KernelLines:
         self.server = server
         self._lock, self.runtime, self._runtime_config = threading.RLock(), None, None  # a conversation switch closes these
         self._side_runtimes = {}  # line_id -> (cancel, runtime) of the side lines a stop waits for
-        self.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"})
+        self.settings = SimpleNamespace(snapshot=lambda: {"backend": "pi", "provider": "", "background": None, "interactive_tools": True, "approval_mode": "auto",
+                                                          "reply_language": "zh-Hans"})
         ready = {"ready": True, "error": None, "backend": "pi"}
         self.engine = SimpleNamespace(
-            public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}})
+            public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}},
+            capability=lambda: {"state": "unavailable", "reason": None}, mended=lambda: None)
         self.reply_language = ReplyLanguage()
         self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
         self.interactions = SimpleNamespace(list=lambda: [], held=lambda: [])
@@ -486,6 +488,15 @@ class KernelLines:
 
     def forget_facts(self, fact_ids):
         pass  # no background work here
+
+    def end_waiting(self, conversation_id):
+        pass
+
+    def episode_shown(self, episode):
+        return True
+
+    def renew(self):
+        pass
 
     def busy(self):
         return False

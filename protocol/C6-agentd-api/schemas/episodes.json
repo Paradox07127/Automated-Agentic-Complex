@@ -4,9 +4,6 @@
     "date": {
       "type": "string"
     },
-    "enabled": {
-      "type": "boolean"
-    },
     "episodes": {
       "type": "array",
       "items": {
@@ -66,14 +63,12 @@
   },
   "required": [
     "date",
-    "enabled",
     "episodes"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "date": "2026-10-31",
-      "enabled": true,
       "episodes": [
         {
           "id": 1,

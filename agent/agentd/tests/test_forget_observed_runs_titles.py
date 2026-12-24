@@ -1,4 +1,4 @@
-"""Clearing what was seen, with the character agent on or off, leaves no copy of the words in her work memory, the rows an
+"""Clearing what was seen leaves no copy of the words in her work memory, the rows an
 earlier version kept of it, the job rows, or a run that went on from one by its checkpoint, and leaves the others alone."""
 import json
 from support import old_delivery, old_task
@@ -6,20 +6,7 @@ import test_character_agent_integration as base
 
 
 class LifecycleForgetTests(base.IntegrationFixture):
-    def test_ai_off_clearing_observations_leaves_no_title_card_delivery_or_continuation(self):
-        def forget():
-            # The daemon's state directory, which holds the ledger the agent left.
-            controller, self.server.character_agent, self.server.state_dir = self.server.character_agent, None, self.controller.state_dir
-            try:
-                self.server.forget_observed_runs(0, 'context_changed')
-            finally:
-                self.server.character_agent, self.server.state_dir = controller, None
-        self.leaves_nothing_of_what_was_seen(forget)
-
-    def test_ai_on_clearing_observations_leaves_no_title_card_delivery_or_continuation(self):
-        self.leaves_nothing_of_what_was_seen(lambda: self.server._context_changed('activity', since=0))
-
-    def leaves_nothing_of_what_was_seen(self, forget):
+    def test_clearing_observations_leaves_no_title_card_delivery_or_continuation(self):
         store, active = self.controller.store, self.server.history.conversations.active
         seen = [{'source': 'observations'}]
         titles = {}
@@ -46,7 +33,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
         for date, task_id, title in (('2026-11-03', 't-seen', 'PRIVATE SEEN TITLE'), ('2026-11-04', 't-kept', 'Visible kept')):
             work.put_day('day', date, {'headline': title, 'body': {}, 'inject': title, 'partial': False,
                                        'sources': ['task-role-' + task_id], 'requires': []})
-        forget()
+        self.server._context_changed('activity', since=0)
         db = self.server.memory.db
         texts = {'work memory': json.dumps(work.days(), ensure_ascii=False),
                  'deliveries': json.dumps(db.execute('SELECT title,payload FROM personal_deliveries').fetchall(), ensure_ascii=False),

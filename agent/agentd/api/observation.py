@@ -61,8 +61,8 @@ class ObservationMixin:
         deleted = {name: store.clear(cutoff) for name, store in server.seen_stores.items()}
         server.forget_user_state()
         ids = server.episodes.delete_since(cutoff)
-        observations = server.capture.forget_since(cutoff) if server.capture is not None else 0
-        facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES) if server.memory is not None else []
+        observations = server.capture.forget_since(cutoff)
+        facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES)
         for fact_id in facts:
             server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
         server._memories_changed(facts, reason="observations_deleted")
@@ -71,8 +71,6 @@ class ObservationMixin:
         server.proactive_log.forget_texts("thought", cutoff)
         for kind in SEEN:
             server._context_changed(kind, reason="observations_deleted", since=cutoff)
-        if server.character_agent is None:
-            server.forget_observed_runs(cutoff, "observations_deleted")
         self._deleted({"events": deleted.get("attention", 0), "observations": observations,
                        "facts": len(set(facts) | set(derived)), "episodes": len(ids)})
 
@@ -87,10 +85,7 @@ class ObservationMixin:
         if kind not in CLEARABLE:
             return self.json(400, {"error": "invalid_type"})
         server = self.server
-        if server.capture is None:
-            cleared = False
-        else:
-            cleared = server.capture.forget_view() if kind == "view" else server.capture.forget_window_text()
+        cleared = server.capture.forget_view() if kind == "view" else server.capture.forget_window_text()
         server._context_changed(kind)
         self.json(200, {"type": kind, "cleared": cleared})
 
@@ -109,9 +104,7 @@ class ObservationMixin:
             self.server.mark_forgotten()
             self.server.forget_user_state()
             self.server.forget_said()
-        dropped = 0
-        if self.server.capture is not None:
-            dropped = self.server.capture.forget_hidden(hides, delete_existing)
+        dropped = self.server.capture.forget_hidden(hides, delete_existing)
         if delete_existing:
             self.server.frames.delete_hidden(hides, summaries)
         else:

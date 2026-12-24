@@ -6,8 +6,6 @@ from infra.store import checkpoint
 from personal.memory import CHARACTER_OWNER_PREFIX, SOURCES, VersionConflict
 from api.views import _fact_text
 
-NO_MEMORY = {"error": "no_memory"}
-
 
 def _character_id(value):
     return len(value) <= 64 and ID.fullmatch(value) is not None
@@ -22,8 +20,6 @@ class MemoryMixin:
         owner, memory = self.arg("owner", ""), self.server.memory
         if owner.startswith(CHARACTER_OWNER_PREFIX) and not _character_id(owner.removeprefix(CHARACTER_OWNER_PREFIX)):
             return self.json(400, {"error": "invalid_scope"})
-        if memory is None:
-            return self.json(503, NO_MEMORY)
         return memory.active(owner=owner or None)
 
     def _memory_export(self):
@@ -40,8 +36,6 @@ class MemoryMixin:
 
     def _memory_post(self, body):
         memory = self.server.memory
-        if memory is None:
-            return self.json(503, NO_MEMORY)
         text = _fact_text(body)
         if text is None:
             return self.json(400, {"error": "invalid_text"})
@@ -66,8 +60,6 @@ class MemoryMixin:
 
     def _fact_quiet_put(self, fact_id):
         memory, body = self.server.memory, self.body()
-        if memory is None:
-            return self.json(503, NO_MEMORY)
         try:
             memory.set_quiet(fact_id, body["quiet"])
         except KeyError:
@@ -77,8 +69,6 @@ class MemoryMixin:
 
     def _fact_delete(self, fact_id):
         memory = self.server.memory
-        if memory is None:
-            return self.json(503, NO_MEMORY)
         try:
             version = int(self.arg('expected_version', ''))
         except ValueError:
@@ -94,8 +84,6 @@ class MemoryMixin:
 
     def _memory_delete(self):
         query, memory = self.query, self.server.memory
-        if memory is None:
-            return self.json(503, NO_MEMORY)
         scope, owner = query.get("scope", [None])[0], query.get("owner", [None])[0]
         if scope in ("character", "character_facts"):
             characters = query.get("character", [])

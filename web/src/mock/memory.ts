@@ -84,7 +84,7 @@ export const routes: MockRoute[] = [
     method: 'GET',
     path: '/memory',
     handler: ({ query }) => {
-      if (pageAsks('memory', 'state') === 'error') return bad('no_memory', 503);
+      if (pageAsks('memory', 'state') === 'error') return bad('internal_error', 500);
       const rows = ownedBy(query.get('owner'));
       return ok({ paused: paused(), facts: rows, counts: counts(rows) });
     },
@@ -160,7 +160,7 @@ export const routes: MockRoute[] = [
     handler: ({ query }) => {
       const date = query.get('date') ?? TODAY;
       const today = date === TODAY;
-      return ok({ date, enabled: true, episodes: today ? episodes : [] });
+      return ok({ date, episodes: today ? episodes : [] });
     },
   },
   {

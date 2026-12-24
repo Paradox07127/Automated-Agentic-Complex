@@ -20,6 +20,7 @@ from components.index import Index, provided, read_entry
 from components.store import Store
 from daemon.agentd_server import AgentdServer
 import component_index_fixture as catalog
+import test_server
 
 HOOK, UI = "hook-token", "ui-token"
 HERE = catalog.HERE
@@ -303,6 +304,7 @@ class RoutesTest(unittest.TestCase):
         self.addCleanup(self.gate.set)
         opener = catalog.FakeOpener(self.files, held={self.entry["url"]}, gate=self.gate)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        self.server.character_agent = test_server.KernelLines(self.server)
         self.server.component_index = Index(catalog.INDEX_URL, HERE, opener, {"runtime.python": "3.13.9"})
         self.ended = []
         self.server.component_store = Store(self.root, opener=opener, free_space=PLENTY,

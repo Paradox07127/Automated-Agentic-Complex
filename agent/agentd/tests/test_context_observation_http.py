@@ -98,25 +98,23 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         open_timeline(self,self.root/'timeline.sqlite',server.attention.blacklist,server)
         server.capture=CaptureManager(server.feed,server.attention.blacklist,lambda:None,budget_store(self),vision=object())
         exclude=lambda field,value:('POST','/blacklist',{'field':field,'value':value,'delete_existing':True})  # noqa: E731
-        for controller in (self.controller,None):
-            for n,(method,path,*body) in enumerate((exclude('app_names','Mail'),exclude('titles','工资'),('DELETE','/observation?range=today'),('DELETE','/observation?range=15m'),
-                    ('DELETE','/attention'),('DELETE','/memory?scope=history'),('DELETE','/memory?scope=all'))):
-                with self.subTest(path,body=body,character_agent=controller is not None):
-                    server.character_agent=controller
-                    for state in ('done','lost','refused'):
-                        run=f'{state} {n} {controller is None}'
-                        store.begin(run,server.history.conversations.active,'birch',1,None);store.finish(run,'completed')
-                        self.controller.tools.ledger.note(run,state,{'way':'press','effect':'send','window':'工资 - 邮件','name':'发送','part':'给老板','typed':4,'at':1.0})
-                    self.assertEqual(self.request(method,path,*body)[0],200)
-                    kept=store.db.execute('SELECT receipt FROM character_effects').fetchall()
-                    said=[json.loads(act) for act, in kept]
-                    self.assertFalse([word for word in ('工资','发送','老板') if word in str(said)],said)
+        for n,(method,path,*body) in enumerate((exclude('app_names','Mail'),exclude('titles','工资'),('DELETE','/observation?range=today'),('DELETE','/observation?range=15m'),
+                ('DELETE','/attention'),('DELETE','/memory?scope=history'),('DELETE','/memory?scope=all'))):
+            with self.subTest(path,body=body):
+                for state in ('done','lost','refused'):
+                    run=f'{state} {n}'
+                    store.begin(run,server.history.conversations.active,'birch',1,None);store.finish(run,'completed')
+                    self.controller.tools.ledger.note(run,state,{'way':'press','effect':'send','window':'工资 - 邮件','name':'发送','part':'给老板','typed':4,'at':1.0})
+                self.assertEqual(self.request(method,path,*body)[0],200)
+                kept=store.db.execute('SELECT receipt FROM character_effects').fetchall()
+                said=[json.loads(act) for act, in kept]
+                self.assertFalse([word for word in ('工资','发送','老板') if word in str(said)],said)
 
     def test_observation_delete_takes_the_pictures_and_session_steps_of_that_time_alone_with_awareness_on_or_off(self):
         db=self.server.activity_db
-        for awareness,controller in (('on',self.controller),('off',None)):
+        for awareness in ('on','off'):
             with self.subTest(awareness=awareness):
-                self.server.character_agent=controller
+                if awareness=='off':self.controller.observations=None
                 now=self.server.clock()
                 with db:
                     db.execute('DELETE FROM observation_frames');db.execute('DELETE FROM coding_entries')
@@ -185,12 +183,11 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         return got,{ident:('','') if ident in taken else ('SAID '+ident,'TITLE '+ident) for ident in self.RUNS}
 
     def test_deleting_observations_takes_their_episodes_index_and_reports_with_the_features_that_read_them_on_or_off(self):
-        for case in ('on','services off','no controller'):
+        for case in ('on','services off'):
             with self.subTest(case):
-                self.server.character_agent=self.controller;self.observed()
+                self.observed()
                 self.server.episodes=Episodes(self.db,lock=self.server.memory.lock)
                 if case!='on':self.controller.observations=None
-                if case=='no controller':self.server.character_agent=None
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
                 self.assertEqual(self.left(),self.OLD_OBSERVED)
                 self.assertEqual(self.on_disk('EPISODE recent','REPORT recent'),[])
@@ -203,29 +200,23 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         from observation.timeline import SEGMENT_S
         timeline=open_timeline(self,self.root/'timeline.sqlite',self.server.attention.blacklist,self.server)
         self.addCleanup(setattr,self.server,'timeline',None)
-        for case in ('services off','no controller'):
-            with self.subTest(case):
-                self.server.character_agent=None if case=='no controller' else self.controller
-                now=time.time()
-                with self.db:
-                    self.db.execute('DELETE FROM day_summaries')
-                    for name,at in (('old',now-3600),('recent',now-60)):
-                        segment=int(at//SEGMENT_S*SEGMENT_S)
-                        self.assertTrue(timeline.add_summary(segment,'SUMMARY '+name,timeline.revision))
-                        self.report(name,f'tl-{segment}')
-                self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-                self.assertEqual(self.left()['reports'],['REPORT old'])
+        now=time.time()
+        with self.db:
+            self.db.execute('DELETE FROM day_summaries')
+            for name,at in (('old',now-3600),('recent',now-60)):
+                segment=int(at//SEGMENT_S*SEGMENT_S)
+                self.assertTrue(timeline.add_summary(segment,'SUMMARY '+name,timeline.revision))
+                self.report(name,f'tl-{segment}')
+        self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
+        self.assertEqual(self.left()['reports'],['REPORT old'])
 
-    def test_deleting_observations_takes_back_the_runs_that_read_them_with_the_character_agent_on_or_off(self):
+    def test_deleting_observations_takes_back_the_runs_that_read_them(self):
         self.stored_runs()
         store=self.controller.store
         store.begin('memory-run','semantic','birch',0,purpose='memory_extract')
         store.keep_detail('memory-run',{'user_input':'SEEN','proposals':[],'sources':[]},lambda:True)
         self.server.state_dir=self.root
         # The last line ended before the span: what it was made from is older than what went.
-        self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-        self.assertEqual(*self.runs('recent-reader'))
-        self.server.character_agent=None
         self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
         self.assertEqual(*self.runs('recent-reader'))
         self.assertIsNone(store.detail('memory-run')['detail'])

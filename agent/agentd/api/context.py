@@ -144,8 +144,7 @@ class ContextInputMixin:
         if self.server.thoughts is not None:
             self.server.nudge(beat)
             self.server.thoughts.beat()
-        if self.server.capture is not None:
-            self.server.capture.secure_input(beat.get("secure_input") is True)
+        self.server.capture.secure_input(beat.get("secure_input") is True)
 
     def _timeline_post(self, body):
         timeline, server = self.server.timeline, self.server
@@ -178,8 +177,6 @@ class ContextInputMixin:
         self.json(200, {"stored": stored, "dropped": len(body["records"]) - stored})
 
     def _context_text(self, body):
-        if self.server.capture is None:
-            return self.json(503, {"error": "no_attention"})
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
         server, title = self.server, body.get("title")
@@ -208,8 +205,6 @@ class ContextInputMixin:
         return self.server.consent.revoked_since(counts) | withheld
 
     def _context_image(self, body):
-        if self.server.capture is None:
-            return self.json(503, {"error": "no_attention"})
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
         fields = [field for field in IMAGE_FIELDS if field in body]

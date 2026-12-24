@@ -29,8 +29,6 @@ def _model_route(action):
     def answer(h, body):
         from character_agent.harness.transport import failure_detail
         import httpx
-        if h.server.models is None:
-            return h.json(503, {"error": "models_unavailable"})
         try:
             return h.json(200, action(h, h.server.models, body))
         except (ModelError, ValueError) as error:
@@ -52,13 +50,12 @@ class SettingsMixin:
         if live and live.read() != key:
             self.server.live.stop("key_changed")
         agent = self.server.character_agent
-        if agent is not None:
-            after = models.snapshot()
-            read = _backends_read(agent, before) | {after["provider"]}
-            if before["provider"] != after["provider"] or any(
-                    before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
-                agent.renew()
-            agent.engine.mended()
+        after = models.snapshot()
+        read = _backends_read(agent, before) | {after["provider"]}
+        if before["provider"] != after["provider"] or any(
+                before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
+            agent.renew()
+        agent.engine.mended()
         return result
 
     @_model_route
@@ -151,7 +148,7 @@ class SettingsMixin:
         running = {
             "reply": server.busy() or bool(server._live_lines),
             "live": server.live.active(),
-            "task": agent is not None and agent.jobs is not None and bool(agent.jobs.store.list(states=("running",), limit=1, coding=False)),
+            "task": agent.jobs is not None and bool(agent.jobs.store.list(states=("running",), limit=1, coding=False)),
             "coding": sessions is not None and any(session.busy for session in list(sessions.sessions.values())),
         }
         self.json(200, {"running": [name for name, on in running.items() if on]})
@@ -199,9 +196,8 @@ class SettingsMixin:
 
     def _plain_settings(self):
         """The character agent's settings 恢复默认设置 puts back that differ from their default."""
-        from character_agent.services.settings import DEFAULTS, stored
-        agent = self.server.character_agent
-        saved = agent.settings.snapshot() if agent is not None else {**DEFAULTS, **stored(self.server.state_dir)}
+        from character_agent.services.settings import DEFAULTS
+        saved = self.server.character_agent.settings.snapshot()
         return {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}
 
     def _settings_reset_get(self):

@@ -101,13 +101,12 @@ def turns(h, ident):
     _add_guide_actions(server, page['turns'])
     _add_failures(server, page['turns'])
     _add_files(server, page['turns'])
-    if server.memory is not None:
-        sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
-        for source, facts in server.memory.learned(sources, store.get(ident)['character_id']).items():
-            sources[source]['learned'] = facts
-        used = server.memory.used(turn['turn_id'] for turn in page['turns'])
-        for turn in page['turns']:
-            if turn['turn_id'] in used: turn['used'] = used[turn['turn_id']]
+    sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
+    for source, facts in server.memory.learned(sources, store.get(ident)['character_id']).items():
+        sources[source]['learned'] = facts
+    used = server.memory.used(turn['turn_id'] for turn in page['turns'])
+    for turn in page['turns']:
+        if turn['turn_id'] in used: turn['used'] = used[turn['turn_id']]
     return 200, page
 
 
@@ -139,7 +138,6 @@ def message(h, ident, body):
         controller = server.character_agent
         if 'reply_to' in body:
             target = body['reply_to']
-            if controller is None: return 503, {'error': 'character_runtime_unavailable'}
             card = controller.interactions.get(target['request_id'])
             if not card or card['conversation_id'] != ident:
                 raise ValueError('invalid_reply_target')
@@ -166,7 +164,6 @@ def message(h, ident, body):
 def cancel(h, ident, body):
     server = h.server
     _conversation(server, ident)
-    if server.character_agent is None: return 503, {'error': 'character_runtime_unavailable'}
     return server.character_agent.cancel_conversation(ident, body['run_id'], body['generation'])
 
 
@@ -200,7 +197,7 @@ def delete(h, ident):
     if item is None:
         return 200, {'deleted': True}  # a retry after a lost answer
     present = item['character_id'] == server.character
-    if server.character_agent is not None: server.character_agent.end_waiting(ident)
+    server.character_agent.end_waiting(ident)
     with server._write_lock:
         deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace,
                                       busy_character=server.character if present and _busy(server) else None)
@@ -214,7 +211,7 @@ def delete(h, ident):
                 if item.get('event') == 'line' and data.get('final') else None
         server.feed.redact(scrub)
         server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
-    stop_readers(server, found, 'context_changed', server.character_agent and server.character_agent.jobs)
+    stop_readers(server, found, 'context_changed', server.character_agent.jobs)
     many_changed(server)
     server.stack_view.forget_runs(deleted)
     server.stack_view.refresh()
@@ -224,5 +221,4 @@ def delete(h, ident):
 
 
 def _busy(server):
-    return bool(server.character_agent is not None and server.character_agent.busy() or
-                any(not line.is_set() for line in tuple(server._live_lines)))
+    return bool(server.character_agent.busy() or any(not line.is_set() for line in tuple(server._live_lines)))

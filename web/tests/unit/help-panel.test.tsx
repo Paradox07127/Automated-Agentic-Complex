@@ -55,6 +55,6 @@ it('问角色 on an error opens 对话 with it written in the input, unsent; not
 it('an agentd request refused for a reason the table has no words for is no entry; one that broke is', () => {
   const row = (code: string, message: string) =>
     ({ source: 'agentd' as const, at: Date.now(), component: 'agentd', code, message, detail: null, turn_id: null, trace_id: null, req: null, count: 1 });
-  const listed = recentErrors([row('busy', 'POST /interaction/tap 409'), row('no_memory', 'GET /memory/facts 503'), row('output_truncated', 'text turn failed: x')]);
-  expect(listed.map((r) => r.code).sort()).toEqual(['no_memory', 'output_truncated']);
+  const listed = recentErrors([row('busy', 'POST /interaction/tap 409'), row('no_timeline', 'GET /timeline 503'), row('output_truncated', 'text turn failed: x')]);
+  expect(listed.map((r) => r.code).sort()).toEqual(['no_timeline', 'output_truncated']);
 });

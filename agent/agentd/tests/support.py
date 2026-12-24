@@ -56,8 +56,12 @@ def budget_store(case):
 
 
 def give_stores(case, server, root=None):
-    """The stores agentd always opens, in root (None: the server's state directory, else one gone with the case); returns the user store."""
+    """What agentd always has: its stores, in root (None: the server's state directory, else one gone with the case), the desk log and
+    a capture manager that may read nothing; returns the user store."""
+    from character.desk_log import DeskLog
     from daemon.start_storage import open_stores
+    from observation.blacklist import Blacklist
+    from observation.capture import CaptureManager
     from personal.memory import Memory
     root = root or server.state_dir
     if root is None:
@@ -71,6 +75,8 @@ def give_stores(case, server, root=None):
     server._read_blacklist = None
     for store in (server.trace, server.summaries, server.runs):
         store.retention = lambda: None  # a case's character agent need not know the setting
+    server.desk = DeskLog(db)
+    server.capture = CaptureManager(server.feed, Blacklist(server.state_dir / "blacklist.json"), lambda: None, db)
     for close in (db.close, server.activity_db.close, server.runs.close):
         case.addCleanup(close)
     return db

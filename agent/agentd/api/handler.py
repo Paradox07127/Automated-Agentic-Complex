@@ -18,7 +18,7 @@ from api.context import IMAGE_FIELDS, ContextInputMixin
 from api.diag import DiagMixin
 from api.episodes import EpisodesMixin
 from api.hooks import HooksMixin
-from api.memory import NO_MEMORY, MemoryMixin
+from api.memory import MemoryMixin
 from api.observation import ObservationMixin
 from api.plugins import PluginsMixin
 from api.sessions import SessionsMixin
@@ -276,8 +276,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(400, {"error": str(e)})
         failure = route.path == "/context/image" and not any(f in body for f in IMAGE_FIELDS)
         if route.observes and self.server.screen_paused() and not failure and not (
-                route.path in ("/context/image", "/context/text") and self.server.capture is not None
-                and self.server.capture.named(body)):
+                route.path in ("/context/image", "/context/text") and self.server.capture.named(body)):
             return self.json(200, {"paused": True})
         action(*self.path_values, body=body)
 
@@ -303,8 +302,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, snapshot)
 
     def _model_settings(self):
-        if self.server.models is None:
-            return self.json(503, {"error": "models_unavailable"})
         return self.json(200, self.server.models.public())
 
 
@@ -413,15 +410,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _memory_paused_put(self):
         memory, paused = self.server.memory, self.body()["paused"]
-        if memory is None:
-            return self.json(503, NO_MEMORY)
         memory.set_paused(paused)
         self.json(200, {"paused": paused})
 
     def _fact_patch(self, fact_id):
         memory, body = self.server.memory, self.body()
-        if memory is None:
-            return self.json(503, NO_MEMORY)
         text = _fact_text(body)
         if text is None:
             return self.json(400, {"error": "invalid_text"})
@@ -436,8 +429,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _attention_delete(self):
         server = self.server
-        if server.capture is not None:
-            server.capture.clear()
+        server.capture.clear()
         deleted = {name: store.clear() for name, store in server.seen_stores.items()}
         server.forget_user_state()
         server.episodes.clear()
@@ -447,8 +439,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         server.proactive_log.forget_texts("thought")
         for kind in SEEN:
             server._context_changed(kind, since=0)
-        if server.character_agent is None:
-            server.forget_observed_runs(0, "context_changed")
         with server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
             server.trace_generation += 1
             trace_deleted = server.trace.clear() if server.trace is not None else 0
