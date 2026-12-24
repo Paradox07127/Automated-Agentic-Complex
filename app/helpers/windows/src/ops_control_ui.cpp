@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "uia.h"
+#include "browser_private.h"
 #include "tree.h"
 
 #include <algorithm>
@@ -685,10 +686,17 @@ std::vector<INPUT> key_records(const std::string& key, const std::vector<std::st
     return records;
 }
 
-// Each UTF-16 unit on its own, typed whatever the keyboard layout.
+// Each UTF-16 unit on its own, typed whatever the keyboard layout; a line break as Shift+Enter, for Enter alone may send
+// what is typed so far.
 std::vector<std::vector<INPUT>> text_units(const std::wstring& text) {
     std::vector<std::vector<INPUT>> units;
-    for (wchar_t unit : text) {
+    for (size_t k = 0; k < text.size(); ++k) {
+        const wchar_t unit = text[k];
+        if (unit == L'\r' && k + 1 < text.size() && text[k + 1] == L'\n') continue;
+        if (unit == L'\r' || unit == L'\n') {
+            units.push_back(key_records("return", {"shift"}));
+            continue;
+        }
         units.push_back({key_input(0, unit, KEYEVENTF_UNICODE), key_input(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)});
     }
     return units;
@@ -1056,6 +1064,50 @@ bool composing(IUIAutomationElement* control, Reads& reads) {
            reads.ok(edit->GetActiveComposition(&composition)) && composition;
 }
 
+// A multi-line field of a website, where Shift+Enter breaks the line; not a terminal in a page, which runs each line.
+bool takes_lines(IUIAutomation* automation, IUIAutomationElement* field, Reads& reads) {
+    const Info i = uia::info(field);
+    if (win32::lower(i.name + L" " + i.help).find(L"terminal") != std::wstring::npos) return false;
+    _variant_t aria;
+    if (!reads.ok(field->GetCurrentPropertyValue(UIA_AriaPropertiesPropertyId, &aria)) || aria.vt != VT_BSTR ||
+        !aria.bstrVal || !std::wcsstr(aria.bstrVal, L"multiline=true")) {
+        return false;
+    }
+    static const auto cache = uia::make_cache(automation, {UIA_ValueValuePropertyId});
+    static const uia::Condition document = uia::of_type(automation, UIA_DocumentControlTypeId);
+    ComPtr<IUIAutomationTreeWalker> walker;
+    ComPtr<IUIAutomationElement> page, up;
+    if (!document || FAILED(automation->CreateTreeWalker(document.Get(), &walker)) ||
+        !reads.ok(walker->NormalizeElementBuildCache(field, cache.Get(), &page))) {
+        return false;
+    }
+    // An editor may be in a frame without an address of its own.
+    for (int depth = 0; page && depth < kOwnerDepth; ++depth) {
+        const auto host = browser_private::host(uia::cached_wide(page.Get(), UIA_ValueValuePropertyId).value_or(L""));
+        if (host && !host->empty()) return true;
+        if (!reads.ok(walker->GetParentElementBuildCache(page.Get(), cache.Get(), &up))) return false;
+        page = up;
+    }
+    return false;
+}
+
+// Without what a page adds: a line break at the end, and characters of no width that hold an empty line open.
+std::wstring shown(const std::wstring& text) {
+    std::wstring out;
+    for (size_t k = 0; k < text.size(); ++k) {
+        if (text[k] == L'\u200b' || text[k] == L'\ufeff' || (text[k] == L'\r' && k + 1 < text.size() && text[k + 1] == L'\n')) continue;
+        out += text[k] == L'\r' ? L'\n' : text[k];
+    }
+    out.erase(out.find_last_not_of(L'\n') + 1);
+    return out;
+}
+
+// nullopt when it was not read.
+std::optional<std::wstring> shown_in(IUIAutomationElement* field, Reads& reads) {
+    const json::Value read = uia::value_text(field, uia::info(field), uia::kMaxTextUnits, reads);
+    return read.type == json::Type::Str ? std::optional<std::wstring>(shown(win32::wide(read.s))) : std::nullopt;
+}
+
 // Typing stops at the tick until, before act gives the work up: nothing could stop it after that.
 Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const std::string& id, bool key,
                     const std::string& name, const std::vector<std::string>& modifiers, const std::wstring& text,
@@ -1084,8 +1136,9 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
         if (!focus) return failure("element_required", "insert_text needs an element_id or a focused control");
         if (auto spliced = splice(focus.Get(), text, reads, request)) return *spliced;
     }
-    // Typed, a line break would be an Enter key, which may send or submit what is typed so far.
-    if (!key && text.find_first_of(L"\r\n") != std::wstring::npos) {
+    if (!key && text.find_first_of(L"\r\n") != std::wstring::npos &&
+        !takes_lines(automation, element ? element.Get() : focus.Get(), reads)) {
+        if (reads.timed_out) return late(true);
         return failure("action_refused", "multi-line text goes in only as the field's value");
     }
     if (reads.timed_out) return late(true);
@@ -1107,6 +1160,8 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     if (!key && composing(landed.Get(), reads)) {
         return failure("composition_active", "finish choosing text in the input method first");
     }
+    // Only what is typed into an empty field can be read back whole.
+    const bool empty = !key && landed && shown_in(landed.Get(), reads) == L"";
     if (reads.timed_out) return late(true);
     if (!in_front(target)) return not_in_front();
     if (!commit(request)) return answered_before();
@@ -1147,6 +1202,13 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
         if (send_input(units[k], target.pid) != units[k].size()) {
             return failure("action_refused", "Windows did not take all of the input");
         }
+    }
+    // The app takes the keys on its own time.
+    uia::Patience brief(automation, kTypeMarginMs / 2);
+    Reads after;
+    for (int k = 0; empty && k < 10 && !after.timed_out && GetTickCount64() < until; ++k) {
+        if (shown_in(landed.Get(), after) == shown(text)) return effect("confirmed");
+        Sleep(30);
     }
     return effect("unverifiable");
 }

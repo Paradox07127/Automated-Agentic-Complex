@@ -11,6 +11,8 @@ skipped; exits 1 when one failed.
 """
 import contextlib
 import ctypes
+import functools
+import http.server
 import importlib.util
 import json
 import os
@@ -1214,6 +1216,27 @@ def browsers(checks, scratch, desktop):
                 soon(lambda: helper.ask('ax.selected_text', pid=opened['pid']) != {'text': None})
                 got = helper.ask('ax.selected_text', pid=opened['pid'])
                 checks.expect(got == want, f'on a page with a password box, a selection {part} gives {want}', got)
+
+        page = scratch / 'chat.html'
+        page.write_text('''<!doctype html><title>C12 replay chat</title><textarea aria-label="note"></textarea><input aria-label="line">
+            <textarea aria-label="Terminal input"></textarea>''', encoding='utf-8')
+        site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=scratch))
+        threading.Thread(target=site.serve_forever, daemon=True).start()
+        with session(checks, 'line breaks', AC_HELPER_INPUT_RECORD='1') as typist, browser(checks, typist, 'msedge.exe') as open_window:
+            shift_enter = [(16, 0), (13, 0), (13, 2), (16, 2)]
+            for name, want in (('note', shift_enter), ('line', []), ('Terminal input', [])) if open_window else ():
+                if name == 'note':
+                    opened = open_window('--new-window', f'http://127.0.0.1:{site.server_port}/chat.html')
+                    bring_front(window.hwnd) and bring_front(opened['window_id'])
+                seen = typist.ask('control.observe', pid=opened['pid'], window_id=opened['window_id'], lifetime_ms=60000, include_text=True)
+                field = re.search(rf'(\d+) text field {name}$', seen.get('tree', ''), re.M)
+                before = len(recorded(typist))
+                got = typist.ask('control.act', snapshot_id=seen.get('snapshot_id', 'none'), action='insert_text', text='a\r\nb',
+                                 element_id=field[1] if field else 'none')
+                sent = [(vk, flags) for _, vk, _, flags in recorded(typist)[before:] if vk]
+                checks.expect(sent == want and got == ({'effect': 'unverifiable'} if want else {'error': 'action_refused'}),
+                              f'a line break typed into the field {name} of a page', f'{got}, {sent}, {seen!a:.900}')
+        site.shutdown()
 
         page = scratch / 'video.html'
         silence(scratch / 'video.wav', 30)
