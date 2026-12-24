@@ -17,6 +17,10 @@
       "type": "integer",
       "minimum": 0
     },
+    "stream_seq": {
+      "type": "integer",
+      "minimum": 1
+    },
     "total_samples": {
       "type": "integer",
       "minimum": 0

@@ -1,6 +1,7 @@
-"""Check one C2 speech-timeline NDJSON stream. Exit 0 when valid.
+"""Check the C2 lines of one speech (NDJSON). Exit 0 when valid.
 
-Each event's shape is its definition under messages/<event>.json; `check` adds the rules across a stream's lines."""
+Each event's shape is its definition under messages/<event>.json; `check` adds the rules across a speech's lines. The
+stream.* lines are of GET /speech itself, not of a speech."""
 import json
 from pathlib import Path
 import sys
@@ -10,7 +11,8 @@ sys.path.insert(0, str(HERE.parents[1] / "agent" / "agentd"))
 
 from infra import schema  # noqa: E402
 
-MESSAGES = {p.stem: schema.load(p) for p in sorted((HERE / "messages").glob("*.json"))}
+MESSAGES = {p.stem: schema.load(p) for p in sorted((HERE / "messages").glob("*.json"))
+            if not p.name.startswith("stream.")}
 IDS = ("session_epoch", "turn_id", "speech_id")
 
 

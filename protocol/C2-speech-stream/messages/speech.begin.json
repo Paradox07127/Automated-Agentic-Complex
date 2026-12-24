@@ -17,35 +17,37 @@
       "type": "integer",
       "minimum": 0
     },
+    "stream_seq": {
+      "type": "integer",
+      "minimum": 1
+    },
     "schema": {
-      "enum": [
-        "endfield-speech-timeline-v1",
-        "endfield-speech-timeline-v2"
-      ]
+      "const": "endfield-speech-timeline-v2"
     },
     "clock": {
       "type": "object",
       "properties": {
         "unit": {
-          "type": "string"
+          "const": "sample"
         },
         "sample_rate": {
           "const": 48000
         },
         "origin": {
-          "type": "string"
+          "const": "first_pcm_sample"
         }
       },
       "required": [
-        "sample_rate"
+        "unit",
+        "sample_rate",
+        "origin"
       ]
     },
     "format": {
-      "type": "string"
+      "const": "pcm_s16le"
     },
     "channels": {
-      "type": "integer",
-      "minimum": 1
+      "const": 1
     },
     "lang": {
       "enum": [
@@ -73,9 +75,6 @@
         "kind"
       ]
     },
-    "expires_at_ms": {
-      "type": "integer"
-    },
     "gain": {
       "type": "number",
       "minimum": 0,
@@ -98,11 +97,6 @@
     "spoken_text_revision": {
       "type": "integer",
       "minimum": 1
-    },
-    "voice_profile_id": {
-      "type": "string",
-      "minLength": 1,
-      "maxBytes": 64
     },
     "interrupt_policy": {
       "enum": [
@@ -132,33 +126,13 @@
     "channels",
     "lang",
     "engine",
-    "expires_at_ms"
-  ],
-  "anyOf": [
-    {
-      "properties": {
-        "schema": {
-          "const": "endfield-speech-timeline-v1"
-        }
-      }
-    },
-    {
-      "properties": {
-        "schema": {
-          "const": "endfield-speech-timeline-v2"
-        }
-      },
-      "required": [
-        "utterance_id",
-        "clause_id",
-        "clause_index",
-        "spoken_text_revision",
-        "voice_profile_id",
-        "interrupt_policy",
-        "turn_generation",
-        "trace_id"
-      ]
-    }
+    "utterance_id",
+    "clause_id",
+    "clause_index",
+    "spoken_text_revision",
+    "interrupt_policy",
+    "turn_generation",
+    "trace_id"
   ],
   "examples": [
     {
@@ -182,15 +156,14 @@
         "variant": "v5dev",
         "voice_fingerprint": "000000000000000000000000000000000000000000000000000000000000000a"
       },
-      "expires_at_ms": 1792400000000,
       "utterance_id": "U1",
       "clause_id": "U1.c0",
       "clause_index": 0,
       "spoken_text_revision": 1,
-      "voice_profile_id": "voice_a.zh.default",
       "interrupt_policy": "immediate",
       "turn_generation": 3,
-      "trace_id": "7d0c2f1e-5a3b-4c6d-8e9f-0a1b2c3d4e5f"
+      "trace_id": "7d0c2f1e-5a3b-4c6d-8e9f-0a1b2c3d4e5f",
+      "stream_seq": 1
     }
   ]
 }

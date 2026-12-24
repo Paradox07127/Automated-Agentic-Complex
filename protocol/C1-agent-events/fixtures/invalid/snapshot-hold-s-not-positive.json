@@ -6,42 +6,10 @@
    "epoch": 1,
    "seq": 1,
    "turn_generation": 5,
+   "character": "fixture",
    "behaviors": [],
    "reactions": {
-    "click": [
-     {
-      "clip": "react_click_a",
-      "weight": 1,
-      "layer": "overlay"
-     }
-    ],
-    "click_head": [
-     {
-      "clip": "react_head_a",
-      "weight": 1,
-      "layer": "overlay"
-     }
-    ],
-    "click_cheek": [
-     {
-      "clip": "react_cheek_a",
-      "weight": 1,
-      "layer": "overlay"
-     }
-    ],
-    "click_hand": [
-     {
-      "clip": "react_hand_a",
-      "weight": 1,
-      "layer": "overlay"
-     }
-    ],
     "click_repeat": [
-     {
-      "clip": "react_repeat_a",
-      "weight": 1,
-      "layer": "overlay"
-     },
      {
       "clip": "angry_start",
       "weight": 1,
@@ -53,60 +21,6 @@
       "hold_s": {
        "angry_loop": 0
       }
-     }
-    ],
-    "pinch_annoyed": [
-     {
-      "clip": "react_annoyed_a",
-      "weight": 1,
-      "layer": "overlay"
-     }
-    ],
-    "pat": [
-     {
-      "clip": "pat_start",
-      "weight": 1,
-      "layer": "overlay",
-      "chain": [
-       "pat_loop",
-       "pat_end"
-      ],
-      "hold": "pat_loop"
-     }
-    ],
-    "present": [
-     {
-      "clip": "snap_start",
-      "weight": 1,
-      "layer": "overlay",
-      "chain": [
-       "snap_loop",
-       "snap_end"
-      ],
-      "hold": "snap_loop",
-      "stroke_s": {
-       "snap_start": 2.45,
-       "snap_end": 1.18
-      }
-     }
-    ],
-    "drag_lift": [
-     {
-      "clip": "lift_start",
-      "weight": 1,
-      "layer": "base",
-      "chain": [
-       "lift_loop",
-       "lift_end"
-      ],
-      "hold": "lift_loop"
-     }
-    ],
-    "drop": [
-     {
-      "clip": "land",
-      "weight": 1,
-      "layer": "base"
      }
     ]
    }

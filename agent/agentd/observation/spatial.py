@@ -160,7 +160,9 @@ class Consumed:
 class Spatial:
     def __init__(self, observe, publish, generation, epoch, clock=time.time, rng=None, trace_id=new_trace_id,
                  interaction=PRESETS["balanced"], trace_epoch=lambda: None, routine=None,
-                 stage=lambda: "normal", lane=None, monotonic=time.monotonic):
+                 stage=lambda: "normal", lane=None, monotonic=time.monotonic, shown=lambda: (None, None)):
+        """shown: callable -> (the id of the character on screen, her current intent), each None for none."""
+        self.shown = shown
         self.observe, self.publish, self.generation, self.epoch = observe, publish, generation, epoch
         self.lane = lane or MotionLane()
         self.stage = stage
@@ -797,7 +799,6 @@ class Spatial:
         with self._lock:
             if chooser is not None and reactions is None:
                 reactions = self.prepare_motion(chooser)
-            replaced = chooser is not None or self.chooser is not None
             self.chooser, self._motion_at, self._chosen, self._base_id = chooser, None, [], None
             self._overlay = self._staged = self._return = self._return_wait = None
             self._returned = []
@@ -813,8 +814,7 @@ class Spatial:
             self._clauses.clear()
             self._standing, self._body_posture = True, "stand"
             self._reactions = reactions
-            if replaced:
-                self.publish("snapshot", self._snapshot(self._reactions or {}))
+            self.publish("snapshot", {**(self.shown()[1] or {}), **self._snapshot(self._reactions or {})})
 
     def reload_motion(self, chooser):
         with self._lock:
@@ -900,7 +900,7 @@ class Spatial:
             self.publish("snapshot", self._snapshot(reactions))
 
     def _snapshot(self, reactions=None):
-        return {"behaviors": self.running(), **({} if reactions is None else {"reactions": reactions}),
+        return {"character": self.shown()[0], "behaviors": self.running(), **({} if reactions is None else {"reactions": reactions}),
                 "consumed": self.consumed.ids(), "turn_generation": self.generation()}
 
     def snapshot(self, registry):

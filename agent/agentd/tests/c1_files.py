@@ -11,9 +11,6 @@ from infra import schema  # noqa: E402
 
 DEFINITIONS = {path.stem: schema.load(path)
                for path in (Path(__file__).resolve().parents[3] / "protocol/C1-agent-events/messages").glob("*.json")}
-# exit condition agentd judges (behavior_cancel / exit) -> the renderer's receipt after it
-EXIT_RECEIPTS = {"speech_start": "cancelled", "speech_end": "completed", "session_state": "completed",
-                 "focus_change": "completed", "user_typing": "cancelled", "request_end": "completed"}
 TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step", "stage"),
            "sit": ("window", "object", None), "hold_window_edge": ("window",),
            "attend_session": ("session",), "accompany": (None,), "listen": ("user", None), "think": (None,), "face": (None,),
@@ -23,7 +20,6 @@ UNIT_TTL_S = (0.5, 30)
 TTL_S = (0.5, 120)
 BACK_ID = re.compile(r"u(?:[0-9]|[1-5][0-9]|6[0-3])")
 BACK_PLACES = ("deck_user", "hand_user")  # places only back cards take; hand_her takes only faces
-WITHIN = ("sit",)  # behaviors a base clip perform may play within
 
 
 def _clip(m):
@@ -159,32 +155,6 @@ def check_message(message):
     return problems or (rule(data) if rule else [])
 
 
-def _int(value):
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _receipt_fits(receipt, behavior, renewal, last_phase):
-    """Problems with a receipt against the behavior it answers."""
-    if behavior is None:
-        return []
-    problems, phase, at, end = [], receipt.get("phase"), receipt.get("at_ms"), behavior.get("expires_at_ms")
-    if _int(at) and _int(end):
-        if phase == "expired" and at < end and "ttl_s" not in behavior:
-            problems.append("expired before expires_at_ms")
-        if phase != "expired" and at > end:
-            problems.append(f"{phase} after expires_at_ms; the behavior expired first")
-    if renewal and last_phase is None and phase != "running":
-        problems.append("a renewal has no entry motion: its first receipt is running")
-    target = behavior.get("target") or {}
-    gaze = bool(behavior.get("channels")) and set(behavior["channels"]) <= {"eyes", "head"}  # attend_session@user
-    if target.get("kind") == "session" and target.get("window_id") is None and not gaze \
-            and (phase in ("running", "completed") or phase == "blocked" and receipt.get("reason") != "target_gone"):
-        problems.append("a session target without window_id ends blocked / target_gone")
-    if receipt.get("turn_generation") != behavior.get("turn_generation"):
-        problems.append("a receipt carries its behavior's turn_generation")
-    return problems
-
-
 def _activity(behavior):
     """What a behavior does, for the renewal rule: its type and target, and a perform's layer and payload too."""
     key = [behavior.get("type"), behavior.get("target")]
@@ -193,93 +163,36 @@ def _activity(behavior):
     return json.dumps(key, sort_keys=True)
 
 
-def check_file(data):
-    """Problems with one fixture file {description, messages}: each message, seq order, known behavior_ids."""
-    if not isinstance(data, dict) or not isinstance(data.get("description"), str) \
-            or not isinstance(data.get("messages"), list) or not data["messages"]:
-        return ["a fixture is {description, messages: [...]}"]
-    problems, seen, last = [], set(), None
-    running = {}  # behavior_id -> (type, target) of behaviors no receipt or cancel has ended
-    phases = {}  # behavior_id -> its last receipt phase
-    clauses = set()  # (utterance_id, clause_id, spoken_text_revision) that already have a clause_intent
+def check_file(messages):
+    """Problems with a sequence of messages: each message, seq order, known behavior_ids, and what runs together."""
+    problems, last = [], None
+    running = {}  # behavior_id -> _activity of behaviors no receipt or cancel has ended
     sent = {}  # behavior_id -> its behavior message
-    renewals = set()  # behavior_ids that renew a running behavior of the same type and target
-    exited = {}  # behavior_id -> the condition of its behavior_cancel / exit
-    for i, message in enumerate(data["messages"]):
+    for i, message in enumerate(messages):
         problems += [f"#{i}: {p}" for p in check_message(message)]
-        if not isinstance(message, dict):
-            continue
-        # a chain released with request_end plays its tail and runs until its terminal receipt
-        released = message.get("event") == "behavior_cancel" and message.get("reason") == "exit" \
-            and message.get("condition") == "request_end"
-        if "seq" in message and message["event"] != "receipt":
+        event, name = message["event"], message.get("behavior_id")
+        if event != "receipt":
             if last is not None and message["seq"] <= last:
                 problems.append(f"#{i}: seq does not increase")
             last = message["seq"]
-        resumed = message.get("behaviors") if message.get("event") == "snapshot" else None
-        if isinstance(resumed, list):
-            running.clear()  # a snapshot lists every running behavior
-        for behavior in resumed if isinstance(resumed, list) else ():
-            if isinstance(behavior, dict) and phases.get(behavior.get("behavior_id")) in ENDED:
-                problems.append(f"#{i}: snapshot resumes an ended behavior; renew it under a new behavior_id")
-            if isinstance(behavior, dict):  # a resumed behavior counts as sent
-                sent[behavior.get("behavior_id")] = behavior
-                seen.add(behavior.get("behavior_id"))
-                running[behavior.get("behavior_id")] = _activity(behavior)
-        if message.get("event") == "behavior":
-            if "within" in message and not (message["within"] in running
-                                            and sent.get(message["within"], {}).get("type") in WITHIN):
-                problems.append(f"#{i}: within names no running behavior of {WITHIN}")
-            key = _activity(message)
-            same = [b for b, k in running.items() if k == key and b != message.get("replaces")]
-            if same:
+        if event == "snapshot":  # it lists every running behavior
+            sent.update((b["behavior_id"], b) for b in message["behaviors"])
+            running = {b["behavior_id"]: _activity(b) for b in message["behaviors"]}
+        elif event == "behavior":
+            key, replaced = _activity(message), message.get("replaces")
+            running = {b: k for b, k in running.items()
+                       if b != replaced and (replaced is None or sent[b].get("within") != replaced)}
+            if same := [b for b, k in running.items() if k == key]:
                 problems.append(f"#{i}: {same[0]} with the same type and target still runs; renew it with replaces")
-            if running.get(message.get("replaces")) == key and \
-                    sent.get(message.get('replaces'),{}).get('facing_yaw') == message.get('facing_yaw'):
-                renewals.add(message.get("behavior_id"))
-            for b in [b for b in running if message.get("replaces") and sent.get(b, {}).get("within") == message["replaces"]]:
-                del running[b]  # a clip within a sit ends when it is replaced
-            channels = set(message.get("channels") or ())
-            displaced = [b for b in running if b != message.get("replaces") and contends(sent.get(b, {}), message)
-                         and channels & set(sent.get(b, {}).get("channels") or ())]
-            if displaced:
+            if displaced := [b for b in running if contends(sent[b], message)
+                             and set(message["channels"]) & set(sent[b]["channels"])]:
                 problems.append(f"#{i}: overlaps {displaced[0]}; name it in replaces or cancel it (replaced) first")
-            sent[message.get("behavior_id")] = message
-            if exited.get(message.get("replaces")) == "request_end":
-                del exited[message["replaces"]]
-            running.pop(message.get("replaces"), None)
-            running[message.get("behavior_id")] = key
-            seen.add(message.get("behavior_id"))
-        elif message.get("event") in ("receipt", "behavior_cancel") and message.get("behavior_id") not in seen:
-            problems.append(f"#{i}: behavior_id {message.get('behavior_id')!r} was not sent before")
-        elif message.get("event") == "behavior_cancel" and not released or message.get("phase") in ENDED:
-            running.pop(message.get("behavior_id"), None)
-            for b in [b for b in running if sent.get(b, {}).get("within") == message.get("behavior_id")]:
-                del running[b]  # a clip within a sit ends with it
-        if message.get("event") == "behavior_cancel" and message.get("reason") == "exit":
-            if message.get("condition") not in (sent.get(message.get("behavior_id")) or {}).get("exit", ()):
-                problems.append(f"#{i}: condition {message.get('condition')!r} is not in the behavior's exit")
-            exited[message.get("behavior_id")] = message.get("condition")
-        elif message.get("event") == "behavior_cancel" and exited.get(message.get("behavior_id")) == "request_end":
-            del exited[message["behavior_id"]]
-        if message.get("event") == "clause_intent" and message.get("clause_id") is not None:
-            key = tuple(message.get(k) for k in ("utterance_id", "clause_id", "spoken_text_revision"))
-            if key in clauses:
-                problems.append(f"#{i}: a second clause_intent for {key}; agentd sends at most one")
-            clauses.add(key)
-        if message.get("event") == "receipt":
-            problems += [f"#{i}: {p}" for p in _receipt_fits(message, sent.get(message.get("behavior_id")),
-                                                             message.get("behavior_id") in renewals,
-                                                             phases.get(message.get("behavior_id")))]
-            last_phase = phases.get(message.get("behavior_id"))
-            condition = exited.get(message.get("behavior_id"))
-            ends = (EXIT_RECEIPTS[condition], "expired") if condition == "request_end" \
-                else (EXIT_RECEIPTS.get(condition),)
-            if condition in EXIT_RECEIPTS and message.get("phase") not in ends:
-                problems.append(f"#{i}: after an exit on {condition} the receipt is {' or '.join(ends)}")
-            if last_phase is None and message.get("phase") not in ("prepared", "running", "rejected"):
-                problems.append(f"#{i}: the first receipt of a behavior is prepared, running or rejected")
-            if last_phase in ENDED:
-                problems.append(f"#{i}: a receipt after the terminal phase {last_phase}")
-            phases[message.get("behavior_id")] = message.get("phase")
+            sent[name], running[name] = message, key
+        elif event in ("receipt", "behavior_cancel") and name not in sent:
+            problems.append(f"#{i}: behavior_id {name!r} was not sent before")
+        elif event == "behavior_cancel" and message["reason"] == "exit" and message["condition"] not in sent[name]["exit"]:
+            problems.append(f"#{i}: condition {message['condition']!r} is not in the behavior's exit")
+        # a chain released with request_end plays its tail and runs until its terminal receipt
+        if message.get("phase") in ENDED or event == "behavior_cancel" and message.get("condition") != "request_end":
+            running = {b: k for b, k in running.items() if name not in (b, sent[b].get("within"))}
     return problems

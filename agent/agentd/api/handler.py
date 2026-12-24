@@ -373,13 +373,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                 "data": {k: v for k, v in i.items() if k != "event"}}
                                for i in registry.intents_since(seq)]
 
-        def current():
-            return self.server.spatial.snapshot(registry)
-
-        relay = self.server.speech
-        until = lambda: self.server.speech is not relay
-        self._sse(intents, lambda seq, timeout: registry.wait_for_intent(seq, timeout, until), snapshot=current, until=until)
-
+        self._sse(intents, registry.wait_for_intent, snapshot=lambda: self.server.spatial.snapshot(registry))
 
     def _hooks_disconnect(self, body):
         target = body["target"]
@@ -509,7 +503,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         receipt["done"].wait()
         self.json(*(receipt["answer"] or (500, {"error": "internal"})))
 
-    def _sse(self, since, wait, snapshot=None, stream=None, until=lambda: False):
+    def _sse(self, since, wait, snapshot=None, stream=None):
         try:
             raw = self.headers.get("Last-Event-ID") or self.arg("after")
             if stream is None:
@@ -529,7 +523,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if stream is not None:
                 for event, data in [("stream", state)] + ([problem] if problem else []):
                     self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
-            self._pump_events(since, wait, seq, stream, until)
+            self._pump_events(since, wait, seq, stream)
         except OSError:
             pass
 
@@ -554,7 +548,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         finally:
             add(-1)
 
-    def _pump(self, since, wait, seq, line, beat, until):
+    def _pump(self, since, wait, seq, line, beat, until=lambda: False):
         """Until until(): line(item) of each new item, or beat after 10 s without one, for a client that times out."""
         while not until():
             items = since(seq)
@@ -566,11 +560,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self.wfile.flush()
             wait(seq, 10)
 
-    def _pump_events(self, since, wait, seq, stream=None, until=lambda: False):
+    def _pump_events(self, since, wait, seq, stream=None):
         epoch = None if stream is None else stream.stream_epoch
 
         def line(item):
             ident = item["seq"] if epoch is None else f"{epoch}-{item['seq']}"
             return f"id: {ident}\nevent: {item['event']}\ndata: {json.dumps(item['data'], ensure_ascii=False)}\n\n".encode()
         self._pump(since, wait, seq, line, b": heartbeat\n\n",
-                   lambda: until() or stream is not None and stream.stream_epoch != epoch)
+                   lambda: stream is not None and stream.stream_epoch != epoch)

@@ -6,6 +6,7 @@
    "epoch": 1,
    "seq": 2,
    "turn_generation": 3,
+   "character": "fixture",
    "behaviors": [
     {
      "seq": 1,

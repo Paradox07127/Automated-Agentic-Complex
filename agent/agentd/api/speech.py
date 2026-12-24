@@ -157,32 +157,20 @@ class SpeechMixin:
         self.json(200, {})
 
     def _speech(self):
-        relay = self.server.speech
-        if relay is None:
-            self._error_recorded = True
-            return self.json(503, {"error": "no_tts"})
-        after = self.arg("after")
-        lines = relay.lines
+        lines = self.server.speech_lines
         try:
-            seq, state, problem = self._stream_cursor(lines, after)
+            seq, state, problem = self._stream_cursor(lines, self.arg("after"))
         except ValueError:
             return self.json(400, {"error": "invalid_cursor"})
         self._stream_head("application/x-ndjson")
-
-        def wait(seq, timeout):
-            with lines.cv:  # held across the check, so a relay's wake_readers cannot slip in before the wait
-                if self.server.speech is relay:
-                    lines.wait(seq, timeout)
-
         with self._counted("speech_readers"):
             controls = [{"event": "stream.hello", **state}]
             if problem:
                 controls.append({"event": f"stream.{problem[0]}", **problem[1]})
             for line in controls:
                 self.wfile.write((json.dumps(line) + "\n").encode())
-            self._pump(lines.since, wait, seq, lambda item: (json.dumps(
-                {**item["data"], "stream_seq": item["seq"]}, ensure_ascii=False) + "\n").encode(), b"\n",
-                lambda: self.server.speech is not relay)
+            self._pump(lines.since, lines.wait, seq, lambda item: (json.dumps(
+                {**item["data"], "stream_seq": item["seq"]}, ensure_ascii=False) + "\n").encode(), b"\n")
 
     def _voice_reset(self, body):
         voice = self.server.voice

@@ -65,7 +65,7 @@ The root has 12 `.py` files; something outside the package finds each one by pat
 
 - The hook token is for hooks; it cannot submit approval decisions.
 - The ui token is for the shell and reaches the UI routes.
-- The events token is for the character process and reads only `GET /events`, `GET /state`, `GET /speech`, and a generated motion's `GET /motions/<id>/meta`, `/keys` and `/tracks`.
+- The events token is for the character process and reads only `GET /events`, `GET /speech`, and a generated motion's `GET /motions/<id>/meta`, `/keys` and `/tracks`.
 
 Any process of the same user can read these files; this is not a sandbox.
 
@@ -129,7 +129,7 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 - `--voice-provider` picks the engine. An external service's address comes in `--<service id>-url` (`tts_api`, `tts_openai`, `tts_breeze`); the shell passes the one of `services.<id>` in config.json.
 - With a saved token, requests carry `Authorization: Bearer <token>`. The token is an OS-stored credential; `<service id>-token.ref` in the state directory (or beside the path `--<service id>-token-file` gives) identifies it (C10).
 - TTS URLs may be `http` or `https`. HTTPS uses port 443 by default and verifies the certificate and host name on the first connection and on reconnects; user information in the URL and other schemes are rejected. Plain HTTP is accepted for any host and sends the token and text unencrypted.
-- agentd writes each clause's audio from the engine as C2 lines on `GET /speech`; a stream it truncates or that the upstream drops gets a `cancelled` line; when TTS fails before sending any line, agentd sends `speech_failed` on `/feed`.
+- agentd writes each clause's audio from the engine as C2 lines on `GET /speech`, which stays open without a voice and goes on once there is one; a stream it truncates or that the upstream drops gets a `cancelled` line; when TTS fails before sending any line, agentd sends `speech_failed` on `/feed`.
 
 ### Local gsv.cpp engine
 

@@ -31,6 +31,7 @@ from personal.episodes import Episodes  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon import start_sessions  # noqa: E402
 from daemon.arguments import parse_args  # noqa: E402
+from infra import schema  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from infra.paths import COMPANION_BUNDLE  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -72,14 +73,13 @@ class ServerTest(unittest.TestCase):
         return support.until(self, lambda: self.request("GET", "/approvals")[1]["approvals"], support.HANG,
                              "approval never appeared")[0]
 
-    def test_events_token_reads_events_and_state_only(self):
-        self.assertEqual(self.request("GET", "/state", token=EVENTS)[0], 200)
+    def test_the_events_token_reads_the_streams_only(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("GET", "/events", headers={"Authorization": f"Bearer {EVENTS}"})
         response = conn.getresponse()
         self.assertEqual(response.status, 200)
         conn.close()
-        for method, path, body in (("GET", "/approvals", None), ("GET", "/feed", None),
+        for method, path, body in (("GET", "/state", None), ("GET", "/approvals", None), ("GET", "/feed", None),
                                    ("POST", "/approvals/ab/decision", {"decision": "allow", "generation": 1}),
                                    ("POST", "/say", {"text": "停下"}),
                                    ("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"})):
@@ -947,30 +947,71 @@ class SpeechStreamTest(FeedServerCase):
         conn.request("GET", "/speech" + query, headers={"Authorization": f"Bearer {UI}"})
         return conn, conn.getresponse()
 
-    def test_a_voice_rebuilt_for_another_engine_ends_the_speech_stream_on_the_old_relay(self):
+    def open_events(self):
+        """An open /events stream: (response, read(event) -> the data of the next event of that name)."""
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        conn.request("GET", "/events", headers={"Authorization": f"Bearer {UI}"})
+        response = conn.getresponse()
+
+        def read(event):
+            while (line := response.fp.readline()) != f"event: {event}\n".encode():
+                self.assertTrue(line, "the stream ended")
+            return json.loads(response.fp.readline()[len("data: "):])
+        return response, read
+
+    def relay(self, voice):
         from voice.speech import SpeechRelay
-        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh",
-                                         engine=unittest.mock.Mock())
-        new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh",
-                          engine=unittest.mock.Mock())
+        return SpeechRelay("http://127.0.0.1:9", epoch=1, character=voice, language="zh", engine=unittest.mock.Mock())
+
+    def follow(self, relay):
+        """Her voice is rebuilt as a voice that speaks through relay."""
         self.server.bindings = SimpleNamespace(voice_provider="gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
         self.server.voice_kind = "gsv_api"
         self.server.voice = SimpleNamespace(close=lambda: None)
-        self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
-        conn, response = self.open_speech()
-        hello = json.loads(response.fp.readline())
-        self.assertEqual(response.fp.readline(), b"\n")  # an idle stream shows at once that it is alive
+        relay.lines = self.server.speech_lines
+        self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", relay)
         self.server._follow_voice()
-        self.assertEqual(response.fp.readline(), b"", "the stream on the replaced relay ends before its next heartbeat")
+
+    def test_a_voice_that_comes_or_is_replaced_goes_on_in_the_open_streams(self):
+        conn, response = self.open_speech()
+        self.assertEqual(response.status, 200)
+        hello = json.loads(response.fp.readline())
+        self.assertEqual((hello["event"], hello["latest_seq"]), ("stream.hello", 0))
+        self.assertEqual(response.fp.readline(), b"\n")  # an idle stream shows at once that it is alive
+        events, read = self.open_events()
+        read("snapshot")
+        for n, voice in enumerate(("voice_a", "voice_b"), 1):
+            relay = self.relay(voice)
+            self.follow(relay)
+            relay.lines.publish(None, {"event": "speech.begin", "speech_id": voice, "seq": 0})
+            self.assertEqual(json.loads(response.fp.readline()),
+                             {"event": "speech.begin", "speech_id": voice, "seq": 0, "stream_seq": n})
+        self.server.registry.publish_event("text_line", {"line_id": "l"})
+        self.assertEqual(read("text_line")["line_id"], "l")
         conn.close()
-        conn, response = self.open_speech(f"?after={hello['stream_epoch']}-{hello['latest_seq']}")
-        self.assertEqual(json.loads(response.fp.readline())["event"], "stream.hello")
-        self.assertEqual(json.loads(response.fp.readline())["event"], "stream.reset")
-        self.assertEqual(response.fp.readline(), b"\n")
-        new.lines.publish(None, {"event": "speech.begin", "seq": 0})
-        line = json.loads(response.fp.readline())
-        conn.close()
-        self.assertEqual(line, {"event": "speech.begin", "seq": 0, "stream_seq": 1})
+        events.close()
+
+    def test_a_cursor_of_another_process_or_over_lost_lines_is_answered_as_defined(self):
+        definitions = Path(__file__).resolve().parents[3] / "protocol/C2-speech-stream/messages"
+        lines = self.server.speech_lines
+        for n in range(lines.items.maxlen + 1):
+            lines.publish(None, {"event": "complete", "seq": n})
+        for query, kind in (("?after=beef-1", "stream.reset"), (f"?after={lines.stream_epoch}-0", "stream.gap")):
+            conn, response = self.open_speech(query)
+            told = [json.loads(response.fp.readline()) for _ in range(2)]
+            conn.close()
+            self.assertEqual([line["event"] for line in told], ["stream.hello", kind])
+            for line in told:
+                definition = schema.load(definitions / f"{line['event']}.json")
+                self.assertEqual(list(schema.problems(definition, line)), [])
+
+    def test_the_open_events_stream_names_the_character_a_switch_brings(self):
+        events, read = self.open_events()
+        self.assertEqual(read("snapshot")["character"], "aster")
+        self.assertTrue(self.server.set_character("birch"))
+        told = read("snapshot")
+        self.assertEqual((told["character"], told["state"], told["behaviors"]), ("birch", "idle", []))
+        events.close()
 
 
 # C6 local-only heartbeat fields with values that appear nowhere else, and those values as they would be written out.

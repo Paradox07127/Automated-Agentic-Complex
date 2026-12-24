@@ -287,7 +287,7 @@ class EngineTest(Case):
         procs, relay, voice = self.make()
         procs.idle_s = lambda: 0.2  # shorter than a start
         for line in ("line-1", "line-2"):
-            speech = relay.speak(line, "你好。")
+            speech = support.say_line(relay, line, "你好。")
             support.until(self, lambda: any(item["data"]["speech_id"] == speech and item["data"]["event"] == "complete"
                                             for item in relay.lines.since(0)), 60)
             support.until(self, lambda: procs.status().state == STOPPED and procs.status().server_pid is None, 10)
@@ -306,7 +306,7 @@ class EngineTest(Case):
 
     def test_a_cut_mid_stream_disconnects(self):
         procs, relay, voice = self.make(FAKE_GSV_TTS_HOLD="1")
-        relay.speak("line-1", "你好")
+        support.say_line(relay, "line-1", "你好")
         support.until(self, lambda: any(item["data"]["event"] == "audio" for item in relay.lines.since(0)), 60)
         self.assertTrue(relay.cancel())
         lines = collect(relay, 10)
@@ -333,7 +333,7 @@ class EngineTest(Case):
 
     def test_a_stream_whose_synthesis_fails_after_its_first_segment_is_not_complete(self):
         procs, relay, voice = self.make(FAKE_GSV_TTS_FAIL="1")
-        relay.speak("line-1", "你好。")
+        support.say_line(relay, "line-1", "你好。")
         lines = collect(relay, 60)
         self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
         self.assertIn("audio", [line["event"] for line in lines])
@@ -423,7 +423,7 @@ class SwitchTest(Case):
         """The reference clips /tts is given for one line of the on-screen character's."""
         server = Server(self, wav_header() + bytes(4800))
         self.server.speech.engine.processes = Ready(server.url)
-        self.server.speech.speak("line-1", "你好。")
+        support.say_line(self.server.speech, "line-1", "你好。")
         support.until(self, lambda: ("POST", "/tts") in server.requests)
         return [clip for event, clip in server.events if event == "tts"]
 

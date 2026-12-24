@@ -201,7 +201,7 @@ class SpatialCase(unittest.TestCase):
 
     def assertValid(self):
         self.flush()
-        self.assertEqual(c1_files.check_file({"description": self.id(), "messages": self.log}), [])
+        self.assertEqual(c1_files.check_file(self.log), [])
 
 
 class SwitchTest(SpatialCase):

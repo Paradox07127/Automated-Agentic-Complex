@@ -9,6 +9,7 @@
     "epoch": 1,
     "seq": 7,
     "turn_generation": 5,
+    "character": "fixture",
     "behaviors": [],
     "consumed": [
      "occ-claude-b-41"

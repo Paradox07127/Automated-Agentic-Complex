@@ -264,15 +264,14 @@ class Registry:
     def publish_event(self, event, data):
         with self.cv:
             self.intent_seq += 1
-            self.intents.append({"seq": self.intent_seq, "event": event, **data,
+            self.intents.append({**data, "seq": self.intent_seq, "event": event,
                                  **({"epoch": self.epoch} if event == "snapshot" else {})})
             self.cv.notify_all()
             return self.intent_seq
 
-    def wait_for_intent(self, seq, timeout, until=None):
-        """until: checked under the lock, so a change made before notify_all is never missed."""
+    def wait_for_intent(self, seq, timeout):
         with self.cv:
-            if self.intent_seq <= seq and not (until is not None and until()):
+            if self.intent_seq <= seq:
                 self.cv.wait(timeout)
 
     def _apply(self, event):

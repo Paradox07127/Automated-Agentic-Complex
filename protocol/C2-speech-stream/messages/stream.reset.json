@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "event": {
+      "const": "stream.reset"
+    },
+    "stream_epoch": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z_-]+$",
+      "maxBytes": 64
+    },
+    "oldest_seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "latest_seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "stream_epoch",
+    "oldest_seq",
+    "latest_seq",
+    "reason"
+  ],
+  "examples": [
+    {
+      "event": "stream.reset",
+      "stream_epoch": "3f9a01bc",
+      "oldest_seq": 1,
+      "latest_seq": 0,
+      "reason": "other_process"
+    }
+  ]
+}

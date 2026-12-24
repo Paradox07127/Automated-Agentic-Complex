@@ -65,7 +65,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 - hook token 给 hook，拿不到提交审批决定的权限。
 - ui token 给外壳，可以调 UI 路由。
-- events token 给角色进程，只能读 `GET /events`、`GET /state`、`GET /speech`，以及生成动作的 `GET /motions/<id>/meta`、`/keys` 和 `/tracks`。
+- events token 给角色进程，只能读 `GET /events`、`GET /speech`，以及生成动作的 `GET /motions/<id>/meta`、`/keys` 和 `/tracks`。
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 
@@ -129,7 +129,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 - `--voice-provider` 选引擎。外部服务的地址由 `--<服务 id>-url` 给（`tts_api`、`tts_openai`、`tts_breeze`），外壳传的是 config.json 里 `services.<id>` 的地址。
 - 存了令牌时请求带 `Authorization: Bearer <令牌>`。令牌存在系统凭据里，状态目录的 `<服务 id>-token.ref`（或 `--<服务 id>-token-file` 给的路径旁边）记录凭据标识（C10）。
 - TTS 地址收 `http` 和 `https`。HTTPS 默认 443 端口，初次连接和重连都校验证书和主机名；URL 里的用户信息和其他协议拒收。明文 HTTP 对任何主机都收，令牌和文本不加密。
-- agentd 把引擎的音频逐句写成 C2 行，发到 `GET /speech`；截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。
+- agentd 把引擎的音频逐句写成 C2 行，发到 `GET /speech`（没有声音时连接也开着，有了声音就接着发）；截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。
 
 ### 本机 gsv.cpp 引擎
 

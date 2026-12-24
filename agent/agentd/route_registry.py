@@ -94,7 +94,7 @@ class Route:
 
 REGISTRY = (
     Route("GET", "/health", NONE, ("main",), action="_health"),
-    Route("GET", "/state", UI_EVENTS, ("main",), action="_state", response="state.json"),
+    Route("GET", "/state", UI, ("main",), action="_state", response="state.json"),
     Route("GET", "/events", UI_EVENTS, (), action="_events"),
     Route("GET", "/speech", UI_EVENTS, (), action="_speech"),
     Route("GET", "/characters/:character_id/binding", UI, ("main",), owner=CHARACTER, action="binding",

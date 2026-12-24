@@ -20,6 +20,7 @@ from voice.providers.base import AudioChunk, EngineError  # noqa: E402
 from voice.providers.gsv_api import HttpStream  # noqa: E402
 from voice.reasons_generated import BAD_STREAM  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
+import support  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 from support import wait_for  # noqa: E402
 
@@ -183,7 +184,7 @@ class SpeechRelayTest(unittest.TestCase):
 
     def test_failed_playback_frees_at_once(self):
         _, relay = self.relay(segments=1)
-        speech_id = relay.speak("line-1", "一句")
+        speech_id = support.say_line(relay, "line-1", "一句")
         self.collect(relay, 1)
         relay.receipt(speech_id, "started", 0, 48000)
         self.assertTrue(relay.busy())
@@ -192,16 +193,16 @@ class SpeechRelayTest(unittest.TestCase):
 
     def test_upstream_without_an_end_is_closed_as_error(self):
         _, relay = self.relay(end=None)
-        relay.speak("line-1", "x")
+        support.say_line(relay, "line-1", "x")
         lines = self.collect(relay, 1)
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "error"))
         self.assertIsNone(c2.check([json.dumps(l) for l in lines]))
 
     def test_cancel_by_old_speech_id_leaves_the_current_one_alone(self):
         _, relay, release = self.held(0, 1, segments=20)
-        old = relay.speak("line-1", "一")
+        old = support.say_line(relay, "line-1", "一")
         self.assertTrue(wait_for(lambda: relay.lines.since(0)))
-        relay.speak("line-2", "二")
+        support.say_line(relay, "line-2", "二")
         self.assertEqual(relay.cancel_speech(old), "ended")
         release.set()
         lines = self.collect(relay, 2)
@@ -220,7 +221,7 @@ class SpeechRelayTest(unittest.TestCase):
                 gate.wait(5)
             return real(conn)
         with mock.patch.object(speech_module.http.client.HTTPConnection, "connect", held):
-            stuck = relay.speak("line-1", "一")
+            stuck = support.say_line(relay, "line-1", "一")
             self.assertTrue(wait_for(lambda: connects))
             threading.Thread(target=relay.cancel, daemon=True).start()
             self.assertTrue(wait_for(lambda: relay._speeches[stuck].reason))
@@ -228,9 +229,9 @@ class SpeechRelayTest(unittest.TestCase):
             relay.busy()
             relay.receipt(stuck, "started", 0, 48000)
             self.assertLess(time.monotonic() - started, 0.1)
-            relay.speak("line-2", "二")
-            lines = self.collect(relay, 1)
+            support.say_line(relay, "line-2", "二")
             gate.set()
+            lines = self.collect(relay, 1)
             self.assertTrue(relay._speeches[stuck].done.wait(2))
         self.assertEqual({item["data"]["turn_id"] for item in relay.lines.since(0)}, {"line-2"})
         self.assertEqual(lines[-1]["event"], "complete")

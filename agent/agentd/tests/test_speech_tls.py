@@ -15,6 +15,7 @@ from cryptography.x509.oid import NameOID
 
 from test_speech import FakeTTS, SpeechRelay
 import test_speech as fixture
+import support
 from support import serve_in_thread
 
 
@@ -58,7 +59,7 @@ class SpeechTransportTest(unittest.TestCase):
         relay = self.relay()
         trusted = ssl.create_default_context(cafile=str(self.cert))
         with mock.patch('ssl._create_default_https_context', return_value=trusted):
-            relay.speak('line', 'synthetic words')
+            support.say_line(relay, 'line', 'synthetic words')
             lines = fixture.SpeechRelayTest.collect(self, relay, 1)
         self.assertEqual(lines[-1]['event'], 'complete')
         self.assertTrue(any(line['event'] == 'audio' for line in lines))
@@ -69,7 +70,7 @@ class SpeechTransportTest(unittest.TestCase):
         relay = self.relay()
         failed = threading.Event()
         relay.on_event = lambda kind, *_: failed.set() if kind == 'speech.failed' else None
-        relay.speak('line', 'must not leave the client')
+        support.say_line(relay, 'line', 'must not leave the client')
         self.assertTrue(failed.wait(3))
         self.assertEqual(self.tts.bodies, [])
         self.assertEqual(self.tts.auth, [])

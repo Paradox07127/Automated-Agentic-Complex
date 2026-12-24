@@ -17,6 +17,10 @@
       "type": "integer",
       "minimum": 0
     },
+    "stream_seq": {
+      "type": "integer",
+      "minimum": 1
+    },
     "segment_index": {
       "type": "integer",
       "minimum": 0

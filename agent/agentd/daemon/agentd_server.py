@@ -175,6 +175,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._stops = 0  # stops by the user, which a message that waits for a switch compares
         self.mouth_factory = None  # character id -> Mouth; None while the mouth is off
         self.speech = None  # SpeechRelay to the ws TTS; None keeps lines text-only
+        self.speech_lines = Feed(512)  # C2 lines for /speech, which every relay writes; its seq is their stream_seq
         self.attention = attention
         self.her_tally = None
         self.timeline = None
@@ -243,7 +244,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         # +1 per turn: a line, look or speech of an older generation is dropped
         self.turn_generation = 0
         self.spatial = Spatial(self.spatial_situation, self.registry.publish_event, lambda: self.turn_generation,
-                               self.registry.epoch, interaction=self.interaction,
+                               self.registry.epoch, shown=lambda: (self.character, self.registry.current_intent), interaction=self.interaction,
                                trace_epoch=self._trace_epoch, routine=Routine(),
                                lane=self.motion_lane)
         self.body_state = self.spatial.body_state

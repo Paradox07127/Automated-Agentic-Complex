@@ -58,7 +58,7 @@ class SpeechGainTest(unittest.TestCase):
         conn.request("GET", "/speech", headers={"Authorization": f"Bearer {support.UI}"})
         response = conn.getresponse()
         self.assertEqual(json.loads(response.fp.readline())["event"], "stream.hello")
-        self.server.speech.speak("line", "你好")
+        support.say_line(self.server.speech, "line", "你好")
         while True:
             line = response.fp.readline()  # blank while nothing is said
             if line.strip() and json.loads(line)["event"] == "speech.begin":

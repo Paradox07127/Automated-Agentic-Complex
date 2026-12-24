@@ -9,6 +9,7 @@
     "epoch": 1,
     "seq": 1,
     "turn_generation": 5,
+    "character": "fixture",
     "behaviors": [],
     "reactions": {
      "pat": [

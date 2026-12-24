@@ -346,6 +346,14 @@ def until(case, predicate, timeout=5.0, message="condition not met"):
     return value
 
 
+def say_line(relay, turn_id, text):
+    """One line of one clause, said through relay: the clause's speech_id."""
+    utterance = relay.begin_utterance(turn_id)
+    speech_id = relay.add_clause(utterance, text)
+    relay.end_utterance(utterance)
+    return speech_id
+
+
 def settle(case, *names):
     """Waits until every thread named one of names has ended, so whatever it would still start has started."""
     for thread in threading.enumerate():

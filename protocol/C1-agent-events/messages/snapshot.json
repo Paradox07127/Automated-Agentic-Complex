@@ -6,6 +6,13 @@
       "type": "integer",
       "minimum": 0
     },
+    "character": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxBytes": 64
+    },
     "behaviors": {
       "type": "array",
       "items": {
@@ -112,6 +119,7 @@
     }
   },
   "required": [
+    "character",
     "turn_generation",
     "behaviors"
   ],
@@ -120,7 +128,8 @@
       "epoch": 1,
       "seq": 2,
       "turn_generation": 3,
-      "behaviors": []
+      "behaviors": [],
+      "character": "fixture"
     }
   ]
 }

@@ -220,15 +220,10 @@ class CharacterSwitchMixin:
             self._rebuild_voice_locked()
 
     def _rebuild_voice_locked(self):
-        old, relay = self.voice, self.speech
+        old = self.voice
         self.rebuild_voice(self.character)
         # closed once replaced, so no new line starts the old engine again
         old.close()
-        if relay is not None:
-            relay.wake_readers()
-        elif self.speech is not None:
-            with self.registry.cv:
-                self.registry.cv.notify_all()
 
     def set_avatar(self, visible, reason):
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())

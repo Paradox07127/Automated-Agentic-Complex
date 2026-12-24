@@ -10,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import support  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError  # noqa: E402
 from voice.providers.c2_writer import c2_items  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
@@ -141,7 +142,7 @@ class RelayTest(unittest.TestCase):
     def test_an_engine_failure_after_audio_ends_in_cancelled(self):
         relay, seen = self.relay(lambda relay: FakeEngine([AudioChunk(pcm([1] * 4800), 48000),
                                                            EngineError("unreachable")]))
-        relay.speak("line-1", "你好")
+        support.say_line(relay, "line-1", "你好")
         lines = collect(relay)
         self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
         self.assertEqual([line["event"] for line in lines], ["speech.begin", "audio", "cancelled"])
