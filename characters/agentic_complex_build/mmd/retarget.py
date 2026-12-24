@@ -117,12 +117,13 @@ class VmdToNative:
             self.ret.cal[h] = basis(C @ s_fwd, C @ s_across) @ basis(p_fwd, p_across).T @ r.restR[h]
             for n, mnames in MMD_FINGERS.items():
                 chain = r.finger(side, n)
-                if None in chain:
+                if None in chain[:3]:
                     raise ValueError('rig lacks finger %d joints on side %s' % (n, side))
                 for k, mname in enumerate(mnames):
                     p = chain[k]
                     m = b[s + mname]
-                    pd = r.rest[chain[k + 1], :3, 3] - r.rest[p, :3, 3]
+                    a, c = (p, chain[k + 1]) if chain[k + 1] is not None else (chain[k - 1], p)  # without a tip, on along the finger
+                    pd = r.rest[c, :3, 3] - r.rest[a, :3, 3]
                     G = basis(C @ mmd_child_dir(sk, m), C @ s_across) @ basis(pd, p_across).T
                     self.fingers.append((p, m, G @ r.restR[p]))
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}

@@ -91,6 +91,14 @@ class VmdImportTests(unittest.TestCase):
         self.assertGreater(np.max(abs(result['Q'][0]-result['Q'][-1])),.05)
         doc['nodes'][1]['parent']=5
         with self.assertRaises(ValueError):NativeRig(doc,humanoid_map(doc))
+    def testARigWithoutThumbTipsDances(self):
+        doc=authored_rig();nodes=[n for n in doc['nodes'] if not n['path'].endswith('_Finger0Nub')];at={n['index']:i for i,n in enumerate(nodes)}
+        doc['nodes']=[dict(n,index=i,gltf_node_index=i,parent=at.get(n['parent'],-1)) for i,n in enumerate(nodes)]
+        path=self.root/'thumb.vmd'
+        write_vmd(Vmd(bones=[BoneKey('左親指２',f,(0,0,0),(0,math.sin(a),0,math.cos(a))) for f,a in ((0,0),(30,.2))]),path)
+        sk=MmdSkeleton();q=VmdToNative(NativeRig(doc,humanoid_map(doc)),Retarget,sk).bake(sk.evaluate_vmd(checked_vmd(path),np.arange(31)))['Q']
+        turned=[doc['nodes'][i]['path'] for i in np.flatnonzero(np.abs(q[-1]-q[0]).max(1)>.05)]
+        self.assertTrue(turned and all('_L_Finger0' in name for name in turned),turned)
     def testMusicTrimAndPadding(self):
         source=self.root/'stereo.wav'
         with wave.open(str(source),'wb')as w:

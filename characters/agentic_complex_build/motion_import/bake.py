@@ -42,7 +42,7 @@ class HumanoidToRig:
         for side, _, word in SIDES:
             for n, digit in enumerate(DIGITS):
                 nodes = r.finger(side, n); names = [word+digit+str(k+1) for k in range(3)]
-                if not any(name in fingers for name in names) or None in nodes: continue
+                if not any(name in fingers for name in names) or None in nodes[:3]: continue
                 chain = []; turn = np.eye(3)
                 for k, name in enumerate(names):
                     if name not in fingers: chain.append((nodes[k], None, None)); continue
