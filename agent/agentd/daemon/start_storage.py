@@ -132,27 +132,27 @@ def merge_text_consents(memory, activity, path):
 
 def open_stores(server, store_db, memory, lists):
     """What is kept whichever features are on; a feature that is off only writes nothing."""
-    lock, state_dir = store_db.lock, server.state_dir
+    state_dir = server.state_dir
     server.activity_db = open_activity(paths.activity_db(state_dir))
     server.frames = Frames(server.activity_db)
     server.coding = CodingLog(server.activity_db, server.stored_blacklist, lambda: server.clock(), server.session_titles)
     server.trace = TraceStore(server.activity_db, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.memory, memory.blacklist = memory, lists
-    server.history = History(store_db, lock=lock, character_id=server.character if plugins.on("light_ai") else None)
+    server.history = History(store_db, character_id=server.character if plugins.on("light_ai") else None)
     server.runs = memory.runs = RunStore(paths.runs_db(state_dir), retention=server.history_retention,
                                          accepts_run=server.history.conversations.accepts_run,
                                          forget_files=lambda run_ids, **kept: forget_workspace(
                                              state_dir, lambda service: service.forget_runs(run_ids, **kept)))
     server.summaries = Summaries(store_db, lists, server.kept_allowed)
     server.summaries.retention = server.history_retention
-    server.proactive_log = ProactiveLog(store_db, lock=lock)
-    server.episodes = Episodes(store_db, lock=lock, blacklist=lists)
-    server.worklog = WorkLog(store_db, lambda: server.character, lock=lock, blacklist=lists)
+    server.proactive_log = ProactiveLog(store_db)
+    server.episodes = Episodes(store_db, blacklist=lists)
+    server.worklog = WorkLog(store_db, lambda: server.character, blacklist=lists)
     server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
 
 
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
-    store_lock, state_dir, errors, attention = store_db.lock, server.state_dir, server.errors, server.attention
+    state_dir, errors, attention = server.state_dir, server.errors, server.attention
     shutil.rmtree(state_dir / "trace-archive", ignore_errors=True)  # an earlier version's copies of expired run records
     lists = server.stored_blacklist()
     open_stores(server, store_db, memory, lists)
@@ -186,9 +186,9 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
                          language=server.word_language)
     server.gate.focus = server.focus.running()
-    server.load_receipts(store_db, lock=store_lock)
+    server.load_receipts(store_db)
     server.load_quiet()
-    server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
+    server.desk = DeskLog(store_db, retention=server.history_retention)
     if attention is None:  # Screen Awareness, which keeps her days' counts with its own, is off
         server.her_tally = AttentionStore(paths.attention_db(state_dir), lists)
     server.tally.retention = server.history_retention

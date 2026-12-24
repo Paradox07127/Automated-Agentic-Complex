@@ -1,5 +1,4 @@
 """Times are epoch seconds."""
-import threading
 import time
 
 TICK = 60  # seconds between writes of the running span's until: what a crash can take off its end
@@ -7,10 +6,9 @@ PURGE_EVERY = 3600
 
 
 class DeskLog:
-    def __init__(self, db, lock=None, clock=time.time, retention=lambda: None):
+    def __init__(self, db, clock=time.time, retention=lambda: None):
         """retention() -> seconds a row is kept, None to keep every row."""
-        self.db, self.clock, self.retention = db, clock, retention
-        self.lock = threading.Lock() if lock is None else lock
+        self.db, self.lock, self.clock, self.retention = db, db.lock, clock, retention
         self._row = None  # of the span that runs while she is visible
         self._ticked = self._purged = None
 

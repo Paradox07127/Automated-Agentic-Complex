@@ -30,8 +30,8 @@ class DailyPassTests(unittest.TestCase):
         self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', closing=False, history_generation=0,
                                       avatar={'visible': True}, observation_paused=lambda: False,
                                       consent=SimpleNamespace(snapshot=lambda: ({'window_text': True}, 0)), kept_allowed=lambda requires: True,
-                                      episodes=Episodes(self.db, self.memory.lock),
-                                      history=History(self.db, self.memory.lock, character_id='c1'),
+                                      episodes=Episodes(self.db),
+                                      history=History(self.db, character_id='c1'),
                                       characters=SimpleNamespace(ids=lambda: ['c1', 'c2'], available=lambda cid: True))
         self.lists = Blacklist(Path(self.tmp.name) / 'blacklist.json')
         support.open_timeline(self, Path(self.tmp.name) / 'timeline.sqlite', self.lists, self.server, clock=lambda: self.now)

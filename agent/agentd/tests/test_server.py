@@ -797,7 +797,7 @@ class ReceiptStoreTest(unittest.TestCase):
         support.give_stores(self, server)
         server.mouth = FakeMouth(["你来了，管理员。"])
         server.character_agent = KernelLines(server)
-        server.load_receipts(open_store(self.db), server._receipts_lock)
+        server.load_receipts(open_store(self.db))
         thread = support.serve_in_thread(server)
 
         def stop():

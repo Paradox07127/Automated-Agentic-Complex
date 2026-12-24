@@ -63,14 +63,14 @@ class World:
         server = self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         server.character = "aster"
         self.db = db = support.give_stores(case, server, root)
-        lock, lists = db.lock, server.stored_blacklist()
+        lists = server.stored_blacklist()
         server.inbox.keep(root / "inbox.json", "launch-1")
-        server.load_receipts(db, lock=lock)
+        server.load_receipts(db)
         server.attention = AttentionStore(paths.attention_db(root), lists)
         server.timeline = Timeline(paths.timeline_db(root), lists, server.summaries)
         server.capture = build_capture(server.feed, server.attention, root, True, db)
         server.egress = EgressPolicy()
-        support.model_services(server, root, db, lock)
+        support.model_services(server, root, db)
         server.share_screen_text = server.share_typed_text = True
         server.mouth = Mouth(**support.dev_character())
         self.replies, self.hold, self.entered = [], None, threading.Event()

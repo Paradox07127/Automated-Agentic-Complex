@@ -186,7 +186,7 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         for case in ('on','services off'):
             with self.subTest(case):
                 self.observed()
-                self.server.episodes=Episodes(self.db,lock=self.server.memory.lock)
+                self.server.episodes=Episodes(self.db)
                 if case!='on':self.controller.observations=None
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
                 self.assertEqual(self.left(),self.OLD_OBSERVED)

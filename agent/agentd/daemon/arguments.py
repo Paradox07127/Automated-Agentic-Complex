@@ -46,11 +46,11 @@ def carried_silence(db):
     return db.execute("SELECT value FROM proactive_settings WHERE key = 'companion_mode'").fetchone() == ("false",)
 
 
-def carry_over_silence(server, db, lock):
+def carry_over_silence(server, db):
     while server.save_settings({"proactive_speech": False}) is not None:
         if server._stopped.wait(60):
             return
-    with lock, db:
+    with db.lock, db:
         db.execute("DELETE FROM proactive_settings WHERE key = 'companion_mode'")
 
 

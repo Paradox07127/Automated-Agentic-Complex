@@ -28,19 +28,19 @@ def warm_chat(agent):
     return start()
 
 
-def finish_old_deletions(db, lock, runs):
+def finish_old_deletions(db, runs):
     """The conversation deletions an earlier version recorded and did not finish: their runs go."""
-    with lock:
+    with db.lock:
         records = db.execute("SELECT key,value FROM conversation_settings WHERE key GLOB 'delete:pending:*'").fetchall()
     for key, value in records:
         runs.forget_runs(json.loads(value)['run_ids'], conversation_id=key.rpartition(':')[2])
-    with lock, db:
+    with db.lock, db:
         db.execute("DELETE FROM conversation_settings WHERE key GLOB 'delete:*'")
 
 
 def start(server, args, store_db, secret_store, enter):
     enter("character_agent.load")
-    finish_old_deletions(store_db, store_db.lock, server.runs)
+    finish_old_deletions(store_db, server.runs)
     from character_agent.integration import CharacterAgentController
     from character_agent.services.settings import CHOICES
     server.character_agent = CharacterAgentController(server, server.state_dir, harness_sites=args.harness_sites,

@@ -165,7 +165,7 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
             yield from codex_reply(session, prompt, options)
 
         self.script = script
-        self.server.usage = UsageMeter(self.db, lock=self.server.history.lock)
+        self.server.usage = UsageMeter(self.db)
         status, body = self.server.say(Message("你好"))
         self.assertEqual(status, 202, body)
         until(self, lambda: not self.server._live_lines, timeout=HANG)

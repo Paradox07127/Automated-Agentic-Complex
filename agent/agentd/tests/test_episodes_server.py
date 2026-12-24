@@ -54,7 +54,7 @@ class EpisodesServerTest(test_server.FeedServerCase):
         gone = add(self.episodes, at(DAY, 9), at(DAY, 9, 10), "上午", apps=["Code"])
         kept = add(self.episodes, at(DAY, 10), at(DAY, 10, 10), "中午", apps=["Code"])
         self.memory.add("喜欢写测试", "observed_context", evidence=[f"episode:{kept}@{DAY}", f"episode:{gone}@{DAY}"])
-        work = self.server.worklog = WorkLog(self.db, lambda: "aster", lock=self.memory.lock)
+        work = self.server.worklog = WorkLog(self.db, lambda: "aster")
         for date, ident in (("2026-01-01", gone), ("2026-01-02", kept)):
             work.put_day("day", date, {"headline": "REPORT", "body": {}, "inject": "", "partial": False,
                                        "sources": [f"episode:{ident}"], "requires": []})
@@ -63,7 +63,7 @@ class EpisodesServerTest(test_server.FeedServerCase):
 
     def test_a_report_being_written_is_kept_when_a_memory_goes_and_not_when_its_episode_does(self):
         episode = add(self.episodes, at(DAY, 9), at(DAY, 9, 10), "上午", apps=["Code"])
-        work = self.server.worklog = WorkLog(self.db, lambda: "aster", lock=self.memory.lock)
+        work = self.server.worklog = WorkLog(self.db, lambda: "aster")
         report = {"headline": "REPORT", "body": {}, "inject": "", "partial": False, "sources": [f"episode:{episode}"], "requires": []}
         fact, generation = self.memory.add("喜欢写测试", "observed_context", evidence=[f"episode:{episode}@{DAY}"]), work.generation
         self.memory.delete(fact)

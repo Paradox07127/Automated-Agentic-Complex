@@ -274,13 +274,12 @@ class C6SchemaTest(unittest.TestCase):
         """One row in each list the snapshot, conversation, agent work and presence routes answer, so their
         items are compared too."""
         server, self.db = self.server, give_stores(self, self.server, state)
-        lock = self.db.lock
-        server.history = History(self.db, lock=lock, character_id="birch")
+        server.history = History(self.db, character_id="birch")
         server.egress = EgressPolicy()
         server.mouth = Mouth(**dev_character())
         server.registry.ingest(normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": "s1",
                                                  "cwd": "/Users/demo/work/orbit"}))
-        server.usage = UsageMeter(self.db, lock=lock)
+        server.usage = UsageMeter(self.db)
         seed_worklog(server, self.db)
         controller = server.character_agent = CharacterAgentController(server, state)
         server.usage.limits = controller.settings.snapshot
@@ -319,7 +318,7 @@ class C6SchemaTest(unittest.TestCase):
         server.broker.open("claude", "session", tool_name="Read", tool_summary="file")
         server.broker.open("claude", "session", tool_name="Edit", tool_summary="/work/orbit/notes.md", cwd="/work/orbit")
         self.params = {"conversation_id": conversation}
-        self.seed_day(state, lock)
+        self.seed_day(state)
         self.seed_observation()
         package(state / "plugins" / PLUGIN_EXAMPLE["id"])
         (state / "plugins" / "bob.broken").mkdir()
@@ -333,7 +332,7 @@ class C6SchemaTest(unittest.TestCase):
                              "/characters/:character_id/mod-settings": {"character_id": server.character},
                              "/characters/:character_id/profile": {"character_id": server.character}}
 
-    def seed_day(self, state, lock):
+    def seed_day(self, state):
         """Today's rows for the memory, episode, day and summary run routes, which read today without a date."""
         server = self.server
         nine = datetime.datetime.combine(datetime.date.today(), datetime.time(9)).timestamp()

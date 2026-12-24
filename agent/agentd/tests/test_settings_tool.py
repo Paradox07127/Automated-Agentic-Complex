@@ -97,7 +97,7 @@ class SettingsToolTests(unittest.TestCase):
         answers, saved = ['timeout', None], []
         self.server.save_settings = lambda values: (saved.append(values), answers.pop(0))[1]
         self.server._stopped = SimpleNamespace(wait=lambda s: self.assertTrue(carried_silence(self.db)))
-        carry_over_silence(self.server, self.db, self.db.lock)
+        carry_over_silence(self.server, self.db)
         self.assertEqual(saved, [{'proactive_speech': False}] * 2)
         self.assertFalse(carried_silence(self.db))
         self.server._stopped = threading.Event()

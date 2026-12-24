@@ -61,9 +61,8 @@ def _session_judged(row):
 
 class WorkLog:
     """A method whose name starts with _ runs under self.lock. blacklist None: a store read without lists."""
-    def __init__(self, db, character, lock=None, clock=time.time, blacklist=None):
-        self.db, self.character, self.clock, self.blacklist = db, character, clock, blacklist
-        self.lock = threading.Lock() if lock is None else lock
+    def __init__(self, db, character, clock=time.time, blacklist=None):
+        self.db, self.lock, self.character, self.clock, self.blacklist = db, db.lock, character, clock, blacklist
         self.generation = 0
         # Here and not in the service, which each switch of the plug-in builds again: the one before may still write.
         self.tick_lock, self.write_lock = threading.Lock(), threading.Lock()

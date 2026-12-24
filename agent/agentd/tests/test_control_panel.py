@@ -270,7 +270,7 @@ class ControlPanelTest(test_server.FeedServerCase):
             db.executemany('INSERT INTO conversation_settings VALUES(?,?)', [
                 ('delete:pending:' + ident, json.dumps({'revision': 1, 'character': 'aster', 'run_ids': ['left']})),
                 ('delete:done:' + 'c' * 32, '{}')])
-        finish_old_deletions(self.history.db, self.history.lock, runs)
+        finish_old_deletions(self.history.db, runs)
         self.assertEqual([run['run_id'] for run in runs.list()], ['kept'])
         self.assertEqual(self.history.db.execute("SELECT 1 FROM conversation_settings WHERE key GLOB 'delete:*'").fetchall(), [])
 

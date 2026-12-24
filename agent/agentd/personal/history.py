@@ -1,7 +1,6 @@
 from contextlib import nullcontext
 import json
 import re
-import threading
 import time
 import uuid
 
@@ -71,9 +70,8 @@ def _title_of(user_text):
 
 
 class History:
-    def __init__(self, db, lock=None, clock=time.time, *, character_id):
-        self.db, self.clock = db, clock
-        self.lock = threading.RLock() if lock is None else lock
+    def __init__(self, db, clock=time.time, *, character_id):
+        self.db, self.lock, self.clock = db, db.lock, clock
         self.unfinished = set()
         self.conversations = Conversations(self, character_id)
 

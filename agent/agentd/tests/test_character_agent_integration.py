@@ -54,7 +54,7 @@ class IntegrationFixture(test_server.FeedServerCase):
         s = self.server
         self.db = give_stores(self, s, self.root)
         s.egress = EgressPolicy()
-        model_services(s, self.root, self.db, self.db.lock)
+        model_services(s, self.root, self.db)
         s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []; self.definitions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
@@ -2621,7 +2621,7 @@ class JobReportTests(IntegrationFixture):
             response = conn.getresponse()
             try: return response.status, json.loads(response.read())
             finally: conn.close()
-        self.server.load_receipts(self.db, threading.RLock())
+        self.server.load_receipts(self.db)
         first = submit('job-1')
         self.assertEqual(first[0], 202, first)
         self.assertEqual(submit('job-1'), first)
@@ -2630,7 +2630,7 @@ class JobReportTests(IntegrationFixture):
         self.assertNotEqual(other[1]['id'], first[1]['id'])
         self.assertEqual(submit('job-1', title='另一件')[0], 409)  # the same key for another request runs nothing
         self.server._receipts.clear()  # a restart keeps only the stored receipts
-        self.server.load_receipts(self.db, threading.RLock())
+        self.server.load_receipts(self.db)
         self.assertEqual(submit('job-1'), first)
         self.assertEqual(sorted(j['job_id'] for j in self.controller.jobs.store.list()),
                          sorted([first[1]['id'], other[1]['id']]))

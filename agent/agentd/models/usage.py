@@ -1,7 +1,6 @@
 import collections
 import json
 import math
-import threading
 import time
 from typing import NamedTuple
 
@@ -94,9 +93,8 @@ NEAR_CAP = {'zh-Hans': {'cost': '今日费用 {used} / {cap}，已到上限的 {
 
 
 class UsageMeter:
-    def __init__(self, db, lock=None, clock=time.time, limits=lambda: NO_LIMITS):
-        self.db, self.clock, self.limits = db, clock, limits
-        self.lock = threading.Lock() if lock is None else lock
+    def __init__(self, db, clock=time.time, limits=lambda: NO_LIMITS):
+        self.db, self.lock, self.clock, self.limits = db, db.lock, clock, limits
         self.on_near_cap = None
         self._caps = None
         self.language = lambda: None

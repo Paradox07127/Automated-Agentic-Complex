@@ -34,7 +34,7 @@ class SemanticTests(unittest.TestCase):
             s = self.server = AgentdServer(('127.0.0.1',48810),'hook','ui')
         s.character = 'aster'  # these fixtures start as aster and switch to birch
         self.db = give_stores(self,s,self.root)
-        s.egress = EgressPolicy(); s.mouth = Mouth(**dev_character()); model_services(s,self.root,self.db,self.db.lock)
+        s.egress = EgressPolicy(); s.mouth = Mouth(**dev_character()); model_services(s,self.root,self.db)
         self.sessions=[]; self.definitions=[]; self.reply={'no_new_knowledge':True,'projects':[]}
         self.during = lambda:None
         self.c = s.character_agent = CharacterAgentController(s,self.root,session_factory=self.factory)

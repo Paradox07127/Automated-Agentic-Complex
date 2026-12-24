@@ -163,8 +163,8 @@ class IngestMixin:
             spans[-1][1] = now
         return [span for span in spans if span[1] >= now - RAW_PAST] + ([] if until is None else [[now, until]])
 
-    def load_receipts(self, db, lock):
-        self._receipts_lock = lock
+    def load_receipts(self, db):
+        self._receipts_lock = db.lock
         with self._receipts_lock:
             rows = db.execute("SELECT key, request, answer FROM (SELECT rowid AS n, * FROM idempotency_receipts"
                               " WHERE length(request) = 64 ORDER BY n DESC LIMIT ?) ORDER BY n", (RECEIPTS_KEPT,)).fetchall()

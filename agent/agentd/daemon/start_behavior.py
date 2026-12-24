@@ -62,7 +62,7 @@ def start_thoughts(server):
 
 
 def start(server, store_db):
-    server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character, lock=store_db.lock)
+    server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character)
     if plugins.on("light_ai"):
         start_thoughts(server)
         if server.character_agent.observations is not None:

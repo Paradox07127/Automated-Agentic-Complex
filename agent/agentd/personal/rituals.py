@@ -2,7 +2,6 @@ import calendar
 import datetime
 import random
 import re
-import threading
 import time
 
 from infra.localtime import WEEKDAYS
@@ -63,9 +62,8 @@ def _month_day(text):
 class Rituals:
     """Her first greeting of the day: which kinds are due, and what has been said."""
 
-    def __init__(self, db, clock=time.time, *, memory, character, lock=None):
-        self.db, self.clock, self.memory, self.character = db, clock, memory, character
-        self._lock = threading.RLock() if lock is None else lock
+    def __init__(self, db, clock=time.time, *, memory, character):
+        self.db, self._lock, self.clock, self.memory, self.character = db, db.lock, clock, memory, character
 
     def due(self):
         """The kinds one line says now, the one it is about first."""

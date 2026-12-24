@@ -72,7 +72,7 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertFalse(self.memory.active())
 
     def test_forgetting_shows_and_takes_the_one_fact_and_leaves_its_neighbours(self):
-        episodes = Episodes(self.db, lock=self.memory.lock, clock=lambda: self.now)
+        episodes = Episodes(self.db, clock=lambda: self.now)
         shared = f"episode:{add_episode(episodes, self.now - 1800, self.now - 1200, '写代码')}@2027-01-15"
         kept = self.memory.add('我养了一只橘猫', 'confirmed_by_user', evidence=[shared])
         target = self.memory.add('可能常在晚上写代码', 'inferred_hypothesis', evidence=[shared])

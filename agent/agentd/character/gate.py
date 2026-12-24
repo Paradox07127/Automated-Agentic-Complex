@@ -23,7 +23,7 @@ UNSEEN = {"presence": "unknown", "typing": False, "doing": "other", "stage": "no
 
 
 class Gate:
-    def __init__(self, enabled=False, interaction=PRESETS["balanced"], db=None, db_lock=None, clock=time.time):
+    def __init__(self, enabled=False, interaction=PRESETS["balanced"], db=None, clock=time.time):
         """db None: in memory."""
         self.user = lambda: UNSEEN  # -> UserNow.snapshot()
         self.said_today = lambda group: 0  # -> how many of her own lines of group were shown today
@@ -35,11 +35,10 @@ class Gate:
         self._blocked = None, 0  # (ISO day, lines refused on it)
         self.on_decision = None
         self.db = db
-        self._lock = threading.RLock()
-        self._db_lock = threading.RLock() if db_lock is None else db_lock
+        self._lock = threading.RLock() if db is None else db.lock
         if db is not None:
             self._store(("DELETE FROM proactive_settings WHERE key LIKE 'bar.%'", [()]))  # an earlier version's, which held a kind back for good
-            with self._db_lock:
+            with self._lock:
                 # an earlier version muted drinks of water apart from breaks
                 self.muted = frozenset("break" if kind == "water" else kind
                                        for (kind,) in db.execute("SELECT kind FROM gate_mute"))
@@ -50,7 +49,7 @@ class Gate:
 
     def _store(self, *statements):
         if self.db is not None:
-            with self._db_lock, self.db:
+            with self._lock, self.db:
                 for sql, rows in statements:
                     self.db.executemany(sql, rows)
 

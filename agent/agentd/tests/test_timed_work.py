@@ -166,7 +166,7 @@ class TimedWorkTests(unittest.TestCase):
         self.assertIsNone(self.timed.get(item['id'])['last_error'])
 
     def test_deleting_an_entry_deletes_the_receipt_that_holds_its_text(self):
-        self.server.load_receipts(self.db, self.server._receipts_lock)
+        self.server.load_receipts(self.db)
         kept = self.request('POST', '/timed', WORK, headers={'Idempotency-Key': 'save-2'})[1]['entry']
         created = self.request('POST', '/timed', WORK, headers={'Idempotency-Key': 'save-1'})[1]['entry']
         self.assertEqual(self.request('DELETE', '/timed/' + created['id']), (200, {'deleted': True}))

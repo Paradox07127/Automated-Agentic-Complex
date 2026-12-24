@@ -73,7 +73,7 @@ class ResetTest(unittest.TestCase):
                                         open_store(self.db))
         server.egress = EgressPolicy()
         server.thoughts = Thoughts(server.gate, server._proactive_publish, None, egress=server.egress, log=NO_LOG)
-        server.load_receipts(open_store(self.db), server._receipts_lock)
+        server.load_receipts(open_store(self.db))
         self.thread = serve_in_thread(server)
 
     def tearDown(self):

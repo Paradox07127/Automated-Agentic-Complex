@@ -1,7 +1,6 @@
 import datetime
 import itertools
 import json
-import threading
 import time
 from observation.blacklist import judges
 from observation.timeline import made_from
@@ -82,9 +81,8 @@ def _body(title, description, threads, actions=()):
 
 class Episodes:
     """A method whose name starts with _ runs under self.lock. blacklist None: a store read without lists."""
-    def __init__(self, db, lock=None, clock=time.time, blacklist=None):
-        self.db, self.clock, self.blacklist = db, clock, blacklist
-        self.lock = threading.Lock() if lock is None else lock
+    def __init__(self, db, clock=time.time, blacklist=None):
+        self.db, self.lock, self.clock, self.blacklist = db, db.lock, clock, blacklist
 
     def reindex(self):
         """Once per store: its index held the threads' field names as words."""

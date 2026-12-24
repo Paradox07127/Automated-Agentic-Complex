@@ -40,7 +40,7 @@ class AgentItemStreamTests(unittest.TestCase):
         s = self.server
         self.db = give_stores(self, s, root)
         s.egress = EgressPolicy()
-        model_services(s, root, self.db, self.db.lock)
+        model_services(s, root, self.db)
         s.mouth = Mouth(**dev_character())
         s.speech = test_server.FakeRelay()
         self.frames = []

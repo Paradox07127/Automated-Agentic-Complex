@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-import threading
 from types import SimpleNamespace as NS
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -75,7 +74,6 @@ class WorkLogCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(self.db.close)
-        self.lock = threading.RLock()
         self.now, self.paused, self.hidden = self.start, False, False
         activity = open_activity(Path(self.tmp.name) / "activity.sqlite")
         self.addCleanup(activity.close)
@@ -87,13 +85,13 @@ class WorkLogCase(unittest.TestCase):
         self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "screenshots",
                                           "background_screenshots"), True)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, runs=self.runs, timeline=None, episodes=Episodes(self.db, self.lock),
+                         models=None, attention=None, runs=self.runs, timeline=None, episodes=Episodes(self.db),
                          spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
                          consent=NS(snapshot=lambda: (self.permissions, 0)),
                          kept_allowed=lambda requires: all(self.permissions.get(kind) for kind in requires),
                          screen_paused=lambda: self.hidden, observation_paused=lambda: self.hidden)
         self.told = []
-        self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
+        self.server.worklog = WorkLog(self.db, lambda: self.server.character, clock=lambda: self.now)
 
         def run(purpose, *args, **kwargs):
             client = self.service.client if purpose == "worklog_fast" else self.service.deep

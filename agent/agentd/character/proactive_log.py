@@ -1,14 +1,12 @@
 """Times are epoch seconds."""
-import threading
 import time
 
 ANSWERED_IN = 90  # seconds after a line in which what the user says answers it
 
 
 class ProactiveLog:
-    def __init__(self, db, lock=None):
-        self.db = db
-        self._lock = threading.RLock() if lock is None else lock
+    def __init__(self, db):
+        self.db, self._lock = db, db.lock
         with self._lock, self.db:  # the names an earlier version gave these
             self.db.execute("UPDATE proactive_log SET trigger = substr(trigger, 8) WHERE trigger LIKE 'signal.%'")
             self.db.execute("UPDATE proactive_log SET trigger = 'stuck' WHERE channel = 'thought' AND trigger = 'blocked'")
