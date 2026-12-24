@@ -22,7 +22,7 @@ export interface MotionOverrides {
 /** An entry the avatar did not take, and why. */
 export type MotionOverrideAdjusted =
   | { kind: 'pool'; key: string; reason: 'unknown_pool' | 'unknown_clip' | 'excluded_family' | 'no_return' | 'stance_mismatch' }
-  | { kind: 'blend_in'; key: string; reason: 'unknown_clip' };
+  | { kind: 'blend_in'; key: string; reason: 'unknown_clip' | 'game_clip' };
 
 /** `avatar.motionOverrides.set`: every entry not taken (one per pool). */
 interface MotionOverridesReply {

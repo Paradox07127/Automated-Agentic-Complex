@@ -3,12 +3,16 @@ import { getBridge, type ChainEdit, type ChainLinks, type ChainPlacement, type M
 import i18next from '../../../i18n';
 import type { Toast } from '../../../shell/feedback';
 import { editFailure } from './chainReasons';
-import type { MotionGraph } from './graph';
+import { shortName, type MotionGraph } from './graph';
 
 /** Changes of one value closer than this, in ms, are one undo step: a slider's drag. */
 const ONE_STEP = 1000;
 const adjustedText = (a: MotionOverrideAdjusted) =>
-  a.kind === 'blend_in' ? i18next.t('motions:shared.noClip') : i18next.t('motions:pool.adjusted', { reason: i18next.t(`motions:settings.adjusted.${a.reason}`) });
+  a.kind === 'pool'
+    ? i18next.t('motions:pool.adjusted', { reason: i18next.t(`motions:settings.adjusted.${a.reason}`) })
+    : a.reason === 'game_clip'
+      ? i18next.t('motions:reasons.game_clip', { x: shortName(a.key) })
+      : i18next.t('motions:shared.noClip');
 
 /** What did not come of a change, under the control that made it: `often\n<pool>\n<clip>`, `pools\n<pool>`, `blend\n<clip>`,
  *  `remove\n<chain>`, `switch\n<action>` or an editMark. */
