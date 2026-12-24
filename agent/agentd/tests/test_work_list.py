@@ -26,9 +26,8 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.brief_day import brief_day
 from sessions.own import OwnSession
-from support import HANG, old_delivery, old_task, until
+from support import HANG, fetch, old_delivery, old_task, until
 from test_character_agent_runtime import FakeSession, chat
-from support import fetch
 import test_work_tools
 
 SCHEMAS = Path(__file__).resolve().parents[3] / 'protocol' / 'C6-agentd-api' / 'schemas'

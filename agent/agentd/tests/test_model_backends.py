@@ -1,7 +1,6 @@
 """Protocol tests use fake HTTP/SSE and RSA keys; never use a real account or paid inference."""
 import contextlib
 import functools
-import http.client
 import json
 import os
 from pathlib import Path
@@ -392,24 +391,15 @@ class ModelEndpointsTest(unittest.TestCase):
             give_stores(self, server)
             server.models = ModelSettings(directory, MemorySecrets())
             server.character_agent = support.KernelLines(server)
-            thread = serve_in_thread(server)
-            try:
-                def call(method, path, token, body=None):
-                    connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
-                    connection.request(method, path, body=json.dumps(body) if body is not None else None,
-                                       headers={"Authorization": "Bearer " + token})
-                    response = connection.getresponse(); status, data = response.status, json.loads(response.read())
-                    connection.close(); return status, data
-                for token in ("hook", "events", "wrong"):
-                    self.assertEqual(call("GET", "/model/settings", token)[0], 401)
-                    self.assertEqual(call("POST", "/model/settings", token, {"provider": "openai"})[0], 401)
-                    self.assertEqual(call("POST", "/model/chatgpt/start", token, {})[0], 401)
-                status, data = call("POST", "/model/settings", "ui", {"provider": "openai", "api_key": "private", "model": "test"})
-                self.assertEqual(status, 200)
-                self.assertNotIn("private", json.dumps(data))
-            finally:
-                server.shutdown(); server.server_close(); server.models.auth.cancel()
-                thread.join(2)
+            self.addCleanup(server.server_close)
+            for token in ("hook", "events", "wrong"):
+                self.assertEqual(support.fetch(server, "GET", "/model/settings", token=token)[0], 401)
+                self.assertEqual(support.fetch(server, "POST", "/model/settings", {"provider": "openai"}, token)[0], 401)
+                self.assertEqual(support.fetch(server, "POST", "/model/chatgpt/start", {}, token)[0], 401)
+            status, data = support.fetch(server, "POST", "/model/settings",
+                                         {"provider": "openai", "api_key": "private", "model": "test"})
+            self.assertEqual(status, 200)
+            self.assertNotIn("private", json.dumps(data))
 
     def test_connection_tests_count_toward_the_daily_budget_and_no_background_cap(self):
         from api.settings import SettingsMixin
