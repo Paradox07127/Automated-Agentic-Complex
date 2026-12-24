@@ -31,6 +31,8 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 `motion/` provides reference implementations with NVIDIA ARDY (default, `ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`) and Kimodo that generate SOMA-30 motion from a text description. agentd's Motion Generation feature can connect to any compatible service. See [External motion generation service](motion-provider.en.md).
 
+`services.motion` defaults to `app`: the shell passes agentd `--motion-app`, and agentd (`agent/agentd/motion/installed.py`) runs the app's own `motion/server.py` (in the agentd component's `payload/services/motion`) on ARDY, with the Python and models of the component `service.motion`. It starts at the first use, stops 15 minutes after the last one, listens on a free loopback port and gets a new token at each start. Without the component the reason is `no_service`; a start that fails gives `ensure_failed`. Its output is `motion-run/logs/server.out` in the state directory; it holds the motion descriptions, and clearing local data deletes it.
+
 | File | Contents |
 |---|---|
 | `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`, `POST /v1/warm`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (autoregressive diffusion) and also supports `--backend kimodo` and `--backend both` |

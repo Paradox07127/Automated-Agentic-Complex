@@ -1,0 +1,109 @@
+"""The installed motion service, with a small HTTP server in place of motion/server.py."""
+import json
+import os
+from pathlib import Path
+import unittest
+from unittest import mock
+
+import support
+import test_motion_performer as base
+from components.index import Index
+from components.store import Store
+from infra.service_http import ServiceError
+from motion.installed import COMPONENT, InstalledProvider, Server
+from motion.performer import Performer
+
+# Prints the line motion/server.py prints once it listens. It takes a moment to start and to generate.
+SCRIPT = """import argparse, http.server, io, json, pathlib, time, zipfile
+p = argparse.ArgumentParser()
+p.add_argument('--port', type=int)
+p.add_argument('--token-file', type=pathlib.Path)
+args, _ = p.parse_known_args()
+token = args.token_file.read_text(encoding='utf-8')
+time.sleep(0.3)
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = json.dumps({'ok': True, 'format': 'endfield-soma30-npz/v1', 'model': 'ARDY-test', 'capabilities': {'segments': 4, 'max_seconds': 10},
+                           'parameters': {'steps': {'min': 1, 'max': 10, 'default': 8}}, 'joints': []}).encode()
+        if self.path == '/v1/generate':
+            self.rfile.read(int(self.headers['Content-Length']))
+            time.sleep(0.6)
+            motion = io.BytesIO()
+            with zipfile.ZipFile(motion, 'w') as archive:
+                for name in ('fps', 'posed_joints', 'global_rot_mats', 'foot_contacts', 'smooth_root_pos'):
+                    archive.writestr(name + '.npy', b'')
+            body = motion.getvalue()
+        self.send_response(200 if self.headers.get('Authorization') == f'Bearer {token}' else 401)
+        self.end_headers()
+        self.wfile.write(body)
+    do_POST = do_GET
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', args.port), H)
+print(f'listening on 127.0.0.1:{srv.server_address[1]} model ARDY-test device cpu', flush=True)
+srv.serve_forever()
+"""
+
+
+class InstalledMotionTest(base.MotionCase):
+    def setUp(self):
+        super().setUp()
+        self.store = self.server.component_store = Store(self.state / "components")
+        self.server.component_index = Index(None)
+        (self.state / "server.py").write_text(SCRIPT, encoding="utf-8")
+        self.installed = Server(self.state / "run", lambda: self.store.payload(COMPONENT), self.state / "server.py")
+        self.addCleanup(self.installed.close)
+        self.provider = InstalledProvider(self.installed)
+        self.provider.skeleton = lambda url, token: {}
+
+    def install(self):
+        folder = self.store.root / COMPONENT / "1.0"
+        support.component_python(folder / "payload")
+        (folder / "component.json").write_text(json.dumps({"platform": "macos-arm64", "files": 1, "bytes": 1}), encoding="utf-8")
+        (self.store.root / "installed.json").write_text(json.dumps({COMPONENT: "1.0"}), encoding="utf-8")
+
+    def test_every_request_finds_the_service_whenever_it_last_started_and_keeps_it_running(self):
+        self.install()
+        self.installed.IDLE_S = 0.2
+        ask = lambda timeout: self.provider.generate(COMPONENT, "the user's", [("waves", 2.0), ("bows", 2.0)], timeout=timeout)  # noqa: E731
+        with self.assertRaisesRegex(ServiceError, "timeout"):
+            self.provider.generate(COMPONENT, None, [("waves", 2.0)], timeout=0.05)
+        support.until(self, lambda: self.installed.status().state == "ready")  # it went on starting
+        self.provider.health(COMPONENT, None)
+        first, token_file = self.installed.status(), self.installed.root / "token"
+        self.assertEqual(token_file.read_text(encoding="utf-8"), first.token)
+        if os.name == "posix":
+            self.assertEqual(token_file.stat().st_mode & 0o777, 0o600)
+        self.assertTrue(ask(10))  # takes longer than the idle time
+        self.assertEqual(self.installed.status().server_pid, first.server_pid)
+        support.until(self, lambda: self.installed.status().server_pid is None)
+        self.assertEqual(self.provider.parameters(COMPONENT)["steps"]["max"], 10)
+        self.assertTrue(ask(10))  # two parts, which only the health read before the stop allows
+        self.assertNotIn(self.installed.status().token, (None, first.token))
+
+    def test_it_works_as_soon_as_its_component_is_installed_and_not_once_that_is_removed(self):
+        self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
+                                       self.state / "cache", offer=lambda spec: (True, None), client=self.provider,
+                                       retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT)
+        with self.assertNoLogs("voice.providers.local_proc"):
+            self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))
+            self.server.motion.prewarm("generated")
+            self.server.motion.warm("generated")
+        self.assertIsNone(self.installed.status().server_pid)
+        self.install()
+        # A first start that took most of its own time leaves the motion all of its time.
+        clock, start = self.server.motion.clock, self.server.motion._start_service
+
+        def slow_start(seconds):
+            start(seconds)
+            self.server.motion.clock = lambda: clock() + seconds
+        with mock.patch.object(self.server.motion, "_start_service", slow_start):
+            status, tested = self.request("POST", "/motion/test", {})
+        self.assertEqual((status, tested["ok"], tested.get("model")), (200, True, "ARDY-test"), tested)
+        self.assertIsNotNone(self.installed.status().server_pid)
+        self.assertEqual(self.request("POST", "/components/remove", {"id": COMPONENT})[0], 200)
+        self.assertEqual((self.installed.status().server_pid, self.store.installed()), (None, []))
+        self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -70,8 +70,8 @@ export function FeatureBoard() {
   const entries = useFeatureEntries();
   const on = useFeatureOn(entries);
   const services = useServices();
-  // Only the voice and mocap cards show a component; a restart for one is 关于's.
-  const components = useComponents({ enabled: on('voice') || on('motion_capture') });
+  // Only the voice, motion and mocap cards show a component; a restart for one is 关于's.
+  const components = useComponents({ enabled: on('voice') || on('motion_generation') || on('motion_capture') });
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const graph = useMemo(() => featureGraph(entries, on), [entries, on]);
   const home = useMemo(() => homeLayout(entries), [entries]);

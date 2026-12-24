@@ -3,9 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
 import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
-import { MOCAP_SERVICE, VOICE_ENGINE } from '../../../../../protocol/ui-bridge/components.mts';
-import { SHOWCASE_ITEMS } from '../../../features/codex/showcase';
-import { openHelp } from '../../../features/help';
+import { type AppService, VOICE_ENGINE } from '../../../../../protocol/ui-bridge/components.mts';
 import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeSnapshot';
 import { processState } from '../../../domain/processState';
 import type { VisualStateKey } from '../../../domain/states';
@@ -20,7 +18,7 @@ import { FirstUseLine, firstUse } from '../firstUse';
 import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
-import { ComponentLine, MocapServiceLine, noMocapVersion, setFirstUse, useFirstUses, useMissing, type Components } from './Components';
+import { ComponentLine, hasService, noServiceVersion, ServiceComponentLine, setFirstUse, useFirstUses, useMissing, type Components } from './Components';
 import { MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -47,8 +45,7 @@ export type ServiceCard = (typeof SERVICES)[number];
 /** The 接法 a card offers; a `local` record is an address whose command, under 高级, the shell runs. */
 type Connect = Exclude<ServiceMode, 'local'>;
 const connectOf = (mode: ServiceMode): Connect => (mode === 'local' ? 'url' : mode);
-const MODES: Connect[] = ['off', 'url'];
-const MOCAP_MODES: Connect[] = ['off', 'app', 'url'];
+const MODES: Connect[] = ['off', 'app', 'url'];
 const modeOptions = (modes: Connect[]) => modes.map((value) => ({ value, label: i18next.t(`settingsGroups:services.mode.${value}`) }));
 const BUILTIN = 'builtin';
 const builtinModes = () => [{ value: BUILTIN, label: i18next.t('settingsGroups:services.builtin') }, ...modeOptions(['url'])];
@@ -63,8 +60,6 @@ const STATE = {
 } as const satisfies Record<RuntimeChildState, VisualStateKey>;
 /** The plug-in a service serves; with it off the shell neither runs nor checks the service. */
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
-
-const GUIDE = new Map<string, string>(SHOWCASE_ITEMS.flatMap((s) => (s.guideEntryId ? [[s.id, s.guideEntryId] as const] : [])));
 
 /** Rows inside a card other than its own `svc_<id>_…` fields. */
 const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionAmbient: 'motion', motionSteps: 'motion', motionTextWeight: 'motion', motionPathWeight: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
@@ -109,7 +104,7 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
 }
 
 type RunProps = Pick<ServicesGroupProps, 'onRun' | 'onLogs' | 'disabled'>;
-type ServiceProps = RunProps & { id: ServiceId; use: string; record: ServiceRecord; runtime: RuntimeService | null; components?: Components };
+type ServiceProps = RunProps & { id: AppService; use: string; record: ServiceRecord; runtime: RuntimeService | null; components?: Components };
 
 const REMOVED: ServiceDraft = { mode: 'off', url: '', command: '', cwd: '' };
 
@@ -162,19 +157,7 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
     if (record.mode === 'off' || record.mode === 'app') void go();
     else ask(id, go);
   };
-  const guide = GUIDE.get(OWNER.get(id) ?? '');
-  const silent = !dirty && unreachable;
-  const urlNote = (silent || (guide && bad('url') != null && !draft.url.trim())) && (
-    <p className={styles.stateNote}>
-      {silent && t('shared.testFailNote.unreachable')}
-      {silent && guide && ' '}
-      {guide && (
-        <Btn variant="link" onClick={() => openHelp({ entryId: guide })}>
-          {i18next.t('settings:featureBoard.guide')}
-        </Btn>
-      )}
-    </p>
-  );
+  const urlNote = !dirty && unreachable && <p className={styles.stateNote}>{t('shared.testFailNote.unreachable')}</p>;
 
   const field = (key: 'url' | 'cwd' | 'command', placeholder?: string) => {
     const title = t(`services.field.${key}`);
@@ -293,26 +276,27 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
   const unreachable = !pluginOff && record.mode === 'url' && runtime?.mode === 'url' && runtime.reachable === false;
   const { row, name, dirty, draft, locked, pickMode, fields } = useServiceCard(id, record, { disabled: run.disabled, unreachable });
   const { managed, rt, controls, note } = useRun(id, record, runtime, run, pluginOff);
+  // Undefined until the components are read.
+  const installed = components?.body ? hasService(components.body, id) : undefined;
   // 关闭 already shows on the 接法 segments, so an off service has no lamp.
   let lamp: ReactNode = null;
   if (dirty) lamp = <StatusTag state="waiting" label={t('services.unsaved')} />;
   else if (record.mode !== 'off' && pluginOff)
     lamp = savedOn[owner!] ? <StatusTag state="waiting" label={t('shared.restartToApply')} /> : <StatusTag state="stopped" label={t('services.pluginOff')} />;
   else if (record.mode === 'app') {
-    const there = components?.body?.store.installed.some((c) => c.id === MOCAP_SERVICE);
-    if (there !== undefined) lamp = <StatusTag state={there ? 'ok' : 'idle'} label={there ? t('services.installed') : t('services.notInstalled')} />;
+    if (installed !== undefined) lamp = <StatusTag state={installed ? 'ok' : 'idle'} label={installed ? t('services.installed') : t('services.notInstalled')} />;
   } else if (record.mode !== 'off' && !managed) {
     const reachable = rt?.reachable ?? null;
     lamp = reachable === null ? <StatusTag state="waiting" label={t('services.checking')} />
       : <StatusTag state={reachable ? 'ok' : 'broken'} label={reachable ? t('services.reachable') : t('services.unreachable')} />;
   }
-  const connect = <GameSeg label={t('services.connectMode', { name })} value={connectOf(draft.mode)} options={modeOptions(id === 'mocap' ? MOCAP_MODES : MODES)} disabled={locked} onChange={(v) => pickMode(v as Connect)} />;
+  const connect = <GameSeg label={t('services.connectMode', { name })} value={connectOf(draft.mode)} options={modeOptions(MODES)} disabled={locked} onChange={(v) => pickMode(v as Connect)} />;
   const body = draft.mode !== 'off' && (
     <>
-      {draft.mode === 'app' ? components && <MocapServiceLine c={components} /> : fields}
+      {draft.mode === 'app' ? components && <ServiceComponentLine c={components} id={id} /> : fields}
       {/* Keyed by the saved record: a test result, a typed token and the read belong to the service it names. */}
-      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} configured={record.mode !== 'off'} />}
-      {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} unpublished={components?.body != null && noMocapVersion(components.body)} />}
+      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} configured={record.mode === 'app' ? installed !== false : record.mode !== 'off'} />}
+      {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} unpublished={components?.body != null && noServiceVersion(components.body, id)} />}
     </>
   );
   if (compact)

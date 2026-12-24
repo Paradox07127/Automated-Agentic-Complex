@@ -131,6 +131,30 @@ Motion capture component (tools/release/build_mocap_component.py; service.mocap,
     End User License Agreement (https://docs.nvidia.com/cuda/eula/) and the NVIDIA cuDNN Software License Agreement
     (https://docs.nvidia.com/deeplearning/cudnn/latest/reference/eula.html).
   The component's licenses/NOTICE.txt and each package's *.dist-info carry the texts.
+Motion generation component (tools/release/build_motion_component.py; service.motion, which the app installs on request)
+  CPython 3.12 from python-build-standalone. Python Software Foundation License 2.0, with bundled libraries under
+    their own licences.
+  ARDY (https://github.com/nv-tlabs/ardy), its code. Apache-2.0.
+  Its Python packages on macOS (motion/requirements-mac.lock):
+  annotated-doc, annotated-types, anyio, einops, einx, filelock, h11, hydra-core, markdown-it-py, mdurl, mlx, mlx-lm,
+    mlx-metal, pydantic, pydantic-core, pyyaml, rich, setuptools, typer, typing-inspection, vector-quantize-pytorch. MIT.
+  accelerate, gradio-client, hf-xet, huggingface-hub, peft, safetensors, sentencepiece, tokenizers, transformers.
+    Apache-2.0.
+  antlr4-python3-runtime, click, fsspec, httpcore, httpx, idna, jinja2, markupsafe, mpmath, networkx, omegaconf, protobuf,
+    psutil, pygments, scipy, sympy. BSD.
+  numpy, torch. BSD 3-Clause, with bundled components under their own licences.
+  shellingham. ISC. packaging. Apache-2.0 or BSD 2-Clause. regex. Apache-2.0 and CNRI-Python.
+  typing-extensions. Python Software Foundation License 2.0.
+  certifi, tqdm (also MIT). MPL-2.0; unmodified, source at https://github.com/certifi/python-certifi and
+    https://github.com/tqdm/tqdm.
+  frozendict. LGPL-3.0; unmodified, source at https://github.com/Marco-Sulla/python-frozendict.
+  On Windows it also holds the CUDA libraries of PyTorch's CUDA wheel (the NVIDIA CUDA Toolkit End User License Agreement
+    and the NVIDIA cuDNN Software License Agreement), llama.cpp (MIT) and kimodo-qwen3-projection (Apache-2.0).
+  The app downloads its models from their publishers on Hugging Face:
+  nvidia/ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60. NVIDIA Open Model License Agreement.
+  Qwen/Qwen3-Embedding-0.6B, ubaada/kimodo-qwen3-0.6b-adapter, mlx-community/Qwen3.5-2B-8bit (macOS only),
+    Qwen/Qwen3-8B-GGUF (Windows only). Apache-2.0.
+  The component's licenses/NOTICE.txt and each package's *.dist-info carry the texts.
 Documentation website (docs-site/package.json)
   astro, @astrojs/starlight. MIT.
 Windows helper speech runtime (app/helpers/windows/third_party.ps1, which pins the release and its sha256)

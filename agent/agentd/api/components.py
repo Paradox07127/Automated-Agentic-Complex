@@ -1,9 +1,12 @@
-from mocap.installed import COMPONENT
+from components.index import DOWNLOAD_FIELDS
+from mocap.installed import COMPONENT as MOCAP
+from motion.installed import COMPONENT as MOTION
 
 
 def body(server):
     index, store = server.component_index, server.component_store
-    available = [{**entry, "installable": index.installable(entry), "needs_app": index.needs_app(entry)} for entry in index.entries()]
+    available = [{**{key: value for key, value in entry.items() if key not in DOWNLOAD_FIELDS},
+                  "installable": index.installable(entry), "needs_app": index.needs_app(entry)} for entry in index.entries()]
     return {"store": {"installed": store.installed()}, "index": index.status(), "available": available,
             "jobs": store.jobs()}
 
@@ -28,8 +31,9 @@ def route(h, method, path):
             return h.json(404, {"error": "not_running"})
     elif path == "/components/remove":
         component, release = h.body()["id"], None
-        if component == COMPONENT and server.mocap.installed is not None:
-            release = server.mocap.installed.let_go  # it holds the files open
+        service = {MOCAP: server.mocap, MOTION: server.motion}.get(component)
+        if service is not None and service.installed is not None:
+            release = service.installed.let_go  # it holds the files open
         elif component == "voice.gsv" and server.voice_kind == "gsv_cpp":
             release = server.voice.close
         if not store.remove(component, release):

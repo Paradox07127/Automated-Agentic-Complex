@@ -1,75 +1,18 @@
-from collections import namedtuple
-from contextlib import contextmanager
 import os
-from pathlib import Path
-import re
-import shutil
-import time
 
-from infra import plugins
-from infra.platform import COMPONENT_PLATFORM, child_environment, make_private_dir, plain_path
-from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output,
-                                        health)
+from components.service import InstalledService
+from infra.platform import COMPONENT_PLATFORM, plain_path
 
-AGENTD = Path(__file__).resolve().parents[1]
 COMPONENT = "service.mocap"
-# What mocap/server.py prints once it listens, with the port the system gave it.
-LISTENING = re.compile(rf"mocap service listening on (http://{re.escape(HOST)}:\d+)$")
-Status = namedtuple("Status", "state reason url token server_pid sidecar_pid")
 
 
-def server_script():
-    packaged = AGENTD.parent / "services/mocap/server.py"
-    return packaged if packaged.is_file() else AGENTD.parents[1] / "mocap/server.py"
+class Server(InstalledService):
+    """Its models load at the first picture."""
+    NAME, PLUGIN = "mocap", "motion_capture"
 
-
-class Server(Supervisor):
-    NAME = "mocap"
-    READY_S = 60.0  # seconds a start gets; the models load later, at the first picture
-    IDLE_S = 300.0
-
-    def __init__(self, root, payload, script=None):
-        super().__init__(Path(root), Status(STOPPED, None, None, None, None, None), lambda: self.IDLE_S)
-        self.payload = payload
-        self.script = script or server_script()
-
-    @contextmanager
-    def running(self):
-        """The service's URL while the block runs, None when it did not start."""
-        self.stream(1)
-        try:
-            status = self.wait_for(lambda s: s.state in (READY, FAILED) or self.paused(), self.READY_S)
-            yield status.url if status is not None else None
-        finally:
-            self.stream(-1)
-
-    def held(self):
-        return not plugins.on("motion_capture")
-
-    def _command(self, payload):
-        # -B: the app's folder, which the script is in, is signed and stays as it is.
-        args = ["-I", "-B", "-X", "utf8", plain_path(self.script), "--port", "0",
-                "--weights-dir", plain_path(payload / "weights"), "--instanthmr-dir", plain_path(payload / "InstantHMR")]
-        env = child_environment(self.root / "tmp")
+    def _options(self, payload, env):
+        args = ["--weights-dir", plain_path(payload / "weights"), "--instanthmr-dir", plain_path(payload / "InstantHMR")]
         if COMPONENT_PLATFORM == "windows-x64":
             env["PATH"] = plain_path(payload / "cuda") + os.pathsep + env["PATH"]
-            return [plain_path(payload / "python/python.exe"), *args, "--device", "cuda"], env
-        return [str(payload / "python/bin/python3.12"), *args, "--parent-pid", str(os.getpid())], env
-
-    def _run(self, procs, ready_at):
-        payload = self.payload()
-        if payload is None:
-            raise _Ended("not_installed", final=True)
-        shutil.rmtree(self.root / "tmp", ignore_errors=True)  # the videos of a run that was killed
-        make_private_dir(self.root / "tmp")
-        proc = procs["server"] = self._spawn("server", *self._command(payload))
-        self._set(server_pid=proc.pid)
-        # The address its own output names: a port taken by another program before the service bound it is never asked.
-        url, deadline = None, time.monotonic() + self.READY_S
-        while url is None or health(url + "/v1", None, self.HEALTH_S) is None:
-            self._check_exits(procs)
-            url = url or next((found[1] for line in _output(proc) if (found := LISTENING.match(line))), None)
-            if time.monotonic() >= deadline:
-                raise _Ended(f"server_not_ready{_cause(_output(proc))}", final=True)
-            self._wait(self.READY_POLL_S)
-        self._watch(procs, ready_at, url)
+            args += ["--device", "cuda"]
+        return args, None

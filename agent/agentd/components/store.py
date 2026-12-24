@@ -11,8 +11,8 @@ import time
 
 from components.index import ID, PLATFORMS
 from fsutil import atomic_write_json
-from infra.platform import lock_file, open_private_file, sync_directory
-from voice.transfer import Cancelled, Failed, File, Job, Worker, unpack
+from infra.platform import lock_file, long_path, open_private_file, sync_directory
+from voice.transfer import Cancelled, Failed, File, Job, Worker, make_parents, unpack
 
 LOG = logging.getLogger(__name__)
 INSTALLED = "installed.json"
@@ -35,12 +35,13 @@ def _remove(path):
 
 
 class Store:
-    def __init__(self, root, opener=None, free_space=None, on_end=lambda id, changed: None):
-        """on_end: an install or a removal of id ended; changed: installed.json is another one."""
+    def __init__(self, root, opener=None, free_space=None, on_end=lambda id, changed: None, hf_source=None):
+        """on_end: an install or a removal of id ended; changed: installed.json is another one. hf_source: as Worker's."""
         self.root = Path(root)
         self._on_end = on_end
         self._opener = opener
         self._free_space = free_space
+        self._hf_source = hf_source
         self._lock = threading.Lock()
         self._jobs = {}  # id -> the (version, Worker) of its last install, listed unless it was cancelled
 
@@ -127,9 +128,9 @@ class Store:
         with self._lock:
             if id in self._jobs and self._jobs[id][1].running():
                 return False
-            worker = Worker(f"component-{id}", opener=self._opener, free_space=self._free_space)
+            worker = Worker(f"component-{id}", opener=self._opener, free_space=self._free_space, hf_source=self._hf_source)
             self._jobs[id] = entry["version"], worker
-            staging = self.root / STAGING / id / entry["sha256"][:SHA_START]
+            staging = Path(long_path(self.root / STAGING / id / entry["sha256"][:SHA_START]))
             worker.start(Job(id, entry["bytes"]), lambda: self._install(worker, entry, staging),
                          end=lambda: self._end(id, worker, staging))
         return True
@@ -173,9 +174,17 @@ class Store:
         for other in staging.parent.iterdir():
             if other != staging:
                 _remove(other)
-        archive = File(ARCHIVE, entry["url"], entry["sha256"], entry["bytes"], UNPACKED)
-        worker.bring(staging, [archive], room=entry["installed_bytes"])
+        archive = File(ARCHIVE, entry["url"], entry["sha256"], entry.get("archive_bytes", entry["bytes"]), UNPACKED)
+        # Under short names of their own, moved to their places once the archive is unpacked.
+        files = {f["name"]: File(f"{at}-{f['sha256'][:SHA_START]}", f["url"], f["sha256"], f["bytes"])
+                 for at, f in enumerate(entry.get("files", ()))}
+        worker.bring(staging, [archive, *files.values()],
+                     room=entry["installed_bytes"] - sum(f.bytes for f in files.values()))
         unpack(staging, archive)
+        payload = staging / UNPACKED / "payload"
+        for name, f in files.items():
+            make_parents(payload, name)
+            os.replace(staging / f.name, payload / name)
         self._place(worker, entry, staging / UNPACKED)
 
     def _end(self, id, worker, staging):

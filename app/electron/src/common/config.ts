@@ -3,6 +3,7 @@ import {
   SERVICE_IDS, SERVICE_MODES, type ServiceId, type ServiceMode, type ServiceRecord, type ShellPlatform,
 } from '../../../../protocol/ui-bridge/shell.mts';
 import { isLoopback, serviceProblem, urlProblem, VOICES } from '../../../../protocol/ui-bridge/services.mts';
+import { SERVICE_COMPONENT } from '../../../../protocol/ui-bridge/components.mts';
 import type { CharacterGender } from './character.ts';
 import { i18n } from './i18n.ts';
 import { isObject, oneOf } from './json.ts';
@@ -25,7 +26,7 @@ export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
   tts_api: service('http://127.0.0.1:9880'),
   tts_openai: service('http://127.0.0.1:8880'),
   tts_breeze: service('http://127.0.0.1:8090'),
-  motion: service('http://127.0.0.1:48830'),
+  motion: { ...service('http://127.0.0.1:48830'), mode: 'app' },
   mocap: { ...service('http://127.0.0.1:48840'), mode: 'app' },
   llm: service('http://127.0.0.1:11434/v1'),
 };
@@ -36,9 +37,9 @@ export const isServiceId = (v: unknown): v is ServiceId => SERVICE_IDS.includes(
 export const serviceInUse = (id: ServiceId, provider: string): boolean =>
   Object.values(VOICES).every((v) => v.service !== id || v.provider === provider);
 
-/** Whether an agentd that runs with `running` sends to a service that `saved` turned off, moved or left for another. */
+/** Whether an agentd that runs with `running` sends to an address that `saved` turned off, moved or left for another service. */
 export const leavesService = (running: Config, saved: Config): boolean => SERVICE_IDS.some((id) => {
-  const [had, has] = [running, saved].map((c) => (serviceInUse(id, c.voiceProvider) && c.services[id].mode !== 'off' ? c.services[id].url : null));
+  const [had, has] = [running, saved].map((c) => (serviceInUse(id, c.voiceProvider) && !['off', 'app'].includes(c.services[id].mode) ? c.services[id].url : null));
   return had !== null && had !== has;
 });
 
@@ -79,7 +80,7 @@ export function storedServiceRecord(id: ServiceId, v: unknown, warnings: string[
   const isString = (x: unknown): x is string => typeof x === 'string';
   const r: ServiceRecord = {
     // An earlier version's tunnel: the address stays, and whoever keeps the forward open still reaches it.
-    mode: v.mode === 'ssh' ? 'url' : field('mode', (x): x is ServiceMode => SERVICE_MODES.includes(x as ServiceMode) && (x !== 'app' || id === 'mocap')),
+    mode: v.mode === 'ssh' ? 'url' : field('mode', (x): x is ServiceMode => SERVICE_MODES.includes(x as ServiceMode) && (x !== 'app' || Object.hasOwn(SERVICE_COMPONENT, id))),
     url: field('url', isString),
     command: field('command', (x): x is string[] => Array.isArray(x) && x.every(isString)), cwd: field('cwd', isString),
   };

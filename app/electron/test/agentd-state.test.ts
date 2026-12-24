@@ -32,6 +32,14 @@ test('her words go only to the selected voice service, and each service has a ke
   }
 });
 
+test('a built-in service is named to agentd by its flag, without an address', () => {
+  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
+  for (const id of ['motion', 'mocap']) {
+    const flags = (record: object) => { const args = agentdArguments(config({ services: { [id]: record } }), ctx); return [args.includes(`--${id}-app`), args.includes(`--${id}-url`)]; };
+    assert.deepEqual([flags({ mode: 'app' }), flags({ mode: 'url', url: 'http://gpu-box:1' }), flags({ mode: 'off' })], [[true, false], [false, true], [false, false]], id);
+  }
+});
+
 test('agentd uses the system proxy in place of the inherited one, and reaches loopback and the services\' hosts directly', () => {
   const services = { motion: { mode: 'url', url: 'http://gpu-box:48830' }, tts_api: { mode: 'local', url: 'http://127.0.0.1:9888', command: ['/g.sh'] } };
   const inherited = { PATH: '/bin', http_proxy: 'http://old:1', no_proxy: '.corp', ALL_PROXY: 'socks5://old:3' };

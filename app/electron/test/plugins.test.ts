@@ -45,7 +45,7 @@ test('agentd takes over the switches that need no restart and keeps the others u
   assert.deepEqual(now, { ...running, screen_reading: false, screen_live: true });
 });
 
-test('a restart for a voice service that was turned off, moved or left for another engine does not wait: her words would go on going there', () => {
+test('a restart for a service that was turned off, moved or left for another engine or the built-in one does not wait: what it is sent would go on going there', () => {
   const config = (voice_provider: string, url: string, mode = 'url') => parseConfig(JSON.stringify({ agentd_dir: '/a/agentd', python: '/a/python',
     agentd_port: 48810, support_dir: '/s', agentd_state_dir: '/st', characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }],
     voice_provider, services: { tts_api: { mode, url } } }), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null, platform: 'mac' });
@@ -53,4 +53,7 @@ test('a restart for a voice service that was turned off, moved or left for anoth
   assert.deepEqual([config('gsv_api', 'https://a.test/'), config('gsv_api', 'https://b.test/'), config('gsv_api', 'https://a.test/', 'off'),
     config('breeze_cpp', 'https://a.test/')].map((saved) => leavesService(running, saved)), [false, true, true, true]);
   assert.equal(leavesService(config('breeze_cpp', 'https://a.test/'), running), false);
+  const motion = (mode: string) => parseConfig(JSON.stringify({ agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810, support_dir: '/s', agentd_state_dir: '/st',
+    characters: [], services: { motion: { mode, url: 'https://a.test/' } } }), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null, platform: 'mac' });
+  assert.deepEqual([leavesService(motion('url'), motion('app')), leavesService(motion('app'), motion('url')), leavesService(motion('app'), motion('off'))], [true, false, false]);
 });

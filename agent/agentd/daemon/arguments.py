@@ -71,6 +71,8 @@ def parse_args(argv=None):
     parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
     parser.add_argument("--mocap-app", action="store_true",
                         help="use the mocap service installed as the component service.mocap, in place of --mocap-url")
+    parser.add_argument("--motion-app", action="store_true",
+                        help="use the motion service installed as the component service.motion, in place of --motion-url")
     parser.add_argument("--plugin-on", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
     parser.add_argument("--plugin-off", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
     parser.add_argument("--ui-language", choices=("zh-Hans", "en", "ja"), default="zh-Hans",

@@ -197,6 +197,7 @@
       "invalid": "The motion generation service could not accept this description; please rephrase and try again",
       "offline": "The background service isn’t running",
       "setup": "The motion generation service is not set up or unreachable; check Features › Motion Generation",
+      "start": "The motion generation service didn’t start. Try again later; if it still doesn’t, remove its component under Features › Motion Generation and install it again",
       "access": "The motion generation service refused access; check its key and permissions in Features › Motion Generation",
       "address": "There is no motion generation service at the address given; check the address in Features › Motion Generation",
       "format": "This motion generation service answers in a format that is not supported; choose another service in Features › Motion Generation",
@@ -208,6 +209,7 @@
     "play": "Playing the generated motion",
     "turnOn": "Turn On in Features",
     "connect": "Connect",
+    "install": "Install",
     "prompt": "Motion Description",
     "placeholder": "Wave happily, then spin around once",
     "busy": "Generating Motion",
@@ -217,6 +219,7 @@
     "failed": "Motion generation failed",
     "needPrompt": "Enter a motion description first",
     "noService": "Motion generation service is not connected",
+    "noComponent": "The motion generation component is not installed yet. Once it is, one sentence makes a new motion",
     "madeSeconds": "Generated motion │ {{seconds}} s"
   },
   "herMotions": {

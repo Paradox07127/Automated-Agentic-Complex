@@ -6,8 +6,10 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { MockRoute } from '../../src/mock';
+import { componentsBody } from '../../src/mock/components';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
 import { HerMotions } from '../../src/pages/character/HerMotions';
+import { hashQuery } from '../../src/ui/pageQuery';
 import { pluginsOn, pluginsReset } from './plugins';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
@@ -205,6 +207,19 @@ describe('角色的动作 under 生成', () => {
     await click(within(item('gm-000000000000000a')).getByRole('button', { name: '删除' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     expect(calls).toEqual([['DELETE', '/motions/library/gm-000000000000000a', undefined]]);
+  });
+
+  it('leads to the component\'s row while the built-in service has none installed, and to the words once it has', async () => {
+    const body = componentsBody();
+    bridge = createFakeBridge({ surface: 'main', still: true, routes: [...routes(), { method: 'GET', path: '/components', handler: () => ({ status: 200, body }) }] });
+    window.agenticComplex = bridge;
+    render(<Try />);
+    await click(await screen.findByRole('button', { name: /前往安装/ }));
+    expect(hashQuery().get('focus')).toBe('set-comp_service.motion');
+    cleanup();
+    body.store.installed = [{ id: 'service.motion', version: '1.0', bytes: 1, files: 1, platform: 'macos-arm64', broken: null }];
+    render(<Try />);
+    expect(await screen.findByRole('textbox', { name: '动作描述' })).toBeTruthy();
   });
 
   it('makes a clip from the words, picks it and plays it once; one that lands after the character changed is dropped', async () => {

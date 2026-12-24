@@ -128,7 +128,7 @@ class PublicBoundary(unittest.TestCase):
         read = {target for name in files if name.startswith(('web/', 'app/electron/')) and name.endswith(SOURCE_SUFFIXES)
                 for target in imported(REPO / name, tracked)}
         with tempfile.TemporaryDirectory() as tmp:
-            for stage, source in ((build_components.stage_docs, 'docs'), (build_components.stage_mocap, 'mocap'),
+            for stage, source in ((build_components.stage_docs, 'docs'), (build_components.stage_mocap, 'mocap'), (build_components.stage_motion, 'motion'),
                                   (build_components.stage_agentd, 'agent/agentd')):
                 stage(Path(tmp, source))
                 read |= {f'{source}/{p.relative_to(Path(tmp, source)).as_posix()}' for p in Path(tmp, source).rglob('*') if p.is_file()}

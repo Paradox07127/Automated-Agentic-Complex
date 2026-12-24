@@ -233,6 +233,7 @@
     "names": {
       "harnessPi": "Pi ランタイム",
       "voiceGsv": "GPT-SoVITS エンジン",
+      "serviceMotion": "モーション生成用コンポーネント",
       "serviceMocap": "モーションキャプチャ用コンポーネント",
       "cardTable": "カードテーブル素材"
     },
@@ -272,6 +273,15 @@
       "noVersion": "このコンピューター向けのバージョンはまだありません",
       "installed": "{{title}}をインストールしました。バックグラウンドサービスを再起動しています",
       "ownServer": "自分のサービスのアドレスを使う"
+    },
+    "motion": {
+      "go": "インストール",
+      "none": "このPC向けの内蔵コンポーネントはまだ公開されていないため、インストールできません。「アドレス」を選んで、自分で動かしているモーション生成サービスにつないでください",
+      "needs": "Apple シリコンの Mac が必要です",
+      "needsWindows": "NVIDIA のグラフィックスカードと、バージョン 580 以降のドライバーが必要です",
+      "local": "モーションはこのコンピューター内で生成され、入力した説明はアップロードされません",
+      "source": "モーションを生成するモデル ARDY は NVIDIA、文章を理解するモデル Qwen は Alibaba のものです",
+      "licence": "利用にはそれぞれのライセンスが適用されます。ARDY は NVIDIA Open Model Agreement、Qwen は Apache 2.0 です"
     },
     "mocap": {
       "title": "{{what}}しますか？",
@@ -718,6 +728,7 @@
     "motionFail": {
       "busy": "サービスが混雑しています",
       "no_service": "モーション生成サービスが未設定です",
+      "ensure_failed": "モーション生成サービスを起動できませんでした",
       "unsupported_motion_format": "サービスが対応するモーション形式を宣言していません",
       "invalid_motion_skeleton": "スケルトン形式が無効です",
       "invalid_motion_format": "返された値は有効なモーションデータではありません",
@@ -729,6 +740,7 @@
     "motionPassed": "合格 │ 生成時間 {{ms}} ms",
     "needPlugin": "先に「機能 › モーション生成」をONにしてください",
     "needService": "先に上でモーション生成サービスを設定して保存してください",
+    "needComponent": "先に上でモーション生成用コンポーネントをインストールしてください",
     "backendOn": "ON：会話中、オペレーターのライブラリにないモーションをモーション生成サービスがリアルタイムで生成します",
     "backendOff": "OFF：会話ではオペレーター自身のモーションのみを使い、モーション生成サービスは手動の試し再生にのみ使います",
     "realtime": "会話中のリアルタイムモーション生成",

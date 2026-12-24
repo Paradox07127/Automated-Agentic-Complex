@@ -1,4 +1,5 @@
 // agentd's `GET /components` body (agent/agentd/api/components.py), and the downloads the shell follows.
+import type { ServiceId } from './shell.mts';
 
 /** The card table's art, downloaded when first used (web/src/pages/settings/firstUse.tsx) as the built-in voice engine is. */
 export const CARD_TABLE = 'props.cardtable';
@@ -6,8 +7,10 @@ export const CARD_TABLE = 'props.cardtable';
 /** The built-in GPT-SoVITS engine. */
 export const VOICE_ENGINE = 'voice.gsv';
 
-/** The mocap service's component: shown on its card under 应用内置, not in 组件. agentd runs it straight from the store. */
-export const MOCAP_SERVICE = 'service.mocap';
+/** The services with 应用内置 and the component of each: shown on its service's card, not in 组件. agentd runs it straight from the store. */
+export const SERVICE_COMPONENT = { motion: 'service.motion', mocap: 'service.mocap' } as const satisfies Partial<Record<ServiceId, string>>;
+export type AppService = keyof typeof SERVICE_COMPONENT;
+export const isServiceComponent = (id: string): boolean => Object.values<string>(SERVICE_COMPONENT).includes(id);
 
 /** `broken`: null, or why the store directory does not hold it (`missing`, `manifest`, `manifest:<field>`); the other fields are null then. */
 export interface WireInstalledComponent {

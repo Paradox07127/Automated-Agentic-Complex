@@ -293,9 +293,9 @@ class SettingsRouteTest(MotionCase):
         self.assertEqual(saved, {"backend": "generated", "token_set": True, "ambient": True, **rest})
         over = {"backend": "generated", "parameters": {"steps": 11}}
         self.assertEqual(self.request("PUT", "/motion/settings", over), (400, {"error": "invalid_parameters"}))
-        self.server.motion.service_url = None  # no service, no ranges
+        self.server.motion.serve(None)  # no service, no ranges
         self.assertEqual(self.request("PUT", "/motion/settings", over)[0], 200)
-        self.server.motion.service_url = SERVICE_URL
+        self.server.motion.serve(SERVICE_URL)
         self.assertEqual(self.request("GET", "/motion/settings")[1]["parameters"], {"steps": 11})
         chosen = {"steps": 6, "text_weight": 3}
         self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated", "parameters": chosen})[1]["parameters"], chosen)

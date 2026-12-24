@@ -182,12 +182,12 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_breeze` Breeze 服务）、动作生成服务 ARDY/Kimodo（`motion`）、视频动捕服务（`mocap`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，「功能」页和「设置 › AI 引擎」改写它。
 
 - 字段：`mode`、`url`、`command`（argv 数组）、`cwd`。没写的字段取默认值，未知字段和类型不对的字段使 config.json 不通过校验（`src/common/config.ts` 的 `serviceRecord`）。旧版本存的 `ssh` 记录按 `url` 读，地址不变。
-- 四种接法由 `mode` 决定：`off` 关闭；`app` 只给 `mocap`（它的默认值），由 agentd 运行装好的组件 `service.mocap`，见[视频动捕服务](characters.md#视频动捕服务可选扩展)；`url` 直连 `url`，外壳不起进程；`local` 由外壳在本机运行 `command`。
+- 四种接法由 `mode` 决定：`off` 关闭；`app` 只给 `motion` 和 `mocap`（它们的默认值），由 agentd 运行装好的组件 `service.motion`、`service.mocap`，见[角色包工具和动作生成](characters.md)；`url` 直连 `url`，外壳不起进程；`local` 由外壳在本机运行 `command`。
 - 校验：`url` 是 http、https、ws 或 wss 地址。`local` 下 `url` 必须是回环地址并写端口，`command` 不能为空。`llm` 走 http 时只许回环地址，别的主机要用 https。
 - 进程管理（`src/main/services/supervisor.ts` 的 `ServiceSupervisor`，每个服务一个）：`local` 下用 runtime.python 跑 `app/Resources/parent_watch.py`，由它在 `cwd` 里运行 `command`，端口开始监听才算在运行。外壳退出时进程一起退出。
 - 端口已被占用时状态是「端口 <端口> 被占用」。`cwd` 不存在时状态是「工作目录不存在 <cwd>」。
 - 崩溃后按 agentd 的退避重启。停止时先 SIGTERM，4 s 后 SIGKILL。
-- 外壳管理的服务（`local`）的输出写进 `logs/services.log`；mocap 的 `app` 模式由 agentd 运行，输出追加到状态目录的 `mocap-run/logs/server.out`。
+- 外壳管理的服务（`local`）的输出写进 `logs/services.log`；`app` 模式由 agentd 运行，输出追加到状态目录的 `motion-run/logs/server.out`、`mocap-run/logs/server.out`。
 - bridge op（`protocol/ui-bridge/ops.json`，实现在 `src/main/ops/services.ts`）：`services.read` 读 config.json 里的各个记录，没写的取默认值；`services.save` 存一个记录，并重启这个服务和 agentd；`services.start`、`services.stop`、`services.restart` 启停一个服务。`app.runtime` 的 `services` 给出各服务的状态。
 - agentd 的参数：服务不是 `off` 时传 `--<id>-url`（C9）。
 

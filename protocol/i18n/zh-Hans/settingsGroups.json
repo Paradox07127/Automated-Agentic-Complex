@@ -233,6 +233,7 @@
     "names": {
       "harnessPi": "Pi 运行时",
       "voiceGsv": "GPT-SoVITS 引擎",
+      "serviceMotion": "动作组件",
       "serviceMocap": "动捕组件",
       "cardTable": "牌桌素材"
     },
@@ -272,6 +273,15 @@
       "noVersion": "还没有适合这台电脑的版本",
       "installed": "{{title}}已装好，正在重启后台服务",
       "ownServer": "改用自己的服务地址"
+    },
+    "motion": {
+      "go": "下载并安装",
+      "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」接上你自己运行的动作生成服务",
+      "needs": "需要 Apple 芯片的 Mac",
+      "needsWindows": "需要 NVIDIA 显卡和 580 或更新的驱动",
+      "local": "动作在这台电脑上生成，你写的描述不会上传",
+      "source": "生成动作的模型 ARDY 来自 NVIDIA，理解文字的模型 Qwen 来自阿里巴巴",
+      "licence": "使用时要遵守它们的许可：ARDY 是 NVIDIA 开放模型协议，Qwen 是 Apache 2.0"
     },
     "mocap": {
       "title": "{{what}}？",
@@ -718,6 +728,7 @@
     "motionFail": {
       "busy": "服务繁忙",
       "no_service": "未配置动作生成服务",
+      "ensure_failed": "未能启动动作生成服务",
       "unsupported_motion_format": "服务未声明兼容的动作格式",
       "invalid_motion_skeleton": "骨架格式无效",
       "invalid_motion_format": "返回值非有效动作数据",
@@ -729,6 +740,7 @@
     "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
     "needPlugin": "需先在「功能 › 动作生成」开启功能",
     "needService": "需先在上方配置并保存动作生成服务",
+    "needComponent": "需先在上方安装动作组件",
     "backendOn": "已开启：对话中角色库未覆盖的动作将由动作生成服务实时生成",
     "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
     "realtime": "对话实时动作生成",

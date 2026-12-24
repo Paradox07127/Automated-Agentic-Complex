@@ -621,7 +621,7 @@
     "voiceUnload": "voice model unload free memory graphics memory keep loaded idle Breeze GPT-SoVITS",
     "voiceInlineSounds": "sounds in speech laugh sigh cough Breeze voice",
     "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI URL local command advanced log token API Key test",
-    "svc_motion": "Kimodo motion URL local command advanced log",
+    "svc_motion": "Kimodo motion URL local command advanced log built in install download remove",
     "motionBackend": "motion generate chat motion generated",
     "motionAmbient": "motion idle new motion generate power plugged",
     "motionSteps": "motion generate steps denoising detail speed",
@@ -788,7 +788,7 @@
     },
     "motion_generation": {
       "desc": "Type a one-line prompt in Operator › Motions › Generate to create and preview new motions; Play › Motion Generation on the Quick Wheel opens it.",
-      "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Features › Motion Generation."
+      "tip": "Makes Operator animations from a text description. Install the motion generation component in Features › Motion Generation, and motions are made on this computer with nothing sent out. You can also connect a motion generation service you host, which then receives the descriptions."
     },
     "dance": {
       "desc": "Drop .vmd and other MMD dance files onto the desktop Operator, or import in Operator › Dance, to dance with music.",

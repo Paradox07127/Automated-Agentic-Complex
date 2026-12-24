@@ -110,6 +110,13 @@ test('a service address agentd would exit on at each start is refused', () => {
   }
 });
 
+test('motion generation and mocap are built in until another way was saved; no other service can be', () => {
+  const modes = (services: object) => { const c = parse({ ...ASTER, services }); return [c.services.motion.mode, c.services.mocap.mode, c.services.llm.mode, c.warnings.length]; };
+  assert.deepEqual(modes({}), ['app', 'app', 'off', 0]);
+  assert.deepEqual(modes({ motion: { mode: 'off' }, mocap: { mode: 'app' } }), ['off', 'app', 'off', 0]);
+  assert.deepEqual(modes({ motion: { mode: 'app' }, mocap: record('mocap', 'http://gpu:1'), llm: { mode: 'app' } }), ['app', 'url', 'off', 1]);
+});
+
 test('a command the shell runs here is asked only on this machine', () => {
   assert.throws(() => serviceRecord('motion', { ...SERVICE_DEFAULTS.motion, mode: 'local', command: ['/bin/x'], url: 'http://10.0.0.5:9888' }), ServiceRecordError);
 });

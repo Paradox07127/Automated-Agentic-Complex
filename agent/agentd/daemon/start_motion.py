@@ -8,7 +8,9 @@ from infra import paths, plugins
 from infra.platform import MODEL_MEMORY, port_program
 from infra.service_http import ServiceError
 from infra.urls import is_loopback
+from motion.installed import COMPONENT as MOTION, InstalledProvider, RUN_DIR, Server as InstalledMotion
 from motion.provider import HttpMotionProvider
+from observation.privacy import saved_value
 from voice.providers.breeze_cpp_proc import list_devices, run_device
 
 HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
@@ -71,21 +73,24 @@ class HandedOff:
         return getattr(self.client, name)
 
 
-def vram_handoff(server, args):
-    """For local motion generation beside breeze_cpp with its speech model in graphics memory (Windows); else None."""
-    if not (args.motion_url and is_loopback(args.motion_url) and args.voice_provider == "breeze_cpp"
+def vram_handoff(server, args, client):
+    """client, handed off for local motion generation beside breeze_cpp with its speech model in graphics memory (Windows)."""
+    if not ((args.motion_app or args.motion_url and is_loopback(args.motion_url)) and args.voice_provider == "breeze_cpp"
             and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
-        return None
+        return client
+    devices = lambda: list_devices(args.breeze_server, args.state_dir)  # noqa: E731
+    if args.motion_app:
+        return HandedOff(client, server, devices)
     port = urlsplit(args.motion_url).port or 80
-    return HandedOff(HttpMotionProvider(), server, lambda: list_devices(args.breeze_server, args.state_dir),
-                     lambda: port_program(port) in TUNNELS)
+    return HandedOff(client, server, devices, lambda: port_program(port) in TUNNELS)
 
 
 def start(server, args, motion_settings, mocap_settings):
     from motion.performer import Performer
-    from mocap.installed import COMPONENT, Server as InstalledMocap
+    from mocap.installed import COMPONENT as MOCAP, Server as InstalledMocap
     from mocap.service import MocapService
     state_dir = server.state_dir
+    installed = InstalledMotion(state_dir / RUN_DIR, lambda: server.component_store.payload(MOTION)) if args.motion_app else None
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
@@ -94,7 +99,9 @@ def start(server, args, motion_settings, mocap_settings):
                               off=lambda: {} if server.spatial.chooser is None
                               else {key for key, on in server.spatial.chooser.switches.items() if not on},
                               durations=lambda: server.spatial.chooser.pack.durations if server.spatial.chooser else {},
-                              tabled=server.characters.tabled_motions, client=vram_handoff(server, args))
+                              tabled=server.characters.tabled_motions, installed=installed,
+                              client=vram_handoff(server, args, HttpMotionProvider() if installed is None
+                                                  else InstalledProvider(installed)))
     server.spatial.asked_acting = server.motion.acting
     if server.spatial.chooser is not None:
         server.spatial.chooser.walks = server.motion.walks(server.characters.package(server.character))
@@ -108,7 +115,9 @@ def start(server, args, motion_settings, mocap_settings):
     rest()
 
     def generate(on):
-        server.motion.serve(args.motion_url if on else None)
+        server.motion.serve(None if not on else args.motion_url if installed is None else MOTION)
+        if installed is not None:
+            installed.recheck()
         rest()
         if on:
             server.motion.prewarm(server.motion.settings.backend if server.character is None
@@ -116,13 +125,14 @@ def start(server, args, motion_settings, mocap_settings):
     server.on_switch["motion_generation"] = generate
     server.component_store = ComponentStore(
         args.component_store or paths.local_support_dir(state_dir) / "components",
-        on_end=lambda id, changed: server.feed.publish("components_changed", {"id": id, "changed": changed}))
+        on_end=lambda id, changed: server.feed.publish("components_changed", {"id": id, "changed": changed}),
+        hf_source=lambda: saved_value(args.privacy_config, "voice_model_source"))
     shutil.rmtree(state_dir / "mocap-cache", ignore_errors=True)  # an earlier version kept clips of the user's videos there
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), server.motion,
                                 state_dir / "motion-cache",
                                 service_url=args.mocap_url,
-                                installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(COMPONENT))
+                                installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(MOCAP))
                                 if args.mocap_app else None)
 
     def follow(on):

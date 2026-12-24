@@ -148,6 +148,13 @@ def stage_mocap(target):
         if not path.name.startswith('setup_'): shutil.copy2(path, target / path.name)
 
 
+def stage_motion(target):
+    """The motion service's code, which agentd runs with the Python of the component service.motion (motion/installed.py)."""
+    target.mkdir(parents=True)
+    for path in sorted((ROOT / 'motion').glob('*.py')):
+        if not path.name.startswith(('setup_', 'bench', 'eval_')): shutil.copy2(path, target / path.name)
+
+
 def stage_docs(docs_target):
     """Copy offline product docs (docs/manual/, docs/guides/, docs/product.md, docs/troubleshooting.md) into docs_target."""
     docs_target.mkdir(parents=True, exist_ok=True)
@@ -479,6 +486,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage_agentd(service / 'agentd')
     stage_docs(service / 'agentd/docs')
     stage_mocap(service / 'services/mocap')
+    stage_motion(service / 'services/motion')
     runtime_python = stage / 'runtime.python/payload' / component['entrypoints']['python']
     compile_tree(runtime_python, service / 'agentd')
     stage_content(service / 'content')

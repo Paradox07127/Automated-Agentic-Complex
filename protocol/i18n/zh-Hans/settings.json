@@ -614,7 +614,7 @@
     "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
     "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
     "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 地址 本机 命令 高级 日志 令牌 API Key 测试",
-    "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
+    "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志 内置 安装 下载 移除",
     "motionBackend": "动作 生成 对话 motion generated",
     "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
     "motionSteps": "动作 生成 步数 去噪 细致 速度 steps",
@@ -781,7 +781,7 @@
     },
     "motion_generation": {
       "desc": "在「角色 › 动作 › 生成」输入一句描述，为{{ta}}生成并试播新动作；也可从快捷轮盘「玩法 › 动作生成」打开。",
-      "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「功能 › 动作生成」中配置。"
+      "tip": "根据文本描述生成角色动画。在「功能 › 动作生成」安装动作组件后，动作在本机生成，描述不外发；也可改为连接你自己部署的动作生成服务，此时描述会发给该服务。"
     },
     "dance": {
       "desc": "可将 .vmd 等 MMD 舞蹈文件直接拖放到{{ta}}身上，或在「角色 › 舞蹈」中导入并配乐播放。",

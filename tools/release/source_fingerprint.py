@@ -29,8 +29,8 @@ CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters
     'characters/agentic_complex_build/package_copy.py')
 CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic_complex_build/motion_import/',
     'characters/agentic_complex_build/model_import/')
-# What build_components' stage_mocap copies: the mocap directory's own .py files but setup_*.
-MOCAP = 'mocap'
+# What build_components' stage_mocap and stage_motion copy: each directory's own .py files but those that begin so.
+SERVICES = {'mocap': ('setup_',), 'motion': ('setup_', 'bench', 'eval_')}
 # What build_components' stage_docs copies: these directories' .md and .json files, and DOCS_FILES.
 DOCS_DIRECTORIES = ('docs/manual', 'docs/guides')
 DOCS_PREFIXES = tuple(directory + '/' for directory in DOCS_DIRECTORIES)
@@ -43,7 +43,7 @@ BUNDLED_FILES = ('protocol/ids.json', 'protocol/C12-platform-helper/ops.json')
 SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd',
     *(package.rstrip('/') for package in CONTENT_PACKAGES), f'{RENDERER}/host/Sources', f'{RENDERER}/runtime/Sources',
     f'{RENDERER}/preview/Sources', f'{RENDERER}/character-assets/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge', 'protocol/i18n', 'voice/gsv',
-    'voice/breeze', MOCAP, *DOCS_DIRECTORIES, *BUNDLED_DIRECTORIES]
+    'voice/breeze', *SERVICES, *DOCS_DIRECTORIES, *BUNDLED_DIRECTORIES]
 ELECTRON_TESTS = ('app', 'electron', 'test')
 EXCLUDED_PARTS = ('.build', '__pycache__', '.swiftpm', 'node_modules', 'dist', 'test-results', '.shots', 'playwright-report')
 UNSHIPPED_PARTS = (*EXCLUDED_PARTS, 'build', 'tests', 'Tests')
@@ -102,7 +102,7 @@ def shipping_path(path):
     if path.startswith(WEB_PUBLIC): return True
     if path.startswith(DOCS_PREFIXES): return PurePosixPath(path).suffix in ('.md', '.json')
     if any(part in UNSHIPPED_PARTS for part in parts) or parts[:3] == ELECTRON_TESTS: return False
-    if parts[0] == MOCAP: return len(parts) == 2 and parts[1].endswith('.py') and not parts[1].startswith('setup_')
+    if parts[0] in SERVICES: return len(parts) == 2 and parts[1].endswith('.py') and not parts[1].startswith(SERVICES[parts[0]])
     return path.startswith(tuple(scope + '/' for scope in SCOPES))
 
 

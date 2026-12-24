@@ -63,7 +63,7 @@ class MotionNamesTest(integration.IntegrationFixture):
         self.assertEqual((self.offered, self.traced), ([], [("motion.fallback", "not_english")]))
 
     def test_she_is_told_the_names_and_one_way_to_act_and_one_to_walk(self):
-        self.server.motion.service_url = "http://127.0.0.1:9"
+        self.server.motion.serve("http://127.0.0.1:9")
         for backend in ("game", "generated"):
             with self.subTest(backend), patch.dict(plugins.resolved, motion_generation=True):
                 self.server.motion.settings.update({"backend": backend})

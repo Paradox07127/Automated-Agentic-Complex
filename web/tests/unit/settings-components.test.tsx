@@ -3,19 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { componentsBody, componentsInUse } from '../../src/mock/components';
 import { demoNative } from '../../src/mock/settings';
-import { ComponentsSection, MocapServiceLine, useComponents } from '../../src/pages/settings/groups/Components';
+import { ComponentsSection, ServiceComponentLine, useComponents } from '../../src/pages/settings/groups/Components';
 import type { Native } from '../../src/pages/settings/native';
 import { SettingsHost } from './settingsHarness';
 
 let native: Native;
 
-/** 组件 and the mocap service's row, on one read. */
+/** 组件 and the rows of the services' components, on one read. */
 function Page() {
   const c = useComponents();
   return (
     <>
       <ComponentsSection c={c} />
-      <MocapServiceLine c={c} />
+      <ServiceComponentLine c={c} id="motion" />
+      <ServiceComponentLine c={c} id="mocap" />
     </>
   );
 }
@@ -53,20 +54,21 @@ describe('settings › 服务 › 组件', () => {
     delete window.agenticComplex;
   });
 
-  it('安装动捕组件 downloads only after its size, place and licence were shown and agreed to', async () => {
+  it.each([
+    ['动捕组件', 'service.mocap', ['228 MB', '546 MB', '非商业']],
+    ['动作组件', 'service.motion', ['4.8 GB', '5.7 GB', '本应用的文件夹', 'Apple 芯片', 'ARDY', 'Apache 2.0']],
+  ])('安装%s downloads only after its size, needs, place and licence were shown and agreed to', async (title, id, told) => {
     const { install } = await draw();
     const ask = async () => {
-      await act(async () => void fireEvent.click(within(row('动捕组件')).getByRole('button', { name: '安装动捕组件' })));
-      return screen.getByRole('dialog', { name: '安装动捕组件？' });
+      await act(async () => void fireEvent.click(within(row(title)).getByRole('button', { name: `安装${title}` })));
+      return screen.getByRole('dialog', { name: `安装${title}？` });
     };
     const first = await ask();
-    expect(first.textContent).toContain('227 MB');
-    expect(first.textContent).toContain('504 MB');
-    expect(first.textContent).toContain('非商业');
+    for (const text of told) expect(first.textContent).toContain(text);
     await act(async () => void fireEvent.click(within(first).getByRole('button', { name: '取消' })));
     expect(install).not.toHaveBeenCalled();
     await act(async () => void fireEvent.click(within(await ask()).getByRole('button', { name: '下载并安装' })));
-    expect(install.mock.calls).toEqual([['service.mocap', {}]]);
+    expect(install.mock.calls).toEqual([[id, {}]]);
   });
 
   it('更新 shows the shell\'s download with 取消, which says so and offers 更新 again', async () => {
@@ -108,8 +110,9 @@ describe('settings › 服务 › 组件', () => {
       const app = cardTable(stored, []);
       Object.assign(app.body.index, { state: 'failed', reason: 'unpublished' });
       await draw(app);
-      // One is the mocap service's.
-      expect(screen.getAllByRole('button', { name: '刷新' })).toHaveLength(there ? 2 : 1);
+      // Two are the services', which have nothing to install either.
+      expect(screen.getAllByRole('button', { name: '刷新' })).toHaveLength(there ? 3 : 2);
+      for (const title of ['动作组件', '动捕组件']) expect(row(title).textContent).toContain('还没有发布适合这台电脑的版本');
       expect(screen.queryByText('还没有适合这台电脑的版本') !== null).toBe(there);
       cleanup();
     }

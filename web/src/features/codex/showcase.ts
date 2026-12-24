@@ -48,7 +48,6 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   },
   motion_generation: {
     docId: 'motion-generation',
-    guideEntryId: 'motion-generation',
   },
   motion_capture: {
     docId: 'motion-capture',
@@ -60,6 +59,5 @@ export const SHOWCASE_ITEMS: readonly CodexShowcaseItem[] = PLUGINS.map((p) => (
 /** What a feature's 部署指南 opens; null for none. Of the voice engines only Breeze has one, a manual page. */
 export function guideOf(item: CodexShowcaseItem, voiceProvider: unknown): CodexOpenDetail | null {
   if (item.id === 'voice' && voiceInterface(voiceProvider) === 'breeze') return { entryId: 'breeze-voice' };
-  if (item.guideEntryId) return { entryId: item.guideEntryId };
   return item.guideId ? { guideId: item.guideId } : null;
 }

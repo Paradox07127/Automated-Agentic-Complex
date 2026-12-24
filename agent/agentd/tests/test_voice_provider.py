@@ -6,14 +6,16 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from components.service import Status  # noqa: E402
+from daemon import start_motion  # noqa: E402
 from daemon.start_motion import HandedOff  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.platform import port_program  # noqa: E402
 from infra.service_http import ServiceError  # noqa: E402
-from mocap.installed import Status  # noqa: E402
 from voice.providers.breeze_cpp_proc import Device  # noqa: E402
 from voice.providers.local_proc import READY, STOPPED, Supervisor  # noqa: E402
 from support import enable_plugins  # noqa: E402
@@ -58,6 +60,13 @@ class HandedOffTest(unittest.TestCase):
         speaking = handed.tunnelled = lambda: True
         handed.generate()
         self.assertEqual(calls, ["generate"], "a service on another computer needs no room here")
+
+    def test_the_service_the_app_installed_shares_the_card_as_one_at_an_address_of_this_computer_does(self):
+        args = dict(voice_provider="breeze_cpp", breeze_server="breeze-server", state_dir="state")
+        with patch.object(start_motion, "MODEL_MEMORY", "win_vram_gib"):
+            for app, url, shares in ((True, None, True), (False, "http://127.0.0.1:9", True), (False, "https://far.example", False)):
+                client = start_motion.vram_handoff(None, SimpleNamespace(motion_app=app, motion_url=url, **args), "client")
+                self.assertEqual(isinstance(client, HandedOff), shares, (app, url))
 
     def test_a_voice_rebuilt_while_a_motion_is_made_waits_for_it_too(self):
         engine = lambda: self.voice(server)  # noqa: E731

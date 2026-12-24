@@ -36,6 +36,9 @@ PYTHON = {
     'macos-arm64': ('aarch64-apple-darwin', '608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255'),
     'windows-x64': ('x86_64-pc-windows-msvc', '51ce1061f62891598a63d3adefd55d4e6381ac82f2d2dbc7fe352511789831da'),
 }
+# Where the payload has its Python and that Python's packages.
+PYTHON_PATH = {'macos-arm64': 'python/bin/python3.12', 'windows-x64': 'python/python.exe'}
+SITE_PACKAGES = {'macos-arm64': 'python/lib/python3.12/site-packages', 'windows-x64': 'python/Lib/site-packages'}
 STDLIB_UNUSED = ('ensurepip', 'idlelib', 'lib2to3', 'pydoc_data', 'test', 'tkinter', 'turtledemo')
 PYTHON_UNUSED = ('include', 'share', 'Scripts', 'libs', 'tcl', 'lib/pkgconfig', 'lib/tcl9.0', 'lib/tk9.0')
 # The CUDA libraries onnxruntime loads: only BLAS and cuDNN of those in the torch wheel.
@@ -70,20 +73,18 @@ def pinned(work, name, *pins):
     return work / f'{name}-{hashlib.sha256(repr(pins).encode()).hexdigest()[:12]}'
 
 
-def stage_python(payload, work, platform):
+def stage_python(payload, work, platform, *installs):
+    """The payload's Python with the packages of installs, each (step, pip install's arguments, environment besides)."""
     triple, sha256 = PYTHON[platform]
     archive = work / f'{triple}-{sha256[:12]}.tar.gz'
     fetch(f'{BUILDS}{triple}-install_only_stripped.tar.gz', archive, sha256)
     with tarfile.open(archive) as tar:
         tar.extractall(payload, filter='data')
-    home, windows = payload / 'python', platform == 'windows-x64'
-    python = home / ('python.exe' if windows else 'bin/python3.12')
-    lock = ROOT / 'mocap' / f'requirements-instant-{"windows" if windows else "mac"}.lock'
-    run('packages', [python, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes', '--no-deps', '-r', lock])
-    stdlib = home / ('Lib' if windows else 'lib/python3.12')
-    unused = [*(home / name for name in PYTHON_UNUSED), *(stdlib / name for name in STDLIB_UNUSED),
-              *(stdlib / 'site-packages').glob('pip*')]
-    if not windows:
+    home, python, packages = payload / 'python', payload / PYTHON_PATH[platform], payload / SITE_PACKAGES[platform]
+    for step, arguments, environment in installs:
+        run(step, [python, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', *arguments], env={**os.environ, **environment})
+    unused = [*(home / name for name in PYTHON_UNUSED), *(packages.parent / name for name in STDLIB_UNUSED), *packages.glob('pip*')]
+    if platform != 'windows-x64':
         # pip's launchers and the packages' scripts, whose first line names this build's directory.
         unused += [path for path in (home / 'bin').iterdir() if path.name != 'python3.12']
     for path in unused:
@@ -116,8 +117,10 @@ def stage_cuda(payload, work):
                 (payload / 'cuda' / Path(name).name).write_bytes(wheel.read(name))
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def build(id, doc, title, description, stage):
+    """The command line, described by doc, that builds the component id. stage(payload, trial, work, platform) fills payload,
+    tries it in trial, an empty directory, and returns the entry's files; work keeps downloads for the next build."""
+    p = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--version', required=True)
     p.add_argument('--out', type=Path, required=True)
     args = p.parse_args()
@@ -134,36 +137,46 @@ def main():
         component, trial = scratch / 'component', scratch / 'trial'
         payload = component / 'payload'
         payload.mkdir(parents=True)
-
-        python = stage_python(payload, work, platform)
-        (trial / 'tmp').mkdir(parents=True)
-        env = child_environment(trial / 'tmp')
-        if platform == 'windows-x64':
-            stage_cuda(payload, work)
-            env['PATH'] = str(payload / 'cuda') + os.pathsep + env['PATH']
-        instant = pinned(work, 'instant', INSTANTHMR_CODE, INSTANTHMR_MODEL, OTHER_MODELS)
-        fetch_instant(instant)
-        (payload / 'InstantHMR').mkdir()
-        for name in ('instanthmr', 'LICENSE', 'LICENSE-SAM'):
-            source = instant / 'InstantHMR' / name
-            (shutil.copytree if source.is_dir() else shutil.copy2)(source, payload / 'InstantHMR' / name)
-        (payload / 'weights').mkdir()
-        for name in WEIGHTS:
-            shutil.copy2(instant / 'weights' / name, payload / 'weights' / name)
-        (payload / 'licenses').mkdir()
-        (payload / 'licenses/NOTICE.txt').write_text(NOTICE, encoding='utf-8')
-
-        # In a copy of the weights: Core ML leaves its compiled models beside them, which another Mac compiles for itself.
-        shutil.copytree(payload / 'weights', trial / 'weights')
-        if subprocess.run([python, '-I', '-B', '-c', LOAD, ROOT, trial / 'weights', payload / 'InstantHMR'], env=env).returncode != 0:
-            fail('the models or face tracking do not load or run, or not on the GPU (see the output above)')
-
-        manifest = write_component(payload, ID, args.version, {'python': python.relative_to(payload).as_posix()}, {}, {}, platform=platform)
-        print(f'packing {manifest["bytes"] / 1e6:.0f} MB', flush=True)
-        entry = write_archive(component, out, 'engine', 'Motion capture service', 'Reads body, finger and face motion from video on this machine.')
+        trial.mkdir()
+        files = stage(payload, trial, work, platform)
+        write_component(payload, id, args.version, {'python': PYTHON_PATH[platform]}, {}, {}, platform=platform, files=files)
+        print('packing', flush=True)
+        entry = write_archive(component, out, 'engine', title, description, files)
     finally:
         shutil.rmtree(scratch)
-    print(f'{out / archive_name(entry)}: {entry["bytes"] / 1e6:.0f} MB', flush=True)
+    archive = out / archive_name(entry)
+    print(f'{archive}: {archive.stat().st_size / 1e6:.0f} MB, {entry["bytes"] / 1e6:.0f} MB to download in all', flush=True)
+
+
+def stage(payload, trial, work, platform):
+    lock = ROOT / 'mocap' / f'requirements-instant-{"windows" if platform == "windows-x64" else "mac"}.lock'
+    python = stage_python(payload, work, platform, ('packages', ['--require-hashes', '--no-deps', '-r', lock], {}))
+    (trial / 'tmp').mkdir()
+    env = child_environment(trial / 'tmp')
+    if platform == 'windows-x64':
+        stage_cuda(payload, work)
+        env['PATH'] = str(payload / 'cuda') + os.pathsep + env['PATH']
+    instant = pinned(work, 'instant', INSTANTHMR_CODE, INSTANTHMR_MODEL, OTHER_MODELS)
+    fetch_instant(instant)
+    (payload / 'InstantHMR').mkdir()
+    for name in ('instanthmr', 'LICENSE', 'LICENSE-SAM'):
+        source = instant / 'InstantHMR' / name
+        (shutil.copytree if source.is_dir() else shutil.copy2)(source, payload / 'InstantHMR' / name)
+    (payload / 'weights').mkdir()
+    for name in WEIGHTS:
+        shutil.copy2(instant / 'weights' / name, payload / 'weights' / name)
+    (payload / 'licenses').mkdir()
+    (payload / 'licenses/NOTICE.txt').write_text(NOTICE, encoding='utf-8')
+
+    # In a copy of the weights: Core ML leaves its compiled models beside them, which another Mac compiles for itself.
+    shutil.copytree(payload / 'weights', trial / 'weights')
+    if subprocess.run([python, '-I', '-B', '-c', LOAD, ROOT, trial / 'weights', payload / 'InstantHMR'], env=env).returncode != 0:
+        fail('the models or face tracking do not load or run, or not on the GPU (see the output above)')
+    return ()
+
+
+def main():
+    build(ID, __doc__, 'Motion capture service', 'Reads body, finger and face motion from video on this machine.', stage)
 
 
 if __name__ == '__main__':

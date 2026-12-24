@@ -51,7 +51,7 @@ flowchart LR
 
 - 网页 UI 经 preload 装的 `window.agenticComplex` 调主进程的 op，直接请求 agentd 路由只能走 `agentd.request`，按 `protocol/ui-bridge/routes.json` 放行。
 - agentd 由 Electron 外壳经 `agentd_launcher.py` 启动；角色页预览也由桌面 `metal-avatar-host` 进程画。
-- 外部 TTS 服务、动作生成服务和兼容 OpenAI 的模型 API 不在 app 里；动捕服务的代码随 app 打包，也可改接别处运行的服务。config.json 的 `services.<id>`（`tts_api`、`tts_openai`、`tts_breeze`、`motion`、`mocap`、`llm`）各描述一个，「功能」页和「设置 › AI 引擎」改写它。每个服务有三种接法：关闭、直连地址、本机命令。本机命令下 Electron 外壳用 `parent_watch.py` 运行 `command`；动捕服务另有默认的「应用内置」（`app`），由 agentd 运行装好的组件 `service.mocap`；应用退出时这些进程一起退出。新装的发行版里，外部 TTS 服务和动作生成服务默认关闭（语音默认用内置的 Breeze 引擎）；动捕服务默认是「应用内置」，用它的视频动捕功能默认关闭。字段和校验见[外壳](shell.md#外置服务)。
+- 外部 TTS 服务和兼容 OpenAI 的模型 API 不在 app 里；动作生成和动捕服务的代码随 app 打包，也可改接别处运行的服务。config.json 的 `services.<id>`（`tts_api`、`tts_openai`、`tts_breeze`、`motion`、`mocap`、`llm`）各描述一个，「功能」页和「设置 › AI 引擎」改写它。每个服务有三种接法：关闭、直连地址、本机命令。本机命令下 Electron 外壳用 `parent_watch.py` 运行 `command`；动作生成和动捕服务另有默认的「应用内置」（`app`），由 agentd 运行装好的组件 `service.motion`、`service.mocap`；应用退出时这些进程一起退出。新装的发行版里，外部 TTS 服务默认关闭（语音默认用内置的 Breeze 引擎）；动作生成和动捕服务默认是「应用内置」，用它们的两个功能默认关闭。字段和校验见[外壳](shell.md#外置服务)。
 
 agentd 的代码分三层：入口 `agent/agentd/server.py` → `daemon/`（`AgentdServer` 与启动顺序）和 `api/`（HTTP `Handler`，按 `route_registry.py` 的登记检查令牌并分派）→ 领域包（`sessions/`、`observation/`、`personal/`、`character/`、`voice/`、`components/`、`plugins/`、`models/`、`motion/`、`mocap/`、`live/`、`traces/`、`play/`、`tool_gateway/`、`brain/`、`character_agent/`）→ `infra/`（SQLite 存储、令牌文件、状态路径）。各包和留在根目录的文件见 [agentd 代码结构](agentd.md#代码结构)。
 

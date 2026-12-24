@@ -11,6 +11,7 @@ from daemon.constants import SEEN
 from daemon.inbox import forget_set_aside
 from infra import paths
 from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows, path_of
+from motion.installed import RUN_DIR
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
 
@@ -104,7 +105,7 @@ def reset_local_data(state_dir):
         (state_dir / name).unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
     kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
-    for directory in (state_dir / TRIED_DIR, state_dir / "trace-archive"):
+    for directory in (state_dir / TRIED_DIR, state_dir / RUN_DIR, state_dir / "trace-archive"):
         if directory.exists():
             shutil.rmtree(directory)
     # Last: one that cannot be saved stops no deletion.
@@ -149,6 +150,7 @@ class LifecycleMixin:
                 ("timeline", lambda: self.timeline and self.timeline.close()),
                 ("run records", lambda: self.activity_db and self.activity_db.truncate_wal()),
                 ("voice", lambda: self.voice.close()),
+                ("motion generation", lambda: self.motion and self.motion.installed and self.motion.installed.close()),
                 ("motion capture", lambda: self.mocap and self.mocap.close()),
                 ("error log", lambda: self.errors.flush(everything=True)),
                 # last: its lock can be held for a token refresh over the network, longer than the shell waits

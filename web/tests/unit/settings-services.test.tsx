@@ -10,7 +10,7 @@ import { ServiceCards, useServices } from '../../src/pages/settings/groups/Servi
 import { applyService, type ServiceDraft } from '../../src/pages/settings/servicesDraft';
 import { SRowCompactScope } from '../../src/ui';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { FeatureRows, SettingsHost } from './settingsHarness';
 import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 // findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
@@ -113,6 +113,17 @@ describe('service cards', () => {
       await click(save());
     }
     expect(request.mock.calls.filter(([method]) => method !== 'GET')).toEqual([]);
+  });
+
+  it('offer the component of a built-in service in place of an address and a token', async () => {
+    draw(<FeatureRows />);
+    for (const [component, name] of [['动作组件', '动作生成服务'], ['动捕组件', '动捕服务']] as const) {
+      const row = await screen.findByRole('group', { name: component });
+      expect(within(row).getByRole('button', { name: `安装${component}` })).toBeTruthy();
+      expect(screen.queryByLabelText(`${name}令牌`)).toBeNull();
+      expect(screen.queryByRole('textbox', { name: `${name} 地址` })).toBeNull();
+    }
+    expect(screen.getByRole('group', { name: '对话实时动作生成' }).textContent).toContain('需先在上方安装动作组件');
   });
 
   it('saves a voice token for the interface shown, and does not carry a typed one to another', async () => {

@@ -837,6 +837,7 @@ export interface Resources {
         "invalid": "动作生成服务无法识别这段描述，请换一种表述重试",
         "offline": "后台服务未运行",
         "setup": "动作生成服务未配置或无法连接，请前往「功能 › 动作生成」检查",
+        "start": "动作生成服务没能启动。请稍后重试；仍然不行的话，在「功能 › 动作生成」移除组件后重新安装",
         "access": "动作生成服务拒绝了访问，请在「功能 › 动作生成」检查密钥和权限",
         "address": "填写的地址上没有动作生成服务，请在「功能 › 动作生成」检查地址",
         "format": "这个动作生成服务的输出格式不受支持，请在「功能 › 动作生成」换用其他服务",
@@ -848,6 +849,7 @@ export interface Resources {
       "play": "播放生成的动作",
       "turnOn": "前往开启",
       "connect": "前往连接",
+      "install": "前往安装",
       "prompt": "动作描述",
       "placeholder": "开心地挥手，再转一圈",
       "busy": "正在生成动作",
@@ -857,6 +859,7 @@ export interface Resources {
       "failed": "动作生成失败",
       "needPrompt": "请先输入动作描述",
       "noService": "尚未连接动作生成服务",
+      "noComponent": "动作组件还没有安装，装好后写一句话就能做新动作",
       "madeSeconds": "生成的动作 │ {{seconds}} 秒"
     },
     "herMotions": {
@@ -6224,7 +6227,7 @@ export interface Resources {
       "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
       "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
       "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 地址 本机 命令 高级 日志 令牌 API Key 测试",
-      "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
+      "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志 内置 安装 下载 移除",
       "motionBackend": "动作 生成 对话 motion generated",
       "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
       "motionSteps": "动作 生成 步数 去噪 细致 速度 steps",
@@ -6386,7 +6389,7 @@ export interface Resources {
       },
       "motion_generation": {
         "desc": "在「角色 › 动作 › 生成」输入一句描述，为{{ta}}生成并试播新动作；也可从快捷轮盘「玩法 › 动作生成」打开。",
-        "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「功能 › 动作生成」中配置。"
+        "tip": "根据文本描述生成角色动画。在「功能 › 动作生成」安装动作组件后，动作在本机生成，描述不外发；也可改为连接你自己部署的动作生成服务，此时描述会发给该服务。"
       },
       "dance": {
         "desc": "可将 .vmd 等 MMD 舞蹈文件直接拖放到{{ta}}身上，或在「角色 › 舞蹈」中导入并配乐播放。",
@@ -6921,6 +6924,7 @@ export interface Resources {
       "names": {
         "harnessPi": "Pi 运行时",
         "voiceGsv": "GPT-SoVITS 引擎",
+        "serviceMotion": "动作组件",
         "serviceMocap": "动捕组件",
         "cardTable": "牌桌素材"
       },
@@ -6960,6 +6964,14 @@ export interface Resources {
         "noVersion": "还没有适合这台电脑的版本",
         "installed": "{{title}}已装好，正在重启后台服务",
         "ownServer": "改用自己的服务地址"
+      },
+      "motion": {
+        "go": "下载并安装",
+        "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」接上你自己运行的动作生成服务",
+        "needs": "需要 Apple 芯片的 Mac",
+        "local": "动作在这台电脑上生成，你写的描述不会上传",
+        "source": "生成动作的模型 ARDY 来自 NVIDIA，理解文字的模型 Qwen 来自阿里巴巴",
+        "licence": "使用时要遵守它们的许可：ARDY 是 NVIDIA 开放模型协议，Qwen 是 Apache 2.0"
       },
       "mocap": {
         "title": "{{what}}？",
@@ -7395,6 +7407,7 @@ export interface Resources {
       "motionFail": {
         "busy": "服务繁忙",
         "no_service": "未配置动作生成服务",
+        "ensure_failed": "未能启动动作生成服务",
         "unsupported_motion_format": "服务未声明兼容的动作格式",
         "invalid_motion_skeleton": "骨架格式无效",
         "invalid_motion_format": "返回值非有效动作数据",
@@ -7406,6 +7419,7 @@ export interface Resources {
       "motionPassed": "通过 │ 生成延迟 {{ms}} ms",
       "needPlugin": "需先在「功能 › 动作生成」开启功能",
       "needService": "需先在上方配置并保存动作生成服务",
+      "needComponent": "需先在上方安装动作组件",
       "backendOn": "已开启：对话中角色库未覆盖的动作将由动作生成服务实时生成",
       "backendOff": "关闭：对话仅使用角色动作，动作生成服务仅用于手动试播",
       "realtime": "对话实时动作生成",

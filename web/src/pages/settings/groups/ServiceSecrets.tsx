@@ -19,7 +19,7 @@ const PARAMETERS = [
   { id: 'motionPathWeight', key: 'path_weight', text: 'pathWeight', int: false },
 ] as const;
 
-const MOTION_FAIL = ['busy', 'no_service', 'unsupported_motion_format', 'invalid_motion_skeleton', 'invalid_motion_format', 'retarget_failed'] as const;
+const MOTION_FAIL = ['busy', 'no_service', 'ensure_failed', 'unsupported_motion_format', 'invalid_motion_skeleton', 'invalid_motion_format', 'retarget_failed'] as const;
 
 const motionOwn = (r: string): string | null => {
   if (r === 'http_503') return i18next.t('settingsGroups:secrets.motionFail.busy');
@@ -98,7 +98,8 @@ function TokenRow({ id, service, desc, info, label, saved, setToken, off, pendin
   );
 }
 
-export function MotionTokenRow({ pending, configured }: { pending: boolean; configured: boolean }) {
+/** `app`: the app's own service, which has no token; `configured`: a service is set up, and under `app` its component installed. */
+export function MotionTokenRow({ pending, app, configured }: { pending: boolean; app: boolean; configured: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
@@ -158,7 +159,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     if (!out && n !== (src.parameters[key] ?? range.default)) saveParameters({ ...src.parameters, [key]: n }, t('secrets.parameterSaved', { name }));
   };
   const off = agentdOff || src == null;
-  const need = !motionOn ? t('secrets.needPlugin') : !configured ? t('secrets.needService') : undefined;
+  const need = !motionOn ? t('secrets.needPlugin') : !configured ? t(app ? 'secrets.needComponent' : 'secrets.needService') : undefined;
   const backendReason = (motionOn && pending ? t('shared.pendingSave') : need) ?? (off ? notRead : undefined);
   const backendDesc = need ?? (src == null ? notRead : generated ? t('secrets.backendOn') : t('secrets.backendOff'));
   const ambientReason = backendReason ?? (generated ? undefined : t('secrets.ambientNeedRealtime'));
@@ -247,18 +248,20 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
           </Btn>
         }
       />
-      <TokenRow
-        id="motionToken"
-        service="motion"
-        desc={src == null ? notRead : t('secrets.tokenStored')}
-        info={t('secrets.motionTokenInfo')}
-        label={t('secrets.motionTokenLabel')}
-        saved={src?.token_set === true}
-        setToken={setToken}
-        off={off}
-        pending={pending}
-        save={save}
-      />
+      {!app && (
+        <TokenRow
+          id="motionToken"
+          service="motion"
+          desc={src == null ? notRead : t('secrets.tokenStored')}
+          info={t('secrets.motionTokenInfo')}
+          label={t('secrets.motionTokenLabel')}
+          saved={src?.token_set === true}
+          setToken={setToken}
+          off={off}
+          pending={pending}
+          save={save}
+        />
+      )}
       <TestRow id="svc_motion_test" desc={pending ? t('shared.pendingTest') : undefined} testing={testing} test={test}>
         <Btn loading={testing} disabled={off || !configured || pending} disabledReason={backendReason} onClick={() => void runTest()}>{t('shared.testConnection')}</Btn>
       </TestRow>

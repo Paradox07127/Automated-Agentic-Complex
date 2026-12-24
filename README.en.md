@@ -64,7 +64,7 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 | **Tasks & Schedules** | Off | Features | Background tasks & recurring schedules in scoped folders |
 | **Computer Control** | Off | Features | Per-window authorized inspection & native UI actions |
 | **External Agent Access** | Off | Features | Let other local agents talk to the character via MCP/CLI |
-| **Motion Generation** | Off | Features | Synthesize & retarget motions from text prompts |
+| **Motion Generation** | Off | Features | Synthesize & retarget motions from text prompts; its component installs in the app |
 | **Video Motion Capture** | Off | Features | Extract body, 3D fingers, face & gaze motion from video, with a separately installed component or your own service |
 | **Dance** | On | Features | Drop MMD dance files or play them from Operator › Dance |
 | **Cards with the Operator** | Off | Features | Play twenty-one with the Operator from Play › Cards on the Quick Wheel |
@@ -82,7 +82,7 @@ Local Claude Code, Codex and ACP agents are not a plug-in; switch to them under 
 | 3D character renderer (macOS Metal / Windows Vulkan) | Source not included | Prebuilt binaries | Closed source; public builds run text-only |
 | Game assets, Operator packs, personas & voice weights | Not included | Not included | Zero bundled characters; import compatible Operator packs in-app |
 | Breeze speech model (~2.5–6.3 GB), voice base model (`gsv.cpp` ~2.6 GB) & Windows ASR model | Not included | On-demand download | Downloaded on first use (the base model and ASR model after consent); local import supported for the Breeze model and base model |
-| Optional external services (TTS / Motion / Mocap) | Full source | Not bundled | Self-host or install separately, then connect it on the **Features** page |
+| Optional external services (TTS / Motion / Mocap) | Full source | Not bundled | Motion and Mocap install from the **Features** page; or self-host and connect there |
 
 ---
 

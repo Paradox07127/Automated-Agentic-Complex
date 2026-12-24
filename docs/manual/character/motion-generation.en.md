@@ -10,35 +10,96 @@ related: motions, motion-graph, motion-capture
 
 Write one sentence to make a new motion for her, such as "wave happily, then spin around". This feature is off by default, and works on macOS and Windows.
 
-It needs a motion generation service. The app doesn't include one, and there is no ready online service to connect to, so you install it yourself; it downloads about 7 to 8 GB. You can install it on this computer or on another computer with a graphics card. See "Deploy the motion generation service" below for the steps.
+It needs a motion generation component, which you install with one click in the settings. To run it on another computer, deploy the motion generation service yourself; the steps are in the second half of this page on the website.
 
-| Installed on | Requirements |
+## Turn it on and install
+
+1. In [Features › Motion Generation](app:features/plugins.motion_generation), click "Turn On". It takes effect at once.
+2. In [Motion Generation Service](app:features/svc_motion), the connection mode is "Built-In" by default. On the "Motion Generation Component" row, click "Install".
+3. Read the notes that pop up, and click "Install".
+4. When it's installed, click "Test Connection". It really generates a short motion. When you see "Passed" and the generation time, you're done. The first time takes longer, as the models must load.
+
+| Computer | Requirements |
 | --- | --- |
 | Mac | Apple silicon |
 | Windows | NVIDIA graphics card, driver 580 or newer |
 
+The download size and the space it takes are shown when you install. The download is large, so check your network and disk space first. You can click "Cancel" while it downloads. If it doesn't install, the row says why; click "Install" to try again.
+
+The component stays only in the app's own folder and doesn't change other software on your computer. If you don't want it anymore, click "Remove" on the same row. ARDY, the model that makes the motions, is from NVIDIA and is used under the NVIDIA Open Model Agreement; Qwen, the model that reads the text, is from Alibaba and is used under Apache 2.0.
+
+If you have deployed your own motion generation service, choose "Address" as the connection mode, fill it in, and click "Save"; then paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". When you change the address, the old token is cleared and must be filled in again.
+
 > [!NOTE]
-> Your own service isn't billed per use and doesn't use your chat model's quota. The descriptions you write are sent to this service; when it runs on another computer, they leave this one.
+> Generating motions isn't billed per use and doesn't use your chat model's quota. With the built-in component, the descriptions you write are handled only on this computer; when the service runs on another computer, they are sent to that computer.
 
-## Turn it on and connect
+## Generate a motion
 
-1. First install the service as in "Deploy the motion generation service" below.
-2. In [Features › Motion Generation](app:features/plugins.motion_generation), click "Turn On". It takes effect at once.
-3. In [Motion Generation Service](app:features/svc_motion), choose a connection mode, fill it in, and click "Save".
-4. In [Motion Generation Service Token](app:features/motionToken), paste the service's token and click "Save".
-5. Click "Test Connection". It really generates a short motion. When you see "Passed" and the generation time, you are connected.
+1. Open [Operator › Motions](app:character/motion) and click the "Generate" tab.
+2. Describe the motion in up to 300 characters, and click "Generate".
+3. When it's ready, the preview on the left plays it once. If you don't like it, change the description, or click "Regenerate".
+4. To see her do it on the desktop, click "Desktop Preview" at the bottom.
 
-| Connection mode | When to use it |
+Each generation makes about 4 seconds of motion. The service has at most 30 seconds to make it; past that, it fails. It takes longer when the service must start first.
+
+Being specific works better: say which hand, which direction, and how many times.
+
+## Keep the ones you like
+
+All generated motions are under "Operator’s Motions" below. Click one to see it again.
+
+- **Recent**: keeps only the newest 10. Beyond that, the oldest are deleted first.
+- **Favorites**: click the star icon to keep one, up to 200.
+- **Add to Library**: only for favorites. Once added, it sits with her other motions and can be used in the motion editor, and its line says "In the motion library". A motion that walks can be added too: she really walks across the desktop, and skips it when there is no room beside her.
+- **Imported**: motions you imported are listed here too, except dances. Click one to see it in "Library".
+- Click "Rename" to rename one, or the delete icon to delete it after you confirm. Deleting can't be undone. For one in the motion library, both places change together.
+
+> [!WARNING]
+> Motions in "Recent" are deleted automatically. Add the ones you like to favorites right away.
+
+## Motions on her own while chatting
+
+Both switches below need the motion generation component installed, or your own service connected, first.
+
+| Switch | When on | Default |
+| --- | --- | --- |
+| [Live Motion Generation in Chat](app:features/motionBackend) | While chatting, when none of her existing motions fits, she makes one on the spot | Off |
+| [New Motions While Idle](app:features/motionAmbient) | When you are at the computer but not busy, she quietly makes one, saves it in "Operator’s Motions", and does it later when idle | Same as the switch above |
+
+A motion in chat must be ready within 4 seconds. If it isn't, she uses one of her existing motions, so you never wait. If the same description was made before, the finished one is used.
+
+While idle, she makes at most one motion every 10 minutes, and stops while 4 of the motions she made this way are not in Favorites. Favorites do not count; deleting or favoriting one makes room for another. She doesn't make any when:
+
+- The laptop isn't plugged in.
+- You are typing, in a meeting, playing a game, using a full-screen app, or away from the computer.
+- She is talking, listening to you, or hidden.
+
+## Common problems
+
+| Message | What to do |
 | --- | --- |
-| Off (default) | Don't connect |
-| Address | The service runs on its own; the app only connects to it |
-| Address, then "Local Command" under "Advanced" | The app starts and stops the service for you |
+| The motion generation component is not installed yet | Click "Install", then "Install" on the "Motion Generation Component" row |
+| Motion generation service is not connected | Click "Connect", then choose "Built-In" as the connection mode and install the motion generation component, or choose "Address", fill it in and click "Save" |
+| No version of the built-in component is published for this computer yet | Click "Refresh" and try again. If there is still none, deploy the service yourself as on this page on the website, then choose "Address" to connect it |
+| The motion generation service is not set up or unreachable | See whether the motion generation component is installed; with your own service, whether it is running and the address and token are right. Then click "Test Connection" |
+| Can’t connect | Nothing answered at this address. See whether the service is running and the address is right |
+| The motion generation service is starting up or busy | Wait a moment and try again. The first use must load first |
+| The motion generation service encountered an error | Say it another way and try again |
+| The generated motion could not be adapted to this Operator | Say it another way, with a simpler motion |
+| Favorites are full; remove some favorites and try again | Remove some favorites you don't use (up to 200 are kept) |
 
-When you change the service address, the old token is cleared and must be filled in again.
+**She only does her existing motions while chatting**: see whether "Live Motion Generation in Chat" is on. If it is, there are two possible reasons:
+
+- The service is too slow and took over 4 seconds.
+- A Windows computer with about 8 GB of video memory can't hold both the built-in Breeze voice and motion generation on this computer. While she speaks she uses only the motions she has. When she is done, the new ones she wanted are made and saved in "Operator’s Motions", ready for the next time.
+
+**Her next line comes a little later after a motion was generated (Windows)**: on a graphics card with about 8 GB of video memory, the voice gives up its video memory while this computer generates a motion, and loads again when she next speaks. This doesn't happen when the motion generation service runs on another computer.
+
+<!-- web -->
 
 ## Deploy the motion generation service
 
-The service's code is in the `motion` folder of [this project's repository](https://github.com/Paradox07127/Automated-Agentic-Complex), not in the app. First install Git and Python 3.12, then download the repository:
+The service's code is in the `motion` folder of [this project's repository](https://github.com/Paradox07127/Automated-Agentic-Complex). If you use it on this computer only, you don't need to deploy anything: install the built-in motion generation component. To deploy it, first install Git and Python 3.12, then download the repository:
 
 ```bash
 git clone https://github.com/Paradox07127/Automated-Agentic-Complex.git
@@ -100,7 +161,7 @@ After the app starts it, it waits up to 90 seconds for the port to open; after t
 curl -H "Authorization: Bearer <token>" http://127.0.0.1:48830/v1/health
 ```
 
-If the answer has `"ok": true`, it's ready.
+If the answer has `"ok": true`, it's ready. Then paste the line in the token file into the token field in the app, click "Save", and click "Test Connection".
 
 **On another computer**: let the service listen only on `127.0.0.1` there, run `ssh -N -L 48830:127.0.0.1:48830 <that computer>` in a terminal on this computer and keep it open, and set the address to `http://127.0.0.1:48830`.
 
@@ -115,68 +176,6 @@ If the answer has `"ok": true`, it's ready.
 | `--text-model <file>` | On Windows, the path of the `Q6_K` model when you use it | `Q4_K_M` |
 
 After the text model is released, the next new description has to load it again and takes a few seconds longer.
-
-## Generate a motion
-
-1. Open [Operator › Motions](app:character/motion) and click the "Generate" tab.
-2. Describe the motion in up to 300 characters, and click "Generate".
-3. When it's ready, the preview on the left plays it once. If you don't like it, change the description, or click "Regenerate".
-4. To see her do it on the desktop, click "Desktop Preview" at the bottom.
-
-Each generation makes about 4 seconds of motion. The service has at most 30 seconds to make it; past that, it fails. It takes longer when the service must start first.
-
-Being specific works better: say which hand, which direction, and how many times.
-
-## Keep the ones you like
-
-All generated motions are under "Operator’s Motions" below. Click one to see it again.
-
-- **Recent**: keeps only the newest 10. Beyond that, the oldest are deleted first.
-- **Favorites**: click the star icon to keep one, up to 200.
-- **Add to Library**: only for favorites. Once added, it sits with her other motions and can be used in the motion editor, and its line says "In the motion library". A motion that walks can be added too: she really walks across the desktop, and skips it when there is no room beside her.
-- **Imported**: motions you imported are listed here too, except dances. Click one to see it in "Library".
-- Click "Rename" to rename one, or the delete icon to delete it after you confirm. Deleting can't be undone. For one in the motion library, both places change together.
-
-> [!WARNING]
-> Motions in "Recent" are deleted automatically. Add the ones you like to favorites right away.
-
-## Motions on her own while chatting
-
-Both switches below need the service to be connected first.
-
-| Switch | When on | Default |
-| --- | --- | --- |
-| [Live Motion Generation in Chat](app:features/motionBackend) | While chatting, when none of her existing motions fits, she makes one on the spot | Off |
-| [New Motions While Idle](app:features/motionAmbient) | When you are at the computer but not busy, she quietly makes one, saves it in "Operator’s Motions", and does it later when idle | Same as the switch above |
-
-A motion in chat must be ready within 4 seconds. If it isn't, she uses one of her existing motions, so you never wait. If the same description was made before, the finished one is used.
-
-While idle, she makes at most one motion every 10 minutes, and stops while 4 of the motions she made this way are not in Favorites. Favorites do not count; deleting or favoriting one makes room for another. She doesn't make any when:
-
-- The laptop isn't plugged in.
-- You are typing, in a meeting, playing a game, using a full-screen app, or away from the computer.
-- She is talking, listening to you, or hidden.
-
-## Common problems
-
-| Message | What to do |
-| --- | --- |
-| Motion generation service is not connected | Click "Connect", choose a connection mode and click "Save" |
-| The motion generation service is not set up or unreachable | See whether the service is running and whether the address and token are right, then click "Test Connection" |
-| Can’t connect | Nothing answered at this address. See whether the service is running and the address is right. If it isn't installed yet, install it as in "Deploy the motion generation service" above |
-| The motion generation service is starting up or busy | Wait a moment and try again. The first use must load first |
-| The motion generation service encountered an error | Say it another way and try again |
-| The generated motion could not be adapted to this Operator | Say it another way, with a simpler motion |
-| Favorites are full; remove some favorites and try again | Remove some favorites you don't use (up to 200 are kept) |
-
-**She only does her existing motions while chatting**: see whether "Live Motion Generation in Chat" is on. If it is, there are two possible reasons:
-
-- The service is too slow and took over 4 seconds.
-- A Windows computer with about 8 GB of video memory can't hold both the built-in Breeze voice and motion generation on this computer. While she speaks she uses only the motions she has. When she is done, the new ones she wanted are made and saved in "Operator’s Motions", ready for the next time.
-
-**Her next line comes a little later after a motion was generated (Windows)**: on a graphics card with about 8 GB of video memory, the voice gives up its video memory while this computer generates a motion, and loads again when she next speaks. This doesn't happen when the motion generation service runs on another computer.
-
-<!-- web -->
 
 ## Connect another motion model
 

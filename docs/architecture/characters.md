@@ -31,6 +31,8 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 `motion/` 提供 NVIDIA ARDY（默认，`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`）与 Kimodo 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「动作生成」功能可接入兼容服务。[外接动作生成接口](motion-provider.md)
 
+`services.motion` 默认是 `app`：外壳给 agentd 传 `--motion-app`，agentd（`agent/agentd/motion/installed.py`）用组件 `service.motion` 里的 Python 和模型，运行 app 自带的 `motion/server.py`（在 agentd 组件的 `payload/services/motion`），后端是 ARDY。它在第一次用到时启动，最后一次用完 15 分钟后停下，监听一个空闲的本机端口，每次启动换一个令牌。组件没装时原因是 `no_service`，启动失败是 `ensure_failed`。它的输出在状态目录的 `motion-run/logs/server.out`，里面有动作描述，「清除本地数据」会删掉。
+
 | 文件 | 内容 |
 |---|---|
 | `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`、`POST /v1/warm`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（自回归扩散），也支持 `--backend kimodo` 和 `--backend both` |

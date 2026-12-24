@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import io
 import json
+import os
 import random
 import sys
 import threading
@@ -249,12 +250,19 @@ def serve(backend, token, host, port, default_steps):
     return ThreadingHTTPServer((host, port), Handler)
 
 
+def exit_with(parent):
+    while os.getppid() == parent:
+        time.sleep(1)
+    os._exit(0)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--token-file', required=True)
     p.add_argument('--backend', choices=('ardy', 'kimodo', 'both'), default='ardy')
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=48830)
+    p.add_argument('--parent-pid', type=int, help='exit once this process, which started the service, has')
     p.add_argument('--device', choices=('cuda', 'mps', 'cpu'), default='cuda')
     p.add_argument('--default-steps', type=int)
     text = p.add_argument_group('ardy and both')
@@ -274,6 +282,8 @@ def main():
     token = Path(args.token_file).read_text(encoding='utf-8').strip()
     if not token:
         sys.exit(f'empty token file: {args.token_file}')
+    if args.parent_pid is not None:
+        threading.Thread(target=exit_with, args=(args.parent_pid,), daemon=True).start()
     if args.backend == 'kimodo':
         from backend_kimodo import KimodoBackend
         warm = json.loads(Path(args.warm_prompts).read_text(encoding='utf-8')) if args.warm_prompts else []
@@ -298,7 +308,7 @@ def main():
                           translate_model=args.translate_model, llama_server=args.llama_server, text_idle_s=args.text_idle_s,
                           embed_cache=cache)
     server = serve(backend, token, args.host, args.port, args.default_steps or backend.default_steps)
-    print(f'listening on {args.host}:{args.port} model {backend.model_name} device {args.device}', flush=True)
+    print(f'listening on {args.host}:{server.server_address[1]} model {backend.model_name} device {args.device}', flush=True)
     server.serve_forever()
 
 

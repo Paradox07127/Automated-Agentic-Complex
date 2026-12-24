@@ -17,13 +17,27 @@ ID = re.compile(r"[a-z][a-z0-9._-]{0,63}")
 INTERFACE = re.compile(r"[A-Z][A-Za-z0-9.-]{0,63}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+# A relative path of plain names; none begins with a dot.
+FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*")
 PLATFORMS = ("macos-arm64", "windows-x64")
 KINDS = ("engine", "runtime", "weights")
 TEXT_FIELDS = ("title", "description", "publisher")
+DOWNLOAD_FIELDS = ("files", "archive_bytes")  # optional, for the store alone; bytes: the whole download
 
 
 class BadIndex(ValueError):
     """The document is no index."""
+
+
+def _files_fit(doc):
+    """Whether files, what is downloaded beside the archive into payload/, are readable and make up bytes with the archive."""
+    files, archive = doc.get("files", []), doc.get("archive_bytes", doc["bytes"])
+    return (isinstance(files, list) and type(archive) is int and archive > 0
+            and all(isinstance(f, dict) and isinstance(f.get("name"), str) and FILE.fullmatch(f["name"])
+                    and isinstance(f.get("url"), str) and f["url"].startswith("https://")
+                    and isinstance(f.get("sha256"), str) and SHA256.fullmatch(f["sha256"])
+                    and type(f.get("bytes")) is int and f["bytes"] > 0 for f in files)
+            and archive + sum(f["bytes"] for f in files) == doc["bytes"])
 
 
 def read_entry(doc):
@@ -41,11 +55,13 @@ def read_entry(doc):
             and isinstance(requires, dict)
             and all(isinstance(k, str) and (INTERFACE.fullmatch(k) or ID.fullmatch(k))
                     and isinstance(v, str) and VERSION.fullmatch(v) for k, v in requires.items())
-            and (doc.get("revoked") is None or isinstance(doc["revoked"], str) and doc["revoked"])):
+            and (doc.get("revoked") is None or isinstance(doc["revoked"], str) and doc["revoked"])
+            and _files_fit(doc)):
         return None
     fields = ("id", "version", "platform", "kind", "title", "description", "bytes", "installed_bytes", "url", "sha256", "requires",
               "publisher")
-    return {**{key: doc[key] for key in fields}, "revoked": doc.get("revoked")}
+    return {**{key: doc[key] for key in fields}, **{key: doc[key] for key in DOWNLOAD_FIELDS if key in doc},
+            "revoked": doc.get("revoked")}
 
 
 def parse(raw):

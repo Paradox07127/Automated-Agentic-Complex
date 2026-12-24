@@ -1,8 +1,12 @@
 import io
 import json
+import os
+import re
+import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -107,6 +111,39 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.backend.requests, [{'segments': [('a person waves their right hand', 120)], 'seed': 7, 'steps': 6, 'weights': (2.0, 2.0),
             'root': [{'frame': 0, 'x': 0.0, 'z': 0.0, 'yaw': 0.0}, {'frame': 119, 'x': 0.5, 'z': 1.0, 'yaw': None}],
             'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}], 'keyframes': []}])
+
+
+# Starts motion/server.py, over a backend that loads nothing, as agentd does, and ends once that names its port.
+PARENT = """import os, subprocess, sys
+child = subprocess.Popen([sys.executable, '-I', '-c', '''
+import sys, types
+sys.path.insert(0, sys.argv.pop(1))
+import server
+class Backend:
+    model_name, default_steps = 'none', 4
+    def __init__(self, *args, **options): pass
+sys.modules['backend_ardy'] = types.SimpleNamespace(ArdyBackend=Backend)
+server.main()
+''', sys.argv[1], '--port', '0', '--parent-pid', str(os.getpid()), '--token-file', sys.argv[2], '--text-encoder', 'llama',
+    '--text-model', sys.argv[2], '--text-projection', sys.argv[2], '--llama-server', sys.argv[2]], stdout=subprocess.PIPE, text=True)
+print(child.pid, child.stdout.readline(), flush=True)
+"""
+
+
+class StartTest(unittest.TestCase):
+    @unittest.skipIf(sys.platform == 'win32', 'agentd ends the service with a job object there')
+    def test_it_names_the_port_the_system_gave_it_and_ends_with_the_process_that_started_it(self):
+        token = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'token'
+        token.write_text(TOKEN, encoding='utf-8')
+        out = subprocess.run([sys.executable, '-I', '-c', PARENT, str(Path(server.__file__).parent), str(token)], stdout=subprocess.PIPE,
+                             text=True, timeout=30).stdout
+        pid, port = re.match(r'(\d+) listening on 127\.0\.0\.1:(\d+) ', out).groups()
+        self.assertNotEqual(port, '0')
+        deadline = time.monotonic() + 10
+        with self.assertRaises(ProcessLookupError):
+            while time.monotonic() < deadline:
+                os.kill(int(pid), 0)
+                time.sleep(0.05)
 
 
 class TextEncoderTest(unittest.TestCase):

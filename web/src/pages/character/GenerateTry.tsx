@@ -7,10 +7,12 @@ import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
+import { readServiceSetup } from '../settings/groups/Components';
 import { Btn, TextArea } from '../../ui';
 import { DarkRow, LoadBar } from '../../ui/game';
 import { HerMotions } from './HerMotions';
 import { failed } from './operatorScene';
+import { SERVICE_COMPONENT } from '../../../../protocol/ui-bridge/components.mts';
 import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './GenerateTry.module.css';
 
@@ -36,6 +38,7 @@ const REASONS = {
   retarget_failed: ['retarget_failed'],
   timeout: ['timeout'],
   setup: ['no_service', 'unreachable'],
+  start: ['ensure_failed'],
   access: ['http_401', 'http_403'],
   address: ['http_404'],
   format: ['unsupported_motion_format', 'invalid_motion_capabilities', 'invalid_motion_skeleton'],
@@ -50,8 +53,8 @@ function tryReason(reason: string): string {
 
 export function GenerateTry(p: GenerateTryProps) {
   const { t } = useTranslation(['character', 'common']);
-  // null until services.read answers; a failed read leaves it to the model's own answer.
-  const [off, setOff] = useState<boolean | null>(null);
+  // null until it is read; a failed read leaves it to the model's own answer.
+  const [setup, setSetup] = useState<{ app: boolean; off: boolean } | null>(null);
   const [text, setText] = useState('');
   const [run, setRun] = useState<{ character: string; run: Run }>({ character: p.character, run: { phase: 'idle' } });
   const [made, setMade] = useState(0);
@@ -61,13 +64,7 @@ export function GenerateTry(p: GenerateTryProps) {
   shown.current = p.character;
   const { motion_generation: enabled, motion_capture: captures } = usePlugins();
   useEffect(() => {
-    if (enabled)
-      getBridge()
-        .services.read()
-        .then(
-          (records) => setOff(records.motion.mode === 'off'),
-          () => setOff(false),
-        );
+    if (enabled) readServiceSetup('motion').then(setSetup, () => setSetup({ app: false, off: false }));
   }, [enabled]);
   const now = run.character === p.character ? run.run : ({ phase: 'idle' } as const);
 
@@ -82,7 +79,7 @@ export function GenerateTry(p: GenerateTryProps) {
       .then(
         (r) => {
           if (!mine()) return;
-          if (!r.ok && r.reason === 'no_service') setOff(true);
+          if (!r.ok && r.reason === 'no_service') setSetup((s) => s && { ...s, off: true });
           if (r.ok) setMade((n) => n + 1);
           if (r.ok && shown.current === character) {
             p.onSelect({ id: r.id, seconds: r.seconds, prompt });
@@ -94,19 +91,21 @@ export function GenerateTry(p: GenerateTryProps) {
       );
   };
 
-  if (enabled && off === null) return null;
-  if (!enabled || off)
+  if (enabled && setup === null) return null;
+  if (!enabled || setup?.off) {
+    const install = enabled && setup?.app;
     return (
       <div className={styles.pane}>
         <div className={styles.connect} data-generate={enabled ? 'off' : 'plugin-off'}>
-          <p className={styles.why}>{enabled ? t('generate.noService') : offReason('motion_generation')}</p>
-          <Btn variant="primary" go onClick={() => navigate(enabled ? { page: 'features', item: 'svc_motion' } : switchRoute('motion_generation'))}>
-            {t(enabled ? 'generate.connect' : 'generate.turnOn')}
+          <p className={styles.why}>{install ? t('generate.noComponent') : enabled ? t('generate.noService') : offReason('motion_generation')}</p>
+          <Btn variant="primary" go onClick={() => navigate(enabled ? { page: 'features', item: 'svc_motion', ...(install && { focus: `set-comp_${SERVICE_COMPONENT.motion}` }) } : switchRoute('motion_generation'))}>
+            {t(install ? 'generate.install' : enabled ? 'generate.connect' : 'generate.turnOn')}
           </Btn>
         </div>
         <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} off={enabled || captures ? undefined : offReason('motion_generation')} />
       </div>
     );
+  }
   const busy = now.phase === 'busy';
   const empty = text.trim() === '';
   return (

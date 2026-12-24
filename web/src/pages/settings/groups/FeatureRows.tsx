@@ -191,7 +191,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
     case 'screen_live':
       return <LiveScreen />;
     case 'motion_generation':
-      return <ServiceCards s={services} ids={['motion']} />;
+      return <ServiceCards s={services} ids={['motion']} components={components} />;
     case 'motion_capture':
       return <ServiceCards s={services} ids={['mocap']} components={components} />;
     default:

@@ -157,7 +157,7 @@ def not_listed(components, listed, there, held):
 
 
 # What the app's pages offer to install: a pack's own downloads and the motion capture service, which build_mocap_component.py builds.
-OFFERED = (*build_components.DOWNLOADS, 'service.mocap')
+OFFERED = (*build_components.DOWNLOADS, 'service.mocap', 'service.motion')
 
 
 def check_downloads(apps, listed):
@@ -190,7 +190,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         if not Path(asset).is_file(): raise FileNotFoundError(f'{asset} is missing; nothing was uploaded')
     for entry in components:
         archive, doc = archive_of(entry), json.loads(Path(entry).read_bytes())
-        if (archive.stat().st_size, sha256(archive)) != (doc['bytes'], doc['sha256']):
+        if (archive.stat().st_size, sha256(archive)) != (doc.get('archive_bytes', doc['bytes']), doc['sha256']):
             raise ValueError(f'{archive} is not the file {entry} describes; nothing was uploaded')
 
     def gh_run(command):

@@ -85,7 +85,8 @@ class PublishGithubTests(unittest.TestCase):
         for id in publish_github.build_components.DOWNLOADS: self.component(releases.parent / 'components', id, platform, **more)
 
     def offered(self, releases, platform):
-        self.downloads(releases, platform); self.component(releases.parent / 'components', 'service.mocap', platform)
+        self.downloads(releases, platform)
+        for id in ('service.mocap', 'service.motion'): self.component(releases.parent / 'components', id, platform)
 
     def publish(self, github, releases, downloads=True, **more):
         with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
@@ -231,6 +232,14 @@ class PublishGithubTests(unittest.TestCase):
                 with self.subTest(data), self.assertRaisesRegex(ValueError, 'nothing was uploaded'): self.publish(run, [], components=[entry])
             run.assert_not_called()
 
+    def test_an_entry_with_files_beside_its_archive_is_checked_by_the_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, entry = GitHub(), self.component(tmp, id='service.motion')
+            entry.write_text(json.dumps({**json.loads(entry.read_bytes()), 'bytes': 6, 'archive_bytes': 1, 'files': [
+                {'name': 'models/a', 'url': 'https://huggingface.co/a', 'sha256': '0' * 64, 'bytes': 5}]}), encoding='utf-8')
+            self.publish(github, [], components=[entry])
+            self.assertIn('service.motion-1.0-macos-arm64.tar.gz', github.releases['downloads'])
+
     def test_a_published_version_that_now_requires_something_else_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             github = GitHub()
@@ -247,14 +256,14 @@ class PublishGithubTests(unittest.TestCase):
             self.offered(mac, 'macos-arm64'); self.component(win.parent / 'components', 'voice.gsv', 'windows-x64', '0.9')
             for path in (mac, win): self.publish(github, [path])
             def table(version): return self.component(Path(tmp) / f'table {version}', 'props.cardtable', 'windows-x64', version, requires={'table': version})
-            engine, mocap = (self.component(Path(tmp) / f'late {id}', id, 'windows-x64', '1.0') for id in ('voice.gsv', 'service.mocap'))
+            engine, mocap, motion = (self.component(Path(tmp) / f'late {id}', id, 'windows-x64', '1.0') for id in ('voice.gsv', 'service.mocap', 'service.motion'))
             # Nothing there or one that only an older app can run; and an engine older than the app runs with.
-            for components, missing in (([engine, mocap], 'props.cardtable'), ([engine, mocap, table('1')], 'props.cardtable'), ([mocap, table('2')], 'voice.gsv'),
-                                        ([engine, table('2')], 'service.mocap')):
+            for components, missing in (([engine, mocap, motion], 'props.cardtable'), ([engine, mocap, motion, table('1')], 'props.cardtable'), ([mocap, motion, table('2')], 'voice.gsv'),
+                                        ([engine, motion, table('2')], 'service.mocap'), ([engine, mocap, table('2')], 'service.motion')):
                 with self.assertRaisesRegex(ValueError, f'the app would find no {missing} for windows-x64 that it can run'):
                     self.publish(github, [], components=components, notes=notes, publish=True)
             self.assertEqual(github.public, [])
-            self.publish(github, [], components=[engine, mocap, table('2')], notes=notes, publish=True)
+            self.publish(github, [], components=[engine, mocap, motion, table('2')], notes=notes, publish=True)
             self.assertEqual(github.public, [DRAFT])
 
     def test_a_stable_release_also_carries_its_feed_as_the_beta_feed_and_a_beta_one_does_not(self):

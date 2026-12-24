@@ -4,7 +4,7 @@
 import type { AgentdApi } from './c6.ts';
 import { idsOfKeys, type SettingValue } from './settings.ts';
 import { isObject, parseJson } from './json.ts';
-import { CARD_TABLE, fits, MOCAP_SERVICE, offerOf, refusalOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { CARD_TABLE, fits, isServiceComponent, offerOf, refusalOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 
 const POLL_MS = 1000;
 /** Between two tries of an index that could not be read. */
@@ -120,7 +120,7 @@ export function startInstalls(o: {
           if (begun.has(id)) {
             if (!job || job.state === 'failed') end(id, job ?? null);
             else if (job.state !== 'done') now[id] = job;
-            else if (id === MOCAP_SERVICE) drop(id);
+            else if (isServiceComponent(id)) drop(id);
             else place(id, job.version);
             continue;
           }
@@ -129,7 +129,7 @@ export function startInstalls(o: {
             begun.add(id);
             now[id] = job;
           } else if (copy && (!offer || offer.version === copy.version)) {
-            if (id === MOCAP_SERVICE) drop(id);
+            if (isServiceComponent(id)) drop(id);
             else {
               place(id, copy.version);
               stored.push(id);
@@ -225,9 +225,10 @@ export function startInstalls(o: {
     },
     ended(data) {
       const e = parseJson(data);
-      // The mocap service is started when used.
-      if (!isObject(e) || e.changed !== true || e.id === MOCAP_SERVICE) return;
+      if (!isObject(e) || e.changed !== true) return;
       const id = String(e.id), at = under[id];
+      // A service is started when used.
+      if (isServiceComponent(id)) return;
       if (at && 'version' in at) place(id, at.version);
       delete under[id];
       finish([id]);

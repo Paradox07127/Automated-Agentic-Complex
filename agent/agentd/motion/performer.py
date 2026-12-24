@@ -82,14 +82,16 @@ Clip = namedtuple("Clip", "id quality meta keys tracks length_s")
 class Performer:
     def __init__(self, settings, publish, package, cache_dir, *, offer, trace=lambda kind, trace_id, **fields: None,
                  client=None, retarget=live_retarget, clock=time.monotonic, service_url=None, stage=lambda: None,
-                 generation=None, titles=lambda: {}, off=set, durations=lambda: {}, tabled=lambda character: {}):
-        """service_url: None when the service is off; stage() None keeps her motions in place; titles(): the names the user
+                 installed=None, generation=None, titles=lambda: {}, off=set, durations=lambda: {}, tabled=lambda character: {}):
+        """service_url: None when the service is off; installed: the motion.installed.Server that runs it, None for one that
+        runs elsewhere; stage() None keeps her motions in place; titles(): the names the user
         gave her motions, by action id; off(): the ids of those the user switched off, which no marker of hers plays;
         durations(): the seconds of those whose chain the user changed; tabled(id): CharacterLibrary.tabled_motions."""
         self.titles, self.off, self.durations, self.tabled = titles, off, durations, tabled
         self.stage, self.generation = stage, generation
         self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
-        self.service_url = service_url
+        self.installed = installed
+        self._service_url = service_url
         self.offer = offer
         self.trace, self.clock = trace, clock
         self.client = client or HttpMotionProvider()
@@ -115,10 +117,15 @@ class Performer:
         self._background = False
         self._service = threading.Condition(self._lock)
 
+    @property
+    def service_url(self):
+        """None while the feature is off or its service is not installed."""
+        return self._service_url if self.installed is None or self.installed.payload() is not None else None
+
     def serve(self, url):
         """The service to ask from now on; None, as the feature goes off, drops what was asked of it."""
         with self._lock:
-            self.service_url = url
+            self._service_url = url
             if url is None:
                 self._ended += 1
                 self._pending = None
@@ -309,6 +316,7 @@ class Performer:
 
     def _library_variant(self, parts, source, wanted):
         ended, token, package = self._ended, self.settings.token(), self.package()
+        self._start_service(TRY_BUDGET)
         retarget, model = self._retarget_for(package, token)
         clip, checks, _ = self._made(parts, retarget, model, lambda sent, **options: self._background_generate(
             wanted, token, sent, **options), lambda: TRY_BUDGET)
@@ -566,6 +574,15 @@ class Performer:
             raise ServiceError("timeout")
         return left
 
+    def _start_service(self, seconds=None):
+        """Waits for an installed service to run, which takes longer than a request to it may; seconds None: all a start gets.
+        ServiceError when there is none or it does not run."""
+        if self.service_url is None:
+            raise ServiceError("no_service")
+        if self.installed is not None:
+            with self.installed.ready(seconds):
+                pass
+
     def _retarget_for(self, package, token):
         """(package's LiveRetarget fed the service's skeleton, the model its health names or None)."""
         if self.service_url is None:
@@ -584,6 +601,7 @@ class Performer:
 
         def run():
             try:
+                self._start_service()
                 self._retarget_for(self.package(), self.settings.token())
             except Exception as error:
                 LOG.warning("motion prewarm failed: %s", _reason(error, repr(error)))
@@ -599,18 +617,20 @@ class Performer:
 
     def _warm(self):
         try:
+            self._start_service()
             self.client.warm(self.service_url, self.settings.token(), WARM_TIMEOUT)
         except Exception as error:
             LOG.info("motion warm failed: %s", _reason(error, repr(error)))
 
     def test_service(self, token=None):
-        """POST /motion/test, on the caller's thread within TRY_BUDGET: the service's health and skeleton, then one
-        short clip generated and retargeted but not stored. token: the page's unsaved one, else the saved one."""
-        began, stage = self.clock(), "generate"
+        """POST /motion/test, on the caller's thread, within TRY_BUDGET once an installed service runs: the service's
+        health and skeleton, then one short clip generated and retargeted but not stored. token: the page's unsaved one,
+        else the saved one."""
+        stage = "generate"
         try:
             token = self.settings.token() if token is None else token
-            if self.service_url is None:
-                raise ServiceError("no_service")
+            self._start_service(TRY_BUDGET)
+            began = self.clock()
             health = self.client.health(self.service_url, token)
             self.client.skeleton(self.service_url, token)
             stage = "retarget"
@@ -646,6 +666,7 @@ class Performer:
         parts, stage, ended = [(prompt, seconds)], "generate", self._ended
         try:
             token = self.settings.token()
+            self._start_service(TRY_BUDGET)
             stage = "retarget"
             package = self.package()
             retarget, model = self._retarget_for(package, token)

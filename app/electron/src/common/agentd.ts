@@ -250,7 +250,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
     const s = config.services[id];
     if (s.mode === 'off' || !serviceInUse(id, config.voiceProvider)) continue;
     if (s.mode === 'app') {
-      args.push('--mocap-app');
+      args.push(`--${id}-app`);
       continue;
     }
     args.push(`--${id}-url`, s.url);

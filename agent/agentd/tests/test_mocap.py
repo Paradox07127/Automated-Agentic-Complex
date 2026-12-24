@@ -217,7 +217,7 @@ class MocapRoutesTests(unittest.TestCase):
         @contextlib.contextmanager
         def running():  # a cold start of the installed service
             up.wait()
-            yield url
+            yield url, None
         mocap.installed = SimpleNamespace(payload=lambda: True, running=running, close=lambda: None)
         live = mocap.live_stream
 

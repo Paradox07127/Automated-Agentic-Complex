@@ -272,7 +272,7 @@ it('removes the web search key only after a confirm', async () => {
 });
 
 it.each([
-  ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} configured />],
+  ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} app={false} configured />],
   ['/mocap/settings', { include_hands: false }, <MocapTokenRow key="mocap" pending={false} app={false} />],
 ])('移除 clears the token saved at %s', async (path, src, row) => {
   request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: method === 'GET', ambient: false, parameters: {}, ranges: {} } } as never));
@@ -408,7 +408,7 @@ it('MotionTokenRow saves one switch while the save of another is out, and neithe
   const src = { backend: 'generated', token_set: false, ambient: false, parameters: {}, ranges: { steps: { min: 1, max: 10, default: 8 } } };
   const answers: Array<(body: object) => void> = [];
   request.mockImplementation((method) => (method === 'GET' ? Promise.resolve({ status: 200, body: src } as never) : new Promise((done) => answers.push((body) => done({ status: 200, body: { ...src, ...body } } as never)))));
-  render(<Harness d={d}><MotionTokenRow pending={false} configured /></Harness>);
+  render(<Harness d={d}><MotionTokenRow pending={false} app={false} configured /></Harness>);
   const [realtime, ambient] = await screen.findAllByRole('switch');
   await waitFor(() => expect(realtime!.getAttribute('aria-checked')).toBe('true'));  // both wait for the settings
   await click(ambient!);
@@ -437,7 +437,7 @@ it('MotionTokenRow keeps a newer number when an earlier save answers late, and o
     fireEvent.change(box, { target: { value } });
     fireEvent.blur(box);
   };
-  render(<Harness d={d}><MotionTokenRow pending={false} configured /></Harness>);
+  render(<Harness d={d}><MotionTokenRow pending={false} app={false} configured /></Harness>);
   const steps = await screen.findByRole<HTMLInputElement>('spinbutton', { name: '去噪步数' });
   expect(steps.disabled).toBe(true);
   const weight = { min: 0, max: 5, default: 2 };

@@ -167,6 +167,23 @@ def enable_plugins(case, *ids):
     case.addCleanup(enabled.stop)
 
 
+def component_python(payload):
+    """This Python where a component's payload has its own."""
+    from infra.platform import COMPONENT_PLATFORM
+    python = payload / "python"
+    if COMPONENT_PLATFORM == "windows-x64":
+        # python.exe with its DLLs; the ._pth names this Python's library, so nothing else is copied or linked.
+        python.mkdir(parents=True)
+        base = Path(sys.base_prefix)
+        for file in (base / "python.exe", *base.glob("*.dll")):
+            shutil.copy(file, python)
+        library = f"python{sys.version_info.major}{sys.version_info.minor}._pth"
+        (python / library).write_text(f"{base / 'Lib'}\n{base / 'DLLs'}\n", encoding="utf-8")
+    else:
+        (python / "bin").mkdir(parents=True)
+        os.symlink(sys.executable, python / "bin/python3.12")
+
+
 def saved_config(directory, **settings):
     """The agentd arguments of a config.json in directory that holds these settings (protocol/settings keys)."""
     path = Path(directory) / "config.json"

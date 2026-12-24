@@ -143,7 +143,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 
 ## 组件
 
-可选的引擎、运行时和权重可以在 agentd 运行时按目录下载和删除。agentd 只装和删，不启动它们，只有 `service.mocap` 例外：agentd 用到时自己运行它，装好就能用（见[视频动捕服务](characters.md#视频动捕服务可选扩展)）。其他组件，外壳在 agentd 下次启动时才看到变化。
+可选的引擎、运行时和权重可以在 agentd 运行时按目录下载和删除。agentd 只装和删，不启动它们，只有 `service.motion` 和 `service.mocap` 例外：agentd 用到时自己运行它们，装好就能用（见[角色包工具和动作生成](characters.md)）。其他组件，外壳在 agentd 下次启动时才看到变化。
 
 - 目录是 `--component-index <url>` 处的 `components-index.json`：`{"schema": "endfield-component-index/v1", "generated_at", "components": [条目...]}`。条目有 `id`、`version`、`platform`（`macos-arm64` 或 `windows-x64`）、`kind`（`engine`、`runtime` 或 `weights`）、`title`、`description`、`bytes`（压缩包大小）、`installed_bytes`（解开后的大小）、`url`（https 的 `.tar.gz`）、`sha256`（压缩包的）、`requires`（`{接口: 版本}`）、`publisher`，可选 `revoked`（撤下的原因）。
 - 目录地址回 404（还没发布）时失败原因是 `unpublished`，其他下载不到时是 `fetch`，文档格式不对是 `document`。读不懂的条目（比如新版 app 才认识的 `kind`）跳过，在日志里记一行，其余照常列出。agentd 只在 `POST /components/refresh` 时拉取目录（超时 30 秒），上一份有效目录只留在内存里，刷新失败时保留它。

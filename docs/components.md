@@ -2,7 +2,7 @@
 
 [English](components.en.md)
 
-Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Windows 都有发行版：macOS 是一个 `Agentic Complex.app`；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），C11 清单与组合锁的平台是 `windows-x64`。下文的文件位置按 macOS 写。`voice.gsv`、`props.cardtable` 和 `service.mocap` 不在安装包里，用到时下载，见[可下载组件](#5-可下载组件)。
+Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Windows 都有发行版：macOS 是一个 `Agentic Complex.app`；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），C11 清单与组合锁的平台是 `windows-x64`。下文的文件位置按 macOS 写。`voice.gsv`、`props.cardtable`、`service.motion` 和 `service.mocap` 不在安装包里，用到时下载，见[可下载组件](#5-可下载组件)。
 
 ## 1. 组件
 
@@ -55,16 +55,18 @@ Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Win
 
 ## 5. 可下载组件
 
-agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们，`service.mocap` 除外。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi`、`voice.gsv`、`voice.breeze` 和 `props.cardtable` 的已装版本合格（比随 app 带的新，清单的 id、版本、平台对得上，入口在，它的 `requires` 这个 app 都满足）时就用它，否则在 `companion.log` 记一行原因；`harness.pi` 和 `voice.breeze` 随 app 带一份，这时用随包的，`voice.gsv` 和 `props.cardtable` 就没有。在「设置 › 关于 › 组件」里装好或删除一个组件（`service.mocap` 除外）后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
+agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们，`service.motion` 和 `service.mocap` 除外。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi`、`voice.gsv`、`voice.breeze` 和 `props.cardtable` 的已装版本合格（比随 app 带的新，清单的 id、版本、平台对得上，入口在，它的 `requires` 这个 app 都满足）时就用它，否则在 `companion.log` 记一行原因；`harness.pi` 和 `voice.breeze` 随 app 带一份，这时用随包的，`voice.gsv` 和 `props.cardtable` 就没有。在「设置 › 关于 › 组件」里装好或删除一个组件（`service.motion` 和 `service.mocap` 除外）后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
 
 `harness.pi` 的版本是 Pi 自己的版本后面加一个数（如 `1.10.0.2874512345`）。这个数由打包工具从 Pi 的 `package-lock.json`、Node 的锁文件和 `pi_install_runtime.py`（它决定包里留下 Pi 的哪些部分）自动算出，三者有一个变了它就变，不用手工改，也不分先后。组件用 `requires` 里的 `endfield-pi-runtime` 写明这个数，`agentd` 提供同一个数，所以 app 只用为它自己打的那一份；没有这个数的旧副本由 `OLDEST` 拒绝。组件页面上只显示 Pi 自己的版本。
 
 `props.cardtable` 是牌桌的 3D 道具，版本是 `tools/release/build_components.py` 的 `PROPS_VERSION`，素材变了才加。`voice.gsv` 是本机 gsv.cpp 引擎的 `gsv_server` 和文本前端，用 app 的 `runtime.python` 运行，版本是 `voice/gsv/lock.json` 的：它的构建输入变了（同一文件的 `inputs` 对不上，打包会失败）或 Python 换了次版本，都要把版本加大（换了 Python 而没有加，`publish_github.py` 拒绝上传）；`voice.breeze` 是本机 Breeze 引擎的 `breeze-server`（入口 `server`，Windows 上带 VC++ 运行库，不带模型），外壳以 `--breeze-server` 传给 agentd，没有它时 Breeze 不可用。Breeze 的模型不在组件里，用户在「功能 › 语音」下载或导入，见[语音合成服务 · 本机 Breeze 引擎](architecture/voice.md#本机-breeze-引擎)。
 
+`service.motion` 是动作生成服务的运行环境和模型：生成动作的 ARDY，和理解文字的 Qwen。用户在「动作生成服务」里选「应用内置」（默认）后安装，由 agentd 运行，令牌也由它自己管；总下载大小和装好后的占用在安装时显示。Mac 要 Apple 芯片，Windows 要 NVIDIA 显卡。压缩包里是 Python、依赖包和 ARDY 的代码；模型不在里面，由目录条目的 `files` 列出，app 从 Hugging Face 下载并放进 `payload/`。`python3 -I tools/release/build_motion_component.py --version <版本> --out <目录>` 在对应的系统上打出压缩包和条目，并试着生成一段动作。
+
 `service.mocap` 是视频动捕服务的 Python、依赖包、InstantHMR 代码和模型（Windows 上还有 onnxruntime 要的 CUDA 库），用户在「动捕服务」里选「应用内置」后安装，由 agentd 运行。`python3 -I tools/release/build_mocap_component.py --version <版本> --out <目录>` 在对应的系统上（Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows）打出压缩包和它的目录条目，并确认模型跑在显卡上；依赖锁是 `mocap/requirements-instant-*.lock`，要用 Python 3.12 运行。
 
-目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；每个组件压缩包靠目录里的 `sha256` 校验。打包的 app 不论哪个版本都读同一份：仓库里 tag 为 `downloads` 的固定 release 上的那一份（更早发布的 app 读它自己那次发布里的）。
+目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；每个组件压缩包靠目录里的 `sha256` 校验。条目可以另有 `files`（压缩包以外要下载的文件，每个有 `name`、`url`、`sha256`、`bytes`）和 `archive_bytes`（压缩包大小）；这时 `bytes` 是全部下载量。打包的 app 不论哪个版本都读同一份：仓库里 tag 为 `downloads` 的固定 release 上的那一份（更早发布的 app 读它自己那次发布里的）。
 
 目录里同一个组件可以有几个版本，旧的不删。每个条目用 `requires` 写明它要什么：`voice.gsv` 要 `runtime.python` 的次版本（如 `3.12`），`props.cardtable` 要牌桌格式 `endfield-cardtable`。app 提供的是各随包组件 `component.json` 的 `id`、`version` 和 `provides`；牌桌格式由 `renderer` 提供，打包时从渲染器源码的 `kTableSchema` 读出。要求的版本与提供的相同，或是它开头的几段（`3.12` 对 `3.12.9`），就算满足。另外，app 不用低于 `protocol/ui-bridge/components.mts` 里 `OLDEST` 所写版本的组件。app 只提供满足的里面最新的一个；一个都不满足时，「设置 › 关于 › 组件」写「没有适合这个版本应用的下载」；撤下的组件先写撤下的原因。app 更新后，已装的版本不再满足时，那一行写需要更新，按「更新」换成合用的版本。
 
-发行打包时把 `voice.gsv` 和 `props.cardtable` 写进发行目录的 `components/`：每个一份 `<id>-<版本>-<平台>.tar.gz` 和一份目录条目 `<id>-<平台>.json`。`tools/release/publish_github.py` 把它们传到 `downloads` 这个 release，再把条目并进那里的 `components-index.json`；`service.mocap` 用 `--component <条目>` 另加。步骤见 [发行工具](../tools/release/README.md#windows-便携版)。
+发行打包时把 `voice.gsv` 和 `props.cardtable` 写进发行目录的 `components/`：每个一份 `<id>-<版本>-<平台>.tar.gz` 和一份目录条目 `<id>-<平台>.json`。`tools/release/publish_github.py` 把它们传到 `downloads` 这个 release，再把条目并进那里的 `components-index.json`；`service.mocap` 和 `service.motion` 用 `--component <条目>` 另加。步骤见 [发行工具](../tools/release/README.md#windows-便携版)。

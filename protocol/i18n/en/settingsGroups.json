@@ -234,6 +234,7 @@
     "names": {
       "harnessPi": "Pi Runtime",
       "voiceGsv": "GPT-SoVITS Engine",
+      "serviceMotion": "Motion Generation Component",
       "serviceMocap": "Motion Capture Component",
       "cardTable": "Card Table Art"
     },
@@ -273,6 +274,15 @@
       "noVersion": "no version is published for this computer yet",
       "installed": "{{title}} installed; restarting the background service",
       "ownServer": "Use your own service address"
+    },
+    "motion": {
+      "go": "Install",
+      "none": "No version of the built-in component is published for this computer yet, so it can’t be installed. Pick Address to connect a motion generation service you run",
+      "needs": "Needs a Mac with Apple silicon",
+      "needsWindows": "Needs an NVIDIA graphics card with driver 580 or newer",
+      "local": "Motions are made on this computer, and the descriptions you write are never uploaded",
+      "source": "ARDY, the model that makes the motions, is from NVIDIA; Qwen, the model that reads the text, is from Alibaba",
+      "licence": "Their licenses apply when you use them: the NVIDIA Open Model Agreement for ARDY, Apache 2.0 for Qwen"
     },
     "mocap": {
       "title": "{{what}}?",
@@ -721,6 +731,7 @@
     "motionFail": {
       "busy": "The service is busy",
       "no_service": "No motion generation service set up",
+      "ensure_failed": "Couldn’t start the motion generation service",
       "unsupported_motion_format": "The service doesn’t declare a compatible motion format",
       "invalid_motion_skeleton": "Invalid skeleton format",
       "invalid_motion_format": "The reply isn’t valid motion data",
@@ -732,6 +743,7 @@
     "motionPassed": "Passed │ Generated in {{ms}} ms",
     "needPlugin": "Turn on Features › Motion Generation first",
     "needService": "Set up and save the motion generation service above first",
+    "needComponent": "Install the Motion Generation Component above first",
     "backendOn": "On: motions the Operator’s library lacks are generated live by the motion generation service during chat",
     "backendOff": "Off: chat uses only the Operator’s own motions; the motion generation service is only for manual previews",
     "realtime": "Live Motion Generation in Chat",

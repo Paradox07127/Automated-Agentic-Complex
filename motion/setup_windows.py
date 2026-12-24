@@ -117,6 +117,40 @@ def check_driver():
     print(f'GPU {name}, driver {driver}', flush=True)
 
 
+def fetch_projection(python, projection):
+    """The Qwen3-8B projection as safetensors at projection, converted by python, which has torch and safetensors."""
+    if projection.exists():
+        return
+    repo, revision, name = PROJECTION
+    pt = projection.with_name(name)
+    fetch_hf(repo, revision, name, pt)
+    part = projection.with_name(projection.name + '.part')
+    run('projection', [str(python), '-I', '-c', 'import sys, torch; from safetensors.torch import save_file; '
+                       'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(part)])
+    part.replace(projection)
+    pt.unlink()
+
+
+def fetch_llama(folder):
+    """llama.cpp's Vulkan build in folder."""
+    if (folder / 'llama-server.exe').exists():
+        return
+    archive = folder.with_name(LLAMA[0].rsplit('/', 1)[1])
+    fetch(LLAMA[0], archive, LLAMA[1])
+    part = folder.with_name(folder.name + '.part')
+    if part.exists():
+        shutil.rmtree(part)
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(part)
+    archive.unlink()
+    if not (part / 'llama-server.exe').exists():
+        shutil.rmtree(part)
+        fail(f'{LLAMA[0]} has no llama-server.exe at its top level')
+    if folder.exists():  # left by an extraction that stopped before llama-server.exe
+        shutil.rmtree(folder)
+    part.rename(folder)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('dir')
@@ -135,35 +169,10 @@ def main():
 
     fetch_hf_repo(*ARDY_MODEL, models / ARDY_MODEL[0].split('/')[1])
 
-    repo, revision, name = PROJECTION
-    pt = models / 'kimodo-qwen3-projection' / name
-    projection = pt.with_suffix('.safetensors')
-    if not projection.exists():
-        fetch_hf(repo, revision, name, pt)
-        part = projection.with_name(projection.name + '.part')
-        run('projection', [str(python), '-I', '-c', 'import sys, torch; from safetensors.torch import save_file; '
-                           'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(part)])
-        part.replace(projection)
-        pt.unlink()
-
+    fetch_projection(python, (models / 'kimodo-qwen3-projection' / PROJECTION[2]).with_suffix('.safetensors'))
     fetch_hf(*GGUF, f'Qwen3-8B-{args.quant}.gguf', models / f'Qwen3-8B-{args.quant}.gguf')
 
-    server = models / 'llama.cpp' / 'llama-server.exe'
-    if not server.exists():
-        archive = models / LLAMA[0].rsplit('/', 1)[1]
-        fetch(LLAMA[0], archive, LLAMA[1])
-        part = server.parent.with_name(server.parent.name + '.part')
-        if part.exists():
-            shutil.rmtree(part)
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(part)
-        archive.unlink()
-        if not (part / server.name).exists():
-            shutil.rmtree(part)
-            fail(f'{LLAMA[0]} has no llama-server.exe at its top level')
-        if server.parent.exists():  # left by an extraction that stopped before llama-server.exe
-            shutil.rmtree(server.parent)
-        part.rename(server.parent)
+    fetch_llama(models / 'llama.cpp')
 
     bat = Path(__file__).resolve().parent / 'run_windows.bat'
     extra = '' if args.quant == 'Q4_K_M' else f' --text-model "{models / f"Qwen3-8B-{args.quant}.gguf"}"'

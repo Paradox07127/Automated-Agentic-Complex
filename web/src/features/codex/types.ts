@@ -55,8 +55,6 @@ export interface CodexShowcaseItem {
   docId: string;
   /** Optional linked deployment guide id. */
   guideId?: string;
-  /** The manual entry holding its deployment steps, opened in the app where it has no guide on the website. */
-  guideEntryId?: string;
   /** Optional tour id. */
   tour?: string;
 }

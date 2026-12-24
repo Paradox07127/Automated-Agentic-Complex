@@ -9,7 +9,7 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` 是唯一的 macOS 发行入口，读[发行 profile](#发行配置)，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。加 `--downloads` 时还把各 `releases/` 旁边 `components/` 里的组件压缩包传到固定的 `downloads` release，应用从那里下载。动捕组件不由发行打包产出，有新版本时用 `--component <条目>` 另加。
+- `build_app.sh` 是唯一的 macOS 发行入口，读[发行 profile](#发行配置)，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。加 `--downloads` 时还把各 `releases/` 旁边 `components/` 里的组件压缩包传到固定的 `downloads` release，应用从那里下载。动捕和动作生成组件不由发行打包产出，有新版本时用 `--component <条目>` 另加。
 - 组件、安装和缺组件时的表现见 [components.md](../../docs/components.md)。
 - **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[Windows 便携版](#windows-便携版)。
 - 自己用的包（`--skip-notarization`，或 profile 没有 `notary_keychain_profile`）只要求提交在 `main` 上、发行源码没有未提交的改动。给别人用的包（会公证）还要求这个提交通过了提交档、Mac 档和 Windows 档；`release.py` 的 `releasable` 是唯一的判断，Windows 打包也用它。
@@ -235,7 +235,7 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 - 版本没变而 `requires` 变了时拒绝，什么都不传。
 - 正式目录不在（上次替换时中断）时读备份，并把它补上。两份都不在而已经有包时拒绝；只有从没发布过目录时，才由人加 `--new-list`。手工改目录（比如写 `revoked`）时，两份都要改。
 - 旧版本留着，旧 app 还要用。不要删 `downloads` 里的文件。
-- `--publish` 会核对草稿里每个平台的 app：`OFFERED`（`build_components.py` 的 `DOWNLOADS` 加动捕组件 `service.mocap`）里有哪个组件在这个平台上没有它能用的版本，就写出名字并拒绝发布。
+- `--publish` 会核对草稿里每个平台的 app：`OFFERED`（`build_components.py` 的 `DOWNLOADS` 加动捕组件 `service.mocap` 和动作生成组件 `service.motion`）里有哪个组件在这个平台上没有它能用的版本，就写出名字并拒绝发布。
 
 安装版仅为当前用户安装，默认位置为 `%LOCALAPPDATA%\AgenticComplex`。安装时可选择本机固定磁盘上的专用目录。开始菜单默认有入口，桌面快捷方式由用户选择。重跑同版本安装包可在原目录修复。系统卸载保留应用数据，也保留程序目录里不是安装放进去的文件。打包时从锁定的 Velopack 源码编译 `Setup.exe` 和 `Update.exe`，换掉 `vpk` 自带的，再由 `vpk pack` 打包。
 

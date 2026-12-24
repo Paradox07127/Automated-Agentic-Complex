@@ -7,7 +7,7 @@ import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse } from '../../../bridge/components';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
-import { CARD_TABLE, compareVersions, MOCAP_SERVICE, offerOf, refusal, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
+import { type AppService, CARD_TABLE, compareVersions, isServiceComponent, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
@@ -52,7 +52,7 @@ interface ComponentRow {
 }
 
 /** The components named in the page's language; the index's title names the rest. */
-const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [VOICE_ENGINE]: 'voiceGsv', [MOCAP_SERVICE]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
+const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMotion' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [VOICE_ENGINE]: 'voiceGsv', [SERVICE_COMPONENT.motion]: 'serviceMotion', [SERVICE_COMPONENT.mocap]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
 export const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
 
 /** Pi's own version, without the number of the app's bundle of it (tools/release/harness_runtime.py `pi_bundle`). */
@@ -70,8 +70,8 @@ function componentRows(launched: readonly ComponentInUse[] | null, body: WireCom
     const at = installs[id];
     const job = at && 'id' in at ? at : (jobs.find((j) => j.id === id) ?? null);
     const current = inUse?.version ?? stored?.version ?? null;
-    // agentd runs the mocap service straight from the store.
-    const unfit = launched !== null && inUse === null && stored !== null && !stored.broken && id !== MOCAP_SERVICE && !(job && RUNNING.has(job.state));
+    // agentd runs a service's component straight from the store.
+    const unfit = launched !== null && inUse === null && stored !== null && !stored.broken && !isServiceComponent(id) && !(job && RUNNING.has(job.state));
     const refused = body !== null && offer === null ? refusal(body, id) : null;
     // What the app launches with needs no other version.
     const why = refused === 'needs_app' && (inUse !== null || (stored !== null && !unfit)) ? null : refused;
@@ -249,9 +249,19 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
   );
 }
 
-/** The index has no built-in mocap service for this computer and none is installed, so 应用内置 cannot be installed here. */
-export const noMocapVersion = (b: WireComponents) =>
-  !b.available.some((e) => e.id === MOCAP_SERVICE) && !b.store.installed.some((c) => c.id === MOCAP_SERVICE) && (b.index.state === 'ready' || b.index.reason === 'unpublished');
+export const hasService = (b: WireComponents, id: AppService) => b.store.installed.some((c) => c.id === SERVICE_COMPONENT[id]);
+
+/** The index has no built-in service `id` for this computer and none is installed, so 应用内置 cannot be installed here. */
+export const noServiceVersion = (b: WireComponents, id: AppService) =>
+  !b.available.some((e) => e.id === SERVICE_COMPONENT[id]) && !hasService(b, id) && (b.index.state === 'ready' || b.index.reason === 'unpublished');
+
+/** Whether service `id` is set up, for the pages that use it: `off` with 关闭, or with 应用内置 (`app`) and no component installed; `unpublished`: none can be. */
+export async function readServiceSetup(id: AppService): Promise<{ app: boolean; off: boolean; unpublished: boolean }> {
+  const { mode } = (await getBridge().services.read())[id];
+  if (mode !== 'app') return { app: false, off: mode === 'off', unpublished: false };
+  const b = await get<WireComponents>('/components');
+  return { app: true, off: !hasService(b, id), unpublished: noServiceVersion(b, id) };
+}
 
 function Refresh({ c, reading = false }: { c: Components; reading?: boolean }) {
   const { t } = useTranslation('settingsGroups');
@@ -271,10 +281,17 @@ function Refresh({ c, reading = false }: { c: Components; reading?: boolean }) {
   );
 }
 
-/** The mocap service's row on its card. An install or update first lists what it downloads and needs; with nothing to install, why. */
-export function MocapServiceLine({ c }: { c: Components }) {
+/** What an install of each lists after its size. */
+const SERVICE_NOTES = {
+  motion: ['motion.needs', 'mocap.place', 'motion.local', 'motion.source', 'motion.licence'],
+  mocap: ['mocap.needs', 'mocap.place', 'mocap.local', 'mocap.licence'],
+} as const satisfies Record<AppService, readonly string[]>;
+
+/** The row of service `id`'s component on its card. An install or update first lists what it downloads and needs; with nothing to install, why. */
+export function ServiceComponentLine({ c, id }: { c: Components; id: AppService }) {
   const { t } = useTranslation('settingsGroups');
-  const row = c.rows.find((r) => r.id === MOCAP_SERVICE);
+  const component = SERVICE_COMPONENT[id];
+  const row = c.rows.find((r) => r.id === component);
   if (row) {
     return (
       <ComponentLine
@@ -284,12 +301,9 @@ export function MocapServiceLine({ c }: { c: Components }) {
           title: t('components.mocap.title', { what }),
           list: [
             ...(row.offered !== null ? [t('components.mocap.size', { download: sizeText(row.offered.bytes), disk: sizeText(row.offered.installed_bytes) })] : []),
-            t('components.mocap.needs'),
-            t('components.mocap.place'),
-            t('components.mocap.local'),
-            t('components.mocap.licence'),
+            ...SERVICE_NOTES[id].map((note) => t(`components.${note}`)),
           ],
-          confirmLabel: t('components.mocap.go'),
+          confirmLabel: t(`components.${id}.go`),
           onConfirm,
         })}
       />
@@ -300,9 +314,9 @@ export function MocapServiceLine({ c }: { c: Components }) {
   const none = state === 'ready' || c.body?.index.reason === 'unpublished';
   return (
     <SetRow
-      id={`comp_${MOCAP_SERVICE}`}
-      title={t('components.names.serviceMocap')}
-      desc={c.failed ? t('components.readFailed') : none ? t('components.mocap.none') : indexText(c.body)}
+      id={`comp_${component}`}
+      title={nameOf(component)!}
+      desc={c.failed ? t('components.readFailed') : none ? t(`components.${id}.none`) : indexText(c.body)}
       descTone={reading ? undefined : 'attention'}
       keepDesc
       control={<Refresh c={c} reading={reading} />}
@@ -310,7 +324,7 @@ export function MocapServiceLine({ c }: { c: Components }) {
   );
 }
 
-/** 组件: every component but the mocap service. */
+/** 组件: every component but the services'. */
 export function ComponentsSection({ c }: { c: Components }) {
   const { t } = useTranslation('settingsGroups');
   const index = c.body?.index;
@@ -328,7 +342,7 @@ export function ComponentsSection({ c }: { c: Components }) {
       }
     >
       <LoadPanel />
-      {c.rows.filter((row) => row.id !== MOCAP_SERVICE).map((row) => <ComponentLine key={row.id} c={c} row={row} />)}
+      {c.rows.filter((row) => !isServiceComponent(row.id)).map((row) => <ComponentLine key={row.id} c={c} row={row} />)}
     </SetSection>
   );
 }

@@ -120,7 +120,7 @@ class MocapService:
         if not self.available():
             raise ServiceError("no_service")
         if self.installed is not None:
-            with self.installed.running() as url:
+            with self.installed.running() as (url, _):
                 if url is None:
                     raise ServiceError("ensure_failed")
                 yield url

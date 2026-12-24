@@ -13,7 +13,7 @@ from unittest import mock
 
 import support
 
-from components.index import Index, provided
+from components.index import Index, provided, read_entry
 from components.store import Store
 from daemon.agentd_server import AgentdServer
 import component_index_fixture as catalog
@@ -21,10 +21,13 @@ import component_index_fixture as catalog
 HOOK, UI = "hook-token", "ui-token"
 HERE = catalog.HERE
 PLENTY = lambda path: 1 << 40  # noqa: E731
+HUB, MIRROR = "https://huggingface.co/lab/model/resolve/1/", "https://hf-mirror.com/lab/model/resolve/1/"
+MODEL, CONFIG = os.urandom(5000), b"{}"
+MODELS = {("models/net/model.bin", HUB + "model.bin"): MODEL, ("models/net/config.json", HUB + "config.json"): CONFIG}
 
 
-def archive(id="engine.gsv", version="1.0.0", platform=HERE):
-    """(tar.gz bytes, index entry) of a C11 component."""
+def archive(id="engine.gsv", version="1.0.0", platform=HERE, files=None):
+    """(tar.gz bytes, index entry) of a C11 component; files: {(name, url): bytes} downloaded beside the archive."""
     with tempfile.TemporaryDirectory() as directory:
         top = Path(directory) / "pkg"
         payload = top / "payload"
@@ -40,7 +43,11 @@ def archive(id="engine.gsv", version="1.0.0", platform=HERE):
         with tarfile.open(fileobj=stream, mode="w:gz") as tar:
             tar.add(top, arcname="pkg")
     data = stream.getvalue()
-    return data, catalog.entry(id, version, platform, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+    more = {} if files is None else {"archive_bytes": len(data), "files": [
+        {"name": name, "url": url, "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)} for (name, url), raw in files.items()]}
+    beside = sum(map(len, (files or {}).values()))
+    return data, catalog.entry(id, version, platform, bytes=len(data) + beside, installed_bytes=10 + beside,
+                               sha256=hashlib.sha256(data).hexdigest(), **more)
 
 
 class StoreTest(unittest.TestCase):
@@ -50,8 +57,8 @@ class StoreTest(unittest.TestCase):
         self.root = Path(directory.name) / "components"
         self.files = {}
 
-    def store(self, free_space=PLENTY, **opener):
-        return Store(self.root, opener=catalog.FakeOpener(self.files, **opener), free_space=free_space)
+    def store(self, free_space=PLENTY, hf_source=None, **opener):
+        return Store(self.root, opener=catalog.FakeOpener(self.files, **opener), free_space=free_space, hf_source=hf_source)
 
     def install(self, entry, store=None):
         store = store or self.store()
@@ -91,6 +98,48 @@ class StoreTest(unittest.TestCase):
             store, _ = self.install(entry, self.store(cut=1000))
         self.assertFalse(store.cancel(entry["id"]))
         self.assertEqual(list((self.root / ".staging").iterdir()), [])
+
+    def test_an_entrys_files_come_from_the_chosen_source_into_the_payload_and_go_on_where_they_stopped(self):
+        entry = self.add(*archive(files=MODELS))
+        with mock.patch("voice.transfer.BACKOFF_S", 0):
+            store, job = self.install(entry)  # Hugging Face answers 404
+            self.assertEqual((job["state"], job["reason"]), ("failed", "download"))
+            self.assertAlmostEqual(job["fraction"], entry["archive_bytes"] / entry["bytes"])
+            self.files.update({MIRROR + "model.bin": MODEL, MIRROR + "config.json": CONFIG})
+            mirror = lambda: "hf_mirror"  # noqa: E731
+            _, job = self.install(entry, self.store(cut=1000, hf_source=mirror))
+            self.assertEqual((job["state"], job["reason"]), ("failed", "download"))
+        store = self.store(hf_source=mirror)
+        _, job = self.install(entry, store)
+        self.assertEqual((job["state"], job["fraction"]), ("done", 1.0))
+        self.assertEqual((store._opener.urls, store._opener.starts), ([MIRROR + "model.bin", MIRROR + "config.json"], [1000, 0]))
+        payload = store.payload(entry["id"])
+        self.assertEqual([(payload / name).read_bytes() for name, _ in MODELS], [MODEL, CONFIG])
+        self.assertTrue((payload / "bin/run").is_file())
+        self.assertEqual(list((self.root / ".staging").iterdir()), [])
+
+    def test_an_install_with_files_that_do_not_fit_are_not_what_the_index_says_or_are_cancelled_leaves_nothing(self):
+        entry = self.add(*archive(files=MODELS))
+        self.files.update({HUB + "model.bin": MODEL, HUB + "config.json": CONFIG})
+        # The files are moved into place, the archive's content is a copy.
+        needed = entry["bytes"] + 10 + (256 << 20)
+        _, job = self.install(entry, self.store(free_space=lambda path: needed - 1))
+        self.assertEqual((job["state"], job["reason"]), ("failed", "disk_space"))
+        store, job = self.install(entry, self.store(free_space=lambda path: needed))
+        self.assertEqual(job["state"], "done")
+        store.remove(entry["id"])
+        self.files[HUB + "model.bin"] = bytes(len(MODEL))
+        store, job = self.install(entry)
+        self.assertEqual((job["state"], job["reason"], store.installed()), ("failed", "sha256", []))
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        store = self.store(held={HUB + "model.bin"}, gate=gate)
+        store.install(entry)
+        support.until(self, lambda: HUB + "model.bin" in store._opener.urls)
+        self.assertTrue(store.cancel(entry["id"]))
+        gate.set()
+        store._jobs[entry["id"]][1]._thread.join(5)
+        self.assertEqual((store.jobs(), store.installed(), list((self.root / ".staging").iterdir())), ([], [], []))
 
     def test_a_cancel_deletes_nothing_but_a_download(self):
         store, _ = self.install(self.add(*archive()))
@@ -155,6 +204,18 @@ class IndexTest(unittest.TestCase):
                 self.assertEqual([e["version"] for e in index.entries() if index.needs_app(e)], needs_app)
                 self.assertEqual([line.rpartition(": ")[2] for line in logs.output], ["1, 2, 4"])
 
+    def test_an_entry_whose_files_could_land_elsewhere_or_do_not_add_up_is_not_read(self):
+        _, good = archive(files=MODELS)
+        first, second = good["files"]
+        self.assertEqual({key: read_entry(good)[key] for key in ("files", "archive_bytes")},
+                         {key: good[key] for key in ("files", "archive_bytes")})
+        for bad in (*({"name": name} for name in ("/etc/passwd", "../evil", "models/../../evil", "C:/evil", "models\\evil", "")),
+                    {"url": "http://huggingface.co/a"}, {"sha256": "short"}, {"bytes": 0}):
+            with self.subTest(bad):
+                self.assertIsNone(read_entry({**good, "files": [{**first, **bad}, second]}))
+        self.assertIsNone(read_entry({**good, "bytes": good["archive_bytes"]}))
+        self.assertIsNone(read_entry({key: value for key, value in good.items() if key != "archive_bytes"}))
+
     def test_an_app_provides_its_python_its_components_and_what_they_provide(self):
         with tempfile.TemporaryDirectory() as directory:
             for id, provides in (("renderer", {"props-table": "1"}), ("agentd", {"C6": "1"})):
@@ -172,10 +233,11 @@ class RoutesTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name) / "components"
-        data, self.entry = archive()
+        data, self.entry = archive(files={("models/a.bin", "https://components.example/a.bin"): MODEL})
         revoked = catalog.entry("engine.old", revoked="unsafe")
         other = catalog.entry("runtime.win", platform="windows-x64")
-        self.files = {**catalog.listing([self.entry, revoked, other]), self.entry["url"]: data}
+        self.files = {**catalog.listing([self.entry, revoked, other]), self.entry["url"]: data,
+                      "https://components.example/a.bin": MODEL}
         self.gate = threading.Event()
         self.addCleanup(self.gate.set)
         opener = catalog.FakeOpener(self.files, held={self.entry["url"]}, gate=self.gate)
@@ -194,7 +256,8 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((code, body["index"]["state"]), (200, "ready"))
         self.assertEqual([(a["id"], a["installable"]) for a in body["available"]],
                          [("engine.gsv", True), ("engine.old", False), ("runtime.win", False)])
-        self.assertEqual(body["available"][0], {**self.entry, "revoked": None, "installable": True, "needs_app": False})
+        listed = {key: value for key, value in self.entry.items() if key not in ("files", "archive_bytes")}
+        self.assertEqual(body["available"][0], {**listed, "revoked": None, "installable": True, "needs_app": False})
         code, body = self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})
         self.assertEqual(code, 202)
         self.assertEqual(body["jobs"], [{"id": "engine.gsv", "version": "1.0.0", "op": "install",

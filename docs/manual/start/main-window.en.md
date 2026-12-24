@@ -68,7 +68,7 @@ The labels in the middle tell you whether each part works:
 | Service | The Background Service; chats, memories and tasks all run on it | Opens Diagnostics: what runs, what was spent, recent errors |
 | Operator | Her on your desktop | The same |
 | Voice | Her voice | Goes to [Features › Voice](app:features/tts) |
-| Motion Generation, Video Motion Capture | Appear only when that feature is on; Video Motion Capture does not appear while it uses the app's built-in service | Goes to that feature's service settings |
+| Motion Generation, Video Motion Capture | Appear only when that feature is on, and not while it uses the app's built-in service | Goes to that feature's service settings |
 | Screen Awareness | Whether she is watching the window you use. It says **Off** when the feature is off, and pauses during Do Not Disturb | Goes to its switch |
 
 A check mark means it works. **Starting** or **Waiting to Restart** goes away in a few seconds. On **Error** or **Not Running**, open **Troubleshooting** in the **Notices** window to see why.

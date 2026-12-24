@@ -7,9 +7,7 @@ import {
   type MocapScreenSource,
   type PickedHandle,
 } from '../../bridge';
-import { get } from '../../bridge/agentd';
 import { bridgeFailure, shellReason } from '../../domain/errorText';
-import { MOCAP_SERVICE, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
@@ -17,7 +15,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { keepHerMotion } from '../character/api';
 import { readMocap, saveMocap, testMocap, type MocapSource } from '../settings/api';
-import { noMocapVersion } from '../settings/groups/Components';
+import { readServiceSetup } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, ReadIssue, SecHead, Skel, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
@@ -131,13 +129,8 @@ export function MocapTry(p: MocapTryProps) {
     queryKey: SERVICES_KEY,
     enabled: enabled && !p.hidden,
     gcTime: 0,
-    queryFn: async () => {
-      const { mocap } = await getBridge().services.read();
-      if (mocap.mode !== 'app') return { off: mocap.mode === 'off', unpublished: false };
-      const b = await get<WireComponents>('/components');
-      // 应用内置 may have no version for this computer: 前往连接 cannot lead to an install.
-      return { off: !b.store.installed.some((c) => c.id === MOCAP_SERVICE), unpublished: noMocapVersion(b) };
-    },
+    // 应用内置 may have no version for this computer: 前往连接 cannot lead to an install.
+    queryFn: () => readServiceSetup('mocap'),
   });
   useEffect(() => {
     if (!enabled || p.hidden) return;
@@ -151,7 +144,7 @@ export function MocapTry(p: MocapTryProps) {
   const off = services.data?.off ?? null;
   const optionsRead = useQuery({ queryKey: OPTIONS_KEY, enabled: enabled && !p.hidden && off === false, gcTime: 0, queryFn: readMocap });
   const options = optionsRead.data;
-  const noService = () => qc.setQueryData<{ off: boolean; unpublished: boolean }>(SERVICES_KEY, (s) => s && { ...s, off: true });
+  const noService = () => qc.setQueryData<Awaited<ReturnType<typeof readServiceSetup>>>(SERVICES_KEY, (s) => s && { ...s, off: true });
   useEffect(() => {
     setDown(null);
     if (off !== false) return;

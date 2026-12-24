@@ -36,6 +36,7 @@ from infra.store import open_store  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
 from test_server import KernelLines  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+from motion.installed import RUN_DIR  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
 import test_user_store_migrations as migrations  # noqa: E402
 
@@ -141,7 +142,7 @@ class ResetTest(unittest.TestCase):
         workspace.close()
         settings = RuntimeSettings(self.state, lambda provider: None)
         settings.save({**settings.snapshot(), "scope_id": scope})
-        for directory in (tried := self.state / TRIED_DIR,):
+        for directory in (tried := self.state / TRIED_DIR, spoken := self.state / RUN_DIR):
             directory.mkdir(parents=True)
             (directory / "keys.bin").write_bytes(b"keys")
         self.stop()
@@ -154,7 +155,7 @@ class ResetTest(unittest.TestCase):
         for table in ATTENTION:
             self.assertEqual(self.count("attention.sqlite", table), 0, table)
         self.assertIsNone(RuntimeSettings(self.state, lambda provider: None).snapshot()["scope_id"])
-        self.assertEqual(tried.exists(), False)
+        self.assertEqual((tried.exists(), spoken.exists()), (False, False))
 
     def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
         from character_agent.integration import CharacterAgentController

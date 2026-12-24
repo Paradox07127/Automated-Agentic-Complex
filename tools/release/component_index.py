@@ -13,15 +13,17 @@ _spec = importlib.util.spec_from_file_location(
 agentd_index = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(agentd_index)
 INDEX = "components-index.json"
+MAX_ARCHIVE = 2 << 30  # bytes; GitHub takes a release asset only below this
 
 
 def archive_name(doc):
     return f"{doc['id']}-{doc['version']}-{doc['platform']}.tar.gz"
 
 
-def write_archive(component, out, kind, title, description):
+def write_archive(component, out, kind, title, description, files=()):
     """Pack component, a directory of component.json and payload/, into out with its entry <id>-<platform>.json, which lacks
-    only the url; return the entry. The archive is replaced only once whole, and has no entry until then."""
+    only the url; return the entry. files: the entry's {name, url, sha256, bytes} of what is downloaded into payload/ besides.
+    The archive is replaced only once whole, and has no entry until then."""
     manifest = json.loads((component / "component.json").read_text(encoding="utf-8"))
     out.mkdir(parents=True, exist_ok=True)
     archive, entry_file = out / archive_name(manifest), out / f"{manifest['id']}-{manifest['platform']}.json"
@@ -42,10 +44,15 @@ def write_archive(component, out, kind, title, description):
         tar.add(component, "component", filter=plain)
     with open(part, "rb") as file:
         sha256 = hashlib.file_digest(file, "sha256").hexdigest()
+    size = part.stat().st_size
+    if size >= MAX_ARCHIVE:
+        part.unlink()
+        raise ValueError(f"archive_too_large: {archive.name} is {size} bytes, a GitHub release takes files below {MAX_ARCHIVE}")
     os.replace(part, archive)
+    beside = sum(file["bytes"] for file in files)
     entry = {**{key: manifest[key] for key in ("id", "version", "platform", "requires")}, "kind": kind, "title": title,
-             "description": description, "sha256": sha256, "bytes": archive.stat().st_size, "installed_bytes": installed,
-             "publisher": "Agentic Complex"}
+             "description": description, "sha256": sha256, "bytes": size + beside, "installed_bytes": installed + beside,
+             "publisher": "Agentic Complex", **({"archive_bytes": size, "files": [*files]} if files else {})}
     entry_file.write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
     return entry
 
