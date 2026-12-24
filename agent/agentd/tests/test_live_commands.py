@@ -418,6 +418,9 @@ class DesktopStream(unittest.TestCase):
         for goal, kind, title, times, card in (("把这封邮件发出去", "send", "发送", 1, True), ("给这三个人各发一句", "send", "发送", 3, False),
                                                ("把这一单付了，再把设置改好", "pay", "付款", 1, True)):
             with self.subTest(goal=goal):
+                # Windows' clock stands for 16 ms: the acts of the request before must be older than this one.
+                now = time.time()
+                support.wait_for(lambda: time.time() > now)
                 self.events.clear()
                 self.dispatches.clear()
                 self.actions, self.asked_for, self.times = {"1": title}, {kind}, times
