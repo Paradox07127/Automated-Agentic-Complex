@@ -63,10 +63,10 @@ test('bubble: its hidden hover row is no region; on hover the whole row is one, 
   await page.mouse.move(1, 1);
   const last = async () => ((await sent('window.setInteractiveRegions')).at(-1) as Box[] | undefined) ?? [];
   await expect.poll(async () => (await last()).length).toBeGreaterThan(0);
-  const box = (await card.boundingBox())!;
-  const bottom = box.y + box.height;
   // Settled after the card's own entry: nothing reaches below it.
   await settle(page);
+  const box = (await card.boundingBox())!;
+  const bottom = box.y + box.height;
   expect((await last()).filter((r) => r.y + r.height > bottom + 0.5)).toEqual([]);
   await card.hover();
   await expect.poll(async () => (await last()).some((r) => Math.abs(r.y - bottom) < 0.5 && r.height > 8)).toBe(true);
