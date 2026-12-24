@@ -61,14 +61,15 @@ class GiftTest(unittest.TestCase):
         answer = self.server.mouth.stream
         # No line ends before all three are in; the thanks for a gift that finds her speaking come after that line.
         self.server.mouth.stream = lambda *args: (chunk for _ in [asked.wait(HANG)] for chunk in answer(*args))
-        calls = (lambda: self.server.tap(), lambda: self.server.gift({}), lambda: self.server.prepare_switch("birch"))
+        calls = (lambda: self.server.tap(), lambda: self.server.gift({}), lambda: self.server.set_character("birch"))
+        done = []
         with hold:  # all three wait for it, then go together
-            threads = [threading.Thread(target=call, daemon=True) for call in calls]
+            threads = [threading.Thread(target=lambda call=call: done.append(call()), daemon=True) for call in calls]
             for thread in threads:
                 thread.start()
         for thread in threads:
             thread.join(HANG)
-        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertEqual((len(done), self.server.character), (3, "birch"))
         self.assertLessEqual(len(self.server._live_lines), 1)
         asked.set()
         until(self, lambda: not self.server._live_lines, timeout=HANG)
