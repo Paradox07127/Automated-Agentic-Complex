@@ -101,7 +101,7 @@ class LiveWireTest(unittest.TestCase):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI, events_token="events")
         self.addCleanup(server.server_close)
         for setting, named in (("ja", "Answer briefly in Japanese."), ("auto", "Answer briefly in the user's language.")):
-            server.character_agent = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: {"reply_language": setting}),
+            server.character_agent = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: {"reply_language": setting}), tools=watched().tools,
                                                      reply_language=ReplyLanguage(), server=server, close=lambda: None)
             self.live = server._live_sessions()
             self.live._provider, self.live._api_key = lambda: provider.REALTIME, lambda: "offline_test"

@@ -1695,25 +1695,30 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(self.c.store.get('next')['state'], 'completed')
 
     def test_scoped_cancel_stops_only_owned_desktop_client(self):
-        self.addCleanup(self.c.tools.desktop._held.clear)
         for path, ident in (('/agent/runs/native-run/cancel', 'native-run'),
                             ('/conversations/' + self.a + '/cancel', 'native-conversation')):
             self.foreground(ident)
-            self.c.tools.desktop._held[ident] = SimpleNamespace(config=object(), session_id=ident)
-            self.c.tools.desktop._held['other'] = SimpleNamespace(config=object(), session_id='other')
-            stopped = threading.Event()
-            with patch('tool_gateway.desktop.ComputerControlClient') as client:
-                client.return_value.call.side_effect = lambda *_: stopped.set()
+            stopped, ended = threading.Event(), []
+
+            def client(config, session_id, **_):
+                def call(method, args, **_):
+                    if method != 'desktop_status':
+                        ended.append((session_id, method))
+                        stopped.set()
+                    return {}
+                return SimpleNamespace(config=config, session_id=session_id, call=call)
+            desktop = self.c.tools.desktop
+            with patch('tool_gateway.desktop.ComputerControlClient', side_effect=client), \
+                    patch.object(desktop, '_config', object), self.c.tools.session(ident), self.c.tools.session('other'):
+                for run_id in (ident, 'other'):
+                    self.assertEqual(desktop.call(run_id, 'desktop_status', {}), {})
                 body = {'generation': 7}
                 if path.startswith('/conversations/'): body['run_id'] = ident
                 self.assertEqual(self.request(path, body)[0], 202)
                 self.assertTrue(stopped.wait(1), 'owned desktop client was not cancelled')
-                self.assertEqual(client.call_args.args[1], ident)
-                client.return_value.call.assert_called_once_with('desktop_cancel', {})
-            self.assertNotIn(ident, self.c.tools.desktop._held)
-            self.assertEqual(self.c.tools.desktop._held['other'].session_id, 'other')
-            self.c.tools.desktop._held.clear()
-            self.wait(lambda: not self.c.runtime.busy())
+                self.assertEqual(ended[0], ('character:' + ident, 'desktop_cancel'))
+                self.assertEqual(desktop.call('other', 'desktop_status', {}), {})
+                self.wait(lambda: not self.c.runtime.busy())
 
     def test_consent_revocation_still_stops_everything_and_deletes_cards(self):
         one = self.job(self.a); two = self.job(self.b)

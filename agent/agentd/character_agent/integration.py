@@ -41,7 +41,7 @@ from observation.facing_decisions import FACING_TOOL
 from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.desktop import recent_input
-from tool_gateway.gateway import SessionKey, ToolGateway
+from tool_gateway.gateway import ToolGateway
 from tool_gateway.policy import POLICY
 from tool_gateway.registry import native_definitions
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
@@ -619,11 +619,11 @@ class CharacterAgentController:
                     self.server._decision('model.usage', attrs, actor)
             with self.tools.desktop.task(run_id):
                 return run_desktop_task(lambda method, params, **options: self.tools.desktop.call(
-                    SessionKey(run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
+                    run_id, method, params, guide=guide, is_current=is_current, **options), args,
                     config=config, session_factory=session_factory, finished=finished,
                     is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
                     clear=lambda: guide.clear('guide_end'))
-        return self.tools.desktop.call(SessionKey(run_id, None), name, args, guide=self.server.guide,
+        return self.tools.desktop.call(run_id, name, args, guide=self.server.guide,
                                        is_current=is_current)
 
     def _avatar(self, name, args, run_id):
@@ -1259,9 +1259,7 @@ class CharacterAgentController:
             if over is not None:
                 over("first_token")
         try:
-            # The native grant outlives the run by minutes and blocks the next run's session with desktop_busy.
-            with self.tools.session(SessionKey(line_id,
-                    server.history.conversations.active)):
+            with self.tools.session(line_id):
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=server.word_language(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,

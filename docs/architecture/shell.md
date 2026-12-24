@@ -135,7 +135,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 - 快照 60 s 过期、最多留 16 张，绑定会话和窗口，每次动作后全部作废，两次动作至少隔 250 ms。
 - 浏览器窗口每次读和每次动手前都用带 `window_id` 的 `browser.front_tab` 重新问网页：确定是无痕窗口回 `private_window`，读不到网址回 `page_unreadable`，读得到网址而无痕状态未知时照常。桌面协作的画面用同一条规则决定遮不遮一个浏览器窗口。黑名单里的 app、网站和窗口标题回 `blacklisted`；有标题规则而读不到标题时也回 `blacklisted`。外壳自己的进程不能当目标。窗口变了回 `target_changed`。
 - 用户自己按键、点击或滚动时手上的动作立即中止（`user_paused`）、快照作废，下一次动作要先重新观察。helper 不给输入监控时不执行动作（`input_monitor_unavailable`）。密码控件、安全输入、前台和遮挡由 helper 判断。
-- 停止（主窗口顶栏的「停止」）、agentd 的 `desktop_cancel` 和用户接管立即打断：在途请求回 `stopped`，已发给 helper 的 `control.act` 收到 C12 `cancel`；被停止的会话在 agentd 释放它之前一律回 `stopped`。
+- 停止（主窗口顶栏的「停止」）、agentd 的 `desktop_cancel` 和用户接管立即打断：在途请求回 `stopped`，已发给 helper 的 `control.act` 收到 C12 `cancel`；停止之前开始的 run 到结束为止、own 会话到 agentd 释放它为止，一律回 `stopped`。
 
 ## 全局热键
 

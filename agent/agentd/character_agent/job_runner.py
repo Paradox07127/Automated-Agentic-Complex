@@ -235,7 +235,6 @@ class JobRunner:
         finally:
             runtime.close()
             with self._lock: self.controller._background_runtimes.pop(job['run_id'], None)
-            self.tools.desktop.release(job['run_id'], 'run_end')
 
     def send(self, ident, said, meant='', *, said_in=None):
         """The user's word into a job, whatever it does now; what became of it is a key of services.work.SENT."""

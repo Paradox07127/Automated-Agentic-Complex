@@ -878,7 +878,11 @@ class LiveSessions:
 
         if not current():
             return
-        desktop = Desktop(self._controller(), frame, current, read_only=True)
+        controller, run_id = self._controller(), "live-" + secrets.token_hex(10)
+        if controller is None:
+            return
+        desktop = Desktop(controller, run_id, frame, current, read_only=True)
+        controller.tools.desktop.enter(run_id)
         try:
             desktop.acquire()
             inputs, until = desktop.view.get("user_inputs"), time.monotonic() + OPENING
@@ -893,7 +897,7 @@ class LiveSessions:
         except Refused:
             pass  # A late or unreadable selection cannot authorize a write.
         finally:
-            desktop.close()
+            controller.tools.desktop.release(run_id, "run_end")
 
     def _speaking(self):
         relay = self._voice()

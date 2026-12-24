@@ -9,7 +9,6 @@ import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import { err, type FakeAnswer, ok } from './fake-helper.ts';
-import type { StreamEvent } from '../src/common/page.ts';
 import { controlEndpoint } from '../src/common/agentd.ts';
 import type { ControlTarget } from '../src/common/computer-control.ts';
 import { ControlHost } from '../src/main/control/host.ts';
@@ -638,35 +637,26 @@ test('a press asks the helper at most 15 times; a window that moves after it is 
   }
 });
 
-/** agentd's `agent_run` on /feed, of the run `run_id` in conversation c1. */
-const agentRun = (phase: string, over: Record<string, unknown> = {}): StreamEvent =>
-  ({ event: 'agent_run', id: null, data: JSON.stringify({ run_id: 'r1', conversation_id: 'c1', work_kind: 'foreground', phase, ...over }) });
-/** agentd's `turn_accepted` on /feed: the user's line in conversation c1. */
-const userLine = (over: Record<string, unknown> = {}): StreamEvent =>
-  ({ event: 'turn_accepted', id: null, data: JSON.stringify({ line_id: 'l1', conversation_id: 'c1', source: 'text', trace_id: 't1', side: false, ...over }) });
-
-test('Stop between two acts refuses the next until the user speaks to that session again; computer use shows active from the first act until the turn ends', async () => {
-  const h = await setup(), chat = { session_id: 'character:c1' };
-  const act = async () => h.ask('desktop_act', { snapshot_id: await h.observe(TARGET, chat), ...PRESS }, chat);
+test('Stop between two acts refuses every run that began before it, also one that first asks after; a later run acts, and computer use shows active from a run\'s first act to its end', async () => {
+  const h = await setup(), run = (id: string, started_at: number) => ({ session_id: `character:${id}`, started_at });
+  const one = run('r1', h.clock), side = run('r2', h.clock);
+  const act = async (of: Record<string, unknown>) => h.ask('desktop_act', { snapshot_id: await h.observe(TARGET, of), ...PRESS }, of);
   const active = async () => {
     await h.advance(0);
     return h.host.computerUse.active;
   };
   try {
-    h.host.feed(agentRun('running'));
-    assert.ok((await act()).result);
+    assert.ok((await act(one)).result);
     assert.equal(await active(), true);
-    const next = await h.observe(TARGET, chat);
     void h.host.stopControl();
     assert.equal(await active(), false);
-    assert.equal((await h.ask('desktop_act', { snapshot_id: next, ...PRESS }, chat)).error?.code, 'stopped');
-    for (const line of [userLine({ side: true }), userLine({ conversation_id: 'c2' })]) h.host.feed(line);
-    assert.equal((await h.ask('desktop_observe', TARGET, chat)).error?.code, 'stopped', 'a side line and another conversation\'s do not');
-    assert.equal(h.sent('control.act').length, 1);
-    h.host.feed(userLine());
-    assert.ok((await act()).result, 'the user asked again');
+    await h.ask('desktop_release', {}, one);
+    for (const old of [side, one]) assert.equal((await h.ask('desktop_observe', TARGET, old)).error?.code, 'stopped');
+    await h.advance(1);
+    const next = run('r3', h.clock);
+    assert.ok((await act(next)).result, 'the user asked again');
     assert.equal(await active(), true);
-    h.host.feed(agentRun('completed'));
+    await h.ask('desktop_release', {}, next);
     assert.equal(await active(), false);
   } finally { h.cleanup(); }
 });

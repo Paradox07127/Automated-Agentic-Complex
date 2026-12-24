@@ -1,18 +1,7 @@
 from contextlib import contextmanager
-from dataclasses import dataclass
 
 from tool_gateway.desktop import DesktopLeases
 from tool_gateway.ledger import EffectLedger
-
-
-@dataclass(frozen=True)
-class SessionKey:
-    run_id: str
-    conversation_id: str | None
-
-    @property
-    def native_session(self):
-        return "character:" + (self.conversation_id or self.run_id)
 
 
 class ToolGateway:
@@ -22,9 +11,9 @@ class ToolGateway:
         self.desktop = DesktopLeases(computer_control, egress, report, user_input=user_input)
 
     @contextmanager
-    def session(self, key):
-        self.desktop.enter(key)
+    def session(self, run_id):
+        self.desktop.enter(run_id)
         try:
             yield
         finally:
-            self.desktop.release(key.run_id, "run_end")
+            self.desktop.release(run_id, "run_end")

@@ -455,7 +455,6 @@ class TurnTest(test_server.FeedServerCase):
         """Her run run-1 works (each new input is a side line) with real leases over test_desktop_guide's client."""
         from unittest.mock import patch
         from tool_gateway.desktop import DesktopLeases
-        from tool_gateway.gateway import SessionKey
         import test_desktop_guide
         test_desktop_guide.Logged.log = []
         patcher = patch("tool_gateway.desktop.ComputerControlClient", side_effect=test_desktop_guide.Logged)
@@ -464,13 +463,12 @@ class TurnTest(test_server.FeedServerCase):
         leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
         self.server.character_agent.tools = SimpleNamespace(desktop=leases)
         self.server.character_agent.busy = lambda: True
-        key = SessionKey("run-1", "conv-1")
+        key = "run-1"
         leases.enter(key)
         return leases, key, test_desktop_guide.Logged
 
     def test_the_users_next_turn_ends_her_own_wait_for_their_step_and_the_act_she_is_about_to_send(self):
         from character.guide import Guide
-        from tool_gateway.gateway import SessionKey
         leases, key, shell = self.tasking()
         guide, done = Guide(lambda event, data: None), []
         wait = {"snapshot_id": "s0", "element_id": "3", "timeout_s": 60}
@@ -482,7 +480,7 @@ class TurnTest(test_server.FeedServerCase):
         waiting.join(1)
         self.assertEqual(done, [{"outcome": "stopped"}])
         leases.release("run-1", "run_end")
-        key = SessionKey("run-2", "conv-1")
+        key = "run-2"
         leases.enter(key)
         going, stopped = threading.Event(), threading.Event()
 

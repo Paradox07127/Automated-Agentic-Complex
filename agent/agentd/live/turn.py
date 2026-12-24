@@ -199,6 +199,9 @@ class Turn:
         self.input_id = secrets.token_hex(12)
         self.approved = False
         self.queue = queue.Queue(MAX_LINES + 2)
+        controller = owner._controller()
+        self.run_id = "live-" + secrets.token_hex(10)  # the one desktop run of the whole request
+        self._leases = controller.tools.desktop if controller else None
         self.desktop = None
         self.receipts = []
         self.spent = set()  # of _once, what went out
@@ -222,6 +225,8 @@ class Turn:
         self._told_at = None
 
     def start(self):
+        if self._leases:
+            self._leases.enter(self.run_id)
         threading.Thread(target=self._run, name="live-commands", daemon=True).start()
 
     def carry(self, turn):
@@ -243,8 +248,8 @@ class Turn:
         self.monitored.set()
         self.read_done.set()
         self.reviewed.set()
-        if self.desktop:
-            self.desktop.cancel()
+        if self._leases:
+            self._leases.release(self.run_id, "user_spoke")
         try:
             self.queue.put_nowait(None)
         except queue.Full:
@@ -381,8 +386,7 @@ class Turn:
         if title:
             label = title + "\n" + label
         self._approve(label, editable)
-        self.desktop.close()
-        self.desktop = Desktop(self.owner._controller(), frame, self.current, journal=self.journal)
+        self.desktop = Desktop(self.owner._controller(), self.run_id, frame, self.current, journal=self.journal)
         self.desktop.acquire()
         after = self.desktop.view
         if not same_review(before, after, action) or \
@@ -863,7 +867,7 @@ class Turn:
             self._marked = True
 
     def _prepare(self, optional=False):
-        self.desktop = Desktop(self.owner._controller(), self.frame, self.current, read_only=optional, journal=self.journal)
+        self.desktop = Desktop(self.owner._controller(), self.run_id, self.frame, self.current, read_only=optional, journal=self.journal)
         try:
             self.desktop.acquire()
             self._initial = self.desktop.view
@@ -878,7 +882,6 @@ class Turn:
                     raise Refused("target_changed")
                 self._anchor = edit_anchor(self._initial)
         except Refused:
-            self.desktop.close()
             self.desktop = None
             if not optional:
                 raise
@@ -1147,9 +1150,8 @@ class Turn:
                 break
         self.journal.step("resume", reason="user_input")
         if self.desktop:
-            # The user's input changed the native input count her lease was taken at.
-            self.desktop.close()
-            self.desktop = Desktop(self.owner._controller(), picture, self.current, journal=self.journal)
+            # The user's input changed the native input count she had read.
+            self.desktop = Desktop(self.owner._controller(), self.run_id, picture, self.current, journal=self.journal)
             self.desktop.acquire()
             # Dictation names the selection she spoke into, not what the user's input moved it to.
             if self.voice and not self.sent and self._anchor and edit_anchor(self.desktop.view) != self._anchor:
@@ -1263,8 +1265,6 @@ class Turn:
             return
         if not self.frame["pid"]:
             raise Refused("no_live_window")
-        if self.desktop:
-            self.desktop.close()
         self._prepare()
         if self.voice:
             self._anchor = edit_anchor(self._initial)
@@ -1310,8 +1310,8 @@ class Turn:
             LOG.exception("live command stream failed")
             self.result = "unavailable"
         finally:
-            if self.desktop:
-                self.desktop.close()
+            if self._leases:
+                self._leases.release(self.run_id, "run_end")
             with self.owner._lock:
                 self._release()
         with self.owner._lock:

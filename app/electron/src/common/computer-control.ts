@@ -88,7 +88,10 @@ export function displayText(raw: string, limit: number): string {
 export interface ControlRequest {
   id: unknown;
   method: string;
+  /** agentd's run, or its own session. */
   sessionId: string;
+  /** Unix milliseconds the run began; null for a session of many turns. */
+  startedAt: number | null;
   params: Record<string, unknown>;
 }
 
@@ -96,7 +99,7 @@ export interface ControlRequest {
 export function decodeRequest(raw: unknown): ControlRequest | null {
   const o = asObject(raw);
   if (typeof o?.method !== 'string' || typeof o.session_id !== 'string' || o.session_id === '') return null;
-  return { id: o.id, method: o.method, sessionId: o.session_id, params: asObject(o.params) ?? {} };
+  return { id: o.id, method: o.method, sessionId: o.session_id, startedAt: typeof o.started_at === 'number' ? o.started_at : null, params: asObject(o.params) ?? {} };
 }
 
 export type ControlResponse = { id: unknown; result: Record<string, unknown> } | { id: unknown; error: { code: string; message: string; dispatched?: false } };

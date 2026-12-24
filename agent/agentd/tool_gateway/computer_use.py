@@ -255,8 +255,10 @@ def observation_text(result):
 
 
 class ComputerControlClient:
-    def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT):
+    def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT, started_at=None):
+        """started_at: Unix milliseconds the session's one run began, None for a session of many turns."""
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
+        self.started_at = started_at
         self.snapshots = OrderedDict()
         self.last_read = None
 
@@ -344,7 +346,8 @@ class ComputerControlClient:
             if not private_ipc_endpoint(socket_path):
                 raise ComputerUseError("bridge_unavailable", "Desktop endpoint is not this user's named pipe or local socket")
             request_id = secrets.token_hex(12)
-            payload = json.dumps({"id": request_id, "method": method, "params": params, "session_id": self.session_id},
+            payload = json.dumps({"id": request_id, "method": method, "params": params, "session_id": self.session_id,
+                                  **({"started_at": self.started_at} if self.started_at is not None else {})},
                                  allow_nan=False).encode() + b"\n"
             if len(payload) > MAX_REQUEST:
                 raise ComputerUseError("invalid_arguments", "Desktop request exceeds the bounded request limit")

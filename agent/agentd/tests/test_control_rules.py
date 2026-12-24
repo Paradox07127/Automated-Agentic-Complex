@@ -14,7 +14,6 @@ from live.commands import Command
 import test_live_commands as fixtures
 from tool_gateway import desktop
 from tool_gateway.computer_use import ComputerControlClient, ComputerUseError
-from tool_gateway.gateway import SessionKey
 
 REVOKE = desktop.revoke_session
 WINDOW = dict(pid=88, window_id=123, bounds=dict(x=-800, y=45, width=800, height=520))
@@ -40,8 +39,8 @@ class Shell:
 
     @staticmethod
     def key(run):
-        """A run of one conversation, as the desktop tools are given it."""
-        return SessionKey(run, "chat")
+        """A run, as the desktop tools are given it."""
+        return run
 
     def answer(self, session, method, read):
         if method in ("desktop_release", "desktop_cancel"):
@@ -220,6 +219,16 @@ class CollaborationRules(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: self.s.provider.receipts[-1].get("skipped") == "user_input", timeout=8))
         self.click("审核")
         self.went(2)
+
+    def test_a_stop_while_she_is_aside_ends_the_request(self):
+        self.begin()
+        self.shell.touch()
+        self.assertFalse(support.wait_for(lambda: self.results, timeout=.1))
+        self.shell.stop()
+        self.shell.rest()
+        self.assertTrue(support.wait_for(lambda: self.results or getattr(self.s.provider, "receipts", None), timeout=8))
+        self.click("审核")
+        self.assertEqual((self.ended(), self.shell.acts), ("stopped", []))
 
     def test_input_that_goes_on_hands_the_request_to_the_user(self):
         self.begin()

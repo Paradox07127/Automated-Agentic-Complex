@@ -2,14 +2,12 @@
 from dataclasses import dataclass, replace
 from functools import cached_property
 import re
-import secrets
 import time
 import unicodedata
 
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.geometry import contains, overlaps, projection
-from tool_gateway.gateway import SessionKey
 
 _FIELDS = {"AXTextField", "AXTextArea", "AXComboBox"}
 _TOGGLES = {"AXCheckBox", "AXRadioButton", "AXSwitch"}
@@ -604,41 +602,28 @@ def spot(x, y):
 
 
 class Desktop:
-    """A single turn's native lease. Neither the engine nor a prompt may supply a pid or a snapshot id."""
+    """One window as the run run_id reads and acts on it. Neither the engine nor a prompt may supply a pid or a snapshot id."""
 
-    def __init__(self, controller, frame, current, *, read_only=False, journal=None):
+    def __init__(self, controller, run_id, frame, current, *, read_only=False, journal=None):
         self.journal = journal
         self.read_only = read_only
         self.controller, self.current = controller, current
-        self.key = SessionKey("live-" + secrets.token_hex(10), None)
+        self.run_id = run_id
         self.target = {k: frame[k] for k in ("pid", "window_id")}
         self.bounds = frame["focus"]
         self.view = None
-        self._session = None
 
     def acquire(self):
         if not self.target["pid"] or self.controller is None or self.controller.busy():
             raise Refused("unavailable")
-        session = self.controller.tools.session(self.key)
-        session.__enter__()
-        self._session = session
         self.observe()
-
-    def close(self):
-        if self._session:
-            self._session.__exit__(None, None, None)
-            self._session = None
-
-    def cancel(self):
-        if self._session:
-            self.controller.tools.desktop.release(self.key.run_id, "user_spoke")
 
     def _call(self, method, **params):
         if not self.current():
             raise Refused("interrupted")
         tools = self.controller.tools
         started = time.monotonic()
-        result = View(tools.desktop.call(self.key, method, params, timeout=5, is_current=self.current))
+        result = View(tools.desktop.call(self.run_id, method, params, timeout=5, is_current=self.current))
         if self.journal:
             if method == "desktop_observe":
                 self.journal.add("native_observe", started)
