@@ -176,6 +176,13 @@ scripts/    i18n.mjs  route-contract.ts
 - 数据：无。
 - 测试：没有单测直接导入它。
 
+### `features/markdown/`
+
+- 作用：全应用唯一的 Markdown 解析和绘制。`parse.ts` 把文字变成数据，`Markdown.tsx` 按每处给的样式画出来。
+- 入口：库，直接导入各文件：`features/message`（对话、气泡）和 `features/codex/MarkdownView.tsx`（手册、公告、信箱）。
+- 数据：无。
+- 测试：单测 `chat-messages-rich`、`markdown-view`。
+
 ### `features/message/`
 
 - 作用：消息的富文本：`MessageText`、`MessageCode`、`GuideActions`、`LinkConfirm`。对话页、任务页和桌面气泡共用。

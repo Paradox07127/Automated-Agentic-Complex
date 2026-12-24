@@ -15,7 +15,6 @@
 .text blockquote { margin: 0; padding-left: 10px; border-left: 3px solid color-mix(in srgb, currentColor 40%, transparent); color: color-mix(in srgb, currentColor 80%, transparent); }
 .messageHeading { display: block; font-size: 16px; font-weight: 600; }
 .messageRule { margin: var(--ef-sp-6) 0; border: 0; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
-.task { margin: 0 var(--ef-sp-6) 0 0; vertical-align: -2px; }
 .text li > :is(ul, ol) { margin-top: var(--ef-sp-2); }
 .messageTable { max-width: 100%; overflow-x: auto; }
 .messageTable table { width: 100%; border-collapse: collapse; white-space: normal; font-size: 14px; line-height: 20px; }

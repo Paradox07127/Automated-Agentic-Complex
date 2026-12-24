@@ -16,6 +16,12 @@ it('a list holds sub-lists, further paragraphs and code; blank lines between ent
   expect(two!.querySelector('pre')?.textContent).toBe('run');
 });
 
+it('text becomes no HTML, and a picture is one of docs/images or its words', () => {
+  const root = show('<script>alert(1)</script> <img src=x> ![there](https://img.example.org/a.png)');
+  expect(root.querySelector('script, img')).toBeNull();
+  expect(root.textContent).toBe('<script>alert(1)</script> <img src=x> there');
+});
+
 it('a link opens nothing but a web page or a place this app has', () => {
   const root = show('[Volume](app:features/voice_volume) [Later](app:features/not_here) [Script](javascript:alert`1`) [Site](https://example.com/)');
   expect([...root.querySelectorAll('button, a')].map((e) => e.textContent)).toEqual(['Volume', 'Site']);

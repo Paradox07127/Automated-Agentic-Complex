@@ -176,6 +176,13 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Data: none.
 - Tests: no unit test imports it directly.
 
+### `features/markdown/`
+
+- Does: the app's only Markdown parser and its drawing. `parse.ts` turns text into data, and `Markdown.tsx` draws it in the look each place gives.
+- Entry: library, imported file by file: `features/message` (chat, bubble) and `features/codex/MarkdownView.tsx` (manual, notices, inbox).
+- Data: none.
+- Tests: unit `chat-messages-rich`, `markdown-view`.
+
 ### `features/message/`
 
 - Does: the rich text of a message: `MessageText`, `MessageCode`, `GuideActions`, `LinkConfirm`. The chat page, the task page and the desktop bubble share it.

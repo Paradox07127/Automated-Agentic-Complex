@@ -1,0 +1,211 @@
+// Markdown to plain data: chat replies, the manual, notices and release notes read one syntax. Markdown.tsx draws it.
+
+export type Piece =
+  | string
+  | { mark: 'code' | 'key' | 'url'; text: string }
+  | { mark: 'strong' | 'em' | 'del'; of: Piece[] }
+  | { mark: 'link'; href: string; of: Piece[] }
+  | { mark: 'image'; src: string; alt: string }
+  | { mark: 'br' };
+
+export type Block =
+  /** `level` counts from the text's `##`: 0, 1, 2. */
+  | { kind: 'h'; level: 0 | 1 | 2; text: string }
+  | { kind: 'rule' }
+  | { kind: 'p'; text: string }
+  /** `tone`: what its `[!NOTE]` line says; null without one. */
+  | { kind: 'quote'; tone: 'note' | 'tip' | 'warn' | null; lines: string[] }
+  | { kind: 'ul' | 'ol'; start: number; items: Array<{ done: boolean | null; blocks: Block[] }> }
+  | { kind: 'code'; lang: string; code: string }
+  | { kind: 'table'; align: Array<'center' | 'right' | undefined>; head: string[]; rows: string[][] };
+
+/** A bare web address; it stops before full-width punctuation and brackets. */
+const BARE = /https?:\/\/[^\s<>"'`（）「」【】，。、；：！？]+/u;
+/** A link target: no spaces, one level of parentheses may nest. */
+const TARGET = String.raw`((?:[^()\s]|\([^()\s]*\))+)`;
+/** One inline mark: code, image, link, bold, strikethrough, italic (* or _), `{key:…}`, a bare web address, `<br>`. */
+const INLINE = new RegExp(
+  [
+    /`([^`\n]+)`/u.source,
+    String.raw`!\[([^\]\n]*)\]\(${TARGET}\)`,
+    String.raw`\[([^\]\n]+)\]\(${TARGET}\)`,
+    /\*\*([^*\n]+?)\*\*/u.source,
+    /~~([^~\n]+?)~~/u.source,
+    /\*([^*\s][^*\n]*?)\*/u.source,
+    /(?<![\p{L}\p{N}_])_([^_\n]+?)_(?![\p{L}\p{N}_])/u.source,
+    /\{key:([\w.]+)\}/u.source,
+    `(${BARE.source})`,
+    /<br ?\/?>/u.source,
+  ].join('|'),
+  'giu',
+);
+const BARE_AT = new RegExp(`^${BARE.source}`, 'iu');
+/** What may follow the only address on a line: sentence punctuation. */
+const SENTENCE_END = /^[.,;:!?)\]。，、；：！？」』）】]*$/u;
+/** A list entry: its indent, its number when it has one, its text; `s` keeps a U+2028 or U+2029 that \s let in. */
+const ENTRY = /^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/s;
+const TASK = /^\[([ xX])\]\s+/;
+const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+const HEADING = /^\s*(#{1,6})\s+(.*)$/s;
+const FENCE = /^\s*```([^`]*)$/;
+const FENCE_END = /^\s*```\s*$/;
+const QUOTE = /^\s*>\s?(.*)$/s;
+const CALLOUT_TAG = /^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]\s*(.*)$/i;
+
+/** Whether `line` opens a ``` block, or closes the open one. */
+export const fenceFlips = (line: string, open: boolean) => (open ? FENCE_END : FENCE).test(line);
+
+const count = (text: string, ch: string) => text.split(ch).length - 1;
+
+/** The address without the sentence punctuation after it; a closing bracket stays when its opener is inside. */
+function trimUrl(url: string) {
+  let end = url.length;
+  for (;;) {
+    const head = url.slice(0, end);
+    const ch = head.slice(-1);
+    if (ch !== '' && '.,;:!?'.includes(ch)) end -= 1;
+    else if ((ch === ')' && count(head, ')') > count(head, '(')) || (ch === ']' && count(head, ']') > count(head, '['))) end -= 1;
+    else return head;
+  }
+}
+
+/** The address a line holds alone, with at most sentence punctuation after it; null for any other line. */
+export function lineUrl(line: string): string | null {
+  const text = line.trim();
+  const found = BARE_AT.exec(text)?.[0];
+  if (!found) return null;
+  const url = trimUrl(found);
+  return SENTENCE_END.test(text.slice(url.length)) ? url : null;
+}
+
+export function pieces(text: string): Piece[] {
+  const out: Piece[] = [];
+  let at = 0;
+  for (const m of text.matchAll(INLINE)) {
+    const [whole, code, alt, src, label, href, bold, strike, star, under, key, bare] = m;
+    const url = bare && trimUrl(bare);
+    if (m.index > at) out.push(text.slice(at, m.index));
+    at = m.index + (url || whole).length;
+    if (code != null) out.push({ mark: 'code', text: code });
+    else if (src != null) out.push({ mark: 'image', src, alt: alt! });
+    else if (label != null) out.push({ mark: 'link', href: href!, of: pieces(label) });
+    else if (bold != null) out.push({ mark: 'strong', of: pieces(bold) });
+    else if (strike != null) out.push({ mark: 'del', of: pieces(strike) });
+    else if (star != null || under != null) out.push({ mark: 'em', of: pieces((star ?? under)!) });
+    else if (key != null) out.push({ mark: 'key', text: key });
+    else out.push(url ? { mark: 'url', text: url } : { mark: 'br' });
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+/** The words of `pieces` without their marks. */
+export const plain = (of: readonly Piece[]): string =>
+  of.map((p) => (typeof p === 'string' ? p : 'of' in p ? plain(p.of) : 'text' in p ? p.text : 'alt' in p ? p.alt : ' ')).join('');
+
+const cellsOf = (line: string) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
+
+/** The divider row under `lines[i]` when a table starts there: two or more cells, and a divider cell under each. */
+function dividerAt(lines: readonly string[], i: number): string[] | null {
+  if (!lines[i]!.includes('|') || !lines[i + 1]?.includes('-')) return null;
+  const divider = cellsOf(lines[i + 1]!);
+  return divider.length >= 2 && divider.length === cellsOf(lines[i]!).length && divider.every((c) => /^:?-+:?$/.test(c)) ? divider : null;
+}
+
+const indentOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, '    ').length;
+const isText = (line: string) => line.trim() !== '' && ![HEADING, RULE, QUOTE, ENTRY].some((re) => re.test(line));
+
+/** The list that starts at `lines[from]`, and the line after it. What stands deeper than an entry's mark belongs to the entry. */
+function listAt(lines: readonly string[], from: number): { list: Block; next: number } {
+  const [, , number] = ENTRY.exec(lines[from]!)!;
+  const depth = indentOf(lines[from]!);
+  const items: string[][] = [];
+  const entryHere = (line: string) => {
+    const mark = indentOf(line) <= depth && !RULE.test(line) ? ENTRY.exec(line) : null;
+    return mark && !mark[2] === !number ? mark[3]! : null;
+  };
+  let i = from;
+  while (i < lines.length) {
+    // Blank lines end the list unless an entry or an entry's own text follows.
+    let after = i;
+    while (after < lines.length && !lines[after]!.trim()) after += 1;
+    const line = lines[after];
+    if (line === undefined) break;
+    const own = items.length > 0 && indentOf(line) > depth;
+    const text = own ? line : entryHere(line);
+    if (text === null) break;
+    if (own) items.at(-1)!.push(...lines.slice(i, after), line);
+    else items.push([text]);
+    i = after + 1;
+  }
+  return {
+    list: {
+      kind: number ? 'ol' : 'ul',
+      start: Number(number ?? 1),
+      items: items.map(([first, ...rest]) => {
+        const task = TASK.exec(first!);
+        const own = rest.reduce((least, l) => (l.trim() ? Math.min(least, l.length - l.trimStart().length) : least), Infinity);
+        return { done: task && task[1] !== ' ', blocks: parseBlocks([task ? first!.slice(task[0].length) : first!, ...rest.map((l) => l.slice(own))]) };
+      }),
+    },
+    next: i,
+  };
+}
+
+export function parseBlocks(text: string | readonly string[]): Block[] {
+  const lines = typeof text === 'string' ? text.split('\n') : text;
+  const out: Block[] = [];
+  let i = 0;
+  let unclosed = false;
+  /** `i` and the lines after it while they hold. */
+  const run = (holds: (line: string, at: number) => boolean) => {
+    const from = i;
+    for (i += 1; i < lines.length && holds(lines[i]!, i); i += 1);
+    return lines.slice(from, i);
+  };
+  while (i < lines.length) {
+    const line = lines[i]!;
+    const fence = unclosed ? null : FENCE.exec(line);
+    if (fence) {
+      let end = i + 1;
+      while (end < lines.length && !FENCE_END.test(lines[end]!)) end += 1;
+      // An open fence stays text.
+      unclosed = end === lines.length;
+      if (!unclosed) {
+        out.push({ kind: 'code', lang: fence[1]!.trim(), code: lines.slice(i + 1, end).join('\n').trimEnd() });
+        i = end + 1;
+        continue;
+      }
+    }
+    const heading = HEADING.exec(line);
+    const divider = dividerAt(lines, i);
+    if (!line.trim()) i += 1;
+    else if (heading) {
+      out.push({ kind: 'h', level: Math.min(Math.max(heading[1]!.length - 2, 0), 2) as 0 | 1 | 2, text: heading[2]! });
+      i += 1;
+    } else if (RULE.test(line)) {
+      out.push({ kind: 'rule' });
+      i += 1;
+    } else if (QUOTE.test(line)) {
+      const quoted = run((l) => QUOTE.test(l)).map((l) => QUOTE.exec(l)![1]!);
+      const tag = CALLOUT_TAG.exec(quoted[0]!);
+      const name = tag?.[1]!.toUpperCase();
+      out.push({
+        kind: 'quote',
+        tone: !tag ? null : name === 'WARNING' || name === 'CAUTION' ? 'warn' : name === 'TIP' ? 'tip' : 'note',
+        lines: tag ? [...(tag[2] ? [tag[2]] : []), ...quoted.slice(1)] : quoted,
+      });
+    } else if (ENTRY.test(line)) {
+      const { list, next } = listAt(lines, i);
+      out.push(list);
+      i = next;
+    } else if (divider) {
+      const align = divider.map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' as const : 'right' as const) : undefined));
+      const [head, , ...rows] = run((l, at) => at === i + 1 || (l.includes('|') && isText(l))).map(cellsOf);
+      out.push({ kind: 'table', align, head: head!, rows });
+    } else {
+      out.push({ kind: 'p', text: run((l, at) => isText(l) && (unclosed || !FENCE.test(l)) && !dividerAt(lines, at)).join('\n') });
+    }
+  }
+  return out;
+}

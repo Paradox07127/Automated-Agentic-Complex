@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MessageText } from '../../src/features/message';
+import { parseBlocks, pieces } from '../../src/features/markdown/parse';
 
 let bridge: AgenticComplexBridge;
 
@@ -65,4 +66,26 @@ it('a reply reads the same lists, code and table once it is whole', () => {
     expect([...container.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['丙', '2']);
     unmount();
   }
+});
+
+it('a list goes on over blank lines and holds its own code; + and 1) open one too', () => {
+  const { container } = render(<MessageText text={'1) 甲\n\n   ```sh\n   ls\n   ```\n\n2) 乙\n\n+ 丙'} />);
+  expect([...container.querySelectorAll('ol > li')].map((li) => li.textContent)).toEqual(['甲ls', '乙']);
+  expect(container.querySelector('ul')!.textContent).toBe('丙');
+});
+
+it('the settled part of a streaming reply keeps its elements as more arrives', () => {
+  const { container, rerender } = render(<MessageText text={'- 甲\n\n乙'} streaming />);
+  const first = container.querySelector('li');
+  rerender(<MessageText text={'- 甲\n\n乙丙'} streaming />);
+  expect(container.querySelector('li')).toBe(first);
+});
+
+it('long text without an end to its marks is read at once', () => {
+  const began = performance.now();
+  for (const unit of ['**a', '[a](', '```\n', '- a\n\n', '| a', '_a', '> a\n']) {
+    pieces(unit.repeat(20_000));
+    parseBlocks(unit.repeat(20_000));
+  }
+  expect(performance.now() - began).toBeLessThan(4000);
 });
