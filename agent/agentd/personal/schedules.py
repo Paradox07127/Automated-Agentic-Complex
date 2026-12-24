@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import hashlib
 import json
 import math
+from pathlib import Path
 import re
 import threading
 import time
@@ -212,11 +213,12 @@ class Schedules:
 
     def fire(self, target, project, event_key):
         now = self.clock()
+        projects = (None, project, project and Path(project).name)
         with self.lock, self.db:
             runs = []
             for item in self._items(" WHERE enabled=1 AND trigger_kind='session_done' ORDER BY created_at,rowid"):
                 trigger = item['trigger']
-                if trigger['target'] in (None, target) and trigger['project'] in (None, project):
+                if trigger['target'] in (None, target) and trigger['project'] in projects:
                     ident = hashlib.sha256(json.dumps([item['schedule_id'], event_key], sort_keys=True).encode()).hexdigest()
                     run = self._claim(item, now, now, run_id=ident)
                     if run:

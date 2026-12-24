@@ -83,6 +83,14 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual([r[0] for r in self.db.execute('SELECT state FROM schedule_runs ORDER BY rowid')], ['started', 'missed'])
         self.assertGreater(self.store().get(item['schedule_id'])['next_run_at'], self.now)
 
+    def test_a_schedule_for_a_project_runs_when_a_session_ends_in_the_folder_of_that_name(self):
+        store = self.store()
+        named = {kind: store.add(kind, '总结', {'kind': 'session_done', 'target': None, 'project': kind}, enabled=True)['schedule_id']
+                 for kind in ('Endfield', '/work/Endfield', 'field')}
+        runs = store.fire('claude', '/work/Endfield', 'end-1')
+        self.assertEqual({run['schedule_id'] for run in runs}, {named['Endfield'], named['/work/Endfield']})
+        self.assertEqual(store.fire('claude', None, 'end-2'), [])
+
     def test_disabled_and_failed_submissions_do_not_retry_every_tick(self):
         store = self.store()
         store.add('未启用', '总结', DAILY)
