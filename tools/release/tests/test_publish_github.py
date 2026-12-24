@@ -84,9 +84,9 @@ class PublishGithubTests(unittest.TestCase):
         """The components an app does not carry, beside its releases directory."""
         for id in publish_github.build_components.DOWNLOADS: self.component(releases.parent / 'components', id, platform, **more)
 
-    def publish(self, github, releases, **more):
+    def publish(self, github, releases, downloads=True, **more):
         with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
-            publish_github.publish(VERSION, releases, repo=REPO, vpk=Path('/tools/vpk'), run=github, **more)
+            publish_github.publish(VERSION, releases, repo=REPO, vpk=Path('/tools/vpk'), run=github, downloads=downloads, **more)
 
     def test_each_platform_uploads_under_one_tag_into_one_merged_draft_and_not_a_prerelease(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -114,15 +114,24 @@ class PublishGithubTests(unittest.TestCase):
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=''))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
-                                       dmg=Path(tmp) / 'Agentic Complex.dmg', notes=notes, title='Agentic Complex 0.3', publish=True)
+                                       dmg=Path(tmp) / 'Agentic Complex.dmg', notes=notes, title='Agentic Complex 0.3', publish=True, downloads=True)
             last = run.call_args_list[-1]
             self.assertEqual(last.args[0][:4], ['gh', 'release', 'edit', 'v' + VERSION])
             self.assertLess({'--draft=false', '--prerelease=false'}, set(last.args[0]))
             beta = self.releases(tmp, 'osx-arm64-beta'); self.downloads(beta, 'macos-arm64')
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [beta], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
-                                       notes=notes, publish=True)
+                                       notes=notes, publish=True, downloads=True)
             self.assertLess({'--draft=false', '--prerelease=true'}, set(run.call_args_list[-1].args[0]))
+
+    def test_a_draft_makes_no_component_public_unless_asked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, mac = GitHub(), self.releases(tmp, 'osx-arm64-stable')
+            self.downloads(mac, 'macos-arm64')
+            self.publish(github, [mac], downloads=False)
+            self.assertNotIn(DOWNLOADS, github.releases)
+            self.publish(github, [mac])
+            self.assertIn(DOWNLOADS, github.releases)
 
     def test_each_run_adds_its_new_components_to_the_one_downloads_release_the_index_last(self):
         with tempfile.TemporaryDirectory() as tmp:

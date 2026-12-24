@@ -10,7 +10,7 @@ Updaters do not see a draft. A beta channel's release is a prerelease, which onl
 carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. The release-receipt.json beside
 each --releases directory must be of a pack for publishing, and every run's of one commit; the draft's APP files carry it from run to run.
 
-A run also uploads the archives of components/ beside each --releases directory that the release DOWNLOADS_PATH names does not
+With --downloads a run also uploads the archives of components/ beside each --releases directory that the release DOWNLOADS_PATH names does not
 list yet, and then its components-index.json, after a second copy of it. That release is public, one for every version of the app:
 what a run adds there can be downloaded at once. An archive there is never replaced: a component whose content changed needs a new
 version. --publish refuses an app that would find no version it can run there of a component of build_components.DOWNLOADS, on any
@@ -166,9 +166,9 @@ def check_downloads(apps, listed):
 
 
 def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None, notes=None, title=None, publish=False, components=(),
-            new_list=False):
-    """Uploads everything into the draft v<version> and the new components into the downloads release; with publish, makes the
-    draft public."""
+            new_list=False, downloads=False):
+    """Uploads everything into the draft v<version>; components, and with downloads those beside releases, into the public
+    downloads release; with publish, makes the draft public."""
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
     if publish: check_notes(notes)
     env = {}
@@ -182,7 +182,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     # A beta channel makes the whole release a prerelease, which stable updaters do not see.
     if len({name.endswith('-beta') for name in names}) > 1: raise ValueError('stable and beta releases in one publish: ' + ', '.join(names))
     apps = built_from(releases)
-    components = [*components, *(entry for path in releases for entry in sorted((Path(path).parent / 'components').glob('*.json')))]
+    if downloads: components = [*components, *(entry for path in releases for entry in sorted((Path(path).parent / 'components').glob('*.json')))]
     for asset in (*map(archive_of, components), *([dmg] if dmg is not None else [])):
         if not Path(asset).is_file(): raise FileNotFoundError(f'{asset} is missing; nothing was uploaded')
     for entry in components:
@@ -275,7 +275,9 @@ if __name__ == '__main__':
                         help="A releases directory vpk pack wrote, uploaded into the draft; repeat for each platform's")
     parser.add_argument('--dmg', type=Path, help="release.py's DMG, uploaded to the same draft after the macOS feed")
     parser.add_argument('--component', type=Path, action='append', default=[],
-                        help="A component's entry JSON, its archive beside it (build_mocap_component.py's output), besides those of --releases; repeat for each")
+                        help="A component's entry JSON, its archive beside it (build_mocap_component.py's output), to make public in the downloads release; repeat for each")
+    parser.add_argument('--downloads', action='store_true',
+                        help='Also make public, at once, the component archives beside each --releases; without it only --component does')
     parser.add_argument('--notes', type=Path, help='A Markdown file whose text becomes the release notes when --publish makes the release public')
     parser.add_argument('--title', help='The release title --publish sets')
     parser.add_argument('--publish', action='store_true',
@@ -286,5 +288,5 @@ if __name__ == '__main__':
     parser.add_argument('--vpk', type=Path, help="vpk at app/packaging/velopack.lock.json's version; default: release.py's on macOS")
     args = parser.parse_args()
     try: publish(args.version, args.releases, args.repo, args.vpk, dmg=args.dmg, notes=args.notes, title=args.title, publish=args.publish,
-                 components=args.component, new_list=args.new_list)
+                 components=args.component, new_list=args.new_list, downloads=args.downloads)
     except (ValueError, OSError, subprocess.CalledProcessError) as e: print('publish: ' + str(e), file=sys.stderr); raise SystemExit(2)

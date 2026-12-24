@@ -9,7 +9,7 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。每次运行还上传各 `releases/` 旁边 `components/` 里的组件压缩包，并把它们的条目并进这个 release 的组件索引 `components-index.json`，打包版从最新 release 读它。动捕组件不由发行打包产出，每个 release 都要用 `--component <条目>` 另加，否则索引里没有它。
+- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。加 `--downloads` 时还把各 `releases/` 旁边 `components/` 里的组件压缩包传到固定的 `downloads` release，应用从那里下载。动捕组件不由发行打包产出，有新版本时用 `--component <条目>` 另加。
 - 组件、安装和缺组件时的表现见 [components.md](../../docs/components.md)。
 - **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[发行组件 · Windows 便携版](#windows-便携版)。
 - 自己用的包（`--skip-notarization`，或 profile 没有 `notary_keychain_profile`）只要求提交在 `main` 上、发行源码没有未提交的改动。给别人用的包（会公证）还要求这个提交通过了提交档、Mac 档和 Windows 档；`release.py` 的 `releasable` 是唯一的判断，Windows 打包也用它。
@@ -224,7 +224,7 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 
 `tools/release/publish_github.py` 把两个平台的包传到同一个 GitHub 草稿。它读 `releases/` 旁边的 `release-receipt.json`，拒绝自己用的包和试用包；两个平台的包必须来自同一个提交，草稿里每个平台一份 `app-<平台>.json`，记着这个提交和这个 app 能用哪些组件（取自 receipt 的 `accepts`：它提供什么、各组件最低要哪个版本）。
 
-组件不放在每个版本的 release 里，而是放在 tag 为 `downloads` 的固定 release（预发布，没有时由脚本建）。它是公开的，传上去马上就能下载。脚本先核对每个压缩包的大小和 sha256 与它的条目一致，再传压缩包，最后重读一次目录、并进新条目，先传备份 `components-index.backup.json`，再传 `components-index.json`：
+组件不放在每个版本的 release 里，而是放在 tag 为 `downloads` 的固定 release（预发布，没有时由脚本建）。它是公开的，传上去马上就能下载，所以只有加了 `--downloads` 才会传 `components/` 里的压缩包；不加时只传 `--component` 点名的。脚本先核对每个压缩包的大小和 sha256 与它的条目一致，再传压缩包，最后重读一次目录、并进新条目，先传备份 `components-index.backup.json`，再传 `components-index.json`：
 
 - 同一 id、版本和平台已经在目录里、压缩包也在时不再传，保留已发布的那一份。所以组件内容变了一定要加版本。
 - 已经传上去的包从不覆盖。包在而目录里没有（上次中断）时，内容相同就补进目录，不同就拒绝，要加版本。
