@@ -61,7 +61,7 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 | --- | --- | --- |
 | [Desktop Render Scale](app:settings/render/rnd.scale) | 50% to 100%. The lower, the blurrier; her size stays the same | GPU |
 | [Image Enhancement](app:settings/render/rnd.aa) | Smooths jagged edges. **Supersampling SSAA** is the best and the most costly; **Temporal TAA** may leave trails in fast motion; you can also turn it **Off** | GPU |
-| [Model Triangles](app:settings/render/rnd.detail) | Simplifies her body, hair and clothes; her face stays the same | GPU (small) |
+| [Model Triangles](app:settings/render/rnd.detail) | Simplifies her body and hair; her clothes and face stay the same | GPU (small) |
 | [Texture Resolution](app:settings/render/rnd.texLimit) | The lower, the less memory; patterns blur up close | Memory |
 | [Bloom](app:settings/render/rnd.bloom) | Glowing parts get a soft halo | GPU (small) |
 | [Operator Particles](app:settings/render/rnd.particles) | Particles that come with outfits and motions | GPU (with particles) |

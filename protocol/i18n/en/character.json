@@ -104,7 +104,7 @@
       "sharpen": "Sharpens edges before the final composite; 0 matches the game’s default",
       "texture": "Clothing and accessory patterns stay sharp when seen at an angle",
       "scale": "Lower scales soften edges without changing the Operator’s size",
-      "detail": "Adjust model detail for clothing, hair, and body while preserving facial detail",
+      "detail": "Adjust model detail for hair and body while preserving her clothes and facial detail",
       "texLimit": "Limit large textures to save graphics memory",
       "bloom": "Add a soft glow around bright areas",
       "particles": "Show outfit and motion particles independently of weather",
@@ -125,7 +125,7 @@
       "aa": "SSAA uses the most graphics power. TAA may leave trails during fast motion. Off leaves jagged edges.",
       "texture": "Higher filtering keeps patterns clear at an angle. Lower Texture Resolution to save graphics memory.",
       "scale": "50% halves both dimensions. Only desktop rendering changes. Hit areas, animation speed and the FPS limit stay the same.",
-      "detail": "Simplifies larger body, hair and clothing meshes to the selected percentage. The actual total can be higher to preserve seams, faces and partial outfit replacements.",
+      "detail": "Simplifies larger body and hair meshes to the selected percentage. Clothes and faces keep every triangle, so the actual total is higher than the target.",
       "texLimit": "Limits the longest side of compressed textures with multiple levels. Small patterns may look softer up close. Original files stay intact."
     },
     "capHide": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",
