@@ -6,7 +6,8 @@ Run one at a time and keep the hands off meanwhile: it opens windows of its own,
 them in front. No input is sent: a helper asked to click or type runs with AC_HELPER_INPUT_RECORD, which writes the
 input to stderr instead. Without a visible desktop (ssh) the DESKTOP scenarios are skipped. The speech model stays in
 MODELS; the first run downloads it. app/helpers/mac/Tests/replay.py imports this file on macOS, so nothing here may need
-Windows at import. Ends with `HELPER-WIN: <n> checks, <k> skipped, <m> failed`; exits 1 when one failed.
+Windows at import. Ends with `HELPER-WIN: <n> checks, <k> skipped, <m> failed` and the names of the DESKTOP scenarios it
+skipped; exits 1 when one failed.
 """
 import contextlib
 import ctypes
@@ -1149,8 +1150,9 @@ def browser(checks, helper, exe, *flags):
         return next((w for w in listed if w.get('app_id') == exe and w.get('title') and w['window_id'] not in windows), None)
 
     def open_window(*args):
+        # While the display is off Chromium takes its windows for hidden: a page then has no selection and plays no video.
         started.append(subprocess.Popen([path, f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
-                                         *flags, *args]))
+                                         '--disable-backgrounding-occluded-windows', *flags, *args]))
         window = soon(new_window, 30)
         windows[window['window_id']] = window
         time.sleep(3)  # its toolbar is built and the page's load over
@@ -1233,8 +1235,8 @@ def main(scenarios=None):
     # Coordinates in physical pixels, as the helper's.
     user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
     desktop = bool(user.IsWindowVisible(user.GetDesktopWindow()))  # false in session 0
-    if not desktop:
-        checks.skip('no visible desktop: ' + ', '.join(s.__name__ for s in DESKTOP))
+    unseen = '' if desktop else '; no visible desktop for ' + ', '.join(s.__name__ for s in DESKTOP)
+    checks.skipped += not desktop
     got = fill_models()
     checks.expect(got.state == 'ready', 'MODELS holds the speech model', got)
     Window.base = Window('C12 replay', 0, 0, 200, 80).hwnd
@@ -1246,7 +1248,7 @@ def main(scenarios=None):
             except Exception:
                 checks.expect(False, f'{scenario.__name__} runs to its end', traceback.format_exc())
         print(f'note: {scenario.__name__} took {time.monotonic() - started:.1f} s', flush=True)
-    print(f'HELPER-WIN: {checks.total} checks, {checks.skipped} skipped, {checks.failed} failed')
+    print(f'HELPER-WIN: {checks.total} checks, {checks.skipped} skipped, {checks.failed} failed{unseen}')
     return 1 if checks.failed else 0
 
 
