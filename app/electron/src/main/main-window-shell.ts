@@ -17,7 +17,6 @@ interface MainWindowOptions extends Pick<OnboardingWindowOptions, 'ground' | 'pa
   ending(): void;
   /** Its page would lose something hidden: a close ends it. */
   closes(): boolean;
-  made(win: BrowserWindow): void;
   closed(): void;
 }
 
@@ -80,7 +79,6 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
     });
     void win.loadURL(missing ?? `${ORIGIN}/main.html#${route}`);
     current = { win, page };
-    o.made(win);
     return win;
   };
   const opener = mainWindowOpener({ current: () => current?.win ?? null, make, go: (_win, route) => current?.page.pushRoute(route), firstActivates: o.activate });

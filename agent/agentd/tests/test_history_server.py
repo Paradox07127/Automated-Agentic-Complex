@@ -145,7 +145,7 @@ class StateTest(HistoryServerCase):
         self.assertEqual(self.request("POST", "/speech/playback", body)[0], 200)
         self.assertEqual(self.request("POST", "/speech/playback", {**body, "state": "interrupted", "sample": 44800,
                                                                    "reason": "barge_in"}),
-                         (200, {"applied": True, "why": None}))
+                         (200, {"applied": True, "why": None, "own": False}))
         self.assertTrue(self.server._live_lines)  # the receipt came before the row was written
         self.lines_until_final(response)
         conn.close()

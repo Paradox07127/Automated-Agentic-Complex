@@ -1,14 +1,13 @@
 // The camera and the poses as index.ts wires them to the host link.
 import { configStore } from '../config-store.ts';
 import type { HostLink } from '../renderer/link.ts';
-import { CameraCloseupDriver, type ChatWindow, watchChatShown } from './closeup.ts';
+import { CameraCloseupDriver } from './closeup.ts';
 import { AvatarCamera, type CameraPorts } from './gesture.ts';
 import { AvatarPoses } from './pose.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 interface ShellCameraOptions extends CameraPorts {
-  link: CameraPorts['link'] & Pick<HostLink, 'sendCloseup' | 'sendSetPose' | 'hiddenLayers' | 'on'>;
-  avatarPid(): number | null | undefined;
+  link: CameraPorts['link'] & Pick<HostLink, 'sendCloseup' | 'sendSetPose' | 'hidden' | 'hiddenLayers' | 'speaking' | 'on'>;
 }
 
 export interface ShellCamera {
@@ -16,8 +15,8 @@ export interface ShellCamera {
   closeup: CameraCloseupDriver;
   /** Give its `state` the link's onPoseState. */
   poses: AvatarPoses;
-  /** Each main window: its sessions page drives the close-up. */
-  mainWindow(win: ChatWindow): void;
+  /** She said the first sound of a clause of a line of her own. */
+  spokeUp(): void;
   stop(): void;
 }
 
@@ -31,14 +30,18 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
     }
   };
   const camera = new AvatarCamera(o, settings);
-  const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link, avatarPid: o.avatarPid });
+  const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link });
   const unlink = o.link.on((e) => {
-    if (e.kind === 'hello' || e.kind === 'lost') closeup.refresh();
+    if (e.kind === 'hello' || e.kind === 'lost') closeup.end();
+    if (e.kind !== 'message') return;
+    if (e.message.type === 'reaction') closeup[e.message.phase](e.message.trigger);
+    if (e.message.type === 'playback' && !o.link.speaking) closeup.ended('speech');
   });
   const poses = new AvatarPoses(o);
   return {
     camera, closeup, poses,
-    mainWindow: (win) => watchChatShown(win, (shown) => closeup.panel(shown)),
-    stop: () => { unlink(); closeup.stop(); },
+    // A clause may be over by the time agentd says whose it is.
+    spokeUp: () => { if (o.link.speaking) closeup.began('speech'); },
+    stop: () => { unlink(); closeup.end(); },
   };
 }

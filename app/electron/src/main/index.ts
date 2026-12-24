@@ -383,6 +383,7 @@ const reports = rendererReports({
   log: hostlinkLog,
   companionLog,
   speechChanged: () => collaboration.speaks(hostLink.speaking),
+  spokeUp: () => camera.spokeUp(),
   playbackChanged: () => desktop?.pushState(),
   motionEdits: (character, edits) => hostLink?.saveMotionEdits(character, edits),
   withBodyState: forwarding.withBodyState,
@@ -436,7 +437,7 @@ const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
 looks.start();
 const lookThumbs = new LookThumbs({ dir: join(supportDir, 'look-thumbs'), link: hostLink,
   log: companionLog });
-const camera = shellCamera({ link: hostLink, configPath, avatarPid: () => renderer.pid,
+const camera = shellCamera({ link: hostLink, configPath,
   save: (values) => saveSettings(configPath, values), settingsChanged: (keys) => settingsChanges.changed(keys),
   restartAvatar: () => { void renderer.restart(); },
   figure: avatarFigure,
@@ -756,6 +757,7 @@ function settingsKeysChanged(keys: string[]): void {
     restartServices('voice engine', 'changed', SERVICE_IDS.filter(isVoice));
   }
   if (['plugins.card_game', 'voice_provider'].some((key) => keys.includes(key)) && agentdState.kind === 'running') downloadNeeded();
+  if (keys.includes('render_camera_auto_closeup')) camera.closeup.end();
   if (keys.includes('dance_cache_gb')) void dances?.trim().catch((e: unknown) => companionLog(`AVATAR dance cache not trimmed: ${errorText(e)}`));
 }
 const sharedBlacklist = readsUser || process.argv.includes('--control')
@@ -1170,7 +1172,7 @@ const mainWindow = shellMainWindow({
   ...pageWindow, appearance: applyAppearanceNow,
   missingPage: () => (serve ? null : webMissingPage()),
   register: (contents, page) => pages.set(contents.id, { surface: 'main', page }),
-  ending: endLiveFollows, closes: () => mocap.active, made: (win) => camera.mainWindow(win), closed: () => installs.told(),
+  ending: endLiveFollows, closes: () => mocap.active, closed: () => installs.told(),
 });
 const openMainAt = mainWindow.open;
 
@@ -1313,10 +1315,7 @@ function opsContext(surface: Surface): OpsContext {
         captures?.saved();
       },
     },
-    settingsChanges, settingsChanged: (keys) => {
-      settingsKeysChanged(keys);
-      if (keys.includes('render_camera_auto_closeup')) camera.closeup.refresh();
-    },
+    settingsChanges, settingsChanged: settingsKeysChanged,
     openOnboarding: () => guide.begin(),
     quit: () => app.quit(),
     adjustCamera: () => camera.camera.begin(),
@@ -1418,6 +1417,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   renderer.setEnabled(!hidden);
   if (hidden) {
     annotations.clear();
+    camera.closeup.end();
     // The service revokes sharing on hide. Drop the window immediately so an outstanding
     // draft_begin reply cannot open the microphone after the character disappears.
     collaboration.show(null);

@@ -691,7 +691,7 @@
       "sharpen": "sharpen clarity sharpness quality",
       "zoom": "camera zoom closer close-up framing",
       "sway": "camera sway breathing subtle motion handheld",
-      "closeup": "camera close-up auto chat session push in",
+      "closeup": "camera close-up auto pat pinch speak up push in",
       "track": "dance MMD full screen center in place camera camera track stage",
       "bustYaw": "upper body camera orbit horizontal rotate facing yaw",
       "bustPitch": "upper body camera tilt angle facing pitch",

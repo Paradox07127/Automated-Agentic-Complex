@@ -67,6 +67,21 @@ class NoticedAnswerTest(PlaybackCase):
                 self.assertEqual(text.count(part), 1, repr(text))
 
 
+class OwnLineTest(PlaybackCase):
+    """The camera moves in on a line she says unasked, by the answer to its receipt."""
+
+    def test_a_receipt_says_whether_the_line_is_her_own(self):
+        for source, line_id, own in (("text", "t1", False), ("proactive", "p1", True), ("announce", "announce-7", True), ("gift", "g1", False)):
+            with self.subTest(source=source):
+                before = len(self.tts.bodies)
+                self.server.start_line(line_id, "一句话", source=source, scripted=("say", "你好呀。"))
+                self.assertTrue(wait_for(lambda: len(self.tts.bodies) > before))
+                speech_id = self.tts.bodies[-1][1]["speech_id"]
+                self.assertEqual(self.receipt(speech_id, "started"), (200, {"applied": True, "why": None, "own": own}))
+                self.receipt(speech_id, "ended", 2 * HALF)
+                self.assertTrue(wait_for(lambda: not self.server._live_lines))
+
+
 class CutLineFactTest(PlaybackCase):
     """A cut line kept as heard leaves with a fact its heard part said, once a newer line used other facts."""
     CAT, FIRST = "我养了一只橘猫，记得吗", "你养了一只橘猫啊。"

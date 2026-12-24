@@ -1,26 +1,22 @@
-// The conversation close-up: with `render_camera_auto_closeup` = `session` she comes near while the main window's chat page
-// stays shown, and goes back once it stays hidden.
+// The close-up on events: with `render_camera_auto_closeup` = `events` she comes near while the user pats her head or pinches her
+// cheek, and while she says a line of her own.
 import { afterSeconds } from '../../common/sleep.ts';
+
+type CloseupEvent = 'pat' | 'pinch' | 'speech';
 
 interface CloseupPorts {
   /** config.json `render_camera_auto_closeup`. */
   setting(): unknown;
-  link: { readonly connected: boolean; sendCloseup(on: boolean): boolean };
-  /** Tells one avatar process's connections from the next's. */
-  avatarPid(): number | null | undefined;
+  link: { readonly hidden: boolean; sendCloseup(on: boolean): boolean };
 }
 
-/** Seconds the page has to stay shown or hidden. */
-const ENTER_DELAY = 0.8, EXIT_DELAY = 3;
+/** Seconds from the end of the last event until she goes back; a line's pauses between clauses are shorter. */
+const EXIT_DELAY = 1.5;
 
 export class CameraCloseupDriver {
-  private visible = false;
-  private changedAt = -Infinity;
-  /** `visible` after the delays. */
-  private wanted = false;
-  /** The last value a link took; a new link to the same avatar process may still hold a `true`. */
-  private sentOn = false;
-  private sentPid: number | null = null;
+  private readonly running = new Set<CloseupEvent>();
+  /** Until a link takes the `false`: a new link to the same avatar process still holds the `true`. */
+  private near = false;
   private cancel = () => {};
   private readonly ports: CloseupPorts;
 
@@ -28,52 +24,21 @@ export class CameraCloseupDriver {
     this.ports = ports;
   }
 
-  panel(visible: boolean): void {
-    this.visible = visible;
-    this.changedAt = performance.now() / 1000;
-    this.refresh();
+  began(event: CloseupEvent): void {
+    if (this.ports.link.hidden || this.ports.setting() !== 'events') return;
+    this.running.add(event);
+    this.cancel();
+    if (!this.near) this.near = this.ports.link.sendCloseup(true);
   }
 
-  stop(): void { this.cancel(); }
-
-  /** After a link hello or loss, or a change of the setting. */
-  refresh(): void {
-    this.stop();
-    const { link } = this.ports;
-    const wait = this.changedAt + (this.visible ? ENTER_DELAY : EXIT_DELAY) - performance.now() / 1000;
-    if (wait <= 0) this.wanted = this.visible;
-    // The next hello refreshes.
-    if (!link.connected) return;
-    const pid = this.ports.avatarPid() ?? 0, target = this.wanted && this.ports.setting() === 'session';
-    if ((target !== this.sentOn || (target && pid !== this.sentPid)) && link.sendCloseup(target)) {
-      this.sentOn = target;
-      this.sentPid = pid;
-    }
-    // agentd can turn the setting off without a refresh: a held close-up reads it every second.
-    const pending = this.visible !== this.wanted;
-    if (pending || this.sentOn) this.cancel = afterSeconds(pending ? Math.min(1, wait) : 1, () => this.refresh());
+  ended(event: CloseupEvent): void {
+    if (this.running.delete(event) && this.running.size === 0) this.cancel = afterSeconds(EXIT_DELAY, () => this.end());
   }
-}
 
-/** What of a BrowserWindow the chat watch reads. */
-export interface ChatWindow {
-  isVisible(): boolean;
-  isMinimized(): boolean;
-  on(event: 'show' | 'hide' | 'minimize' | 'restore' | 'closed', listener: () => void): unknown;
-  webContents: { getURL(): string; on(event: 'did-navigate' | 'did-navigate-in-page', listener: () => void): unknown };
-}
-
-/** `shown` gets each change of whether `win` shows the chat page. */
-export function watchChatShown(win: ChatWindow, shown: (visible: boolean) => void): void {
-  let last = false;
-  const report = (closed: boolean) => {
-    const route = closed || !win.isVisible() || win.isMinimized() ? '' : URL.parse(win.webContents.getURL())?.hash.slice(1) ?? '';
-    const now = new URL(route, 'http://page').pathname === '/chat';
-    if (now === last) return;
-    last = now;
-    shown(now);
-  };
-  for (const event of ['show', 'hide', 'minimize', 'restore'] as const) win.on(event, () => report(false));
-  win.on('closed', () => report(true));
-  for (const event of ['did-navigate', 'did-navigate-in-page'] as const) win.webContents.on(event, () => report(false));
+  /** She goes back now: the time is up, the setting changed, she hides, or her link began or ended. */
+  end(): void {
+    this.cancel();
+    this.running.clear();
+    if (this.near) this.near = !this.ports.link.sendCloseup(false);
+  }
 }

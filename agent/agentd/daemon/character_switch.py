@@ -240,7 +240,7 @@ class CharacterSwitchMixin:
         self.spatial.wake()
         self.desk.visible(visible)
         voiced = self._voiced
-        if hiding and voiced is not None and (voiced[0].startswith("announce-") or voiced[0] in self._proactive_lines):
+        if hiding and voiced is not None and self.of_her_own(voiced[0]):
             self._cut("hide")
         if hiding:
             self._withdraw_screen("hidden")

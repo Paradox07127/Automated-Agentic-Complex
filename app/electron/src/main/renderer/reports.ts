@@ -23,6 +23,8 @@ interface ReportPorts {
   companionLog(line: string): void;
   /** A speech she plays began or ended. */
   speechChanged?(): void;
+  /** A clause began of a line that is no answer (agentd's `own`). */
+  spokeUp?(): void;
   /** An utterance's `playback()` changed. */
   playbackChanged?(): void;
   /** What the user changed of the character's motions, for the renderer. */
@@ -128,8 +130,9 @@ export function rendererReports(o: ReportPorts) {
       onPlayback: (body: Body<A2c['playback']>) => {
         o.speechChanged?.();
         notePlayback(body);
-        void status('POST', '/speech/playback', body).then((answer) => {
+        void request('POST', '/speech/playback', body).then(({ status: answer, reply }) => {
           if (answer !== 200) o.log(`playback forward speech_id=${body.speech_id} status=${answer}`);
+          else if (body.state === 'started' && reply.own === true) o.spokeUp?.();
         });
       },
       touchSettings: () => touchSettings(o.settings(), shellPlatform()),

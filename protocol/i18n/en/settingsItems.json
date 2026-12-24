@@ -207,7 +207,7 @@
     },
     "render_camera_auto_closeup": {
       "off": "Off",
-      "session": "While Chat Is Open"
+      "events": "Moves In When You Pat or Pinch Her, or She Speaks Up"
     },
     "render_camera_track": {
       "off": "In Place",

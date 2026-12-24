@@ -111,9 +111,9 @@ test('an update keeps the user\'s settings and folders, and carries over what an
   const root = temp(t), app = packagedApp(root);
   const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, { settings_defaulted: _, ...first } = readJSON(configPath);
   const own = { mute: true, share_typed_text: true, model_preference: { custom: true }, support_dir: join(root, 'own-support'), agentd_state_dir: join(root, 'own-state') };
-  writeFileSync(configPath, JSON.stringify({ ...first, ...own, interaction_preset: 'quiet', python: '/old/python', avatar_app: '/Old.app', missing_components: { renderer: 'componentMissing' }, character_catalog: join(root, 'Deleted.app/current.json') }));
+  writeFileSync(configPath, JSON.stringify({ ...first, ...own, interaction_preset: 'quiet', render_camera_auto_closeup: 'session', python: '/old/python', avatar_app: '/Old.app', missing_components: { renderer: 'componentMissing' }, character_catalog: join(root, 'Deleted.app/current.json') }));
   await preparePackaged(app.options, NO_TOOL);
-  assert.deepEqual(readJSON(configPath), { ...first, ...own, interaction_preset: 'balanced', proactive_speech: false });
+  assert.deepEqual(readJSON(configPath), { ...first, ...own, interaction_preset: 'balanced', proactive_speech: false, render_camera_auto_closeup: 'events' });
 });
 
 test('what an earlier agentd kept of the user\'s choices moves into config.json, under what is chosen there', async (t) => {

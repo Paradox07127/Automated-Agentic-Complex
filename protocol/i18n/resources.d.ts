@@ -6310,7 +6310,7 @@ export interface Resources {
         "sharpen": "锐化 清晰度 锐度 画质",
         "zoom": "镜头 缩放 放大 近景 取景",
         "sway": "镜头 晃动 呼吸 微动 手持",
-        "closeup": "镜头 近景 自动 对话 会话 推近",
+        "closeup": "镜头 近景 自动 摸头 捏脸 主动开口 推近",
         "track": "舞蹈 MMD 全屏 居中 原地 镜头 相机轨 舞台",
         "bustYaw": "半身 镜头 绕转 水平 旋转 朝向 yaw",
         "bustPitch": "半身 镜头 俯仰 角度 朝向 pitch",
@@ -7881,7 +7881,7 @@ export interface Resources {
       },
       "render_camera_auto_closeup": {
         "off": "关闭",
-        "session": "停在对话页时"
+        "events": "摸头、捏脸或角色主动开口时推近"
       },
       "render_camera_track": {
         "off": "原地",

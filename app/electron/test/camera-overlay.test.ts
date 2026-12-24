@@ -45,8 +45,8 @@ test('调整镜头 begun in 半身 saves the bust camera on 完成 though the fr
     let o!: ReturnType<typeof overlayWith>;
     const shell = shellCamera({
       link: { connected: true, lastPipeline: null,
-        sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hiddenLayers: [], on: () => () => {} },
-      configPath, avatarPid: () => null, save: (v) => { saved.push(v); }, restartAvatar: () => {},
+        sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
+      configPath, save: (v) => { saved.push(v); }, restartAvatar: () => {},
       figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
       overlay: (camera) => (o = overlayWith(camera)).overlay,
     });

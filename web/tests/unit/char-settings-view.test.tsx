@@ -105,7 +105,7 @@ describe('CharGroup', () => {
     fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
     fireEvent.click(screen.getByRole('switch', { name: '自动近景切换' }));
-    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.closeup': 'session' }));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.closeup': 'events' }));
     await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
     fireEvent.click(resetBtn()!);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));

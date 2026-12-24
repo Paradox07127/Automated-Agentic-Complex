@@ -207,7 +207,7 @@
     },
     "render_camera_auto_closeup": {
       "off": "关闭",
-      "session": "停在对话页时"
+      "events": "摸头、捏脸或角色主动开口时推近"
     },
     "render_camera_track": {
       "off": "原地",

@@ -51,7 +51,7 @@ related: move, wheel, picture, window-play
 | [镜头角度](app:settings/render/rnd.yaw) | 拖动圆点，左右一整圈，上下各 20°。双击回到正面 | 正面 |
 | [镜头缩放](app:settings/render/rnd.zoom) | 100% 到 400%，越大越近 | 100% |
 | [呼吸微动](app:settings/render/rnd.sway) | 放大到看不见脚以后，画面缓慢地轻轻浮动 | 关 |
-| [自动近景切换](app:settings/render/rnd.closeup) | 选「停在对话页时」后，主窗口停在对话页时，镜头约 0.8 秒后推近；离开这一页、隐藏或最小化主窗口约 3 秒后恢复 | 关 |
+| [自动近景切换](app:settings/render/rnd.closeup) | 打开后，你摸她的头、捏她的脸，或她主动开口时，镜头马上推近到上半身，结束约 1.5 秒后自己拉回。拖着她、她坐在窗口上、扶着窗口边、走开让路或跳舞时不推近 | 关 |
 
 「镜头」标题右边的「调整镜头」按钮，打开的就是上一节的面板。
 

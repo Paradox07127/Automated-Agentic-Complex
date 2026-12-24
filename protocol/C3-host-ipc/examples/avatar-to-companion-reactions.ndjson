@@ -1,4 +1,5 @@
 {"v":1,"type":"hello","role":"avatar","pid":4711,"protocol":3,"character":"aster","capabilities":[]}
-{"v":1,"type":"reaction","trigger":"pat"}
-{"v":1,"type":"reaction","trigger":"pat"}
-{"v":1,"type":"reaction","trigger":"pinch"}
+{"v":1,"type":"reaction","trigger":"pat","phase":"began"}
+{"v":1,"type":"reaction","trigger":"pat","phase":"ended"}
+{"v":1,"type":"reaction","trigger":"pinch","phase":"began"}
+{"v":1,"type":"reaction","trigger":"pinch","phase":"ended"}

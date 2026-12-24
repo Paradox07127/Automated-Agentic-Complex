@@ -12,19 +12,27 @@
         "pat",
         "pinch"
       ]
+    },
+    "phase": {
+      "enum": [
+        "began",
+        "ended"
+      ]
     }
   },
   "required": [
     "v",
     "type",
-    "trigger"
+    "trigger",
+    "phase"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "v": 1,
       "type": "reaction",
-      "trigger": "pat"
+      "trigger": "pat",
+      "phase": "began"
     }
   ]
 }

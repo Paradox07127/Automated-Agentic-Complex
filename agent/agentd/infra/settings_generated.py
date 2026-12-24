@@ -344,7 +344,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
  {'key': 'render_camera_sway', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'render_camera_auto_closeup',
   'kind': 'choice',
-  'options': ['off', 'session'],
+  'options': ['off', 'events'],
   'default': 'off',
   'restart': 'none'},
  {'key': 'bust_camera_yaw',

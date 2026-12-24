@@ -207,7 +207,7 @@
     },
     "render_camera_auto_closeup": {
       "off": "OFF",
-      "session": "会話ページの表示中"
+      "events": "なでた時・ほっぺをつまんだ時・自分から話す時に寄る"
     },
     "render_camera_track": {
       "off": "その場",

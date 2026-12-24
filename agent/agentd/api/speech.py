@@ -129,7 +129,8 @@ class SpeechMixin:
             return self.json(400, {"error": "invalid_payload"})
         applied, why = self.server.playback(body["speech_id"], body["state"], body["sample"], body["rate"],
                                             body.get("reason"))
-        self.json(200, {"applied": applied, "why": why})
+        turn = self.server.speech.turn_of(body["speech_id"])
+        self.json(200, {"applied": applied, "why": why, "own": turn is not None and self.server.of_her_own(turn)})
 
     def _turn_cancel(self, body):
         generation, line_id = body.get("generation"), body.get("line_id")

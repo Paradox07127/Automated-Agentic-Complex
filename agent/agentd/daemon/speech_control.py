@@ -37,6 +37,10 @@ HOLD_S = 10.0  # seconds a hold lasts after the shell last asked for it
 
 
 class SpeechControlMixin:
+    def of_her_own(self, turn_id):
+        """Whether she says it unasked: an announcement or a proactive line."""
+        return turn_id.startswith("announce-") or turn_id in self._proactive_lines
+
     def playback(self, speech_id, state, sample, rate, reason):
         applied, why = self.speech.receipt(speech_id, state, sample, rate, reason)
         self._playback_traced(speech_id, state, reason)

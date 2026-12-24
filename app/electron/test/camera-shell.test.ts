@@ -1,33 +1,24 @@
 // src/main/camera/shell.ts as index.ts wires it, over a real HostLink and a fake avatar on its socket: `camera_gesture`
-// saves the camera to a temporary config.json, her list sends the stored pose lock again, `pose_state` reaches the poses and
-// the sessions page asks for the close-up.
+// saves the camera to a temporary config.json, her list sends the stored pose lock again, `pose_state` reaches the poses, and
+// a pat, a pinch or a line of her own asks for the close-up.
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { type ShellCamera, shellCamera } from '../src/main/camera/shell.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
+import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
-import { until } from './wait.ts';
-
-
-class FakeWindow extends EventEmitter {
-  url = 'agentic://ui/main.html#/home';
-  readonly webContents = Object.assign(new EventEmitter(), { getURL: () => this.url });
-  isVisible() { return true; }
-  isMinimized() { return false; }
-}
-
-test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on her list, pose_state kept, close-up on the sessions page', async () => {
+import { sleep, until } from './wait.ts';
+test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on her list, pose_state kept', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json'), logs: string[] = [], restarts: string[] = [];
-    writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, render_camera_auto_closeup: 'session', pose_lock: { aster: 'pose_sit' } }));
+    writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, pose_lock: { aster: 'pose_sit' } }));
     let camera: ShellCamera | null = null;
     const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => logs.push(l),
       onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g) });
-    camera = shellCamera({ link, configPath, avatarPid: () => 99,
+    camera = shellCamera({ link, configPath,
       save: (values) => writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), ...values })),
       restartAvatar: () => restarts.push('restart'), figure: () => link.avatarFrame, overlay: null, log: (l) => logs.push(l) });
     await link.start();
@@ -58,12 +49,6 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       assert.deepEqual({ ...a.last('set_pose'), req: 0 }, { v: 1, type: 'set_pose', character: 'aster', id: 'pose_sit', lock: true, req: 0 });
       a.send({ type: 'pose_state', character: 'aster', id: 'pose_sit', locked: true });
       assert.ok(await until(2, () => camera!.poses.current === 'pose_sit' && camera!.poses.locked));
-
-      const win = new FakeWindow();
-      camera.mainWindow(win);
-      win.url = 'agentic://ui/main.html#/chat';
-      win.webContents.emit('did-navigate-in-page');
-      assert.ok(await until(3, () => a.got.some((m) => m.type === 'set_render' && (m.camera as { closeup?: boolean }).closeup === true)), `${a.types()}`);
       assert.deepEqual(restarts, []);
     } finally {
       camera.stop();
@@ -72,3 +57,131 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+/** The camera, the link and the reports as index.ts wires them, a fake avatar, and an agentd that calls the speeches in `own` hers. */
+async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
+  const dir = mkdtempSync(join(tmpdir(), 'closeup-')), configPath = join(dir, 'config.json');
+  const save = (values: Record<string, unknown>) => writeFileSync(configPath, JSON.stringify(values));
+  save(saved);
+  let camera: ShellCamera | null = null;
+  const reports = rendererReports({
+    agentd: { request: async (_method, _path, json) =>
+      ({ status: 200, body: Buffer.from(JSON.stringify({ applied: true, why: null, own: own.includes((json as { speech_id: string }).speech_id) })) }) },
+    agentdRunning: () => false, withBodyState: (put) => put(null), settings: () => ({}), weaponHidden: () => false, log: () => {}, companionLog: () => {},
+    motionEdits: () => {}, spokeUp: () => camera!.spokeUp() });
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
+  camera = shellCamera({ link, configPath, save: () => {}, restartAvatar: () => {}, figure: () => link.avatarFrame, overlay: null, log: () => {} });
+  await link.start();
+  link.rendererStarted();
+  const avatars: FakeAvatar[] = [];
+  const connect = async () => {
+    const a = new FakeAvatar(link, { replies: true });
+    avatars.push(a);
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions'] });
+    assert.ok(await until(2, () => link.connected && a.got.length > 0));
+    return a;
+  };
+  return {
+    camera, link, save, connect,
+    /** Each `closeup` this avatar was sent. */
+    asked: (a: FakeAvatar) => a.got.flatMap((m) => (m.type === 'set_render' && (m.camera as { closeup?: boolean }).closeup !== undefined ? [(m.camera as { closeup: boolean }).closeup] : [])),
+    touch: (a: FakeAvatar, trigger: 'pat' | 'pinch', phase: 'began' | 'ended') => a.send({ type: 'reaction', trigger, phase }),
+    clause: (a: FakeAvatar, speech_id: string, state: 'started' | 'ended') => a.send({ type: 'playback', speech_id, clause_id: 'c', state, sample: 0, rate: 48000 }),
+    close: () => {
+      camera.stop();
+      for (const a of avatars) a.close();
+      link.stop();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+test('a pat and a pinch during it bring her near at once and once, and she goes back 1.5 s after the last of them ends', async () => {
+  const rig = await closeupRig({ render_camera_auto_closeup: 'events' });
+  try {
+    const a = await rig.connect();
+    rig.touch(a, 'pat', 'began');
+    assert.ok(await until(0.5, () => rig.asked(a).length === 1), 'at once');
+    rig.touch(a, 'pinch', 'began');
+    rig.touch(a, 'pat', 'ended');
+    await sleep(1800);
+    assert.deepEqual(rig.asked(a), [true], 'the pinch still holds her near');
+    rig.touch(a, 'pinch', 'ended');
+    await sleep(1200);
+    assert.deepEqual(rig.asked(a), [true], 'she stays a moment');
+    assert.ok(await until(1, () => rig.asked(a).length === 2));
+    assert.deepEqual(rig.asked(a), [true, false]);
+  } finally {
+    rig.close();
+  }
+});
+
+test('a line of her own brings her near from its first sound to its end, over the pause between clauses and a pat during it; an answer does not', async () => {
+  const rig = await closeupRig({ render_camera_auto_closeup: 'events' }, ['own-1', 'own-2']);
+  try {
+    const a = await rig.connect();
+    rig.clause(a, 'answer', 'started');
+    await sleep(200);
+    rig.clause(a, 'answer', 'ended');
+    assert.deepEqual(rig.asked(a), [], 'an answer');
+    rig.clause(a, 'own-1', 'started');
+    assert.ok(await until(0.5, () => rig.asked(a).length === 1), 'at its first sound');
+    rig.touch(a, 'pat', 'began');
+    rig.touch(a, 'pat', 'ended');
+    rig.clause(a, 'own-1', 'ended');
+    await sleep(800);
+    rig.clause(a, 'own-2', 'started');
+    await sleep(1800);
+    assert.deepEqual(rig.asked(a), [true], 'the line goes on');
+    rig.clause(a, 'own-2', 'ended');
+    assert.ok(await until(2, () => rig.asked(a).length === 2));
+    assert.deepEqual(rig.asked(a), [true, false]);
+  } finally {
+    rig.close();
+  }
+});
+
+test('nothing brings her near while the setting is off or she is hidden; turned off or hidden during a pat, she goes back at once', async () => {
+  const rig = await closeupRig({}, ['own']);
+  try {
+    const a = await rig.connect();
+    const both = async () => {
+      rig.touch(a, 'pat', 'began');
+      rig.clause(a, 'own', 'started');
+      await sleep(200);
+      rig.touch(a, 'pat', 'ended');
+      rig.clause(a, 'own', 'ended');
+    };
+    await both();
+    rig.save({ render_camera_auto_closeup: 'events' });
+    rig.link.setVisible(false);
+    await both();
+    assert.deepEqual(rig.asked(a), []);
+    rig.link.setVisible(true);
+    rig.touch(a, 'pat', 'began');
+    assert.ok(await until(1, () => rig.asked(a).length === 1));
+    rig.camera.closeup.end();
+    assert.ok(await until(0.5, () => rig.asked(a).length === 2));
+    rig.touch(a, 'pat', 'ended');
+    await sleep(1800);
+    assert.deepEqual(rig.asked(a), [true, false], 'and no timer is left');
+  } finally {
+    rig.close();
+  }
+});
+
+test('a link lost during a pat takes her back once the same avatar connects again', async () => {
+  const rig = await closeupRig({ render_camera_auto_closeup: 'events' });
+  try {
+    const first = await rig.connect();
+    rig.touch(first, 'pat', 'began');
+    assert.ok(await until(1, () => rig.asked(first).length === 1));
+    first.close();
+    assert.ok(await until(2, () => !rig.link.connected));
+    const again = await rig.connect();
+    assert.ok(await until(1, () => rig.asked(again).length === 1));
+    assert.deepEqual(rig.asked(again), [false]);
+  } finally {
+    rig.close();
+  }
+});

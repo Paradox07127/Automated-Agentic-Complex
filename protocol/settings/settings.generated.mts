@@ -1192,7 +1192,7 @@ const TABLE = [
     "kind": "choice",
     "options": [
       "off",
-      "session"
+      "events"
     ],
     "default": "off",
     "restart": "none",

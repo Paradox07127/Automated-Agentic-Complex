@@ -283,7 +283,7 @@ export interface A2c {
   pointer: { v: 1; type: 'pointer'; on_her: boolean };
   pose_state: { v: 1; type: 'pose_state'; character: string; id: string | null; locked: boolean };
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
-  reaction: { v: 1; type: 'reaction'; trigger: 'pat' | 'pinch' };
+  reaction: { v: 1; type: 'reaction'; trigger: 'pat' | 'pinch'; phase: 'began' | 'ended' };
   right_drag: { v: 1; type: 'right_drag'; phase: 'down' | 'move' | 'up'; x: number; y: number };
   room_seat: {
     v: 1;
@@ -571,7 +571,7 @@ const A2C: Record<string, Shape> = {
   'pointer': {"type":"object","required":["v","type","on_her"],"properties":{"v":{"const":1},"type":{"const":"pointer"},"on_her":{"type":"boolean"}}},
   'pose_state': {"type":"object","required":["v","type","character","id","locked"],"properties":{"v":{"const":1},"type":{"const":"pose_state"},"character":{"type":"string"},"id":{"type":["string","null"]},"locked":{"type":"boolean"}}},
   'preview': {"type":"object","required":["v","type","message"],"properties":{"v":{"const":1},"type":{"const":"preview"},"message":{"type":"object"}}},
-  'reaction': {"type":"object","required":["v","type","trigger"],"properties":{"v":{"const":1},"type":{"const":"reaction"},"trigger":{"enum":["pat","pinch"]}}},
+  'reaction': {"type":"object","required":["v","type","trigger","phase"],"properties":{"v":{"const":1},"type":{"const":"reaction"},"trigger":{"enum":["pat","pinch"]},"phase":{"enum":["began","ended"]}}},
   'right_drag': {"type":"object","required":["v","type","phase","x","y"],"properties":{"v":{"const":1},"type":{"const":"right_drag"},"phase":{"enum":["down","move","up"]},"x":{"type":"number"},"y":{"type":"number"}}},
   'room_seat': {"type":"object","required":["v","type","head","hand"],"properties":{"v":{"const":1},"type":{"const":"room_seat"},"head":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}},"hand":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}}}},
   'speech_cancelled': {"type":"object","required":["v","type","speech_id","reason"],"properties":{"v":{"const":1},"type":{"const":"speech_cancelled"},"speech_id":{"type":"string"},"reason":{"enum":["client_cancel","playback_failed"]}}},

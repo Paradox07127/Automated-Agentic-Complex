@@ -543,7 +543,7 @@ export class HostLink {
         o.onSurfaceTrack?.({ kind: 'attach', trackId: m.track_id, windowId: m.window_id ?? null });
         break;
       case 'drop': o.onDrop?.({ items: m.items, x: m.x, y: m.y, truncated: m.truncated === true }); break;
-      case 'reaction': o.onReaction?.(m.trigger); break;
+      case 'reaction': if (m.phase === 'began') o.onReaction?.(m.trigger); break;
       case 'pose_state':
         o.log(`pose_state character=${m.character} id=${m.id} locked=${m.locked}`);
         o.onPoseState?.({ character: m.character, id: m.id, locked: m.locked });
@@ -1214,7 +1214,7 @@ export class HostLink {
     return true;
   }
 
-  /** Asks for, or ends, the conversation close-up. */
+  /** Asks for, or ends, the close-up. */
   sendCloseup(on: boolean): boolean {
     const c = this.conn;
     return c !== null && this.command(c, { v: 1, type: 'set_render', camera: { closeup: on } });
