@@ -275,6 +275,13 @@ class ServerTest(unittest.TestCase):
         # Claude closes the hook when the user denies natively, then waits for input.
         self.assertEqual(self.server.registry.snapshot()["sessions"][0]["state"], "awaiting_input")
 
+    def test_the_focus_recap_counts_a_session_once_and_not_a_turn_that_failed(self):
+        self.server.focus.start(25)
+        for session, end in (("A", "Stop"), ("A", "Stop"), ("B", "Stop"), ("C", "StopFailure")):
+            self.log("UserPromptSubmit", session, prompt="go")
+            self.log(end, session)
+        self.assertIn("完成了 2 个智能体会话", self.server.focus.recap(self.server.focus.stop()))
+
     def test_forwarder_prints_the_card_decision(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
             token_file = os.path.join(tmp, "hook.token")

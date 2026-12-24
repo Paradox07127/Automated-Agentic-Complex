@@ -32,8 +32,8 @@ class IngestMixin:
             row = after.to_dict() if after else None
             done = [o for o in itertools.takewhile(lambda o: o is not last, reversed(registry.outcomes))
                     if o["kind"] == "done"]
-            if event.kind in ("stop", "stop_failure") and not event.agent_id:
-                self.focus.count("sessions")
+            if event.kind == "stop" and not event.agent_id:
+                self.focus.session_done(":".join(event.key))
             ended = [FOCUS_ENDS[i["state"]] for i in registry.intents_since(seq)
                      if "event" not in i and i["state"] in FOCUS_ENDS]
             if after and after.state in FOCUS_ENDS and after.state != was and not any(

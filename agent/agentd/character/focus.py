@@ -9,7 +9,7 @@ from infra.set_aside import move_aside
 
 MINUTES = range(1, 481)
 COUNTS = ("sessions", "approvals", "reminders")
-RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "处理了 {} 张审批", "reminders": "送达了 {} 条提醒",
+RECAP = {"zh-Hans": {"sessions": "完成了 {} 个智能体会话", "approvals": "处理了 {} 张审批", "reminders": "送达了 {} 条提醒",
                      "app": "{} {} 分钟", "and": "，", "then": "；", "apps": "、", "done": "：{}",
                      "line": "这次专注了 {ran} 分钟{done}。休息 5 分钟？",
                      "names": {"coding": "写代码", "terminal": "终端", "browsing": "浏览网页", "assistant": "用 AI 助手",
@@ -19,7 +19,7 @@ RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "
          "en": {"sessions": "agent sessions done: {}", "approvals": "approvals handled: {}",
                 "reminders": "reminders delivered: {}", "app": "{} {} min", "and": ", ", "then": "; ", "apps": ", ",
                 "done": ": {}", "line": "Focused for {ran} min{done}. Take a 5-minute break?", "names": CATEGORY_NAMES},
-         "ja": {"sessions": "agent セッション {} 件完了", "approvals": "承認 {} 件処理", "reminders": "リマインド {} 件送信",
+         "ja": {"sessions": "エージェントセッション {} 件完了", "approvals": "承認 {} 件処理", "reminders": "リマインド {} 件送信",
                 "app": "{} {} 分", "and": "、", "then": "；", "apps": "、", "done": "：{}",
                 "line": "今回は {ran} 分集中したね{done}。5 分休憩する？",
                 "names": {"coding": "コーディング", "terminal": "ターミナル", "browsing": "ウェブ閲覧",
@@ -38,7 +38,8 @@ class Focus:
         """path: where the running session is kept, None for memory only; language() -> the recap's language code."""
         self.path, self.clock, self.language = path, clock, language
         self.lock = threading.Lock()
-        self.session = None  # {start, end, minutes, started_by, counts, categories: {category: seconds}}
+        self.session = None  # {start, end, minutes, started_by, counts, categories: {category: seconds},
+                             # done: the coding sessions counted}
         self._beat = None
         self._saved_at = None
         self._unread = path is not None
@@ -100,6 +101,13 @@ class Focus:
         with self.lock:
             if self.session is not None:
                 self.session["counts"][kind] += n
+                self._save()
+
+    def session_done(self, ident):
+        with self.lock:
+            if self.session is not None and ident not in (done := self.session.setdefault("done", [])):
+                done.append(ident)
+                self.session["counts"]["sessions"] = len(done)
                 self._save()
 
     def beat(self, category, ts, active):

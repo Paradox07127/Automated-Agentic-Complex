@@ -14,7 +14,7 @@ class FocusTest(unittest.TestCase):
             path = Path(directory) / "focus.json"
             first = Focus(path, clock=lambda: now[0])
             started = first.start(30)
-            first.count("sessions")
+            first.session_done("claude:A")
             now[0] += 600
             again = Focus(path, clock=lambda: now[0])
             self.assertTrue(again.running())
