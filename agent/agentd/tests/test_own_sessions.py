@@ -333,6 +333,32 @@ class UnwritableTranscriptTest(OwnSessionTestCase):
         self.assertIn("hi", [line["text"] for line in manager.lines(again.session_id, 0)[0]])
 
 
+class TranscriptTest(OwnSessionTestCase):
+    def test_a_deletions_checkpoint_waits_for_the_lines_being_read(self):
+        manager, found = self.manager(), []
+        session = OwnSession("claude", self.folder, "x")
+        manager.sessions[session.session_id] = session
+        for text in ("一", "二"):
+            manager.add_line(session, "agent", text)
+
+        def truncate():
+            try:
+                found.append(manager.store.truncate_wal())
+            except sqlite3.Error as error:
+                found.append(str(error))
+        deletion = threading.Thread(target=truncate)
+
+        def row(cursor, values):  # called with the SELECT half read
+            if deletion.ident is None:
+                deletion.start()
+                deletion.join(0.5)
+            return values
+        manager.store.row_factory = row
+        lines, _ = manager.lines(session.session_id, 0)
+        deletion.join(5)
+        self.assertEqual(([line["text"] for line in lines], found), (["一", "二"], [True]))
+
+
 class AdmissionTest(OwnSessionTestCase):
     def test_a_dispatched_task_that_did_not_start_says_why(self):
         db = open_store(Path(self.folder) / "tasks.sqlite")

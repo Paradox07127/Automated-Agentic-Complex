@@ -452,10 +452,12 @@ class SessionManager:
                  for name in HOOK_EVENTS}
         for mode, path in self.settings_paths.items():
             write_secret(path, json.dumps({"permissions": {"ask": CLAUDE_ASK[mode]}, "hooks": hooks}, indent=2))
-        managed = {row[0]: row[1:] for row in store.execute(
-            "SELECT session_id, pinned, archived, revision FROM session_management")}
-        newest = dict(store.execute("SELECT session_id, MAX(seq) FROM own_session_lines GROUP BY session_id"))
-        for row in store.execute(f"SELECT {', '.join(COLUMNS)} FROM own_sessions").fetchall():
+        with store.lock:
+            managed = {row[0]: row[1:] for row in store.execute(
+                "SELECT session_id, pinned, archived, revision FROM session_management")}
+            newest = dict(store.execute("SELECT session_id, MAX(seq) FROM own_session_lines GROUP BY session_id"))
+            rows = store.execute(f"SELECT {', '.join(COLUMNS)} FROM own_sessions").fetchall()
+        for row in rows:
             saved = dict(zip(COLUMNS, row))
             session = OwnSession(saved["target"], saved["cwd"], saved["title"])
             vars(session).update(saved)
@@ -723,7 +725,7 @@ class SessionManager:
             log.exception("own session %s: error line not stored", session.session_id)
 
     def lines(self, session_id, after):
-        with self.lock:
+        with self.lock, self.store.lock:
             if session_id not in self.sessions:
                 return None
             rows = self.store.execute("SELECT seq, role, text, ts FROM own_session_lines"
@@ -732,7 +734,7 @@ class SessionManager:
 
     def last_text(self, session_id):
         """What the engine said last, or the error it ended with; None for a session that is gone."""
-        with self.lock:
+        with self.lock, self.store.lock:
             row = self.store.execute("SELECT text FROM own_session_lines WHERE session_id = ? AND role IN ('agent', 'error')"
                                      " ORDER BY seq DESC LIMIT 1", (session_id,)).fetchone()
         return row and row[0]

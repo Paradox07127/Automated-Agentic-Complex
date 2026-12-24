@@ -242,8 +242,9 @@ class SwitchesMixin:
         if self.timeline is not None:
             counts["typed_values"], texts = self.timeline.clear_typed_text(dry=True), self.timeline.clear_screen(dry=True)
         gone = self.episodes.delete_permissions(revoked, dry=True)
-        counts["task_understanding"] = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0] \
-            + self.coding.clear(dry=True) + texts
+        with self.activity_db.lock:
+            frames = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
+        counts["task_understanding"] = frames + self.coding.clear(dry=True) + texts
         counts["episodes"], counts["facts"] = len(gone), self.memory.derived_count(gone, revoked)
         return counts
 

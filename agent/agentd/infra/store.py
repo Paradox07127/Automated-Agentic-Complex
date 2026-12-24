@@ -173,7 +173,8 @@ _owed = set()  # the open connections whose -wal may still hold deleted rows
 
 
 class StoreConnection(sqlite3.Connection):
-    """lock: its users on several threads hold it around a transaction; each statement takes it too."""
+    """lock: its users on several threads hold it around a transaction and until a SELECT's rows are
+    read, as a checkpoint fails meanwhile; each statement takes it too."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

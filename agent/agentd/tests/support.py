@@ -322,7 +322,7 @@ def model_services(server, root, db, lock=None):
     from infra.secrets import MemorySecrets
     from models.model_backends import ModelSettings
     from models.usage import UsageMeter
-    server.models, server.usage = ModelSettings(root, MemorySecrets()), UsageMeter(db, lock=lock)
+    server.models, server.usage = ModelSettings(root, MemorySecrets()), UsageMeter(db, lock=lock or db.lock)
 
 
 def wait_for(predicate, timeout=5.0, step=0.02):
