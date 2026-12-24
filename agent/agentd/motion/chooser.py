@@ -128,19 +128,6 @@ class PoseFamilies:
         return self.clips[clip][0] if clip in self.clips else None
 
 
-def _outside_bust(row):
-    if "fits_bust" in row:
-        return not row["fits_bust"]
-    stances = {row["stance_start"], row["stance_end"]}
-    if not stances.isdisjoint(("air", "sit", "floor", "lie")):
-        return True
-    if "move" not in stances:
-        return False
-    root = row.get("root_motion")
-    excursion = lambda axis, limit: any(abs(x) > limit for x in root[axis])  # noqa: E731
-    return not root or not excursion("yaw", 1) or excursion("x", 0.01) or excursion("z", 0.01)
-
-
 def _object(value):
     return value if isinstance(value, dict) else {}
 
@@ -183,11 +170,8 @@ class Pack:
             self.entries[clip].hold_policy = "while_requested"
         metadata = table("interaction/motion-metadata.json")["clips"]
         self.stances = {c: (r["stance_start"], r["stance_end"]) for c, r in metadata.items()}
-        self.outside_bust = {c for c, row in metadata.items() if _outside_bust(row)}
-        for name in ("locomotion.json", "directional-locomotion.json"):
-            doc = _optional(lambda: pack_rows.find(root, pack, "interaction", name))
-            self.outside_bust.update(c for role, c in (doc.get("clips") or {}).items() if role.startswith("walk"))
-            self.outside_bust.update(r["clip"] for r in doc.get("profiles") or [])
+        # The renderer measures a clip without the mark itself and refuses it when it does not fit.
+        self.outside_bust = {c for c, row in metadata.items() if not row.get("fits_bust", True)}
         # A stationary intro must not take us into a walk or strand us before a flying exit.
         previous = {}
         for clip, entry in self.entries.items():

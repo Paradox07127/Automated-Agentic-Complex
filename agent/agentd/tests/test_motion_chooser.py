@@ -500,25 +500,7 @@ class MotionSettingsTest(unittest.TestCase):
                 self.assertLess(len(show.plays), 60)
                 self.assertEqual(show.body.clip(), chooser.pack.overview)
 
-    def test_bust_framing_skips_travel_including_its_lead_in_until_full(self):
-        root = prefs_pack(self.root / "travel")
-
-        def metadata(d):
-            d["clips"]["glance"]["stance_end"] = "air"
-            d["clips"]["crouch"].update(stance_start="stand", stance_end="move")
-            d["clips"]["nod"].update(stance_end="move", root_motion={"yaw": [0, 90], "x": [0, 0], "z": [0, 0]})
-        edit(root, "interaction/motion-metadata.json", metadata)
-        edit(root, "animation/intent-motion-map.json", lambda d: d["clips"]["shrug"].update(next="glance"))
-        chooser = MotionChooser(root)
-        chooser.set_framing("bust")
-        show = Show(chooser)
-        clips = self.clips(show)
-        self.assertIn("nod", clips)
-        self.assertFalse({"glance", "shrug", "crouch"} & clips)
-        chooser.set_framing("full")
-        self.assertIn("crouch", self.clips(show))
-
-    def test_bust_framing_follows_the_packs_marks(self):
+    def test_bust_framing_leaves_out_what_the_pack_marks_and_its_lead_in_until_full(self):
         root = prefs_pack(self.root / "marks")
 
         def metadata(d):
@@ -532,3 +514,5 @@ class MotionSettingsTest(unittest.TestCase):
         clips = self.clips(show)
         self.assertIn("stretch", clips)
         self.assertFalse({"nod", "shrug"} & clips)
+        chooser.set_framing("full")
+        self.assertIn("nod", self.clips(show))

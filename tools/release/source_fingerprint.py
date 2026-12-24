@@ -26,7 +26,7 @@ CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters
     'characters/agentic_complex_build/motion_families.py', 'characters/agentic_complex_build/mesh_codec.py',
     'characters/agentic_complex_build/efmi_geometry.py', 'characters/agentic_complex_build/mod_settings.py',
     'characters/agentic_complex_build/texture_mips.py', 'characters/agentic_complex_build/texture_dhash.py',
-    'characters/agentic_complex_build/package_copy.py')
+    'characters/agentic_complex_build/package_copy.py', 'characters/agentic_complex_build/clip_measure.py')
 CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic_complex_build/motion_import/',
     'characters/agentic_complex_build/model_import/')
 # What build_components' stage_mocap and stage_motion copy: each directory's own .py files but those that begin so.
