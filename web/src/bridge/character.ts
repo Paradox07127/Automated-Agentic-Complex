@@ -166,6 +166,8 @@ export interface HeldFile {
   also: HeldKind[];
   model: HeldModel | null;
   error: { code: string; detail: string } | null;
+  /** The name of a motion's music. */
+  bgm?: string;
 }
 
 type Refused = { ok: false; reason: string; detail?: string };
@@ -203,8 +205,10 @@ export type CharacterOps = ImportStateOps & {
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
   /** Makes a character of the model `index`, outside the switch; a rebuild keeps her name. */
   import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string }): Promise<ModelImportResult>;
-  /** Adds the motion or the appearance to the current character; `character_changed` when she is not `character`. */
-  import(request: { step: 'start'; task: string; index: number; as: 'motion'; character: string }): Promise<MotionImportResult>;
+  /** Asks for the music of the motion `index` and answers its name. */
+  import(request: { step: 'music'; task: string; index: number }): Promise<{ ok: true; bgm: string } | Refused>;
+  /** Adds the motion, with its music when `music`, or the appearance to the current character; `character_changed` when she is not `character`. */
+  import(request: { step: 'start'; task: string; index: number; as: 'motion'; character: string; music: boolean }): Promise<MotionImportResult>;
   import(request: { step: 'start'; task: string; index: number; as: 'outfit'; character: string }): Promise<OutfitImportResult | Refused>;
   /** The files `indices` handed to the dance page together as `drop`. */
   import(request: { step: 'start'; task: string; indices: number[]; as: 'dance' }): Promise<{ ok: true; drop: string } | Refused>;
@@ -217,14 +221,10 @@ export type CharacterOps = ImportStateOps & {
   lastChange(): Promise<LibraryChange | null>;
   /** Of the change `id` alone: `nothing_to_undo` once another is the last. */
   undo(id: string): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }>;
-  /** What the user added to `id`, each of which the export can leave out; `voice`: her voice is never exported. */
-  exportContents(id: string): Promise<{ ok: true; items: ExportItem[]; voice: boolean } | { ok: false; reason: string; detail?: string }>;
-  /** Writes `id`'s package where the user picks, without the additions `leftOut`. */
-  exportPackage(id: string, leftOut: Pick<ExportItem, 'kind' | 'id'>[]): Promise<{ ok: true; file: string } | { ok: false; reason: string; detail?: string }>;
-  importMotion(): Promise<MotionImportResult>;
+  /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
+  exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;
   /** Her library motion `id` (agentd's `/motions/library`) joins `character`'s motion table; `title` names it while it runs. Resolves once the avatar is back with it; `already_imported` when it is there. */
   addHerMotion(character: string, id: string, title: string): Promise<MotionImportResult>;
-  importOutfit(): Promise<OutfitImportResult>;
   /** The user picks the mod folder `appearanceId` was imported from: kept for her next versions, and she gets the outfit if her package lacks it. */
   outfitFolder(character: string, appearanceId: string): Promise<OutfitImportResult>;
   removeOutfit(character: string, appearanceId: string): Promise<OutfitRemoveResult>;

@@ -4,6 +4,7 @@ import type { CharacterEntry, CharacterOps, HeldFile, HeldModel, ImportInspectio
 import { routes as packaged } from '../../mock/binding';
 import type { MockRoute } from '../../mock/types';
 import { busyReply, type fakeImports } from './imports';
+import type { fakeOutfit } from './outfit';
 
 const picture = (label: string, from: string, to: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><linearGradient id="g" x2="0" y2="1"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient><rect width="96" height="96" fill="url(#g)"/><circle cx="48" cy="40" r="18" fill="#fff8"/><path d="M14 96a34 34 0 0 1 68 0z" fill="#fff8"/><title>${label}</title></svg>`)}`;
@@ -57,7 +58,16 @@ const origin = (m: HeldModel): ModelOrigin => ({ kind: 'model', base: 'voice_a',
 /** The editable fields of model_tool.py's CARD. */
 const BLANK = { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
-export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean, query: () => URLSearchParams) {
+/** A dropped file by its name alone: a song beside one motion is its music, and what is no motion is a mod. */
+function dropped(files: File[]): HeldFile[] {
+  const names = files.map((f) => f.name), song = names.find((n) => /\.(wav|mp3)$/i.test(n)), rest = names.filter((n) => n !== song);
+  return rest.map((file, index) => {
+    const motion = /\.(bvh|glb|gltf|vrma|fbx)$/i.test(file);
+    return { index, file, kind: motion ? 'motion' : 'outfit', also: [], model: null, error: null, ...(motion && song && rest.length === 1 && { bgm: song }) };
+  });
+}
+
+export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typeof fakeImports>, outfit: ReturnType<typeof fakeOutfit>, still: boolean, query: () => URLSearchParams) {
   const mine: CharacterEntry[] = query().get('own') === '1' ? [own('whale', '大肥鱼', origin(DENIED))] : [];
   const overrides: Record<string, Record<string, unknown>> = {};
   let last: { task: string; files: HeldFile[]; packages: PackageCandidate[]; rebuild: string | null } | null = null;
@@ -85,20 +95,25 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
       return reason === null ? { ...base, outcome: 'installed' } : { ...base, outcome: 'error' in c ? 'failed' : 'skipped', reason };
     }) };
   };
-  type Request = { step: string; task?: string; rebuild?: string; name?: string; items?: { index: number; replace: boolean }[] };
-  const run = async (r: Request) => {
+  type Request = { step: string; task?: string; rebuild?: string; name?: string; items?: { index: number; replace: boolean }[];
+    index?: number; as?: string; music?: boolean };
+  const run = async (r: Request, files?: File[]) => {
     if (r.step === 'cancel') {
       if (converting === null || converting.task !== r.task) return { ok: false };
       converting.stopped = true;
       return { ok: true };
     }
     if (r.step === 'inspect' && r.task === undefined) {
+      if (files) return inspected({ files: dropped(files), packages: [] });
       const again = mine.find((c) => c.id === r.rebuild);
       return again ? inspected({ files: [SOURCE], packages: [] }, again.id) : inspected({ files: [], packages: PACKAGES });
     }
     if (last === null || last.task !== r.task) return refuse('scan_gone', '识别结果已失效，请重新导入');
     const { packages, rebuild } = last;
     if (r.items) return install(r.items, packages);
+    if (r.step === 'music') return { ok: true, bgm: 'song.wav' };
+    if (r.as === 'motion') return importMotion(last.files[r.index!]!.file.replace(/\.[^.]*$/, ''), r.music === true).catch(busyReply);
+    if (r.as === 'outfit') return progressed('outfit', last.files[r.index!]!.file, still ? 0 : 400, outfit.make).catch(busyReply);
     const conversion = (converting = { task: r.task!, stopped: false });
     return progressed('package', r.name!, still ? 0 : 8000, () => {
       if (conversion.stopped) return refuse('cancelled');

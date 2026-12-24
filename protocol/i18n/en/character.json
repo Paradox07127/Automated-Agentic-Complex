@@ -278,13 +278,7 @@
   "importPane": {
     "busy": "The last change hasn’t finished yet",
     "running": "Importing…",
-    "start": "Import Motion…",
-    "hint": "Choose a motion file, with an optional background music track",
-    "drop": "You can also drag and drop motion files onto the Operator on your desktop",
-    "progress": "Import progress",
-    "untitled": "Motion",
-    "stage": "Importing Motion │ {{stage}}",
-    "failed": "Import failed",
+    "readFailed": "Could not read imported motions: {{error}}",
     "rename": "Rename",
     "removeNote": "You can undo this under “···” of the Operator Package for 7 days, until the next change; the Operator will reload"
   },
@@ -524,8 +518,7 @@
     },
     "switches": "Motion switches",
     "generate": "Generate and try",
-    "switching": "Switching",
-    "importPaused": "The Operator view isn’t running; import is paused"
+    "switching": "Switching"
   },
   "save": {
     "refused": {
@@ -841,6 +834,7 @@
     "languageShort": "Language not supported"
   },
   "importer": {
+    "chooseMusic": "Choose Music…",
     "title": "Import “{{name}}”",
     "rebuildTitle": "Rebuild “{{name}}”",
     "titleMany_one": "Import {{count}} File",

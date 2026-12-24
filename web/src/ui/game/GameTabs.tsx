@@ -20,7 +20,6 @@ export interface GameTabsProps {
   value: string;
   label: string;
   onChange: (id: string) => void;
-  onReselect?: ((id: string) => void) | undefined;
 }
 
 // btnprofiletab_open / _close: the dark plate grows rightwards from 143 px short of the cell.
@@ -62,7 +61,7 @@ function fitTabs(widths: number[], avail: number, gap: number, headGap: number, 
   return keep;
 }
 
-export function GameTabs({ tabs, value: current, label, onChange, onReselect }: GameTabsProps) {
+export function GameTabs({ tabs, value: current, label, onChange }: GameTabsProps) {
   const { t: tr } = useTranslation('game');
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const head = useRef<HTMLDivElement>(null);
@@ -160,7 +159,7 @@ export function GameTabs({ tabs, value: current, label, onChange, onReselect }: 
                 hidden={!shown(i)}
                 data-tab={t.id}
                 data-dormant={t.dormant ? '' : undefined}
-                onClick={() => (t.id !== current ? onChange(t.id) : onReselect?.(t.id))}
+                onClick={() => t.id !== current && onChange(t.id)}
               >
                 <i className={styles.hatch} aria-hidden="true" />
                 {(on || t.id === leaving) && (

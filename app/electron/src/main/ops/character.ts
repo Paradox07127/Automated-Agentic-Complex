@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, posix } from 'node:path';
-import { MMD_SYNC_IDLE, type MmdScan, MOTION_EXTENSIONS } from '../../../../../protocol/ui-bridge/motion.mts';
+import { MMD_SYNC_IDLE, type MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
@@ -37,7 +37,7 @@ import type { CharacterPackage } from '../character-package.ts';
 import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS } from './avatar.ts';
 import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
-import type { ImportedMotion, MmdDetail, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
+import type { ImportedMotion, MmdDetail, MotionImportResult, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
 import { watch } from './events.ts';
 import { holdingMotions, idleCharacter, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
@@ -235,7 +235,7 @@ async function newMotion(ctx: OpsContext, character: string, result: Json): Prom
 
 /** motion_tool's import of what `choose` answers (null: cancelled) into the current character (`expected`: editing). */
 export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: string; bgm: string | null } | null>,
-  expected: string | null = null): Promise<OpAnswer<'character.importMotion'>> {
+  expected: string | null = null): Promise<MotionImportResult> {
   return replying(() => choosing(ctx, expected, choose, async ({ source, bgm }, library, character) => {
     const action = await imports(ctx).tracker.run('motion', motionImportTitle(source), async (progress) => newMotion(ctx, character, await run(ctx, 'motion_tool',
       ['import', ...forHer(library, character), '--source', source, ...(bgm === null ? [] : ['--bgm', bgm])], progress, quitting.signal)),
@@ -267,7 +267,7 @@ async function onOutfit<T>(work: Promise<T>): Promise<T> {
 }
 
 /** `reload`: after an import that changed her package. */
-async function outfitFrom(ctx: OpsContext, library: string, character: string, source: string, more: string[], reload: () => Promise<void>): Promise<OpAnswer<'character.importOutfit'>> {
+async function outfitFrom(ctx: OpsContext, library: string, character: string, source: string, more: string[], reload: () => Promise<void>): Promise<OpAnswer<'character.outfitFolder'>> {
   const name = basename(source);
   let made = false;
   const line = await imports(ctx).tracker.run('outfit', name, async (progress) => {
@@ -286,7 +286,7 @@ async function outfitFrom(ctx: OpsContext, library: string, character: string, s
 }
 
 /** outfit_tool's import of the mod folder `choose` answers (null: cancelled) into the current character (`expected`: editing). */
-function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, expected: string | null = null, more: string[] = []): Promise<OpAnswer<'character.importOutfit'>> {
+function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, expected: string, more: string[] = []): Promise<OpAnswer<'character.outfitFolder'>> {
   return onOutfit(choosing(ctx, expected, choose, (source, library, character) =>
     outfitFrom(ctx, library, character, source, more, () => reloadAvatar(ctx))));
 }
@@ -607,6 +607,11 @@ export function endLiveFollows(): void {
   for (const end of liveFollowEnds) end();
 }
 
+/** An inspected file; `bgm`: the music file a motion was given. */
+interface InspectedFile { path: string; held: HeldFile; bgm?: string | undefined }
+
+const holds = ({ held }: InspectedFile, kind: unknown) => kind === held.kind || held.also.some((k) => k === kind);
+
 /** A model's conversion under way; once `installing` it cannot be cancelled. */
 interface Conversion { task: string; stop: AbortController; installing: boolean; ended: Promise<void> }
 
@@ -632,7 +637,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** The packages of an inspection, until their install or the next inspection. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
   /** The files of the last `character.import` inspection, until the next; `rebuild`: the installed character they are the kept source of. */
-  let inspected: { task: string; files: { path: string; held: HeldFile }[]; packages: PackageCandidate[]; rebuild: { id: string; name: string } | null } | null = null;
+  let inspected: { task: string; files: InspectedFile[]; packages: PackageCandidate[]; rebuild: { id: string; name: string } | null } | null = null;
   let inspecting: AbortController | null = null;
   let converting: Conversion | null = null;
   /** The damaged characters of the page's last roster and their package files. */
@@ -753,7 +758,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** The inspection as the page gets it: the packages by candidate, every other file by its index. */
   function inspectionReply({ task, files, packages }: NonNullable<typeof inspected>): Json {
     return { ok: true, task, packages,
-      files: files.flatMap(({ path, held }, index) => (held.kind === 'package' ? [] : [{ index, file: basename(path), ...held }])) };
+      files: files.flatMap(({ path, held, bgm }, index) => (held.kind === 'package' ? [] : [{ index, file: basename(path), ...held, ...(bgm && { bgm: basename(bgm) }) }])) };
   }
 
   /** `character.import`'s first step; `null` for a request that is none of its forms. The last one started wins. */
@@ -786,13 +791,20 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (signal.aborted || paths.length === 0) throw fail('cancelled');
     }
     base ??= await currentCharacter(ctx);
-    const files: { path: string; held: HeldFile }[] = [], picture = pictures();
-    for (const path of paths) {
+    const files: InspectedFile[] = [], picture = pictures();
+    const isMusic = (path: string) => BGM_EXTENSIONS.includes(extensionOf(path)), music = paths.filter(isMusic);
+    for (const path of [...paths.filter((p) => !isMusic(p)), ...music]) {
+      // One song beside one motion is its music; beside dance files it is theirs.
+      const motions = files.filter((f) => holds(f, 'motion'));
+      if (music.length === 1 && path === music[0] && motions.length === 1 && files.every((f) => f.held.kind !== 'dance')) {
+        motions[0]!.bgm = path;
+        continue;
+      }
       files.push({ path, held: await inspectFile(library, path, kept?.member ?? (again ? member as string : null), base, signal, picture) });
       if (signal.aborted) throw fail('cancelled');
     }
     if (again) {
-      again.files[index as number] = files[0]!;
+      again.files[index as number] = { ...files[0]!, bgm: again.files[index as number]!.bgm };
       return inspectionReply(again);
     }
     const holding = files.filter((f) => f.held.kind === 'package').map((f) => f.path);
@@ -803,6 +815,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     // It ends with the page document that asked for it.
     page.subscribe(generation, 'character.import', 0, { subscribe: () => () => letGo(made.task) });
     return inspectionReply(made);
+  }
+
+  /** The music the user picks for the inspected motion `index`; its start takes it when the page keeps it. */
+  async function chooseMusic(request: Json): Promise<Json> {
+    const file = inspected !== null && inspected.task === request.task ? inspected.files[request.index as number] : undefined;
+    if (file === undefined) throw scanGone();
+    const path = await picker.file({ title: i18n.t('appMain:character.chooseBgm'), message: i18n.t('appMain:character.chooseBgmMessage'), extensions: BGM_EXTENSIONS });
+    if (path === null) return CANCELLED;
+    file.bgm = path;
+    return { ok: true, bgm: basename(path) };
   }
 
   /** Drops the inspection `task` and its package check, files and pictures. */
@@ -869,13 +891,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
     const kind = request.as;
     const chosen = (kind !== 'dance' ? [request.index] : Array.isArray(request.indices) ? request.indices : []).map((i) => files[i as number]);
-    const known = chosen.filter((f) => f !== undefined && (kind === f.held.kind || f.held.also.some((k) => k === kind))) as typeof files;
+    const known = chosen.filter((f) => f !== undefined && holds(f, kind)) as typeof files;
     const [file] = known;
     if (file === undefined || known.length !== chosen.length) return null;
     const { character } = request;
     if ((kind === 'motion' || kind === 'outfit') && typeof character !== 'string') return null;
     switch (kind) {
-      case 'motion': return importMotion(ctx, async () => ({ source: file.path, bgm: null }), character as string);
+      case 'motion': return importMotion(ctx, async () => ({ source: file.path, bgm: (request.music === true && file.bgm) || null }), character as string);
       // The dance page's mmd.scan takes the files together, as those of a drop.
       case 'dance': return { ok: true, drop: handDroppedDance(ctx, known.map((f) => f.path)) };
       case 'outfit': return importOutfit(ctx, async () => file.path, character as string);
@@ -1163,7 +1185,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     /** `inspect` tells what each file holds, by a panel (`folder`), a drop on her (`drop`, its token), a drop on the page (`paths`,
      *  from the preload), the source kept of an installed character (`rebuild`, its id) or another model file of an inspected one
-     *  (`task`, `index`, `member`). `start` imports: startImport. `cancel` stops a model's conversion. */
+     *  (`task`, `index`, `member`). `music` picks a motion's music. `start` imports: startImport. `cancel` stops a model's conversion. */
     'character.import': async ([request, paths], page) => {
       const bad = new BridgeFailure('bad_args', 'character.import');
       if (!isObject(request)) throw bad;
@@ -1172,7 +1194,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const catalog = ctx.library?.catalog;
         if (!catalog) throw fail('failed', NO_LIBRARY());
         return request.step === 'inspect' ? inspectImport(dirname(catalog), request, paths, page)
-          : request.step === 'start' ? startImport(catalog, request) : null;
+          : request.step === 'music' ? chooseMusic(request) : request.step === 'start' ? startImport(catalog, request) : null;
       });
       if (reply === null) throw bad;
       return reply;
@@ -1243,22 +1265,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         }
       }
     },
-    'character.importMotion': () => importMotion(ctx, async () => {
-      const source = await picker.file({ title: i18n.t('appMain:character.importMotion'), message: i18n.t('appMain:character.motionFiles'), extensions: MOTION_EXTENSIONS });
-      if (source === null) return null;
-      // A name typed into the panel may be any file; motion_tool would take a dance too.
-      if (!MOTION_EXTENSIONS.includes(extensionOf(source))) throw fail('unsupported_format');
-      // Cancelling the BGM panel imports without BGM.
-      return { source, bgm: await picker.file({ title: i18n.t('appMain:character.chooseBgm'),
-        message: i18n.t('appMain:character.chooseBgmMessage'), extensions: BGM_EXTENSIONS }) };
-    }),
     'character.addHerMotion': ([of, id, title]) => {
       const expected = motionID(of), motion = motionID(id);
       if (expected === null || motion === null || typeof title !== 'string') throw new BridgeFailure('bad_args', 'character.addHerMotion');
       return addHerMotion(ctx, expected, motion, title);
     },
-    'character.importOutfit': () => importOutfit(ctx, () => picker.folder({ title: i18n.t('appMain:character.importOutfit'),
-      message: i18n.t('appMain:character.importOutfitMessage') })),
     'character.outfitFolder': async ([of, id]) => {
       const character = motionID(of), appearance = motionID(id), catalog = ctx.library?.catalog;
       if (character === null || appearance === null || !catalog) throw new BridgeFailure('bad_args', 'character.outfitFolder');

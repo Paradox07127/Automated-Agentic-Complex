@@ -70,7 +70,7 @@ export interface MmdOps {
    *  sorts the files dropped on her instead, once; a token the shell no longer holds is `cancelled`. `reason`: `cancelled` or
    *  motion_tool's code. */
   scan(o: { folder: boolean } | { drop: string }): Promise<MmdScanResult>;
-  /** Imports the plan's bodies in turn, as `character.importMotion` does; each dance is baked for the current character and
+  /** Imports the plan's bodies in turn, as `character.import` does; each dance is baked for the current character and
    *  pending for the others. The scan is gone afterwards. */
   importScan(plan: MmdImportPlan): Promise<MmdImportScanResult>;
   /** Deletes the scan's unpacked files; nothing for another token. */

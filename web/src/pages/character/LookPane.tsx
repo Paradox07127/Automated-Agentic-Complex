@@ -15,7 +15,7 @@ import { explain } from '../../domain/errorText';
 import { ModSettings } from './ModSettings';
 import { importStageLabel } from '../../features/character/useImportState';
 import { monthDay } from './Manage';
-import type { OutfitImport } from './useOutfitImport';
+import type { NewOutfit, OutfitImport } from './useOutfitImport';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import imp from './LookImport.module.css';
 import styles from './LookPane.module.css';
@@ -39,6 +39,10 @@ interface LookPaneProps {
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
   outfit: OutfitImport;
+  /** Opens the import window. */
+  onImport: () => void;
+  landed: NewOutfit | null;
+  onDismiss: () => void;
   importing: ImportState;
   toast: Toast;
   onMods: () => void;
@@ -88,10 +92,8 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
   return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, failed: failedOf?.character === character ? failedOf.why : null, reload };
 }
 
-function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number | undefined }) {
+function Landed({ outfit: l, switches, onDismiss }: { outfit: NewOutfit; switches: number | undefined; onDismiss: () => void }) {
   const { t } = useTranslation('character');
-  const l = outfit.landed;
-  if (!l) return null;
   return (
     <>
       <div className={imp.landed} role="status">
@@ -108,7 +110,7 @@ function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number |
             </>
           )}
         </span>
-        <Btn size="sm" onClick={outfit.dismiss}>
+        <Btn size="sm" onClick={onDismiss}>
           {t('look.landed.dismiss')}
         </Btn>
       </div>
@@ -147,7 +149,9 @@ export function LookPane(p: LookPaneProps) {
   }
   const [removingId, setRemovingId] = useState<string | null>(null);
   const outfitBusy = outfit.state === 'busy' || outfit.removing;
-  const landedOnMod = p.mods != null && outfit.landed?.id === p.lookId;
+  const landed = p.appearances.some((l) => l.id === p.landed?.id) ? p.landed : null;
+  const landedOnMod = p.mods != null && landed?.id === p.lookId;
+  const hidden = p.layers.filter((l) => !l.visible).length;
   const keyOff = p.ro ?? (outfit.state === 'busy' ? t('heads.importing') : outfit.removing ? t('look.removing') : importing.running ? t('look.otherImport') : null);
   const running = importing.running && importing.kind === 'outfit';
   const worn = p.appearances.find((l) => l.id === p.lookId);
@@ -179,7 +183,7 @@ export function LookPane(p: LookPaneProps) {
     <section className={styles.look} aria-label={t('look.label')} data-g="bottomMenu" inert={p.ro != null || undefined} data-ro={p.ro != null || undefined}>
       {p.tab === 'look' && (
         <>
-          {!landedOnMod && <Landed outfit={outfit} switches={undefined} />}
+          {landed && !landedOnMod && <Landed outfit={landed} switches={undefined} onDismiss={p.onDismiss} />}
           <div className={styles.scroll}>
             <SecHead
               variant="panel"
@@ -188,7 +192,7 @@ export function LookPane(p: LookPaneProps) {
               count={t('look.wardrobeCount', { count: p.appearances.length + p.missing.length })}
               right={
                 picker && (
-                  <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => outfit.run()}>
+                  <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={p.onImport}>
                     {t('look.importKey')}
                   </Btn>
                 )
@@ -221,7 +225,7 @@ export function LookPane(p: LookPaneProps) {
                 </div>
               ))}
               {picker && (
-                <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={() => outfit.run()}>
+                <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={p.onImport}>
                   {running && <MicroLabel>{importStageLabel(importing.stage)}</MicroLabel>}
                 </FitAdd>
               )}
@@ -284,7 +288,7 @@ export function LookPane(p: LookPaneProps) {
       )}
       {p.tab === 'mod' && p.mods && (
         <>
-          {landedOnMod && <Landed outfit={outfit} switches={p.mods.length} />}
+          {landed && landedOnMod && <Landed outfit={landed} switches={p.mods.length} onDismiss={p.onDismiss} />}
           <ModSettings character={p.character} appearance={worn ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}

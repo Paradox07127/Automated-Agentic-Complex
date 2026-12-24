@@ -10,10 +10,11 @@ import type { Toast } from '../../shell/feedback';
 import { navigate, navRoute } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import i18next, { pronounOf } from '../../i18n';
-import { firstChoice, firstChoices, genderOf, ImportWindow, inGuide, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, type Readable, ReadingWindow, RunningWindow, switchText, withFolder } from './ImportWindow';
+import { firstChoice, firstChoices, genderOf, ImportWindow, inGuide, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, type Readable, ReadingWindow, RunningWindow, switchText, withChoice, withFolder } from './ImportWindow';
 import { importReason, leftOutGroups, type ImportFailure } from './importText';
 import { motionDone, outfitDone } from './labels';
 import { failed as sceneFailed } from './operatorScene';
+import type { NewOutfit } from './useOutfitImport';
 
 type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'>;
 interface Confirm { at: 'confirm'; held: Held; choices: Choices; rebuild: Rebuild | null; failure: ImportFailure | null; reading: boolean }
@@ -64,7 +65,8 @@ const wear = async (id: string, character: string): Promise<string | null> => {
 export interface ImportOptions {
   current?: Pick<CharacterProfile, 'id' | 'name'> | undefined;
   onSwitch?: ((c: CharacterProfile) => void) | undefined;
-  leave?: ((go: () => void) => void) | undefined;
+  /** Gets an appearance imported alone, once she wears it and while the window is still open. */
+  onOutfit?: ((o: NewOutfit) => void) | undefined;
 }
 
 export interface PackageImport {
@@ -78,7 +80,7 @@ export interface PackageImport {
 }
 
 /** The import flow; `onChanged` gets the ids of the characters installed, none when only her motions or appearances changed. */
-export function usePackageImport(toast: Toast, onChanged: (installed: string[]) => void, { current, onSwitch, leave }: ImportOptions = {}): PackageImport {
+export function usePackageImport(toast: Toast, onChanged: (installed: string[]) => void, { current, onSwitch, onOutfit }: ImportOptions = {}): PackageImport {
   const [phase, setPhase] = useState<Phase | null>(null);
   // The latest read answers; a closed window's does not.
   const reads = useRef(0);
@@ -91,8 +93,8 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
   const shown = useRef(phase);
   shown.current = phase;
   // A run ends on the page as it is then.
-  const page = useRef({ onChanged, current, onSwitch, leave });
-  page.current = { onChanged, current, onSwitch, leave };
+  const page = useRef({ onChanged, current, onSwitch, onOutfit });
+  page.current = { onChanged, current, onSwitch, onOutfit };
   // A drop's token is read once; an effect may run twice.
   const taken = useRef('');
   // The shell's picker can take seconds to show: its key waits meanwhile, and another press opens no second one. `picker`: its read.
@@ -152,8 +154,6 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       },
     );
   };
-  /** Runs `go`, which leaves the page, once the user lets its unsaved edits go. */
-  const left = (go: () => void) => (live.current && page.current.leave ? page.current.leave(go) : go());
   const start = (folder = false) => read({ step: 'inspect', folder });
 
   const openDance = (task: string, indices: number[]) => {
@@ -164,7 +164,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       if (r.ok) window.location.hash = `#${navRoute({ page: 'character', pane: 'mmd' })}&drop=${encodeURIComponent(r.drop)}`;
       else say(inLine(failed(r.reason, r.detail)));
     };
-    left(() => void go().catch((e: unknown) => say(thrown(e))));
+    void go().catch((e: unknown) => say(thrown(e)));
   };
 
   const pickMember = (task: string, index: number, member: string) => {
@@ -180,7 +180,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         if (!file) return update(() => ({ reading: false, failure: failed('scan_gone') }));
         update(({ held, choices }) => {
           const { as } = choices.files[index]!;
-          const choice = { ...firstChoice(file), ...([file.kind, ...file.also].includes(as) ? { as } : {}) };
+          const choice = { ...firstChoice(file), bgm: choices.files[index]!.bgm, ...([file.kind, ...file.also].includes(as) ? { as } : {}) };
           return { reading: false, failure: null, held: { ...held, files: held.files.map((f) => (f.index === index ? file : f)) },
             choices: { ...choices, files: { ...choices.files, [index]: choice } } };
         });
@@ -192,6 +192,15 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       },
     );
   };
+
+  const chooseMusic = (task: string, index: number) =>
+    void getBridge().character.import({ step: 'music', task, index }).then(
+      (r) => {
+        if (r.ok) setPhase((now) => (now?.at === 'confirm' && now.held.task === task ? { ...now, choices: withChoice(now.choices, index, { bgm: r.bgm }) } : now));
+        else if (r.reason !== 'cancelled') say(inLine(failed(r.reason, r.detail)));
+      },
+      (e: unknown) => say(thrown(e)),
+    );
 
   const chooseFolder = (c: Readable, outfit: string) => {
     const n = ++reads.current;
@@ -211,7 +220,6 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const { current: her, onSwitch: go } = page.current;
     return live.current && go && made.id !== her?.id ? () => go({ id: made.id, name: made.name, en: '', active: false }) : null;
   };
-  const toEngine = () => left(openEngine);
   const present = async (made: Made) => {
     // An unread roster or runtime only leaves the line out: the import itself is done.
     // The first-run guide shows who is on the desktop on its own page, and its next step is the AI engine.
@@ -226,7 +234,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const press = () => (live.current ? switchTo(made)?.() : navigate({ page: 'character', pane: 'manage' }));
     const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made);
     const text = engine ? i18next.t('character:importer.withNext', { made: done, next: i18next.t('character:importer.noEngine', { ta: pronounOf(made.gender) }) }) : done;
-    const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: toEngine } : undefined;
+    const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: openEngine } : undefined;
     toast(text, { severity: made.lost.length + made.gone.length > 0 ? 'warning' : 'success', action });
   };
 
@@ -305,7 +313,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         continue;
       }
       if (choice.as === 'motion') {
-        const r = await getBridge().character.import({ step: 'start', task: held.task, index, as: 'motion', character: her });
+        const r = await getBridge().character.import({ step: 'start', task: held.task, index, as: 'motion', character: her, music: choice.bgm !== null });
         if (r.ok) {
           t.done++;
           page.current.onChanged([]);
@@ -326,6 +334,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         const n = r.warnings.length;
         const said = outfitDone(r.appearance.name, r.warnings);
         if (only) {
+          if (!off && live.current && shown.current?.at === 'running') page.current.onOutfit?.({ ...r.appearance, warnings: r.warnings, character: her });
           setPhase(null);
           toast(said, n > 0 ? { severity: 'warning' } : undefined);
           return off ? toast(off, { severity: 'warning' }) : undefined;
@@ -371,6 +380,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         onFolder={chooseFolder}
         who={current?.name ?? null}
         rebuild={confirm.rebuild?.name ?? null}
+        onMusic={(index) => chooseMusic(confirm.held.task, index)}
         onMember={(index, member) => pickMember(confirm.held.task, index, member)}
         onStart={(plan) => {
           importFlow.busy = true;
@@ -390,7 +400,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
   else if (phase?.at === 'made') {
     const { made, desk, engine } = phase;
     const to = desk ? null : switchTo(made);
-    node = <MadeWindow made={made} onClose={() => setPhase(null)} onSwitch={to && (() => (setPhase(null), to()))} onShow={desk ? () => showHer(toast) : null} onEngine={engine ? () => (setPhase(null), toEngine()) : null} />;
+    node = <MadeWindow made={made} onClose={() => setPhase(null)} onSwitch={to && (() => (setPhase(null), to()))} onShow={desk ? () => showHer(toast) : null} onEngine={engine ? () => (setPhase(null), openEngine()) : null} />;
   }
   return {
     start,

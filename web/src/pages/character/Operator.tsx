@@ -10,13 +10,12 @@ import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { Skel } from '../../ui';
-import { KitGlyph, PowerState, type GameTab } from '../../ui/game';
+import { ErrBar, Skel } from '../../ui';
+import { ChainKey, FilePlate, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
 import { CharKeys, HeadStrip, packBusy } from './HeadStrip';
-import { ImportPane } from './ImportPane';
 import { doing, motionImportReason } from '../../features/character/labels';
 import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
@@ -34,12 +33,11 @@ import { VoicePane } from './VoicePane';
 import { ONCE } from '../../features/character/PlayBar';
 import { Transport, useActionTransport } from '../../features/character/Transport';
 import { blockedReason, deckLine, groupMotions, useMotions } from './useMotions';
-import type { MotionImport } from './useMotionImport';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
-import { useWeapon } from './useWeapon';
-import { useLook, useRosterFollowsLook } from '../../features/character/useLook';
-import { useOutfitImport } from './useOutfitImport';
+import { useLayers } from './useLayers';
+import { useLook, useRosterFollowsLook } from './useLook';
+import { type NewOutfit, useOutfitImport } from './useOutfitImport';
 import { useSectionSwitch } from './useSectionSwitch';
 import { pendingHead, type SwitchState } from './useSwitch';
 import styles from './Operator.module.css';
@@ -62,9 +60,8 @@ export interface OperatorProps {
   actions: AvatarAction[] | null;
   motionsUnread: boolean;
   onMotionsChanged: () => void;
-  motionImport: MotionImport;
   library: MotionLibrary;
-  /** The import window from 角色管理; `folder` picks a folder where the picker cannot take both. */
+  /** The import window; `folder` picks a folder where the picker cannot take both. */
   onImportPackage: (folder?: boolean) => void;
   importPicking: 'files' | 'folder' | null;
   onRebuild: (c: CharacterProfile) => void;
@@ -82,11 +79,14 @@ export interface OperatorProps {
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
   imported?: number;
+  /** The appearance just imported: 外观 opens on it, on its mod switches when it has some. */
+  newOutfit?: NewOutfit | null;
+  onNewOutfit?: (o: NewOutfit | null) => void;
   switching: boolean;
   onScene?: (s: SceneReport) => void;
 }
 
-const PANES = ['overview', 'manage', 'motion', 'look', 'import', 'voice', 'persona'] as const;
+const PANES = ['overview', 'manage', 'motion', 'look', 'voice', 'persona'] as const;
 export type Pane = (typeof PANES)[number];
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
@@ -144,7 +144,7 @@ export function Operator(p: OperatorProps) {
   const held = useRef(false);
   held.current = facial.id != null;
   useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed(t('expressions.stop'), p.toast))), []);
-  const at: RailItem = pane === 'manage' ? 'overview' : pane === 'import' ? 'motion' : pane;
+  const at: RailItem = pane === 'manage' ? 'overview' : pane;
   const modTable = useModTable(p.current, at === 'look');
   const importsSeen = useRef(p.imported);
   useEffect(() => {
@@ -152,9 +152,12 @@ export function Operator(p: OperatorProps) {
     importsSeen.current = p.imported;
     void modTable.reload();
   }, [p.imported]);
-  // An import opens 模组设置 only while the user is still where they started it.
-  const place = useRef('');
-  const importedFrom = useRef<string | null>(null);
+  const { newOutfit = null, onNewOutfit } = p;
+  useEffect(() => {
+    if (newOutfit) void modTable.reload().then((looks) => setLookTab(Object.hasOwn(looks, newOutfit.id) ? 'mod' : 'look'));
+  }, [newOutfit]);
+  const paneNow = useRef(pane);
+  paneNow.current = pane;
   const wear = (l: { id: string; name: string }, quiet = false) =>
     getBridge()
       .avatar.setAppearance(l.id)
@@ -169,13 +172,7 @@ export function Operator(p: OperatorProps) {
           return false;
         },
       );
-  const outfit = useOutfitImport(p.toast, p.current, (a, owns) =>
-    Promise.all([wear(a, true), modTable.reload()]).then(([worn, looks]) => {
-      if (!worn || !Object.hasOwn(looks, a.id) || !owns() || importedFrom.current !== place.current) return;
-      setLookTab('mod');
-      go({ pane: 'look' });
-    }),
-  );
+  const outfit = useOutfitImport(p.toast, p.current, (o) => void wear(o, true).then((worn) => worn && paneNow.current === 'look' && onNewOutfit?.(o)));
   const [bare, setBare] = useState(false);
   const opRef = useRef<HTMLDivElement>(null);
   const drawer = useDrawer(opRef);
@@ -188,7 +185,7 @@ export function Operator(p: OperatorProps) {
   const pick = rows.find((r) => r.a.id === sel) ?? rows.find((r) => r.a.id === firstPick(rows.map((x) => x.a)));
   const motion = pick?.a;
   const switching = p.switching;
-  const importing = importState.running || p.motionImport.running || outfit.state === 'busy';
+  const importing = importState.running || outfit.state === 'busy';
   const why = blockedReason(motion, p.offline, switching);
   const blocked = why ?? (importing ? t('heads.importing') : m.previewing ? t('operator.requesting') : null);
   const appearances = ch?.appearances ?? [];
@@ -207,8 +204,7 @@ export function Operator(p: OperatorProps) {
   const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<PackageProfile>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const modTab = mods != null || modTable.failed != null;
-  const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'weapon' && weaponShown === undefined) ? 'look' : lookTab;
-  place.current = `${at}/${pane}/${lt}`;
+  const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
   // A pick goes when the character or the tab changes: the bar never plays another character's motion.
   const onGenerate = pane === 'motion' && motionTab === 'generate';
   if (herPick && (herPick.character !== p.current || !onGenerate)) setHerPick(null);
@@ -241,7 +237,7 @@ export function Operator(p: OperatorProps) {
           { id: 'expression', label: t('common:nav.expressions'), icon: 'icon_sns_chat_emoticon' },
           { id: 'generate', label: t('common:nav.generate'), icon: 'icon_explore', dormant: plugins.motion_generation ? undefined : offReason('motion_generation') },
         ];
-  const tab = pane === 'look' ? lt : pane === 'motion' ? motionTab : pane === 'import' ? 'motion' : pane;
+  const tab = pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
   const onTab = (id: string) => {
     if (at === 'look') setLookTab(id as LookTab);
     else {
@@ -295,7 +291,7 @@ export function Operator(p: OperatorProps) {
       offline={p.offline}
       lock={switching}
       library={library}
-      onImport={() => go({ pane: 'import' })}
+      onImport={() => p.onImportPackage()}
       onRemove={removeMotions}
     />
   );
@@ -322,7 +318,7 @@ export function Operator(p: OperatorProps) {
   ) : pane === 'persona' ? (
     <PersonaPane character={p.current} toast={p.toast} open={p.personaOpen} />
   ) : (
-    <Panel tabs={tabs} value={tab} onTab={onTab} onReselect={pane === 'import' ? onTab : undefined} pane={pane}>
+    <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
       {pane === 'motion' && (
         // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
         <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={motionTab !== 'motion'}>
@@ -347,24 +343,15 @@ export function Operator(p: OperatorProps) {
           modsUnreadable={modTable.unreadable}
           modsFailed={modTable.failed}
           ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
-          outfit={{
-            ...outfit,
-            run: (waiting) => {
-              importedFrom.current = place.current;
-              outfit.run(waiting);
-            },
-          }}
+          outfit={outfit}
+          onImport={() => p.onImportPackage(!getBridge().capabilities.filesOrFolderPicker)}
+          landed={newOutfit}
+          onDismiss={() => onNewOutfit?.(null)}
           importing={importState}
           toast={p.toast}
           onMods={() => setLookTab('mod')}
         />
-      ) : (
-        p.offline ? (
-          <PowerState state="unlinked" mode="block" title={t('stage.desk')} reason={t('operator.importPaused')} action={wake}>
-            <ImportPane importing={importState} motionImport={p.motionImport} />
-          </PowerState>
-        ) : <ImportPane importing={importState} motionImport={p.motionImport} />
-      )}
+      ) : null}
     </Panel>
   );
   const commit = deck && (onGenerate ? (
@@ -504,7 +491,7 @@ export function Operator(p: OperatorProps) {
       )}
       <Rail
         value={at}
-        sub={pane === 'import' || manage}
+        sub={manage}
         onGo={(item) => {
           drawer.show();
           goTo(item);

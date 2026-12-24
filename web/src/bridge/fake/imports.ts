@@ -1,7 +1,7 @@
 // The fake bridge's imported motions: per-character imports, the shared MMD library (`mmd.*`), their `avatar.actions()` rows
 // the library's bake after a switch, and the progress of a running import.
 import { CHARACTERS } from '../../mock/fixtures';
-import type { AvatarAction, AgenticComplexBridge, BridgeError, ImportedMotion, MmdEntry } from '../protocol';
+import type { AvatarAction, AgenticComplexBridge, ImportedMotion, MmdEntry } from '../protocol';
 import { IMPORT_IDLE, type ImportStage, type ImportState, MMD_SYNC_IDLE, type MmdScan, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
 
 const ROOT = '/tmp/agentic-complex-mmd-scan/scan';
@@ -38,10 +38,6 @@ export const busyReply = (e: unknown) => {
   if (e instanceof ImportBusy) return { ok: false as const, reason: e.reason, detail: e.detail };
   throw e;
 };
-/** As native's outfit ops: an import refused as busy rejects with code `busy`. */
-export const busyFailure = (e: unknown): never => {
-  throw e instanceof ImportBusy ? ({ code: e.reason, detail: e.detail } satisfies BridgeError) : e;
-};
 const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
   motion: ['read', 'sample', 'retarget', 'write', 'publish'],
   mmd: ['read', 'sample', 'retarget', 'write', 'publish'],
@@ -68,7 +64,7 @@ export function fakeImports(character: () => string) {
     importWatchers.forEach((cb) => cb({ ...s }));
   };
   /** As native: the tool's stages spread over `ms`, then `reload`, then idle just before `done`'s result; once `stopped`, no
-   *  further stage. While another import runs, throws ImportBusy (busyReply, busyFailure). */
+   *  further stage. While another import runs, throws ImportBusy (busyReply). */
   const progressed = async <T>(kind: NonNullable<ImportState['kind']>, title: string, ms: number, done: () => T | Promise<T>, stopped = () => false): Promise<T> => {
     if (importing.running) throw new ImportBusy();
     const stages = TOOL_STAGES[kind];
@@ -80,20 +76,19 @@ export function fakeImports(character: () => string) {
     report(IMPORT_IDLE);
     return done();
   };
-  const motions: Pick<AgenticComplexBridge['character'], 'importMotion' | 'addHerMotion' | 'listImportedMotions' | 'renameMotion' | 'removeMotion' | 'importState' | 'onImport'> = {
-    // As if the user picked a .vmd and a BGM and the import took a second.
-    // As native holds a switch until the import ends, its motion goes to the character it started on.
-    importMotion: () => {
-      const list = imported();
-      return progressed('motion', '示例舞蹈', 1000, () => {
-        const action = { id: `mmd_sample_${++motionsMade}`, title: '示例舞蹈', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: [] };
-        list.push({
-          id: action.id, label: action.title, enabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: action.durationS, missingReason: null, playable: true,
-          media: { bgm: true, face: false, camera: false },
-        });
-        return { ok: true as const, action };
-      }).catch(busyReply);
-    },
+  /** `character.import` of a motion file: a second's import, for the character it started on. */
+  const importMotion = (title: string, hasBgm: boolean) => {
+    const list = imported();
+    return progressed('motion', title, 1000, () => {
+      const action = { id: `bvh_sample_${++motionsMade}`, title, durationS: 12.5, hasBgm, format: 'bvh', warnings: [] };
+      list.push({
+        id: action.id, label: title, enabled: true, section: 'idle', trigger: '导入 BVH · 手动播放', durationS: action.durationS, missingReason: null, playable: true,
+        media: { bgm: hasBgm, face: false, camera: false },
+      });
+      return { ok: true as const, action };
+    });
+  };
+  const motions: Pick<AgenticComplexBridge['character'], 'addHerMotion' | 'listImportedMotions' | 'renameMotion' | 'removeMotion' | 'importState' | 'onImport'> = {
     addHerMotion: (c, id, title) => {
       if (c !== character()) return Promise.resolve(CHANGED);
       const list = imported();
@@ -117,7 +112,7 @@ export function fakeImports(character: () => string) {
       if (c !== character()) return CHANGED;
       if (character() !== packaged) return { ok: false, reason: 'internal', detail: `unknown_character: ${character()}` };
       const motions = imported().map((a) => ({
-        id: a.id, clip: `imported_${a.id}`, title: a.label, format: a.id.startsWith('generated_') ? 'generated' : 'vmd', durationS: a.durationS ?? 0,
+        id: a.id, clip: `imported_${a.id}`, title: a.label, format: a.id.startsWith('generated_') ? 'generated' : 'bvh', durationS: a.durationS ?? 0,
         hasBgm: a.media?.bgm ?? true, createdAt: null, warnings: [],
       }));
       return { ok: true, motions };
@@ -227,7 +222,8 @@ export function fakeImports(character: () => string) {
   return {
     motions,
     mmd: ops,
-    /** For `character.importOutfit`, which lives in outfit.ts. */
+    importMotion,
+    /** For the packages and appearances of characterImport.ts. */
     progressed,
     /** The imported rows of the current character's `avatar.actions()`: her own imports, then the library's dances baked into her. */
     actions: (): AvatarAction[] => [

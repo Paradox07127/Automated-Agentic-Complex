@@ -435,13 +435,13 @@ test('a motion import stops the automatic dance sync, waits for its tool to exit
       catalog(f, ['aster', 'si'], 'si');
       void sync.follow('si');
       await until(1, () => order.length === 1);
-      f.picks = [join(f.dir, 'wave.fbx')];
       f.tool = (_script, args) => {
+        if (args[0] === 'inspect') return done({ kind: 'motion' });
         order.push(args[0]!);
         return fails ? refused('bad_vmd') : done({ ok: true, action: { id: 'm', title: 'wave', duration_s: 1, has_bgm: false } });
       };
-      const importing = f.call('character.importMotion') as Promise<Imported>;
-      assert.ok(await until(1, () => f.switcher.held));
+      const { task } = await f.import({ step: 'inspect' }, [join(f.dir, 'wave.fbx')]);
+      const importing = f.import({ step: 'start', task, index: 0, as: 'motion', character: 'si', music: false }) as Promise<unknown> as Promise<Imported>;
       assert.equal((await f.call('character.renameMotion', 'si', 'm', '慢舞') as Imported).reason, 'busy');
       assert.equal((await importing).ok, !fails);
       assert.ok(await until(1, () => order.length === 4));
@@ -784,10 +784,27 @@ over('a rebuilt model installs once no switch is under way, cannot be cancelled 
   assert.deepEqual([meanwhile, f.restarts, f.rosters, f.switcher.held, readdirSync(MODELS(f))], [[true, false], ['reload held=true'], 1, false, []]);
 });
 
-over('a dance typed into the motion panel is refused, not imported as a motion', async (f) => {
-  f.picks = ['/dance.vmd'];
-  assert.equal((await f.call('character.importMotion') as Installed).reason, 'unsupported_format');
-  assert.deepEqual(f.tools, []);
+over('one song inspected with one motion is its music; the page drops it or picks another, and beside a dance it is the dance\'s', async (f) => {
+  f.tool = (_script, args) => (args[0] === 'inspect' ? done(args[1]!.endsWith('.glb') ? modelLine({ also: ['motion', 'dance'] })
+    : { kind: args[1]!.endsWith('.bvh') ? 'motion' : 'dance' }) : done({ ok: true, action: { id: 'm' } }));
+  type Files = { task: string; files: { file: string; bgm?: string }[] };
+  const inspect = async (...paths: string[]) => await f.import({ step: 'inspect' }, paths) as unknown as Files;
+  const told = async (...paths: string[]) => (await inspect(...paths)).files.map((x) => [x.file, x.bgm]);
+  assert.deepEqual(await told('/song.mp3', '/walk.glb'), [['walk.glb', 'song.mp3']]);
+  assert.deepEqual(await told('/song.mp3', '/walk.bvh', '/a.vmd'), [['walk.bvh', undefined], ['a.vmd', undefined], ['song.mp3', undefined]]);
+  assert.deepEqual(await told('/song.mp3', '/b.wav', '/walk.bvh'), [['walk.bvh', undefined], ['song.mp3', undefined], ['b.wav', undefined]]);
+  const { task } = await inspect('/walk.bvh', '/song.mp3');
+  const start = async (music: boolean) => {
+    assert.equal((await f.import({ step: 'start', task, index: 0, as: 'motion', character: 'si', music })).ok, true);
+    const [, , ...args] = f.ran('import').at(-1)!;
+    return args.includes('--bgm') ? arg(args, '--bgm') : null;
+  };
+  assert.equal(await start(true), '/song.mp3');
+  assert.equal(await start(false), null);
+  f.picks = [null, '/other.flac'];
+  assert.equal((await f.import({ step: 'music', task, index: 0 })).reason, 'cancelled');
+  assert.deepEqual(await f.import({ step: 'music', task, index: 0 }), { ok: true, bgm: 'other.flac' });
+  assert.equal(await start(true), '/other.flac');
 });
 
 over('a drop of many files with large pictures sends the page at most 64 MB of them and still lists every file', async (f) => {
@@ -859,10 +876,10 @@ over('a new live capture ends the one before, and one that cannot start gives th
 
 // Last: the quit's abort is the process's.
 over('quitting stops an import tool still running', async (f) => {
-  f.picks = ['/a.bvh'];
-  f.tool = (_script, _args, _progress, signal) => new Promise((resolve) => {
+  f.tool = (_script, args, _progress, signal) => (args[0] === 'inspect' ? done({ kind: 'motion' }) : new Promise((resolve) => {
     signal!.addEventListener('abort', () => resolve(refused('stopped')));
     stopTools();
-  });
-  assert.equal((await f.call('character.importMotion') as Imported).ok, false);
+  }));
+  const { task } = await f.import({ step: 'inspect' }, ['/a.bvh']);
+  assert.equal((await f.import({ step: 'start', task, index: 0, as: 'motion', character: 'si', music: false })).ok, false);
 });

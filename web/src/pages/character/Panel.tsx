@@ -9,7 +9,6 @@ type PanelProps = (
       tabs: GameTab[];
       value: string;
       onTab: (id: string) => void;
-      onReselect?: ((id: string) => void) | undefined;
     }
   | { label: string }
 ) & {
@@ -30,7 +29,7 @@ export function Panel(p: PanelProps) {
         </div>
       ) : (
         <>
-          <GameTabs label={t('panel.tabs')} tabs={p.tabs} value={p.value} onChange={p.onTab} onReselect={p.onReselect} />
+          <GameTabs label={t('panel.tabs')} tabs={p.tabs} value={p.value} onChange={p.onTab} />
           <div className={styles.body} data-pane={p.pane} role="tabpanel" aria-label={p.tabs.find((x) => x.id === p.value)?.label}>
             {body}
           </div>

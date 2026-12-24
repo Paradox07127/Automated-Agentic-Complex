@@ -19,8 +19,8 @@ export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files
 export type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whose motions and light it takes, and
- *  whether they said they may use one whose author forbids changes. */
-export interface FileChoice { as: HeldKind | null; name: string; base: string; mine: boolean }
+ *  whether they said they may use one whose author forbids changes; for a motion its music. */
+export interface FileChoice { as: HeldKind | null; name: string; base: string; mine: boolean; bgm: string | null }
 export interface Choices { replace: Record<number, boolean>; files: Record<number, FileChoice> }
 
 export interface ImportPlan {
@@ -41,11 +41,16 @@ const stem = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/(.
 const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
 
 export const firstChoice = (f: HeldFile): FileChoice => ({
-  as: f.kind,
+  // A song came with it: it is meant as a motion.
+  as: f.bgm === undefined ? f.kind : 'motion',
   name: letters(f.model?.info.name?.trim() || stem(f.model?.member ?? f.file)).slice(0, NAME_MAX).join(''),
   base: f.model?.base ?? '',
   mine: false,
+  bgm: f.bgm ?? null,
 });
+
+export const withChoice = (choices: Choices, index: number, c: Partial<FileChoice>): Choices =>
+  ({ ...choices, files: { ...choices.files, [index]: { ...choices.files[index]!, ...c } } });
 
 /** 覆盖 at first: on for a newer package only, and never over a character made from the user's own model or when an outfit stays behind. */
 const updates = (c: Readable) => c.relation === 'newer' && !c.ownModel && c.outfitsLeft.length === 0;
@@ -218,6 +223,7 @@ interface FileViewProps {
   choice: FileChoice;
   onChoice: (c: Partial<FileChoice>) => void;
   onMember: (member: string) => void;
+  onMusic: () => void;
   reading: boolean;
   who: string | null;
   rebuild: string | null;
@@ -342,7 +348,7 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
 }
 
 function FileView(p: FileViewProps) {
-  const { t } = useTranslation('character');
+  const { t } = useTranslation(['character', 'common']);
   const { file, choice, onChoice } = p;
   const kinds = [file.kind, ...file.also].filter((k) => k !== null);
   const off = choice.as === 'dance' || inGuide() ? fileOff(file, choice, p.who) : null;
@@ -366,7 +372,18 @@ function FileView(p: FileViewProps) {
             {file.also.length === 0 && <Pill tone="neutral">{t(`importer.kind.${choice.as}`)}</Pill>}
             <b className={styles.big}>{file.file}</b>
             {off && <p className={styles.note}>{off}</p>}
-            {choice.as !== 'dance' && !inGuide() && <KV items={[{ key: t('importer.fields.to'), value: shown(p.who) }]} />}
+            {choice.as !== 'dance' && !inGuide() && (
+              <KV
+                items={[
+                  { key: t('importer.fields.to'), value: shown(p.who) },
+                  ...(choice.as !== 'motion' ? [] : [{
+                    key: t('motionTable.media.bgm'), value: choice.bgm ?? undefined,
+                    end: choice.bgm === null ? <Btn size="sm" onClick={p.onMusic}>{t('importer.chooseMusic')}</Btn>
+                      : <Btn size="sm" onClick={() => onChoice({ bgm: null })}>{t('common:actions.remove')}</Btn>,
+                  }]),
+                ]}
+              />
+            )}
           </>
         )}
     </div>
@@ -382,6 +399,8 @@ export interface ImportWindowProps {
   who: string | null;
   rebuild: string | null;
   onMember: (index: number, member: string) => void;
+  /** Asks for the motion's music. */
+  onMusic: (index: number) => void;
   /** Asks for the mod folder of the installed character's outfit. */
   onFolder: (c: Readable, outfit: string) => void;
   onStart: (plan: ImportPlan) => void;
@@ -394,7 +413,7 @@ export function ImportWindow(p: ImportWindowProps) {
   const { held, choices, onChoices, who } = p;
   const [open, setOpen] = useState<string | null>(null);
   const replaceOf = (c: PackageCandidate) => choices.replace[c.index] === true;
-  const setFile = (f: HeldFile, c: Partial<FileChoice>) => onChoices({ ...choices, files: { ...choices.files, [f.index]: { ...choices.files[f.index]!, ...c } } });
+  const setFile = (f: HeldFile, c: Partial<FileChoice>) => onChoices(withChoice(choices, f.index, c));
   const entries = [
     ...held.packages.map((c) => {
       const id = `p${c.index}`, on = replaceOf(c), base = { id, off: packageOff(c, on), baseless: false };
@@ -424,7 +443,7 @@ export function ImportWindow(p: ImportWindowProps) {
       const off = fileOff(f, choice, who);
       return {
         id: `f${f.index}`, name: p.rebuild ?? (choice.as === 'model' ? choice.name : f.file), off, baseless: baseless(f, choice), bad: choice.as === null || (choice.as === 'model' && f.error !== null),
-        view: <FileView file={f} choice={choice} onChoice={(c) => setFile(f, c)} onMember={(m) => p.onMember(f.index, m)} reading={p.reading} who={who} rebuild={p.rebuild} />,
+        view: <FileView file={f} choice={choice} onChoice={(c) => setFile(f, c)} onMember={(m) => p.onMember(f.index, m)} onMusic={() => p.onMusic(f.index)} reading={p.reading} who={who} rebuild={p.rebuild} />,
         row: <FileRow key={`f${f.index}`} f={f} choice={choice} off={off} onOpen={() => setOpen(`f${f.index}`)} />,
       };
     }),

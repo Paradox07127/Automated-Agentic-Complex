@@ -41,7 +41,7 @@ import { fakeCharacterImport } from './characterImport';
 import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
-import { busyFailure, fakeImports } from './imports';
+import { fakeImports } from './imports';
 import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
 import { fakeMotion, guardCharacter } from './motion';
@@ -276,7 +276,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const motionSwitches: Record<string, Record<string, boolean>> = {};
   const switchRoute: MockRoute = { method: 'GET', path: '/behavior/motion_edits', handler: () => ({ status: 200, body: { character_id: character, switches: motionSwitches[character] ?? {}, adjusted: [], links: {}, chain_links: {}, durations: {},
     motion_overrides: { pools: {}, blend_in: {} }, clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
-  const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
+  const importing = fakeCharacterImport(imports, outfit, still, hashQuery);
   const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
@@ -499,7 +499,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar` }),
       ...imports.motions,
       ...outfit.ops,
-      importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit).catch(busyFailure),
       getPlaylist: async (c) => (mine(c), { ...playlist, items: [...playlist.items] }),
       setPlaylist: async (c, p) => (mine(c), (playlist = { ...p, items: [...p.items] }), { ok: true }),
       expressions: async () => fakeExpressions(),

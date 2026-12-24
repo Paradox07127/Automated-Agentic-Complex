@@ -9,23 +9,23 @@ import { outfitDone, outfitImportReason } from './labels';
 
 export interface OutfitImport {
   state: 'idle' | 'busy';
-  /** `waiting`: the appearance whose mod folder is chosen; none for a new one. */
-  run: (waiting?: string) => void;
+  /** Asks for the mod folder of the appearance `waiting`. */
+  run: (waiting: string) => void;
   remove: (id: string, name: string) => void;
   removing: boolean;
-  /** The last import's appearance and its warnings, until `dismiss`. */
-  landed: { id: string; name: string; warnings: string[] } | null;
-  dismiss: () => void;
 }
 
+/** An appearance just imported for `character`, and what of the mod it left out. */
+export interface NewOutfit { id: string; name: string; warnings: string[]; character: string }
+
 /**
- * `character.importOutfit`, `outfitFolder` and `removeOutfit` of `character`: one at a time; on success the roster is read again so the appearance list shows the change,
- * then `onImported` gets the new appearance while the page and `character` that started it are still there (`owns` says whether they still are); the import is done when what it returns settles.
+ * `character.outfitFolder` and `removeOutfit` of `character`: one at a time; on success the roster is read again so the appearance list shows the change,
+ * then `onImported` gets the appearance while the page and `character` that started it are still there.
  */
 export function useOutfitImport(
   toast: Toast,
   character: string,
-  onImported: (appearance: { id: string; name: string }, owns: () => boolean) => Promise<unknown>,
+  onImported: (outfit: NewOutfit) => void,
 ): OutfitImport {
   const qc = useQueryClient();
   const [state, setState] = useState<OutfitImport['state']>('idle');
@@ -36,12 +36,6 @@ export function useOutfitImport(
     return () => void (now.current.live = false);
   }, []);
   const [removing, setRemoving] = useState(false);
-  const [landed, setLanded] = useState<OutfitImport['landed']>(null);
-  const [landedOf, setLandedOf] = useState(character);
-  if (landedOf !== character) {
-    setLandedOf(character);
-    setLanded(null);
-  }
   const why = (e: unknown) => {
     const { code, detail } = bridgeFailure(e);
     return code && code !== 'not_implemented' ? outfitImportReason(code, detail ?? undefined) : shellReason(e);
@@ -51,20 +45,17 @@ export function useOutfitImport(
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph', of] });
     void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', of] });
   };
-  const run = (waiting?: string) => {
+  const run = (waiting: string) => {
     const of = character;
-    const owns = () => now.current.live && now.current.character === of;
     setState('busy');
-    const { character: ops } = getBridge();
-    (waiting === undefined ? ops.importOutfit() : ops.outfitFolder(of, waiting))
+    getBridge().character.outfitFolder(of, waiting)
       .then(
         (r) => {
           if (!r.ok) return setState('idle');
-          if (owns()) setLanded({ ...r.appearance, warnings: r.warnings });
           toast(outfitDone(r.appearance.name, r.warnings), r.warnings.length > 0 ? { severity: 'warning' } : undefined);
           motionChanged(of);
           void qc.invalidateQueries({ queryKey: ROSTER_KEY })
-            .then(() => (owns() ? now.current.onImported(r.appearance, owns) : undefined))
+            .then(() => now.current.live && now.current.character === of && now.current.onImported({ ...r.appearance, warnings: r.warnings, character: of }))
             .finally(() => setState('idle'));
         },
         (e: unknown) => {
@@ -80,7 +71,6 @@ export function useOutfitImport(
       .then(
         () => {
           setRemoving(false);
-          setLanded((l) => (l?.id === id ? null : l));
           toast(i18next.t('character:outfitImport.removed', { name }));
           void qc.invalidateQueries({ queryKey: ROSTER_KEY });
           motionChanged(character);
@@ -91,5 +81,5 @@ export function useOutfitImport(
         },
       );
   };
-  return { state, run, remove, removing, landed, dismiss: () => setLanded(null) };
+  return { state, run, remove, removing };
 }

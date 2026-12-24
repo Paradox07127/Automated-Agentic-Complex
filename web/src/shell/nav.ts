@@ -37,7 +37,7 @@ export type NavTarget =
   /** 消息, or with `tab` 更新; `sel`: a release's tag, opens that mail. */
   | { page: 'inbox'; tab?: 'updates'; sel?: string; focus?: string }
   /** `pane: 'mmd'`: `sel` the dance (an `mmd_` id) to select, `view: 'mocap'` opens 视频动捕. */
-  | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'manage' | 'mmd' | 'persona'; row?: string; sel?: string; view?: 'mocap' | 'generate'; focus?: string }
+  | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'voice' | 'manage' | 'mmd' | 'persona'; row?: string; sel?: string; view?: 'mocap' | 'generate'; focus?: string }
   | {
       page: 'diag';
       tab?: 'overview' | 'turns' | 'logs';

@@ -7,10 +7,18 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { useRoster } from '../../src/data/roster';
 import { OperatorPage } from './operatorPage';
 import type { Toast } from '../../src/shell/feedback';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { CharacterPage } from '../../src/pages/character/Page';
+import { setNavRouter } from '../../src/shell/nav';
 
 const noop = () => {};
 
-const FIELD = { ok: true as const, appearance: { id: 'imported_field', name: '野外装' }, warnings: [] };
+const FIELD = { ok: true as const, appearance: { id: 'imported_field', name: '野外装' }, warnings: ['setting_fixed:glow'] };
+/** The fake's own sample appearance, imported. */
+const importSample = async () => {
+  const held = await bridge.character.import({ step: 'inspect' }, [new File([], 'Mod')]);
+  if (held.ok) await bridge.character.import({ step: 'start', task: held.task, index: 0, as: 'outfit', character: 'si' });
+};
 
 let bridge: AgenticComplexBridge;
 beforeEach(() => {
@@ -59,53 +67,58 @@ const delOf = async (name: string) => {
   return screen.getByRole('button', { name: '删除…' });
 };
 
+/** The character page; its import window opens on one mod folder and answers its start with `done`. */
+const page = async (done: Promise<typeof FIELD>) => {
+  const inspect = vi.spyOn(bridge.character, 'import').mockImplementation((async (r: { step: string }) =>
+    r.step === 'inspect' ? { ok: true, task: 't1', files: [{ index: 0, file: 'Mod', kind: 'outfit', also: [], model: null, error: null }], packages: [] } : done) as never);
+  const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=look'] }) });
+  setNavRouter(router);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await key());
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '导入「Mod」' })).getByRole('button', { name: '导入' }));
+  return inspect;
+};
+
 describe('角色页 · 导入外观', () => {
-  it('puts the new appearance on and, when it has mod switches, opens 模组设置 on it under the landed banner', async () => {
-    vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue(FIELD);
+  it('imports through the window, puts the new appearance on and opens its 模组设置 with what the mod left out', async () => {
     const wear = vi.spyOn(bridge.avatar, 'setAppearance');
-    await mount();
-    fireEvent.click(await key());
+    const inspect = await page(Promise.resolve(FIELD));
+    expect(inspect).toHaveBeenNthCalledWith(1, { step: 'inspect', folder: false }, undefined);
     await waitFor(() => expect(wear).toHaveBeenCalledWith('imported_field'));
-    await waitFor(() => expect(window.location.hash).toContain('pane=look'));
     const tab = await screen.findByRole('tab', { name: '模组开关' });
     expect(tab.getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('group', { name: '模组设置' })).toBeTruthy();
     expect(screen.getByText(/已导入/).closest('[role="status"]')?.textContent).toContain('已导入「野外装」，已按类别整理 6 个开关项');
+    expect(screen.getByRole('list', { name: /野外装/ }).textContent).toContain('该开关已在模组中固定');
     fireEvent.click(screen.getByRole('tab', { name: '服装' }));
     expect((await look('野外装')).getByRole('button', { pressed: true })).toBeTruthy();
     // The banner belongs to 模组设置 while she wears it.
     expect(screen.queryByText(/已导入/)).toBeNull();
   });
 
-  it('does not put it on the character switched to meanwhile', async () => {
+  it('leaves the user where they went once they hid the running import', async () => {
     let done!: (r: typeof FIELD) => void;
-    vi.spyOn(bridge.character, 'importOutfit').mockReturnValue(new Promise((r) => (done = r)));
     const wear = vi.spyOn(bridge.avatar, 'setAppearance');
-    const { become } = await mount();
-    fireEvent.click(await key());
-    become('voice_a');
+    await page(new Promise((r) => (done = r)));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '正在导入「Mod」' })).getAllByRole('button').at(-1)!);
     await act(async () => done(FIELD));
-    await act(() => new Promise((r) => setTimeout(r, 50)));
-    expect(wear).not.toHaveBeenCalled();
-    expect(window.location.hash).not.toContain('pane=look');
+    await waitFor(() => expect(wear).toHaveBeenCalledWith('imported_field'));
+    expect(screen.getByRole('tab', { name: '服装' }).getAttribute('aria-selected')).toBe('true');
   });
 });
 
-it('reads her motion graph again after an import and after a remove, whose overlay its package key names', async () => {
-  await bridge.character.importOutfit();
+it('reads her motion graph again after a remove, whose overlay its package key names', async () => {
+  await importSample();
   const { client } = await mount();
   const keys = ['motion-graph', 'motion-groups'].map((name) => ['character', name, 'si']);
-  const stale = async (act: () => Promise<unknown>) => {
-    for (const k of keys) client.setQueryData(k, {});
-    await act();
-    await waitFor(() => expect(keys.map((k) => client.getQueryState(k)?.isInvalidated)).toEqual([true, true]));
-  };
-  await stale(async () => {
-    fireEvent.click(await delOf('示例外观'));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: '删除「示例外观」' })).getByRole('button', { name: '删除' }));
-  });
-  vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue(FIELD);
-  await stale(async () => fireEvent.click(await key()));
+  for (const k of keys) client.setQueryData(k, {});
+  fireEvent.click(await delOf('示例外观'));
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '删除「示例外观」' })).getByRole('button', { name: '删除' }));
+  await waitFor(() => expect(keys.map((k) => client.getQueryState(k)?.isInvalidated)).toEqual([true, true]));
 });
 
 describe('角色页 · 需要原来的模组文件夹', () => {
@@ -127,7 +140,7 @@ describe('角色页 · 需要原来的模组文件夹', () => {
 
 describe('角色页 · 删除导入的外观', () => {
   it('asks first, then removes it, says so and reads the roster again', async () => {
-    await bridge.character.importOutfit();
+    await importSample();
     const remove = vi.spyOn(bridge.character, 'removeOutfit');
     const toast = vi.fn();
     await mount(toast);

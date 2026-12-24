@@ -24,7 +24,6 @@ async function mount(search = '', component: RouteComponent = CharacterPage) {
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-// A BVH import: the fake's own VMD import is an MMD dance, which the 动作 table and the 导入 pane leave out.
 const ID = 'bvh_walk';
 const BVH: ImportedMotionEntry = { id: ID, clip: `imported_${ID}`, title: '示例舞蹈', format: 'bvh', durationS: 3, hasBgm: false, createdAt: null, warnings: [] };
 const rowOf = () => document.querySelector<HTMLElement>(`[data-motion="${ID}"]`);
@@ -34,10 +33,11 @@ const GROUPS: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [{ a: { id: 
 function bvhLibrary() {
   let lib: ImportedMotionEntry[] = [];
   const real = bridge.avatar.actions.bind(bridge.avatar);
-  vi.spyOn(bridge.character, 'importMotion').mockImplementation(async () => {
+  vi.spyOn(bridge.character, 'import').mockImplementation((async (r: { step: string }) => {
+    if (r.step === 'inspect') return { ok: true, task: 't1', files: [{ index: 0, file: 'walk.bvh', kind: 'motion', also: [], model: null, error: null }], packages: [] };
     lib = [{ ...BVH }];
     return { ok: true, action: { id: ID, title: BVH.title, durationS: BVH.durationS, hasBgm: false, format: 'bvh', warnings: [] } };
-  });
+  }) as never);
   vi.spyOn(bridge.character, 'listImportedMotions').mockImplementation(async () => ({ ok: true, motions: lib.map((m) => ({ ...m })) }));
   vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [
     ...(await real()),
@@ -68,8 +68,8 @@ describe('motion library', () => {
   const importBvh = async () => {
     await mount('&pane=motion');
     await click(await screen.findByRole('button', { name: '导入…' }));
-    await click(await screen.findByRole('button', { name: /^导入动作…/ }));
-    await click(screen.getByRole('tab', { name: '动作库' }));
+    expect(bridge.character.import).toHaveBeenLastCalledWith({ step: 'inspect', folder: false }, undefined);
+    await click(within(await screen.findByRole('dialog', { name: '导入「walk.bvh」' })).getByRole('button', { name: '导入' }));
     await waitFor(() => expect(rowOf()).not.toBeNull());
   };
 

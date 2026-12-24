@@ -276,13 +276,7 @@
   "importPane": {
     "busy": "上一项更改尚未完成",
     "running": "导入​中…",
-    "start": "导入动作…",
-    "hint": "选择动作文件，可选配一首背景音乐",
-    "drop": "也可直接将动作文件拖放到{{ta}}身上",
-    "progress": "导入进度",
-    "untitled": "动作",
-    "stage": "导入动作 │ {{stage}}",
-    "failed": "导入失败",
+    "readFailed": "读取导入的动作失败：{{error}}",
     "rename": "重命名",
     "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；{{ta}}会自动重新加载"
   },
@@ -511,8 +505,7 @@
     },
     "switches": "动作开关",
     "generate": "生成试播",
-    "switching": "切换中",
-    "importPaused": "角色画面未运行，导入功能已暂停"
+    "switching": "切换中"
   },
   "save": {
     "refused": {
@@ -822,6 +815,7 @@
     "languageShort": "不支持此语言"
   },
   "importer": {
+    "chooseMusic": "选择音乐…",
     "title": "导入「{{name}}」",
     "rebuildTitle": "重做「{{name}}」",
     "titleMany_other": "导入 {{count}} 个文件",

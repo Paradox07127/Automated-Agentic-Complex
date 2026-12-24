@@ -78,7 +78,7 @@ export interface AvatarSwitchReply {
   adjusted: Array<{ id: string; reason: string }>;
 }
 
-/** An action `character.importMotion` added to the current character. */
+/** An action `character.import` added to the current character. */
 export interface ImportedMotion {
   id: string;
   title: string;
@@ -88,11 +88,11 @@ export interface ImportedMotion {
   warnings: string[];
 }
 
-/** `character.importMotion`: the user picks a motion file and an optional BGM in native panels; on success the avatar loads again with the action.
+/** A motion's import: on success the avatar loads again with the action.
  * `reason`: `cancelled`, or motion_tool's code (`too_many_actions`, `too_many_media`, `bad_vmd`, `too_long`, `missing_bones`, `busy`, `validate_failed`, `internal`, `unsupported_format`, `bad_source`, `no_animation`, `unmapped_skeleton`, `already_imported`); `detail` says what went wrong. */
 export type MotionImportResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
-/** `character.importOutfit`: the user picks an EFMI mod folder in a native panel; on success the avatar loads again with the new appearance.
+/** An appearance's import (`character.outfitFolder`: from the mod folder the user picks): on success the avatar loads again with it.
  * A cancel answers `{ok: false, reason: 'cancelled'}`, as the other imports do; a failure rejects with a BridgeError whose code is outfit_tool's
  * reason (`texture_mismatch`, `unmapped_component`, `validate_failed`, `busy`, …). */
 export type OutfitImportResult = {

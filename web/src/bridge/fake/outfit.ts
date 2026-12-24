@@ -1,4 +1,4 @@
-// The fake bridge's imported appearance: the sample `character.importOutfit` adds, per character.
+// The fake bridge's imported appearance: the sample `character.import` adds, per character.
 import type { CharacterAppearance, RuntimeSnapshot, BridgeError, AgenticComplexBridge } from '../protocol';
 import { guardCharacter } from './motion';
 
@@ -6,17 +6,13 @@ const OUTFIT: CharacterAppearance = { id: 'mod_1a2b3c4d', name: '示例外观', 
 /** One switch of the mod could not be made switchable. */
 const WARNINGS = ['setting_fixed:glow'];
 
-/** `character.importOutfit`, `outfitFolder` and `removeOutfit` on the `current()` character; `looks(id)` is what it added to that character's appearances;
+/** `make` for `character.import`, `outfitFolder` and `removeOutfit` on the `current()` character; `looks(id)` is what it added to that character's appearances;
  *  `waiting`: two outfits her package lacks. */
 export function fakeOutfit(current: () => string, avatar: RuntimeSnapshot['avatar'], waiting: boolean) {
   const missing = new Map(waiting ? [['mod_ink', { id: 'mod_ink', name: '水墨外观', folder: false }], ['mod_rain', { id: 'mod_rain', name: '雨衣', folder: true }]] as const : []);
   const owners = new Set<string>(), made: CharacterAppearance[] = [];
   const mine = guardCharacter(current);
-  const ops: Pick<AgenticComplexBridge['character'], 'importOutfit' | 'outfitFolder' | 'removeOutfit'> = {
-    importOutfit: async () => {
-      owners.add(current());
-      return { ok: true, appearance: { id: OUTFIT.id, name: OUTFIT.name }, warnings: [...WARNINGS] };
-    },
+  const ops: Pick<AgenticComplexBridge['character'], 'outfitFolder' | 'removeOutfit'> = {
     outfitFolder: async (_, id) => {
       const name = missing.get(id as 'mod_ink')?.name ?? OUTFIT.name;
       if (missing.delete(id as 'mod_ink')) made.push({ ...OUTFIT, id, name, warnings: [] });
@@ -33,6 +29,10 @@ export function fakeOutfit(current: () => string, avatar: RuntimeSnapshot['avata
       return { ok: true, appearance: { id } };
     },
   };
+  const make = () => {
+    owners.add(current());
+    return { ok: true as const, appearance: { id: OUTFIT.id, name: OUTFIT.name }, warnings: [...WARNINGS] };
+  };
   const looks = (id: string): CharacterAppearance[] => [...(owners.has(id) ? [{ ...OUTFIT, warnings: [...WARNINGS] }] : []), ...(id === current() ? made : [])];
-  return { ops, looks, missing };
+  return { ops, make, looks, missing };
 }

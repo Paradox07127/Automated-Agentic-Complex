@@ -129,6 +129,25 @@ it('imports an appearance for the character it was confirmed for, and does not d
   expect(wear).not.toHaveBeenCalled();
 });
 
+it('shows the song that came with a motion, starts with it, without it once removed, and with another one chosen', async () => {
+  const action = { id: 'glb_walk', title: '走路', durationS: 2, hasBgm: true, format: 'glb', warnings: [] };
+  const { calls } = await open(held({ file: 'walk.glb', also: ['motion', 'dance'], bgm: 'song.mp3' }), (r) => (r.step === 'music' ? { ok: true, bgm: 'other.wav' } : { ok: true, action }));
+  const starts = async (music: boolean) => {
+    await press(key('导入'));
+    expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'motion', character: 'si', music });
+  };
+  expect(screen.getByRole('dialog').textContent).toContain('song.mp3');
+  await starts(true);
+  await press(screen.getByRole('button', { name: '开始' }));
+  await press(key('移除'));
+  expect(screen.getByRole('dialog').textContent).not.toContain('song.mp3');
+  await press(key('选择音乐…'));
+  expect(calls).toHaveBeenLastCalledWith({ step: 'music', task: 't1', index: 0 });
+  expect(screen.getByRole('dialog').textContent).toContain('other.wav');
+  await press(key('移除'));
+  await starts(false);
+});
+
 it('says in words what of a motion it left out or filled in', async () => {
   const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'toe_synthesized', 'ignored_file: readme.txt'] };
   const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, action }));

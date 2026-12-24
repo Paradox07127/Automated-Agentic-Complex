@@ -24,9 +24,9 @@ import type { SceneReport } from './operatorScene';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
 import { ROSTER_KEY, useRoster } from '../../data/roster';
-import { useMotionImport } from './useMotionImport';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
+import type { NewOutfit } from './useOutfitImport';
 import { pendingHead, useSwitch } from './useSwitch';
 import styles from './Page.module.css';
 import { useCharacterState } from '../../data/characterState';
@@ -170,8 +170,6 @@ export function CharacterPage() {
     if (wasMotionRun.current && !motionRun) motionsChanged();
     wasMotionRun.current = motionRun;
   });
-  // importMotion resolves once the avatar has loaded again, so its list has the new action.
-  const motionImport = useMotionImport(motionsChanged);
   const sw = useSwitch({
     runningTasks: readRunningTasks,
     ask: fb.ask,
@@ -201,11 +199,21 @@ export function CharacterPage() {
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
+  const [newOutfit, setNewOutfit] = useState<NewOutfit | null>(null);
+  const showOutfit = (o: NewOutfit | null) => {
+    setNewOutfit(o);
+    if (o) navigate({ page: 'character', pane: 'look' });
+  };
+  useEffect(() => {
+    if (pane !== 'look') setNewOutfit(null);
+  }, [pane]);
   const packages = usePackageImport(fb.toast, (ids) => {
     refreshCharacters();
     if (ids.includes(cur)) setReplaced((n) => n + 1);
     else if (ids.length === 0) setImported((n) => n + 1);
-  }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)) });
+  }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)),
+    // 动作编排 stays open.
+    onOutfit: pane === 'chain' ? undefined : showOutfit });
   const handed = params.get('import');
   useEffect(() => {
     if (handed) packages.take(handed);
@@ -425,7 +433,6 @@ export function CharacterPage() {
           actions={motions.data ?? null}
           motionsUnread={motions.isError || offline}
           onMotionsChanged={motionsChanged}
-          motionImport={motionImport}
           library={library}
           onImportPackage={packages.start}
           importPicking={packages.picking}
@@ -444,12 +451,14 @@ export function CharacterPage() {
           toast={fb.toast}
           ask={fb.ask}
           imported={imported}
+          newOutfit={newOutfit?.character === cur ? newOutfit : null}
+          onNewOutfit={showOutfit}
         />
       </div>
     );
 
   const panel = pane === 'chain' ? null : mmd ? t('common:nav.dance') : pane === 'manage' ? t('manage.all') : pane === 'look' ? t('common:nav.appearance')
-    : pane === 'voice' ? t('common:nav.voice') : pane === 'persona' ? t('persona.title') : pane === 'motion' || pane === 'import' ? t('common:nav.motions') : t('common:nav.overview');
+    : pane === 'voice' ? t('common:nav.voice') : pane === 'persona' ? t('persona.title') : pane === 'motion' ? t('common:nav.motions') : t('common:nav.overview');
   const inner = mmd || (isPane(pane) && pane !== 'overview');
   const stage = inner ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (

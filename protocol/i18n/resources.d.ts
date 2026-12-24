@@ -450,16 +450,13 @@ export interface Resources {
     },
     "character": {
       "noLibrary": "未配置角色库目录",
-      "importMotion": "导入动作",
       "chooseBgm": "选择背景音乐",
-      "chooseBgmMessage": "可选：与动作同步播放的背景音乐；若取消则仅导入动作",
+      "chooseBgmMessage": "与动作同步播放的背景音乐",
       "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
       "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
       "confirmRemoveDamaged": "确认移除损坏的角色包 {{id}}？\n仅移除此角色包文件，保留记忆、状态与会话记录；您也可以取消并重新导入该角色包。",
       "exportPack": "导出角色包",
-      "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件。MMD 舞蹈请在「舞蹈」页导入",
       "outfitFolder": "选择原来的模组文件夹",
-      "importOutfit": "导入外观模组",
       "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
       "expressionsFailed": "读取表情失败：{{error}}",
       "importMmd": "导入 MMD 舞蹈",
@@ -921,13 +918,7 @@ export interface Resources {
     "importPane": {
       "busy": "上一项更改尚未完成",
       "running": "导入​中…",
-      "start": "导入动作…",
-      "hint": "选择动作文件，可选配一首背景音乐",
-      "drop": "也可直接将动作文件拖放到{{ta}}身上",
-      "progress": "导入进度",
-      "untitled": "动作",
-      "stage": "导入动作 │ {{stage}}",
-      "failed": "导入失败",
+      "readFailed": "读取导入的动作失败：{{error}}",
       "rename": "重命名",
       "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；{{ta}}会自动重新加载"
     },
@@ -1156,8 +1147,7 @@ export interface Resources {
       },
       "switches": "动作开关",
       "generate": "生成试播",
-      "switching": "切换中",
-      "importPaused": "角色画面未运行，导入功能已暂停"
+      "switching": "切换中"
     },
     "save": {
       "refused": {
@@ -1467,6 +1457,7 @@ export interface Resources {
       "languageShort": "不支持此语言"
     },
     "importer": {
+      "chooseMusic": "选择音乐…",
       "title": "导入「{{name}}」",
       "rebuildTitle": "重做「{{name}}」",
       "titleMany_other": "导入 {{count}} 个文件",

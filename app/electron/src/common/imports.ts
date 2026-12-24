@@ -23,7 +23,7 @@ export function motionImportTitle(source: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-/** The action of a motion_tool import or mmd-media result, as `character.importMotion` and `mmd.importScan` send it. */
+/** The action of a motion_tool import or mmd-media result, as `character.import` and `mmd.importScan` send it. */
 export function importedMotion(o: Json): ImportedMotion {
   const action = o.action as Json;
   return { id: action.id, title: action.title, durationS: action.duration_s, hasBgm: action.has_bgm, format: o.format ?? 'vmd',
