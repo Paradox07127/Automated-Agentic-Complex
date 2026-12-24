@@ -19,7 +19,10 @@ TABLE = tuple((rule, re.compile(pattern)) for rule, pattern in (
     ("rm_recursive", rf"(?i){_DELETERS}{_REST}\s(?:-[dfivwx]*r[dfirvwx]*|-r(?:ec?|ecur?|ecurse?)|--recursive|(?:/[a-z])*/s(?:/[a-z])*){_END}"),
     ("git_force_push", rf"{_GIT}push\b{_REST}\s(?:-[a-zA-Z]*f[a-zA-Z]*{_END}|--force|--mirror|\+\S)"),
     ("git_discard", rf"{_GIT}(?:reset\s{_REST}--hard|clean\s{_REST}(?<=\s)(?:-[a-zA-Z]*f|--force)|branch\s{_REST}(?<=\s)-[a-zA-Z]*D)"),
-    ("git_discard", rf"{_GIT}restore\s(?!(?={_REST}(?:--staged|-S))(?!{_REST}(?:--worktree|-W)))"),
+    # Only the index: --staged is an unquoted word before any "--", and no word asks for the working tree.
+    ("git_discard", rf"{_GIT}restore\s++(?!(?=(?:(?!--\s|#)[^\s;|&\"'\\]+[ \t]+)*?(?:--staged{_END}|-[^\W_s]*S))"
+                    rf"(?!{_REST}(?<=[\s\"'\\])(?:--w|-[^\W_s]*W)))"),
+    ("git_discard", rf"{_GIT}(?:checkout|switch)\s{_REST}(?<=\s)(?:-[a-zA-Z]*f|--force|--discard-changes){_END}"),
     ("git_discard", rf"{_GIT}checkout\s(?!{_REST}(?<=\s)(?:-b|-B|--orphan)\s){_REST}"
                     rf"(?<=\s)(?:--{_END}|\.\.?{_END}|\.{{0,2}}/|:|\S*\*|[^\s;|&-]\S*[ \t]+(?!\d?>)[^\s;|&#-])"),
     ("pipe_to_shell", r"(?<![\w-])(?:curl|wget)\s[^\n;]*(?:\\\n[^\n;]*)*(?<!\|)\|(?!\|)&?\s*(?:(?:env|command|nohup|time|\w+=\S*)\s+)*(?:\S*/)?(?:ba|z|da|fi)?sh\b"),
