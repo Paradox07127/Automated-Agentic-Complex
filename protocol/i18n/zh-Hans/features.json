@@ -535,7 +535,6 @@
     },
     "common": "常见问题",
     "codeCopied": "已复制",
-    "codeCopyFailed": "没能复制：剪贴板没有接受。请手动选中代码复制",
     "keys": {
       "global": "全局快捷键",
       "window": "主窗口里的快捷键",

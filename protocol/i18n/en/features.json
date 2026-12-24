@@ -169,7 +169,7 @@
       "relax": "Relaxing",
       "think": "Thinking",
       "wait": "Waiting",
-      "sleep": "Sleep",
+      "sleep": "Sleeping",
       "fly": "Casting arts mid-air",
       "guard": "On guard",
       "fidget": "Fidgeting",
@@ -538,7 +538,6 @@
     },
     "common": "Common problems",
     "codeCopied": "Copied",
-    "codeCopyFailed": "Couldn't copy: the clipboard didn't accept the text. Select the code and copy it by hand",
     "keys": {
       "global": "Shortcuts in any app",
       "window": "Shortcuts in the main window",

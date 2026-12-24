@@ -543,10 +543,9 @@ export interface Resources {
       "appearanceBusy": "{{ta}}未连接，或正在切换外观",
       "appearanceFailed": "外观切换失败：{{reason}}",
       "loadFailed": "加载失败",
-      "noLayers": "当前角色没有可隐藏的图层",
-      "noLayer": "当前角色不含该图层",
-      "layersBusy": "{{ta}}未连接，或正在切换服装分层",
-      "layersFailed": "服装分层切换失败：{{reason}}"
+      "noWeapon": "当前角色没有武器",
+      "weaponBusy": "{{ta}}未连接，或正在切换武器显示",
+      "weaponFailed": "武器显示切换失败：{{reason}}"
     },
     "renderer": {
       "noComponent": "角色画面的组件缺失，请重新安装应用",
@@ -582,8 +581,7 @@ export interface Resources {
       "observed_other": "已返回 {{count}} 个控件；只对这次观察执行操作",
       "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
       "actConfirmed": "已读回确认结果，后续操作需重新观察",
-      "actSent": "操作已发送，结果待验证，请重新观察确认",
-      "lookalike": "有两个一样的窗口，需要你说明用哪一个"
+      "actSent": "操作已发送，结果待验证，请重新观察确认"
     },
     "controlError": {
       "compositionActive": "请先完成输入法选词后再继续操作",
@@ -639,7 +637,7 @@ export interface Resources {
       "cost": "开始后，本机会一直备好画面，系统的录屏标记会亮着；仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
-      "paused": "屏幕读取已暂停。请先显示{{ta}}并结束免打扰，再试一次。",
+      "paused": "{{ta}}正隐藏着，无法开始协作。请先显示{{ta}}，再试一次。",
       "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试，并在系统设置中允许录屏和辅助功能。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
       "connection": "无法连接桌面协作，请检查网络和协作设置。",
@@ -930,7 +928,7 @@ export interface Resources {
       "stage": "导入动作 │ {{stage}}",
       "failed": "导入失败",
       "rename": "重命名",
-      "removeNote": "删除后将无法恢复，{{ta}}会自动重新加载"
+      "removeNote": "7 天内、下次改动前可以在角色包「···」里撤销；{{ta}}会自动重新加载"
     },
     "packages": {
       "relation": {
@@ -1180,6 +1178,7 @@ export interface Resources {
       "playing": "桌面播放中 │ {{label}}",
       "hidden": "播放失败：{{ta}}仍处于隐藏状态，请先通过角色菜单显示{{ta}}",
       "unconfirmed": "播放失败：{{ta}}没有响应，请确认{{ta}}已显示后再试",
+      "playLater": "这个动作的编排改过，桌面预览要等角色下次启动才会用新的",
       "stopFailed": "停止失败：{{reason}}"
     },
     "voiceLines": {
@@ -1610,22 +1609,6 @@ export interface Resources {
     "head": {
       "meta": "{{name}} · {{count}} 轮"
     },
-    "readBanner": {
-      "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
-      "restarting": "后台服务已停止，约 {{seconds}} 秒后自动重启：当前显示上次读取的对话与任务缓存",
-      "restartingLater": "后台服务短时间内反复崩溃，已暂停，约一分钟后自动重启：当前显示上次读取的对话与任务缓存",
-      "openDiag": "查看诊断 →",
-      "readFailed": "对话记录读取失败",
-      "errorCode": "错误码",
-      "errorCodeValue": "错误码：{{code}}"
-    },
-    "load": {
-      "conversations": "读取对话失败",
-      "tasks": "读取任务失败",
-      "turns": "读取对话记录失败",
-      "offline": "{{what}}：后台服务未运行",
-      "withReason": "{{what}}：{{reason}}"
-    },
     "composer": {
       "noAttach": "{{reason}}，无法附带文件",
       "archived": "已归档对话",
@@ -1824,6 +1807,13 @@ export interface Resources {
       "invalid_text": "内容为空或超过 {{max}} 字符",
       "invalid_title": "标题长度须为 1–{{max}} 个字符",
       "kernelNotReady": "AI 引擎未就绪"
+    },
+    "reads": {
+      "conversations": "对话",
+      "turns": "对话记录",
+      "tasks": "任务",
+      "roster": "角色列表",
+      "said": "说过的话"
     }
   };
   "common": {
@@ -2143,7 +2133,7 @@ export interface Resources {
         "off": "主动发言已关闭",
         "meeting": "会议中",
         "offstage": "用户不在或{{ta}}已隐藏",
-        "busy": "用户正忙",
+        "quiet": "用户正忙",
         "focus": "专注模式中，仅播报重要提醒",
         "user_speaking": "用户正在语音输入",
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
@@ -2390,10 +2380,11 @@ export interface Resources {
         "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
         "secret_store_unavailable": "系统凭据存储无法访问",
         "credential_permissions": "无法安全读取本地凭据文件：它须归当前用户所有，且其他人不能读取。请修正该文件，或删除后在「设置 › AI 引擎」重新登录；仍失败请复制诊断信息",
+        "setting_not_saved": "没能写进设置文件，请重试",
         "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
         "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
         "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
-        "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
+        "native_login_requires_native_provider": "兼容 API 不支持使用本机 CLI 的登录",
         "pi_model_unavailable": "Pi 未找到所选模型",
         "pi_runner_error": "Pi 运行异常，请重新检测",
         "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本",
@@ -3681,7 +3672,6 @@ export interface Resources {
       },
       "common": "常见问题",
       "codeCopied": "已复制",
-      "codeCopyFailed": "没能复制：剪贴板没有接受。请手动选中代码复制",
       "keys": {
         "global": "全局快捷键",
         "window": "主窗口里的快捷键",
@@ -4069,22 +4059,7 @@ export interface Resources {
       "editLabel": "编辑此条记忆",
       "source": "来源",
       "recordedAt": "记录时间",
-      "evidence": "来源出处",
-      "usage": "使用情况",
-      "uses": "使用明细",
-      "history": "使用明细与版本历史",
-      "use": {
-        "injected": "回复时参考",
-        "mentioned": "在回复中被提及"
-      },
-      "dormantNote": "已连续 30 天未被使用。想让{{ta}}不再提起，可设为「不再提及」（仍可检索）",
-      "neverUsed": "尚未被引用",
-      "versions": "版本历史",
-      "versionsFailed": "未能读取版本历史：{{reason}}",
-      "versionCount_other": "<num>{{count}}</num> 版",
-      "current": "当前",
-      "restore": "恢复",
-      "restoring": "恢复中…"
+      "evidence": "来源出处"
     },
     "source": {
       "manual": "由手动添加，或由外部工具写入（无关联对话或观察记录）",
@@ -4317,7 +4292,6 @@ export interface Resources {
       "switching": "角色切换中",
       "editBusy": "上一项修改尚未完成",
       "importing": "导入中",
-      "saveFailed": "未能保存「{{label}}」",
       "playFailed": "播放失败：{{ta}}没有确认开始播放。请确认{{ta}}已显示在桌面后重试",
       "stopFailed": "停止失败：{{reason}}",
       "previewControlFailed": "预览控制失败：{{reason}}",
@@ -6602,11 +6576,11 @@ export interface Resources {
       },
       "screen_awareness": {
         "desc": "自动感知当前前台窗口与活动状态，用于适时互动、记忆回顾与每日简报；可随时在右键轮盘暂停。",
-        "tip": "开启后将在本机持续读取前台窗口与活动摘要，仅占用少量本机 CPU；对话时会向模型发送活动类别与推断状态、当前前台应用名称及最近操作的类型与快捷键、今日用时与休息间隔、最常用的 5 个应用名称，窗口标题、网页与输入文字等其余内容仅在下方开启后发送。需要辅助功能与屏幕录制权限；没有辅助功能权限时读不了窗口文字。关闭后将减少主动交互触发时机，且每日简报没有电脑与应用的使用时长。修改后须重启后台服务生效。"
+        "tip": "开启后将在本机持续读取前台窗口与活动摘要，仅占用少量本机 CPU；对话时会向模型发送活动类别与推断状态、当前前台应用名称及最近操作的类型与快捷键、今日用时与休息间隔、最常用的 5 个应用名称，窗口标题、网页与输入文字等其余内容仅在下方开启后发送。需要辅助功能与屏幕录制权限；没有辅助功能权限时读不了窗口文字。关闭后将减少主动交互触发时机，且每日简报没有电脑与应用的使用时长。"
       },
       "screen_reading": {
         "desc": "按快捷键或悬停键「让{{ta}}看屏幕」，{{ta}}读一次前台窗口并回答；也可读取选中文本或剪贴板。",
-        "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
+        "tip": "仅在按快捷键、点按钮，或按住说话问到屏幕上的东西时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读至少用一次模型；带截图时还要多用一次来看图。读取文字和按钮需要辅助功能权限，没有这项权限时读不了窗口文字。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。"
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",
@@ -6617,8 +6591,8 @@ export interface Resources {
         "tip": "每日/每周到达设定时间后，根据聊天、智能体会话和屏幕感知的活动摘要写成总结。每次生成要用模型，遇到失败重试时会多用几次。屏幕感知关着时，日报只写聊天和智能体会话里的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。"
       },
       "computer_use": {
-        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口，浏览器窗口除外。",
-        "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会把目标窗口截图发给负责操作电脑的模型；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。开启后须重启后台服务生效；关闭后立即停止代为操作。"
+        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口和网页，不碰无痕窗口。",
+        "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会把目标窗口截图发给负责操作电脑的模型；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。关闭后立即停止代为操作。"
       },
       "personal_agent": {
         "desc": "可在对话中委托，或在「任务」页新建定时任务，让{{ta}}在后台执行长任务或按定时计划自动运行。",
@@ -6646,11 +6620,7 @@ export interface Resources {
       },
       "motion_capture": {
         "desc": "在「角色 › 舞蹈 › 视频动捕」或右键轮盘导入视频，提取身体、手指和表情动作套用到{{ta}}身上。",
-        "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频或开始实时跟跳时调用动捕服务。实时跟跳会读取你选的窗口或屏幕，排除名单和无痕窗口也不例外；连接远程服务时，这些画面会发到那台电脑。可在「功能 › 视频动捕」连接本机极速或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
-      },
-      "harness_bridge": {
-        "desc": "在「设置 › AI 引擎」切换为本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
-        "tip": "开启后可将 AI 引擎切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 引擎。修改后需重启后台服务生效。"
+        "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频或开始实时跟跳时调用动捕服务。实时跟跳会读取你选的窗口或屏幕，排除名单和无痕窗口也不例外；连接远程服务时，这些画面会发到那台电脑。可在「功能 › 视频动捕」连接本机极速或远程高精度 GPU 动捕服务。"
       }
     },
     "webSearch": {
@@ -6811,7 +6781,8 @@ export interface Resources {
           "profile": "「$t(common:nav.profile)」页签",
           "keys": "「$t(common:nav.chat)」和「$t(common:nav.profile)」键",
           "ring": "「$t(surfaces:ring.goChat)」",
-          "palette": "「$t(common:nav.chat)」"
+          "palette": "「$t(common:nav.chat)」",
+          "kernel": "「设置 › AI 引擎」的 AI 引擎选择"
         },
         "voice": {
           "mic": "输入框旁的麦克风键",
@@ -6836,8 +6807,7 @@ export interface Resources {
           "hotkey": "触发屏幕识读、读取当前选中文本"
         },
         "daily_brief": {
-          "page": "整页（日报、周报与时间线）",
-          "keys": "「$t(common:nav.dailyReport)」「$t(home:right.her)」「$t(home:right.time)」键",
+          "reports": "「每日简报」页里的日报和周报",
           "projects": "「$t(common:nav.projects)」页签",
           "palette": "「$t(common:nav.dailyReport)」"
         },
@@ -6851,10 +6821,6 @@ export interface Resources {
           "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
           "home": "「$t(home:right.sched)」键",
           "palette": "「$t(common:actions.assignTask)」{{key}}"
-        },
-        "harness_bridge": {
-          "kernel": "「$t(common:nav.settings) › $t(settings:groups.kernel.label)」的 AI 引擎选择",
-          "palette": "「$t(shell:palette.recheck.label)」"
         },
         "computer_use": {
           "banner": "{{ta}}操作时出现「$t(shell:computerUse.title)」横幅",
@@ -6953,7 +6919,7 @@ export interface Resources {
       "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
       "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作，并检查屏幕录制权限。",
       "off": "请先开启实时桌面协作并应用设置。",
-      "paused": "请先显示{{ta}}并结束免打扰。",
+      "paused": "请先显示{{ta}}。",
       "ended": "会话已结束。需要时可重新开始。",
       "key": "请检查协作专用的 OpenAI API Key。",
       "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
@@ -7137,9 +7103,6 @@ export interface Resources {
       "none": "当前无可用设置项",
       "restarting": "正在重启角色画面…",
       "restartFailed": "未能重启角色画面：{{ta}}没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
-      "saveFailed": "未能保存「{{label}}」",
-      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
-      "resetFailed": "未能恢复这一页的默认值",
       "desktopOperator": "桌面角色",
       "offline": "角色画面未运行，修改将在重启角色画面后生效",
       "restartProcess": "重启角色画面"
@@ -8260,6 +8223,7 @@ export interface Resources {
   };
   "shell": {
     "listSep": "、",
+    "agentdOffline": "后台服务未运行",
     "switches": {
       "offReason": "已关闭：请在「功能」开启「{{name}}」"
     },
@@ -8411,10 +8375,6 @@ export interface Resources {
       "home": "返回主页"
     },
     "saveRefused": "桌面端没有接受这次修改",
-    "readFailed": {
-      "tasks": "读取任务失败：{{reason}}",
-      "pending": "读取待处理失败：{{reason}}"
-    },
     "fileManager": "在 Finder 中"
   };
   "surfaces": {
@@ -8524,7 +8484,7 @@ export interface Resources {
       "say": "对{{ta}}说点什么",
       "holdToTalk": "按住说话",
       "lookScreen": "让{{ta}}看屏幕",
-      "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请右键菜单栏或任务栏里的应用图标，选「重启后台服务与角色」"
+      "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请右键菜单栏里的应用图标，选「重启后台服务与角色」"
     },
     "camera": {
       "area": "镜头",
@@ -8689,7 +8649,6 @@ export interface Resources {
       "collaborate": "协作",
       "stopShare": "结束协作",
       "shareHint": "按已设范围开始 │ 单独按量计费",
-      "sharePaused": "请先结束免打扰",
       "shareHidden": "请先显示{{ta}}",
       "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
     },
