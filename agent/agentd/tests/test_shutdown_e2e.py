@@ -1,4 +1,5 @@
 """A real agentd on a free port leaves no own-session process behind when it is stopped or its parent dies."""
+from contextlib import closing
 import http.client
 import json
 import os
@@ -10,6 +11,12 @@ import time
 import unittest
 
 import support
+from character_agent.services.jobs import JobStore
+from character_agent.services.settings import DEFAULTS
+from infra import paths
+from infra.store import open_store
+from personal.memory import Memory
+from runner_fixture import FIXTURES
 from support import exists, kill
 
 AGENTD = Path(__file__).resolve().parents[1] / "server.py"
@@ -25,6 +32,21 @@ with open(path + ".tmp", "w") as f:
 os.replace(path + ".tmp", path)
 sys.stdin.read()
 """
+# The same for work: it is there and signed in, asks before a command when agentd's engine runs it, and else works for ever.
+WORKING_CLAUDE = """
+import os, runpy, sys
+if "--version" in sys.argv:
+    print("2.1.327 (Claude Code)")
+elif "--help" in sys.argv:
+    print("--input-format --output-format")
+elif "auth" in sys.argv:
+    print('{"loggedIn": true, "authMethod": "claude.ai"}')
+else:
+    with open(os.environ["G12_PIDS"], "a") as f:
+        f.write(str(os.getpid()) + "\\n")
+    os.environ["FAKE_CLAUDE_SCRIPT"] = "permission" if "--permission-prompt-tool" in sys.argv else "works"
+    runpy.run_path(%r, run_name="__main__")
+""" % str(FIXTURES / "fake_claude_cli.py")
 # Starts agentd (argv[1:]) with its output on stderr, prints its pid and waits for it.
 PARENT = "import os, subprocess, sys; p = subprocess.Popen([*sys.argv[1:], '--parent-pid', str(os.getpid())], stdout=sys.stderr); print(p.pid, flush=True); p.wait()"
 
@@ -69,18 +91,20 @@ class ShutdownEndToEndTest(unittest.TestCase):
                 self.fail(f"{what}\n{self.output()}")
             time.sleep(0.05)
 
+    def call(self, method, path, body=None):
+        runtime = json.loads((self.root / "state" / "ui-runtime.json").read_text(encoding="utf-8"))
+        conn = http.client.HTTPConnection("127.0.0.1", int(runtime["base_url"].rsplit(":", 1)[1]), timeout=10)
+        conn.request(method, path, body and json.dumps(body),
+                     {"Authorization": f"Bearer {runtime['ui_token']}", "Content-Type": "application/json"})
+        response = conn.getresponse()
+        answer = json.loads(response.read())
+        conn.close()
+        return response.status, answer
+
     def open_session(self):
         """Start one own Claude session over HTTP; the pids its fake claude recorded."""
-        runtime = self.root / "state" / "ui-runtime.json"
-        self.wait(runtime.exists, 15, "agentd did not start")
-        runtime = json.loads(runtime.read_text(encoding="utf-8"))
-        token, port = runtime["ui_token"], int(runtime["base_url"].rsplit(":", 1)[1])
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        conn.request("POST", "/sessions", json.dumps({"target": "claude", "cwd": str(self.root), "prompt": "等着"}),
-                     {"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-        response = conn.getresponse()
-        self.assertEqual(response.status, 201, response.read())
-        conn.close()
+        self.wait((self.root / "state" / "ui-runtime.json").exists, 15, "agentd did not start")
+        self.assertEqual(self.call("POST", "/sessions", {"target": "claude", "cwd": str(self.root), "prompt": "等着"})[0], 201)
         self.wait(self.pids_file.exists, 10, "the fake claude did not start")
         pids = [int(pid) for pid in self.pids_file.read_text(encoding="utf-8").split()]
         self.started += pids
@@ -123,6 +147,54 @@ class ShutdownEndToEndTest(unittest.TestCase):
         parent.wait(5)
         self.wait(lambda: not exists(agentd), 8, "agentd outlived its parent")
         self.assertGone(pids)
+
+    def test_work_under_way_when_agentd_is_told_to_quit_goes_on_after_the_next_start(self):
+        claude = support.program(self.root / "bin", "claude", self.root / "fake_claude.py")
+        (self.root / "fake_claude.py").write_text(WORKING_CLAUDE, encoding="utf-8")
+        state = self.root / "state"
+        paths.character_runtime(state).parent.mkdir(parents=True)
+        paths.character_runtime(state).write_text(json.dumps(
+            {**DEFAULTS, "backend": "claude", "runtime_source": "local", "executable": claude, "approval_mode": "ask"}), encoding="utf-8")
+        payload = {"engine": "claude", "folder": str(self.root), "instruction": "tidy up", "user_request": "tidy up", "changes_files": True,
+                   "cwd_from": None, "source_run_id": None, "character_id": "aster"}
+        with closing(open_store(paths.agentd_db(state))) as db:
+            store = JobStore(Memory(db))
+            coding = store.submit("coding", {**payload, "mode": "workspace_write", "once": True})["job_id"]
+            unanswered = store.submit("unanswered", {**payload, "mode": None}, state="waiting_user")["job_id"]
+        argv = [*self.argv[:-2], "--plugin-on", "personal_agent", "--parent-pid", str(os.getpid())]
+
+        def start():
+            agentd = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT, env=self.env, cwd=str(AGENTD.parent))
+            self.started.append(agentd.pid)
+            self.addCleanup(agentd.wait, 5)
+            self.addCleanup(agentd.stdin.close)
+            self.wait((state / "ui-runtime.json").exists, 60, "agentd did not start")
+            return agentd
+
+        def listed():
+            return {work["id"]: (work["state"], work["reason"]) for work in self.call("GET", "/work")[1]["work"]}
+
+        def at_work():
+            """Hers waits at a command it asks about, the coding session works."""
+            under_way = listed()
+            self.started += map(int, self.pids_file.read_text(encoding="utf-8").split()) if self.pids_file.exists() else ()
+            return (under_way[hers], under_way[coding]) == (("waiting", None), ("running", None)) \
+                and any(session["state"] == "thinking" for session in self.call("GET", "/sessions")[1]["sessions"])
+        agentd = start()
+        [timed] = self.call("POST", "/timed", {"does": "work", "text": "hers", "instruction": "tidy up", "clock": "04:00", "days": [1]})[1].values()
+        hers = self.call("POST", f"/timed/{timed['id']}/run")[1]["job_id"]
+        self.wait(at_work, 60, "the work did not begin")
+        by_hand = self.call("POST", "/sessions", {"target": "claude", "cwd": str(self.root), "prompt": "等着"})[1]["session_id"]
+        self.wait(lambda: listed()[by_hand] == ("running", None), 10, "the user's session did not begin")
+        agentd.stdin.close() if os.name == "nt" else agentd.terminate()
+        agentd.wait(20)
+        (state / "ui-runtime.json").unlink(missing_ok=True)
+        start()
+        self.assertEqual(listed(), {hers: ("stopped", "shutdown"), coding: ("stopped", "shutdown"), by_hand: ("stopped", "restart"),
+                                    unanswered: ("waiting", None)}, self.output())
+        for ident in (hers, coding):
+            self.assertEqual(self.call("POST", f"/work/{ident}/send", {"text": "go on"})[1], {"id": ident, "sent": "resumed"})
+        self.wait(at_work, 30, "the work did not go on")
 
 
 if __name__ == "__main__":

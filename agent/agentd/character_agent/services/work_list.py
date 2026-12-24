@@ -20,7 +20,8 @@ STATES = {'waiting_user': 'waiting', 'running': 'running', 'queued': 'queued',
           **dict.fromkeys(('succeeded', 'completed', *DONE_BEFORE), 'done'), 'failed': 'failed',
           **dict.fromkeys(('cancelled', 'interrupted'), 'stopped')}
 SESSION_STATES = {**dict.fromkeys(('accepted', 'thinking', 'running', 'running_tool'), 'running'),
-                  **dict.fromkeys(('awaiting_approval', 'awaiting_input'), 'waiting'), **dict.fromkeys(('done', 'idle'), 'done'), 'error': 'failed'}
+                  **dict.fromkeys(('awaiting_approval', 'awaiting_input'), 'waiting'), **dict.fromkeys(('done', 'idle'), 'done'), 'error': 'failed',
+                  'interrupted': 'stopped'}
 CLOSED = 'state NOT IN (' + ','.join(repr(state) for state, shown in STATES.items() if shown in OPEN) + ')'
 SUMMARY = 4000  # characters
 LISTED = 50  # pieces her model reads

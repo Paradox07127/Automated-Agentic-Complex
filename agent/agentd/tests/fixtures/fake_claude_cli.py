@@ -11,6 +11,7 @@ permission  asks about a Bash call and answers with the behavior it was given;
 refused  its own check refuses `touch a` three times in one turn; a turn whose words name the call runs it;
 unchecked  its own check does not run: auto mode refuses the same Bash call until the app sets another mode, which asks about it;
 structured  says a word, then hands the answer for its --json-schema to its own StructuredOutput tool;
+works  never ends its turn;
 offline  ten retries of a request that got no answer, then answers; busy  ten of a 529, then answers.
 FAKE_CLAUDE_LOG names a JSON-lines file that records the permission tool's replies.
 """
@@ -165,7 +166,7 @@ def turn(said):
         behavior = reply["response"]["behavior"]
         text_message("msg_p", behavior)
         result(result=behavior)
-    else:
+    elif SCRIPT != "works":
         for attempt in range(1, 11):
             send({"type": "system", "subtype": "api_retry", "attempt": attempt, "max_retries": 10, "retry_delay_ms": 10,
                   "error_status": 529 if SCRIPT == "busy" else None, "error": "unknown"})

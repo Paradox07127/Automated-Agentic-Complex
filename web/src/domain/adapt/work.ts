@@ -117,7 +117,7 @@ export function fromWork(w: WireWork): Task {
   };
 }
 
-const SESSION_STATES: ReadonlySet<string> = new Set(['running', 'awaiting_approval', 'awaiting_input', 'error', 'idle', 'accepted', 'thinking', 'running_tool']);
+const SESSION_STATES: ReadonlySet<string> = new Set(['running', 'awaiting_approval', 'awaiting_input', 'error', 'idle', 'accepted', 'thinking', 'running_tool', 'interrupted']);
 /** registry.py states with no work in progress. */
 const IDLE_STATES: ReadonlySet<string> = new Set(['done', 'stale']);
 

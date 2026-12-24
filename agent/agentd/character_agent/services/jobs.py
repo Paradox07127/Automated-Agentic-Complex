@@ -425,8 +425,12 @@ class JobCoordinator:
             elif (job['payload'] or {}).get('engine') and job['run_id'] not in made_from: continue
             self.cancel(job['job_id'], reason, interrupted=reason in PAUSES)
 
-    def close(self, reason='shutdown'):
+    def pause(self, reason):
+        """Nothing more begins, and what runs is stopped for one of PAUSES."""
         with self.lock:
             self.stopped.set(); self.store.notify()
         self.cancel_all(reason)
+
+    def close(self, reason='shutdown'):
+        self.pause(reason)
         for worker in self.workers: worker.join(timeout=3)

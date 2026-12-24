@@ -464,7 +464,7 @@ class SessionManager:
             session.pinned, session.archived = bool(pinned), bool(archived)
             session.seq = newest.get(session.session_id, session.seq)
             if session.state in LIVE_STATES:
-                session.state = "error"
+                session.state = "interrupted"  # agentd ended
             self.sessions[session.session_id] = session
         self._drop_computer_configs()
 

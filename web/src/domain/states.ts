@@ -21,7 +21,7 @@ type RunState =
 export type WorkState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
 
 /** `/sessions` state: registry effective_state for external sessions, own.py states for own ones. */
-export type SessionState = 'running' | 'awaiting_approval' | 'awaiting_input' | 'error' | 'idle' | 'accepted' | 'thinking' | 'running_tool';
+export type SessionState = 'running' | 'awaiting_approval' | 'awaiting_input' | 'error' | 'idle' | 'accepted' | 'thinking' | 'running_tool' | 'interrupted';
 
 /** Kind of an item waiting for the user. */
 export type PendingKind = 'approval' | 'question';

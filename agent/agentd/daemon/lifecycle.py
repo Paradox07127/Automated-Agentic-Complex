@@ -115,6 +115,8 @@ class LifecycleMixin:
         deadline = time.monotonic() + timeout
         for name, stop in (
                 ("turns", self._cancel_closing_turns),
+                # before the cards and sessions it waits for go, whose end would be told as its own
+                ("background work", lambda: self.character_agent and self.character_agent.jobs and self.character_agent.jobs.pause("shutdown")),
                 ("live session", lambda: self.live.stop("shutdown")),
                 ("approvals", lambda: self.broker.cancel_all(reason="shutdown")),
                 ("sessions", lambda: self.sessions and self.sessions.close(timeout)),

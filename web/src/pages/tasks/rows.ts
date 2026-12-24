@@ -96,7 +96,7 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
 /** Ended tasks, the last ended first as `/work` orders them. */
 export const endedTasks = (view: TasksView): Task[] => view.tasks.filter(isEnded);
 
-/** Reasons a piece of work was cut off, not stopped by the user (job_runner.py, own.py `pause_tasks`, memory_sync.py). */
+/** Reasons a piece of work was cut off, not stopped by the user (agentd's services/jobs.py, work_list.py and taken_back.py). */
 const CUT_OFF = new Set(['restart', 'process_restarted', 'shutdown', 'plugin_off', 'memory_changed', 'context_changed', 'checkpoint_missing']);
 
 /** 完成、出错、已停止… and its shape. */

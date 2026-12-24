@@ -215,7 +215,7 @@ class JobRunner:
             config = self.engine.background(self.settings.of_job(config))
         except ValueError as refused:  # the engine or its connection changed while the job was queued
             return {'job_state': 'failed', 'run_id': job['run_id'], 'error': str(refused), 'reason': None}
-        current = lambda: not cancel.is_set() and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
+        current = lambda: not cancel.is_set() and s.consent.snapshot()[1] == p['consent_epoch'] \
             and self.controller.jobs.store.get(job['job_id']) is not None
         card, motion = bound(s.characters.load_card(cid), effective(s, cid),
                              service_available=motion_service_available(s))
