@@ -6,10 +6,9 @@ import { dirname } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
-  type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type CompanionBuild,
-  companionHello, CURSOR, UNHEARD,
-  CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, helloFallback,
-  type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
+  type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, type CompanionBuild,
+  companionHello, decodeLine, type Body, detailOf, encodeLine, type Failure, helloFallback,
+  type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
 import { type A2c, type A2cMessage, a2cProblem, type C2a, type C2aMessage, isA2c } from '../../common/c3.generated.ts';
@@ -148,10 +147,6 @@ export interface LinkOptions {
   remembered?: Remembered;
   /** Scales the reply timeouts; tests shorten them with it. */
   timeScale?: number;
-  /** The pointer in C3 global points; with it the link sends `cursor` and `pointer`. */
-  cursor?(): { x: number; y: number };
-  /** A mouse button is held. */
-  buttonsDown?(): boolean;
   /** Each receiver below gets its message without `v` and `type`. */
   onBehaviorReceipt?(receipt: Body<A2c['behavior_receipt']>): void;
   onMotionState?(state: Body<A2c['motion_state']>): void;
@@ -204,8 +199,9 @@ class Connection {
   /** Between a `right_drag` `down` and its `up`. */
   rightHeld = false;
   moving = false;
-  /** Where `cursor.hit` stays false, in global points (setHitExclusions). */
-  above: Box[] = [];
+  /** Her window takes the mouse. */
+  pointerOnHer = false;
+  /** The rects last given to sendPassThrough. */
   passThrough: Box[] = [];
   /** When the last `camera.live` sample went out, and the newest one waiting for its turn. */
   cameraLiveAt = -Infinity;
@@ -214,15 +210,6 @@ class Connection {
   readonly openBehaviors = new Map<string, number>();
   /** The last `playback` of each speech `started` and not yet ended. */
   readonly openSpeech = new Map<string, { clause_id: string | null; sample: number; rate: number }>();
-  lastCursor: { x: number; y: number; inside: boolean; hit: boolean } | null = null;
-  lastCursorAt = -Infinity;
-  lastPoint: { x: number; y: number } | null = null;
-  readonly kinematics = new CursorKinematics();
-  /** The inputs of the last `kinematics` sample, since when they have not changed, and the sample times left out since. */
-  kinematicsFed: { t: number; since: number; x: number; y: number; box: Box | null; hit: boolean } | null = null;
-  kinematicsSkipped: number[] = [];
-  pointerSent: PointerState = { speed: 0, hoverMs: 0, near: false, shake: false };
-  pointerAt = -Infinity;
   /** Lines not yet handed to the socket; one with a `key` replaces the queued one of that key. */
   out: { line: string; key: string | null; bytes: number }[] = [];
   outBytes = 0;
@@ -237,25 +224,6 @@ class Connection {
 const now = () => performance.now() / 1000;
 const sameTable = (a: Record<string, boolean>, b: Record<string, boolean>) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
-/** The longest window CursorKinematics looks back over. */
-const KINEMATICS_MEMORY = Math.max(CursorKinematics.speedWindow, CursorKinematics.shakeWindow, CursorKinematics.nearBoundsWindow);
-const sameBox = (a: Box | null, b: Box | null) => a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
-
-/** `c.kinematics.sample`, left out while its inputs have stayed the same longer than KINEMATICS_MEMORY, where a sample
- *  changes none of its state; the samples left out within that memory are fed in before the next one that differs. */
-function sampleKinematics(c: Connection, t: number, p: { x: number; y: number }, box: Box | null, hit: boolean): void {
-  const k = c.kinematicsFed, same = k !== null && k.x === p.x && k.y === p.y && k.hit === hit && sameBox(k.box, box);
-  if (same && k.t - k.since > KINEMATICS_MEMORY) {
-    c.kinematicsSkipped.push(t);
-    while (t - c.kinematicsSkipped[0]! > KINEMATICS_MEMORY) c.kinematicsSkipped.shift();
-    return;
-  }
-  if (k !== null) for (const s of c.kinematicsSkipped) c.kinematics.sample(s, k, k.box, k.hit);
-  c.kinematicsSkipped = [];
-  c.kinematics.sample(t, p, box, hit);
-  c.kinematicsFed = { t, since: same ? k.since : t, x: p.x, y: p.y, box, hit };
-}
-
 /** The largest rect protocol/C3-host-ipc/messages/rect.json takes, around the main screen's corner. */
 const EVERYWHERE: Box[] = [{ x: -50_000, y: -50_000, w: 100_000, h: 100_000 }];
 
@@ -305,7 +273,6 @@ export class HostLink {
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   /** `now()` at the last tick; null until the first tick of the running timer. */
   private lastTickAt: number | null = null;
-  private cursorTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private rendererRunning = false;
   /** `now()` at the last rendererStarted, for the watchdog's startup grace. */
@@ -363,16 +330,14 @@ export class HostLink {
   get layersSwitching(): boolean { return this.asked('set_layers'); }
   get characterSwitching(): boolean { return this.asked('set_character'); }
   private asked(type: string): boolean { return [...this.requests.values()].some((r) => r.type === type); }
-  /** `hit` of the last `cursor` sent on the current connection. */
-  get lastCursorHit(): boolean { return this.conn?.lastCursor?.hit === true; }
-  /** The windows she is drawn behind (setHitExclusions' `above`), in global points. */
-  get coveredBy(): readonly Box[] { return this.conn?.above ?? []; }
+  /** A click where the pointer is now goes to her. */
+  get pointerOnHer(): boolean { return this.conn?.pointerOnHer === true; }
 
-  /** 临时全部点穿: `cursor.hit` is false and `pass_through` covers every screen while on; a drag under way goes on. */
+  /** 临时全部点穿: `pass_through` covers every screen while on; a drag under way goes on. */
   get clickThroughAll(): boolean { return this.allThrough; }
   set clickThroughAll(on: boolean) {
     this.allThrough = on;
-    this.sendPassThrough(this.passThrough);
+    this.sendPassThrough(this.conn?.passThrough ?? []);
   }
 
   /** She acts for the user in collaboration: the pointer goes through her, as with clickThroughAll. */
@@ -380,7 +345,7 @@ export class HostLink {
   set actingThrough(on: boolean) {
     if (on === this.acting) return;
     this.acting = on;
-    this.sendPassThrough(this.passThrough);
+    this.sendPassThrough(this.conn?.passThrough ?? []);
   }
 
   /** The handshaken connection when she lists `capability`; null otherwise. */
@@ -592,6 +557,7 @@ export class HostLink {
         c.moving = m.moving;
         o.onMoving?.(m.moving);
         break;
+      case 'pointer': c.pointerOnHer = m.on_her; break;
     }
     this.emit({ kind: 'message', message: m });
   }
@@ -709,7 +675,7 @@ export class HostLink {
     this.emit({ kind: 'watchdog', pid, reason });
   }
 
-  /** Lines wait while the socket is backed up; a newer `cursor`, `pointer`, `surfaces`, `window_play` or `surface` of one track
+  /** Lines wait while the socket is backed up; a newer `surfaces`, `window_play` or `surface` of one track
    *  replaces the waiting one, and over MAX_OUTPUT waiting closes the connection. */
   private write(c: Connection, m: C2aMessage): boolean {
     let line: string;
@@ -719,7 +685,7 @@ export class HostLink {
       this.options.log(errorText(e));
       return false;
     }
-    const key = ['cursor', 'pointer', 'surfaces', 'window_play'].includes(m.type) ? m.type
+    const key = ['surfaces', 'window_play'].includes(m.type) ? m.type
       : m.type === 'surface' ? `surface:${m.track_id}` : null;
     const replaced = key === null ? -1 : c.out.findIndex((q) => q.key === key);
     if (replaced >= 0) c.outBytes -= c.out.splice(replaced, 1)[0]!.bytes;
@@ -806,7 +772,7 @@ export class HostLink {
   }
 
   private syncLinkTimers(): void {
-    const connected = this.conn !== null, sampling = connected && this.options.cursor !== undefined && !this.hidden && !this.systemPaused;
+    const connected = this.conn !== null;
     if (connected && this.tickTimer === null) {
       this.lastTickAt = null;
       this.tickTimer = setInterval(() => this.tick(), LINK_TIMING.tick * 1000);
@@ -814,54 +780,6 @@ export class HostLink {
       clearInterval(this.tickTimer ?? undefined);
       this.tickTimer = null;
     }
-    if (sampling) this.cursorTimer ??= setInterval(() => this.sampleCursor(), CURSOR.sample * 1000);
-    else {
-      clearInterval(this.cursorTimer ?? undefined);
-      this.cursorTimer = null;
-    }
-  }
-
-  /** `cursor` when it moved, near her or CURSOR.keepalive since the last, `pointer` at most every CURSOR.pointerInterval when
-   *  it changed. */
-  private sampleCursor(): void {
-    const c = this.conn, f = c?.body.frame;
-    if (!c || !f) return;
-    const t = now(), g = this.options.cursor!(), box = c.body.box, onBody = c.body.hit(g);
-    sampleKinematics(c, t, g, box, onBody);
-    const told = c.pointerSent, s = t - c.pointerAt >= CURSOR.pointerInterval ? c.kinematics.state(t) : told;
-    if (s.hoverMs !== told.hoverMs || s.near !== told.near || s.shake !== told.shake || Math.abs(s.speed - told.speed) >= CURSOR.pointerSpeedStep) {
-      c.pointerSent = s;
-      c.pointerAt = t;
-      this.write(c, { v: 1, type: 'pointer', speed: s.speed, hover_ms: s.hoverMs, near: s.near, shake: s.shake });
-    }
-    const grow = CURSOR.margin + CURSOR.near;
-    const near = box !== null && g.x >= box.x - grow && g.x <= box.x + box.w + grow && g.y >= box.y - grow && g.y <= box.y + box.h + grow;
-    const moved = c.lastPoint?.x !== g.x || c.lastPoint.y !== g.y, quiet = t - c.lastCursorAt < CURSOR.keepalive;
-    c.lastPoint = g;
-    if (!moved && !near && quiet) return;
-    // While a button is held the hit only stays on, and a press held since a hit goes past the pass-through rects.
-    const last = c.lastCursor, held = this.options.buttonsDown?.() ?? false, heldOnHer = held && last?.hit === true;
-    const inRect = (b: Box) => boxContains(b, g);
-    const onCapsules = onBody && c.watchdog !== null && c.watchdog.silence(t) <= UNHEARD && !c.above.some(inRect) && (held ? heldOnHer : !c.passThrough.some(inRect));
-    const x = g.x - f.x, y = g.y - f.y, inside = x >= 0 && x < f.w && y >= 0 && y < f.h;
-    // A drag holds it true, a character switch false.
-    const hit = !this.characterSwitching && (c.dragging || c.rightHeld || (!this.clickThroughAll && !this.actingThrough && onCapsules));
-    if (quiet && last !== null && last.x === x && last.y === y && last.inside === inside && last.hit === hit) return;
-    c.lastCursor = { x, y, inside, hit };
-    c.lastCursorAt = t;
-    this.write(c, { v: 1, type: 'cursor', ...c.lastCursor });
-  }
-
-  /** The pass-through rects of setHitExclusions. */
-  private get passThrough(): Box[] { return this.conn?.passThrough ?? []; }
-
-  /** The rects over which `cursor.hit` is false from the next sample, in global points: those in front of the window she is
-   *  attached to and the current pass-through ones. For this connection; false without one. */
-  setHitExclusions(rects: { above: Box[]; passThrough: Box[] }): boolean {
-    if (this.conn === null) return false;
-    this.conn.above = rects.above;
-    this.conn.passThrough = rects.passThrough;
-    return true;
   }
 
   /** Sends to the handshaken avatar; false without one. */

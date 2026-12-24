@@ -51,7 +51,7 @@ async function withTable(body: (t: {
   link.rendererStarted();
   const a = new FakeAvatar(link);
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: [] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: [] });
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });

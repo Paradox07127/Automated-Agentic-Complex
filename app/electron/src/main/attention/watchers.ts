@@ -1,4 +1,5 @@
 import type { AttentionSample, ReflexState } from '../../common/attention.ts';
+import type { Box } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
@@ -21,7 +22,7 @@ import { MouseDowns } from './mouse-downs.ts';
 interface WatcherOptions {
   helper: HelperPort;
   workspace: WorkspaceWatch;
-  link: SurfaceLink & Pick<HostLink, 'hello' | 'lastCursorHit'>;
+  link: SurfaceLink & Pick<HostLink, 'hello'>;
   saved(): Record<string, unknown> | null;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
@@ -48,6 +49,8 @@ interface ShellWatchers {
   track(e: SurfaceTrackEvent): void;
   /** SurfaceSource.point: the windows her annotations are on. */
   point(windowIds: readonly number[]): void;
+  /** The windows in front of her, in C3 global points. */
+  readonly covers: readonly Box[];
   /** The user's screen targets as last read, taken into the placement space by `fromC3`. */
   keepClear(fromC3: (r: Rect) => Rect): KeepClearRect[];
   /** The capture rule hides her. */
@@ -56,7 +59,7 @@ interface ShellWatchers {
   userSetHidden(): void;
   /** `listener` hears each mouse press of the user's, at the pointer in C3 global points, until the returned function is called. */
   onMouseDown(listener: (at: { x: number; y: number }) => void): () => void;
-  /** HostLink.buttonsDown: a button is down. */
+  /** A mouse button is down. */
   readonly buttonsDown: boolean;
   stop(): void;
 }
@@ -208,6 +211,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
       };
     },
     get buttonsDown() { return mouse.buttonsDown; },
+    get covers() { return surfaces.covers; },
     stop() {
       surfaceTick = null;
       stopClock();

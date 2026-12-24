@@ -402,9 +402,6 @@ const hostLink = new HostLink({
   path: transport === 'pipe' ? hostPipePath(supportDir) : hostSocketPath(supportDir, process.getuid?.() ?? 0),
   transport, pid: process.pid, build: { version: app.getVersion(), git: (typeof AAC_BUILD_GIT === 'string' && AAC_BUILD_GIT) || 'unknown' },
   defaultCharacter: () => childCharacter(config) || null,
-  cursor: c3Pointer,
-  // Annotated: `watchers` is made from this link, so its type cannot come from here.
-  buttonsDown: (): boolean => watchers?.buttonsDown ?? false,
   recordError: (e) => recordError(supportDir, e),
   onAvatarShown: () => {
     shownAt = performance.now();
@@ -1540,7 +1537,7 @@ function startDesktop(): void {
     avatarHidden: () => hostLink.hidden,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
     systemNotes: () => readObject().system_notifications !== false,
-    covers: () => (hostLink.coveredBy ?? []).map((b) => space.rectFromC3(b)),
+    covers: () => (watchers?.covers ?? []).map((b) => space.rectFromC3(b)),
     reserved: () => collaborationAreas().map(area => area.frame),
     bust: () => {
       const c = (hostLink.lastPipeline?.render as { camera?: { framing?: unknown; face?: unknown } } | undefined)?.camera;
@@ -1554,7 +1551,7 @@ function startDesktop(): void {
       const near = (grow: number) => avatarHovered({
         ...placer.hoverSample(at, grow), hidden,
         clickThroughAll: hostLink.clickThroughAll, switching: hostLink.characterSwitching,
-        buttonsDown: watchers?.buttonsDown ?? false, lastCursorHit: hostLink.lastCursorHit });
+        buttonsDown: watchers?.buttonsDown ?? false, pointerOnHer: hostLink.pointerOnHer });
       return {
         present: !!hostLink.connected && !hidden && placer.anchorSample().body !== null,
         within: near,

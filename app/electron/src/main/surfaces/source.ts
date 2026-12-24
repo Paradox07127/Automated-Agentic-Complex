@@ -21,7 +21,7 @@ const TICK_MS = 1000 / 60;
 const COVERED_MOVED = 16;
 
 export type SurfaceLink = Pick<HostLink, 'hidden' | 'on' | 'sendSurfaces' | 'sendSurface' | 'sendCovered' | 'sendPassThrough'
-  | 'sendWindowPlay' | 'setHitExclusions'>;
+  | 'sendWindowPlay'>;
 
 export interface SurfacePorts {
   helper: HelperPort;
@@ -317,8 +317,10 @@ export class SurfaceSource {
     }
     this.passThrough(c, now);
     this.windowPlay(c, body, now, fresh);
-    link.setHitExclusions({ above: c.attachedAbove ?? c.playPose.rects, passThrough: c.passThrough.rects });
   }
+
+  /** The windows in front of her, in C3 global points. */
+  get covers(): readonly Box[] { return this.conn ? this.conn.attachedAbove ?? this.conn.playPose.rects : []; }
 
   private pressedWindow(c: Connection, body: Box): SurfaceWindow | null {
     const p = this.ports.press();

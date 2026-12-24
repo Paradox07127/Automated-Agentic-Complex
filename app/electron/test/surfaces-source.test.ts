@@ -38,7 +38,6 @@ function setup(o: { helperY?: HelperY } = {}) {
     sendCovered: (w) => { sent.push({ type: 'covered', w }); return true; },
     sendWindowPlay: (pose) => { sent.push({ type: 'window_play', pose }); return true; },
     sendPassThrough: (rects) => { sent.push({ type: 'pass_through', rects }); return true; },
-    setHitExclusions: () => true,
   };
   const emit = (e: LinkEvent) => { for (const l of listeners) l(e); };
   let cursor = { x: 0, y: 0 };

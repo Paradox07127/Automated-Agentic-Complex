@@ -1,1 +1,1 @@
-{"v":1,"type":"hello","role":"companion","pid":777,"protocol":2,"capabilities":[],"build":{"git":"e8d17c47"}}
+{"v":1,"type":"hello","role":"companion","pid":777,"protocol":3,"capabilities":[],"build":{"git":"e8d17c47"}}

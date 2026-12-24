@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "pointer"
+    },
+    "on_her": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "on_her"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "pointer",
+      "on_her": true
+    }
+  ]
+}

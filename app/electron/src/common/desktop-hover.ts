@@ -2,9 +2,9 @@ import { UNHEARD } from './c3.ts';
 import { maxX, maxY, type Point, type Rect } from './placement.ts';
 
 export function avatarHovered(s: { hit: boolean; age: number | null; hidden: boolean; dragging: boolean; clickThroughAll: boolean;
-  switching: boolean; buttonsDown: boolean; lastCursorHit: boolean }): boolean {
+  switching: boolean; buttonsDown: boolean; pointerOnHer: boolean }): boolean {
   return s.hit && s.age !== null && s.age <= UNHEARD && !s.hidden && !s.dragging && !s.clickThroughAll && !s.switching
-    && (!s.buttonsDown || s.lastCursorHit);
+    && (!s.buttonsDown || s.pointerOnHer);
 }
 
 /** Seconds. */

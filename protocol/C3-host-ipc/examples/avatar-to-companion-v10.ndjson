@@ -1,4 +1,4 @@
-{"v":1,"type":"hello","role":"avatar","pid":4242,"protocol":2,"character":"aster","capabilities":[],"build":{"git":"e8d17c47"}}
+{"v":1,"type":"hello","role":"avatar","pid":4242,"protocol":3,"character":"aster","capabilities":[],"build":{"git":"e8d17c47"}}
 {"v":1,"type":"playback","speech_id":"s1","clause_id":"c0","state":"started","sample":0,"rate":48000,"utterance_id":"u1","spoken_text_revision":0}
 {"v":1,"type":"playback","speech_id":"s1","clause_id":"c0","state":"buffering","sample":24000,"rate":48000}
 {"v":1,"type":"playback","speech_id":"s1","clause_id":"c0","state":"resumed","sample":24000,"rate":48000}

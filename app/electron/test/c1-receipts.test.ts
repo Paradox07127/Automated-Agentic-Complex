@@ -25,7 +25,7 @@ async function linked(run: (a: FakeAvatar, posted: [string, unknown][]) => Promi
   link.rendererStarted();
   const a = new FakeAvatar(link);
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: [] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: [] });
     assert.ok(await until(2, () => link.connected));
     await run(a, posted);
   } finally {

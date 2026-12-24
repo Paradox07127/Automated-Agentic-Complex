@@ -76,7 +76,7 @@ class Host:
             time.sleep(0.1)
 
     def run(self):
-        self.send({"type": "hello", "role": "avatar", "pid": os.getpid(), "protocol": 2, "character": self.character,
+        self.send({"type": "hello", "role": "avatar", "pid": os.getpid(), "protocol": 3, "character": self.character,
                    "capabilities": []})
         threading.Thread(target=self.heartbeats, daemon=True).start()
         handshaken = False

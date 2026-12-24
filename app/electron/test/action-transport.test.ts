@@ -16,7 +16,7 @@ test('her progress of the play reaches the page until its end; pause and seek na
   link.rendererStarted();
   const a = new FakeAvatar(link);
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions'] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.connected));
     const play = link.playAction('aster', 'mmd_dance', 1, false);
     assert.ok(await until(2, () => a.last('play_action') !== undefined));
@@ -59,7 +59,7 @@ test('a dance that is not made yet plays once it is, she goes on until then; a s
   const a = new FakeAvatar(link);
   const plays = () => a.got.filter((m) => m.type === 'play_action').map((m) => [m.id, m.dance]);
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions'] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.connected));
     const stopped = link.playAction('aster', 'mmd_1', 1, false);
     assert.ok(await until(2, () => bakes.length === 1));

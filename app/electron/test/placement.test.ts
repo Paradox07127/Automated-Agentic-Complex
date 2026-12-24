@@ -59,7 +59,7 @@ class FakeLink implements PlacementLink {
   }
   emit(e: LinkEvent): void { for (const l of this.listeners) l(e); }
   message(m: Record<string, unknown>): void { this.emit({ kind: 'message', message: { v: 1, ...m } as A2cMessage }); }
-  hello(): void { this.emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 2, capabilities: [] } }); }
+  hello(): void { this.emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 3, capabilities: [] } }); }
   send(m: C3Message): boolean { this.sent.push(m); return true; }
   /** What the next set_placement is answered; `ok` without one. */
   readonly answers: CommandResult[] = [];
@@ -113,7 +113,7 @@ test('an outline that does not change stays good while her renderer is heard, fo
     pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main] });
   const anchor = new AnchorTracker(() => 1);
   const seen = () => [avatarHovered({ ...s.p.hoverSample({ x: 100, y: 150 }, 0), hidden: false, clickThroughAll: false, switching: false,
-    buttonsDown: false, lastCursorHit: false }),
+    buttonsDown: false, pointerOnHer: false }),
   anchor.update({ ...s.p.anchorSample(), placement: null, hidden: false, frontFullscreen: false, screens: [main], figure: 'aster' }).stalled];
   try {
     s.link.hello();

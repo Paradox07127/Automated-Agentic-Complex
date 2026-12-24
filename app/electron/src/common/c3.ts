@@ -7,7 +7,7 @@ import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The longest line in bytes, its `\n` included; a longer one closes the connection. */
 export const MAX_LINE = 65536;
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 /** A line as decodeLine reads it, before its definition is checked: `v` 1 and a `type`; unknown fields are kept and ignored. */
 export interface C3Message { v: 1; type: string; [field: string]: unknown }
@@ -118,9 +118,6 @@ export class Watchdog {
     this.progressAt = now;
   }
 
-  /** Seconds since its last sign of life. */
-  silence(now: number): number { return now - (this.last ?? this.helloAt); }
-
   /** Why the renderer is to be ended; null while it is well. */
   check(now: number): 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' | null {
     // A login launch shares a cold machine with everything else starting: a slow start is not a hang.
@@ -177,53 +174,8 @@ export function capsulesBox(capsules: Capsule[]): Box | null {
 /** Seconds without a heartbeat, which comes every second, after which her outline counts for nothing. */
 export const UNHEARD = 2.5;
 
-/** Cursor timing in seconds and distance in screen points. */
-export const CURSOR = { sample: 1 / 60, keepalive: 0.1, near: 120, margin: 10, pointerInterval: 0.1, pointerSpeedStep: 50 } as const;
-
-const within = (p: { x: number; y: number }, box: Box | null, distance: number) =>
-  box !== null && Math.hypot(Math.max(box.x - p.x, 0, p.x - box.x - box.w), Math.max(box.y - p.y, 0, p.y - box.y - box.h)) <= distance;
-
-export interface PointerState { speed: number; hoverMs: number; near: boolean; shake: boolean }
-
-/** Speed, shake, hover and near from the cursor samples, for `pointer`. */
-export class CursorKinematics {
-  static readonly speedWindow = 0.1;
-  static readonly shakeWindow = 0.6;
-  static readonly shakeReversals = 4;
-  /** Leaving near takes this much, so a cursor resting near 120 pt does not flip it. */
-  static readonly nearExitDistance = 160;
-  /** Near is judged against the union of this long's bounds, so a retracted arm does not shrink them at once. */
-  static readonly nearBoundsWindow = 1;
-  private samples: { ts: number; x: number; y: number }[] = [];
-  private hoverSince: number | null = null;
-  private near = false;
-  private recentBounds: { ts: number; box: Box }[] = [];
-
-  sample(ts: number, p: { x: number; y: number }, box: Box | null, hit: boolean): void {
-    this.samples = this.samples.filter((s) => ts - s.ts <= CursorKinematics.shakeWindow);
-    this.samples.push({ ts, x: p.x, y: p.y });
-    this.hoverSince = hit ? this.hoverSince ?? ts : null;
-    this.recentBounds = box === null ? [] : [...this.recentBounds.filter((b) => ts - b.ts <= CursorKinematics.nearBoundsWindow), { ts, box }];
-    const all = this.recentBounds.reduce<Box | null>((u, b) => (u === null ? b.box : boxUnion(u, b.box)), null);
-    this.near = within(p, all, this.near ? CursorKinematics.nearExitDistance : CURSOR.near);
-  }
-
-  state(now: number): PointerState {
-    const fast = this.samples.filter((s) => now - s.ts <= CursorKinematics.speedWindow);
-    let speed = 0;
-    const first = fast[0], last = fast.at(-1);
-    if (first && last && last.ts > first.ts) {
-      let path = 0;
-      for (let i = 1; i < fast.length; i++) path += Math.hypot(fast[i]!.x - fast[i - 1]!.x, fast[i]!.y - fast[i - 1]!.y);
-      speed = path / (last.ts - first.ts);
-    }
-    const recent = this.samples.filter((s) => now - s.ts <= CursorKinematics.shakeWindow);
-    const directions = recent.slice(1).map((s, i) => s.x - recent[i]!.x).filter((d) => d !== 0);
-    const reversals = directions.slice(1).filter((d, i) => (d > 0) !== (directions[i]! > 0)).length;
-    return { speed, shake: reversals >= CursorKinematics.shakeReversals,
-      hoverMs: this.hoverSince === null ? 0 : Math.round((now - this.hoverSince) * 1000), near: this.near };
-  }
-}
+/** Points: from her capsules' bounds to where the pointer is near her. */
+export const CURSOR = { near: 120, margin: 10 } as const;
 
 export const TERMINAL_BEHAVIOR_PHASES = ['rejected', 'completed', 'blocked', 'cancelled', 'expired'];
 

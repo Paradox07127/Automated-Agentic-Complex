@@ -39,7 +39,7 @@ class LooksAvatar extends FakeAvatar {
     super(link, o);
     this.character = 'aster';
     this.onReceive = (m) => this.answer(m);
-    this.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions'],
+    this.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions'],
       ...this.looks(), ...o.hello });
   }
 

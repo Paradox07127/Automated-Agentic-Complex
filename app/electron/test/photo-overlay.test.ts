@@ -30,7 +30,7 @@ function overlayWith(link: PhotoTarget, captureDir: string, captureSaved: (file:
 test('over C3: photo.capture sends `capture` and answers her `captured`', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'photo-l-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   await link.start();
   link.rendererStarted();
   const saved: string[] = [];
@@ -38,7 +38,7 @@ test('over C3: photo.capture sends `capture` and answers her `captured`', async 
   const o = overlayWith(link, captureDir, (file) => saved.push(file));
   try {
     const a = new FakeAvatar(link);
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['capture'] });
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['capture'] });
     assert.ok(await until(2, () => link.hello?.pid === 99));
 
     assert.equal(o.overlay.begin(), true);

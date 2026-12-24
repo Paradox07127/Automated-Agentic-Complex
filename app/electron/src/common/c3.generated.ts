@@ -161,7 +161,7 @@ export interface A2c {
     v: 1;
     type: 'hello';
     pid: number;
-    protocol: 2;
+    protocol: 3;
     build?: { git: string; version?: string; plugin?: string; renderer?: string };
     capabilities: string[];
     role: 'avatar';
@@ -282,6 +282,7 @@ export interface A2c {
     utterance_id?: string;
     spoken_text_revision?: number;
   };
+  pointer: { v: 1; type: 'pointer'; on_her: boolean };
   pose_state: { v: 1; type: 'pose_state'; character: string; id: string | null; locked: boolean };
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
   reaction: { v: 1; type: 'reaction'; trigger: 'pat' | 'pinch' };
@@ -350,7 +351,6 @@ export interface C2a {
     generation?: number;
     frame?: { x: number; y: number; w: number; h: number };
   };
-  cursor: { v: 1; type: 'cursor'; x: number; y: number; inside: boolean; hit: boolean };
   fps_tier: {
     v: 1;
     type: 'fps_tier';
@@ -364,7 +364,7 @@ export interface C2a {
     v: 1;
     type: 'hello';
     pid: number;
-    protocol: 2;
+    protocol: 3;
     build?: { git: string; version?: string; plugin?: string };
     capabilities: string[];
     role: 'companion';
@@ -412,7 +412,6 @@ export interface C2a {
     kind: 'alert';
     rect: { x: number; y: number; w: number; h: number } | null;
   };
-  pointer: { v: 1; type: 'pointer'; speed: number; hover_ms: number; near: boolean; shake: boolean };
   present: { v: 1; type: 'present'; token: string; side: 'left' | 'right'; phase: 'open' | 'close' };
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
   quit: { v: 1; type: 'quit'; reason: string };
@@ -545,7 +544,7 @@ const A2C: Record<string, Shape> = {
   'drag': {"type":"object","required":["v","type","phase"],"properties":{"v":{"const":1},"type":{"const":"drag"},"phase":{"enum":["begin","move","end"]},"x":{"type":"number"},"y":{"type":"number"},"grab":{"type":"object","required":["x","y"],"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"vx":{"type":"number"},"vy":{"type":"number"}},"anyOf":[{"properties":{"phase":{"enum":["begin","end"]}}},{"required":["x"]}]},
   'drop': {"type":"object","required":["v","type","x","y","items"],"properties":{"v":{"const":1},"type":{"const":"drop"},"x":{"type":"number"},"y":{"type":"number"},"truncated":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","required":["kind"],"properties":{"kind":{"enum":["file","url","text"]},"path":{"type":"string"},"url":{"type":"string"},"text":{"type":"string"}},"anyOf":[{"type":"object","required":["kind","path"],"properties":{"kind":{"const":"file"},"path":{}}},{"type":"object","required":["kind","url"],"properties":{"kind":{"const":"url"},"url":{}}},{"type":"object","required":["kind","text"],"properties":{"kind":{"const":"text"},"text":{}}}]}}}},
   'heartbeat': {"type":"object","required":["v","type","frames","render"],"properties":{"v":{"const":1},"type":{"const":"heartbeat"},"frames":{"type":"integer"},"render":{"enum":["active","idle"]}}},
-  'hello': {"type":"object","required":["v","type","role","pid","protocol","capabilities"],"properties":{"v":{"const":1},"type":{"const":"hello"},"pid":{"type":"integer"},"protocol":{"const":2},"build":{"type":"object","required":["git"],"properties":{"git":{"type":"string"},"version":{"type":"string"},"plugin":{"type":"string"},"renderer":{"type":"string"}}},"capabilities":{"type":"array","items":{"type":"string"}},"role":{"const":"avatar"},"character":{"type":"string"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}},"fallback":{"type":"object","required":["requested","code"],"properties":{"requested":{"type":"string"},"code":{"type":"string"},"detail":{"type":"string"}}}}},
+  'hello': {"type":"object","required":["v","type","role","pid","protocol","capabilities"],"properties":{"v":{"const":1},"type":{"const":"hello"},"pid":{"type":"integer"},"protocol":{"const":3},"build":{"type":"object","required":["git"],"properties":{"git":{"type":"string"},"version":{"type":"string"},"plugin":{"type":"string"},"renderer":{"type":"string"}}},"capabilities":{"type":"array","items":{"type":"string"}},"role":{"const":"avatar"},"character":{"type":"string"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}},"fallback":{"type":"object","required":["requested","code"],"properties":{"requested":{"type":"string"},"code":{"type":"string"},"detail":{"type":"string"}}}}},
   'hit_capsules': {"type":"object","required":["v","type","capsules"],"properties":{"v":{"const":1},"type":{"const":"hit_capsules"},"space":{"enum":["window","global"]},"capsules":{"type":"array","items":{"type":"object","required":["a","b","r"],"properties":{"a":{"type":"array","items":{"type":"number"}},"b":{"type":"array","items":{"type":"number"}},"r":{"type":"number"}}}},"visual":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]},"head":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"}]},"stand":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]}}},
   'layers_change_failed': {"type":"object","required":["v","type","req","hidden","reason"],"properties":{"v":{"const":1},"type":{"const":"layers_change_failed"},"req":{"type":"integer"},"hidden":{"type":"array","items":{"type":"string"}},"reason":{"enum":["superseded","switching","unknown_layer","load_failed"]}}},
   'layers_changed': {"type":"object","required":["v","type","req","hidden"],"properties":{"v":{"const":1},"type":{"const":"layers_changed"},"req":{"type":"integer"},"hidden":{"type":"array","items":{"type":"string"}}}},
@@ -557,6 +556,7 @@ const A2C: Record<string, Shape> = {
   'pipeline': {"type":"object","required":["v","type","renderer","character","appearance","appearance_fallback","render","fps","suspended","gpu","frames","clip","error"],"properties":{"v":{"const":1},"type":{"const":"pipeline"},"renderer":{"type":"string"},"character":{"type":"string"},"appearance":{"type":"string"},"appearance_fallback":{"type":["object","null"],"required":["requested","reason"],"properties":{"requested":{"type":"string"},"reason":{"type":"string"}}},"render":{"type":"object","required":["ssaa","shadow_resolution","outline","unsupported"],"properties":{"ssaa":{"enum":[1,2]},"shadow_resolution":{"type":"integer"},"outline":{"enum":["original","subtle","contrast"]},"unsupported":{"type":"array","items":{"type":"string"}},"camera":{"type":"object","properties":{"yaw":{"type":"number"},"pitch":{"type":"number"},"zoom":{"type":"number"},"sway":{"type":"boolean"},"closeup":{"enum":["off","active","deferred"]},"closeup_zoom":{"type":"number"},"track":{"enum":["off","stage"]},"stage":{"type":"boolean"},"framing":{"enum":["full","bust"]},"distance":{"type":"number"},"fov":{"type":"number"},"head":{"type":"number"},"size":{"type":"number"},"rise":{"type":"number"},"edge":{"enum":["auto","fade","cut"]},"cover":{"type":"boolean"},"face":{"type":"array","items":{"type":"number"}}}},"light":{"type":"object","properties":{"yaw":{"type":"number"},"pitch":{"type":"number"},"strength":{"type":"number"}}},"facing":{"enum":["auto","front","side","back"]},"grounding":{"type":"object","properties":{"mode":{"enum":["off","contact","cast"]}}}}},"fps":{"type":"object","required":["requested","target"],"properties":{"requested":{"type":"integer"},"target":{"type":"integer"}}},"suspended":{"enum":[null,"system_sleep","screen_sleep","session_inactive","switching"]},"gpu":{"type":"object","required":["allocated_mb"],"properties":{"allocated_mb":{"type":"number"}}},"frames":{"type":"object","required":["submitted"],"properties":{"submitted":{"type":"integer"}}},"clip":{"type":["string","null"]},"error":{"type":["string","null"]}}},
   'placement': {"type":"object","required":["v","type","x","y","scale","display_id","reason"],"properties":{"v":{"const":1},"type":{"const":"placement"},"x":{"type":"number"},"y":{"type":"number"},"scale":{"type":"number"},"display_id":{"type":"integer"},"reason":{"enum":["start","drag","behavior","set_placement"]}}},
   'playback': {"type":"object","required":["v","type","speech_id","clause_id","state","sample","rate"],"properties":{"v":{"const":1},"type":{"const":"playback"},"speech_id":{"type":"string"},"clause_id":{"type":["string","null"]},"state":{"enum":["started","buffering","resumed","ended","interrupted","failed","degraded"]},"sample":{"type":"integer"},"rate":{"type":"integer"},"reason":{"type":"string"},"utterance_id":{"type":"string"},"spoken_text_revision":{"type":"integer"}},"anyOf":[{"properties":{"state":{"enum":["started","buffering","resumed","ended"]}}},{"required":["reason"]}]},
+  'pointer': {"type":"object","required":["v","type","on_her"],"properties":{"v":{"const":1},"type":{"const":"pointer"},"on_her":{"type":"boolean"}}},
   'pose_state': {"type":"object","required":["v","type","character","id","locked"],"properties":{"v":{"const":1},"type":{"const":"pose_state"},"character":{"type":"string"},"id":{"type":["string","null"]},"locked":{"type":"boolean"}}},
   'preview': {"type":"object","required":["v","type","message"],"properties":{"v":{"const":1},"type":{"const":"preview"},"message":{"type":"object"}}},
   'reaction': {"type":"object","required":["v","type","trigger"],"properties":{"v":{"const":1},"type":{"const":"reaction"},"trigger":{"enum":["pat","pinch"]}}},

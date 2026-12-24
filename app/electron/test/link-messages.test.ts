@@ -28,7 +28,7 @@ async function withLink(extra: Partial<LinkOptions>, body: (link: HostLink) => P
 }
 async function attach(link: HostLink, hello: Record<string, unknown>, waitsOut?: string): Promise<FakeAvatar> {
   const a = new FakeAvatar(link, { waitsOut });
-  a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: [], ...hello });
+  a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: [], ...hello });
   assert.ok(await until(2, () => a.last('fps_tier') !== undefined && link.connected), `${a.types()}`);
   return a;
 }
@@ -40,7 +40,7 @@ test('another peer cannot take the link from a connected renderer; the next rend
     const peer = new FakeAvatar(link);
     let peerClosed = false;
     peer.socket.on('close', () => { peerClosed = true; });
-    peer.send({ type: 'hello', role: 'avatar', pid: 100, protocol: 2, character: 'aster', capabilities: [] });
+    peer.send({ type: 'hello', role: 'avatar', pid: 100, protocol: 3, character: 'aster', capabilities: [] });
     peer.send({ type: 'click', button: 'left', count: 2, x: 1, y: 1 });
     assert.ok(await until(2, () => peerClosed));
     assert.deepEqual([link.hello?.pid, peer.got, clicks], [99, [], []]);
@@ -184,7 +184,7 @@ test('a renderer of another contract is not taken, nor anything it says before a
     const a = new FakeAvatar(link), hello = { type: 'hello', role: 'avatar', pid: 99, character: 'aster', capabilities: [] };
     a.send({ type: 'click', button: 'left', count: 2, x: 1, y: 1 });
     a.send({ ...hello, pid: 98, protocol: 1 });
-    a.send({ ...hello, protocol: 2 });
+    a.send({ ...hello, protocol: 3 });
     assert.ok(await until(2, () => link.connected));
     assert.deepEqual([link.hello?.pid, clicks], [99, []]);
     a.close();
@@ -239,61 +239,6 @@ test('requests she never answers end as timeouts, a character switch too', async
   });
 });
 
-const FRAME = { type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, scale: 1, window_number: 7 };
-const CAPSULES = { type: 'hit_capsules', frame: 1, space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] };
-const NONE = { above: [], passThrough: [] };
-
-test('the pointer hits her only where no window covers her or lets it through, not while she is clicked through, and stays on her in a drag', async () => {
-  await withLink({ cursor: () => ({ x: 1150, y: 1200 }) }, async (link) => {
-    const a = await attach(link, {});
-    a.send(FRAME);
-    a.send(CAPSULES);
-    const hits = async (expected: boolean, why: string) => assert.ok(await until(1, () => a.last('cursor')?.hit === expected), why);
-    await hits(true, 'on her');
-    assert.deepEqual(a.last('cursor'), { v: 1, type: 'cursor', x: 150, y: 200, inside: true, hit: true });
-    link.setHitExclusions({ above: [{ x: 1100, y: 1150, w: 100, h: 100 }], passThrough: [] });
-    await hits(false, 'covered');
-    link.setHitExclusions({ above: [{ x: 0, y: 0, w: 10, h: 10 }], passThrough: [] });
-    await hits(true, 'covered elsewhere');
-    link.setHitExclusions({ above: [], passThrough: [{ x: 1150, y: 1200, w: 5, h: 5 }] });
-    await hits(false, 'let through');
-    link.setHitExclusions(NONE);
-    for (const key of ['clickThroughAll', 'actingThrough'] as const) {
-      link[key] = true;
-      await hits(false, key);
-      a.send({ type: 'drag', phase: 'begin' });
-      await hits(true, `${key}, dragged`);
-      a.send({ type: 'drag', phase: 'end' });
-      await hits(false, `${key}, drag ended`);
-      link[key] = false;
-      await hits(true, `${key} off`);
-    }
-    a.close();
-  });
-});
-
-test('a renderer whose heartbeats stop no longer takes the pointer, until they come again', async () => {
-  await withLink({ cursor: () => ({ x: 1150, y: 1200 }) }, async (link) => {
-    const a = await attach(link, {});
-    const beat = () => a.send({ type: 'heartbeat', frames: 1, render: 'idle' });
-    a.send(FRAME);
-    a.send(CAPSULES);
-    let beats = setInterval(beat, 1000);
-    try {
-      assert.ok(await until(2, () => a.last('cursor')?.hit === true));
-      const missed = await until(1.5, () => a.last('cursor')?.hit === false);
-      assert.equal(missed, false, 'capsules sent once, a heartbeat every second');
-      clearInterval(beats);
-      assert.ok(await until(5, () => a.last('cursor')?.hit === false), 'silent');
-      beats = setInterval(beat, 1000);
-      assert.ok(await until(2, () => a.last('cursor')?.hit === true), 'heard again');
-    } finally {
-      clearInterval(beats);
-    }
-    a.close();
-  });
-});
-
 test('while she takes no clicks her renderer, which tests the pointer too, lets it through everywhere, one that connects then as well', async () => {
   await withLink({}, async (link) => {
     const near = [{ x: 1140, y: 1190, w: 20, h: 20 }];
@@ -320,50 +265,22 @@ test('while she takes no clicks her renderer, which tests the pointer too, lets 
   });
 });
 
-test('while she is hidden or the screen is locked she is not told where the pointer is', async () => {
-  for (const away of ['hidden', 'locked']) {
-    let x = 1150;
-    await withLink({ cursor: () => ({ x: x += 1, y: 1200 }) }, async (link) => {
-      const a = await attach(link, {});
-      a.send(FRAME);
-      assert.ok(await until(1, () => a.last('cursor') !== undefined));
-      if (away === 'hidden') link.setVisible(false);
-      else link.setSystemPaused(true);
-      assert.ok(await until(1, () => a.last('fps_tier')!.tier === 'paused'));
-      a.got.length = 0;
-      await sleep(300);
-      assert.equal(a.last('cursor'), undefined, away);
-      a.close();
-    });
-  }
-});
-
-test('a button held since off her never hits her; one held since a hit goes past what lets it through, not a window above her', async () => {
-  let down = false;
-  await withLink({ cursor: () => ({ x: 1150, y: 1200 }), buttonsDown: () => down }, async (link) => {
+test('the shell takes the pointer for hers only while her renderer says so, and not from one that is gone', async () => {
+  await withLink({}, async (link) => {
     const a = await attach(link, {});
-    a.send(FRAME);
-    a.send(CAPSULES);
-    // A heartbeat, then the hit of a `cursor` three lines (CURSOR.keepalive apart) after the change.
-    const hit = async () => {
-      a.send({ type: 'heartbeat', frames: 1, render: 'idle' });
-      const lines = () => a.got.filter((m) => m.type === 'cursor').length, n = lines();
-      assert.ok(await until(1, () => lines() >= n + 3));
-      return a.last('cursor')?.hit;
-    };
-    const rect = [{ x: 1140, y: 1190, w: 20, h: 20 }];
-    link.setHitExclusions({ above: [], passThrough: rect });
-    down = true;
-    assert.equal(await hit(), false, 'held since a miss');
-    link.setHitExclusions(NONE);
-    assert.equal(await hit(), false, 'a press that began off her');
-    down = false;
-    assert.equal(await hit(), true);
-    down = true;
-    link.setHitExclusions({ above: [], passThrough: rect });
-    assert.equal(await hit(), true, 'let through, held since a hit');
-    link.setHitExclusions({ above: rect, passThrough: [] });
-    assert.equal(await hit(), false, 'covered, held since a hit');
+    assert.equal(link.pointerOnHer, false);
+    a.send({ type: 'pointer', on_her: true });
+    assert.ok(await until(1, () => link.pointerOnHer));
+    a.send({ type: 'pointer', on_her: false });
+    assert.ok(await until(1, () => !link.pointerOnHer));
+    a.send({ type: 'pointer', on_her: true });
+    assert.ok(await until(1, () => link.pointerOnHer));
+    a.close();
+    assert.ok(await until(2, () => !link.connected));
+    assert.equal(link.pointerOnHer, false, 'gone');
+    const next = await attach(link, {});
+    assert.equal(link.pointerOnHer, false, 'restarted');
+    next.close();
   });
 });
 
