@@ -786,7 +786,7 @@
     },
     "external_access": {
       "desc": "Lets other agents on this computer connect via MCP or the command line to have the Operator pass on messages, propose reminders, and look up memories and recent activity.",
-      "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak or gesture, propose reminders and memories (you confirm them), and look up saved memories. With Read Text on Screen on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words."
+      "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak or gesture, propose reminders and memories (you confirm them), and look up saved memories. With Read Text on Screen on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words. Turning it off removes the entry you pasted into the settings of Claude Code, Codex, Gemini CLI and Cursor."
     },
     "motion_generation": {
       "desc": "Type a one-line prompt in Operator › Motions › Generate to create and preview new motions; Play › Motion Generation on the Quick Wheel opens it.",

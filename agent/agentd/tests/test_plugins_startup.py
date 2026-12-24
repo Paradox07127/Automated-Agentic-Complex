@@ -121,10 +121,15 @@ def probe():
 
             server.set_avatar(True, "user")
             snapshot["switched"] = [now()]
+            pasted = Path.home() / ".cursor/mcp.json"
+            pasted.parent.mkdir()
+            pasted.write_text(json.dumps({"mcpServers": {"agentic-complex": {
+                "command": str(config.parent / "bin/agentic-complex"), "args": ["mcp"]}}}), encoding="utf-8")
             for on in (True, False, True):
                 config.write_text(json.dumps({"share_screen_text": True, "plugins": dict.fromkeys(plugins.LIVE, on)}), encoding="utf-8")
                 assert request(server, "POST", "/settings/changed", {"ui_language": "en"}) == (200, {"ok": True})
                 snapshot["switched"].append(now())
+                assert ("agentic-complex" in pasted.read_text(encoding="utf-8")) == (on and len(snapshot["switched"]) == 2)
                 if on:
                     while agent.jobs.store.list(states=("queued", "running"), limit=1):  # the fixture, which fails; one switched off sooner is taken up again
                         time.sleep(.01)
@@ -329,6 +334,18 @@ class PluginStartupTest(unittest.TestCase):
         self.assertEqual((on["answers"], on["outside"], on["reads"], on["desktop"], on["generates"]),
                          (dict.fromkeys(on["answers"], 200), [True, 200], ["window_text"], True, "http://127.0.0.1:9"))
         self.assertEqual([begun, ended, again], [on, off, on])
+
+    def test_a_start_takes_the_pasted_entry_out_only_where_the_user_turned_external_access_off(self):
+        for name, plugins, flags, stays in (("turned off", {"external_access": False}, (), False),
+                                            ("defaults for a damaged config.json", {}, ("--settings-defaulted",), True),
+                                            ("AI chat off", {"external_access": True, "light_ai": False}, (), True)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                pasted = Path(directory) / ".cursor/mcp.json"
+                pasted.parent.mkdir()
+                pasted.write_text(json.dumps({"mcpServers": {"agentic-complex": {
+                    "command": str(Path(directory) / "bin/agentic-complex"), "args": ["mcp"]}}}), encoding="utf-8")
+                self.snapshot(*flags, directory=directory, settings={"plugins": plugins})
+                self.assertEqual("agentic-complex" in pasted.read_text(encoding="utf-8"), stays)
 
     def test_what_is_saved_while_agentd_starts_holds_once_it_is_ready(self):
         run = lambda mute, saved: self.snapshot(settings={"mute": mute, "redact_sensitive": mute},  # noqa: E731

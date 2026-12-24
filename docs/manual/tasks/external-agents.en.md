@@ -54,7 +54,9 @@ No system permissions are needed.
 
 ## Disconnect
 
-Turn off [External Agent Access](app:features/plugins.external_access). A few seconds later, every program is only told that the feature is off. The block you pasted into those programs causes no error; you can delete it.
+Turn off [External Agent Access](app:features/plugins.external_access). A few seconds later, every program is only told that the feature is off. The app takes the block you pasted out of the settings files of Claude Code, Codex, Gemini CLI and Cursor and leaves the rest of each file as it is.
+
+Delete it yourself from any other program, or when a settings file cannot be read; left there, it causes no error. If you turn the feature on again, paste the block again.
 
 > [!NOTE]
 > You cannot disconnect only one program. While it is on, any program running under your user account can connect.

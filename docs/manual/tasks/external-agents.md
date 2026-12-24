@@ -54,7 +54,9 @@ related: other-kernels, screen-awareness, memory, reminders
 
 ## 断开
 
-关掉[外部智能体接入](app:features/plugins.external_access)。几秒后，所有程序都只会得到这项功能没有打开的答复。粘贴进那些程序的那一段留着不会出错，也可以自己删掉。
+关掉[外部智能体接入](app:features/plugins.external_access)。几秒后，所有程序都只会得到这项功能没有打开的答复。应用会把你粘贴进 Claude Code、Codex、Gemini CLI 和 Cursor 设置文件的那一段删掉，文件里别的内容不动。
+
+粘贴到其他程序里的，或者设置文件读不出来时，要你自己删；留着也不会出错。以后再打开这项功能，要重新粘贴一次。
 
 > [!NOTE]
 > 不能只断开其中一个程序。只要开着，用你这个账户运行的程序都能接入。

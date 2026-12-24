@@ -14,7 +14,7 @@ from sessions.approvals import ApprovalBroker
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.timed import Timed, merge
-from daemon import (start_agent, start_behavior, start_character, start_motion, start_observation, start_sessions,
+from daemon import (client_entries, start_agent, start_behavior, start_character, start_motion, start_observation, start_sessions,
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
 from daemon.arguments import carried_silence, carry_over_silence, parse_args
@@ -230,19 +230,22 @@ def main(secret_store=None):
     def publish(path, key, token):
         write_secret(path, json.dumps({"schema": 1, "base_url": f"http://127.0.0.1:{server.server_port}", key: token}, indent=2))
 
-    def let_agents_in(on):
+    def let_agents_in(on, turned_off=True):
         # A null integration_token tells the program outside agents run that 外部智能体接入 is off.
         publish(paths.integration_runtime(state_dir), "integration_token", integration_token if on else None)
         if not on:
             for card in server.broker.pending():
                 if card["session_id"] == INTEGRATION:
                     server.broker.cancel_session(card["source"], INTEGRATION)
+            if turned_off and args.privacy_config is not None:  # the shell's config.json, beside the bin folder of its launcher
+                client_entries.remove(Path(args.privacy_config).parent / "bin")
     server.on_switch["external_access"] = let_agents_in
     enter("publishing")
     # once every route answers: tools wait for these files before their first request
     publish(runtime, "ui_token", ui_token)
     publish(paths.events_runtime(state_dir), "events_token", events_token)
-    let_agents_in(plugins.on("external_access"))
+    # defaults for a damaged config.json, or AI chat off, are no wish to disconnect
+    let_agents_in(plugins.on("external_access"), "external_access" in args.plugin_off)
     try:
         server.apply_saved_settings(server.ui_language)  # what was saved while it started
     except (OSError, ValueError):
