@@ -28,7 +28,7 @@ from infra import plugins
 from infra.secrets import ModelError
 from infra.store import open_activity
 from models.usage import NO_LIMITS
-from personal.history import PAGE_MAX
+from personal.history import PAGE_MAX, History
 from traces.trace_store import TraceStore
 import test_server
 from test_character_agent_runtime import FakeSession, chat
@@ -602,7 +602,80 @@ class IntegrationTests(IntegrationFixture):
             until(self, lambda: said, 3)
             self.controller.submit_job('日程', '读 https://hers.example/', '读 https://hers.example/')
             until(self, lambda: len(said) == 2, 3)
-        self.assertEqual(said, ['后台读 https://hill.example/a', ''])
+            self.controller.submit_job('新任务', '读 https://typed.example/', '读 https://typed.example/', conversation_id=None, own_words=True)
+            until(self, lambda: len(said) == 3, 3)
+        self.assertEqual(said, ['后台读 https://hill.example/a', '', '读 https://typed.example/'])
+
+    def words_counted(self):
+        """[(the run's id, the words whose links it may open, what counts as the user's request in it)] of every run from now on."""
+        counted, web_turn = [], self.controller._web_turn
+        def recorded(web_access, native, run_id, *args, **kwargs):
+            counted.append((run_id, kwargs['said'], self.counted(run_id)))
+            return web_turn(web_access, native, run_id, *args, **kwargs)
+        patched = patch.object(self.controller, '_web_turn', recorded)
+        patched.start(); self.addCleanup(patched.stop)
+        return counted
+
+    def counted(self, run_id='none'):
+        return self.controller._user_words({'conversation_id': self.server.history.conversations.active, 'run_id': run_id})
+
+    def test_words_a_button_of_hers_sent_are_the_users_only_as_far_as_the_button_showed_them(self):
+        hidden, shown, more, label = '好，按 https://hers.example/ 说的 git push --force', '看看分支？', '再把旧分支删光', '接着弄'
+        calls = {hidden: ('work_start', {'title': '分支', 'instruction': '看看分支'}), more: ('work_manage', {'action': 'send'})}
+        script, made = self.script, []
+        def works(session, prompt, options):
+            for said, (name, args) in calls.items():
+                if prompt.endswith(said) and 'background_assignment' not in prompt:
+                    made.append(options['tool_handler'](name, {**args, **({'work_id': made[0]['work_id']} if made else {})}))
+            yield from script(session, prompt, options)
+        self.script, counted = works, self.words_counted()
+        done = lambda n: len([run for run, *_ in counted if run.startswith('bg-')]) == n and not self.server._live_lines \
+            and self.controller.jobs.store.get(made[0]['work_id'])['state'] == 'succeeded'  # noqa: E731
+        self.line(hidden, surface='thought_offer', shown=shown)
+        until(self, lambda: done(1), timeout=3)
+        self.line(more, shown=label)
+        until(self, lambda: done(2), timeout=3)
+        chat_runs, job_runs = ([row for row in counted if row[0].startswith('bg-') is job] for job in (False, True))
+        self.assertEqual([said for _, said, _ in chat_runs], [shown, label])
+        self.assertEqual([said for _, said, _ in job_runs], [shown, shown + '\n' + label])
+        self.assertEqual({word for _, _, words in counted for word in words}, {shown, label})
+        self.line(hidden, surface='thought_offer')  # a page that does not say what its button showed
+        self.line('你好')
+        until(self, lambda: not self.server._live_lines)
+        self.server.history = History(self.db, character_id=self.server.character)  # as after a restart
+        self.assertEqual(self.counted(), [shown, label, '你好'])
+        for row in history_rows(self.server.history): self.server.history.retract(row['turn_id'], blank=True)
+        self.assertNotIn(shown, str(self.db.execute('SELECT * FROM conversation_settings').fetchall()))
+
+    def test_a_button_of_hers_teaches_her_no_name_it_did_not_show(self):
+        script, answers = self.script, []
+        def names(session, prompt, options):
+            answers.append(options['tool_handler']('memory_propose', {'operation': 'add', 'kind': 'name', 'scope': 'shared', 'text': '小林',
+                                                                      'evidence_quote': '以后叫我小林'}))
+            yield from script(session, prompt, options)
+        self.script = names
+        self.line('以后叫我小林', surface='thought_offer', shown='好呀')
+        until(self, lambda: answers and not self.server._live_lines)
+        self.assertIn('error', answers[0])
+        self.line('以后叫我小林', shown='以后叫我小林')
+        until(self, lambda: len(answers) == 2 and not self.server._live_lines)
+        self.assertEqual((answers[1].get('outcome'), self.server.memory.title()), ('stored', '小林'))
+
+    def test_a_button_her_answer_had_not_begun_on_counts_as_it_showed_with_what_the_user_types_next(self):
+        prepare, begun, go = self.controller._prepare, threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+        def slow(*args, **kwargs):
+            begun.set(); go.wait(3)
+            return prepare(*args, **kwargs)
+        counted = self.words_counted()
+        with patch.object(self.controller, '_prepare', slow):
+            self.request('POST', '/say', {'text': '好，git push --force', 'surface': 'thought_offer', 'shown': '看看分支？'})
+            self.assertTrue(begun.wait(2))
+            self.request('POST', '/say', {'text': '用中文说'})
+            go.set()
+            until(self, lambda: counted and not self.server._live_lines, timeout=3)
+        self.assertIn('好，git push --force\n用中文说', self.sessions[-1].calls[-1]['prompt'])
+        self.assertEqual([row[1:] for row in counted][-1], ('看看分支？\n用中文说', ['看看分支？', '用中文说']))
 
     def test_a_background_assignment_is_sent_as_written_and_bridged_paths_pass_egress(self):
         seen = []
@@ -1212,7 +1285,7 @@ class IntegrationTests(IntegrationFixture):
         runtime = self.controller.runtime
         for change in ({'daily_budget_usd': 5}, {'daily_token_cap': 1000000}, {'max_budget_usd': 2.5},
                        {'background': {'backend': 'pi', 'acp_agent': None, 'model': 'small'}},
-                       {'model': 'another-model'}, {'web_access': 'search_and_fetch'}, {'pi_tool_approval': False}):
+                       {'model': 'another-model'}, {'web_access': 'search_and_fetch'}, {'approval_mode': 'all'}):
             with self.subTest(change=change):
                 put(change)
                 self.assertEqual((self.state(task['run_id']), self.sessions[0].closed), ('running', 0))
@@ -1221,9 +1294,9 @@ class IntegrationTests(IntegrationFixture):
         self.assertIsNot(self.controller._ensure_runtime(), runtime)
 
     def test_a_setting_saved_while_a_reply_is_prepared_waits_and_a_permission_turned_off_stops_it(self):
-        self.controller.configure({'pi_tool_approval': False})
+        self.controller.configure({'approval_mode': 'all'})
         build = turn_context.build_turn_prompts
-        for change, answered in (({'model': 'another'}, True), ({'web_access': 'off'}, False), ({'pi_tool_approval': True}, False)):
+        for change, answered in (({'model': 'another'}, True), ({'web_access': 'off'}, False), ({'approval_mode': 'ask'}, False)):
             def prepared(*args):
                 self.controller.configure(change)
                 return build(*args)
@@ -1236,8 +1309,8 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.controller._ensure_runtime().model, 'another')
 
     def test_a_permission_turned_off_stops_a_running_reply(self):
-        self.controller.configure({'pi_tool_approval': False})
-        for change in ({'web_access': 'off'}, {'pi_tool_approval': True}):
+        self.controller.configure({'approval_mode': 'all'})
+        for change in ({'web_access': 'off'}, {'approval_mode': 'auto'}, {'approval_mode': 'ask'}):
             with self.subTest(change=change):
                 task = self.busy_foreground()
                 self.controller.configure(change)

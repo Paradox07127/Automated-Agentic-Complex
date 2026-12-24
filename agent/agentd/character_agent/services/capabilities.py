@@ -32,10 +32,7 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
         },
     }
     if backend == "acp":
-        value["features"]["native_shell"]["reason"] = "approval_cards"
         value["features"]["builtin_tools"] = {"implemented": True, "verified": False, "reason": "acp_agent_tools_unverified"}
-    if backend == "pi":
-        value["features"]["native_shell"] = {"implemented": True, "enabled": True,
-            "reason": "approval_cards" if config["pi_tool_approval"] else "runs_without_approval"} \
-            if own_tools_in_chat(backend) else {"implemented": True, "enabled": False, "reason": "tasks_plugin_off"}
+    if not own_tools_in_chat(backend):
+        value["features"]["native_shell"] = {"implemented": True, "enabled": False, "reason": "tasks_plugin_off"}
     return value

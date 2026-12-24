@@ -163,6 +163,12 @@ class ApprovalBroker:
             self.cv.notify_all()
             return True, None
 
+    def denied(self, source, session_id, tool_fp):
+        """Whether the user refused this call of the session on a card."""
+        with self.cv:
+            return any((r.source, r.session_id, r.tool_fp, r.decision) == (source, session_id, tool_fp, "deny")
+                       for r in self._requests.values())
+
     def retire(self, source, session_id, agent_id, tool_name, tool_fp):
         if tool_fp is None:
             return []

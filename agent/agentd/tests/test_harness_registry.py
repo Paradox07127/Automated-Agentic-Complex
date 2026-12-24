@@ -59,10 +59,16 @@ class SessionConfigTests(unittest.TestCase):
             with self.subTest(backend=backend):
                 self.assertNotIn("max_budget_usd", self.session(backend).config.wire())
 
-    def test_pi_tool_approval_follows_the_setting(self):
-        self.assertIs(self.session("pi").config.wire()["tool_approval"], True)
-        self.engine.settings.save({"pi_tool_approval": False})
-        self.assertIs(self.session("pi").config.wire()["tool_approval"], False)
+    def test_the_approval_mode_reaches_the_cli_engines_and_what_they_run_in_comes_back(self):
+        told = self.engine._approval_runs_in = mock.Mock()
+        for mode in ("auto", "ask", "all"):
+            self.engine.settings.save({"approval_mode": mode})
+            for backend in ("claude", "codex"):
+                with self.subTest(backend=backend, mode=mode):
+                    session = self.session(backend)
+                    self.assertEqual(session.config.wire()["approval_mode"], mode)
+                    session.on_approval_mode("ask")
+                    self.assertEqual((told.call_args.args[0]["backend"], told.call_args.args[1]), (backend, "ask"))
 
 
 if __name__ == "__main__":

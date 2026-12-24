@@ -70,6 +70,9 @@ class SpeechMixin:
             if not quote.get("dropped") and not plugins.on("screen_reading"):
                 return 409, {"error": "plugin_off", "plugin": "screen_reading"}
             quote = {"text": quote["text"], "app": quote.get("app")}
+        shown = body.get("shown")
+        if shown is None and body.get("surface") == "thought_offer":
+            shown = ""  # she wrote text, and the page did not say what of it the user saw
         reply_to = body.get("reply_to")
         look_window = body.get("look_window")
         read_url = body.get("read_url")
@@ -86,7 +89,7 @@ class SpeechMixin:
             return 400, {"error": str(error)}
         if reply_to is not None:
             self.server.inbox.drop_unread(reply_to["id"])
-        return self.server.say(Message(text, source, look=body.get("look", False),
+        return self.server.say(Message(text, source, shown=shown, look=body.get("look", False),
                                        voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
                                        look_window=look_window, read_url=read_url, **options))
 

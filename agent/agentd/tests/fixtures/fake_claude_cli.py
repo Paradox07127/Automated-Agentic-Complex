@@ -7,6 +7,8 @@ system/init again, as the real CLI's does. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
 own_tools  runs its own Bash, then a Read that fails, and answers;
 permission  asks about a Bash call and answers with the behavior it was given;
+refused  its own check refuses `touch a` three times in one turn; a turn whose words name the call runs it;
+unchecked  its own check does not run: auto mode refuses the same Bash call until the app sets another mode, which asks about it;
 structured  says a word, then hands the answer for its --json-schema to its own StructuredOutput tool;
 offline  ten retries of a request that got no answer, then answers; busy  ten of a 529, then answers.
 FAKE_CLAUDE_LOG names a JSON-lines file that records the permission tool's replies.
@@ -20,7 +22,7 @@ SCRIPT = os.environ.get("FAKE_CLAUDE_SCRIPT", "normal")
 LOG = os.environ.get("FAKE_CLAUDE_LOG")
 SESSION = "11111111-2222-3333-4444-555555555555"
 write_lock = threading.Lock()
-state = {"tools": [], "costs": 0.0}
+state = {"tools": [], "costs": 0.0, "mode": sys.argv[sys.argv.index("--permission-mode") + 1]}
 asked = {}
 
 
@@ -92,14 +94,14 @@ def result(**fields):
 
 
 def init():
-    send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": "dontAsk",
+    send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": state["mode"],
           "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + ["StructuredOutput"] * ("--json-schema" in sys.argv),
           "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none",
           "slash_commands": [], "skills": [], "agents": ["general-purpose", "Explore"],
           "plugins": [{"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}]})
 
 
-def turn():
+def turn(said):
     init()
     if SCRIPT == "normal":
         text_message("msg_1", "Hello ", stop=False)
@@ -127,18 +129,28 @@ def turn():
                 "parent_tool_use_id": None})
         text_message("msg_2", "Done")
         result(result="Done")
+    elif SCRIPT == "refused":
+        log("turn", said=said)
+        named = "touch a" in said
+        text_message("msg_" + os.urandom(4).hex(), "done" if named else "refused")
+        result(result="done" if named else "refused", permission_denials=[] if named else [
+            {"tool_name": "Bash", "tool_use_id": f"toolu_{i}", "tool_input": {"command": "touch a"}} for i in range(3)])
+    elif SCRIPT == "unchecked" and state["mode"] == "auto":
+        text_message("msg_1", "refused ")
+        result(is_error=True, result="refused", permission_denials=[
+            {"tool_name": "Bash", "tool_use_id": "toolu_1", "tool_input": {"command": "ls"}, "auto_mode_unchecked": "no_check_in_session"}])
     elif SCRIPT == "structured":
         schema = json.loads(sys.argv[sys.argv.index("--json-schema") + 1])
         text_message("msg_1", "Here it is.")
         answer = {key: "x" for key in schema["required"]}
         assistant("msg_2", [{"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput", "input": answer}])
         result(result=json.dumps(answer), structured_output=answer, stop_reason="tool_use")
-    elif SCRIPT == "permission":
+    elif SCRIPT in ("permission", "unchecked"):
         assert sys.argv[sys.argv.index("--permission-prompt-tool") + 1] == "stdio"
         reply = ask({"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "ls"}, "tool_use_id": "toolu_p"})
         log("permission_reply", reply=reply["response"])
         behavior = reply["response"]["behavior"]
-        text_message("msg_1", behavior)
+        text_message("msg_p", behavior)
         result(result=behavior)
     else:
         for attempt in range(1, 11):
@@ -155,13 +167,14 @@ def main():
             if message["request"]["subtype"] == "mcp_set_servers":
                 threading.Thread(target=set_server, args=(message["request_id"],), daemon=True).start()
             else:
+                state["mode"] = message["request"].get("mode", state["mode"])
                 answer(message["request_id"], {"claude_code_version": "2.1.327-fake"})
         elif message.get("type") == "control_response":
             slot = asked[message["response"]["request_id"]]
             slot[1] = message["response"]
             slot[0].set()
         elif message.get("type") == "user":
-            threading.Thread(target=turn, daemon=True).start()
+            threading.Thread(target=turn, args=(message["message"]["content"],), daemon=True).start()
 
 
 if __name__ == "__main__":

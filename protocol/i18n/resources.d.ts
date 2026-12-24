@@ -2175,6 +2175,7 @@ export interface Resources {
         "observation_vision": "屏幕识图",
         "observation_summary": "观察摘要",
         "user_vision": "识读你的图片",
+        "approval_check": "判断是不是你明说要做的",
         "thought": "内心想法",
         "look": "查看屏幕",
         "repeat": "重复操作识别",
@@ -6057,6 +6058,7 @@ export interface Resources {
       "mute": "角色语音输出",
       "replyLang": "{{ta}}回复用的语言",
       "quiet_hours": "免打扰时段",
+      "approvalMode": "{{ta}}动手前要不要问你",
       "k_ask": "允许{{ta}}通过提问卡向用户提问",
       "webAccess": "允许{{ta}}联网",
       "scope": "授权访问目录",
@@ -6091,7 +6093,6 @@ export interface Resources {
       "mainModel": "对话用的模型",
       "mainEffort": "对话思考强度",
       "background": "后台用的模型",
-      "piApproval": "写文件或运行命令前请求批准",
       "maxCost": "单次运行费用上限",
       "runsrc": "运行来源",
       "piTools": "Pi 内置工具",
@@ -6159,6 +6160,7 @@ export interface Resources {
       "n_brief": "通知",
       "n_remind": "通知 提醒 闹钟",
       "sysnotify": "系统通知 全屏",
+      "approvalMode": "批准 审批 确认 审批卡 询问 自动 放行 权限 命令 改文件 删除 auto bypass manual approval",
       "k_ask": "提问 提问卡 澄清 补充信息",
       "webAccess": "联网 搜索 网页 读网页 web search fetch Brave Tavily Exa SearXNG 密钥",
       "scope": "资料范围 文件夹 授权 撤销授权",
@@ -6206,7 +6208,6 @@ export interface Resources {
       "mainModel": "模型 默认模型",
       "mainEffort": "强度 推理 思考 effort",
       "background": "用途 后台 任务 判断 屏幕理解 记忆 日志 简报 模型 引擎",
-      "piApproval": "工具审批 批准 确认 审批卡 bash powershell write edit pi_tool_approval",
       "maxCost": "预算 限额 费用 max_budget_usd",
       "runsrc": "cli 内置",
       "piTools": "read bash edit write grep find ls shell powershell rg fd",
@@ -6824,6 +6825,23 @@ export interface Resources {
       }
     },
     "act": {
+      "approval": {
+        "level": {
+          "ask": "每次问我",
+          "auto": "自动",
+          "all": "全部放行"
+        },
+        "desc": {
+          "ask": "运行命令、改文件、用外部工具之前都先问你",
+          "auto": "直接做；收不回来又不是你明说要做的，才问你",
+          "all": "直接做，不再问你，包括删除文件"
+        },
+        "held": "这个 AI 引擎现在不能用「自动」，先按「每次问我」来",
+        "info": "从你的下一句话起生效，派出去的任务也照它来。选「自动」时，Codex 在工作文件夹里做的事都不问，包括删除文件。无论选哪一项，屏幕上的发送、付款和删除，你没有明说就仍会问一次；第一次用某个文件夹也会问。",
+        "allTitle": "以后都不问了？",
+        "allAlarm": "运行命令、改文件、删除文件都会直接做，做错了不一定能恢复。",
+        "allConfirm": "全部放行"
+      },
       "permState": {
         "granted": "已授予",
         "denied": "未授予",
@@ -7277,20 +7295,12 @@ export interface Resources {
       },
       "noFolder": "未选择文件夹，工作区保持不变",
       "workspaceDesc": "{{ta}}生成与修改的文件将保存于此目录",
-      "approval": {
-        "descOn": "执行 bash、PowerShell 及 write、edit 前弹出审批卡",
-        "descOff": "命令、改文件、读取工作区外或含密钥的文件、MCP 工具都直接执行，不再询问",
-        "info": "开启后，运行 bash、PowerShell 命令和用 write、edit 修改文件前会弹出审批卡，允许后才执行；read、grep、find、ls 只在读取工作区以外的文件或含密钥的文件时才需审批；MCP 工具每次都要审批。关闭后，以上各项都不再询问。"
-      },
       "maxCost": {
         "desc": "超出上限时将自动中止本次运行；无公开定价的模型按估算单价计费，本机模型不计费"
       },
       "toolsLabel": "Pi 的工具",
       "tool": "工具",
       "path": "路径",
-      "approvalHead": "审批",
-      "needsApproval": "需审批",
-      "approvalOutside": "越出工作区时需审批",
       "notStarted": "未启动",
       "tasksOff": "开启「派发任务与定时任务」后可用"
     },

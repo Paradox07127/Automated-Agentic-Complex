@@ -31,6 +31,7 @@ PURPOSES = {
     "thought": Purpose("low", seconds=30, priority=1, day=120),
     "repeat": Purpose("low", seconds=30, day=1),
     "user_vision": Purpose("low", priority=0),
+    "approval_check": Purpose("low", priority=0),
     "observation_summary": Purpose("low", tools=("observation_image",), day=144),
     "memory_extract": Purpose("medium", priority=2, day=40),
     "worklog_fast": Purpose("low", day=120),

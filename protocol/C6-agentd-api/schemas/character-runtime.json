@@ -315,8 +315,20 @@
         "harness"
       ]
     },
-    "pi_tool_approval": {
-      "type": "boolean"
+    "approval_mode": {
+      "enum": [
+        "ask",
+        "auto",
+        "all"
+      ]
+    },
+    "approval_applied": {
+      "enum": [
+        "ask",
+        "auto",
+        "all",
+        null
+      ]
     },
     "daily_budget_usd": {
       "type": [
@@ -552,9 +564,6 @@
           ],
           "additionalProperties": false
         },
-        "tool_approval": {
-          "type": "boolean"
-        },
         "workspace_dir": {
           "type": [
             "string",
@@ -567,7 +576,6 @@
         "builtin_tools",
         "builtin_tools_unavailable",
         "shell",
-        "tool_approval",
         "workspace_dir"
       ],
       "additionalProperties": false
@@ -930,7 +938,8 @@
     "acp_agent",
     "workspace_dir",
     "reply_language",
-    "pi_tool_approval",
+    "approval_mode",
+    "approval_applied",
     "daily_budget_usd",
     "daily_token_cap",
     "ready",
@@ -990,7 +999,8 @@
       "acp_agent": null,
       "workspace_dir": "/Users/demo/AgenticComplex",
       "reply_language": "auto",
-      "pi_tool_approval": true,
+      "approval_mode": "auto",
+      "approval_applied": null,
       "daily_budget_usd": 5.0,
       "daily_token_cap": 2000000,
       "ready": true,
@@ -1068,7 +1078,6 @@
           "bash": "/bin/bash",
           "powershell": null
         },
-        "tool_approval": true,
         "workspace_dir": "/Users/demo/AgenticComplex"
       },
       "product_login": {

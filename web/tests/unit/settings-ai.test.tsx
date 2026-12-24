@@ -91,11 +91,19 @@ it('turns 无需密钥 back to API Key with a provider that needs one, and 撤�
   expect(writes.slice(2)).toEqual([['PUT', '/character/runtime', { auth_source: 'local_no_auth' }], ['POST', '/model/settings', { provider: 'compatible' }]]);
 });
 
-it("turns off the approval of Pi's tools at once, and lists what the running session asks for", async () => {
-  draw(<KernelGroup />);
-  expect(screen.getByRole('cell', { name: 'bash' }).closest('tr')!.lastElementChild!.textContent).toBe('需审批');
-  await click(screen.getByRole('switch', { name: '写文件或运行命令前请求批准' }));
-  expect(writes).toEqual([['PUT', '/character/runtime', { pi_tool_approval: false }]]);
+it('asks before it stops asking, and saves the other choices at once', async () => {
+  draw(<KernelGroup />, WIRE_RUNTIME);
+  await click(inRow('approvalMode').getByRole('radio', { name: '每次问我' }));
+  expect(writes).toEqual([['PUT', '/character/runtime', { approval_mode: 'ask' }]]);
+  await click(inRow('approvalMode').getByRole('radio', { name: '全部放行' }));
+  expect(writes).toHaveLength(1);
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '全部放行' }));
+  expect(writes[1]).toEqual(['PUT', '/character/runtime', { approval_mode: 'all' }]);
+});
+
+it('says when the engine asks every time in place of the chosen mode', () => {
+  draw(<KernelGroup />, { ...WIRE_RUNTIME, approval_applied: 'ask' });
+  expect(document.querySelector('[data-row="approvalMode"]')!.textContent).toContain('现在不能用「自动」');
 });
 
 describe('another engine', () => {
@@ -286,10 +294,10 @@ it('says which sign-in is used in place of the signed-out one', () => {
   expect(document.querySelector('[data-row="kcur"]')!.textContent).toContain('Codex 自己的登录没有登录，现在自动改用在应用内登录的 Codex 账号');
 });
 
-it('locks the workspace and the approval of Pi while tasks are off', () => {
+it('locks the workspace and the asking of Pi while tasks are off', () => {
   pluginsOn('light_ai');
   draw(<KernelGroup />);
-  for (const id of ['workspace', 'piApproval']) expect(document.querySelector(`[data-row="${id}"] [inert]`), id).not.toBeNull();
+  for (const id of ['workspace', 'approvalMode']) expect(document.querySelector(`[data-row="${id}"] [inert]`), id).not.toBeNull();
 });
 
 it('drops a 测试 reply that comes back after another service was saved', async () => {

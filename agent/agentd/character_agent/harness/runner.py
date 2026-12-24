@@ -11,6 +11,21 @@ from .tool_bridge import error_result
 from .transport import HarnessError, classify_failure
 
 
+PERMISSION_OPTIONS = [{"option_id": "allow_once", "name": "Allow", "kind": "allow_once"},
+                      {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]
+
+
+def allowed_words(calls):
+    """What the user's yes says to an engine whose own check refused these calls: it then lets them through."""
+    return "I allow this, one time. Do it now, and tell me the result in the language we speak:\n" + "\n".join(calls)
+
+
+def unchecked_words(calls):
+    """The same where that check did not run and the engine now asks the user about each call itself."""
+    return ("The automatic check is not available, so nobody judged these calls and none ran. Make the ones you still need again: "
+            "the user is asked about each. Go on in the language we speak:\n" + "\n".join(calls))
+
+
 class Runner:
     NAME = None
 
@@ -142,6 +157,19 @@ class Runner:
             return await future
         finally:
             self.permissions.pop(request_id, None)
+
+    async def allowed_after_all(self, run, refused):
+        """The words that make the engine do what its own check refused in this run, {call: card}, once the user has allowed it on
+        its card; None when they allowed none. A call is asked about once a run."""
+        asked = run.setdefault("asked", set())
+        allowed = []
+        for call, card in refused.items():
+            if call not in asked and not run["cancelled"]:
+                asked.add(call)
+                option_id, _ = await self.permission_answer(run, {**card, "options": PERMISSION_OPTIONS, "refused": True})
+                if option_id == "allow_once":
+                    allowed.append(call)
+        return allowed_words(allowed) if allowed and not run["cancelled"] else None
 
     def cancel_active(self, run_id):
         if not self.active or self.active["id"] != run_id:

@@ -368,10 +368,11 @@ class PiSDKTests(unittest.TestCase):
     def approval_handler(self, session, model, cases, answer_of):
         """Answers each card with answer_of(title): a key of ANSWERS or a callable taking the request; records each
         card's kind and whether its call had taken effect before the answer."""
-        cards, done = {}, []
+        cards, done, self.outside = {}, [], {}
         transcript = lambda: json.dumps(model.requests[-1]['messages']) if model.requests else ''
         def handler(request):
             case = cases[request['title']]
+            self.outside[request['title']] = request.get('outside')
             cards.setdefault(request['title'], []).append((request['kind'], case[3](transcript())))
             answer = answer_of(request['title'])
             try:
@@ -411,6 +412,8 @@ class PiSDKTests(unittest.TestCase):
         session.permission_handler, cards, _ = self.approval_handler(session, model, cases, answers.get)
         events = run(session, cases, 'answers')
         self.assertTrue(events[-1]['success'], events)
+        self.assertEqual({title for title, outside in self.outside.items() if outside},
+                         {title for title, case in cases.items() if case[1] == 'read'})
         check(cases, cards, json.dumps(model.requests[-1]['messages']), lambda title: answers[title] == 'allow_once', 'answer')
         self.assertEqual(json.dumps(model.requests[-1]['messages']).count('KEEP-THE-OLD-FILE'), 6)  # each refused call hears why
 

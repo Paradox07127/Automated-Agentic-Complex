@@ -22,6 +22,8 @@ class LocalConfig(HarnessConfig):
     web_access: str = "off"
     workspace_dir: str
     native_tools: bool
+    # settings.APPROVAL_MODES, for the engine's own tools
+    approval_mode: str = "auto"
 
 
 @dataclass(frozen=True)

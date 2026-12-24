@@ -31,7 +31,8 @@ def start(server, args, store_db, hook_token):
             server.sessions = server.dispatcher.sessions = SessionManager(
                 server.broker, server.announce, server.state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
                 argv=installed_argv(server.character_agent.engine.program), store=store_db,
-                reply_language=server.word_language, egress=server.egress)
+                reply_language=server.word_language, egress=server.egress,
+                approval_mode=lambda: server.character_agent.settings.snapshot()["approval_mode"])
             server.sessions.on_change = server.registry.on_session = lambda ev: server.feed.publish("session", ev)
             server.sessions.on_codex_done = lambda session_id: server.commitments is not None and server.commitments.fire(
                 "session_done", {"agent": "codex", "session_id": session_id})

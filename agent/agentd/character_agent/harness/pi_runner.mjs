@@ -14,9 +14,9 @@ let noRetry = [], offlineWords = [];
 // Calls of these that the model makes at once run side by side.
 const READS = /^(?!desktop_)\w+_(search|read|fetch|list|status)$/;
 const pending = new Map(), permissions = new Map();
-// Pi's own tools that wait for an approval card when approvals are on; every mcp__<server>__<tool> call waits too.
+// Pi's own tools agentd is asked about before they run; every mcp__<server>__<tool> call is asked about too.
 const APPROVED = new Set(["bash", "powershell", "write", "edit", "read_mcp_resource"]);
-// Read-only workspace tools stay seamless inside the workspace on non-secret paths, but wait for a card otherwise.
+// Read-only tools: agentd is asked only for a private path or one outside the Workspace.
 const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
 const HOME_SECRET_DIRS = [".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
   "library/keychains", "library/launchagents", "library/launchdaemons",
@@ -260,7 +260,8 @@ async function approve(event, cwd) {
     permissions.set(requestId, { run_id: run.id, resolve(option, reason) { permissions.delete(requestId); resolve({ option, reason }); } });
     emit("permission_request", { run_id: run.id, request_id: requestId, kind,
       title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
-      locations: location ? [location] : null, raw_input: input, options: PERMISSION_OPTIONS });
+      locations: location ? [location] : null, raw_input: input, options: PERMISSION_OPTIONS,
+      outside: gatedRead || kind === "edit" && pathNeedsApproval(event.toolName, input, cwd) });
   });
   if (option === "allow_once" && active === run && !run.cancelled) {
     // The user approved this one file's lines; a folder's search still leaves out private files.
@@ -403,13 +404,12 @@ async function init(message) {
     executionMode: READS.test(tool.name) ? "parallel" : "sequential", execute: (id, args, signal) => callTool(tool.name, id, args, signal) }));
   const builtin = config.native_tools ? builtinTools(sdk)
     : { names: [], shell: { bash: null, powershell: null }, unavailable: {} };
-  const approval = config.native_tools && config.tool_approval;
   const cwd = config.workspace_dir || path.join(config.state_dir, "workspace");
   const inline = (name, handlers) => ({ path: `<inline:${name}>`, resolvedPath: `<inline:${name}>`,
     sourceInfo: sdk.createSyntheticSourceInfo(`<inline:${name}>`, { source: "local" }),
     handlers: new Map(handlers), tools: new Map(), messageRenderers: new Map(),
     entryRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() });
-  const own = [...(approval ? [inline("agentic-complex-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
+  const own = [...(config.native_tools ? [inline("agentic-complex-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
     inline("agentic-complex-request", [["context_with_system", [modelRequest]]]),
     // Pi passes the original result on when this hook throws.
     inline("agentic-complex-grep-redact", [["tool_result", [event => {
@@ -530,7 +530,7 @@ async function init(message) {
   });
   emit("ready", { backend: "pi", sdk_version: pkg.version, session_id: session.sessionId, tool_names: actual, tool_inventory_verified: true,
     builtin_tools: builtin.names, builtin_tools_unavailable: builtin.unavailable, shell: builtin.shell,
-    tool_approval: approval, workspace_dir: config.native_tools ? cwd : null,
+    workspace_dir: config.native_tools ? cwd : null,
     provider: config.provider, model: config.model,
     ...(Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? { context_window: model.contextWindow } : {}),
     modalities: acceptsImages ? ["text", "image"] : ["text"],

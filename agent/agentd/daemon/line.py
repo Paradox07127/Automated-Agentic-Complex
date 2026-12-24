@@ -54,6 +54,7 @@ class Message:
     """What the user says to her, as the route checked it."""
     text: str
     source: str = "text"
+    shown: str | None = None  # what the button that sent text, which she wrote, showed of it; None: the user typed or said text
     remember: bool = True
     look: bool = False
     voice_timing: dict | None = None  # Unix ms
@@ -86,6 +87,7 @@ class Line(threading.Event):
         self.recheck, self.why, self.on_voiced = recheck, why, on_voiced
         self.trace = {}
         self.conversation_id = None
+        self.shown = None  # of text, as in Message
         self.running = None  # what a page that opens now shows of the turn
         self.answer = None  # the StreamedReply its run writes to
         self.consent = None  # the consent epoch it may use, once it is read
@@ -570,7 +572,7 @@ class Line(threading.Event):
                         user_text=self.text if self.source in ("text", "voice") else recorded(self.text),
                         reply=reply, state=state, started_at=started_at,
                         raw_reply=raw_reply, conversation_id=trace.get("conversation_id"),
-                        resume_run_id=trace.get("resume_run_id"), unfinished=begin, quote=trace.get("quote"))
+                        resume_run_id=trace.get("resume_run_id"), unfinished=begin, quote=trace.get("quote"), shown=self.shown)
                     if begin:
                         self.history_event = event_id
                 if self.line_id in daemon._erased:

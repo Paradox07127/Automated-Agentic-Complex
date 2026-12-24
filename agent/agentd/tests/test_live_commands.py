@@ -540,6 +540,19 @@ class DesktopStream(unittest.TestCase):
         self.done()
         self.assertEqual(self.dispatches, ["2"])
 
+    def test_what_cannot_be_taken_back_on_the_screen_asks_whatever_her_engines_may_do_without_asking(self):
+        self.after = lambda _: dict(verified=True)
+        for approval_mode in ("ask", "auto", "all"):
+            self.controller.settings = SimpleNamespace(snapshot=lambda: {"web_access": "off", "approval_mode": approval_mode})
+            for title in ("发送", "付款", "删除"):
+                with self.subTest(approval_mode, title=title):
+                    self.events.clear()
+                    self.actions = {"1": title}
+                    self.request("把这一页弄好")
+                    self.emit("click", title)
+                    self.assertIn(title, self.notice("review")["label"])
+                    self.assertEqual(self.dispatches, [])
+
     def test_a_request_to_ask_first_cards_an_ordinary_press_and_a_fill(self):
         def answered(phase, sent):
             review = self.notice("review")

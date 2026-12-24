@@ -11,7 +11,7 @@ class KernelWebTests(unittest.TestCase):
         from character_agent.harness.claude_runner import cli_argv
         for mode, blocked in (('off', {'WebSearch', 'WebFetch'}), ('search', {'WebFetch'}), ('search_and_fetch', set())):
             with self.subTest(mode=mode):
-                argv = cli_argv('/fixture/claude', {'native_tools': True, 'web_access': mode})
+                argv = cli_argv('/fixture/claude', {'native_tools': True, 'web_access': mode, 'approval_mode': 'auto'})
                 tools = set(argv[argv.index('--disallowedTools') + 1].split(','))
                 self.assertEqual(tools & {'WebSearch', 'WebFetch'}, blocked)
         restricted = cli_argv('/fixture/claude', {'native_tools': False, 'web_access': 'off'})

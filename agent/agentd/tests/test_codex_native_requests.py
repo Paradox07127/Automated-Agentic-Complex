@@ -69,6 +69,65 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         await task
         self.assertEqual(self.client.writes, [{'id': 24, 'result': {'decision': 'decline'}}])
 
+    def reviewed(self, status, action):
+        return 'item/autoApprovalReview/completed', {'threadId': 'thread', 'turnId': self.runner.turn_id, 'review': {'status': status}, 'action': action}
+
+    async def test_what_codexs_own_reviewer_refused_is_asked_once_and_goes_on_in_a_second_turn_on_the_users_yes(self):
+        self.runner.config.update(native_tools=True, output_schema=None, auth_mode='existing_login')
+        push = {'type': 'command', 'command': 'git push', 'cwd': '/work', 'source': 'shell'}
+        for option_id, turns in (('allow_once', 2), ('reject_once', 1), (None, 1)):
+            with self.subTest(option_id):
+                self.events.clear()
+                run = self.runner.active = {'id': 'run', 'cancelled': False}
+                said = []
+
+                async def request(method, params, timeout=30):
+                    said.append(params['input'][0]['text'])
+                    return {'turn': {'id': f'turn-{len(said)}'}}
+                self.client.request = request
+                task = asyncio.create_task(self.runner.run({'prompt': 'Send it'}))
+                await asyncio.sleep(0.01)
+                for event in (self.reviewed('approved', {**push, 'command': 'ls'}), self.reviewed('denied', push), self.reviewed('denied', push),
+                              ('turn/completed', {'threadId': 'thread', 'turn': {'id': 'turn-1', 'status': 'completed'}})):
+                    self.client.events.put_nowait(event)
+                await asyncio.sleep(0.01)
+                [frame] = [event for event in self.events if event['type'] == 'permission_request']
+                self.assertEqual((frame['title'], frame['kind'], frame['raw_input'], frame['refused']),
+                                 ('git push', 'execute', {'command': 'git push'}, True))
+                if option_id is None:
+                    self.runner.cancel_active('run')
+                else:
+                    self.runner.permissions[frame['request_id']][1].set_result((option_id, None))
+                await asyncio.sleep(0.01)
+                if turns == 2:
+                    self.client.events.put_nowait(('turn/completed', {'threadId': 'thread', 'turn': {'id': 'turn-2', 'status': 'completed'}}))
+                await asyncio.wait_for(task, 5)
+                self.assertEqual(self.events[-1]['subtype'], 'cancelled' if option_id is None else 'success')
+                self.assertEqual(len(said), turns)
+                self.assertTrue(turns == 1 or said[1].endswith('git push'), said)
+                self.assertIsNone(self.runner.active)
+
+    async def test_the_approval_setting_starts_the_thread_with_codexs_own_words_for_it(self):
+        self.runner.config.update(native_tools=True, model='default', workspace_dir='/work', approval_mode='auto')
+        self.runner.settings, self.runner.effective = {}, {}
+        for approval_mode, answered, sent, told in (
+                ('auto', 'auto_review', ('on-request', 'auto_review', 'workspace-write'), 'auto'),
+                ('auto', 'user', ('on-request', 'auto_review', 'workspace-write'), 'ask'),
+                ('ask', 'user', ('on-request', 'user', 'workspace-write'), 'ask'),
+                ('all', 'user', ('never', 'user', 'danger-full-access'), 'all')):
+            with self.subTest(approval_mode, answered=answered):
+                self.events.clear()
+                self.runner.config['approval_mode'] = approval_mode
+                started = {}
+
+                async def request(method, params, timeout=30):
+                    started.update(params)
+                    return {'thread': {'id': 'thread'}, 'approvalPolicy': params['approvalPolicy'], 'approvalsReviewer': answered}
+                self.client.request = request
+                await self.runner.initialize({'tools': [], 'system_prompt': ''})
+                self.assertEqual(tuple(started[key] for key in ('approvalPolicy', 'approvalsReviewer', 'sandbox')), sent)
+                self.assertEqual(self.events[-1], {'type': 'approval_mode', 'mode': told})
+
     def elicitation(self, **params):
         return {'serverName': 'notes', 'mode': 'form', 'message': 'Allow notes to run tool "write"?',
                 'requestedSchema': {'type': 'object', 'properties': {}},

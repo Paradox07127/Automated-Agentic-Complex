@@ -162,9 +162,18 @@ class RuntimeRouteTests(unittest.TestCase):
         self.put({**picked['acp'], **engines['acp'], 'model': 'its-own'})
         self.assertEqual([self.put({'acp_agent': 'goose'})[key] for key in ('auth_source', 'model')], ['existing_login', ''])
 
+    def test_the_page_hears_when_the_engine_does_not_run_in_the_chosen_mode(self):
+        engine, chosen = self.controller.engine, self.controller.engine.config()
+        self.assertEqual((chosen['approval_mode'], self.controller.engine.public()['approval_applied']), ('auto', None))
+        for backend, mode, applied in (('another', 'ask', None), (chosen['backend'], 'auto', None), (chosen['backend'], 'ask', 'ask')):
+            with self.subTest(backend=backend, mode=mode):
+                engine._approval_runs_in({**chosen, 'backend': backend}, mode)
+                self.assertEqual(engine.public()['approval_applied'], applied)
+        self.assertIsNone(self.put({'approval_mode': 'all'})['approval_applied'])
+
     def test_a_reset_puts_plain_settings_back_and_leaves_the_engine_and_the_spending_cap(self):
         self.put({'model': 'chosen-model', 'max_budget_usd': 2.5, 'reply_language': 'ja', 'history_retention': '7d',
-                  'pi_tool_approval': False})
+                  'approval_mode': 'all'})
         self.server.memory.set_setting('observation_brief_settings', json.dumps({'weekly': False, 'minute': 60, 'daily': False}))
         now = datetime.datetime.fromtimestamp(self.server.clock())
         minute = now.hour * 60 + now.minute
@@ -172,13 +181,13 @@ class RuntimeRouteTests(unittest.TestCase):
         self.server.quiet_tick()
         self.assertTrue(self.server.observation_paused())
         reset = lambda method: test_route_registry.ProactiveRoutesTest.request(self, method, '/settings/reset', None if method == 'GET' else {})  # noqa: E731
-        changed = {'rows': ['quiet_hours', 'replyLang', 'piApproval', 'archive', 'brief_weekly', 'briefHour']}
+        changed = {'rows': ['quiet_hours', 'replyLang', 'approvalMode', 'archive', 'brief_weekly', 'briefHour']}
         self.assertEqual(reset('GET'), (200, changed))
         before = self.controller.settings.snapshot()
         self.assertEqual(reset('POST'), (200, {'rows': []}))
         self.assertFalse(self.server.observation_paused())  # the quiet hours that turned it on are off
         self.assertEqual(self.controller.settings.snapshot(),
-                         {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'pi_tool_approval': True})
+                         {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'approval_mode': 'auto'})
 
     def test_revoking_a_folder_takes_back_its_runs_and_deliveries_even_when_its_default_cannot_be_cleared(self):
         inputs = self.root / 'inputs'; inputs.mkdir()

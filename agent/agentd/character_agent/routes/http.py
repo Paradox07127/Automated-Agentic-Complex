@@ -173,7 +173,7 @@ def route(handler, method, path):
                     try:
                         return 202, controller.submit_job(body['title'], body['text'], body['text'],
                             body['scope_id'] if 'scope_id' in body else controller.settings.snapshot().get('scope_id'),
-                            expected_outputs=body.get('expected_outputs'), conversation_id=None)
+                            expected_outputs=body.get('expected_outputs'), conversation_id=None, own_words=True)
                     except KernelNotReady as error:
                         return 503, {'error': error.code, 'runtime': error.runtime}
                 h._idempotent(submit, body)

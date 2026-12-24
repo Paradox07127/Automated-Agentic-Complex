@@ -99,8 +99,9 @@ def latest_step(controller, work):
 
 
 class WorkTurn:
-    def __init__(self, controller, text, config, character_id, scope_id, run_id):
-        self.controller, self.text, self.config = controller, text, config
+    def __init__(self, controller, text, config, character_id, scope_id, run_id, shown=None):
+        """shown: what of text the user typed, said or read on the button that sent it; None: all of it."""
+        self.controller, self.text, self.config, self.shown = controller, text, config, shown
         self.character_id, self.scope_id, self.run_id = character_id, scope_id, run_id
         self.current, self.spawned = lambda: False, []
 
@@ -181,7 +182,7 @@ class WorkTurn:
                 granted = c.workspace.allow_folder(found['cwd'])
             scope_id = granted['scope_id']
         return self._handed_over(c.submit_job(args['title'], self.text, args['instruction'], scope_id, config=self.config,
-                                              character_id=self.character_id, source_run_id=self.run_id, valid=self.current))
+                                              character_id=self.character_id, source_run_id=self.run_id, shown=self.shown, valid=self.current))
 
     def _handed_over(self, job):
         self.spawned.append(job['job_id'])
@@ -300,7 +301,7 @@ class WorkTurn:
     def _send(self, work, meant):
         c = self.controller
         if work['kind'] == 'job':
-            sent = c.job_runner.send(work['id'], self.text, meant, said_in=self.run_id)
+            sent = c.job_runner.send(work['id'], self.text, meant, said_in=self.run_id, shown=self.shown)
             self.spawned.append(work['id'])
             return sent
         if work['kind'] in ('task', 'question'):
@@ -325,7 +326,8 @@ class WorkTurn:
                 sent = 'here'
             else:
                 self._handed_over(c.job_runner.adopt_task(work['id'], self.text, meant or self.text, config=self.config,
-                                                          character_id=self.character_id, source_run_id=self.run_id, valid=self.current))
+                                                          character_id=self.character_id, source_run_id=self.run_id, shown=self.shown,
+                                                          valid=self.current))
                 sent = 'answered' if asked else 'resumed'
         except ValueError as error:
             if asked: c.interactions.give_back(asked['request_id'], 'resuming', getattr(error, 'code', str(error)))

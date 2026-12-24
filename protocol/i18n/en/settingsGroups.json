@@ -142,6 +142,23 @@
     }
   },
   "act": {
+    "approval": {
+      "level": {
+        "ask": "Every Time",
+        "auto": "Automatic",
+        "all": "Never Ask"
+      },
+      "desc": {
+        "ask": "Asks before every command, file change and outside tool",
+        "auto": "Goes ahead; asks only about what can’t be undone and you didn’t ask for",
+        "all": "Goes ahead without asking, deleting files included"
+      },
+      "held": "This AI engine can’t use Automatic right now, so it asks every time",
+      "info": "Takes effect from your next message, and for tasks as well. With Automatic, Codex does not ask about anything it does inside the working folder, deleting files included. Whatever you choose, sending, paying and deleting on the screen still ask once when you did not say so, and so does the first use of a folder.",
+      "allTitle": "Stop asking from now on?",
+      "allAlarm": "Commands, file changes and file deletions will just happen, and a mistake may not be recoverable.",
+      "allConfirm": "Never Ask"
+    },
     "permState": {
       "granted": "Granted",
       "denied": "Not granted",
@@ -605,20 +622,12 @@
     },
     "noFolder": "No folder chosen; the workspace stays the same",
     "workspaceDesc": "Files the Operator writes go here",
-    "approval": {
-      "descOn": "bash, PowerShell, write and edit show an approval card",
-      "descOff": "Commands, file changes, reads outside the workspace or of files with secrets, and MCP tools all run without asking",
-      "info": "When on, an approval card shows before a bash or PowerShell command runs or write or edit changes a file, and it goes on only after you allow it; read, grep, find and ls ask only for files outside the workspace or files with secrets; MCP tools ask every time. When off, none of these ask."
-    },
     "maxCost": {
       "desc": "Stops this run when it goes over the limit; a model without a list price is counted at the estimated rate, and a model on this computer is free"
     },
     "toolsLabel": "Pi’s Tools",
     "tool": "Tool",
     "path": "Path",
-    "approvalHead": "Approval",
-    "needsApproval": "Needs approval",
-    "approvalOutside": "Needs approval outside the workspace",
     "notStarted": "Not started",
     "tasksOff": "Available once Tasks & Schedules is on"
   },

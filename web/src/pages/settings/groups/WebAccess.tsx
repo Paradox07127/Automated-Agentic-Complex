@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { get, put } from '../../../bridge/agentd';
 import type { AgentWebSearchResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
+import { usePlugins } from '../../../shell/plugins';
 import { settled } from '../../../shell/toast';
 import { Field, ReadIssue, Select } from '../../../ui';
 import { failure } from '../api';
@@ -17,6 +18,7 @@ import { KeyEditor } from './ApiKey';
 
 interface WebFeature { mode: string; search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean }
 
+const APPROVAL_MODES = ['ask', 'auto', 'all'] as const;
 const LEVELS = ['off', 'search', 'search_and_fetch'] as const;
 const PROVIDERS = [
   { value: 'brave', label: 'Brave' },
@@ -110,6 +112,33 @@ function WebAccessSection() {
   );
 }
 
+function ApprovalRow() {
+  const { t } = useTranslation('settingsGroups');
+  const { model, runtime } = useSettings();
+  const c = useControls();
+  // Pi's own tools join the chat only while 派发任务与定时任务 runs.
+  const off = usePlugins().personal_agent || runtime?.selected !== 'pi' ? undefined : t('kernelPi.tasksOff');
+  const mode = APPROVAL_MODES.find((m) => m === model.value('approvalMode'));
+  const held = runtime?.wire.approval_applied === 'ask';
+  const pick = (v: string) => {
+    if (v !== 'all') return void model.set('approvalMode', v);
+    model.ask({ title: t('act.approval.allTitle'), danger: true, alarm: t('act.approval.allAlarm'), confirmLabel: t('act.approval.allConfirm'), onConfirm: () => void model.set('approvalMode', v) });
+  };
+  return (
+    <SetRow
+      id="approvalMode"
+      title={labelOf('approvalMode')}
+      desc={off ?? (held ? t('act.approval.held') : mode && t(`act.approval.desc.${mode}`))}
+      keepDesc={held}
+      descTone={!off && (held || mode === 'all') ? 'attention' : undefined}
+      info={t('act.approval.info')}
+      disabled={off != null}
+      disabledReason={off}
+      control={c.choice('approvalMode', APPROVAL_MODES.map((value) => ({ value, label: t(`act.approval.level.${value}`) })), undefined, undefined, undefined, pick)}
+    />
+  );
+}
+
 export function AgentActSection() {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
@@ -117,6 +146,7 @@ export function AgentActSection() {
   return (
     <SetSection title={i18next.t('settings:sections.act')}>
       <RowSource of="agentd">
+        <ApprovalRow />
         <SetRow
           id="k_ask"
           title={labelOf('k_ask')}

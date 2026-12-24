@@ -21,7 +21,7 @@ def _backends_read(agent, saved):
 
 # The runtime settings 恢复默认设置 puts back, by their row on the settings page
 PLAIN = {"replyLang": "reply_language", "webAccess": "web_access", "k_ask": "interactive_tools",
-         "piApproval": "pi_tool_approval", "archive": "history_retention"}
+         "approvalMode": "approval_mode", "archive": "history_retention"}
 
 
 class SettingsMixin:

@@ -12,7 +12,7 @@ from brain.persona import called, localized
 from character.binding import bound, effective, motion_service_available
 from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
-from character_agent.services.approvals import WorkApprovals, harness_call
+from character_agent.services.approvals import Call, WorkApprovals, harness_call
 from character_agent.services.interactions import InteractionService, QuestionTurn, answer_text, asked_text, question_text
 from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.product_guide import ProductGuideTurn
@@ -24,7 +24,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import ACCOUNT, COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
+from character_agent.services.settings import ACCOUNT, APPROVAL_MODES, COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
 from character_agent.services.taken_back import blank_titles, stop_readers
 from personal.history import is_conversation_id
 from personal.memory import TRUSTED
@@ -36,19 +36,25 @@ from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, W
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from daemon.line import Message
 from infra import paths, plugins
+from infra.schema import closed
 from infra.secrets import MemorySecrets
 from motion.performer import MOVE_TOOL, move_spec
 from observation.facing_decisions import FACING_TOOL
-from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.desktop import recent_input
 from tool_gateway.gateway import ToolGateway
-from tool_gateway.policy import POLICY
 from tool_gateway.registry import native_definitions
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
 from traces.trace_store import new_span_id, new_trace_id
 
 AVATAR_TOOLS = frozenset(t["name"] for t in (FACING_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL))
 _INFER_CONVERSATION = object()
+LOOK_SECONDS = 20  # for the look at the user's words with its wait for other model work; then a card opens
+APPROVAL_CHECK = (
+    '<approval_check>\nShe is about to do evidence.action on the user\'s computer. evidence.user_words is what the user said, oldest '
+    'first. Say whether the user asked for this very action: they named it, or named the result that only this action gives, with the '
+    'same things it acts on. An ordinary detail they left open, such as the branch of a push, is fine; whether an earlier step is done '
+    'is not yours to judge. A yes to something else, a general "go ahead", or an action that touches more than they named is false, '
+    'and so is every doubt.\nReturn {"stated": true or false}.\n</approval_check>')
 
 
 def run_trace(server, run_id):
@@ -62,20 +68,6 @@ def turn_mode(trace, source, main_session, native):
         return 'plugin'
     return 'embodied_only' if main_session and trace.get('remember', True) and source in ('gift', 'tap', 'proactive') \
         else 'actions' if native else 'read_only' if main_session or not trace.get('remember', True) else 'side'
-
-
-def harness_danger(request):
-    """(dangerous, rule) of a harness permission request. Claude Code sends no kind; its title names the tool."""
-    kind, raw = request.get("kind"), request.get("raw_input")
-    if kind is None:
-        tool = str(request.get("title") or "").split(":", 1)[0]
-        kind = "execute" if tool in COMMAND_TOOLS else "edit" if tool in FILE_TOOLS else None
-    if kind == "execute":
-        command = raw.get("command") if isinstance(raw, dict) else None
-        return POLICY.danger("Bash", (command if isinstance(command, str) else str(request.get("title") or ""),))
-    if kind in ("edit", "delete", "move"):
-        return POLICY.danger("Write", tuple(p for p in request.get("locations") or () if isinstance(p, str)))
-    return False, None
 
 
 class HeardTurns:
@@ -204,8 +196,9 @@ class CharacterAgentController:
 
     def submit_job(self, title, user_request, instruction, scope_id=None, *, config=None,
                    character_id=None, source_run_id=None, expected_outputs=None, resume_run_id=None,
-                   conversation_id=_INFER_CONVERSATION, words_only=False, valid=lambda: True):
-        """words_only: the job reads nothing of its conversation, which it only reports to."""
+                   conversation_id=_INFER_CONVERSATION, words_only=False, own_words=False, shown=None, valid=lambda: True):
+        """words_only: the job reads nothing of its conversation, which it only reports to. own_words: the user typed or said
+        user_request, though no chat turn asked for the job. shown: what of it they could read, where a button of hers sent some of it."""
         jobs = self.jobs
         if jobs is None: raise ValueError('job_store_unavailable')
         if not self.server.tasks.open: raise ValueError('plugin_off')
@@ -233,6 +226,8 @@ class CharacterAgentController:
                    'source_run_id': source_run_id, 'expected_outputs': expected_outputs}
         if resume_run_id: payload['resume_run_id'] = resume_run_id
         if words_only: payload['words_only'] = True
+        if own_words: payload['own_words'] = True
+        if shown is not None: payload['shown'] = shown
         try:
             job = jobs.store.submit(self.server.egress.without_keys(title)[:200], payload, conversation_id=conversation_id, source_turn_id=source_run_id,
                                          require_conversation=require_conversation)
@@ -285,8 +280,30 @@ class CharacterAgentController:
         if self.server.signals is not None and request.work['character_id'] == self.server.character:
             self.server.signals.own_approval(request.request_id, request.title or request.tool_name)
 
+    def _user_words(self, run):
+        """What the user last said in a run's conversation, and what its job was given, oldest first; empty when unknown."""
+        conversation, job = run["conversation_id"], self.jobs and self.jobs.store.by_run(run["run_id"], private=True)
+        said = self.server.history.conversations.users_words(conversation)
+        if job:
+            said += job["payload"]["users_words"]
+        return [text for text in said + self.server.running_words(conversation) if text]
+
+    def _user_asked_for(self, run, action, valid):
+        """Whether a small model finds this very action in the user's own words. No answer is no."""
+        words = self._user_words(run)
+        if not words:
+            return False
+        until = time.monotonic() + LOOK_SECONDS
+        try:
+            return self.semantic.run("approval_check", APPROVAL_CHECK, {"user_words": words, "action": action},
+                                     valid=lambda: valid() and time.monotonic() < until,
+                                     schema=closed(stated={"type": "boolean"}))["value"].get("stated") is True
+        except ValueError:
+            return False
+
     def _harness_permission(self, request, source, agent_name):
-        """The option id of an allowed request, None for a refused one, (None, reason) where the engine is told why."""
+        """The option id of an allowed request, None for a refused one, (None, reason) where the engine is told why. Claude Code and
+        Codex ask only what their own check leaves to the user; Pi and ACP agents ask about every call, and approval_mode answers here."""
         run_id = request["run_id"]
         run = self.store.get(run_id)
         allow = next((o["option_id"] for o in request.get("options") or []
@@ -313,21 +330,35 @@ class CharacterAgentController:
             elif os.path.dirname(real) in {os.path.dirname(p) for p in dropped}:
                 answer = {"decision": "deny", "by": "drop_scope"}
             if answer:
-                trace = run_trace(self.server, run_id)
-                if trace:
-                    self.server._step(trace, "approval.decided", new_span_id(), attrs={
-                        "request_id": request.get("request_id"), "kernel": source, "tool": "Read", **answer})
+                self._decided(request, source, "Read", **answer)
                 return allow if answer["decision"] == "allow" else \
                     (None, self.server.egress.observed("Not a dropped file. The dropped files are: " + ", ".join(dropped)))
         # Masked while each value is still whole: in the lines of the card a password ends at its first space.
         asked = {key: request.get(key) for key in ("title", "kind", "raw_input", "locations")}
         tool, title, summary = harness_call(json.loads(self.server.egress.without_keys(json.dumps(asked, ensure_ascii=False))))
-        outcome, reason = self.approvals.ask(
-            run_id, tool, summary, title=title, source=source, agent=agent_name, danger=harness_danger(request),
-            valid=lambda: (self.store.get(run_id) or {}).get("state") == "running")
+        call, mode = Call.of(request), self.engine.approval_in_force(source, self.settings.snapshot()["approval_mode"])
+        valid = lambda: (self.store.get(run_id) or {}).get("state") == "running"  # noqa: E731
+        if source in ("pi", "acp_agent") and mode != "ask":
+            if mode == "all" or not request.get("outside") and not call.unsure():
+                return allow
+            if self._user_asked_for(run, "\n".join(filter(None, (title or tool, summary))), valid):
+                self._decided(request, source, tool, decision="allow", by="stated")
+                return allow
+        grant = call.grant() if mode == "ask" else None
+        if grant and (run["conversation_id"], source, grant[0]) in self.approvals.granted:
+            self._decided(request, source, tool, decision="allow", by="conversation")
+            return allow
+        outcome, reason = self.approvals.ask(run_id, tool, summary, title=title, source=source, agent=agent_name, danger=call.danger(),
+                                             valid=valid, grant=grant)
         if outcome == "allowed":
             return allow
         return (None, "The user refused this: " + reason) if reason else None
+
+    def _decided(self, request, source, tool, **answer):
+        """Records a request answered without a card."""
+        if trace := run_trace(self.server, request["run_id"]):
+            self.server._step(trace, "approval.decided", new_span_id(), attrs={
+                "request_id": request.get("request_id"), "kernel": source, "tool": tool, **answer})
 
     def retention(self):
         """Seconds history is kept under the history_retention setting; None keeps it all."""
@@ -414,10 +445,11 @@ class CharacterAgentController:
             self.settings.save(config)
         was, now = map(session_part, (old, config))
         if WEB_ACCESS.index(now["web_access"]) < WEB_ACCESS.index(was["web_access"]) \
-                or now["pi_tool_approval"] and not was["pi_tool_approval"]:
+                or APPROVAL_MODES.index(now["approval_mode"]) < APPROVAL_MODES.index(was["approval_mode"]):
             self.cancel("runtime_changed")
             self._preparing.clear()  # renew ends the runtime of a line whose run has not begun
         if {**was, **{key: now[key] for key in COST if key in now}} != now:
+            self.approvals.granted.clear()
             self.renew()
             self.engine.mended()
 
@@ -1152,19 +1184,19 @@ class CharacterAgentController:
         if native and not resume_run_id and not scope_id and plugins.on("screen_live") and server.live.active():
             live_offer = server.live.review_offer(text)
         orchestration = OrchestrationTurn(self, text, snapshot, server.character, scope_id, line_id,
-            live_offer=live_offer) if trace.get('remember', True) else None
+            live_offer=live_offer, shown=trace.get('shown')) if trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             text, scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
         product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
-        memory = MemoryTurn(server.memory, line_id, text, server.character, knowledge=knowledge,
+        memory = MemoryTurn(server.memory, line_id, trace.get("shown", text), server.character, knowledge=knowledge,
             approve=self._card(line_id, 'memory_propose', current), language=lambda: server.ui_language,
             allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config
         web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
                              current, egress, read_url=read_url,
-                             said=text if source in ("text", "voice") else "") \
+                             said=trace.get("shown", text) if source in ("text", "voice") else "") \
             if trace.get("remember", True) and (main_session or read_url) else None
         offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web)
         system, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(

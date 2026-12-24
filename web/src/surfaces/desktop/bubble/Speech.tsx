@@ -53,7 +53,7 @@ function Offer({ id, offer, reply }: { id: string; offer: string; reply: string 
   const [sent, setSent] = useState<'idle' | 'busy' | 'sent' | { failed: string }>('idle');
   const send = async () => {
     setSent('busy');
-    const failed = await sayOrWhy({ text: reply, surface: 'thought_offer', reply_to: { kind: 'thought', id } });
+    const failed = await sayOrWhy({ text: reply, shown: offer, surface: 'thought_offer', reply_to: { kind: 'thought', id } });
     setSent(failed == null ? 'sent' : { failed });
   };
   return (

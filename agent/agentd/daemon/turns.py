@@ -101,14 +101,14 @@ class TurnsMixin:
                     if code in ("scope_expired", "scope_revoked", "unknown_scope"):
                         self.character_agent.drop_default_scope(scope_id)
                     scope_id = None
-            words = said.text
+            words, shown = said.text, said.shown
             with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                 if side:
                     generation = self.turn_generation
                     self.character_agent.tools.desktop.end_tasks("user_spoke")
                     self._end_sides(self._ending_sides("supersede"), "superseded")
                 else:
-                    words = self._with_unread(said.text)
+                    words, shown = self._with_unread(said)
                     generation = self._cut("supersede")[1]
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
                 if not side:
@@ -116,7 +116,7 @@ class TurnsMixin:
                 self._live_lines.add(line)  # from here a cut finds it
                 self.guide.own(line)
             try:
-                asked = self._open_line(line, said, words, body)
+                asked = self._open_line(line, said, words, shown, body)
             except BaseException:
                 self._live_lines.discard(line)
                 raise
@@ -136,7 +136,7 @@ class TurnsMixin:
         self.user_now.user_turn(lambda: line in self._live_lines)
         return 202, {"line_id": line.line_id, "generation": line.generation, "trace_id": trace["trace_id"], **body}
 
-    def _open_line(self, line, said, words, body):
+    def _open_line(self, line, said, words, shown, body):
         """Opens its trace and asks for what it looks at -> what Line.run gathers."""
         trace = line.trace = self._open_trace(line.line_id, line.generation, said.source, said.text, remember=said.remember,
                                               voice_timing=said.voice_timing)
@@ -148,6 +148,11 @@ class TurnsMixin:
         look, window = said.look, said.look_window
         if said.remember and not (said.quote or look or window or said.read_url):
             trace["words"] = words
+        else:
+            shown = said.shown
+        if shown is not None:
+            trace["shown"] = shown
+        line.shown = said.shown
         if said.source == "voice" and window and not look and not about_screen(said.text):
             target = self._controls_target(window) if self.capture is not None else None
             if target is not None:
@@ -177,17 +182,22 @@ class TurnsMixin:
                             "generation": line.generation, "side": line.side, "seq": 0}
         return {"wait": wait, "refused": refused, "controls": controls, "image_later": image_later}
 
-    def _with_unread(self, text):
-        """text after what the user said just before it, when that line fails, or ends with this one, before she had begun on it."""
-        line = self._line
+    def _with_unread(self, said):
+        """(text, shown) of said after what the user said just before it, when that line fails, or ends with this one, before she had
+        begun on it."""
+        line, text = self._line, said.text
         trace = line.trace
         before = trace.get("words")
         if not before or trace.get("begun") or trace["turn_id"] in self._erased or not self._current(trace) \
                 or trace["conversation_id"] != self.history.conversations.active \
                 or line.state != "failed" and (line.is_set() or line not in self._live_lines):
-            return text
+            return text, said.shown
         words = before if ("\n" + before).endswith("\n" + text) else before + "\n" + text
-        return words if len(words) <= MAX_MESSAGE else text
+        if len(words) > MAX_MESSAGE:
+            return text, said.shown
+        if said.shown is None and "shown" not in trace:
+            return words, None
+        return words, "\n".join(filter(None, (trace.get("shown", before), text if said.shown is None else said.shown)))
 
     def wake_voice(self, source):
         if not self._text_only(source):
@@ -342,6 +352,12 @@ class TurnsMixin:
         with self._write_lock:
             return sorted((dict(line.running) for line in tuple(self._live_lines) if line.running
                            and line.conversation_id == conversation_id), key=lambda turn: turn["started_at"])
+
+    def running_words(self, conversation_id):
+        """What of those lines the user typed, said or read on the button that sent it."""
+        with self._write_lock:
+            lines = [line for line in tuple(self._live_lines) if line.running and line.conversation_id == conversation_id]
+            return [line.text if line.shown is None else line.shown for line in sorted(lines, key=lambda line: line.running["started_at"])]
 
     @contextmanager
     def _mouth_turn(self):

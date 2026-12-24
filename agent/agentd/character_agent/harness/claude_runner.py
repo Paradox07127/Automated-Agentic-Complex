@@ -4,7 +4,7 @@ from pathlib import Path
 
 from infra.mcp_stdio import initialized
 
-from .runner import McpRunner
+from .runner import PERMISSION_OPTIONS, McpRunner, unchecked_words
 from .stdio import RunnerFailure, StdioChild, refuse
 from .tool_bridge import error_result
 from .transport import classify_failure, history_prompt
@@ -29,22 +29,23 @@ ACTING_TOOLS = {"Bash", "PowerShell", "Monitor", "REPL", "Read", "Glob", "Grep",
                 "Task", "Agent", "Workflow", "RemoteTrigger", "WebFetch", "WebSearch", "Artifact", "SendUserFile"}
 # The CLI's own tool that takes the answer --json-schema asks for.
 OUTPUT_TOOL = "StructuredOutput"
-PERMISSION_OPTIONS = [{"option_id": "allow_once", "name": "Allow", "kind": "allow_once"},
-                      {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]
+# settings.APPROVAL_MODES -> --permission-mode. Where auto cannot run, the CLI starts in default.
+PERMISSION_MODES = {"auto": "auto", "ask": "default", "all": "bypassPermissions"}
+ASK_INSTEAD = {"subtype": "set_permission_mode", "mode": PERMISSION_MODES["ask"]}
 
 
 def cli_argv(cli, config):
-    argv = [cli, *STREAM_ARGS, "--include-partial-messages"]
+    # The app's gateway decides about its own tools: without the rule auto mode's check judges them too, and may refuse them.
+    argv = [cli, *STREAM_ARGS, "--include-partial-messages", "--allowedTools", "mcp__" + SERVER]
     if config.get("native_tools"):
         # User settings only: project/local CLAUDE.md and settings must not override the character persona.
         # Claude's own question and plan tools would reach the user only as an allow/deny card; it asks through ask_user.
         blocked = ("AskUserQuestion", "ExitPlanMode", *WEB_DISALLOWED[config.get("web_access", "off")])
-        argv += ["--permission-prompt-tool", "stdio", "--setting-sources", "user",
-                 "--disallowedTools", ",".join(blocked)]
+        argv += ["--permission-mode", PERMISSION_MODES[config["approval_mode"]], "--permission-prompt-tool", "stdio",
+                 "--setting-sources", "user", "--disallowedTools", ",".join(blocked)]
     else:
         # --setting-sources does not reach plugins CLAUDE_CODE_PLUGIN_DIRS loads; --safe-mode keeps them off.
-        argv += [*ISOLATED_ARGS, "--safe-mode", "--permission-mode", "dontAsk", "--permission-prompts", "none",
-                 "--allowedTools", "mcp__" + SERVER]
+        argv += [*ISOLATED_ARGS, "--safe-mode", "--permission-mode", "dontAsk", "--permission-prompts", "none"]
     if config.get("model"):
         argv.append("--model=" + config["model"])
     if config.get("effort"):
@@ -57,6 +58,29 @@ def cli_argv(cli, config):
 def result_usage(usage):
     return {key: usage[key] for key in ("input_tokens", "output_tokens", "cache_read_input_tokens",
                                         "cache_creation_input_tokens", "cache_creation") if usage.get(key) is not None}
+
+
+def add_usage(total, usage):
+    """total with the counts of another turn of the same run."""
+    return {**total, **{key: add_usage(total.get(key, {}), value) if isinstance(value, dict) else total.get(key, 0) + value
+                        for key, value in usage.items()}}
+
+
+def call_card(tool, raw):
+    """What an approval card shows of a call of one of the CLI's own tools."""
+    path, command = raw.get("file_path"), raw.get("command")
+    return {"title": (f"{tool}: {command}" if command else tool)[:500], "kind": None,
+            "locations": [path] if isinstance(path, str) else None, "raw_input": raw}
+
+
+def call_words(tool, raw):
+    return f"{tool}: " + (raw["command"] if isinstance(raw.get("command"), str) else json.dumps(raw, ensure_ascii=False))
+
+
+def unchecked(denied):
+    """Whether auto mode refused these calls without judging them, as its check does not run behind a gateway or in an outage. A
+    call the user allows is then refused as well."""
+    return any(call.get("auto_mode_unchecked") for call in denied)
 
 
 def user_message(text, session_id=None):
@@ -124,6 +148,7 @@ class ClaudeRunner(McpRunner):
         self.tools = []
         self.inventory_verified = False
         self.extra_tools = []
+        self.permission_mode = None  # what the CLI says it runs in
         self.seen_tool_ids = set()
         self.abandoned = 0
         self.total_cost_usd = 0.0
@@ -155,6 +180,8 @@ class ClaudeRunner(McpRunner):
     async def cli_request(self, request):
         if request["subtype"] == "can_use_tool":
             allowed, reason = (False, None) if self.abandoned else await self.permission(request)
+            if not allowed and self.active and "declined" in self.active:
+                self.active["declined"].add(request["tool_use_id"])
             return {"behavior": "allow", "updatedInput": request["input"]} if allowed else \
                 {"behavior": "deny", "message": reason or "The user did not allow this"}
         if request["subtype"] != "mcp_message" or request["server_name"] != SERVER:
@@ -183,11 +210,14 @@ class ClaudeRunner(McpRunner):
             return False, None
         if tool.startswith(TOOL_PREFIX) and tool.removeprefix(TOOL_PREFIX) in self.allowed_names:
             return True, None
-        path, command = raw.get("file_path"), raw.get("command")
-        option_id, reason = await self.permission_answer(run, {
-            "title": (f"{tool}: {command}" if command else tool)[:500], "kind": None,
-            "locations": [path] if isinstance(path, str) else None, "raw_input": raw, "options": PERMISSION_OPTIONS})
+        option_id, reason = await self.permission_answer(run, {**call_card(tool, raw), "options": PERMISSION_OPTIONS})
         return option_id == "allow_once" and not run["cancelled"] and self.active is run, reason
+
+    def runs_in(self, permission_mode):
+        if permission_mode != self.permission_mode:
+            self.permission_mode = permission_mode
+            self.emit({"type": "approval_mode", "mode": next(
+                (mode for mode, flag in PERMISSION_MODES.items() if flag == permission_mode), "ask")})
 
     def cli_message(self, message):
         kind, run = message.get("type"), self.active
@@ -195,6 +225,7 @@ class ClaudeRunner(McpRunner):
             self.session_id = message.get("session_id") or self.session_id
             self.model = message.get("model") or self.model
             if self.native:
+                self.runs_in(message["permissionMode"])
                 return
             tools = message.get("tools")
             if not isinstance(tools, list):
@@ -314,11 +345,28 @@ class ClaudeRunner(McpRunner):
     async def run(self, message):
         run = self.active
         run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, inventory=self.native,
-                   done=asyncio.get_running_loop().create_future())
+                   declined=set(), done=asyncio.get_running_loop().create_future())
         self.seen_tool_ids.clear()
         try:
             await self.client.write(user_message(history_prompt(message["prompt"], message.get("history")), self.session_id))
             result = await run["done"]
+            usage = result_usage(result.get("usage") or {})
+            while True:
+                denied = [call for call in (result.get("permission_denials") or () if self.permission_mode == "auto" else ())
+                          if call["tool_use_id"] not in run["declined"]]
+                calls = {call_words(call["tool_name"], call["tool_input"]): call_card(call["tool_name"], call["tool_input"]) for call in denied}
+                if unchecked(denied):
+                    await self.client.control(ASK_INSTEAD)
+                    self.runs_in(ASK_INSTEAD["mode"])
+                    words = None if run["cancelled"] else unchecked_words(calls)
+                else:
+                    words = await self.allowed_after_all(run, calls)
+                if not words:
+                    break
+                run["done"] = asyncio.get_running_loop().create_future()
+                await self.client.write(user_message(words, self.session_id))
+                result = await run["done"]
+                usage = add_usage(usage, result_usage(result.get("usage") or {}))
             for item_id in run["text_items"]:
                 self.complete(run, item_id)
             subtype, stop = result.get("subtype") or "failed", result.get("stop_reason")
@@ -336,7 +384,7 @@ class ClaudeRunner(McpRunner):
                 subtype if subtype != "success" else "failed"
             self.emit({"type": "result", "run_id": run["id"], "session_id": self.session_id, "model": self.model,
                        "success": success, "subtype": outcome, "text": text,
-                       "usage": result_usage(result.get("usage") or {}), "context_tokens": run.get("context_tokens"),
+                       "usage": usage, "context_tokens": run.get("context_tokens"),
                        "cost_usd": cost,
                        "cost_source": None if cost is None else "sdk_estimate",
                        "stop_reason": stop,
@@ -360,7 +408,7 @@ class ClaudeRunner(McpRunner):
         if not run or run["id"] != message.get("run_id") or run["cancelled"]:
             return self.steer_result(message, "no_active_run")
         # With no tool call running the CLI would start a turn of its own, whose output would reach the next run.
-        if not run["tools"] and not any(owner == run["id"] and not future.done()
+        if run["done"].done() or not run["tools"] and not any(owner == run["id"] and not future.done()
                                         for owner, future in [*self.pending.values(), *self.permissions.values()]):
             return self.steer_result(message, "not_steerable_now")
         try:

@@ -1,36 +1,63 @@
-"""Text inside quotes is an argument, except a string a shell runs with -c or eval, which is judged as a command."""
+"""The one table of dangerous actions. It marks an approval card and says when to look twice at a call; nothing here blocks
+a command. The patterns search the whole text, so a command that only mentions such words is marked too."""
 import os
 import posixpath
 import re
-import shlex
 
 from infra.platform import name_alias
 
 COMMAND_TOOLS = {"Bash", "command", "commandExecution", "shell"}
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "fileChange"}
-PUNCTUATION = "();<>|&\n"
-SEPARATING = set(";|&()\n")
-WRAPPERS = {"command", "env", "nohup", "time", "exec", "xargs", "caffeinate", "timeout", "nice"}
-WRAPPER_VALUED = {"env": {"-u", "--unset", "-C", "--chdir", "-P", "-S", "--split-string"},
-                  "timeout": {"-s", "--signal", "-k", "--kill-after"}, "nice": {"-n", "--adjustment"},
-                  "caffeinate": {"-t", "-w"}, "exec": {"-a"},
-                  "xargs": {"-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-J", "-L", "--max-lines", "-n",
-                            "--max-args", "-P", "--max-procs", "-R", "-S", "-s", "--max-chars"}}
-FIND_EXEC = {"-exec", "-execdir", "-ok", "-okdir"}
-CHECKOUT_BRANCH = {"-b", "-B", "--orphan"}
-SHELL_VALUED = {"-o", "+o", "-O", "+O"}
-ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-SHELLS = {"sh", "bash", "zsh", "dash", "fish"}
-FETCHERS = {"curl", "wget"}
-GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
+_REST = r"[^\n;|&]*"  # the rest of one simple command
+_END = r"(?=[\s\"')]|$)"
+_DELETERS = r"(?<![\w-])(?:rm|rmdir|rd|ri|del|erase|remove-item)(?:\.exe)?(?=\s)"
+_GIT = r"(?<![\w-])git\s+(?:-[cC]\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s+|-\S+\s+)*"
+# (rule, pattern): the first that matches names the rule on the card.
+TABLE = tuple((rule, re.compile(pattern)) for rule, pattern in (
+    ("sudo", r"(?<![\w.-])(?:sudo|doas)\s"),
+    ("find_delete", rf"(?<![\w-])find\s{_REST}\s(?:-delete\b|-(?:exec|ok)(?:dir)?\s+(?:\S*/)?rm\b)"),
+    ("rm_recursive", rf"(?i){_DELETERS}{_REST}\s(?:-[dfivwx]*r[dfirvwx]*|-r(?:ec?|ecur?|ecurse?)|--recursive|(?:/[a-z])*/s(?:/[a-z])*){_END}"),
+    ("git_force_push", rf"{_GIT}push\b{_REST}\s(?:-[a-zA-Z]*f[a-zA-Z]*{_END}|--force|--mirror|\+\S)"),
+    ("git_discard", rf"{_GIT}(?:reset\s{_REST}--hard|clean\s{_REST}(?<=\s)(?:-[a-zA-Z]*f|--force)|branch\s{_REST}(?<=\s)-[a-zA-Z]*D)"),
+    ("git_discard", rf"{_GIT}restore\s(?!(?={_REST}(?:--staged|-S))(?!{_REST}(?:--worktree|-W)))"),
+    ("git_discard", rf"{_GIT}checkout\s(?!{_REST}(?<=\s)(?:-b|-B|--orphan)\s){_REST}"
+                    rf"(?<=\s)(?:--{_END}|\.\.?{_END}|\.{{0,2}}/|:|\S*\*|[^\s;|&-]\S*[ \t]+(?!\d?>)[^\s;|&#-])"),
+    ("pipe_to_shell", r"(?<![\w-])(?:curl|wget)\s[^\n;]*(?:\\\n[^\n;]*)*(?<!\|)\|(?!\|)&?\s*(?:(?:env|command|nohup|time|\w+=\S*)\s+)*(?:\S*/)?(?:ba|z|da|fi)?sh\b"),
+    ("recursive_permissions", rf"(?<![\w-])(?:chmod|chown|chgrp)\s{_REST}(?<=\s)(?:-[a-zA-Z]*R|--recursive)"),
+    ("disk", rf"(?i)(?<![\w-])(?:dd\s{_REST}\bof=/dev/|diskutil\s+(?:erase|zero|partition|secureErase)|mkfs|newfs|format-volume|clear-disk"
+             rf"|format(?:\.com|\.exe)?\s{_REST}(?<=\s)[a-z]:{_END})"),
+    ("unparsable", rf"(?i)(?<![\w-])(?:(?:powershell|pwsh)(?:\.exe)?\s{_REST}(?<=\s)(?:[-/]e(?:c|nc\w*)?\s|[-/]c\w*\s+\"[^'\"]*'[^'\"]*\")"
+                   r"|(?:eval|iex|invoke-expression)\s)"),
+))
+# What else may not be taken back or reaches others: too common to mark on a card, so only looked at twice.
+_VERBS = ("delete|remove|destroy|drop|purge|prune|trash|truncate|shred|unlink|send|post|publish|submit|upload|push|deploy|release|reply"
+          "|pay|buy|purchase|order|transfer|subscribe|unsubscribe|revoke")
+_WRAPPERS = r"(?:(?:\w+=\S*|env|command|nohup|time|timeout[ \t]+\S+|xargs)[ \t]+(?:-\S+[ \t]+)*)*"
+_PROGRAM = rf"(?:^|[\n;|&(`]|\s-\w*c\s+[\"']|-exec(?:dir)?\s)[ \t]*{_WRAPPERS}(?:[^\s;|&]*/)?"
+_WORD = r"(?!-)[^\s;|&]+[ \t]+"
+# A verb counts as the program, or as its subcommand right behind a plain word: `kubectl -n a delete`, not `swift build -c release`.
+_GRAVE_COMMAND = re.compile(
+    rf"{_PROGRAM}(?:(?:{_VERBS})(?:\.\w+)?(?=[\s\"');|&]|$)|(?:mailx?|mutt|sendmail|osascript|scp|sftp|dropdb)\s|(?i:(?:remove|send|publish)-[a-z])"
+    rf"|(?!(?:cat|cd|ls|rg|[ef]?grep|sed|awk|echo|printf|find|fd|head|tail|less|mkdir|touch|cp|mv|git|dir|type)\s)"
+    rf"{_WORD}(?:(?:[^\s;|&]+[ \t]+){{0,3}}{_WORD})?(?:[\w-]+:)*(?:{_VERBS})(?:-\w+)*(?=[\s\"');|&]|$))"
+    rf"|{_DELETERS}|{_GIT}(?:push|send-email|stash\s+(?:drop|clear))\b|(?<![\w-])(?:"
+    rf"gh\s+(?:\w+\s+(?:create|comment|close|edit|merge|review)|api\s{_REST}(?<=\s)(?:-[XfF]|--(?:method|field|raw-field|input)))\b"
+    rf"|security\s+(?:find|dump|export)|rsync\s{_REST}(?<=\s)[\w.@-]+:"
+    rf"|curl\s{_REST}(?<=\s)(?:-[a-zA-Z]*(?:[dFT]|X(?!\s*(?:GET|HEAD)\b))|--(?:data|json|form|upload-file|request))"
+    rf"|wget\s{_REST}(?<=\s)--(?:post|body|method)|(?i:(?:invoke-(?:webrequest|restmethod)|iwr|irm)\s{_REST}(?<=\s)-(?:method\s+(?!get)|body|infile)))"
+    r"|(?i:\b(?:drop\s+(?:table|database|schema|view|index)|delete\s+from|truncate\s+table)\b)"
+    r"|\brmtree\s*\(|\.(?:remove|unlink|rmdir|rm|rmSync|unlinkSync|post|put|delete|sendmail|send_message)\(")
+_GRAVE_NAME = re.compile(rf"(?i)(?<![a-z])(?:{_VERBS}|merge|erase|checkout|tweet)(?![a-z])")
+# "mcp__server__tool" or "server tool", where the tool may lead with its server's name. A query may be SQL that deletes.
+_READ_NAME = re.compile(r"(?i)(?:mcp__)?+(.+?)(?:__| )(?:\1_)?(?:list|get|search|read|fetch|find|lookup|describe|show|view|count)(?![a-z])(?!.*_(?:and|or)_)")
+_SECRET = re.compile(
+    r"(?i)(?:^|[\s\"'=/\\])(?:\.ssh|\.gnupg|\.aws|\.kube|\.azure|\.docker|\.config[/\\]gcloud|keychains|launchagents|launchdaemons"
+    r"|\.env|\.(?:zsh|bash)rc|\.zprofile|\.zshenv|\.(?:bash_)?profile|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.?credentials|secrets|id_(?:rsa|dsa|ecdsa|ed25519)|authorized_keys)(?=[\s\"'./\\]|$)"
+    r"|\.(?:pem|key|p12|pfx|jks|keystore|kdbx|ppk)(?=[\s\"']|$)")
 SYSTEM_DIRS = ("/etc/", "/system/", "/usr/", "/bin/", "/sbin/", "/library/", "/private/etc/")  # casefolded
 # a path without a drive is on the drive of the cwd, which may be the system one
 _WIN_SYSTEM_DIRS_RE = re.compile(r"^(?:[a-z]:)?/(?:windows|program files|program files \(x86\)|programdata)/")
-WIN_DELETERS = {"del", "erase", "rd", "rmdir", "remove-item", "ri", "rm"}
-OPAQUE = "opaque"
-WIN_DISK = {"format-volume", "clear-disk"}
 RC_FILES = {".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"}
-HEREDOC = "\x00"
 _HOME_SECRETS = (".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
                  "library/keychains", "library/launchagents", "library/launchdaemons",
                  "appdata/roaming/gcloud", "appdata/roaming/gnupg")
@@ -61,275 +88,39 @@ def classify(tool_name, summary, cwd=None):
     rule = None
     if isinstance(summary, str) and summary:
         if tool_name in COMMAND_TOOLS:
-            rule = _command(summary)
+            rule = next((rule for rule, pattern in TABLE if pattern.search(summary)), None)
         elif tool_name in FILE_TOOLS:
             rule = _path(summary, cwd)
     return {"dangerous": rule is not None, "rule": rule}
 
 
-def _parse_heredoc_delim(command, pos):
-    """(delim, strip_tabs, end) of a heredoc whose "<<" ends at pos; None when it is none."""
-    n = len(command)
-    strip_tabs = False
-    if pos < n and command[pos] == "-":
-        strip_tabs = True
-        pos += 1
-    while pos < n and command[pos] in " \t":
-        pos += 1
-    if pos >= n or command[pos] in "\r\n();<>|&":
-        return None
-    delim, quote = [], None
-    while pos < n:
-        ch = command[pos]
-        if quote is not None:
-            if ch == quote:
-                quote = None
-            elif quote == '"' and ch == "\\" and pos + 1 < n:
-                pos += 1
-                delim.append(command[pos])
-            else:
-                delim.append(ch)
-        elif ch in ("'", '"'):
-            quote = ch
-        elif ch == "\\" and pos + 1 < n:
-            pos += 1
-            delim.append(command[pos])
-        elif ch in " \t\r\n();<>|&":
-            break
-        else:
-            delim.append(ch)
-        pos += 1
-    if quote is not None or not delim:
-        return None
-    return "".join(delim), strip_tabs, pos
+def _words(name):
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name)
 
 
-def _strip_comments_and_heredocs(command):
-    """None on an unclosed heredoc or a NUL."""
-    if HEREDOC in command:
-        return None
-    out, bodies, heredocs = [], [], []
-    i, n = 0, len(command)
-    quote, escape, at_word_start = None, False, True
-    while i < n:
-        ch = command[i]
-        if quote is None and not escape:
-            if ch == "#" and at_word_start:
-                while i < n and command[i] != "\n":
-                    i += 1
-                continue
-            if command.startswith("<<<", i):
-                out.append("<<<")
-                i += 3
-                at_word_start = True
-                continue
-            if command.startswith("<<", i) and (parsed := _parse_heredoc_delim(command, i + 2)) is not None:
-                delim, strip_tabs, i = parsed
-                heredocs.append((delim, strip_tabs))
-                out.append("<<" + HEREDOC)
-                at_word_start = False
-                continue
-        out.append(ch)
-        i += 1
-        plain = quote is None and not escape
-        at_word_start = plain and (ch in " \t\r" or ch in PUNCTUATION)
-        if escape:
-            escape = False
-        elif ch == "\\" and quote != "'":
-            escape = True
-        elif quote is not None:
-            quote = None if ch == quote else quote
-        elif ch in "'\"":
-            quote = ch
-        elif ch == "\n":
-            for delim, strip_tabs in heredocs:
-                closed, body = False, []
-                while i < n:
-                    nl = command.find("\n", i)
-                    line = command[i:n if nl == -1 else nl].rstrip("\r")
-                    if strip_tabs:
-                        line = line.lstrip("\t")
-                    i = n if nl == -1 else nl + 1
-                    if line == delim:
-                        closed = True
-                        break
-                    body.append(line)
-                if not closed:
-                    return None
-                bodies.append("\n".join(body))
-            heredocs.clear()
-    if heredocs:
-        return None
-    return "".join(out), bodies
+def secret(text):
+    """Whether a text names a file or folder that may hold a secret."""
+    return _SECRET.search(text) is not None
 
 
-def _segments(command):
-    """(separator before it, words, the heredoc and here-string bodies it reads) for each simple command; None when
-    shlex cannot split it."""
-    stripped = _strip_comments_and_heredocs(command)
-    if stripped is None:
-        return None
-    cleaned, bodies = stripped
-    bodies = iter(bodies)
-    try:
-        lexer = shlex.shlex(cleaned, posix=True, punctuation_chars=PUNCTUATION)
-        lexer.whitespace = " \t\r"  # an unquoted newline ends a command, like ;
-        lexer.whitespace_split = True
-        lexer.commenters = ""
-        tokens = list(lexer)
-    except ValueError:
-        return None
-    segments, words, stdin, before = [], [], [], None
-    for token in tokens:
-        if set(token) <= set(PUNCTUATION) and set(token) & SEPARATING:
-            if before is not None and not words:
-                before += token
-                continue
-            segments.append((before, words, stdin))
-            words, stdin, before = [], [], token
-        elif token == HEREDOC:
-            stdin.append(next(bodies))
-        elif words[-1:] == ["<<<"]:
-            words.pop()
-            stdin.append(token)
-        else:
-            words.append(token)
-    segments.append((before, words, stdin))
-    return [segment for segment in segments if segment[1]]
+def grave_command(command):
+    """Whether a command may delete, send, publish, pay or touch a secret."""
+    return _GRAVE_COMMAND.search(command) is not None or secret(command)
 
 
-def _command(command):
-    segments = _segments(command)
-    if segments is None:
-        return "unparsable"
-    fetched = False
-    for separator, words, stdin in segments:
-        piped = separator is not None and separator.replace("\n", "") in ("|", "|&")
-        fetched = fetched and piped
-        words = _unwrap(words)
-        if not words:
-            continue
-        program = os.path.basename(words[0])
-        inner = _inner(program, words[1:])
-        if inner is None and program in SHELLS and stdin:
-            inner = ["\n".join(stdin)]
-        rule = "sudo" if program in ("sudo", "doas") else "unparsable" if inner is OPAQUE \
-            else next(filter(None, map(_command, inner)), None) if inner is not None \
-            else _program(program, words[1:])
-        if rule is None and piped and program in SHELLS and fetched:
-            rule = "pipe_to_shell"
-        if rule is not None:
-            return rule
-        fetched = fetched or program in FETCHERS
-    return None
+def grave_name(name):
+    """The same of a tool's name or title."""
+    return _GRAVE_NAME.search(_words(name)) is not None or secret(name)
 
 
-def _unwrap(words):
-    while words and (ASSIGNMENT.match(words[0]) or words[0] in WRAPPERS):
-        wrapper, words = words[0], words[1:]
-        if wrapper in WRAPPERS:
-            while words and words[0].startswith("-"):
-                words = words[2:] if words[0] in WRAPPER_VALUED.get(wrapper, ()) else words[1:]
-            if wrapper == "timeout":
-                words = words[1:]
-    return words
+def reads(name):
+    """Whether the name of an MCP server's tool says that it only reads."""
+    return _READ_NAME.match(_words(name)) is not None
 
 
-def _inner(program, args):
-    """OPAQUE when they cannot be read, None when there is none."""
-    if program == "eval":
-        return [" ".join(args)]
-    if program in SHELLS:
-        options, flags = 0, []
-        while options < len(args) and (args[options].startswith("-") or args[options] in SHELL_VALUED):
-            if args[options] in SHELL_VALUED:
-                options += 2
-                continue
-            flags.append(args[options])
-            options += 1
-        if "c" in _short_flags(flags) and options < len(args):
-            return [args[options]]
-    name = posixpath.basename(program.replace("\\", "/")).casefold().removesuffix(".exe")
-    if name == "cmd":
-        for i, arg in enumerate(args):
-            if arg.casefold() in ("/c", "/k", "/r"):
-                return [" ".join(args[i + 1:])]
-            if not arg.startswith("/"):
-                break
-    elif name in ("powershell", "pwsh"):
-        # The script may be a positional word, hard to tell from an option's value: judge each word on as its start.
-        candidates = []
-        for i, arg in enumerate(args):
-            option = re.sub(r"^(?:--?|/)", "", arg.casefold()) if arg[:1] in "-/" else None
-            if not option:
-                candidates.append(" ".join(args[i:]))
-            elif option in ("c", "cwa") or option.startswith("com"):
-                return candidates + [" ".join(args[i + 1:])]
-            elif option in ("e", "ec") or option.startswith("enc"):
-                return OPAQUE
-            elif "file".startswith(option):
-                return None
-        return candidates or None
-    return None
-
-
-def _short_flags(args):
-    return {c for a in args if a.startswith("-") and not a.startswith("--") for c in a[1:]}
-
-
-def _program(program, args):
-    flags, long = _short_flags(args), {a for a in args if a.startswith("--")}
-    if program == "rm" and (flags & {"r", "R"} or "--recursive" in long) and ("f" in flags or "--force" in long):
-        return "rm_recursive"
-    if program == "git":
-        while args and args[0].startswith("-"):
-            args = args[2:] if args[0] in GIT_VALUED else args[1:]
-        if args:
-            return _git(args[0], args[1:])
-    if program in ("chmod", "chown", "chgrp") and ("R" in flags or "--recursive" in long):
-        return "recursive_permissions"
-    if program == "dd" and any(a.startswith("of=/dev/") for a in args):
-        return "disk"
-    if program == "diskutil" and args and re.match(r"(?i)^(erase|zero|partition|secureErase)", args[0]):
-        return "disk"
-    if program.startswith("mkfs") or program == "newfs":
-        return "disk"
-    if program == "find" and ("-delete" in args or any(
-            a in FIND_EXEC and os.path.basename(b) == "rm" for a, b in zip(args, args[1:]))):
-        return "find_delete"
-    name = program.casefold().removesuffix(".exe")
-    folded = [a.casefold() for a in args]
-    if name in WIN_DELETERS and any(re.fullmatch(r"(?:/[a-z])+", a) and "/s" in a
-                                    or len(a) > 1 and "-recurse".startswith(a) for a in folded):
-        return "rm_recursive"
-    if name in WIN_DISK or name == "format" and any(re.fullmatch(r"[a-z]:", a) for a in folded):
-        return "disk"
-    return None
-
-
-def _git(sub, args):
-    flags, long = _short_flags(args), {a for a in args if a.startswith("--")}
-    if sub == "push" and ("f" in flags or long & {"--force", "--mirror"}
-                          or any(a.startswith(("--force-with-lease", "--force-if-includes")) for a in long)
-                          or any(a.startswith("+") for a in args)):
-        return "git_force_push"
-    if sub == "reset" and "--hard" in long or sub == "clean" and ("f" in flags or "--force" in long):
-        return "git_discard"
-    pre = args[:args.index("--")] if "--" in args else args
-    pre_flags, pre_long = _short_flags(pre), {a for a in pre if a.startswith("--")}
-    if sub == "restore" and ("S" in pre_flags or "--staged" in pre_long) \
-            and not ("W" in pre_flags or "--worktree" in pre_long):
-        return None
-    if sub in ("checkout", "restore") and "--" in args or sub == "branch" and "D" in flags:
-        return "git_discard"
-    operands = [a for a in args if not a.startswith("-")]
-    if sub == "restore" and operands:
-        return "git_discard"
-    # checkout overwrites paths when it names two operands (tree, path) or a path-looking one
-    if sub == "checkout" and not CHECKOUT_BRANCH & set(args) and (len(operands) > 1 or any(
-            a in (".", "..") or a.startswith(("./", "../", "/", ":")) or "*" in a for a in operands)):
-        return "git_discard"
-    return None
+def private(path):
+    """Whether a file may hold a secret, by its name or its place."""
+    return secret_path(path) or secret(path)
 
 
 def _path(path, cwd):

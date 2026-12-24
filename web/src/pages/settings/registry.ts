@@ -33,7 +33,7 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'provider', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'svc_llm']);
+const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'provider', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'svc_llm']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
@@ -83,6 +83,7 @@ const RAW: (string | Raw)[] = [
   ['speakWhen', 'features', 'chat', 'settingsItems:items.proactive_speech'],
   ['quiet_hours', 'features', 'chat'],
   'n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify',
+  ['approvalMode', 'kernel', 'act'],
   ['k_ask', 'kernel', 'act'],
   ['webAccess', 'kernel', 'act'],
   ['plugins.computer_use', 'features', 'act', 'plugins:computer_use'],
@@ -135,7 +136,6 @@ const RAW: (string | Raw)[] = [
   ['mainModel', 'kernel', 'model'],
   ['mainEffort', 'kernel', 'model'],
   ['background', 'kernel', 'model'],
-  ['piApproval', 'kernel', 'run'],
   ['maxCost', 'kernel', 'run'],
   ['runsrc', 'kernel', 'run'],
   ['piTools', 'kernel', 'run'],

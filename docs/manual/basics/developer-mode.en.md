@@ -75,7 +75,7 @@ Some rows only appear when the matching AI Engine is selected.
 | Service Provider | Which service is used to call the model |
 | API URL | That service's API address. Only change it when you connect your own service |
 | Runtime Source | Use the Pi that comes with the app, or the Pi installed on your computer |
-| Pi Built-in Tools | Read only: whether each Pi tool can be used, and whether it needs your approval |
+| Pi Built-in Tools | Read only: whether each Pi tool can be used |
 | Executable | Where the AI Engine program is on your computer |
 
 ## Other extras

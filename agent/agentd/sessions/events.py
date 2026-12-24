@@ -2,6 +2,7 @@ from dataclasses import asdict, dataclass
 import hashlib
 import itertools
 import json
+import re
 from pathlib import PurePath, PureWindowsPath
 import shlex
 import time
@@ -9,7 +10,6 @@ from urllib.parse import urlsplit
 
 from infra.numbers import finite_number
 from infra.platform import CODEX_SHELL_POSIX
-from sessions.danger import ASSIGNMENT
 
 
 TOOL_CATEGORIES = {
@@ -143,7 +143,7 @@ def _program(command, posix):
     except ValueError:
         words = command.split()
     for word in words:
-        if not ASSIGNMENT.match(word):
+        if not re.match(r"[A-Za-z_][A-Za-z0-9_]*=", word):
             return (PurePath(word) if posix else PureWindowsPath(word.strip("\"'"))).name or None
     return None
 
@@ -198,7 +198,7 @@ def _text(payload, field):
     return value if isinstance(value, str) and value else None
 
 
-def _fingerprint(value):
+def fingerprint(value):
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     # JSON escapes can decode to lone surrogates, which strict UTF-8 refuses.
     return hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest()[:16]
@@ -235,8 +235,8 @@ def _build(source, payload, kind, now):
         tool_category=tool_category(tool_name),
         ts=min(started, arrived) if finite_number(started) else arrived, seq=next(_seq),
         turn_id=_text(payload, "turn_id") or _text(payload, "prompt_id"),
-        tool_fp=_fingerprint(payload["tool_input"]) if "tool_input" in payload else None,
-        digest=_fingerprint(payload),
+        tool_fp=fingerprint(payload["tool_input"]) if "tool_input" in payload else None,
+        digest=fingerprint(payload),
         tool_summary=_clip(summary, limit) if summary is not None else None,
         tool_target=tool_target(tool_name, tool_input),
         summary_truncated=summary is not None and len(summary) > limit,

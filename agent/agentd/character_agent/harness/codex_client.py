@@ -2,6 +2,7 @@
 import asyncio
 from collections import defaultdict
 import json
+import shlex
 from urllib.parse import urlsplit
 import webbrowser
 
@@ -12,6 +13,12 @@ DECLINED = {"item/commandExecution/requestApproval": {"decision": "decline"},
             "item/fileChange/requestApproval": {"decision": "decline"},
             "item/permissions/requestApproval": {"permissions": {}, "scope": "turn"},
             "mcpServer/elicitation/request": {"action": "decline", "content": None}}
+
+# settings.APPROVAL_MODES -> what thread/start takes. auto: Codex's own reviewer answers what the sandbox does not allow.
+POLICIES = {
+    "ask": {"approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "workspace-write"},
+    "auto": {"approvalPolicy": "on-request", "approvalsReviewer": "auto_review", "sandbox": "workspace-write"},
+    "all": {"approvalPolicy": "never", "approvalsReviewer": "user", "sandbox": "danger-full-access"}}
 
 
 def toml_value(value):
@@ -75,6 +82,21 @@ async def handshake(server, client_info=CLIENT_INFO, *, experimental=True, **opt
     await server.request("initialize", {"clientInfo": client_info,
                                         **({"capabilities": {"experimentalApi": True}} if experimental else {})}, **options)
     await server.write({"method": "initialized"})
+
+
+def refused(method, params):
+    """(kind, what it was to do, its files) of an action Codex's own reviewer did not let through, else None."""
+    if method != "item/autoApprovalReview/completed" or params["review"]["status"] not in ("denied", "timedOut"):
+        return None
+    action = params["action"]
+    kind, files = action["type"], action.get("files") or []
+    if kind in ("command", "execve"):
+        return "execute", action["command"] if kind == "command" else shlex.join(action["argv"]), files
+    if kind == "applyPatch":
+        return "edit", "Edit " + ", ".join(files), files
+    told = {"networkAccess": ("target",), "mcpToolCall": ("server", "toolName"), "writeStdin": ("stdin",)}.get(kind, ("reason", "permissions"))
+    return "other", kind + ": " + " ".join(value if isinstance(value, str) else json.dumps(value) for key in told
+                                           if (value := action.get(key))), files
 
 
 def granted(method, params):

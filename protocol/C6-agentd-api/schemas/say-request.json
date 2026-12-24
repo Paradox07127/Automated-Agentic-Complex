@@ -40,6 +40,13 @@
         }
       ]
     },
+    "shown": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What the button that sent text showed, when she wrote both: all of text that counts as the user's own words."
+    },
     "surface": {
       "enum": [
         "quick_input",

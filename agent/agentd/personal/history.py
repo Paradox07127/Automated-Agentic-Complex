@@ -26,6 +26,7 @@ EXCHANGE = ("persona_revision IS NOT NULL AND source != 'tap'"
             """ AND (source != 'ritual' OR user_text LIKE '<event kind="report"%')""")
 RUNNING = "running:"
 QUOTE = "quote:"  # + event id -> {"text", "app"}: what the user had selected
+SHOWED = "shown:"  # + event id -> what the button that sent user_text, which she wrote, showed of it
 QUOTED = f"(SELECT value FROM conversation_settings WHERE key = '{QUOTE}' || h.event_id)"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
 
@@ -65,7 +66,7 @@ class History:
         return json.dumps(list(self.unfinished))
 
     def record(self, *, turn_id, source, character_id, persona_revision, user_text, reply, state, started_at,
-               raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False, quote=None):
+               raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False, quote=None, shown=None):
         event_id = str(uuid.uuid4())
         with self.lock, self.db:
             row_id = self.db.execute(
@@ -77,6 +78,8 @@ class History:
             self.db.execute("INSERT INTO conversation_turns VALUES(?,?)", (event_id, conversation_id))
             if quote:
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (QUOTE + event_id, json.dumps(quote, ensure_ascii=False)))
+            if shown is not None:
+                self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (SHOWED + event_id, shown))
             if unfinished:
                 self.unfinished.add(event_id)
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (RUNNING + event_id, ""))
@@ -173,8 +176,8 @@ class History:
             remembered = self.db.execute(f"SELECT 1 FROM history_turns WHERE turn_id = ? AND {HEARD}", (turn_id,)).fetchone()
             if blank:
                 forget_quotes(self.db, {turn_id})
-                self.db.execute("DELETE FROM conversation_settings WHERE key IN"
-                                " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", (QUOTE, turn_id))
+                self.db.executemany("DELETE FROM conversation_settings WHERE key IN"
+                                    " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", [(QUOTE, turn_id), (SHOWED, turn_id)])
                 said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
                                        " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
                                        (turn_id,)).fetchall()
@@ -352,6 +355,16 @@ class Conversations:
             rows = [{**dict(zip(COLUMNS, row)), 'quote': row[-1] and json.loads(row[-1])} for row in cursor.fetchall()]
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 
+    def users_words(self, ident):
+        """What the user typed, said or read on the button that sent it in the last turns of a conversation, oldest first."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT h.source, CASE WHEN h.resume_run_id IS NULL THEN COALESCE((SELECT value FROM conversation_settings"
+                " WHERE key = ? || h.event_id), h.user_text) ELSE '' END FROM history_turns h JOIN conversation_turns t USING (event_id)"
+                f" WHERE t.conversation_id = ? AND h.{FINISHED} ORDER BY h.id DESC LIMIT 6",
+                (SHOWED, ident, self.history._running())).fetchall()
+        return [words for source, words in reversed(rows) if source in ("text", "voice") and words]
+
     def turn(self, ident, turn_id, states=None, model=False):
         among = "" if states is None else " AND h.state IN (" + ",".join("?" * len(states)) + ")"
         columns = SHOWN.replace("h.reply", MODEL_REPLY) if model else SHOWN
@@ -408,7 +421,8 @@ class Conversations:
                 forget_quotes(self.db, run_ids)
                 self._delete_jobs('conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
-                self.db.execute('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)', (QUOTE, ident))
+                self.db.executemany('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)',
+                                    [(QUOTE, ident), (SHOWED, ident)])
                 self.db.execute('DELETE FROM history_turns WHERE event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM conversations WHERE id=?', (ident,))

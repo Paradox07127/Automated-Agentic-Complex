@@ -40,7 +40,7 @@ export function GuideActions({ turnId, actions }: { turnId?: string; actions: re
       if (a.target!.page === 'codex') openHelp({});
       else navigate(a.target as NavTarget);
     } else if (a.kind === 'undo_settings') void undoSettings();
-    else void ask(a.prompt!);
+    else void ask(a.prompt!, a.label);
   };
   return (
     <div className={styles.wrap} role="group" aria-label={t('help.quickActions')} data-guide-actions="">

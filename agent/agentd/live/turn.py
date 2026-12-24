@@ -445,7 +445,7 @@ class Turn:
         self._announce(f"{label}\n{self.goal}")
         try:
             # Only the user's own words: no model text, screenshots, folder grant or conversation history.
-            job = controller.submit_job(self.goal, self.goal, self.goal, words_only=True, valid=self.current)
+            job = controller.submit_job(self.goal, self.goal, self.goal, words_only=True, own_words=True, valid=self.current)
         except ValueError:
             raise Refused("background_off") from None
         self.owner._track(self.live, controller, job["job_id"])

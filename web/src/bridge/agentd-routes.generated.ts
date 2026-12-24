@@ -1762,7 +1762,8 @@ export interface CharacterRuntimeResponse {
   acp_agent: string | null;
   workspace_dir: string | null;
   reply_language: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
-  pi_tool_approval: boolean;
+  approval_mode: 'ask' | 'auto' | 'all';
+  approval_applied: 'ask' | 'auto' | 'all' | null;
   daily_budget_usd: number | null;
   daily_token_cap: number | null;
   ready: boolean;
@@ -1803,7 +1804,6 @@ export interface CharacterRuntimeResponse {
     builtin_tools: string[];
     builtin_tools_unavailable: Record<string, string>;
     shell: { bash: string | null; powershell: string | null };
-    tool_approval: boolean;
     workspace_dir: string | null;
   } | null;
   product_login: {
@@ -3093,6 +3093,7 @@ export interface SayRequestRequest {
   source?: 'text' | 'voice';
   look?: boolean;
   voice_timing?: null | { pressed_ms: number; released_ms: number; final_ms: number };
+  shown?: string | null;
   surface?: 'quick_input' | 'bubble_reply' | 'thought_offer' | 'chat' | null;
   quote?: null | { text: string; app?: string | null; dropped?: boolean };
   reply_to?: null | { kind: 'line' | 'thought'; id: string };
@@ -3676,7 +3677,7 @@ export interface CharacterRuntimeRequestRequest {
   acp_agent?: string | null;
   workspace_dir?: string | null;
   reply_language?: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
-  pi_tool_approval?: boolean;
+  approval_mode?: 'ask' | 'auto' | 'all';
   daily_budget_usd?: number | null;
   daily_token_cap?: number | null;
 }

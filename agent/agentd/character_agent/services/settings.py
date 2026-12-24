@@ -19,11 +19,14 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "model": "", "effort": None, "max_budget_usd": 10.0,
             "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "search",
             "background": None, "models_by_backend": {}, "acp_agent": None, "workspace_dir": None,
-            "reply_language": "auto", "pi_tool_approval": True,
+            "reply_language": "auto", "approval_mode": "auto",
             # Daily caps over every kernel's calls; None: none.
             **NO_LIMITS}
 BACKENDS = ("codex", "pi", "acp", "claude")
 WEB_ACCESS = ("off", "search", "search_and_fetch")  # each allows what the one before it does
+# Whether her engines ask before they act, from the most asking to the least: every time; what the engine's own check, or on Pi and
+# ACP the app's, finds grave and the user did not ask for; never
+APPROVAL_MODES = ("ask", "auto", "all")
 EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
 
@@ -138,11 +141,11 @@ class RuntimeSettings:
         return data if isinstance(data, dict) else False
 
     def of_job(self, data):
-        """The config a job was queued with; one from an older version names the engine of tasks itself."""
+        """The config a job was queued with, under today's approval_mode; one from an older version names the engine of tasks itself."""
         routes = data.get("routes")
         if isinstance(routes, dict):
             data = {**data, "routes": {**routes, **dict.fromkeys(("understand", "judge", "memory"), routes.get("background"))}}
-        return self.readable(data)[0]
+        return {**self.readable(data)[0], "approval_mode": self.data["approval_mode"]}
 
     def readable(self, data):
         """(config, purposes) of a file."""
@@ -250,8 +253,9 @@ class RuntimeSettings:
         if result["scope_id"] is not None and (not isinstance(result["scope_id"], str) or
                                                not 1 <= len(result["scope_id"]) <= 128):
             raise ValueError("invalid_scope_id")
-        for flag in ("interactive_tools", "pi_tool_approval"):
-            if type(result[flag]) is not bool: raise ValueError("invalid_" + flag)
+        if type(result["interactive_tools"]) is not bool: raise ValueError("invalid_interactive_tools")
+        if result["approval_mode"] not in APPROVAL_MODES:
+            raise ValueError("invalid_approval_mode")
         if result["history_retention"] not in list(RETENTION):
             raise ValueError("invalid_history_retention")
         if result["reply_language"] not in list(language.SETTINGS):

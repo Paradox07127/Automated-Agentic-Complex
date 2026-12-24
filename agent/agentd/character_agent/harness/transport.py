@@ -270,6 +270,8 @@ class ManagedRunnerSession:
     UNAVAILABLE = "sdk_unavailable"
     # (ready event) -> None, each time an engine starts.
     on_ready = None
+    # (one of settings.APPROVAL_MODES) -> None: the mode the engine says it runs in.
+    on_approval_mode = None
 
     def __init__(self, config, tool_definitions=(), permission_handler=None):
         self.config = config
@@ -319,6 +321,9 @@ class ManagedRunnerSession:
         elif kind == "extra_tools":
             logging.getLogger(__name__).info("%s lists more than the app's tools: %s", type(self).__name__,
                                              ", ".join(message["names"]))
+        elif kind == "approval_mode":
+            if self.on_approval_mode:
+                self.on_approval_mode(message["mode"])
         elif kind == "steer_result":
             with self._state_lock:
                 waiter = self._steers.get(message.get("steer_id"))
@@ -390,6 +395,8 @@ class ManagedRunnerSession:
     def _dispatch_permission(self, link, events, message):
         request = {key: message.get(key) for key in
                    ("run_id", "request_id", "title", "kind", "locations", "raw_input", "options")}
+        # refused: the engine's own check did; outside: it leaves the Workspace or reads a private file
+        request.update({key: True for key in ("refused", "outside") if message.get(key)})
         reply = {"type": "permission_result", "run_id": request["run_id"], "request_id": request["request_id"]}
         active = self._admit(link, message, request["request_id"])
         if active is None:

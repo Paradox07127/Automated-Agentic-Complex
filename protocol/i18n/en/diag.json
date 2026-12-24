@@ -284,6 +284,7 @@
       "observation_vision": "Reading the screen",
       "observation_summary": "Observation summaries",
       "user_vision": "Reading your images",
+      "approval_check": "Checking whether you asked for it",
       "thought": "Thoughts",
       "look": "Looking at the screen",
       "repeat": "Spotting repeated work",

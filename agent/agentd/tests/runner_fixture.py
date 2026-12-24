@@ -25,7 +25,7 @@ class Link:
     def __init__(self, test, kind, script, tools=TOOLS, agent_env=None, **config):
         directory = tempfile.TemporaryDirectory()
         test.addCleanup(directory.cleanup)
-        config = {"state_dir": os.path.join(directory.name, "state"), "model": "", **config}
+        config = {"state_dir": os.path.join(directory.name, "state"), "model": "", "approval_mode": "auto", **config}
         if kind == "claude":
             config["cli_path"], self.log = fake_claude(directory.name, script)
         else:

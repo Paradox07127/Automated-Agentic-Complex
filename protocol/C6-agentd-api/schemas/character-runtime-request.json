@@ -123,8 +123,12 @@
         "harness"
       ]
     },
-    "pi_tool_approval": {
-      "type": "boolean"
+    "approval_mode": {
+      "enum": [
+        "ask",
+        "auto",
+        "all"
+      ]
     },
     "daily_budget_usd": {
       "type": [

@@ -61,8 +61,7 @@ def _pi_session(integration, config, common, definitions):
     free = is_loopback(connection.get("base_url") or "")
     options = pi_config.PiConfig(**common, **connection, max_budget_usd=config["max_budget_usd"],
         unpriced_usd_per_mtok={"input": 0, "output": 0} if free else UNPRICED_USD_PER_MTOK,
-        effort=config["effort"] or backend.get("reasoning_effort") or None, node=node, runtime_dir=runtime_dir,
-        tool_approval=config["pi_tool_approval"])
+        effort=config["effort"] or backend.get("reasoning_effort") or None, node=node, runtime_dir=runtime_dir)
     session = ManagedPiSession(options, definitions, _approvals(integration, "pi"))
     session.credential = credential
     if common["native_tools"]:
@@ -84,6 +83,12 @@ def pi_catalog(integration, provider):
     names.update({name: entry.get("name") or names.get(name, name) for name, entry in users.items()})
     return {**catalog, **unreadable,
             "providers": [{"id": name, "name": title, "user_key": name in users} for name, title in names.items()]}
+
+
+def _cli_session(integration, session, config):
+    if session.config.native_tools:
+        session.on_approval_mode = lambda mode: integration._approval_runs_in(config, mode)
+    return session
 
 
 def selected_cli(integration, config):
@@ -111,12 +116,12 @@ def _codex_session(integration, config, common, definitions):
         common["api_key"] = saved["api_key"]
         if saved.get("base_url"):
             common["base_url"] = saved["base_url"].rstrip("/")
-    return ManagedCodexSession(CodexConfig(**common), definitions, _approvals(integration, "codex"))
+    return _cli_session(integration, ManagedCodexSession(CodexConfig(**common), definitions, _approvals(integration, "codex")), config)
 
 
 def _claude_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
-    return ManagedClaudeCodeSession(ClaudeConfig(**common), definitions, _approvals(integration, "claude"))
+    return _cli_session(integration, ManagedClaudeCodeSession(ClaudeConfig(**common), definitions, _approvals(integration, "claude")), config)
 
 
 def acp_agent(config):

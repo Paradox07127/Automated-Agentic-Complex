@@ -31,7 +31,7 @@ const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> = {
   acpAgent: 'acp_agent',
   workspace: 'workspace_dir',
   replyLang: 'reply_language',
-  piApproval: 'pi_tool_approval',
+  approvalMode: 'approval_mode',
   capUsd: 'daily_budget_usd',
   capTokens: 'daily_token_cap',
 };

@@ -100,9 +100,9 @@ export function useControls() {
         <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={(on) => model.set(id, on)} />
       ),
     /** A row whose options are fixed. */
-    choice: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), width?: number) =>
+    choice: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), width?: number, set?: (v: string) => void) =>
       unread(id) ? unreadMark(label) : (
-        <Choice label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={width} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
+        <Choice label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={width} disabled={lock(id) || dis} onChange={set ?? ((x) => model.set(id, x))} />
       ),
     /** A row whose options are listed at run time (models, devices, accounts). */
     select: (id: string, given: Opt[], dis?: boolean, label = labelOf(id), set?: (v: string) => void) => unread(id) ? unreadMark(label) : (

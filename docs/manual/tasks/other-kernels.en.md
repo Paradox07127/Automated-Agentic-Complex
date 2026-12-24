@@ -95,20 +95,35 @@ A common split: a smart model for chat, and a cheap one for the background.
 ## How much it can do
 
 > [!WARNING]
-> An external AI engine brings its own file and command tools into chat, and also uses the plug-ins and instructions you set up for it. When it wants to change files or run commands, an approval card appears and it waits for your answer. Actions you already allowed in its own settings may not be asked again.
+> An external AI engine brings its own file and command tools into chat, and also uses the plug-ins and instructions you set up for it. Whether it asks you first depends on [Whether the Operator Asks Before Acting](app:settings/kernel/approvalMode) below.
 
 Background work such as organizing memories and writing reports goes only to an AI engine whose own tools can be turned off. If you pick an ACP agent that cannot do that, your chats still use it; background work uses the built-in Pi with a model you connected, or stops and tells you why when there is none.
 
-The built-in Pi has the same tools, but only after you turn on [Tasks & Schedules](app:features/plugins.personal_agent). These settings control it:
+The built-in Pi has the same tools, but only after you turn on [Tasks & Schedules](app:features/plugins.personal_agent).
+
+These settings control how much she may do:
 
 | Setting | What it controls | Default | Which AI engine has it |
 | --- | --- | --- | --- |
-| [Ask Before Writing Files or Running Commands](app:settings/kernel/piApproval) | A card appears before she writes or changes files or runs commands | On | Pi |
+| [Whether the Operator Asks Before Acting](app:settings/kernel/approvalMode) | Whether she asks before she runs commands, changes files or uses outside tools | Automatic | All |
 | [Spending Limit per Run](app:settings/kernel/maxCost) | When one job reaches this amount, it stops | 10 US dollars | Pi |
 | [Workspace](app:settings/kernel/workspace) | The folder where she creates and changes files | `AgenticComplex` in your home folder | All |
 
+“Whether the Operator Asks Before Acting” has three choices:
+
+| Choice | What she does |
+| --- | --- |
+| Every Time | A card appears each time. On the card you can choose “Allow similar actions for this session”, and the same thing is not asked again in this conversation. Deleting files, sending things out and dangerous actions marked in red are asked every time |
+| Automatic | She goes ahead. Deleting files, pushing or sending something out goes ahead when you asked for it; otherwise she asks once |
+| Never Ask | She goes ahead and does not ask |
+
+It takes effect from your next message, and for tasks as well. When you make it stricter, the reply she is giving stops.
+
 > [!WARNING]
-> With “Ask Before Writing Files or Running Commands” off, she no longer asks you before she changes files, runs commands, or reads files outside the workspace. A file deleted by mistake cannot be recovered. Keep it on.
+> With “Never Ask”, she deletes and changes files without asking, and a file deleted by mistake may not be recoverable.
+> With “Automatic” and Codex, it does not ask about anything it does inside the working folder, deleting files included.
+
+Whatever you choose, sending, paying and deleting on the screen still ask once when you did not say so, and so does the first use of a folder. Sometimes an AI engine cannot use Automatic, for example because a company turned it off. The row then says that it asks every time.
 
 The [Daily Spending Limit](app:settings/kernel/capUsd) applies to all AI engines. See [Costs and the Daily Limit](../basics/usage-cap.en.md). For external AI engines, the amounts are estimates. For the real usage, check that engine’s own account.
 
@@ -118,7 +133,7 @@ First turn on “Developer Mode” in [Settings › About](app:settings/about/de
 
 | Setting | What it controls | Default |
 | --- | --- | --- |
-| [Pi Built-in Tools](app:settings/kernel/piTools) | View only: which tools Pi has, which need approval, which are missing on your computer | — |
+| [Pi Built-in Tools](app:settings/kernel/piTools) | View only: which tools Pi has, and which are missing on your computer | — |
 | [Runtime Source](app:settings/kernel/runsrc) | Use the Pi that comes with the app, or one installed separately on your computer | Bundled with the App |
 | [Executable](app:settings/kernel/exe) | Which program to use, when several versions are installed on your computer | Detect automatically |
 

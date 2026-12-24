@@ -13,7 +13,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from sessions.own import ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun  # noqa: E402
+from sessions.events import fingerprint  # noqa: E402
+from sessions.own import ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from support import exists, kill, program  # noqa: E402
@@ -119,6 +120,137 @@ class ReaderTest(OwnSessionTestCase):
         self.assertEqual(session.state, "done")
 
 
+class ApprovalModeTest(OwnSessionTestCase):
+    def card(self):
+        self.wait(self.broker.pending)
+        [card] = self.broker.pending()
+        return card
+
+    def decide(self, card, decision):
+        self.assertTrue(self.broker.decide(card["request_id"], card["generation"], decision)[0])
+
+    def start(self, target, script, mode="workspace_write"):
+        manager = self.manager(script_argv(script))
+        return manager, manager.create(target, self.folder, "go", mode=mode)
+
+    def test_the_setting_picks_claudes_mode_and_a_session_that_only_reads_asks_whatever_it_is(self):
+        for approval, flag in ((None, "default"), ("ask", "default"), ("auto", "auto"), ("all", "bypassPermissions")):
+            with self.subTest(approval):
+                argv = real_argv("claude", "s.json", approval=approval)
+                self.assertEqual(argv[argv.index("--permission-mode") + 1], flag)
+        manager = self.manager()
+        for approval in ("ask", "auto", "all"):
+            manager.approval_mode = lambda: approval
+            self.assertEqual([manager.approval(OwnSession("claude", self.folder, "x", mode)) for mode in ("read_only", "workspace_write")],
+                             [None, approval])
+
+    def test_a_call_the_engines_own_check_refused_is_asked_once_and_the_turn_goes_on_with_the_users_yes(self):
+        for target, script, tool in (("claude", REFUSING_CLAUDE, "Bash"), ("codex", REFUSING_CODEX, "command")):
+            for decision, said in (("allow", "done"), ("deny", "refused")):
+                with self.subTest(target, decision=decision):
+                    manager, session = self.start(target, script)
+                    card = self.card()
+                    self.assertEqual((card["tool_name"], card["tool_summary"], card["dangerous"], session.busy), (tool, "git push -f", True, True))
+                    self.decide(card, decision)
+                    self.wait(lambda: not session.busy)
+                    self.assertEqual((session.state, session.last_line, self.broker.pending()), ("done", said, []))
+                    manager.close(0)
+                    manager.store.close()
+
+    def test_where_claudes_own_check_does_not_run_it_goes_on_and_asks_by_its_hook(self):
+        _, session = self.start("claude", UNCHECKED_CLAUDE)
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, session.last_line, self.broker.recent(9)), ("done", "asked for git push -f", []))
+
+    def test_a_stop_closes_the_card_of_a_refused_call_and_ends_the_turn(self):
+        for target, script in (("claude", REFUSING_CLAUDE), ("codex", REFUSING_CODEX)):
+            with self.subTest(target):
+                manager, session = self.start(target, script)
+                self.card()
+                self.assertEqual(manager.interrupt(session.session_id), "interrupted")
+                self.wait(lambda: not session.busy)
+                self.wait(lambda: not self.broker.pending())
+                self.assertEqual(session.state, "idle")
+                manager.close(0)
+                manager.store.close()
+
+    def test_a_call_the_user_refused_on_its_hooks_card_is_not_asked_again(self):
+        self.broker.on_decision = None
+        manager = self.manager(script_argv(REFUSING_CLAUDE))
+        request = self.broker.open("claude", "native-1", "Bash", tool_fp=fingerprint({"command": "git push -f"}))
+        self.broker.decide(request.request_id, request.generation, "deny")
+        session = manager.create("claude", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.state, self.broker.pending()), ("done", []))
+
+    def test_another_setting_starts_the_next_turn_on_a_new_process(self):
+        manager = self.manager(script_argv(ANSWERS))
+        session = manager.create("claude", self.folder, "x", mode="workspace_write")
+        self.wait(lambda: not session.busy)
+        first = session.backend
+        manager.message(session.session_id, "y")
+        self.wait(lambda: not session.busy)
+        self.assertIs(session.backend, first)
+        manager.approval_mode = lambda: "ask"
+        self.assertEqual(manager.message(session.session_id, "z"), "started")
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.backend is first, first.alive(), session.backend.approval, session.state), (False, False, "ask", "done"))
+
+
+# A turn whose one call the engine's own check refuses, until the user's words name it.
+REFUSING_CLAUDE = r'''
+import json, sys
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["type"] != "user": continue
+    emit({"type": "system", "subtype": "init"})
+    named = "git push -f" in message["message"]["content"]
+    emit({"type": "result", "result": "done" if named else "refused", "permission_denials": [] if named else
+          [{"tool_name": "Bash", "tool_use_id": "t", "tool_input": {"command": "git push -f"}}] * 2})
+'''
+# In auto mode its check does not run, so it refuses the call; in default mode its PermissionRequest hook asks.
+UNCHECKED_CLAUDE = r'''
+import json, sys
+def emit(message): print(json.dumps({**message, "session_id": "native-1"}), flush=True)
+mode = "auto"
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["type"] == "control_request":
+        mode = message["request"]["mode"]
+        emit({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"], "response": {}}})
+    elif mode == "auto":
+        emit({"type": "result", "is_error": True, "result": "refused", "permission_denials": [
+              {"tool_name": "Bash", "tool_use_id": "t", "tool_input": {"command": "git push -f"}, "auto_mode_unchecked": "no_check_in_session"}]})
+    else:
+        emit({"type": "result", "result": "asked for git push -f" if "git push -f" in message["message"]["content"] else "asked for nothing"})
+'''
+REFUSING_CODEX = r'''
+import json, sys
+def emit(message): print(json.dumps(message), flush=True)
+turns = 0
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if "id" not in message: continue
+    if method != "turn/start":
+        emit({"id": message["id"], "result": {"thread": {"id": "thr"}}})
+        continue
+    turns += 1
+    turn, named = f"turn-{turns}", "git push -f" in message["params"]["input"][0]["text"]
+    emit({"id": message["id"], "result": {"turn": {"id": turn}}})
+    emit({"method": "turn/started", "params": {"threadId": "thr", "turn": {"id": turn}}})
+    if not named:
+        emit({"method": "item/autoApprovalReview/completed", "params": {"threadId": "thr", "turnId": turn,
+              "review": {"status": "denied"}, "action": {"type": "command", "command": "git push -f", "cwd": "/", "source": "shell"}}})
+    emit({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "done" if named else "refused"}}})
+    emit({"method": "turn/completed", "params": {"threadId": "thr", "turn": {"id": turn, "status": "completed"}}})
+'''
+ANSWERS = r'''
+import json, sys
+for line in sys.stdin:
+    print(json.dumps({"type": "result", "result": "ok"}), flush=True)
+'''
 SAYS_ITS_ARGUMENTS = r'''
 import json, sys
 sys.stdin.readline()

@@ -9,8 +9,8 @@ import sqlite3
 from fsutil import atomic_write_json, read_json
 from infra.platform import lock_file
 
-from .codex_client import DECLINED, AppServer, app_server_argv, granted, handshake
-from .runner import Runner
+from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, refused
+from .runner import PERMISSION_OPTIONS, Runner
 from .stdio import RpcError, RunnerFailure, refuse
 from .transport import classify_failure
 
@@ -261,7 +261,7 @@ class CodexRunner(Runner):
                  "dynamicTools": await self.dynamic_tools(message["tools"])}
         if native:
             workspace = config["workspace_dir"]
-            start.update(cwd=workspace, developerInstructions=message["system_prompt"],
+            start.update(POLICIES[config["approval_mode"]], cwd=workspace, developerInstructions=message["system_prompt"],
                          runtimeWorkspaceRoots=[workspace])
         else:
             start.update(cwd=str(Path(config["state_dir"]).resolve() / "workspace"),
@@ -278,6 +278,10 @@ class CodexRunner(Runner):
                    "cli_version": self.cli_version, "model": model, "effort": effort, **applied,
                    "tool_names": sorted(self.allowed_names),
                    "tool_inventory_verified": not native})
+        if native:
+            self.emit({"type": "approval_mode", "mode": next(
+                (mode for mode, policy in POLICIES.items() if all(thread.get(key) == policy[key] for key in
+                                                                  ("approvalPolicy", "approvalsReviewer"))), "ask")})
 
     async def clean_up(self):
         discard_log_db(Path(self.config["state_dir"]).resolve())
@@ -307,8 +311,7 @@ class CodexRunner(Runner):
         option_id, _ = await self.permission_answer(run, {
             "title": title[:500] if isinstance(title, str) else "", "kind": kind,
             "locations": [location] if isinstance(location, str) else None, "raw_input": raw_input,
-            "options": [{"option_id": "allow_once", "name": "Allow once", "kind": "allow_once"},
-                        {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]})
+            "options": PERMISSION_OPTIONS})
         return accepted if option_id == "allow_once" and self.active is run and not run["cancelled"] else DECLINED[method]
 
     async def server_request(self, method, params):
@@ -346,7 +349,7 @@ class CodexRunner(Runner):
         run = self.active
         final_text, usage, context_tokens = "", {}, None
         previous_usage = self.token_usage
-        items, streamed_items = {}, set()
+        items, streamed_items, turned_down = {}, set(), {}
         try:
             injected = [{'type': 'message', 'role': item['role'], 'content': [
                             {'type': 'input_text' if item['role'] == 'user' else 'output_text', 'text': item['content']}]}
@@ -355,16 +358,7 @@ class CodexRunner(Runner):
                 await self.client.request('thread/inject_items', {'threadId': self.thread_id, 'items': injected})
             if run["cancelled"]:
                 raise asyncio.CancelledError
-            result = await self.client.request("turn/start", {"threadId": self.thread_id,
-                "input": [{"type": "text", "text": message["prompt"]}],
-                **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
-            self.turn_id = result["turn"]["id"]
-            if run["cancelled"]:
-                # The cancel came while the turn started, when interrupt() had no turn id to send.
-                try:
-                    await self.client.interrupt(self.thread_id, self.turn_id, timeout=2)
-                except RunnerFailure:
-                    raise asyncio.CancelledError from None
+            await self.start_turn(run, message["prompt"])
             while True:
                 method, params = await self.client.next_event()
                 if params.get("threadId") not in (None, self.thread_id) or params.get("turnId") not in (None, self.turn_id):
@@ -375,6 +369,9 @@ class CodexRunner(Runner):
                     continue
                 if method.startswith("item/"):
                     self.network(run, True)
+                if (action := refused(method, params)) and self.config.get("native_tools"):
+                    kind, text, files = action
+                    turned_down[text] = {"title": text[:500], "kind": kind, "locations": files or None, "raw_input": {"command": text}}
                 if method == "turn/plan/updated":
                     if not run["cancelled"]:
                         self.emit({"type": "plan", "run_id": run["id"], "title": params.get("explanation"),
@@ -443,6 +440,12 @@ class CodexRunner(Runner):
                     turn = params["turn"]
                     error = turn.get("error") or {}
                     success = turn.get("status") == "completed" and not error and not run["cancelled"]
+                    if success and turned_down:
+                        self.turn_id = None
+                        if words := await self.allowed_after_all(run, turned_down):
+                            await self.start_turn(run, words)
+                            continue
+                        success = not run["cancelled"]
                     self.emit({"type": "result", "run_id": run["id"], "session_id": self.thread_id,
                                "model": self.model,
                                "success": success, "subtype": "success" if success else "cancelled" if run["cancelled"] else "failed",
@@ -470,6 +473,17 @@ class CodexRunner(Runner):
             self.turn_id = None
             if self.active is run:
                 self.active = None
+
+    async def start_turn(self, run, text):
+        result = await self.client.request("turn/start", {"threadId": self.thread_id, "input": [{"type": "text", "text": text}],
+            **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
+        self.turn_id = result["turn"]["id"]
+        if run["cancelled"]:
+            # The cancel came while the turn started, when interrupt() had no turn id to send.
+            try:
+                await self.client.interrupt(self.thread_id, self.turn_id, timeout=2)
+            except RunnerFailure:
+                raise asyncio.CancelledError from None
 
     async def steer(self, message):
         run = self.active

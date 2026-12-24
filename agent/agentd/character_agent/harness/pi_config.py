@@ -42,7 +42,6 @@ class PiConfig(HarnessConfig):
     startup_timeout: float = STARTUP_TIMEOUT
     workspace_dir: str | None = None
     native_tools: bool = False
-    tool_approval: bool = True
     user_agent_dir: str | None = None
     skill_dirs: tuple = ()
     # The user's own models.json, for a provider that runs with the key in it (auth_source user_config).

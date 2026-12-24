@@ -348,13 +348,14 @@ it('asking her again after a lost connection sends the words under the same key,
   expect(key(second!)).toBe(key(first!));
 });
 
-it('a follow-up card pressed again after a lost connection keeps its key too', async () => {
+it('a follow-up card pressed again after a lost connection keeps its key and says what its button showed', async () => {
   let lost = false;
   const spy = serve((m, p) => (m === 'POST' && p === '/say' && !lost ? ((lost = true), { status: 0, body: null, error: { code: 'offline' } }) : null));
-  render(<GuideActions actions={[{ kind: 'ask_followup', label: '再讲讲', prompt: '再讲讲' }]} />, { wrapper: WithQuery });
+  render(<GuideActions actions={[{ kind: 'ask_followup', label: '再讲讲', prompt: '讲讲怎么删旧分支' }]} />, { wrapper: WithQuery });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: /再讲讲/ })));
   await act(async () => lastToast()![1]!.action!.onClick!());
   const [first, second] = posts(spy, '/say');
+  expect([first![2], second![2]]).toEqual(Array(2).fill({ text: '讲讲怎么删旧分支', shown: '再讲讲' }));
   expect(key(first!)).toBeTruthy();
   expect(key(second!)).toBe(key(first!));
 });

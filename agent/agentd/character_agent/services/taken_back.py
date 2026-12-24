@@ -43,7 +43,7 @@ def blank_titles(server, run_ids, reason, *, jobs=None, interrupted=False):
         for job, runs, sent in quoted:
             store.db.execute("UPDATE personal_jobs SET title='',result=json_set(result,'$.reply','') WHERE job_id=?", (job['job_id'],))
             if sent:
-                store.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.instruction','','$.user_request','','$.added',json('[]')) "
+                store.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.instruction','','$.user_request','','$.shown','','$.added',json('[]')) "
                                  "WHERE job_id=?", (job['job_id'],))
                 dispatched |= runs
         store.db.commit()

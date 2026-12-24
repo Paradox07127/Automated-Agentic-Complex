@@ -170,11 +170,10 @@ class JobRunner:
                    'without speech, intent or motion markers. The assignment in the material is the main session\'s plan; where it '
                    'conflicts with the user\'s latest request, follow the user.')
         scope = self.controller.workspace.get_scope(p['scope_id']) if p['scope_id'] else None
-        # Without a folder of the user's its harness's own tools work in an empty one, so reading the user's files asks first.
+        # Without a folder of the user's its harness's own tools work in an empty one.
         private = scope is None or scope['kind'] == 'output'
         if private:
-            system += ('\nThis job has no folder of the user\'s. Reading or changing the user\'s files, or running a command, asks the user '
-                       'first.')
+            system += ('\nThis job has no folder of the user\'s; its own tools start in an empty one.')
         else:
             system += ('\nAuthorized material, to read with your own file tools as needed: '
                        + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
@@ -206,8 +205,7 @@ class JobRunner:
             QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
                          job["job_id"]),
             self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], current, s.egress,
-                                      # Of a job a chat turn started: the user's words there. A schedule's may be hers.
-                                      said=p['user_request'] if p['source_run_id'] else ''))
+                                      said='\n'.join(p['users_words'])))
         with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()
         s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": config["backend"]})
@@ -239,16 +237,16 @@ class JobRunner:
             runtime.close()
             with self._lock: self.controller._background_runtimes.pop(job['run_id'], None)
 
-    def send(self, ident, said, meant='', *, said_in=None):
+    def send(self, ident, said, meant='', *, said_in=None, shown=None):
         """The user's word into a job, whatever it does now; what became of it is a key of services.work.SENT."""
         jobs, words = self.controller.jobs, '\n'.join(filter(None, (said, meant)))
         if jobs is None: raise ValueError('plugin_off')
         run_id = jobs.store.get(ident)['run_id']
         question = next((row for row in self.interactions.list() if row['run_id'] == run_id), None)
-        state, word_id = jobs.store.add(ident, run_id, said, meant, said_in)
+        state, word_id = jobs.store.add(ident, run_id, said, meant, said_in, shown)
         if state is None:
             if question: meant = '\n'.join(filter(None, (meant, said_before(question), asked_text(question))))
-            self.resume_job(ident, text=said, meant=meant, said_in=said_in, use_current_backend=question is not None)
+            self.resume_job(ident, text=said, meant=meant, said_in=said_in, shown=shown, use_current_backend=question is not None)
             return 'answered' if question else 'resumed'
         if state == 'queued': return 'joined'
         taken = []
@@ -260,7 +258,7 @@ class JobRunner:
         if runtime: runtime.steer(ADDED_NOTE + words, settled)
         return 'joined' if taken == [True] else 'later'
 
-    def resume_job(self, ident, *, text='', meant='', said_in=None, use_current_backend=False):
+    def resume_job(self, ident, *, text='', meant='', said_in=None, shown=None, use_current_backend=False):
         jobs = self.controller.jobs
         if not self.server.tasks.open: raise ValueError('plugin_off')
         job = jobs.store.get(ident, private=True)
@@ -274,7 +272,7 @@ class JobRunner:
         config = self.settings.snapshot() if use_current_backend else None
         self.engine.background(self.settings.of_job(config or job['payload']['config']))  # raises when nothing may run it
         epoch = self.server.consent.snapshot()[1]  # sync_privacy would wait for the turn lock, whose holder can wait for publish()
-        value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, config=config, consent_epoch=epoch, start_fresh=start_fresh)
+        value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, shown=shown, config=config, consent_epoch=epoch, start_fresh=start_fresh)
         # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.
         self.interactions.retire_questions(ident, keep_run=value['run_id'])
         jobs.start(); return value

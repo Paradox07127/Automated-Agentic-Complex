@@ -167,7 +167,7 @@ class DesktopTaskTests(unittest.TestCase):
                 engine = Mock(session_factory_override=None, state_dir=Path(tmp.name))
                 engine._model.return_value = 'model'
                 engine.settings.workspace.return_value = '/shared'
-                config = {'backend': backend, 'auth_source': 'existing_login', 'runtime_source': 'local', 'web_access': 'off'}
+                config = {'backend': backend, 'auth_source': 'existing_login', 'runtime_source': 'local', 'web_access': 'off', 'approval_mode': 'auto'}
                 with enable, patch.dict('character_agent.engine.HARNESSES', {backend: harness}):
                     Engine._session_factory(engine, ['tool'], config, 'desktop-task-x',
                                                               native_tools=False, private_workspace=True)

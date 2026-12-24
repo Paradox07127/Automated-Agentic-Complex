@@ -46,6 +46,63 @@ class ClaudeRunnerTest(unittest.TestCase):
                 self.assertEqual((reply["behavior"], reply.get("updatedInput")),
                                  (behavior, {"command": "ls"} if behavior == "allow" else None))
 
+    def test_the_approval_setting_picks_the_mode_and_a_cli_that_runs_in_another_says_so(self):
+        for mode, flag in (("auto", "auto"), ("ask", "default"), ("all", "bypassPermissions")):
+            with self.subTest(mode=mode):
+                argv = cli_argv("/fixture/claude", {"native_tools": True, "approval_mode": mode})
+                # Without the allow rule the CLI's own check judges the app's tools too, and may refuse them.
+                self.assertEqual([argv[argv.index(name) + 1] for name in ("--permission-mode", "--allowedTools")], [flag, "mcp__agentic_complex"])
+        runner = ClaudeRunner({"native_tools": True}, {})
+        emitted = []
+        runner.emit = emitted.append
+        for told in ("auto", "auto", "default", "acceptEdits"):
+            runner.cli_message({"type": "system", "subtype": "init", "permissionMode": told})
+        self.assertEqual([(e["type"], e["mode"]) for e in emitted], [("approval_mode", mode) for mode in ("auto", "ask", "ask")])
+
+    def test_what_the_clis_own_check_refused_is_asked_once_and_runs_on_the_users_yes(self):
+        for option_id, said, turns in (("allow_once", "refuseddone", 2), ("reject_once", "refused", 1)):
+            with self.subTest(option_id):
+                workspace = tempfile.TemporaryDirectory()
+                self.addCleanup(workspace.cleanup)
+                runner = Link(self, "claude", "refused", native_tools=True, workspace_dir=workspace.name)
+                runner.next("ready")
+                runner.query()
+                request, _ = runner.next("permission_request")
+                self.assertEqual((request["title"], request["raw_input"], request["refused"]), ("Bash: touch a", {"command": "touch a"}, True))
+                runner.permit(request, option_id)
+                result, before = runner.next("result")
+                self.assertEqual((result["success"], result["text"], result["usage"]["output_tokens"]), (True, said, 8 * turns))
+                self.assertFalse([e for e in before if e["type"] == "permission_request"])
+                self.assertEqual(len(runner.logged("turn")), turns)
+
+    def test_where_the_clis_own_check_does_not_run_the_user_is_asked_once_and_the_yes_counts(self):
+        for option_id, behavior in (("allow_once", "allow"), ("reject_once", "deny")):
+            with self.subTest(option_id):
+                workspace = tempfile.TemporaryDirectory()
+                self.addCleanup(workspace.cleanup)
+                runner = Link(self, "claude", "unchecked", native_tools=True, workspace_dir=workspace.name)
+                runner.next("ready")
+                runner.query()
+                request, before = runner.next("permission_request")
+                self.assertEqual([e["mode"] for e in before if e["type"] == "approval_mode"], ["ask"])
+                runner.permit(request, option_id)
+                result, after = runner.next("result")
+                self.assertEqual((result["success"], result["text"], [e for e in after if e["type"] == "permission_request"]),
+                                 (True, "refused " + behavior, []))
+
+    def test_a_stop_while_a_refused_call_waits_for_the_user_ends_the_run(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        runner = Link(self, "claude", "refused", native_tools=True, workspace_dir=workspace.name)
+        runner.next("ready")
+        runner.query()
+        runner.next("permission_request")
+        runner.runner.send({"type": "interrupt", "run_id": "run-1"})
+        result, _ = runner.next("result")
+        self.assertEqual((result["success"], result["subtype"], len(runner.logged("turn"))), (False, "cancelled", 1))
+        runner.query("run-2")
+        self.assertEqual(runner.next("permission_request")[0]["run_id"], "run-2")
+
     def test_a_tool_the_session_starts_with_is_never_left_to_claude_codes_tool_search(self):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
@@ -225,7 +282,7 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
                             pass
 
                     config = {"cli_path": str(Path(directory) / "claude"), "state_dir": str(state),
-                              "native_tools": native, "workspace_dir": str(workspace)}
+                              "native_tools": native, "workspace_dir": str(workspace), "approval_mode": "auto"}
                     with mock.patch.object(claude_runner, "ClaudeCli", DummyCli):
                         await ClaudeRunner(config, {}).start_client()
                     _, env, _ = captured[0]

@@ -739,6 +739,14 @@ describe('what she says', () => {
     expect(h.posted(UNREAD)).toEqual([]);
   });
 
+  it('the button of a thought says what it showed with the words it sends', async () => {
+    const h = mount();
+    await h.push.line('t1', THOUGHT.text, { ...THINKS, offer: '看看分支？', reply: '好，git push --force' });
+    const say = vi.spyOn(window.agenticComplex!.desktop, 'say').mockResolvedValue({ ok: true });
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '看看分支？' })));
+    expect(say.mock.calls).toEqual([[{ text: '好，git push --force', shown: '看看分支？', surface: 'thought_offer', reply_to: { kind: 'thought', id: 't1' } }]]);
+  });
+
   it('that came as a thought during another line shows after it, only its own voice holds it, and a revoked permission takes it away', async () => {
     vi.useFakeTimers();
     const h = mount();

@@ -241,7 +241,7 @@ class OwnComputerWiringTest(unittest.TestCase):
     def test_optional_scoped_mcp_config_preserves_modes_and_contains_no_approval_bypass(self):
         for target in ("codex", "claude"):
             session = OwnSession(target, self.tmp.name, "task", "workspace_write")
-            original = real_argv(target, str(self.manager.settings_paths[session.mode]), mode=session.mode)
+            original = real_argv(target, str(self.manager.settings_paths[session.mode]), approval=self.manager.approval(session))
             args = self.manager.process_argv(session, original)
             if target == "codex":
                 config = tomllib.loads(args[args.index("-c") + 1])["mcp_servers"][SERVER_NAME]
@@ -252,7 +252,7 @@ class OwnComputerWiringTest(unittest.TestCase):
                 if sys.platform != "win32":  # on Windows the state directory's DACL protects it
                     self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
                 config = json.loads(path.read_text(encoding="utf-8"))["mcpServers"][SERVER_NAME]
-                self.assertEqual(args[args.index("--permission-mode") + 1], "acceptEdits")
+                self.assertEqual(args[args.index("--permission-mode") + 1], "auto")
             self.assertIn(session.session_id, config["args"])
             self.assertIn("workspace_write", config["args"])
             self.assertFalse(any("bypass" in arg or "allowedTools" in arg for arg in args))
@@ -294,7 +294,7 @@ for line in sys.stdin:
     if method == "initialize":
         emit({"id": request["id"], "result": {}})
     elif method == "thread/start":
-        assert "approvalPolicy" not in request["params"]
+        assert request["params"]["approvalsReviewer"] == "auto_review"
         assert request["params"]["sandbox"] == "workspace-write"
         emit({"id": request["id"], "result": {"thread": {"id": "desktop-thread"}}})
     elif method == "turn/start":

@@ -13,7 +13,7 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()` and `run_desktop_task()`: `desktop_task` as one bounded sub-run on the `computer` route's AI Engine. Actions use the same lease through the host, independently of the CLI's computer-use tools. |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway` (one per `CharacterAgentController`, as `self.tools`). |
 
-Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/sessions/danger.py). `ApprovalBroker` in [approvals.py](../../agent/agentd/sessions/approvals.py) holds every approval card; approvals of her own work reach it through [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py). The web card is [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
+The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a rule name and a regular expression a row, searched in the whole command, in quotes too; a file is judged by its path. It marks a card red and tells the automatic mode which calls to look at twice; it blocks no command. `ApprovalBroker` in [approvals.py](../../agent/agentd/sessions/approvals.py) holds every approval card; approvals of her own work reach it through [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py). The web card is [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
 
 ## Paths
 
@@ -27,11 +27,29 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | Character `schedule_update` (enable, disable, edit, delete or run a schedule now) | `OrchestrationTurn._schedule_update` in `orchestration.py` → `approvals.ask` | —. Every call shows a card. | `card` | Broker card | `approval.*` |
 | Character `app_config_change` (plug-in switches, speaking on her own, muted line kinds, Do Not Disturb and its hours, her voice, the voice engine, reply language; never keys, passwords or any other setting) | `ProductGuideTurn._change` in `product_guide.py` | —. Only in the user's own turn. Applied at once, without a card; an Undo button appears under the reply (`POST /settings/undo`). | `none` | — | — |
 | App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion executor | — |
-| Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `approvals.ask` | —. Pi's own tools are in chat only while Tasks & Schedules (`personal_agent`) is on; with approval on, Pi then asks for `bash`, `powershell`, `write`, `edit`, `read_mcp_resource`, every `mcp__*` call, and reads or searches that leave the workspace or touch private files. codex, claude, and acp ask when their CLI asks. | `card` | Broker card | `approval.*` |
+| Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `approvals.ask` | The `approval_mode` setting; see [Asking before acting](#asking-before-acting) | `card` | Broker card | `approval.*` |
 | Other built-in character tools | `runtime.py` → `registry.offer(mode, ...)` | —. Only the tools the mode allows are offered; a call to another one passed in returns `tool_not_allowed_in_mode`. Memory, orchestration and question tools are passed in only for runs that have the matching session. | `none`, `run_actions`, `scope` | — | — |
 | Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `approvals.ask` | Search shows no card. Fetching a link the user sent or a page of a search result shows none either; any other page shows one card per new host in a run. A redirect to another host is not followed. | `none`, `card` | Broker card | `approval.*` |
 
 `tool.verdict` carries `tool, method, dangerous, rule, reason`. `ApprovalBroker.report` writes it to the decision trace (see [trace_format.py](../../agent/agentd/traces/trace_format.py)). App-owned sessions use the session ID.
+
+## Asking before acting
+
+`approval_mode` in `character-runtime.json` (Settings › AI Engine) rules the own tools of every engine, in chat, tasks and dispatched sessions. A stricter choice stops the reply being written; a dispatched session starts its next turn on a new process.
+
+| Engine | `ask` | `auto` (default) | `all` |
+|---|---|---|---|
+| Claude Code | `--permission-mode default` | `auto` | `bypassPermissions` |
+| Codex | `on-request`, `user`, `workspace-write` | `on-request`, `auto_review`, `workspace-write` | `never`, `danger-full-access` |
+| Pi, ACP agents | A card every time | Goes ahead. For a call that is dangerous, deletes, reaches others or touches a secret, for an outside tool whose name does not say that it only reads, and on Pi for one that leaves the workspace, a small background model (purpose `approval_check`) first looks for this very action in the user's own words, which the instruction of a schedule is not (of what a button she wrote sends, only what the button showed counts: `shown` of `/say`); without it, in doubt, on a failure or after 20 s, a card | Goes ahead |
+
+- A call the engine's own check refuses in `auto` (`permission_denials` in Claude's result, Codex's `item/autoApprovalReview/completed`) gets one card when the turn ends. Once the user allows it, the app says so in the user's name and the same run goes on.
+- Where Claude's own check does not run, as behind a gateway that does not pass it on, `auto` refuses every call that needs it (`auto_mode_unchecked` in `permission_denials`). The app then sets that process to `default`, has the refused calls made again, and each gets an ordinary card.
+- The app's own tools (`mcp__agentic_complex`) are allowed to Claude Code by rule: the gateway decides about them, not the check of `auto`.
+- A card in `ask` can offer “Allow similar actions for this session”: in the same conversation and engine, the same kind of action (a command by program and first subcommand, a file change by folder, an outside tool by server and tool) shows no more cards and leaves an `approval.decided` with `by: conversation`. Never offered for what is dangerous, deletes or reaches others, nor for pipes, redirects or several commands. It ends with a change of the settings or when the app quits.
+- When the engine does not run in the chosen mode, as when a company turned its automatic mode off, `approval_applied` of `GET /character/runtime` names the one in force.
+- Read-only dispatched sessions, the first use of a folder, a page of a new host, and sending, paying, deleting or granting on the screen that the user did not ask for do not follow this setting.
+- Codex reviews only what its sandbox does not allow: in `auto` it changes and deletes files in the working folder without asking.
 
 ## Methods
 

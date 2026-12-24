@@ -88,6 +88,7 @@ class Engine:
         self._broken = False
         self.mended_at = None  # epoch s: from then on a request that failed for the engine's own reason may work
         self._pi_facts = None
+        self._approval_modes = {}  # engine -> (the approval_mode it was started with, the one it said it runs in)
         self._served = {}  # (address, model) -> the context window its server was seen to hold, in tokens
         self._acp_probes = {}
         self._kernel_models = {}
@@ -281,6 +282,8 @@ class Engine:
                 "installed_runtimes": self.installed_runtimes() if discover else [],
                 "installed_runtimes_pending": pending,
                 "selected_runtime": selected, "busy": self.busy(),
+                "approval_applied": in_force if (in_force := self.approval_in_force(config["backend"], config["approval_mode"]))
+                    != config["approval_mode"] else None,
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
         value["capabilities"] = describe_capabilities(config, selected, computer_use_ready='act' in self._desktop_task_modes(config),
@@ -564,9 +567,18 @@ class Engine:
         return {"provider": "compatible", "auth_source": auth, "base_url": endpoint, "api": "openai-completions",
                 "supports_images": compatible["supports_images"]}
 
+    def _approval_runs_in(self, config, mode):
+        self._approval_modes[config["backend"]] = (config["approval_mode"], mode)
+        self._runtime_changed()
+
+    def approval_in_force(self, backend, chosen):
+        """The mode the engine runs in with this approval_mode: another one when a company's rule or its model has it so."""
+        asked, mode = self._approval_modes.get(backend, (None, None))
+        return mode if asked == chosen else chosen
+
     def _pi_ready(self, event):
         self._pi_facts = {key: event[key] for key in ("sdk_version", "builtin_tools", "builtin_tools_unavailable", "shell",
-                                                       "tool_approval", "workspace_dir")}
+                                                       "workspace_dir")}
         self._runtime_changed()
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True, private_workspace=False,
@@ -587,7 +599,7 @@ class Engine:
             if not retry:
                 common["retry"] = False
         else:
-            common["web_access"] = config["web_access"]
+            common.update(web_access=config["web_access"], approval_mode=config["approval_mode"])
         return HARNESSES[config["backend"]].session(self, config, common, definitions)
 
     def _served_window(self, config):

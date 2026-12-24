@@ -92,7 +92,7 @@ sys.stdin.read()
 '''
 
 
-def fake_argv(target, settings=None, resume=None, mode="read_only"):
+def fake_argv(target, settings=None, resume=None, approval=None):
     if target == "codex":
         return [sys.executable, str(FAKES / "fake_codex.py")]
     return [sys.executable, str(FAKES / "fake_claude.py"), "--settings", settings] + (
@@ -344,14 +344,14 @@ class SessionsTest(unittest.TestCase):
         write = manager.create("codex", self.tmp.name, "第一问", mode="workspace_write")
         self.wait(lambda: not write.busy, timeout=3.0)
         starts = [m["params"] for m in self.received(log) if m.get("method") == "thread/start"]
-        self.assertEqual(starts, [{"cwd": self.tmp.name, "sandbox": "read-only"},
-                                  {"cwd": self.tmp.name, "sandbox": "workspace-write"}])
+        automatic = {"approvalPolicy": "on-request", "approvalsReviewer": "auto_review", "sandbox": "workspace-write"}
+        self.assertEqual(starts, [{"cwd": self.tmp.name, "sandbox": "read-only"}, {"cwd": self.tmp.name, **automatic}])
         manager.reap(now=time.monotonic() + IDLE_AFTER + 1)
         self.wait(lambda: write.backend is None, timeout=3.0)
         self.assertEqual(manager.message(write.session_id, "第二问"), "started")
         self.wait(lambda: not write.busy, timeout=3.0)
         [resume] = [m["params"] for m in self.received(log) if m.get("method") == "thread/resume"]
-        self.assertEqual(resume, {"threadId": "thr-1", "sandbox": "workspace-write"})
+        self.assertEqual(resume, {"threadId": "thr-1", **automatic})
 
     def stored_session(self, manager):
         """A session manager knows and has saved, without a process."""
@@ -442,7 +442,7 @@ class CloseTest(unittest.TestCase):
 
     def started(self, kind, count):
         """A manager with count busy sessions on CLOSE_BACKEND, and every pid they started."""
-        argv = lambda target, settings=None, resume=None, mode="read_only": [  # noqa: E731
+        argv = lambda target, settings=None, resume=None, approval=None: [  # noqa: E731
             sys.executable, "-c", CLOSE_BACKEND, str(self.pids), kind]
         manager = SessionManager(ApprovalBroker(), lambda announcement: None, Path(self.tmp.name),
                                  "http://127.0.0.1:1", HOOK, argv=argv,

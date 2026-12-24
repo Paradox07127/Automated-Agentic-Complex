@@ -178,8 +178,8 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 
 agentd 自己开的 Claude、Codex 会话（`POST /sessions` 和派活）：
 
-- Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <模式> --settings <state-dir>/own-claude-settings-<read_only|workspace_write>.json`。settings 由 agentd 写（0600），每种模式一份，所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 30 天，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式（`default`）下跑命令和改文件每次都问；工作区写入模式（`acceptEdits`）下改工作区里的文件不出卡。打断写 `control_request` `interrupt`；被打断的轮靠 `result.terminal_reason == "aborted_streaming"` 识别。
-- Codex：`codex app-server`，`thread/start` 按模式带 sandbox（`read-only` 或 `workspace-write`），审批策略和审查方照用户 `config.toml`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`，拒绝或取消回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。打断用 `turn/interrupt`。
+- Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode <模式> --settings <state-dir>/own-claude-settings-<read_only|workspace_write>.json`。settings 由 agentd 写（0600），每种模式一份，所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 30 天，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式（`default`）下跑命令和改文件每次都问；工作区写入模式照设置 `approval_mode`（见[工具网关](tool-gateway.md#动手前要不要问)）。打断写 `control_request` `interrupt`；被打断的轮靠 `result.terminal_reason == "aborted_streaming"` 识别。
+- Codex：`codex app-server`，`thread/start` 按模式带策略：只读模式只带 `read-only` 沙箱，其余照用户 `config.toml`；工作区写入模式的沙箱、审批策略和审查方照 `approval_mode`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`，拒绝或取消回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。打断用 `turn/interrupt`。
 - 子进程环境去掉 `AGENTD_`、`AAC_` 开头的变量，其余沿用 agentd 的（包括 `ANTHROPIC_API_KEY`）；用哪种登录由用户自己的 CLI 决定。
 - 空闲 10 分钟回收进程；下一条消息用 `--resume <session_id>` 或 `thread/resume` 接上。
 
@@ -332,7 +332,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - Codex 用 App Server stdio 适配器和产品 dynamic tools；本机登录由 Codex 自己管理，Agentic Complex 不复制 token。
 - 自动发现只查已知 CLI 入口，或用户明确选的可执行文件。版本号只作诊断；启动时核对 SDK 接口、隔离选项、有效配置和实际工具，缺少本轮必需的能力时返回具体错误，不放宽工具边界。
 - 发现结果存在文件里，读取时立即返回；超过 10 分钟，或可执行文件的真实路径、inode、大小、修改时间变了，就在后台重新检测。登录状态 30 秒内不重复查询。
-- 引擎自有工具关着的 Codex 会话禁用内置执行工具、全局 MCP、扩展和 Skills，审批只交给用户，并复核有效配置与工具目录；`project_doc_max_bytes` 设为 0，不读项目文件夹里的 `AGENTS.md`，但这个设置不管 Codex 全局的 `AGENTS.md`。引擎自有工具开着时沿用用户的 Codex 配置。
+- 引擎自有工具关着的 Codex 会话禁用内置执行工具、全局 MCP、扩展和 Skills，审批只交给用户，并复核有效配置与工具目录；`project_doc_max_bytes` 设为 0，不读项目文件夹里的 `AGENTS.md`，但这个设置不管 Codex 全局的 `AGENTS.md`。引擎自有工具开着时沿用用户的 Codex 配置，沙箱、审批策略和审查方除外，它们照 `approval_mode`。
 
 ### 工具、MCP、Skills 与问题
 

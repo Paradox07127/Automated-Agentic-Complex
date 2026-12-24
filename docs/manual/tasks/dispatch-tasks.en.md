@@ -16,7 +16,7 @@ Hand the Operator work that takes time. She does it in the background and tells 
 2. **Turn on the feature**: in [Features › Tasks & Schedules](app:features/plugins.personal_agent), click “Turn On”. Wait a few seconds. Then you can assign tasks in [Chat](app:chat).
 3. **Give her material** (optional): drag files or folders onto her, or click “＋” on the Chat page. This access expires after 24 hours.
 
-Without material, files written in chat or by a task go into the app’s own folder, and no card appears. She tells you the file name and the folder. A task that does not deliver files gives you back some text. She can still read the files in the [Workspace](app:settings/kernel/workspace) folder. To change your other files, run commands, or read files elsewhere, she first shows a card and waits for your approval. If you turned off [Ask Before Writing Files or Running Commands](app:settings/kernel/piApproval), she no longer asks.
+Without material, files written in chat or by a task go into the app’s own folder, and no card appears. She tells you the file name and the folder. A task that does not deliver files gives you back some text. She can still read the files in the [Workspace](app:settings/kernel/workspace) folder. Whether she asks before she changes your other files, runs commands, or reads files elsewhere depends on [Whether the Operator Asks Before Acting](app:settings/kernel/approvalMode). It is “Automatic” at first: she asks about things like deleting or sending only when you did not ask for them.
 
 ## Give her a task
 

@@ -16,7 +16,7 @@ related: computer-use, coding-sessions, other-kernels, drop-file, usage-cap
 2. **打开功能**：在[功能 › 派发任务与定时任务](app:features/plugins.personal_agent)点「开启」。等几秒，就能在[对话](app:chat)里派任务了。
 3. **给她材料**（可选）：把文件或文件夹拖到她身上，或在对话页点「＋」。这份授权 24 小时后到期。
 
-没给材料时，对话和任务里要写的文件都写进应用自己的文件夹，不出卡片，她会告诉你文件名和在哪个文件夹；不用交文件的，她交回一段文字。她仍然能读[工作区](app:settings/kernel/workspace)文件夹里的文件；要改你的其他文件、运行命令，或读别处的文件，会先出一张卡片等你批准。你关掉过[写文件或运行命令前请求批准](app:settings/kernel/piApproval)的话，就不会再问。
+没给材料时，对话和任务里要写的文件都写进应用自己的文件夹，不出卡片，她会告诉你文件名和在哪个文件夹；不用交文件的，她交回一段文字。她仍然能读[工作区](app:settings/kernel/workspace)文件夹里的文件；要改你的其他文件、运行命令，或读别处的文件时问不问你，看[她动手前要不要问你](app:settings/kernel/approvalMode)：默认是「自动」，删除、对外发送这类事你没说过才问。
 
 ## 交给她一件事
 

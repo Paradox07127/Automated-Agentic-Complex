@@ -8,12 +8,12 @@ CREATES = ('work_start', 'schedule_create')
 
 
 class OrchestrationTurn(ToolSource):
-    def __init__(self, controller, text, config, character_id, scope_id, source_run_id, *, live_offer=None):
+    def __init__(self, controller, text, config, character_id, scope_id, source_run_id, *, live_offer=None, shown=None):
         self.live_offer = live_offer
         self.controller, self.scope_id = controller, scope_id
         self.current = lambda: False
         self._made = {}  # what this run started, by the call that did: the harness may send a call again
-        work = WorkTurn(controller, text, config, character_id, scope_id, source_run_id)
+        work = WorkTurn(controller, text, config, character_id, scope_id, source_run_id, shown)
         self.spawned, self.parts = work.spawned, (ReminderTurn(controller, source_run_id), FocusTurn(controller), work)
 
     def open(self, current):

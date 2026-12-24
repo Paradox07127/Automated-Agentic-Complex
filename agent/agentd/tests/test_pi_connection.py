@@ -33,7 +33,6 @@ for line in sys.stdin:
              model=message["config"]["model"], provider=message["config"]["provider"], sdk_version="9.9.9-fake",
              builtin_tools=["read", "write"] if native else [], builtin_tools_unavailable={"grep": "rg_not_found"} if native else {},
              shell={"bash": "/bin/bash" if native else None, "powershell": None},
-             tool_approval=native and message["config"]["tool_approval"],
              workspace_dir=message["config"]["workspace_dir"] if native else None)
     elif message["type"] == "query":
         emit(type="result", run_id=message["run_id"], success=True, subtype="success", text="ok")

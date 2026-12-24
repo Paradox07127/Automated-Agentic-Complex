@@ -60,6 +60,8 @@ class AcpSessionTest(AcpHarnessCase):
         self.broker = ApprovalBroker()
         server = SimpleNamespace(_turn_trace=None, egress=EgressPolicy())
         self.controller = SimpleNamespace(store=self.store, workspace=None, server=server,
+                                          settings=SimpleNamespace(snapshot=lambda: {"approval_mode": "ask"}),
+                                          engine=SimpleNamespace(approval_in_force=lambda source, chosen: chosen),
                                           approvals=WorkApprovals(self.broker, self.store, lambda: server.egress, lambda run_id: None, asked=self.card),
                                           _acp_logins={}, _runtime_changed=mock.Mock())
         self.controller._harness_permission = MethodType(CharacterAgentController._harness_permission, self.controller)
@@ -94,7 +96,7 @@ class AcpSessionTest(AcpHarnessCase):
                 self.assertEqual((card["work"]["run_id"], card["work"]["agent"], card["source"]), (run_id, "goose", "acp_agent"))
                 self.assertEqual((card["tool_name"], card["title"], card["tool_summary"]),
                                  ("edit", "Edit notes.txt", "path: /work/notes.txt\nnew_text: hi"))
-                self.assertEqual(card["options"], ["allow", "deny"])
+                self.assertEqual(card["options"], ["allow", "allow_session", "deny"])
                 self.assertEqual(self.agent_log("permission")[0]["answer"]["result"]["outcome"]["optionId"], agent_answer)
                 session.close()
 

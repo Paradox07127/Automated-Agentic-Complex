@@ -13,7 +13,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()`、`run_desktop_task()`：`desktop_task` 在 `computer` 路由内核上开的一次受限子运行，动作经过同一租约；不使用 CLI 自带 computer-use |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`） |
 
-规则本身（危险命令、路径）在 [danger.py](../../agent/agentd/sessions/danger.py)；每张审批卡都由 [approvals.py](../../agent/agentd/sessions/approvals.py) 的 `ApprovalBroker` 持有；她自己工作的审批经 [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py) 交给它。网页卡片是 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)。
+规则本身是 [danger.py](../../agent/agentd/sessions/danger.py) 里的一张表：每行一个规则名和一个正则，在整条命令里找，引号里碰巧出现也算；文件看路径。它只把卡片标红，并告诉自动模式哪些调用要多看一眼，不拦任何命令。每张审批卡都由 [approvals.py](../../agent/agentd/sessions/approvals.py) 的 `ApprovalBroker` 持有；她自己工作的审批经 [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py) 交给它。网页卡片是 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)。
 
 ## 路径
 
@@ -26,12 +26,30 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | — | `none`, `native_panel` | Companion 执行端 | `desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
 | 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `approvals.ask` | 无；每次调用都发卡 | `card` | broker 卡片 | `approval.*` |
 | 角色的 `app_config_change`（插件开关、主动发言、静音的主动类型、免打扰和时段、她的声音开关、语音引擎、回复语言；密钥、密码和其他设置不在其中） | `product_guide.py` `ProductGuideTurn._change` | 无；只在用户自己的一轮里能用，直接生效，不发卡，回复下面给一个「撤销」（`POST /settings/undo`） | `none` | 无 | 无 |
-| 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `approvals.ask` | 无；Pi 自带工具只在「派发任务与定时任务」（`personal_agent`）开着时进对话，此时开审批则 `bash`、`powershell`、`write`、`edit`、`read_mcp_resource`、每个 `mcp__*` 调用，以及越出工作区或涉及私密文件的读取与搜索都发请求，codex、claude、acp 按各自 CLI 的请求 | `card` | broker 卡片 | `approval.*` |
+| 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `approvals.ask` | 设置 `approval_mode`，见[动手前要不要问](#动手前要不要问) | `card` | broker 卡片 | `approval.*` |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
 | 角色的其它内置工具 | `runtime.py` → `registry.offer(mode, ...)` | 无；只提供该模式允许的工具，调用其他已传入的工具返回 `tool_not_allowed_in_mode`；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
 | 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `approvals.ask` | 搜索不发卡。抓取用户自己发的链接、搜索结果里的网页不发卡，其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转 | `none`, `card` | broker 卡片 | `approval.*` |
 
 `tool.verdict` 字段为 `tool, method, dangerous, rule, reason`，经 `ApprovalBroker.report` 进决策 trace（格式见 [trace_format.py](../../agent/agentd/traces/trace_format.py)）；own 会话以 session id 为键。
+
+## 动手前要不要问
+
+`character-runtime.json` 的 `approval_mode`（设置 › AI 引擎）管所有引擎的自带工具，对话、任务和派出去的会话都照它；改成更严的一档会停下正在写的回复，派出去的会话从下一回合起换进程。
+
+| 引擎 | `ask` | `auto`（默认） | `all` |
+|---|---|---|---|
+| Claude Code | `--permission-mode default` | `auto` | `bypassPermissions` |
+| Codex | `on-request`、`user`、`workspace-write` | `on-request`、`auto_review`、`workspace-write` | `never`、`danger-full-access` |
+| Pi、ACP agent | 每次发卡 | 直接做；危险、删除、对外发送、碰密钥的调用、名字看不出只是读取的外部工具，以及 Pi 越出工作区的，先由后台小模型（用途 `approval_check`）看用户自己的话里有没有点名要做（定时任务的指令不算用户的话；她写的按钮发出去的话，只算按钮上显示的字，即 `/say` 的 `shown`），没有、说不准、失败或超过 20 秒就发卡 | 直接做 |
+
+- 引擎自己的审查在 `auto` 里拒掉的调用（Claude 结果里的 `permission_denials`，Codex 的 `item/autoApprovalReview/completed`），一轮结束时每个发一张卡；用户允许后，应用以用户的身份说「允许这一次」，同一个 run 接着做。
+- Claude 自己的审查没有运行时（例如网关不转发它），`auto` 会拒掉每个要审的调用（`permission_denials` 里带 `auto_mode_unchecked`）。应用随即把这个进程改成 `default`，让它把被拒的调用重做一遍，每个按普通卡片问。
+- 应用自己的工具（`mcp__agentic_complex`）用规则直接放行给 Claude Code：由网关判断，不经过 `auto` 的审查。
+- `ask` 里的卡片可以选「本会话都允许同类操作」：同一个对话、同一个引擎里，同一种动作（命令按程序加第一个子命令，改文件按文件夹，外部工具按服务和工具名）不再发卡，记一条 `approval.decided`（`by: conversation`）。危险的、删除和对外发送的、带管道、重定向或多条命令的不给选。换设置或退出应用后失效。
+- 引擎没有照所选的来（例如公司规定关掉了自动），`GET /character/runtime` 的 `approval_applied` 写它实际用的那一档。
+- 只读的派发会话、第一次用某个文件夹、抓取新主机的网页、屏幕上没明说的发送、付款、删除和授权，都不受这个设置影响。
+- Codex 的审查只管沙箱不许的动作：在 `auto` 里，工作文件夹里的删改不问。
 
 ## 方法
 
