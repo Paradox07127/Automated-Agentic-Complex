@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type ChildState, failedState, failureReason, sameState, rendererExit } from '../../common/agentd.ts';
 import { detailOf, type Failure } from '../../common/c3.ts';
-import { savedCamera } from '../../common/camera-model.ts';
+import { launchLook } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
@@ -12,59 +12,12 @@ import { captureMode, current, settingValues } from '../../common/settings.ts';
 import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { errorLineFailure } from '../child.ts';
 import { recordError } from '../log.ts';
-import { bundledRenderer, shellPlatform, traits } from '../platform/index.ts';
+import { bundledRenderer, traits } from '../platform/index.ts';
 import type { HostLink } from './link.ts';
-import { SETTINGS } from '../../../../../protocol/settings/settings.generated.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Seconds. */
 const RENDERER_TIMING = { startup: 180, stop: 4 } as const;
-
-/** config.json's settings as settings.ts `current` reads them: each value its row does not take is the row's default. */
-const settingReaders = (s: Record<string, unknown>) => {
-  const values = current(settingValues(s), null, shellPlatform()).values;
-  return { flag: (key: string) => values[key] as boolean, option: (key: string) => String(values[key]) };
-};
-
-/** The settings that decide how she is drawn, which the character page's preview takes as its `load.render_args` too. */
-export function lookArguments(s: Record<string, unknown>): string[] {
-  const { flag, option } = settingReaders(s);
-  const aa = option('render_aa');
-  const args = SETTINGS.flatMap((s) => (s.arg ? [`--agentic-complex-${s.arg}`, s.kind === 'toggle' ? (flag(s.key) ? '1' : '0') : option(s.key)] : []));
-  return [
-    '--agentic-complex-ssaa', aa === 'ssaa' ? '2' : '1',
-    '--agentic-complex-temporal-aa', aa === 'taa' ? '1' : '0',
-    ...args,
-    '--agentic-complex-sharpen', option('render_sharpen'),
-    '--agentic-complex-ground-shadow', option('render_ground_shadow'),
-    '--agentic-complex-render-scale', String(Math.round(Number(option('render_scale')) * 100)),
-  ];
-}
-
-/** From config.json's settings: lookArguments, then what only the desktop window takes (its frame rate, where her camera
- *  looks and she faces, the weather, speech, captures). */
-export function renderArguments(s: Record<string, unknown>, captureDir: string): string[] {
-  const { flag, option } = settingReaders(s);
-  // 半身 has its own camera: a distance and a field of view in place of 全身's zoom.
-  const { value: camera, framing } = savedCamera(s, shellPlatform()), bust = framing === 'bust';
-  return [
-    ...lookArguments(s),
-    '--agentic-complex-render-fps', option('render_fps'),
-    '--agentic-complex-camera-yaw', String(camera.yaw),
-    '--agentic-complex-camera-pitch', String(camera.pitch),
-    '--agentic-complex-facing-mode', option('render_facing_mode'),
-    '--agentic-complex-step-sounds', flag('step_sounds') ? option('step_sounds_volume') : '0',
-    '--agentic-complex-step-ground', option('step_sounds_ground'),
-    '--agentic-complex-speech-expressions', flag('speech_expressions') ? 'on' : 'off',
-    ...(bust ? [] : ['--agentic-complex-camera-zoom', String(camera.zoom)]),
-    '--agentic-complex-camera-sway', flag('render_camera_sway') ? '1' : '0',
-    '--agentic-complex-camera-track', option('render_camera_track'),
-    '--agentic-complex-weather', option('render_weather'),
-    '--agentic-complex-capture-dir', captureDir,
-    ...(bust ? ['--agentic-complex-camera-framing', 'bust', '--agentic-complex-camera-distance', String(camera.distance),
-      '--agentic-complex-camera-fov', String(camera.fov)] : []),
-  ];
-}
 
 interface LaunchInput {
   config: Config;
@@ -102,7 +55,10 @@ export function rendererArguments(o: LaunchInput): string[] {
   // She starts on the character's last screen.
   if (o.placement) args.push('--agentic-complex-placement', o.placement);
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
-  args.push(...renderArguments(settings, o.captureDir));
+  const values = current(settingValues(settings), null, platform).values;
+  args.push('--agentic-complex-look', JSON.stringify({ v: 1, type: 'set_render', ...launchLook(settings, platform) }),
+    '--agentic-complex-render-fps', String(values.render_fps), '--agentic-complex-speech-expressions', values.speech_expressions ? 'on' : 'off',
+    '--agentic-complex-capture-dir', o.captureDir);
   // The renderer excludes itself from capture only when passed 1, until captures.ts tells it otherwise.
   if (traits(platform).rendererExcludesCapture) args.push('--agentic-complex-hide-on-screen-capture', captureMode(settings, platform) === 'always' ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));

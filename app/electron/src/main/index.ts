@@ -114,6 +114,7 @@ import {
   traits, watchForeground,
 } from './platform/index.ts';
 import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
+import { previewLook } from '../common/camera-model.ts';
 import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
@@ -124,7 +125,7 @@ import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.
 import { rendererReports } from './renderer/reports.ts';
 import { CaptureExclusion } from './renderer/captures.ts';
 import { sendLiveRender } from './renderer/saved.ts';
-import { lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
+import { RendererSupervisor } from './renderer/supervisor.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
 import { Roster } from './roster.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
@@ -608,7 +609,7 @@ const preview = previewTransport ? new PreviewController({
     hiddenLayers: hostLink.hiddenLayers }),
   library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
   modSettings: (id) => looks.modSettings(id) ?? {},
-  renderArgs: () => [...lookArguments(readObject()), '--agentic-complex-scene-stage', 'charinfo'],
+  look: () => previewLook(readObject(), shellPlatform()),
   dance: (character, id, signal) => danceFolder(character, id, signal),
 }) : null;
 const shownCharacter = () => currentCharacterOf(switcher, hostLink, launched);

@@ -174,24 +174,37 @@ export function savedCamera(s: Record<string, unknown>, platform: ShellPlatform)
   return { value: cameraOf(v, framing), framing };
 }
 
-/** 半身's box as config.json holds it, which no launch argument carries: sent at each hello. */
-export function bustBoxPayload(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
+/** What the character page's preview takes of her look, as `set_render` groups: what is built with her, and what falls on her. */
+export function previewLook(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
   const v = resolved(s, platform);
-  return { camera: { head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge } };
+  return {
+    build: { ssaa: v.render_aa === 'ssaa' ? 2 : 1, temporal_aa: v.render_aa === 'taa', shadow_resolution: Number(v.render_shadow),
+      texture_anisotropy: Number(v.render_texture_filter), render_scale: Math.round(Number(v.render_scale) * 100),
+      model_detail: Number(v.render_model_detail), texture_limit: Number(v.render_texture_limit), bloom: v.render_bloom,
+      character_particles: v.render_particles, self_shadow: v.render_self_shadow, extra_lights: v.render_extra_lights,
+      secondary_motion: v.render_secondary_motion, sharpen: v.render_sharpen },
+    light: { yaw: v.render_light_yaw, pitch: v.render_light_pitch, strength: v.render_light_strength },
+    outline: v.render_outline,
+    grounding: { mode: v.render_ground_shadow },
+    cloth: { enhanced: v.render_imported_physics, lightness: v.render_cloth_lightness },
+  };
 }
 
-/** The `set_render` groups with the values the renderer's launch arguments take from the same settings; HostLink.sendSetRender
- *  drops what the avatar does not list. */
-export function liveRenderPayload(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
+/** Everything config.json says of how she is drawn, as `set_render` groups: a launch's look. 半身's box is in it in 全身 too. */
+export function launchLook(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
   const v = resolved(s, platform), framing = framingIn(v);
   return {
-    camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing, ...(framing === 'bust' && { edge: v.bust_edge }) },
-    light: { yaw: Number(v.render_light_yaw), pitch: Number(v.render_light_pitch), strength: Number(v.render_light_strength) },
-    outline: v.render_outline,
+    ...previewLook(s, platform),
+    camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing,
+      head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge },
     facing: v.render_facing_mode,
-    grounding: { mode: v.render_ground_shadow },
-    steps: { gain: v.step_sounds ? Number(v.step_sounds_volume) : 0, ground: v.step_sounds_ground },
-    cloth: { enhanced: v.render_imported_physics, lightness: Number(v.render_cloth_lightness) },
+    steps: { gain: v.step_sounds ? v.step_sounds_volume : 0, ground: v.step_sounds_ground },
     weather: v.render_weather,
   };
+}
+
+/** launchLook without what only a new renderer takes. */
+export function liveRenderPayload(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
+  const { build: _, ...live } = launchLook(s, platform);
+  return live;
 }

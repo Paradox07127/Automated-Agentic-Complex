@@ -1,9 +1,7 @@
 // The camera and the poses as index.ts wires them to the host link.
-import { bustBoxPayload } from '../../common/camera-model.ts';
 import { configStore } from '../config-store.ts';
 import type { HostLink } from '../renderer/link.ts';
 import { CameraCloseupDriver, type ChatWindow, watchChatShown } from './closeup.ts';
-import { shellPlatform } from '../platform/index.ts';
 import { AvatarCamera, type CameraPorts } from './gesture.ts';
 import { AvatarPoses } from './pose.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -36,7 +34,6 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
   const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link, avatarPid: o.avatarPid });
   const unlink = o.link.on((e) => {
     if (e.kind === 'hello' || e.kind === 'lost') closeup.refresh();
-    if (e.kind === 'hello') o.link.sendSetRender(bustBoxPayload(settings(), shellPlatform()));
   });
   const poses = new AvatarPoses(o);
   return {

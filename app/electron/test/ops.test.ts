@@ -9,7 +9,6 @@ import { tmpdir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
-import setRender from '../../../protocol/C3-host-ipc/messages/c2a/set_render.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import { liveRenderPayload } from '../src/common/camera-model.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -20,6 +19,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { type OpsContext, registry, unloadedRegistry } from '../src/main/ops/index.ts';
 import { localPath } from '../src/main/platform/index.ts';
+import { takesLook } from './look-shape.ts';
 import { opsContext, saved, supervisor } from './ops-context.ts';
 
 function scratch(t: TestContext, config: unknown = {}): string {
@@ -214,12 +214,6 @@ test('a recorded hot key is saved and read back under the name the recorder gave
 const SAVED_LIVE = [...readFileSync(new URL('../../../agent/agentd/daemon/switches.py', import.meta.url), 'utf8')
   .match(/^SAVED_LIVE = \(([^)]*)\)/m)![1]!.matchAll(/"(\w+)"/g)].map((m) => m[1]!);
 
-type Shape = { type?: string; enum?: unknown[]; properties?: Record<string, unknown> };
-/** Whether the renderer takes `v`: it refuses a whole message for one value of another type. */
-const fits = (v: unknown, s: Shape): boolean => (s.enum ? s.enum.includes(v)
-  : s.properties ? Object.entries(v as object).every(([k, x]) => Object.hasOwn(s.properties!, k) && fits(x, s.properties![k] as Shape))
-    : typeof v === (s.type === 'integer' ? 'number' : s.type));
-
 test('each saved switch reaches the running agentd and renderer, or the save says it was not applied', async (t) => {
   for (const [platform, row] of [...ROWS.map((r) => ['mac', r] as const), ['windows', ROWS.find((r) => r.id === 'capHide')!] as const]) {
     const now = current({}, null, platform).values[row.key];
@@ -239,7 +233,7 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     const agentd = SAVED_LIVE.includes(row.key) || row.id.startsWith('plugins.');
     if (agentd) assert.ok(heard.includes('/settings/changed') || heard.includes('agentd'), row.id);
     const payload = liveRenderPayload(configOf(dir), platform), live = JSON.stringify(payload) !== drawn;
-    assert.ok(fits(payload, setRender), `${platform} ${row.id}: ${JSON.stringify(payload)}`);
+    assert.ok(takesLook(payload), `${platform} ${row.id}: ${JSON.stringify(payload)}`);
     if (row.restart === 'avatar') assert.ok(heard.includes('restart'), `${platform} ${row.id}`);
     else if (live || platform === 'windows') assert.ok(heard.includes(row.id === 'rnd.quality' ? 'restart' : 'render'), `${platform} ${row.id}`);
     if (['capHide', 'beh.importedPhysics', 'beh.clothLightness'].includes(row.id)) assert.ok(!heard.includes('restart'), `${platform} ${row.id}`);

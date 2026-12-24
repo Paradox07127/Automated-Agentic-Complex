@@ -64,14 +64,6 @@
             "contrast"
           ]
         },
-        "unsupported": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxBytes": 256
-          }
-        },
         "camera": {
           "type": "object",
           "properties": {
@@ -190,8 +182,7 @@
       "required": [
         "ssaa",
         "shadow_resolution",
-        "outline",
-        "unsupported"
+        "outline"
       ]
     },
     "fps": {
@@ -287,8 +278,7 @@
       "render": {
         "ssaa": 2,
         "shadow_resolution": 1024,
-        "outline": "original",
-        "unsupported": []
+        "outline": "original"
       },
       "fps": {
         "requested": 60,

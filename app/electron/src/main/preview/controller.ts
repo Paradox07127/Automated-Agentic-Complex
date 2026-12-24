@@ -25,7 +25,7 @@ interface PreviewControllerOptions {
   library(character: string): Promise<MotionLibrary | null>;
   /** The character's remembered mod settings by appearance (`avatar.modSettings.*`). */
   modSettings(character: string): Record<string, Record<string, number>>;
-  renderArgs(): string[];
+  look(): Record<string, unknown>;
   /** The dance `id` baked for the character, made first when it is not; `signal` gives up the wait. */
   dance(character: string, id: string, signal: AbortSignal): string | Promise<string>;
 }
@@ -140,14 +140,13 @@ export class PreviewController {
       throw e;
     }
     if (this.request !== expected) return false;
-    // The desktop's mod settings and render arguments as of now, so the preview draws her the same; the page shows again when
+    // The desktop's mod settings and look as of now, so the preview draws her the same; the page shows again when
     // it changes them.
     const mods = this.options.modSettings(id);
-    const renderArgs = this.options.renderArgs();
     const expression = this.expression?.character === id ? this.expression.id : null;
     return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
       appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
-      loop: loop && clip !== null, renderArgs,
+      loop: loop && clip !== null, look: this.options.look(),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(folder !== null ? { dance: { id: action!, folder } } : {}),
       ...(generated ? { generated } : {}) });

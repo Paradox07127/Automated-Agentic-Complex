@@ -42,13 +42,13 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       a.send({ type: 'camera_gesture', phase: 'began', dx: 0, dy: 0, zoom: 1 });
       a.send({ type: 'camera_gesture', phase: 'changed', dx: 10, dy: 0, zoom: 1.5 });
       a.send({ type: 'camera_gesture', phase: 'ended', dx: 0, dy: 0, zoom: 1 });
-      // 半身's box goes out at her hello, without a yaw.
-      const turns = () => a.got.filter((m) => m.type === 'set_render' && 'yaw' in (m.camera as object));
+      const turns = () => a.got.filter((m) => m.type === 'set_render');
       assert.ok(await until(2, () => turns().length >= 2), `${a.types()}`);
       const renders = turns();
       assert.deepEqual(renders[0]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, live: true });
       assert.equal(typeof renders[1]!.req, 'number');
-      assert.deepEqual(renders[1]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, sway: false, track: 'stage', framing: 'full' });
+      assert.deepEqual(renders[1]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, sway: false, track: 'stage', framing: 'full',
+        head: 0.62, size: 1, rise: 0, cover: false, edge: 'auto' });
       const saved = JSON.parse(readFileSync(configPath, 'utf8'));
       assert.deepEqual([saved.render_camera_yaw, saved.render_camera_pitch, saved.render_camera_zoom], [4, 0, 1.5]);
 
@@ -72,24 +72,3 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       rmSync(dir, { recursive: true, force: true });
     }
   });
-
-test('shellCamera sends 半身\'s box from config.json at her hello, which no launch argument carries', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json');
-  writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_head: 0.5, bust_size: 1.4, bust_rise: 0.25, bust_edge: 'fade' }));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
-  const camera = shellCamera({ link, configPath, avatarPid: () => 99, save: () => {}, restartAvatar: () => {}, figure: () => null, overlay: null, log: () => {} });
-  await link.start();
-  link.rendererStarted();
-  const a = new FakeAvatar(link, { replies: true });
-  try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: [] });
-    assert.ok(await until(2, () => a.got.some((m) => m.type === 'set_render')), `${a.types()}`);
-    assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera, { head: 0.5, size: 1.4, rise: 0.25, cover: false, edge: 'fade' });
-  } finally {
-    camera.stop();
-    a.close();
-    link.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});

@@ -46,8 +46,8 @@ export interface PreviewSelection {
   request: number;
   modSettings: Record<string, Record<string, number>> | null;
   loop: boolean;
-  /** The desktop's lookArguments (renderer/supervisor.ts); absent keeps the service's own. */
-  renderArgs?: string[];
+  /** previewLook (common/camera-model.ts); absent keeps the service's own. */
+  look?: Record<string, unknown>;
   /** Output pixels [w, h] (previewOutput); absent keeps the service's 480×576. */
   output?: [number, number];
   /** Layer ids the desktop hides; absent shows every layer. */
@@ -123,7 +123,7 @@ function eventFailure(m: Record<string, unknown>, generic: Failure): Failure {
 }
 
 const sameSelection = (a: PreviewSelection, b: PreviewSelection | null) => b !== null && JSON.stringify(a) === JSON.stringify(b);
-/** The same playback asked for again: only her look, render arguments or output differ. */
+/** The same playback asked for again: only her look or output differ. */
 const samePlayback = (a: PreviewSelection, b: PreviewSelection) =>
   a.character === b.character && a.clip === b.clip && a.generated?.take === b.generated?.take && a.loop === b.loop && a.request === b.request;
 
@@ -186,14 +186,14 @@ export class PreviewSession<S> {
       this.phase = { kind: 'loading' };
       const expected = this.nextLoad();
       const message: Record<string, unknown> = { op: 'load', package: value.package, overlay: value.overlay, character: value.character,
-        load_id: expected };
+        load_id: expected, scene_stage: 'charinfo' };
       if (value.clip !== null && !idle) message.clip = value.clip;
       if (value.generated !== undefined && !idle) message.generated = { meta: value.generated.meta, keys: value.generated.keys };
       if (value.expression !== null) message.expression = value.expression;
       if (value.appearance !== null) message.appearance = value.appearance;
       if (value.modSettings !== null) message.mod_settings = value.modSettings;
       if (value.loop && !idle) message.loop = true;
-      if (value.renderArgs !== undefined) message.render_args = value.renderArgs;
+      if (value.look !== undefined) message.look = { v: 1, type: 'set_render', ...value.look };
       if (value.output !== undefined) message.output = value.output;
       if (value.hiddenLayers !== undefined) message.hidden_layers = value.hiddenLayers;
       if (value.dance !== undefined) message.dance = value.dance.folder;

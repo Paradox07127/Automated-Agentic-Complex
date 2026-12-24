@@ -174,6 +174,76 @@
         "snow"
       ]
     },
+    "build": {
+      "type": "object",
+      "properties": {
+        "ssaa": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "temporal_aa": {
+          "type": "boolean"
+        },
+        "shadow_resolution": {
+          "enum": [
+            512,
+            1024,
+            2048
+          ]
+        },
+        "texture_anisotropy": {
+          "enum": [
+            1,
+            2,
+            4,
+            8,
+            16
+          ]
+        },
+        "render_scale": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 100
+        },
+        "model_detail": {
+          "enum": [
+            50,
+            75,
+            100
+          ]
+        },
+        "texture_limit": {
+          "enum": [
+            0,
+            512,
+            1024
+          ]
+        },
+        "bloom": {
+          "type": "boolean"
+        },
+        "character_particles": {
+          "type": "boolean"
+        },
+        "self_shadow": {
+          "type": "boolean"
+        },
+        "extra_lights": {
+          "type": "boolean"
+        },
+        "secondary_motion": {
+          "type": "boolean"
+        },
+        "sharpen": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
     "hide_on_capture": {
       "type": "boolean"
     }
@@ -222,6 +292,11 @@
     {
       "required": [
         "weather"
+      ]
+    },
+    {
+      "required": [
+        "build"
       ]
     },
     {

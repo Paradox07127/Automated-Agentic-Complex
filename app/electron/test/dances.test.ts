@@ -74,7 +74,7 @@ over('all who wait for a song share its one bake, which ends once each gave up; 
 over('the page previews a song once it is made; another song chosen meanwhile gives the first up', async ({ dances, runs }) => {
   const loads: PreviewSelection[] = [];
   const view = { place: () => {}, load: async (s: PreviewSelection) => { loads.push(s); return true; }, hide: () => {}, onReload: () => {}, progress: null, position: null } as unknown as PreviewView;
-  const page = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [],
+  const page = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), look: () => ({}),
     library: async () => ({ package: '/si', overlay: null, character: 'si', clips: [] }), dance: (c, id, signal) => dances.folder(c, id, signal) });
   const rect = { x: 0, y: 0, w: 10, h: 10 };
   const first = page.show(rect, 'mmd_1', false, 0, true);

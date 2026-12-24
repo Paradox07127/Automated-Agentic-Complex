@@ -14,8 +14,6 @@ export type Setting = {
   live?: 'appearance' | 'agentd' | 'renderer';
   /** agentd's `POST /context/privacy/preview` revoke kind: turned off, agentd deletes what was stored under it. */
   revoke?: string;
-  /** The renderer's launch argument, after `--agentic-complex-`, that sets how she is drawn. */
-  arg?: string;
   /** 恢复默认设置 leaves it as it is. */
   keep?: true;
 } & (
@@ -792,8 +790,7 @@ const TABLE = [
     ],
     "default": "1024",
     "restart": "avatar",
-    "keep": true,
-    "arg": "shadow-resolution"
+    "keep": true
   },
   {
     "key": "render_ground_shadow",
@@ -848,8 +845,7 @@ const TABLE = [
     ],
     "default": "100",
     "restart": "avatar",
-    "keep": true,
-    "arg": "model-detail"
+    "keep": true
   },
   {
     "key": "render_texture_limit",
@@ -863,8 +859,7 @@ const TABLE = [
     ],
     "default": "0",
     "restart": "avatar",
-    "keep": true,
-    "arg": "texture-limit"
+    "keep": true
   },
   {
     "key": "render_self_shadow",
@@ -873,8 +868,7 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
-    "keep": true,
-    "arg": "self-shadow"
+    "keep": true
   },
   {
     "key": "render_extra_lights",
@@ -883,8 +877,7 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
-    "keep": true,
-    "arg": "extra-lights"
+    "keep": true
   },
   {
     "key": "render_bloom",
@@ -893,8 +886,7 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
-    "keep": true,
-    "arg": "bloom"
+    "keep": true
   },
   {
     "key": "render_particles",
@@ -903,8 +895,7 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
-    "keep": true,
-    "arg": "character-particles"
+    "keep": true
   },
   {
     "key": "render_texture_filter",
@@ -920,8 +911,7 @@ const TABLE = [
     ],
     "default": "4",
     "restart": "avatar",
-    "keep": true,
-    "arg": "texture-anisotropy"
+    "keep": true
   },
   {
     "key": "battery_low_fps",
@@ -945,8 +935,7 @@ const TABLE = [
     "default": "original",
     "restart": "none",
     "keep": true,
-    "live": "renderer",
-    "arg": "outline"
+    "live": "renderer"
   },
   {
     "key": "render_light_yaw",
@@ -961,8 +950,7 @@ const TABLE = [
     "default": 0,
     "restart": "none",
     "keep": true,
-    "live": "renderer",
-    "arg": "light-yaw"
+    "live": "renderer"
   },
   {
     "key": "render_light_pitch",
@@ -976,8 +964,7 @@ const TABLE = [
     "default": 0,
     "restart": "none",
     "keep": true,
-    "live": "renderer",
-    "arg": "light-pitch"
+    "live": "renderer"
   },
   {
     "key": "render_light_strength",
@@ -991,8 +978,7 @@ const TABLE = [
     "default": 1,
     "restart": "none",
     "keep": true,
-    "live": "renderer",
-    "arg": "light-strength"
+    "live": "renderer"
   },
   {
     "key": "avatar_click",
@@ -1014,8 +1000,7 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
-    "keep": true,
-    "arg": "secondary-motion"
+    "keep": true
   },
   {
     "key": "render_imported_physics",
@@ -1025,8 +1010,7 @@ const TABLE = [
     "default": true,
     "restart": "none",
     "keep": true,
-    "live": "renderer",
-    "arg": "imported-physics"
+    "live": "renderer"
   },
   {
     "key": "step_sounds",
@@ -1078,8 +1062,7 @@ const TABLE = [
     "default": 0,
     "restart": "none",
     "keep": true,
-    "live": "renderer",
-    "arg": "cloth-lightness"
+    "live": "renderer"
   },
   {
     "key": "render_weather",

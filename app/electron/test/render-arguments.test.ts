@@ -1,33 +1,62 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { liveRenderPayload } from '../src/common/camera-model.ts';
+import { launchLook, liveRenderPayload, previewLook } from '../src/common/camera-model.ts';
+import type { Config } from '../src/common/config.ts';
 import { planSave } from '../src/common/settings.ts';
-import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
+import { rendererArguments } from '../src/main/renderer/supervisor.ts';
+import { SETTINGS } from '../../../protocol/settings/settings.generated.mts';
+import { takesLook } from './look-shape.ts';
+
+type Look = Record<string, Record<string, unknown>>;
+
+/** What a renderer launched with `settings` is given after `--agentic-complex-<name>`. */
+function launched(settings: Record<string, unknown>, platform: 'mac' | 'windows', name: string): string {
+  const args = rendererArguments({ config: { agentdStateDir: '/a', characters: [] } as unknown as Config, settings, state: {}, character: 'aster', parentPid: 1,
+    socketPath: '/s', captureDir: '/p', platform });
+  const at = args.indexOf(`--agentic-complex-${name}`);
+  assert.ok(at >= 0, name);
+  return args[at + 1]!;
+}
 
 test('presets reach both the desktop and preview, preserving independent frame and filter choices', () => {
   for (const platform of ['mac', 'windows'] as const) {
     let saved = { render_fps: '120', render_texture_filter: '8' };
-    const scales = new Set<string>();
+    const scales = new Set<unknown>();
     for (const tier of ['light', 'high']) {
       saved = { ...saved, ...planSave(saved, null, { render_quality: tier }, platform).write };
-      const desktop = renderArguments(saved, '/p'), preview = lookArguments(saved);
-      const read = (args: string[], key: string) => {
-        const index = args.indexOf('--agentic-complex-' + key);
-        assert.ok(index >= 0, key);
-        return args[index + 1]!;
-      };
-      assert.equal(read(desktop, 'render-fps'), '120');
-      for (const args of [desktop, preview]) assert.equal(read(args, 'texture-anisotropy'), '8');
-      assert.equal(read(preview, 'render-scale'), read(desktop, 'render-scale'));
-      scales.add(read(desktop, 'render-scale'));
+      const desktop = (JSON.parse(launched(saved, platform, 'look')) as Look).build!, preview = (previewLook(saved, platform) as Look).build!;
+      assert.equal(launched(saved, platform, 'render-fps'), '120');
+      assert.equal(desktop.texture_anisotropy, 8);
+      assert.deepEqual(preview, desktop);
+      scales.add(desktop.render_scale);
     }
     assert.equal(scales.size, 2, 'the quality change must reach both renders');
   }
 });
 
-test('the saved weather reaches her at a start and at a save', () => {
-  const saved = { render_weather: 'snow' }, args = renderArguments(saved, '/p');
-  assert.equal(args[args.indexOf('--agentic-complex-weather') + 1], 'snow');
-  assert.ok(planSave({}, null, saved, 'mac').effects.some((e) => e.kind === 'renderLive'));
-  assert.equal(liveRenderPayload(saved, 'mac').weather, 'snow');
+test('every setting of how she is drawn reaches her at a start with the value a save sends her, and the ones the preview shows reach it', () => {
+  const drawn = SETTINGS.filter((s) => s.live === 'renderer' || (s.restart === 'avatar' && s.key !== 'speech_expressions'));
+  const DESKTOP_ONLY = /camera|^bust_|facing|^step_|weather/;
+  assert.ok(drawn.length > 30);
+  for (const platform of ['mac', 'windows'] as const) {
+    for (const row of drawn) {
+      const view = { framing: row.key.startsWith('bust_') ? 'bust' : 'full' }, before = launchLook(view, platform), shown = previewLook(view, platform);
+      const values = row.kind === 'toggle' ? [!row.default] : row.kind === 'slider' ? [row.min, row.max] : row.kind === 'choice' || row.kind === 'dropdown' ? row.options : [];
+      for (const value of values.filter((v) => v !== row.default)) {
+        const settings = { ...view, [row.key]: value }, at = `${platform} ${row.key}=${value}`;
+        const { v, type, ...look } = JSON.parse(launched(settings, platform, 'look')) as Record<string, unknown>;
+        assert.deepEqual([v, type, takesLook(look)], [1, 'set_render', true], at);
+        assert.notDeepEqual(look, before, at);
+        const { build, ...live } = look;
+        assert.deepEqual(liveRenderPayload(settings, platform), live, at);
+        if (row.live !== 'renderer') assert.notDeepEqual(build, before.build, at);
+        assert.equal(JSON.stringify(previewLook(settings, platform)) === JSON.stringify(shown), DESKTOP_ONLY.test(row.key), at);
+      }
+    }
+  }
+});
+
+test('a start in full body has the bust\'s saved box too, for the change of view that follows', () => {
+  const { camera } = launchLook({ framing: 'full', bust_size: 1.5, bust_rise: 0.2, bust_edge: 'cut' }, 'mac') as Look;
+  assert.deepEqual([camera!.framing, camera!.size, camera!.rise, camera!.edge], ['full', 1.5, 0.2, 'cut']);
 });

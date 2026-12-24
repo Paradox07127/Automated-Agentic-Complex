@@ -19,7 +19,7 @@ FIELDS = {"toggle": {"default": {"type": "boolean"}}, "choice": {"options": TEXT
                      "format": {"enum": ["percent", "points", "degrees", "gigabytes"]}, "default": NUMBER}}
 ROW = {"id": TEXT}
 ROW_OPTIONAL = {"page": TEXT, "title": TEXT, "windowsDefault": TEXT,
-                "live": {"enum": ["appearance", "agentd", "renderer"]}, "revoke": TEXT, "arg": TEXT, "keep": {"const": True}}
+                "live": {"enum": ["appearance", "agentd", "renderer"]}, "revoke": TEXT, "keep": {"const": True}}
 
 
 def setting(kind, fields):
@@ -46,8 +46,6 @@ export type Setting = {
   live?: 'appearance' | 'agentd' | 'renderer';
   /** agentd's `POST /context/privacy/preview` revoke kind: turned off, agentd deletes what was stored under it. */
   revoke?: string;
-  /** The renderer's launch argument, after `--agentic-complex-`, that sets how she is drawn. */
-  arg?: string;
   /** 恢复默认设置 leaves it as it is. */
   keep?: true;
 } & (
