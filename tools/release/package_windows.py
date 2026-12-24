@@ -264,6 +264,9 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths}),
             dict(id='renderer', version=build_version, entrypoints={'executable': RENDERER},
                  provides=build_components.renderer_provides(), requires={}, placed={path: f'{BIN}/{path}' for path in renderer_paths})])
+        # vpk's zstd.exe aborts on an empty file that had content in the release before, and no delta is made.
+        for path in component_stage.rglob('*.py'):
+            if not path.stat().st_size: path.write_bytes(b'\n')
         references = build_components.write_manifests(component_stage, components, platform=PLATFORM)
         # Same volume: the staged trees move into place instead of being copied again.
         build_components.place_components(component_stage, components, resources, package, move=True)

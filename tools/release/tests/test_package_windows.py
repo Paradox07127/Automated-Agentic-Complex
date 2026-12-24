@@ -166,6 +166,7 @@ class PackageWindowsTests(unittest.TestCase):
                      *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-tool.exe'))):
             self.assertTrue((package / name).is_file(), name)
         self.assertEqual([p.relative_to(self.output).as_posix() for p in self.output.rglob('*.pdb')], ['symbols/efw.pdb'])
+        self.assertEqual([p.relative_to(package).as_posix() for p in package.rglob('*.py') if not p.stat().st_size], [])
 
     def test_an_existing_output_or_a_renderer_without_shaders_is_refused(self):
         self.output.mkdir()
