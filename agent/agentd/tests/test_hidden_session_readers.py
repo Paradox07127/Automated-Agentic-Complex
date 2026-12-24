@@ -10,6 +10,7 @@ import types
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.named_sessions import session_judge  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
@@ -101,6 +102,40 @@ class HiddenSessionReaders(test_server.FeedServerCase):
                     self.assertIn("orchard", text, name)
                 if rule: lists.remove("titles", rule)
                 undo()
+
+    def test_each_session_is_judged_once_and_a_card_also_by_its_own_folder_and_title(self):
+        self.watched().add("titles", "gardenproj")
+        registry = self.server.registry
+        for step in range(3):
+            for name in ("orchard", "garden", "gone"):
+                registry.ingest(claude("PostToolUseFailure", self.now + step + 1, session=name + "session", tool_name="Bash",
+                                       cwd=str(self.state / "x" / (name + "proj"))))
+        registry.forget_session("claude", "gonesession")
+        rules, judged = self.server._session_rules, []
+        def counted():
+            hides = rules()
+            return lambda row: judged.append(row["session_id"]) or hides(row)
+        self.server._session_rules = counted
+        self.now += 4
+        snapshot, shown = session_judge(self.server)
+        self.assertEqual(sorted(judged), ["gardensession", "gonesession", "orchardsession"])
+        self.assertEqual({o["session_id"] for o in snapshot["outcomes"]}, {"orchardsession", "gonesession"})
+        card = lambda name, **own: {"display_session": f"claude:{name}session", "source": "claude", "session_id": name + "session", **own}  # noqa: E731
+        for row, seen in ((card("orchard", cwd="/x/orchardproj", title=None), True), (card("orchard", cwd="/x/gardenproj", title=None), False),
+                          (card("orchard", cwd=None, title="rm gardenproj"), False), (card("garden", cwd="/x/orchardproj", title=None), False),
+                          (card("late", cwd="/x/gardenproj", title=None), False), (card("late", cwd="/x/lateproj", title=None), True)):
+            with self.subTest(row): self.assertEqual(shown(row), seen)
+
+    def test_a_session_whose_first_words_the_lists_hide_stays_hidden_and_one_in_a_hidden_folder_until_the_rule_goes(self):
+        lists = self.watched(); lists.add("titles", "payroll")
+        self.server.session_logs = SessionLogs(lambda *_: None)
+        def said(name, prompt, title=None):
+            if title: self.server.registry.set_title(("claude", name), title)
+            return self.server._log_hidden(claude("UserPromptSubmit", self.now, session=name, cwd="/x/" + name, prompt=prompt), prompt)
+        self.assertEqual([said("words", "fix payroll"), said("words", "and now this"), said("payrollfolder", "hi"), said("orchardsession", "payroll", "tests")],
+                         [True, True, True, False])
+        lists.remove("titles", "payroll")
+        self.assertEqual([said("words", "and now this"), said("payrollfolder", "hi")], [True, False])
 
     def test_a_hidden_session_that_has_the_focus_or_has_ended_is_named_by_no_reader(self):
         self.watched().add("titles", "gardenproj")

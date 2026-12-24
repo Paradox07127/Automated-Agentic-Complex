@@ -90,7 +90,7 @@ class IngestMixin:
             return False
         named = clean_title(logs.title(event.source, event.session_id)) if logs is not None else None
         prompt = clean_title(body.get("prompt")) if event.kind == "prompt_submit" and not event.agent_id else None
-        hidden = logged and self._log_hidden(event, named, prompt)
+        hidden = logged and self._log_hidden(event, prompt)
         if not hidden:
             self.record_agent_event(event, body)
         self.ingest(event, retire=self.retire_cards, hidden=hidden)
@@ -98,23 +98,16 @@ class IngestMixin:
             self._log_title(event, named, prompt, titled)
         return True
 
-    def _log_hidden(self, event, named, prompt):
-        logs = self.session_logs
-        if logs is not None and logs.hidden(event.source, event.session_id):
-            return True
-        with self.registry.cv:
-            session = self.registry.sessions.get(event.key)
-            kept = session and session.title
-        if not self.title_hidden(event.source, named or kept or prompt):
+    def _log_hidden(self, event, prompt):
+        logs, hides = self.session_logs, self._session_rules()
+        titled = any(self.session_titles(event.source, event.session_id))
+        row = {**event.to_dict(), "title": None if titled else prompt}
+        if not hides(row):
             return False
-        if logs is not None and not (named or kept):
+        # Its first words are kept nowhere, so the session is marked; its folder and host app can be judged again.
+        if logs is not None and not titled and hides({**row, "cwd": None, "origin": None}):
             logs.hide(event.source, event.session_id)
         return True
-
-    def title_hidden(self, source, title):
-        """All of them while no lists can be read."""
-        lists = self.stored_blacklist()
-        return lists is None or lists.hides({"app": source, "bundle_id": None, "url_host": None, "title": clean_title(title)})
 
     def _log_title(self, event, named, prompt, generation):
         if (named or prompt) is None or self.observation_paused():
