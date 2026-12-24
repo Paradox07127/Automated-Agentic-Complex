@@ -106,7 +106,7 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
     }, () => conversion.stopped).catch(busyReply).finally(() => (converting = null));
   };
   const binding = (id: string) => ({ character_id: id, revision: 1, voice: null, motion: { driver: 'game', source: 'global' },
-    persona: { overrides: overrides[id] ?? {}, defaults: BLANK, source: overrides[id] ? 'user' : 'package' } });
+    persona: { overrides: overrides[id] ?? {}, defaults: BLANK, user_title: null, source: overrides[id] ? 'user' : 'package' } });
   return {
     ops: { import: run } as unknown as Pick<CharacterOps, 'import'>,
     /** Their bindings, blank until the user writes them; every other character's is the mock's. */

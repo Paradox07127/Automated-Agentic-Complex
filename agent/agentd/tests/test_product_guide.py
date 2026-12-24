@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.egress import EgressPolicy  # noqa: E402
-from brain.product_guide import read_capabilities, read_diagnostics  # noqa: E402
+from character_agent.services.product_guide import read_capabilities, read_diagnostics  # noqa: E402
 from brain.release_mail import ReleaseMail  # noqa: E402
 from character_agent.services.settings import RuntimeSettings  # noqa: E402
 from daemon.error_record import FILE as ERROR_FILE  # noqa: E402

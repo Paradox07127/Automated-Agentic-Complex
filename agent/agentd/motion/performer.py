@@ -17,6 +17,7 @@ import uuid
 import fsutil
 from character_library import read_json
 from brain.egress import redact
+from brain.markers import MOTION_TEXT
 from infra import plugins
 from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
@@ -50,26 +51,11 @@ MOTION_TOOL_SCRIPT = Path(__file__).resolve().parents[1] / "motion_tool.py"
 TEST_PROMPT, TEST_SECONDS, TEST_SEED = "A person waves with the right hand.", 2.0, 0
 EVENT_REASONS = {"timeout": "timeout", "no_service": "no_service", "http_503": "busy"}
 
-MOTIONS_LIST_TOOL = {"name": "avatar_motions_list", "description":
-    "List the body motions of your current character you can play with avatar_motion: id, name, description, section, "
-    "tags and length_s (seconds) of each. Read it before avatar_motion and pick a motion by its id.",
-    "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
-
-MOTION_TOOL = {"name": "avatar_motion", "description":
-    "Play one of your own body motions on purpose, once, at its own length: action_id is an id from avatar_motions_list. "
-    "For a quick gesture inside a spoken line the [motion:...] marker still works. "
-    "A motion plays only while your body is free, and it may be refused (busy, stale, user_play, stage, unknown_action, "
-    "switched_off and so on); accepted only means it was sent, so do not describe it as done when refused.",
-    "input_schema": {"type": "object", "properties": {
-        "action_id": {"type": "string", "minLength": 1, "maxLength": 64, "description": "An id from avatar_motions_list."}},
-        "required": ["action_id"], "additionalProperties": False}}
-
 MOVES = ("left", "right", "center", "closer", "farther", "back")
 MOVE_TOOL = {"name": "avatar_move", "description":
     "Walk to another place on the user's screen and stay there: left or right side, center (front middle), closer to the "
-    "user, farther away, or back (far behind). Use it when you are to be somewhere else on the screen. To act out a way of "
-    "walking, write the [motion:...] marker instead, and never use both for the same move in one reply. A [motion:...] marker "
-    "in the same reply plays when you get there. It may be refused (already_there: you stand there or cannot go nearer, no_stage, busy, typing, stage and so on); accepted only means it was sent, so do not describe it as done when refused.",
+    "user, farther away, or back (far behind). Nothing else moves you to another place. A [motion:...] marker in the same "
+    "reply plays when you get there. It may be refused (already_there: you stand there or cannot go nearer, no_stage, busy, typing, stage and so on); accepted only means it was sent, so do not describe it as done when refused.",
     "input_schema": {"type": "object", "properties": {
         "where": {"type": "string", "enum": list(MOVES), "description": "Left and right are the user's, as seen on the screen."}},
         "required": ["where"], "additionalProperties": False}}
@@ -96,10 +82,10 @@ Clip = namedtuple("Clip", "id quality meta keys tracks length_s")
 class Performer:
     def __init__(self, settings, publish, package, cache_dir, *, offer, trace=lambda kind, trace_id, **fields: None,
                  client=None, retarget=live_retarget, clock=time.monotonic, service_url=None,
-                 stage=lambda: None, generation=None, titles=lambda: {}):
+                 stage=lambda: None, generation=None, titles=lambda: {}, off=set):
         """service_url: None when the service is off; stage() None keeps her motions in place; titles(): the names the user
-        gave her motions, by action id."""
-        self.titles = titles
+        gave her motions, by action id; off(): the ids of those the user switched off, which no marker of hers plays."""
+        self.titles, self.off = titles, off
         self.stage, self.generation = stage, generation
         self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
         self.service_url = service_url
@@ -134,9 +120,12 @@ class Performer:
         asked: the user began the turn, which its spec tells Spatial."""
         prompt = written(parts)
         texts = {"prompt": prompt} if remember else {}
+        hit = catalog.named(*parts[0], self._hers()) if len(parts) == 1 else None
+        if hit is None and not prompt.isascii():
+            self.trace("motion.fallback", trace_id, attrs={"reason": "not_english"}, texts=texts)
+            return
         if remember:
             self._recent.append(prompt)
-        hit = catalog.named(*parts[0], self._rows()) if len(parts) == 1 else None
         if hit is not None:
             self._play(*hit, parts[0][1], generation, trace_id, texts, asked=asked)
             return
@@ -152,12 +141,21 @@ class Performer:
 
     def gesture(self, parts, generation, trace_id, remember=True, asked=False):
         prompt, seconds = parts[0]
-        hit = catalog.named(prompt, seconds, self._rows())
+        hit = catalog.named(prompt, seconds, self._hers())
         if hit is not None:
             return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {}, asked=asked)
 
     def phrases(self):
-        return catalog.phrases(self._rows())
+        """What a marker may name: the phrases her motions fit, then the names of those no phrase fits or the user named."""
+        rows, titles = self._hers(), self.titles()
+        return catalog.phrases(rows) + list(dict.fromkeys(
+            row["name"] for row, _ in rows if (row["id"] in titles or not catalog.phrased(row))
+            and MOTION_TEXT.fullmatch(row["name"] or "")))
+
+    def _hers(self):
+        off, titles = self.off(), self.titles()
+        return [({**row, "name": titles.get(row["id"], row.get("name"))}, length) for row, length in self._rows()
+                if row["id"] not in off]
 
     def _rows(self):
         package = self._current()
@@ -168,27 +166,15 @@ class Performer:
                 self._playable = package.key, catalog.playable(package.root)
             return self._playable[1]
 
-    def motions(self):
-        titles = self.titles()
-        return [{"id": row["id"], "name": titles.get(row["id"], row.get("name")), "description": row.get("description"),
-                 "section": row["section"], "tags": row.get("tags") or [], "length_s": length}
-                for row, length in self._rows()]
-
-    def play_action(self, action_id, *, generation, trace_id, trace_turn_id=None, trace_epoch=None, group="tool",
-                    asked=False):
+    def play_action(self, action_id, *, generation, trace_id, group):
         length_s = next((length for row, length in self._rows() if row["id"] == action_id), None)
-        if length_s is None:
-            return {"accepted": False, "reason": "unknown_action"}
-        linkage = {"trace_turn_id": trace_turn_id, "trace_epoch": trace_epoch} if trace_turn_id else {}
-        behavior_id, reason = self._play(action_id, group, length_s, length_s, generation, trace_id, {}, linkage, asked)
-        if behavior_id is None:
-            return {"accepted": False, "reason": reason}
-        return {"accepted": True, "behavior_id": behavior_id, "length_s": length_s}
+        if length_s is not None:
+            self._play(action_id, group, length_s, length_s, generation, trace_id, {})
 
-    def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, linkage=None, asked=False):
+    def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, asked=False):
         """(behavior_id, None) of the perform Spatial admitted, else (None, its reason)."""
         spec = _perform_spec("b-ga-" + secrets.token_hex(8), "action", {"id": action_id, "length_s": length_s},
-                             generation, trace_id, linkage=linkage, asked=asked)
+                             generation, trace_id, asked=asked)
 
         def receipt(phase, reason):
             if phase == "rejected":
@@ -1078,13 +1064,12 @@ def _skin_attrs(quality):
     return {key: quality[key] for key in ("skin_offset_ratio", "skin_step_deg", "skin_node")}
 
 
-def _perform_spec(behavior_id, kind, payload, generation, trace_id, source="agent", linkage=None, asked=False):
+def _perform_spec(behavior_id, kind, payload, generation, trace_id, source="agent", asked=False):
     return {"behavior_id": behavior_id, "type": "perform", "target": None,
             "trigger": {"source": source, "event": None}, "display_session": None, "turn_id": None,
             "turn_generation": generation, "priority": PRIORITY,
             "expires_at_ms": int((time.time() + payload["length_s"] + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
-            "channels": ["full_body"], "exit": [], "trace_id": trace_id, kind: payload, **({"asked": True} if asked else {}),
-            **(linkage or {})}
+            "channels": ["full_body"], "exit": [], "trace_id": trace_id, kind: payload, **({"asked": True} if asked else {})}
 
 
 def move_spec(where, stage, generation, trace_id, linkage, asked):

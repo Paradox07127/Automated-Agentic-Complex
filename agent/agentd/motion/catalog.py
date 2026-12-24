@@ -48,13 +48,22 @@ def _members(group, found):
 
 
 def named(prompt, seconds, found):
+    """(action id, group, length) of the motion of found that prompt names by a phrase or by its own name, or None."""
     key = prompt_key(prompt)
     for group in GROUPS:
         members = _members(group, found) if prompt_key(group["en"]) == key else ()
         if members:
             length, action_id = min(members, key=lambda member: abs(member[0] - seconds))
             return action_id, group["group"], length
+    called = [(length, action["id"]) for action, length in found if action.get("name") and prompt_key(action["name"]) == key]
+    if called:
+        length, action_id = min(called, key=lambda member: abs(member[0] - seconds))
+        return action_id, "named", length
     return None
+
+
+def phrased(action):
+    return any(group["group"] in (action.get("gestures") or []) for group in GROUPS)
 
 
 def phrases(found):

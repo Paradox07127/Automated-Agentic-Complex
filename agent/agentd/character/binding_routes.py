@@ -1,7 +1,7 @@
 from brain.persona import localized
 from route_registry import CHARACTER_BINDING_PATH
 
-EDITABLE = ("user_title", "identity", "personality", "relationship", "tone_rules", "catchphrases")
+EDITABLE = ("identity", "personality", "relationship", "tone_rules", "catchphrases")
 
 
 def _overrides(body):
@@ -28,5 +28,7 @@ def route(h, method, path):
     reply = bindings.effective(cid)
     card = localized(h.server.characters.load_card(cid), h.server.reply_language_now())
     reply["persona"]["defaults"] = {key: card[key] for key in EDITABLE if key in card}
+    memory = h.server.memory
+    reply["persona"]["user_title"] = (None if memory is None else memory.title()) or card.get("user_title")
     h.json(200, reply)
     return True

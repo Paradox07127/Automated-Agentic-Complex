@@ -146,5 +146,5 @@ def _seated(server):
 
 def _perform(server, action_id, trace_id):
     motion = getattr(server, "motion", None)
-    if motion is not None and any(row["id"] == action_id for row in motion.motions()):
+    if motion is not None:
         motion.play_action(action_id, generation=server.turn_generation, trace_id=trace_id, group="card_game")

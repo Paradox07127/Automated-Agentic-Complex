@@ -41,7 +41,6 @@ export interface CharacterBindingResponse {
   motion: { driver: string; source: 'global' | 'user' };
   persona: {
     overrides: {
-      user_title?: string;
       identity?: string;
       personality?: string;
       relationship?: string;
@@ -50,13 +49,13 @@ export interface CharacterBindingResponse {
     };
     source: 'package' | 'user';
     defaults: {
-      user_title?: string;
       identity?: string;
       personality?: string;
       relationship?: string;
       tone_rules?: string[];
       catchphrases?: Array<{ phrase: string; when: string }>;
     };
+    user_title: string | null;
   };
 }
 
@@ -4132,7 +4131,6 @@ export interface CharacterBindingRequestRequest {
   motion?: { driver: 'game' | 'generated' } | null;
   persona?: {
     overrides: {
-      user_title?: string;
       identity?: string;
       personality?: string;
       relationship?: string;

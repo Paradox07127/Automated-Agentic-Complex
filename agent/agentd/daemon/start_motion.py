@@ -85,6 +85,8 @@ def start(server, args, motion_settings, mocap_settings):
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
                               titles=lambda: server.characters.motion_titles(server.character),
+                               off=lambda: {} if server.spatial.chooser is None
+                               else {key for key, on in server.spatial.chooser.switches.items() if not on},
                               client=server.vram_handoff,
                               service_url=args.motion_url if generation else None)
     server.spatial.asked_acting = server.motion.acting

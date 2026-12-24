@@ -271,8 +271,8 @@ def _document(path, category, group, prefix=""):
 @cache
 def builtin_docs():
     here = Path(__file__).resolve()
-    staged = here.parents[1] / "docs"
-    root = staged if (staged / "manual" / "index.json").is_file() else here.parents[3] / "docs"
+    staged = here.parents[2] / "docs"
+    root = staged if (staged / "manual" / "index.json").is_file() else here.parents[4] / "docs"
     docs = []
     for path in sorted((root / "manual").rglob("*.md")):
         if path.name.lower() != "readme.md":

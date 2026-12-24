@@ -5,9 +5,9 @@ import re
 import threading
 import time
 
-from character.proactive import WAITING
 from infra.localtime import WEEKDAYS
 from personal import festivals
+from sessions.registry import WAITING
 
 KINDS = ("birthday", "morning", "report")  # highest priority first
 MORNING_FROM = 5  # local hour the morning greeting opens; the report time closes it

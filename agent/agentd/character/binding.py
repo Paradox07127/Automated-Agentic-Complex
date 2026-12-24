@@ -49,6 +49,31 @@ def readable(record):
         and (persona is None or isinstance(persona, dict) and isinstance(persona.get("overrides"), dict))
 
 
+def _held(record):
+    """What effective() reads of a saved record: without interface voices that miss a field, and without the name for the
+    user that an older build kept in her persona."""
+    held = {key: value for key, value in record.items() if key not in INTERFACE_FIELDS}
+    for interface in INTERFACE_FIELDS:
+        voice = interface_voice(interface, record.get(interface))
+        if voice is not None:
+            held[interface] = voice
+    return _untitled(held)
+
+
+def _titled(record):
+    return readable(record) and record.get("persona") is not None and "user_title" in record["persona"]["overrides"]
+
+
+def _untitled(record):
+    """record with that name beside the persona, where it is kept and nothing reads it."""
+    if not _titled(record):
+        return record
+    overrides = {key: value for key, value in record["persona"]["overrides"].items() if key != "user_title"}
+    rest = {**{key: value for key, value in record.items() if key != "persona"},
+            "user_title": record["persona"]["overrides"]["user_title"]}
+    return {**rest, "persona": {"overrides": overrides}} if overrides else rest
+
+
 def interface_voice(interface, value):
     """value as a voice record of interface with only its own fields; None unless each of them holds."""
     if not isinstance(value, dict):
@@ -60,15 +85,6 @@ def interface_voice(interface, value):
             return None
         record[name] = field
     return record
-
-
-def _interface_voices_held(record):
-    held = {key: value for key, value in record.items() if key not in INTERFACE_FIELDS}
-    for interface in INTERFACE_FIELDS:
-        voice = interface_voice(interface, record.get(interface))
-        if voice is not None:
-            held[interface] = voice
-    return held
 
 
 class Bindings:
@@ -85,8 +101,22 @@ class Bindings:
         self.revision = saved["revision"]
         # set() writes back records it cannot read, for a newer build or a reinstall
         self._saved = saved["characters"]
-        self._characters = {cid: _interface_voices_held(record) for cid, record in self._saved.items()
+        self._characters = {cid: _held(record) for cid, record in self._saved.items()
                             if readable(record)}
+
+    def user_titles(self):
+        """{character: the name for the user} that an older build kept in personas, for memory to take over."""
+        with self._lock:
+            return {cid: record["persona"]["overrides"]["user_title"] for cid, record in self._saved.items() if _titled(record)}
+
+    def drop_user_titles(self):
+        with self._lock:
+            self._write({cid: _untitled(record) for cid, record in self._saved.items()})
+
+    def _write(self, saved):
+        atomic_write_json(self.path, {"revision": self.revision + 1, "characters": saved})
+        self.revision += 1
+        self._saved = saved
 
     def effective(self, cid):
         with self._lock:
@@ -138,6 +168,5 @@ class Bindings:
             kept = self._saved.get(cid) if isinstance(self._saved.get(cid), dict) else {}
             saved = {**self._saved, cid: {key: value for key, value in {**kept, **fields}.items()
                                           if key not in fields or value is not None}}
-            atomic_write_json(self.path, {"revision": self.revision + 1, "characters": saved})
-            self.revision += 1
-            self._saved, self._characters = saved, {**self._characters, cid: record}
+            self._write(saved)
+            self._characters = {**self._characters, cid: record}

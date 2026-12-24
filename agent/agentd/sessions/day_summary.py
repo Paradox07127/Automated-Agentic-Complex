@@ -6,8 +6,7 @@ from pathlib import Path
 import subprocess
 
 from sessions import git_state
-from character.proactive import WAITING
-from sessions.registry import own_app_wait
+from sessions.registry import WAITING, own_app_wait
 
 
 @functools.lru_cache(maxsize=64)

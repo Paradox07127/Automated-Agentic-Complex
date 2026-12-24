@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from support import enable_plugins
 from brain.language import ReplyLanguage
-from brain.product_guide import ProductGuideTurn, apply_config_changes, read_settings
+from character_agent.services.product_guide import ProductGuideTurn, apply_config_changes, read_settings
 from tool_gateway.registry import Offer
 from daemon.agentd_server import AgentdServer
 from daemon.arguments import carried_silence, carry_over_silence
