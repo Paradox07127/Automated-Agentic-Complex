@@ -70,6 +70,13 @@ for (const [lang, t] of Object.entries({ 'zh-Hans': zh, en, ja }))
       return [...panel.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().right > right).map((b) => b.textContent);
     });
     expect(await inside()).toEqual([]);
+    const under = await page.locator('[data-pane="mmd"] ul').first().evaluate((list) => {
+      const { bottom } = list.parentElement!.getBoundingClientRect();
+      return document.querySelector('[data-playlist]')!.getBoundingClientRect().top - bottom;
+    });
+    expect(under, 'the setlist lies over the library').toBeGreaterThanOrEqual(0);
+    const chips = page.locator('[data-mmd][data-selected] [data-kind="dance"] i').locator('..').last();
+    expect(await chips.evaluate((e) => e.scrollWidth - e.clientWidth), 'the chips run over the length').toBeLessThanOrEqual(0);
     // Another dance picked folds the result away, and the search has the key.
     await page.locator('[data-mmd] button[aria-pressed="false"]').first().click();
     await expect(key(t.library.addAll)).toBeVisible();

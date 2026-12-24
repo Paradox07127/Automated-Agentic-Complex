@@ -224,6 +224,8 @@
     "motionsNotStored": "Couldn’t write the motion settings file"
   },
   "character": {
+    "danceMaking": "First time playing “{{name}}”: getting it ready",
+    "danceNotMade": "Couldn’t get “{{name}}” ready, so the setlist stopped",
     "noLibrary": "No Operator library folder set up",
     "chooseBgm": "Choose Background Music",
     "chooseBgmMessage": "Audio to play with the motion",

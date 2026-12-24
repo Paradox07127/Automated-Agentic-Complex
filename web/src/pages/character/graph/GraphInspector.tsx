@@ -10,7 +10,6 @@ import { DEFAULT_CROSSFADE_S, shortName, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
 import { chainJoints, ghosts, type Junction } from './joints';
 import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
-import { isDance } from './library';
 import { candidates as poolCandidates, OFTEN, oftenOf, packEntries, weightOf, type Pool } from './pools';
 import { rangeText, secText } from './timing';
 import { editMark, withValue, type Marks } from './useGraphEdit';
@@ -246,8 +245,8 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const game = origin === 'game';
   const lock = <Icon name="lock" size={12} />;
   const now = c.g.chains[chain]!.map((s) => s.clip);
-  const options = index > 0 ? candidates(c.g, c.ix, now, index).filter((o) => !isDance(c.ix.clips.get(o.clip)!)) : [];
-  const after = ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => x.at === index && !isDance(c.ix.clips.get(x.clip)!));
+  const options = index > 0 ? candidates(c.g, c.ix, now, index) : [];
+  const after = ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => x.at === index);
   const roleAt = (i: number) => path.segs[i]?.role ?? '';
   const inName = into && (into.where === 'inner' ? t('graph.fromRole', { role: roleAt(index - 1) }) : t('graph.fromBase', { name: endName(into.from, c) }));
   const outName = out && (out.where === 'inner' ? t('graph.toRole', { role: roleAt(index + 1) }) : t('graph.toBase', { name: endName(out.to, c) }));
@@ -469,7 +468,7 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
   const to = c.ix.clips.get(j.to)?.stance?.start;
   const inChain = new Set(c.g.chains[gap.chain]!.map((s) => s.clip));
   const fixes = c.g.clips
-    .filter((x) => !isDance(x) && !c.ix.bases.has(x.name) && !inChain.has(x.name) && x.stance?.start === from && x.stance?.end === to)
+    .filter((x) => !c.ix.bases.has(x.name) && !inChain.has(x.name) && x.stance?.start === from && x.stance?.end === to)
     .map((x) => ({ clip: x.name, a: poseGap(c.g, c.ix, j.from, x.name), b: poseGap(c.g, c.ix, x.name, j.to) }))
     .sort((p, q) => Math.max(p.a ?? Infinity, p.b ?? Infinity) - Math.max(q.a ?? Infinity, q.b ?? Infinity) || (p.clip < q.clip ? -1 : 1));
   return (

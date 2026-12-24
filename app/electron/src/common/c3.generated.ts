@@ -44,7 +44,7 @@ export interface A2c {
       duration: number | null;
       required_reason: string | null;
       missing: string | null;
-      media?: { bgm: boolean; face: boolean; camera: boolean };
+      media?: { bgm: boolean; face: boolean };
       pose?: 'stand' | 'akimbo' | 'sit' | 'floor' | 'lie' | 'weapon';
       default_enabled?: false;
     }>;
@@ -394,6 +394,7 @@ export interface C2a {
     id: string;
     speed: 0.5 | 1 | 2;
     loop?: boolean;
+    dance?: string;
   };
   play_chain: {
     v: 1;
@@ -528,7 +529,7 @@ const A2C: Record<string, Shape> = {
   'action_played': {"type":"object","required":["v","type","play_id","id","phase","reason"],"properties":{"v":{"const":1},"type":{"const":"action_played"},"play_id":{"type":"string"},"id":{"type":"string"},"phase":{"enum":["started","completed","interrupted","rejected"]},"reason":{"type":["string","null"]},"chain":{"type":"string"}},"anyOf":[{"properties":{"phase":{"enum":["started","completed"]}}},{"properties":{"phase":{"const":"rejected"},"reason":{"enum":["missing","unknown_action","not_playable","wrong_character","releasing","switching","busy"]}}},{"properties":{"phase":{"const":"interrupted"},"reason":{"enum":["character_switch","superseded","behavior","drag","connection_lost","stopped"]}}}]},
   'action_progress': {"type":"object","required":["v","type","play_id","t_s","duration_s","paused"],"properties":{"v":{"const":1},"type":{"const":"action_progress"},"play_id":{"type":"string"},"t_s":{"type":"number"},"duration_s":{"type":"number"},"paused":{"type":"boolean"}}},
   'action_switches': {"type":"object","required":["v","type","req","character","switches","adjusted"],"properties":{"v":{"const":1},"type":{"const":"action_switches"},"req":{"type":"integer"},"character":{"type":"string"},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"adjusted":{"type":"array","items":{"type":"object","required":["id","reason"],"properties":{"id":{"type":"string"},"reason":{"enum":["required","missing"]}}}},"error":{"enum":["wrong_character","switching","not_ready"]}},"anyOf":[{"properties":{}},{"properties":{"adjusted":{}}}]},
-  'actions': {"type":"object","required":["v","type","character","actions","switches"],"properties":{"v":{"const":1},"type":{"const":"actions"},"character":{"type":"string"},"behavior_capabilities":{"type":"object","additionalProperties":{"type":"boolean"}},"actions":{"type":"array","items":{"type":"object","required":["id","name","trigger","section","duration","required_reason","missing"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"trigger":{"type":"string"},"section":{"enum":["talk","react","idle","move","touch","battle"]},"duration":{"type":["number","null"]},"required_reason":{"type":["string","null"]},"missing":{"type":["string","null"]},"media":{"type":"object","required":["bgm","face","camera"],"properties":{"bgm":{"type":"boolean"},"face":{"type":"boolean"},"camera":{"type":"boolean"}}},"pose":{"enum":["stand","akimbo","sit","floor","lie","weapon"]},"default_enabled":{"const":false}}}},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"error":{"enum":["not_ready","too_large"]}}},
+  'actions': {"type":"object","required":["v","type","character","actions","switches"],"properties":{"v":{"const":1},"type":{"const":"actions"},"character":{"type":"string"},"behavior_capabilities":{"type":"object","additionalProperties":{"type":"boolean"}},"actions":{"type":"array","items":{"type":"object","required":["id","name","trigger","section","duration","required_reason","missing"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"trigger":{"type":"string"},"section":{"enum":["talk","react","idle","move","touch","battle"]},"duration":{"type":["number","null"]},"required_reason":{"type":["string","null"]},"missing":{"type":["string","null"]},"media":{"type":"object","required":["bgm","face"],"properties":{"bgm":{"type":"boolean"},"face":{"type":"boolean"}}},"pose":{"enum":["stand","akimbo","sit","floor","lie","weapon"]},"default_enabled":{"const":false}}}},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"error":{"enum":["not_ready","too_large"]}}},
   'appearance_change_failed': {"type":"object","required":["v","type","req","id","reason"],"properties":{"v":{"const":1},"type":{"const":"appearance_change_failed"},"req":{"type":"integer"},"id":{"type":"string"},"reason":{"enum":["superseded","switching","unknown_appearance","load_failed"]}}},
   'appearance_changed': {"type":"object","required":["v","type","req","id"],"properties":{"v":{"const":1},"type":{"const":"appearance_changed"},"req":{"type":"integer"},"id":{"type":"string"}}},
   'attach': {"type":"object","required":["v","type","track_id"],"properties":{"v":{"const":1},"type":{"const":"attach"},"track_id":{"type":["string","null"]},"window_id":{"type":"integer"}}},

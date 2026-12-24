@@ -7,7 +7,6 @@ import styles from './Status.module.css';
 
 export type StatusLine =
   | { kind: 'import'; title: string | null; stage: string; done: number; total: number; fraction: number; stop: { stopping: boolean; onStop: () => void } | null }
-  | { kind: 'sync'; who: string; stage: string; done: number; total: number; fraction: number }
   | ({ kind: 'note' } & ImportNote);
 
 interface StatusProps {
@@ -42,15 +41,14 @@ export function Status({ line, end }: StatusProps) {
         )}
       </div>
     );
-  const sync = line.kind === 'sync';
   return (
-    <div className={styles.status} data-theme="dark" role="status" aria-label={t(sync ? 'status.syncAria' : 'status.importAria')}>
+    <div className={styles.status} data-theme="dark" role="status" aria-label={t('status.importAria')}>
       <span className={styles.l1}>
-        <span className={styles.what}>{sync ? t('status.syncing', { who: line.who }) : line.total > 0 ? t('status.importingCount', { count: line.total }) : line.title ? t('status.importingTitle', { title: line.title }) : t('status.importing')}</span>
+        <span className={styles.what}>{line.total > 0 ? t('status.importingCount', { count: line.total }) : line.title ? t('status.importingTitle', { title: line.title }) : t('status.importing')}</span>
         <StatusLamp onDark state="running" label={line.stage} />
         <span className={styles.sp} />
         {line.total > 0 && <span className={styles.dn}>{`${line.done}/${line.total}`}</span>}
-        {line.kind === 'import' && line.stop && (
+        {line.stop && (
           <Btn variant="text" size="mini" disabled={line.stop.stopping} disabledReason={t('status.stopping')} onClick={line.stop.onStop}>
             {t('status.stop')}
           </Btn>

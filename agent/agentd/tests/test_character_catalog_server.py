@@ -62,7 +62,7 @@ class CatalogSwitchTest(helpers.FeedServerCase):
     def test_a_record_that_does_not_read_leaves_the_rest_of_her_in_the_list(self):
         write_json(self.library.import_index("birch", "outfit"), {"imports": [
             dict(appearance="mod_rain", name="Rain", created_at="2026-12-01T00:00:00Z", removed_at=None)]})
-        dances = self.library.root / "mmd-library/index.json"; dances.parent.mkdir(); dances.write_text("{", encoding="utf-8")
+        motions = self.library.import_index("birch", "motion"); motions.parent.mkdir(parents=True); motions.write_text("{", encoding="utf-8")
         with self.assertLogs("api.character", "WARNING") as logged: _, body = self.request("GET", "/characters")
         birch = next(c for c in body["characters"] if c["id"] == "birch")
         self.assertEqual((birch["imports"], [o["id"] for o in birch["outfits"]]), (None, ["mod_rain"]))

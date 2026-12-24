@@ -52,9 +52,8 @@ export interface PreviewSelection {
   output?: [number, number];
   /** Layer ids the desktop hides; absent shows every layer. */
   hiddenLayers?: string[];
-  /** Plays `action`'s tracks (its camera and music) as the stage; set only with `action`. */
-  stage?: true;
-  action?: string;
+  /** A dance's id and baked folder, played as the stage: its camera and music, in place of `clip`. */
+  dance?: { id: string; folder: string };
 }
 
 /** The page's transport over a stage load. */
@@ -137,6 +136,7 @@ export class PreviewSession<S> {
   private played = false;
   private sequenced = false;
   private connected = false;
+  private outdated = false;
   private connectionID = 0;
   private servicePaused = false;
   private loadID = 0;
@@ -164,7 +164,12 @@ export class PreviewSession<S> {
     this.options = options;
   }
 
+  /** The service keeps the package it has read: the next load is of a new one. */
+  packagesChanged(): void { this.outdated = true; }
+
   load(value: PreviewSelection): Promise<void> {
+    if (this.outdated && this.connected) this.endConnection();
+    this.outdated = false;
     const changed = !sameSelection(value, this.selection);
     if (changed) this.recoveredAcks = false;
     if (!this.connected || changed) {
@@ -173,7 +178,7 @@ export class PreviewSession<S> {
       if (this.connect()) this.send({ op: 'view', ...(this.lastView ?? DEFAULT_VIEW) });
       // The service cannot keep a playhead across a load: a rebuild of a clip that has played draws her idle, a loop loops on,
       // a stage stands at its start again.
-      const idle = !value.stage && this.selection !== null && this.played && samePlayback(value, this.selection) && (this.sequenced || !value.loop);
+      const idle = value.dance === undefined && this.selection !== null && this.played && samePlayback(value, this.selection) && (this.sequenced || !value.loop);
       this.played = idle;
       this.sequenced = idle && this.sequenced;
       this.selection = value;
@@ -190,16 +195,13 @@ export class PreviewSession<S> {
       if (value.renderArgs !== undefined) message.render_args = value.renderArgs;
       if (value.output !== undefined) message.output = value.output;
       if (value.hiddenLayers !== undefined) message.hidden_layers = value.hiddenLayers;
-      if (value.stage) {
-        message.stage = true;
-        message.action = value.action;
-      }
+      if (value.dance !== undefined) message.dance = value.dance.folder;
       if (!this.send(message)) {
         this.fail(NOT_SENT);
         return this.settled();
       }
       // A load starts the service playing; a stage stands at its first frame, silent, until the page resumes it.
-      this.held = value.stage === true;
+      this.held = value.dance !== undefined;
       this.servicePaused = this.held;
       if (this.held) {
         this.stageAt = 0;
@@ -259,7 +261,7 @@ export class PreviewSession<S> {
 
   /** The page's pause, resume or seek of a stage load; nothing without one. */
   control(c: StageControl): void {
-    if (!this.connected || this.selection?.stage !== true) return;
+    if (!this.connected || this.selection?.dance === undefined) return;
     if (c.op === 'seek') {
       this.send({ op: 'seek', at: c.at });
       return;
@@ -414,7 +416,7 @@ export class PreviewSession<S> {
       this.recoveredAcks = true;
       this.options.log(`character preview load_id=${this.loadID} reconnecting after frame acknowledgment failed`);
       void this.load(selection).catch(() => { /* load reported the failure */ });
-      if (selection.stage) {
+      if (selection.dance !== undefined) {
         this.control({ op: 'seek', at });
         if (!held) this.control({ op: 'resume' });
       }
@@ -444,8 +446,8 @@ export class PreviewSession<S> {
         return;
       case 'position': {
         const { t, duration, playing } = message;
-        const action = this.selection?.action;
-        if (this.selection?.stage !== true || action === undefined || message.load_id !== this.loadID || typeof t !== 'number'
+        const action = this.selection?.dance?.id;
+        if (action === undefined || message.load_id !== this.loadID || typeof t !== 'number'
           || typeof duration !== 'number' || typeof playing !== 'boolean') return;
         this.stageAt = t;
         // The `pause` a hide sends brings one more.

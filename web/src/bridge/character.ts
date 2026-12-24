@@ -17,9 +17,9 @@ export interface CharacterAppearance {
   importedAt?: number;
 }
 
-/** An addition of the user's; `music` has the id of the dance or motion it plays with. */
+/** An addition of the user's; `music` has the id of the motion it plays with. */
 export interface ExportItem {
-  kind: 'outfit' | 'motion' | 'dance' | 'music';
+  kind: 'outfit' | 'motion' | 'music';
   id: string;
   name: string;
 }

@@ -98,6 +98,7 @@ const RAW: (string | Raw)[] = [
   ['plugins.motion_generation', 'features', 'create', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'features', 'create', 'plugins:motion_capture'],
   ['plugins.dance', 'features', 'create', 'plugins:dance'],
+  'danceCache',
   ['perms', 'privacy', 'permissions'],
   ['screenRecording', 'privacy', 'permissions'],
   ['accessibility', 'privacy', 'permissions'],
@@ -278,6 +279,7 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   screen_live: ['liveAppearance', 'liveModel', 'liveScope', 'liveOpenMic'],
   motion_generation: ['svc_motion', 'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight', 'motionToken'],
   motion_capture: ['svc_mocap', 'mocapToken'],
+  dance: ['danceCache'],
 };
 
 /** A plug-in's own rows without its switch: those under its card, then the rest plugins.json gives it. */

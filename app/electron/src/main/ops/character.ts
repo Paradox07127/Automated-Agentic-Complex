@@ -1,9 +1,9 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
 // and `mocap.*`.
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
-import { MMD_SYNC_IDLE, type MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
+import type { MmdScan } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
@@ -14,15 +14,14 @@ import {
 } from '../../common/character.ts';
 import { type ImportProgress, RELOADING } from '../../common/import-state.ts';
 import { isObject } from '../../common/json.ts';
-import { MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import type { PageSession } from '../../common/page.ts';
 import { WEAPON } from '../../common/placement.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
-  BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdPlanArg,
+  BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedDance, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdPlanArg,
   motionImportTitle, scannedMmd,
 } from '../../common/imports.ts';
-import { PushSource, silentSource } from '../../common/push.ts';
+import { silentSource } from '../../common/push.ts';
 import { storedModSettings, withModSettings } from '../../common/looks.ts';
 import type { SwitchOutcome } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
@@ -34,13 +33,13 @@ import { LiveFollow } from '../stream/follow.ts';
 import { readCatalogDocument } from '../catalog.ts';
 import type { Character, Roster } from '../roster.ts';
 import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS } from './avatar.ts';
-import type { OpsContext, PageOps, ToolResult } from './context.ts';
+import type { OpsContext, PageOps } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ImportedMotion, MmdDetail, ModelOrigin, MotionFileResult } from '../../../../../web/src/bridge/protocol.ts';
 import { watch } from './events.ts';
-import { holding, reloadAvatar } from './holding.ts';
+import { reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
-import { readJson, writeJson } from '../files.ts';
+import { writeJson } from '../files.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -59,7 +58,7 @@ const STALE_CHECK = () => i18n.t('appMain:shared.staleScan');
 const fail = (reason: string, detail = '') => new MotionFailureError({ reason, detail });
 /** A `{ok: false}` reply whose reason is a finished sentence (BridgeFailure's `failed`). */
 const refusal = (detail: string): { ok: false; reason: string; detail?: string } => ({ ok: false, reason: 'failed', detail });
-const EXPORT_KINDS = ['outfit', 'motion', 'dance', 'music'];
+const EXPORT_KINDS = ['outfit', 'motion', 'music'];
 const CANCELLED = { ok: false, reason: 'cancelled' } as const;
 const scanGone = () => fail('scan_gone', STALE_CHECK());
 
@@ -74,7 +73,7 @@ function packageToolFailure(stderr: string): MotionFailure {
 }
 
 /** `script`'s result line; throws its failure. */
-async function run(ctx: OpsContext, script: 'motion_tool' | 'model_tool' | 'character_tool' | 'outfit_tool', args: string[],
+async function run(ctx: OpsContext, script: 'motion_tool' | 'dance_tool' | 'model_tool' | 'character_tool' | 'outfit_tool', args: string[],
   progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<Json> {
   const keep = keepingSwitches(ctx);
   const { last, status, stderr } = await ctx.library.runTool(`${script}.py`, args, progress, signal);
@@ -142,7 +141,7 @@ async function answered<T>(work: Promise<T>): Promise<T | { ok: false; reason: s
 
 interface PickOptions { kind: PickKind; title: string; message: string; extensions: string[] }
 
-/** The dances one run of motion_tool bakes side by side; a stop loses those of the run it ends. */
+/** The dances one run of dance_tool takes in; a stop waits for the run under way, so that the dances counted stay. */
 const MMD_BATCH = 10;
 
 /** The open panels the imports ask with; null or empty when cancelled. */
@@ -200,7 +199,7 @@ function editable(ctx: OpsContext, expected: string | null) {
 async function editing<T>(ctx: OpsContext, expected: string | null,
   body: (library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T> {
   editable(ctx, expected);
-  return holding(ctx, () => {
+  return ctx.switcher.hold(() => {
     const { library, character, link } = editable(ctx, expected); // the hold may have waited for a switch
     return body(library, character, link);
   });
@@ -464,49 +463,6 @@ function keptModel(library: string, id: string): { path: string; member: string;
   }
 }
 
-interface ShellMmdSyncOptions {
-  /** config.json `character_catalog`. */
-  catalog: string;
-  runTool(script: string, args: string[], progress: (p: ImportProgress) => void, signal: AbortSignal): Promise<ToolResult>;
-  reload(signal: AbortSignal): Promise<void>;
-  current(): string | null;
-  log(line: string): void;
-}
-
-/** What a dance sync of `character` reads: the dance list, her package, and her overlay, whose mtime every publication moves. */
-function danceStamp(catalog: string, character: string): string {
-  const { root, entries } = readCatalogDocument(catalog), entry = entries.find((e) => e.id === character);
-  const list = join(root, 'mmd-library', 'index.json');
-  return [entry?.package, entry && statSync(join(root, 'user', character, entry.version), { throwIfNoEntry: false })?.mtimeMs,
-    existsSync(list) && createHash('sha256').update(readFileSync(list)).digest('hex')].join(' ');
-}
-
-/** The sync index.ts follows the switch's current character with, and the source of `mmd.onSync`. */
-export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: PushSource } {
-  const events = new PushSource('sync');
-  /** character → danceStamp after her last sync without a failure. */
-  const synced = join(dirname(o.catalog), 'mmd-library', 'synced.json');
-  const stamps = () => readJson(synced, asObject, o.log) ?? {};
-  const sync = new MmdSync({
-    run: async (character, progress, signal) => {
-      if (stamps()[character] === danceStamp(o.catalog, character)) {
-        return { character, version: '', baked: [], music: [], removed: [], failed: [] };
-      }
-      const { last, status, stderr } = await o.runTool('motion_tool.py', mmdSyncArgs(dirname(o.catalog), character), progress, signal);
-      if (status === 0) {
-        const result = mmdSyncResult(last);
-        if (result.failed.length === 0) writeJson(synced, { ...stamps(), [character]: danceStamp(o.catalog, character) }, o.log);
-        return result;
-      }
-      // The next sync needs the library lock a stopped tool holds until it has exited.
-      if (signal.aborted) return null;
-      throw new MotionFailureError(toolFailure(stderr));
-    },
-    reload: o.reload, current: o.current, send: (state) => events.send(state), log: o.log,
-  });
-  return { sync, events };
-}
-
 /** Each ops context's end of its live follow, for what takes the screen away from motion capture. */
 const liveFollowEnds = new Set<() => void>();
 
@@ -555,7 +511,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** `body` on `expected` while she is held; then she loads the package again, unless `reload` is false. */
   function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>, reload = true) {
-    return replying(() => holding(ctx, async () => {
+    return replying(() => ctx.switcher.hold(async () => {
       // Read while held, so no switch can start between the read and the tool.
       const library = libraryDir(ctx), character = await expectCurrent(ctx, expected);
       const result = await body(forHer(library, character));
@@ -575,7 +531,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function published(o: { installed: string[]; replaced: string[]; repaired?: boolean }): Promise<void> {
     rosterChanged();
     if (o.installed.length === 0) return;
-    ctx.mmdSync?.sync.installed(o.installed);
     const current = await currentCharacter(ctx), { supervisor } = ctx;
     // A renderer stopped for want of a character starts on the new roster; one showing a replaced package loads it again.
     if (current === null) {
@@ -725,7 +680,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const model = await run(ctx, 'model_tool', 'rebuild' in from ? ['rebuild', from.rebuild, ...common]
           : ['build', from.source, ...common, `--member=${from.member}`, `--name=${name}`],
         (p) => progress({ ...p, fraction: p.fraction * 0.95 }), signal);
-        return holding(ctx, async () => {
+        return ctx.switcher.hold(async () => {
           signal.throwIfAborted();
           conversion.installing = true;
           progress({ stage: 'publish', fraction: 0.95 });
@@ -800,7 +755,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const plan = (c: PackageCandidate) => ('error' in c ? null : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : 'install');
     const todo = candidates.filter((c) => plan(c) === 'install');
-    return answered(holding(ctx, async () => {
+    return answered(ctx.switcher.hold(async () => {
       // A conversion, which holds no one, may have started while the hold waited for the dance sync to stop.
       if (imports(ctx).state.running) return refusal(BUSY());
       checked = null;
@@ -876,7 +831,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Takes the last change to the library back: packages, outfits, motions, dances and their switches. */
   function undoChange(catalog: string, change: string): Promise<OpAnswer<'character.undo'>> {
     const library = ['--library', dirname(catalog)];
-    return answered(holding(ctx, async (switchTo) => {
+    return answered(ctx.switcher.hold(async (switchTo) => {
       const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
       const changed = (last?.characters ?? []) as { id: string; kind: string }[];
       const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), switchTo);
@@ -905,7 +860,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** Uninstalls `id`; `forget`: what she remembers goes first, then her imports with the package; `more`: undo takes it back with the last change. */
   function removePackage(catalog: string, id: string, forget: boolean, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
-    return answered(holding(ctx, async (switchTo) => {
+    return answered(ctx.switcher.hold(async (switchTo) => {
       const wasDamaged = await ctx.library.roster.damaged(id), left = await leave(readCatalogDocument(catalog), [id], switchTo);
       // A damaged one may be current with no renderer up to switch with; the restart below takes her away.
       if ('refused' in left && !wasDamaged) return left.refused;
@@ -1006,7 +961,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       // character_tool refuses an existing output, and a failed export must not cost the file already there.
       const partial = join(dirname(file), `.${randomUUID()}.acchar`);
       // An install over her package while the export reads it would delete files under it.
-      return answered(holding(ctx, async () => {
+      return answered(ctx.switcher.hold(async () => {
         try {
           await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial, ...without as string[]], undefined, quitting.signal);
           renameSync(partial, file);
@@ -1034,7 +989,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return onOutfit((async () => {
         needFree(ctx);
         const source = await choose();
-        return source === null ? CANCELLED : holding(ctx, () => outfitFrom(ctx, dirname(catalog), character, source, more));
+        return source === null ? CANCELLED : ctx.switcher.hold(() => outfitFrom(ctx, dirname(catalog), character, source, more));
       })());
     },
     'character.removeOutfit': ([of, id]) => {
@@ -1181,7 +1136,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   };
 }
 
-/** config.json's `plugins.dance`, the registry's default while unset: off, no `mmd.*` op asks for a file or runs motion_tool. */
+/** config.json's `plugins.dance`, the registry's default while unset: off, no `mmd.*` op asks for a file or runs dance_tool. */
 export function danceOn(ctx: { config: Pick<OpsContext['config'], 'path'> }): boolean {
   const on = asObject(configStore.peek(ctx.config.path)?.plugins)?.dance;
   return typeof on === 'boolean' ? on : DEFAULT_PLUGINS.dance;
@@ -1191,7 +1146,7 @@ function needDance(ctx: OpsContext): void {
   if (!danceOn(ctx)) throw fail('plugin_off', i18n.t('appMain:shared.danceOff'));
 }
 
-/** motion_tool `mmd-detail`'s detail as `mmd.detail` sends it (web `MmdDetail`). */
+/** dance_tool `detail`'s detail as `mmd.detail` sends it (web `MmdDetail`). */
 function mmdDetail(line: Json): MmdDetail {
   const d = line.detail as { id: string; source: string | null;
     face: { mapped: string[]; unmapped: string[]; blink_from_dance: boolean } | null; camera: { cuts: number[]; fov_deg: [number, number] } | null;
@@ -1241,6 +1196,15 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
   let scans = 0;
   /** Stops the import running now. */
   let importing: AbortController | null = null;
+  const dances = () => {
+    if (!ctx.dances) throw fail('failed', NO_LIBRARY());
+    return ctx.dances;
+  };
+  const danceArg = (value: unknown, op: string) => {
+    const id = motionID(value);
+    if (id === null) throw new BridgeFailure('bad_args', op);
+    return id;
+  };
   const waiting = (token: unknown) => {
     if (pending === null || pending.token !== token) throw scanGone();
     return pending;
@@ -1250,17 +1214,16 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
   return {
     'mmd.list': () => replying(async () => {
       needDance(ctx);
-      return { ok: true as const, entries: mmdEntries(await run(ctx, 'motion_tool', ['mmd-list', '--library', libraryDir(ctx)])) };
+      return { ok: true as const, entries: mmdEntries(await dances().list()) };
     }),
     /** Read-only: no switch hold, so it answers while another import runs. */
     'mmd.detail': ([value]) => {
-      const id = motionID(value);
-      if (id === null) throw new BridgeFailure('bad_args', 'mmd.detail');
+      const id = danceArg(value, 'mmd.detail');
       return replying(async () => {
         needDance(ctx);
-        const library = libraryDir(ctx), character = await currentCharacter(ctx);
+        const character = await currentCharacter(ctx);
         if (character === null) throw fail('failed', i18n.t('appMain:shared.noLink'));
-        return { ok: true as const, detail: mmdDetail(await run(ctx, 'motion_tool', ['mmd-detail', ...forHer(library, character), `--action=${id}`])) };
+        return { ok: true as const, detail: mmdDetail(await dances().detail(character, id)) };
       });
     },
     /** `{folder}` asks in a panel; `{drop}` takes the files of the drop that token names, once. */
@@ -1282,7 +1245,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
         const token = randomUUID(), root = importFiles(supportDir, 'mmd-scan'), dir = join(root, token);
         mkdirSync(root, { recursive: true, mode: 0o700 });
         try {
-          const scan = scannedMmd(await run(ctx, 'motion_tool', ['mmd-scan', '--source', paths[0]!, ...paths.slice(1).flatMap((p) => ['--extra', p]),
+          const scan = scannedMmd(await run(ctx, 'dance_tool', ['scan', '--source', paths[0]!, ...paths.slice(1).flatMap((p) => ['--extra', p]),
             '--unpack-to', dir], undefined, quitting.signal));
           if (serial !== scans) throw fail('cancelled');
           pending = { token, dir, scan };
@@ -1316,59 +1279,58 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       if (audio < 0) audio = of.audio.push({ path, name: basename(path) }) - 1;
       return { ok: true as const, scan, audio };
     }),
-    /** Every dance the plan names, a batch at a time: she keeps the batches made before `mmd.stopImport`, 舞蹈 off or a full disk. */
+    /** Every dance the plan names, a batch at a time: the library keeps the batches begun before `mmd.stopImport`, 舞蹈 off or a full disk. */
     'mmd.importScan': ([value]) => replying(async () => {
       needDance(ctx);
       const taken = waiting(asObject(value)?.token), plan = mmdPlanArg(value, taken.scan);
-      const dances = plan.songs.flatMap((of) => {
+      const all = plan.songs.flatMap((of) => {
         const song = taken.scan.songs[of.song]!, chosen = (list: { path: string }[], index: number | null) => (index === null ? null : list[index]!.path);
         return of.items.map(({ body, title }) => ({ source: song.bodies[body]!.path, morph: chosen(song.faces, of.face), camera: chosen(song.cameras, of.camera),
           bgm: chosen(song.audio, of.audio), bgm_start: of.audio === null ? null : of.bgmStartS, title, project: of.project, role: song.bodies[body]!.label }));
       });
       const actions: ImportedMotion[] = [], failed: ({ title: string } & MotionFailure)[] = [];
-      let left = dances;
-      return editing(ctx, null, async (library, character) => {
-        // From here the scan's folder is this import's; a new scan does not delete it.
-        pending = null;
-        const stop = importing = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
-        const file = join(importFiles(ctx.config.supportDir, 'mmd-scan'), `${randomUUID()}.json`);
-        const title = dances.length === 1 ? dances[0]!.title : i18n.t('appMain:character.dances', { count: dances.length });
-        try {
-          await imports(ctx).run('mmd', title, async (progress) => {
-            while (left.length > 0 && !signal.aborted && danceOn(ctx)) {
-              const batch = left.slice(0, MMD_BATCH), before = dances.length - left.length;
-              writeFileSync(file, JSON.stringify(batch));
-              try {
-                const { results } = await run(ctx, 'motion_tool', ['mmd-import', ...forHer(library, character), '--plan', file, ...(actions.length > 0 ? ['--same-change'] : [])],
-                  (p) => progress({ stage: p.stage, fraction: (before + p.fraction * batch.length) / dances.length,
-                    ...(dances.length > 1 && { total: dances.length, done: before + (p.done ?? 0) }) }), signal) as { results: Json[] };
-                for (const [i, result] of results.entries()) {
-                  if (result.ok !== false) actions.push(await newMotion(ctx, character, result));
-                  else {
-                    const failure = { reason: String(result.reason), detail: String(result.detail) };
-                    importFailed(ctx, batch[i]!.source, failure);
-                    failed.push({ title: batch[i]!.title, ...failure });
-                  }
+      let left = all;
+      // From here the scan's folder is this import's; a new scan does not delete it.
+      pending = null;
+      const library = libraryDir(ctx), stop = importing = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
+      const file = join(importFiles(ctx.config.supportDir, 'mmd-scan'), `${randomUUID()}.json`);
+      const title = all.length === 1 ? all[0]!.title : i18n.t('appMain:character.dances', { count: all.length });
+      try {
+        await imports(ctx).run('mmd', title, async (progress) => {
+          while (left.length > 0 && !signal.aborted && danceOn(ctx)) {
+            const batch = left.slice(0, MMD_BATCH), before = all.length - left.length;
+            writeFileSync(file, JSON.stringify(batch));
+            try {
+              const { results } = await run(ctx, 'dance_tool', ['import', '--library', library, '--plan', file],
+                (p) => progress({ stage: p.stage, fraction: (before + p.fraction * batch.length) / all.length,
+                  ...(all.length > 1 && { total: all.length, done: before + (p.done ?? 0) }) }), quitting.signal) as { results: Json[] };
+              for (const [i, result] of results.entries()) {
+                if (result.ok !== false) actions.push(importedDance(result));
+                else {
+                  const failure = { reason: String(result.reason), detail: String(result.detail) };
+                  importFailed(ctx, batch[i]!.source, failure);
+                  failed.push({ title: batch[i]!.title, ...failure });
                 }
-              } catch (e) {
-                if (signal.aborted) break;
-                // What stops the tool itself stops it for the others too.
-                const failure = motionFailure(e);
-                importFailed(ctx, batch[0]!.source, failure);
-                failed.push(...left.map((dance) => ({ title: dance.title, ...failure })));
-                left = [];
-                break;
               }
-              left = left.slice(batch.length);
+            } catch (e) {
+              if (quitting.signal.aborted) break;
+              // What stops the tool itself stops it for the others too.
+              const failure = motionFailure(e);
+              importFailed(ctx, batch[0]!.source, failure);
+              failed.push(...left.map((dance) => ({ title: dance.title, ...failure })));
+              left = [];
+              break;
             }
-          }, async () => { if (actions.length > 0) await reloadAvatar(ctx); });
-        } finally {
-          importing = null;
-          rmSync(file, { force: true });
-          rmSync(taken.dir, { recursive: true, force: true });
-        }
-        return { ok: true as const, actions, failed, left: left.length };
-      });
+            left = left.slice(batch.length);
+          }
+        });
+      } finally {
+        importing = null;
+        dances().changed();
+        rmSync(file, { force: true });
+        rmSync(taken.dir, { recursive: true, force: true });
+      }
+      return { ok: true as const, actions, failed, left: left.length };
     }),
     'mmd.stopImport': () => {
       importing?.abort();
@@ -1381,20 +1343,33 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       }
       return replying(async () => {
         needDance(ctx);
-        const choose = async () => {
-          const bgm = choice === 'pick' ? await pickAudio() : null;
-          return choice === 'pick' && bgm === null ? null : { bgm };
-        };
-        return choosing(ctx, null, choose, async ({ bgm }, library, character) => {
-          needDance(ctx);
-          const changed = await imports(ctx).run('mmd', bgm === null ? '' : motionImportTitle(bgm), async (progress) => importedMotion(await run(ctx,
-            'motion_tool', ['mmd-media', ...forHer(library, character), `--action=${action}`, ...(bgm === null ? ['--no-bgm'] : ['--bgm', bgm,
-              ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])])], progress, quitting.signal)), () => reloadAvatar(ctx));
-          return { ok: true as const, action: changed };
-        });
+        const bgm = choice === 'pick' ? await pickAudio() : null;
+        if (choice === 'pick' && bgm === null) return CANCELLED;
+        needDance(ctx);
+        return { ok: true as const, action: importedDance(await dances().change('media', action, bgm === null ? ['--no-bgm']
+          : [`--bgm=${bgm}`, ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])])) };
       });
     },
-    'mmd.syncState': () => ctx.mmdSync?.sync.state ?? MMD_SYNC_IDLE,
-    'mmd.onSync': watch('mmd.onSync', ctx.mmdSync?.events ?? silentSource),
+    'mmd.rename': ([value, title]) => {
+      const id = danceArg(value, 'mmd.rename'), name = motionTitle(title);
+      if (name === null) throw new BridgeFailure('bad_args', 'mmd.rename');
+      return replying(async () => ({ ok: true as const, title: (await dances().change('rename', id, [`--title=${name}`])).title as string }));
+    },
+    /** `mmd.restore` brings it back for some days. */
+    'mmd.remove': ([value]) => {
+      const id = danceArg(value, 'mmd.remove');
+      return replying(async () => {
+        await dances().change('remove', id);
+        return { ok: true as const };
+      });
+    },
+    'mmd.restore': ([value]) => {
+      const id = danceArg(value, 'mmd.restore');
+      return replying(async () => {
+        await dances().change('restore', id);
+        return { ok: true as const };
+      });
+    },
+    'mmd.onBake': watch('mmd.onBake', ctx.dances?.events ?? silentSource),
   };
 }

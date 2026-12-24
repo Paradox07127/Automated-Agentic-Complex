@@ -4,7 +4,7 @@
 
 ## Overview
 
-The app imports VMD, BVH, glTF/GLB, VRMA and FBX motion into the current Operator with `agent/agentd/motion_tool.py import`. Every format goes through `motion_import.pipeline.import_file`, and the result is `endfield-motion-import/v1`.
+The app imports BVH, glTF/GLB, VRMA and FBX motion into the current Operator with `agent/agentd/motion_tool.py import`; a VMD is a dance, which `agent/agentd/dance_tool.py` keeps in the dance library every Operator shares, outside the Operator packs. Every format goes through `motion_import.pipeline.import_file`, and the result is `endfield-motion-import/v1`.
 
 In the app, import motion from Operator › Motions, or drop a `.vmd` (into the dance library) or a `.bvh` / `.vrma` (into the current Operator's motions) directly onto the desktop Operator.
 
@@ -32,14 +32,16 @@ The existing Kimodo service accepts timed ground-plane root paths and end-effect
 
 The whole package of an MMD song (a folder, a ZIP or several selected files) can be imported into the shared dance library at once; it may hold several body motions, lip-sync VMDs, several cameras and several audio tracks:
 
-- `motion_tool.py mmd-scan` sorts the files first: a VMD with bone keys is a body, one with only camera keys a camera, one with only morph keys a lip-sync (face) VMD; audio goes by suffix, and the rest is listed as ignored. A folder is walked recursively, skipping hidden entries and `__MACOSX`; a ZIP is extracted into a temporary folder.
+- `dance_tool.py scan` sorts the files first: a VMD with bone keys is a body, one with only camera keys a camera, one with only morph keys a lip-sync (face) VMD; audio goes by suffix, and the rest is listed as ignored. A folder is walked recursively, skipping hidden entries and `__MACOSX`; a ZIP is extracted into a temporary folder.
 - Each body is labelled by the part of its file name that differs from the other bodies' (`…_SampleDancerA_v1.1[f-19].vmd` and `…_SampleDancerB_v1.1[f-19].vmd` become `SampleDancerA` and `SampleDancerB`).
 - A trailing `[fN]` on a body VMD's stem (such as `[f-19]` or `[f4930]`) places the motion at frame N of the song (30 fps), so the music offset defaults to N / 30 seconds. It may be negative: the music then starts after that many seconds of silence.
 - When the selection holds several songs, the scan sorts the files into songs by folder (`motion/mmd_songs.py`), each with its own bodies, lip sync, cameras, audio and default choices; a ZIP inside counts as a folder.
 - By default the longest body, the longest camera, the first audio track and the lip-sync VMD whose name contains the chosen body's label (or the only one) are chosen; the page lets you change each.
-- `motion_tool.py import` takes the lip-sync VMD as `--morph` and the camera VMD as `--camera`, both only with a VMD body; `--project` and `--role` record the song title and this body's role. Several dropped files or a ZIP are sorted the same way and take the same default choices; files left out become `ignored_file` warnings instead of failing for "more than one".
-- The page imports in batches with `motion_tool.py mmd-import --plan <file>` (10 dances a batch, a few baked at the same time, one publish for the batch); one that fails leaves the others, and the result lists each dance.
-- `motion_tool.py mmd-media` gives a library song other music or another offset: it swaps only the music, without baking it again, and keeps its id; the current Operator's row gets it at once, the other Operators on their next `mmd-sync`, which swaps only the music.
+- The page imports in batches with `dance_tool.py import --plan <file>`: it checks the files and keeps one copy, the VMDs compressed and the music as it is; it bakes nothing and touches no Operator pack. One that fails leaves the others, and the result lists each dance. Files left out become `ignored_file` warnings.
+- The library is `<character library>/mmd-library/`: `index.json` lists the songs, `sources/` holds the source files, `cache/<dance id>/` the baked results.
+- The first time an Operator plays a dance, `dance_tool.py bake` bakes it for her skeleton: `body.json`, `body.keys`, `face.json` with lip sync and `camera.json` with a camera; every Operator shares one `music.wav`. The shell passes that folder to the renderer as `dance` of `play_action`. The setlist bakes its next dance ahead. A changed Operator pack is baked for again; a dance that cannot be baked is recorded in `failed.json`.
+- Over the "Dance Cache Limit" of the settings, the dances not played for longest go first.
+- `dance_tool.py media` gives a song other music or another offset: it makes only the music again, without baking, and keeps the id.
 - Limits: a ZIP file is at most 512 MiB and holds at most 2000 files, 1 GiB unpacked; a folder holds at most 10,000 files.
 
 ## Formats
@@ -57,7 +59,7 @@ The whole package of an MMD song (a folder, a ZIP or several selected files) can
 - `fbx` is read by `fbx-tool`. The app ships this tool; in a source checkout, `build.sh` or `build.bat` in `characters/agentic_complex_build/motion_import/native/` builds it at first use (macOS needs clang, Windows a Visual Studio with the C++ x64 tools).
 - `zip` is recognized but not imported (`unsupported_format: zip`). On the app side, `agent/agentd/motion/zip_import.py` unpacks ZIP files.
 - `generated` is a motion the Operator generated and played: `EFGEN001`, a u32 little-endian length n, n bytes of the UTF-8 clip document (`metal-actor-clip-v1`), then its EFKEY001 keys. Its curves already drive the Operator's native skeleton, so it is installed as it is (`retarget: "generated"`); the clip keeps the generated `curve_provenance.kind`, which the motion graph reads as a generated clip. When you click **Add to Library** on a favorited motion under Operator › Motions › Generate, agentd's `POST /motions/library/<id>/table` writes it to such a file and imports it.
-- VMD is retargeted by `import_vmd.import_motion` (`retarget: "mmd-vmd"`). Other formats are first read into a `MotionTake` on the canonical joints, resampled to 30 fps, then baked by `motion_import/bake.py` onto the Operator's native skeleton by bone direction (`retarget: "humanoid-bone-direction"`).
+- VMD is retargeted by `import_vmd.bake_dance`. Other formats are first read into a `MotionTake` on the canonical joints, resampled to 30 fps, then baked by `motion_import/bake.py` onto the Operator's native skeleton by bone direction (`retarget: "humanoid-bone-direction"`).
 
 ## Retargeting
 
@@ -72,7 +74,7 @@ The whole package of an MMD song (a folder, a ZIP or several selected files) can
 
 Limits:
 
-- One motion, music track or face clip is at most 360 seconds (`MAX_SECONDS` in `motion_import/take.py`, which `motion_tool.py` also checks a VMD against before importing it); imports are 30 fps.
+- One motion, music track or face clip is at most 360 seconds (`MAX_SECONDS` in `motion_import/take.py`, which the dance library also checks a VMD against); imports are 30 fps.
 - A ZIP file is at most 512 MiB and holds at most 2000 files, 1 GiB unpacked; a folder holds at most 10,000 files.
 - File size: VMD and BVH 64 MiB, glTF/GLB/VRMA 256 MiB, background music 256 MiB.
 - Samples: for BVH and glTF, frames × joints/nodes is at most 4,000,000; BVH has at most 512 joints.
@@ -81,8 +83,8 @@ Coverage:
 
 - Body and root motion: imported for every importable format.
 - Fingers: VMD fingers are retargeted (`fingers: "retargeted"`). Other formats retarget fingers too when the finger bones map; otherwise they stay at rest (`fingers: "rest"`, warning `fingers_rest`).
-- Expressions: VMD expressions (the body VMD's own, or a lip-sync VMD given as `--morph`) go into `tracks.face`. VRMA expressions and glTF morph weights go there too: `mmd/expression-names.json` maps VRM's preset expressions (happy, angry, sad, relaxed, surprised, aa/ih/ou/ee/oh, blink) and the morph names of VRoid and ARKit onto the Operator's face, and MMD morph names are known as well. `source.expressions` lists every name in the file; those that match nothing are in `tracks.face.unmapped`, with the warning `expressions_not_applied`; so are lookLeft/Right/Up/Down, because her own gaze decides where the eyes look.
-- Camera: a VMD camera goes into `tracks.camera`; other formats import no camera.
+- Expressions: VMD expressions (the body VMD's own and a lip-sync VMD's) are baked with the dance. VRMA expressions and glTF morph weights go into `tracks.face`: `mmd/expression-names.json` maps VRM's preset expressions (happy, angry, sad, relaxed, surprised, aa/ih/ou/ee/oh, blink) and the morph names of VRoid and ARKit onto the Operator's face, and MMD morph names are known as well. `source.expressions` lists every name in the file; those that match nothing are in `tracks.face.unmapped`, with the warning `expressions_not_applied`; so are lookLeft/Right/Up/Down, because her own gaze decides where the eyes look.
+- Camera: only a dance has one (a camera VMD); other formats import no camera.
 - VRMA `lookAt` is ignored; VRMA translation channels other than hips, and all scale channels, are ignored (`translation_ignored`, `scale_ignored`).
 
 ## VMD import
@@ -96,8 +98,8 @@ Coverage:
 ### Coverage and limits
 
 - Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK. Retargeting reads the project's own standard MMD control skeleton as the source, so a motion made for a model of other proportions can look off.
-- Expressions: when the VMD has morphs and the Operator pack has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs to `animation/face/<clip>.json` and registers it in the expression library `facial-animations.json`; the host plays it with the motion. A `mmd-morph-map.json` in the package overrides the default mapping.
-- Camera: when `motion_tool.py`'s import recognizes a camera VMD among the input files, `import_vmd.py` writes `animation/camera/<clip>.json`; the host frames by it in the stage box only with `set_render.camera.track` set to `stage`.
+- Expressions: when the VMD has morphs and the Operator pack has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs to `face.json`, which the host plays with the dance. A `mmd-morph-map.json` in the package overrides the default mapping.
+- Camera: with a camera VMD, `import_vmd.py` writes `camera.json`; the host frames by it in the stage box only with `set_render.camera.track` set to `stage`.
 - Lights and PMX models are not imported, and there is no full MMD physics.
 - Portrait framing keeps the Operator's original composition; large sideways moves or stretches can leave the frame.
 

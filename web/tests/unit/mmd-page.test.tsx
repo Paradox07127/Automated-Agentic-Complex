@@ -14,7 +14,7 @@ let bridge: AgenticComplexBridge;
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 const DANCE: MmdEntry = {
   id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, hasBgm: true, hasCamera: true, hasFace: false, project: null, role: null, createdAt: '',
-  characters: [{ id: 'si', state: 'baked', reason: null }],
+  failed: {},
 };
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
@@ -33,7 +33,7 @@ afterEach(() => {
 
 async function mount(search = '') {
   render(<div data-preview-layer="" />);
-  mountPage(() => <MmdPage shell={SHELL} />, `/?still=1${search}`);
+  mountPage(() => <MmdPage shell={SHELL} />, `/?still=1${search}`, { toasts: true });
   await screen.findByRole('region', { name: '舞蹈库' });
 }
 
@@ -58,8 +58,9 @@ describe('舞蹈 page', () => {
     const play = vi.spyOn(bridge.avatar, 'playAction');
     const stop = vi.spyOn(bridge.avatar, 'stopAction');
     await mount();
-    await click(within(await screen.findByRole('radiogroup', { name: '播放方式' })).getByRole('radio', { name: '循环' }));
-    await click(within(screen.getByRole('radiogroup', { name: '播放速度' })).getByRole('radio', { name: '2×' }));
+    const bar = within(await screen.findByRole('group', { name: '桌面演出' }));
+    await click(within(bar.getByRole('radiogroup', { name: '播放方式' })).getByRole('radio', { name: '循环' }));
+    await click(within(bar.getByRole('radiogroup', { name: '播放速度' })).getByRole('radio', { name: '2×' }));
     await click(screen.getByRole('button', { name: '桌面播放' }));
     expect(play).toHaveBeenCalledWith('mmd_a', 2, { loop: true });
     await click(await screen.findByRole('button', { name: '停止桌面播放' }));
@@ -79,8 +80,8 @@ describe('舞蹈 page', () => {
     for (const figure of ['表情已映射', '次切镜', '视场角']) expect(facts.includes(figure)).toBe(dev);
   });
 
-  it('删除 says every character loses the dance and deletes only once confirmed', async () => {
-    const remove = vi.spyOn(bridge.character, 'removeMotion');
+  it('删除 says every character loses the dance, deletes only once confirmed, and its notice brings the dance back', async () => {
+    const remove = vi.spyOn(bridge.mmd, 'remove'), restore = vi.spyOn(bridge.mmd, 'restore');
     await mount();
     const key = await screen.findByRole('button', { name: '删除…' });
     await waitFor(() => expect(key.getAttribute('aria-disabled')).toBeNull());
@@ -89,7 +90,70 @@ describe('舞蹈 page', () => {
     expect(dialog.textContent).toContain('所有角色');
     expect(remove).not.toHaveBeenCalled();
     await click(within(dialog).getByRole('button', { name: '删除' }));
-    expect(remove).toHaveBeenCalledWith('si', 'mmd_a');
+    expect(remove).toHaveBeenCalledWith('mmd_a');
+    await click(await screen.findByRole('button', { name: '撤销' }));
+    expect(restore).toHaveBeenCalledWith('mmd_a');
+  });
+
+  it('draws only the rows in reach of 2000 dances, and any of them can be searched for and picked', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: Array.from({ length: 2000 }, (_, i) => ({ ...DANCE, id: `mmd_${i}`, title: `舞蹈 ${i}` })) });
+    await mount();
+    const list = await screen.findByRole('list', { name: '舞蹈' });
+    expect(list.querySelectorAll('[data-mmd]').length).toBeLessThan(60);
+    fireEvent.change(screen.getByLabelText('搜索舞蹈'), { target: { value: '舞蹈 1987' } });
+    await waitFor(() => expect([...list.querySelectorAll('[data-mmd]')].map((r) => r.getAttribute('aria-label'))).toEqual(['舞蹈 1987']));
+  });
+
+  it('a dance that cannot be made for her says why and offers neither play nor the setlist; another character is not told', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, failed: { si: 'missing_bones' } }, { ...DANCE, id: 'mmd_b', title: '舞蹈乙', failed: { cedar: 'missing_bones' } }] });
+    const detail = vi.spyOn(bridge.mmd, 'detail');
+    await mount();
+    const row = await screen.findByRole('group', { name: '舞蹈甲' });
+    expect(row.hasAttribute('data-failed')).toBe(true);
+    expect(within(row).queryByRole('button', { name: '加入演出列表' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '桌面播放' })).toBeNull();
+    expect(detail).not.toHaveBeenCalled();
+    expect(within(screen.getByRole('group', { name: '舞蹈乙' })).getByRole('button', { name: '加入演出列表' })).toBeTruthy();
+  });
+
+  it('says a dance is being made while the preview waits for it', async () => {
+    let tell!: Parameters<typeof bridge.mmd.onBake>[0];
+    vi.spyOn(bridge.mmd, 'onBake').mockImplementation((cb) => ((tell = cb), () => {}));
+    await mount();
+    await screen.findByRole('group', { name: '舞蹈甲' });
+    await act(async () => tell([{ id: 'mmd_a', fraction: 0.4 }]));
+    expect(screen.getByText(/^首次播放/)).toBeTruthy();
+    await act(async () => tell([]));
+    expect(screen.queryByText(/^首次播放/)).toBeNull();
+  });
+
+  it('a long wait for a dance being made is not told a second time as a slow read', async () => {
+    let tell!: Parameters<typeof bridge.mmd.onBake>[0];
+    vi.spyOn(bridge.mmd, 'onBake').mockImplementation((cb) => ((tell = cb), () => {}));
+    vi.spyOn(bridge.mmd, 'detail').mockReturnValue(new Promise(() => {}));
+    const slow = () => /仍在读取/.test(document.body.textContent!);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mount();
+      await screen.findByRole('group', { name: '舞蹈甲' });
+      await act(async () => tell([{ id: 'mmd_a', fraction: 0.4 }]));
+      await act(() => vi.advanceTimersByTimeAsync(12_000));
+      expect(slow()).toBe(false);
+      await act(async () => tell([]));
+      await act(() => vi.advanceTimersByTimeAsync(12_000));
+      expect(slow()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('brings a dance picked out of sight, as an import does, into the list’s view', async () => {
+    const seen: (string | undefined)[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) { seen.push(this.dataset.mmd); });
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [DANCE, { ...DANCE, id: 'mmd_b', title: '舞蹈乙' }] });
+    await mount();
+    await click(within(await screen.findByRole('group', { name: '舞蹈乙' })).getByRole('button', { name: /舞蹈乙/ }));
+    expect(seen.at(-1)).toBe('mmd_b');
   });
 
   it('with 舞蹈 off reads no dance and scans no dropped file', async () => {

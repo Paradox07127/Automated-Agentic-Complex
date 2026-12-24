@@ -13,6 +13,7 @@ import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { registry } from '../src/main/ops/index.ts';
 import { HostLink, LINK_TIMING } from '../src/main/renderer/link.ts';
+import type { OpsContext } from '../src/main/ops/context.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { opsContext } from './ops-context.ts';
 import { settle, sleep, until } from './wait.ts';
@@ -110,8 +111,12 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
   const config = join(dir, 'config.json');
   writeFileSync(config, JSON.stringify({ plugins: { dance: true }, motion_playlist: { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 } }));
   const userPlays: boolean[] = [];
+  /** The dances being made, oldest first: mmd_a is made already, mmd_b never. */
+  const bakes: { signal: AbortSignal; made(): void; failed(): void }[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, timeScale: WAIT_OUT_SCALE,
-    fps: () => ({ userFps: 60, batteryLow: false }), onUserPlay: (playing) => userPlays.push(playing), log: () => {} });
+    fps: () => ({ userFps: 60, batteryLow: false }), onUserPlay: (playing) => userPlays.push(playing), log: () => {},
+    dance: (_character, id, signal) => (id === 'mmd_a' ? '/cache/mmd_a' : id !== 'mmd_b' ? null
+      : new Promise((resolve, reject) => bakes.push({ signal, made: () => resolve('/cache/mmd_b'), failed: () => reject(new Error('no bones')) }))) });
   await link.start();
   link.rendererStarted();
   const stage = new Stage();
@@ -126,7 +131,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.hello !== null && link.currentCharacter === 'aster'));
   };
-  const ctx = opsContext(dir, { avatar: link });
+  const ctx = opsContext(dir, { avatar: link, dances: { list: async () => ({ entries: [{ id: 'mmd_a', failed: {} }, { id: 'mmd_b', failed: {} }] }), ahead: () => {} } as unknown as OpsContext['dances'] });
   const ops = registry(ctx), ringOps = registry({ ...ctx, surface: 'stack' });
   const page = new PageSession(() => {});
   /** The main window's ops, and the desktop's over the same link. */
@@ -158,6 +163,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
     for (let i = 0; i < 200; i += 1) {
       await sync();
       if (stage.lists > 0) stage.answerLists();
+      else if (bakes.length > 0) bakes.shift()![rng() < 0.8 ? 'made' : 'failed']();
       else if (stage.plays.length > 0) stage.answer(rng() < 0.7 ? 'start' : 'reject');
       else if (Date.now() - stage.lastBusy < LINK_TIMING.playRetry * 1000 * WAIT_OUT_SCALE + 40) await sleep(10);
       else return;
@@ -229,8 +235,8 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
           trace.push('her play completes');
           stage.complete();
         } else if (r < 0.91) {
-          trace.push('she sends the action list');
-          stage.answerLists();
+          trace.push('the oldest dance is made');
+          bakes.shift()?.made();
         } else if (r < 0.96) {
           trace.push('her renderer restarts');
           a!.close();

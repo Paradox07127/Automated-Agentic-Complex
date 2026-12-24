@@ -21,7 +21,7 @@ import { ExportRows } from './ExportRows';
 import { freedOf } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
-import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
+import { currentOf, RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
 import { useRoster } from '../../data/roster';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
@@ -93,7 +93,6 @@ export function CharacterPage() {
   const mmd = pane === 'mmd';
   const bridge = getBridge();
   const host = useHostCharacter();
-  useMmdSync();
 
   const list = useRoster();
   // No catalog when the shell does not implement the op.

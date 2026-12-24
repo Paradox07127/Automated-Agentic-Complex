@@ -203,7 +203,7 @@ const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${i
 export { guideDemo } from './guideDemo';
 
 const EXPORT_SAMPLE: ExportItem[] = [
-  { kind: 'motion', id: 'generated_wave', name: '挥手致意' }, { kind: 'dance', id: 'mmd_jile', name: '极乐净土' }, { kind: 'music', id: 'mmd_jile', name: '极乐净土' },
+  { kind: 'motion', id: 'generated_wave', name: '挥手致意' }, { kind: 'motion', id: 'bvh_bow', name: '鞠躬' }, { kind: 'music', id: 'bvh_bow', name: '鞠躬' },
 ];
 
 export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge {
@@ -478,7 +478,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         if (id === SWITCH_REJECT.id) return { ok: false, stage: SWITCH_REJECT.stage, reason: SWITCH_REJECT.reason };
         character = id;
         avatar.character = id;
-        imports.switched(id);
         publish();
         return { ok: true };
       },
@@ -494,7 +493,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       lastChange: async () => null,
       undo: async () => ({ ok: false, reason: 'nothing_to_undo' }),
       exportContents: async (id) => {
-        const moves = id !== character ? [] : [...EXPORT_SAMPLE, ...imports.actions().map((a) => ({ kind: a.id.startsWith('mmd_') ? 'dance' as const : 'motion' as const, id: a.id, name: a.label }))];
+        const moves = id !== character ? [] : [...EXPORT_SAMPLE, ...imports.actions().map((a) => ({ kind: 'motion' as const, id: a.id, name: a.label }))];
         const looks = [...CHARACTER_LOOKS[id] ?? [], ...outfit.looks(id)].filter((l) => l.kind === 'imported').map((l) => ({ kind: 'outfit' as const, id: l.id, name: l.name }));
         return { ok: true, items: [...looks, ...moves], voice: true };
       },

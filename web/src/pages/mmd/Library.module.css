@@ -1,10 +1,17 @@
-/* 舞蹈库 (.cr-hd, .cr-dl): the section heading with its filter and 导入 MMD…, then one dark row per dance; the selected one opens its inspector under it. */
+/* 舞蹈库 (.cr-hd, .cr-dl): the section heading with 导入 MMD…, then one dark row per dance; the selected one opens its inspector under it. */
 .hd {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-8);
   min-width: 0;
   margin-bottom: var(--ef-sp-2);
+}
+
+/* The list scrolls under its heading and search, so that the setlist below stays in reach of a long library. */
+.scroll {
+  flex: 0 1 auto;
+  min-height: 120px;
+  overflow: hidden auto;
 }
 
 .list {
@@ -29,8 +36,8 @@
   text-overflow: ellipsis;
 }
 
-/* Not synced for her (.cr-dl.dim): the name and the length fade. */
-.row:not([data-state='baked']) :is(.nm, :global(.num)) {
+/* One she cannot play (.cr-dl.dim): the name and the length fade. */
+.row[data-failed] :is(.nm, :global(.num)) {
   color: var(--ef-k-w55);
 }
 
@@ -41,20 +48,6 @@
   color: var(--ef-danger-text);
   font-size: var(--ef-fs-caption);
   text-overflow: ellipsis;
-}
-
-/* 待同步: a spinner and the word in amber, before the length. */
-.wait {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ef-sp-5);
-  color: var(--ef-kit-load-fill);
-  font-size: var(--ef-fs-caption);
-}
-
-.wait > svg {
-  flex: none;
-  animation: var(--spin) 1s linear infinite;
 }
 
 /* A row's end mark: its place in the setlist on a 24 px yellow square, or a 24 px white round +. */

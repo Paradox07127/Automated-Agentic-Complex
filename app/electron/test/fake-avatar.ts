@@ -93,7 +93,7 @@ export class FakeAvatar {
       this.send({ type: 'actions', character: 'aster', switches: { wave: true, walk: true },
         actions: [{ id: 'wave', name: '挥手', section: 'react', duration: 2, trigger: '点击', required_reason: null, missing: null },
           { id: 'walk', name: '走', section: 'move', duration: null, trigger: '自动', required_reason: '移动', missing: null,
-            default_enabled: false, media: { bgm: false, face: true, camera: false } }] });
+            default_enabled: false, media: { bgm: false, face: true } }] });
     }
     if (m.type === 'play_action') {
       this.send(m.id === 'wave' ? { type: 'action_played', play_id: m.play_id, id: m.id, phase: 'started', reason: null }

@@ -21,7 +21,7 @@ export type Setting = {
 } & (
   | { kind: 'toggle'; default: boolean }
   | { kind: 'choice' | 'dropdown'; options: readonly string[]; default: string }
-  | { kind: 'slider'; min: number; max: number; step: number; /** `percent` is ×100 with %, `points` as is with %. */ format: 'percent' | 'points' | 'degrees'; default: number }
+  | { kind: 'slider'; min: number; max: number; step: number; /** `percent` is ×100 with %, `points` as is with %. */ format: 'percent' | 'points' | 'degrees' | 'gigabytes'; default: number }
   | { kind: 'hotkey' | 'text'; default: string });
 
 const TABLE = [
@@ -724,6 +724,18 @@ const TABLE = [
     "default": true,
     "restart": "none",
     "keep": true
+  },
+  {
+    "key": "dance_cache_gb",
+    "id": "danceCache",
+    "page": "features/create",
+    "kind": "slider",
+    "min": 1,
+    "max": 50,
+    "step": 1,
+    "format": "gigabytes",
+    "default": 5,
+    "restart": "none"
   },
   {
     "key": "render_camera_yaw",

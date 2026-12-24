@@ -1,9 +1,8 @@
-"""Compile a VMD onto a character's native rig, into its overlay stage."""
+"""A VMD baked onto a character's native rig, and an imported motion's clips written into her overlay stage."""
 from pathlib import Path, PurePosixPath
 import contextlib
 import math
 import os
-import shutil
 import struct
 import subprocess
 import sys
@@ -15,10 +14,9 @@ from character_library import read_json, write_json, need
 from infra.platform import plain_path
 from . import native_library
 from .common import clip_name
-from .package_copy import slug, unique
 from .stance import stances
 from .motion_import.edit import write_document
-from .motion_import.take import FPS, MAX_SECONDS, audio_track, report_document
+from .motion_import.take import FPS, MAX_SECONDS
 from .motion_graph import FILE as GRAPH,pack_graph,write_graph
 
 MAX_MUSIC_BYTES = 256 * 1024**2
@@ -69,6 +67,26 @@ def vmd_info(path):
     last = lambda *columns: max((int(c.max()) for c in columns if len(c)), default=0)
     return dict(bones=len(bones), cameras=len(cameras), morphs=len(np.unique(column(1, 23, 'S15', 0))),
                 model=decode_name(data[30:50]), frames=last(bones, morphs) if len(bones) or len(morphs) else last(cameras))
+
+
+def dance_info(body, morph=None, camera=None):
+    """{seconds, has_face, whole} of a dance's VMDs, read without a bake: whole is False when the end of one was left out."""
+    import numpy as np
+    from .mmd.io import decode_name
+    from .mmd.morph import load_slots, morph_key
+    seconds, names, whole, slots = 0, set(), True, load_slots()
+    for path, section, width, floats, missing in ((body, 0, 111, 7, 'the body VMD moves no bone'), (morph, 1, 23, 1, 'the face VMD moves no face'),
+                                                  (camera, 2, 61, 7, 'the camera VMD has no camera')):
+        if path is None: continue
+        info = vmd_info(path); data, spans, ends = _vmd_sections(path)
+        offset, count = spans[section] if section < len(spans) else (0, 0)
+        need(count, 'no_animation: ' + missing)
+        need(np.isfinite(np.ndarray((count, floats), '<f4', data, offset + 4 + (4 if section == 2 else 19), (width, 4))).all(), 'bad_vmd: a key holds no number')
+        whole = whole and ends
+        if section < 2 and len(spans) > 1 and spans[1][1]:
+            names |= set(np.unique(np.ndarray((spans[1][1],), 'S15', data, spans[1][0] + 4, (23,))).tolist())
+        if section == 0: seconds = info['frames'] / FPS
+    return dict(seconds=seconds, has_face=any(morph_key(decode_name(name)) in slots for name in names), whole=whole)
 
 
 def _read_checked_vmd_raw(path):
@@ -378,86 +396,57 @@ def taken_names(package):
     return {name.casefold() for name in names}
 
 
-def bake_motion(package, vmd_path, scratch, title=None, bgm=None, bgm_start=None, foot_ik=True, camera=None, progress=None,
-                morph_vmd=None, identity=None):
-    """What install_motion adds to package: the VMD on its rig, and in the directory scratch its music. identity names the clip
-    imported_vmd_<identity> and the action mmd_<identity>; without it, a free slug of the VMD's file name."""
+def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=True, progress=None):
+    """Writes into folder what the renderers play of the VMD dance action on package's rig, but its music (hc_dance.h): body.json,
+    body.keys, face.json and camera.json. Returns its dance.json, `report` for the dance page beside what they read; progress(stage,
+    fraction) is told sample, retarget and write."""
     import numpy as np
     from .mmd.io import last_frame
     from .mmd.skeleton import MmdSkeleton
     from .mmd.native_rig import NativeRig, package_humanoid
     from .mmd.rig_math import Retarget
     from .mmd.retarget import VmdToNative
-    if identity is not None:clip_name('imported_vmd_'+identity)
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
-    vmd=checked_vmd(vmd_path)
-    extra_morph=checked_morph_vmd(morph_vmd) if morph_vmd else None
+    clip='imported_vmd_'+action.removeprefix('mmd_'); clip_name(clip)
+    vmd=checked_vmd(body)
+    extra_morph=checked_morph_vmd(morph) if morph else None
     camera_vmd=checked_camera_vmd(camera) if camera else None
     last=last_frame(vmd); need(0 < last <= MAX_SECONDS*FPS, 'motion_range_limit_360_seconds')
-    if identity is None:
-        taken=taken_names(package)
-        identity=unique(slug(Path(vmd_path).stem,'vmd'),lambda s:('imported_vmd_'+s).casefold() in taken or ('mmd_'+s).casefold() in taken)
-    music=None
-    if bgm:
-        # First: one that does not decode ends the import before the long part.
-        music=dict(file=identity+'.wav',wav=Path(scratch)/(identity+'.wav'))
-        music['info']=prepare_music(bgm,music['wav'],float(bgm_start or 0),last/FPS)
     frames=np.arange(last+1, dtype=float)
     sk=MmdSkeleton()
     ev=sk.evaluate_vmd(vmd, frames)
     progress('sample', 1); progress('retarget', 0)
-    name='imported_vmd_'+identity; action='mmd_'+identity
-    rig_doc,rig_package=package_rig(package); rig=NativeRig(rig_doc,package_humanoid(package))
+    rig_doc,rig_package=package_rig(package); humanoid=package_humanoid(package); rig=NativeRig(rig_doc,humanoid)
     conv=VmdToNative(rig,Retarget,sk); bake=conv.bake(ev,foot_ik=foot_ik,progress=lambda fraction:progress('retarget',fraction))
     q,t=rig.unity_pose(bake['Q'],bake['T'])
-    provenance=dict(vmd=Path(vmd_path).name,source_model='authored-standard-control-reference-v1',source_start_seconds=0.0,foot_ik=foot_ik,
+    progress('write', 0)
+    provenance=dict(source_model='authored-standard-control-reference-v1',source_start_seconds=0.0,foot_ik=foot_ik,
                     rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX')
-    clip=dict(dance=True,name=name,action=action,title=title or Path(vmd_path).stem,trigger='导入 VMD · 手动播放',q=q,t=t,provenance=provenance,
-              bgm=music)
+    metadata,keys=encode_clip(rig_doc,clip,q,t,FPS,provenance,tangent_mode='pchip')
+    folder=Path(folder)
+    write_json(folder/'body.json',dict(metadata,keys=dict(file='body.keys'))); (folder/'body.keys').write_bytes(keys)
+    report=dict(face=None,cuts=None)
     if camera_vmd:
         from .mmd import camera as mmd_camera
         sampled=mmd_camera.sample(camera_vmd.cameras,frames)
         source_origin=conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']]
         to_rig=dict(scale=float(conv.ret.scale),basis=conv.C.tolist(),source_origin=source_origin.tolist(),
                     rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
-        clip['camera']=mmd_camera.document(name,sampled,to_rig)
-    warnings=[] if all(x.whole for x in (vmd,extra_morph,camera_vmd) if x) else ['vmd_tail']
+        document=mmd_camera.document(clip,sampled,to_rig); report['cuts']=document['cuts']
+        write_json(folder/'camera.json',document)
+    face=None
     if vmd.morphs or extra_morph:
-        from .mmd import morph
-        clip['face'],full=face_clip(package,clip['title'],[morph.sampled(x.morphs,frames) for x in (vmd,extra_morph) if x],morph.load_slots())
-        if full:warnings.append('face_budget')
-    return dict(clip=clip,identity=identity,frames=last+1,camera=Path(camera).name if camera_vmd else None,warnings=warnings)
-
-
-def install_motion(package, stage, baked):
-    """Writes what bake_motion made into stage, package's overlay; returns the motion's report."""
-    clip,identity=baked['clip'],baked['identity']; name,action,provenance,face=clip['name'],clip['action'],clip['provenance'],clip.get('face')
-    def report(installed):
-        [(metadata,music_info)]=installed
-        return report_document(character=package.id,format='vmd',
-            action=dict(id=action,clip=name,title=clip['title'],duration_s=metadata['length'],frames=len(clip['q']),has_bgm=music_info is not None),
-            source=dict(name=provenance['vmd'],take=0,takes=1,frame_rate=float(FPS),frames=baked['frames'],zip=None,expressions=[]),
-            tracks=dict(body=dict(retarget='mmd-vmd',unmapped=[],fingers='retargeted',foot_lock=provenance['foot_ik']),
-                        face=dict(facial_animation=action,file='animation/face/'+name+'.json',mapping=face['mapping'],mapped=face['mapped'],unmapped=face['unmapped'],
-                                  applied=True) if face else None,
-                        camera=dict(file='animation/camera/'+name+'.json',source=baked['camera'],frames=clip['camera']['frames'],
-                                    cuts=clip['camera']['cuts'],perspective=all(clip['camera']['perspective']),
-                                    coordinate_boundary=provenance['coordinate_boundary'],applied=False) if baked['camera'] else None,
-                        audio=audio_track(music_info,identity)),
-            warnings=baked['warnings'])
-    return install_clips(package,stage,[clip],'vmd-'+identity,report)
-
-
-def import_motion(package, vmd_path, stage, progress=None, **options):
-    """bake_motion and install_motion; progress(stage, fraction) is told sample, retarget and write."""
-    progress = progress or (lambda stage, fraction: None)
-    with tempfile.TemporaryDirectory(prefix='agentic-complex-bgm-') as scratch:
-        baked=bake_motion(package,vmd_path,scratch,progress=progress,**options)
-        progress('write', 0)
-        document=install_motion(package,stage,baked)
+        from .mmd import morph as mmd_morph
+        face,full=face_clip(package,action,[mmd_morph.sampled(x.morphs,frames) for x in (vmd,extra_morph) if x],mmd_morph.load_slots())
+        report['face_too_large']=full
+    if face:
+        write_json(folder/'face.json',face['document'])
+        report['face']={key:face[key] for key in ('mapped','unmapped')}
+    stance_start,stance_end=stances(rig_doc,q,t,humanoid=humanoid)
     progress('write', 1)
-    return document
+    return dict(action=action,clip=clip,length=metadata['length'],stance_start=stance_start,stance_end=stance_end,
+                face=face is not None,camera=camera_vmd is not None,report=report)
 
 
 def package_rig(package):
@@ -517,8 +506,8 @@ def install_clips(package,stage,clips,report_name,report):
     """Add each clip to package's archive, palette and action menu in stage; returns the document report([(metadata, music info)])
     gives, also written to provenance/<report_name>.json.
 
-    A clip holds name, action, title, trigger, q/t in Unity coordinates (F×N×4, F×N×3), provenance, bgm (None, source/start/file, or file with prepare_music's wav and info),
-    and optionally face, camera and dance (the stage preview plays it)."""
+    A clip holds name, action, title, trigger, q/t in Unity coordinates (F×N×4, F×N×3), provenance, bgm (None or source/start/file),
+    and optionally face."""
     from .mmd.native_rig import package_humanoid
     root,stage=package.root,Path(stage)
     humanoid=package_humanoid(package)
@@ -548,20 +537,13 @@ def install_clips(package,stage,clips,report_name,report):
                 character=pack['id'],clips=[])
             library['clips'].append(dict(id=action,name=clip['title'],duration=metadata['length'],animation=dict(file=face_name),motion_only=True))
             write_json(stage/'animation/facial-animations.json',library);listed('facial-animations.json')
-        camera=clip.get('camera')
-        if camera:
-            camera_name='animation/camera/'+name+'.json';write_json(stage/camera_name,camera)
-        if bgm or face or camera or clip.get('dance'):
+        if bgm or face:
             media=load_media(root,pack)
             track=dict(action=action,clip=name,length=metadata['length'])
             if bgm:
-                music='animation/music/'+bgm['file']
-                if 'wav' in bgm:
-                    music_info=bgm['info'];(stage/music).parent.mkdir(parents=True,exist_ok=True);shutil.move(bgm['wav'],stage/music)
-                else:music_info=prepare_music(bgm['source'],stage/music,bgm['start'],metadata['length'])
+                music='animation/music/'+bgm['file'];music_info=prepare_music(bgm['source'],stage/music,bgm['start'],metadata['length'])
                 set_audio(track,music)
             if face:track['face']=dict(facial_animation=action)
-            if camera:track['camera']=dict(file=camera_name)
             media['tracks'].append(track);finish_media(media)
             write_json(stage/'animation/motion-media.json',media);listed('motion-media.json')
         installed.append((metadata,music_info))

@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AvatarAction } from '../../src/bridge';
+import type { MmdEntry } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -72,8 +72,8 @@ describe('her wheel', () => {
 
   it('the held right button opens 动作, then 舞蹈, by resting on them, and its release on a dance plays it', async () => {
     const { bridge, command, open } = await wheelOn();
-    const dance = (id: string, label: string): AvatarAction => ({ id, label, enabled: true, section: 'mmd', durationS: 252, playable: true });
-    vi.spyOn(bridge.avatar, 'actions').mockResolvedValue([dance('mmd_jile', '极乐净土'), dance('mmd_love', '恋爱循环')]);
+    const dance = (id: string, title: string): MmdEntry => ({ id, title, durationS: 252, hasBgm: true, hasCamera: true, hasFace: true, project: null, role: null, createdAt: '', failed: {} });
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_love', '恋爱循环'), dance('mmd_jile', '极乐净土')] });
     vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_jile'], loop: 'off', speed: 1 });
     const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
     await open();
@@ -94,8 +94,8 @@ describe('her wheel', () => {
 
   it.each([[null, '播放演出列表', undefined], ['mmd_love', '继续演出列表', { resume: true }]])('plays her setlist from its start, or goes on where the last show stopped (%s)', async (resume, name, asks) => {
     const { bridge, open, press, wheel } = await wheelOn();
-    const dance = (id: string): AvatarAction => ({ id, label: id, enabled: true, section: 'mmd', playable: true });
-    vi.spyOn(bridge.avatar, 'actions').mockResolvedValue([dance('mmd_jile'), dance('mmd_love')]);
+    const dance = (id: string): MmdEntry => ({ id, title: id, durationS: 252, hasBgm: true, hasCamera: true, hasFace: true, project: null, role: null, createdAt: '', failed: {} });
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_jile'), dance('mmd_love')] });
     vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_gone', 'mmd_jile', 'mmd_love'], loop: 'off', speed: 1 });
     vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: false, index: null, id: null, resume });
     const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });

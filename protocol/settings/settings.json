@@ -64,6 +64,7 @@
   {"key": "desktop_bubble", "id": "beh.bubble", "page": "desktop/overlays", "kind": "toggle", "default": true, "restart": "none", "keep": true},
   {"key": "desktop_bubble_opacity", "id": "beh.bubbleOpacity", "page": "desktop/overlays", "kind": "slider", "min": 0.6, "max": 1, "step": 0.05, "format": "percent", "default": 0.9, "restart": "none", "keep": true},
   {"key": "desktop_hover_hints", "id": "beh.hint", "page": "desktop/overlays", "kind": "toggle", "default": true, "restart": "none", "keep": true},
+  {"key": "dance_cache_gb", "id": "danceCache", "page": "features/create", "kind": "slider", "min": 1, "max": 50, "step": 1, "format": "gigabytes", "default": 5, "restart": "none"},
   {"key": "render_camera_yaw", "id": "rnd.yaw", "page": "render/camera", "title": "character:rows.camera.title", "kind": "slider", "min": -180, "max": 180, "step": 0.5, "format": "degrees", "default": 0, "restart": "none", "keep": true, "live": "renderer"},
   {"key": "render_camera_pitch", "id": "rnd.pitch", "page": "render/camera", "kind": "slider", "min": -20, "max": 20, "step": 0.5, "format": "degrees", "default": 0, "restart": "none", "keep": true, "live": "renderer"},
   {"key": "render_aa", "id": "rnd.aa", "page": "render/quality", "kind": "dropdown", "options": ["ssaa", "taa", "off"], "default": "taa", "restart": "avatar", "keep": true},

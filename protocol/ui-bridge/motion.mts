@@ -41,21 +41,12 @@ export interface MmdSongPlan {
 
 export interface MmdImportPlan { token: string; songs: MmdSongPlan[] }
 
-/** `mmd.syncState`, the background bake of the library into `character` after a switch: `character` and `stage` are null
- *  while idle; `total`, `done`, `failed` (dances that did not bake) and `fraction` stay from the last run. */
-export interface MmdSyncState {
-  running: boolean;
-  character: string | null;
-  total: number;
-  done: number;
-  failed: number;
-  /** An `ImportStage`; null while idle and on a run that reports only `done`/`total`. */
-  stage: string | null;
+/** A song being made for the character that the user waits for, as `mmd.onBake` lists them. */
+export interface MmdBake {
+  id: string;
   /** 0–1. */
   fraction: number;
 }
-
-export const MMD_SYNC_IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
 
 /** A tool's stages (`read` … `publish`), then `reload` while the avatar loads again after the tool exited; the conversion of the user's
  *  own model has `textures`, `motions` and `package` after `read`. */

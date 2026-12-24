@@ -100,7 +100,7 @@ export function HerMotions(p: HerMotionsProps) {
   // agentd lets go of neither: one in her table counts with the kept ones.
   const kept = rows.filter((m) => m.kept || m.action !== null);
   const recent = rows.filter((m) => !m.kept && m.action === null);
-  const imported = Object.values(library.byId).filter((m) => !m.id.startsWith('mmd_') && !tabled.has(m.id));
+  const imported = Object.values(library.byId).filter((m) => !tabled.has(m.id));
   const pick = rows.find((m) => m.id === p.selected);
   if (pick && p.selected !== seen) {
     setSeen(p.selected);

@@ -6,7 +6,7 @@
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
   user/<id>/imports/<kind>/                       import records and kept sources of kind outfit, motion or model
   .undo/<revision>/                               what the change that made the catalog's revision started from
-  .stage/                                         the files of the outfit, motion or dance change that runs (staging)
+  .stage/                                         the files of the outfit or motion change that runs (staging)
 """
 from contextlib import ExitStack, contextmanager, suppress
 import errno
@@ -512,7 +512,7 @@ class Library:
 
     @contextmanager
     def staging(self):
-        """An empty directory for the files of a change to a character's outfits, motions or dances, which take minutes to make: for
+        """An empty directory for the files of a change to a character's outfits or motions, which take minutes to make: for
         the one that runs, any other is busy. A prune deletes what a killed one left there, and of remembered."""
         from motion.zip_import import fail
         with ExitStack() as held:
@@ -709,8 +709,6 @@ class Library:
             if (overlay := self.overlay_dir(character, entry["version"])).is_dir(): shutil.copytree(overlay, own / "overlay", copy_function=link)
         for kind in IMPORT_KINDS:
             if (records := self.imports_dir(character) / kind).is_dir(): shutil.copytree(records, own / kind, copy_function=link)
-        if not (folder / "mmd-library").exists() and (self.root / "mmd-library").is_dir():
-            shutil.copytree(self.root / "mmd-library", folder / "mmd-library", copy_function=link)
         write_json(path, dict(state, changes=[*state["changes"], dict(character=character, name=name, entry=entry, damaged=damaged)]))
 
     @contextmanager
@@ -767,8 +765,8 @@ class Library:
         return sum(info.st_size for path in folder.rglob("*") if path.is_file() and (info := path.stat()).st_nlink == 1)
 
     def undo(self, change=None):
-        """Put back what the last change, which has the id change when given, started from: packages, overlays, import records
-        and the dances. Returns the catalog snapshot and the change."""
+        """Put back what the last change, which has the id change when given, started from: packages, overlays and
+        import records. Returns the catalog snapshot and the change."""
         with self._locked(), self._undone():
             before, state = self.snapshot(), self.last_change()
             need(state is not None and change in (None, state["id"]), "nothing_to_undo")
@@ -800,7 +798,6 @@ class Library:
                 package = Package(file)
                 if not self.unpacked_dir(file).exists(): self._unpack(package, self.unpacked_dir(file))
                 if built.exists(): self._renew(built, overlay)
-            ready(folder / "mmd-library", self.root / "mmd-library")
             write_json(stage / "moves.json", moves)
             for n, (name, there) in enumerate(moves):
                 live, new = self.root / name, stage / f"new-{n}"
@@ -927,15 +924,12 @@ class Library:
             finally: shutil.rmtree(built, ignore_errors=True)
 
     def import_counts(self, package):
-        """(outfits, motions): the user's live imports of package's character, an outfit imported again counted once, with
-        the shared MMD dances it has baked."""
+        """(outfits, motions): the user's live imports of package's character, an outfit imported again counted once."""
         def live(path, key):
             return [entry for entry in read_json(path).get(key, []) if isinstance(entry, dict) and entry.get("removed_at") is None] \
                 if path.exists() else []
         outfits, takes = (live(self.import_index(package.id, kind), "imports") for kind in ("outfit", "motion"))
-        baked = {"mmd_" + path.name[len("vmd-"):-len(".json")] for path in (package.root / "provenance").glob("vmd-*.json")}
-        dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry.get("id") in baked]
-        return len({entry.get("appearance") for entry in outfits}), len(takes) + len(dances)
+        return len({entry.get("appearance") for entry in outfits}), len(takes)
 
     def install(self, source, progress=lambda stage, fraction: None, replace=False, model=None,
                 expect=None, expect_installed=None, undo=None):
@@ -985,6 +979,10 @@ class Library:
                     previous = self._readable(Package(destination, self.overlay_dir(package.id, target["version"])))
             left, settle = carry(self, Package(destination, built), previous,
                                  lambda fraction: progress("write", 0.6 + 0.35 * fraction), unread=damaged is not None and previous is None)
+            base = Package(destination, built)
+            if base.render_enabled and any(base.root.glob("provenance/vmd-*.json")):
+                import dance_tool
+                dance_tool.strip(base)
             progress("publish", 0.95)
             self._trim(built, destination, overlay)
             if same_overlay: self._set_aside(overlay, target["package"])
@@ -1212,7 +1210,7 @@ class Library:
 def carry(library, base, previous, progress, unread=False):
     """Write the user's outfits and motions into base's overlay, a directory Library.install puts beside the
     installed one: outfits from previous, the package base replaces, or from what the library keeps of them, motions from their
-    kept files. MMD motions are left to mmd-sync, which bakes them again later. An error of outfit_tool.IMPORT_ERRORS leaves one
+    kept files. An error of outfit_tool.IMPORT_ERRORS leaves one
     import out, which stays in the import records for the next package; any other (disk full) aborts the install. Returns the
     names of those previous had and base lacks (unread: previous is None as its overlay could not be read, and it had every
     recorded one), and a function that writes the records once base is installed."""

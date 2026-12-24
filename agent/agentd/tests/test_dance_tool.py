@@ -1,0 +1,180 @@
+"""The songs of the MMD library through dance_tool, beside a character whose package they leave as it is."""
+import json
+import math
+import os
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_character_library import tool_command
+import test_motion_tool
+from test_motion_tool import needs_numpy
+
+GB = 1024 ** 3
+
+
+@needs_numpy
+class DanceToolTests(unittest.TestCase):
+    setUp, success, wav = (getattr(test_motion_tool.MotionToolTests, name) for name in ("setUp", "success", "wav"))
+
+    def installed(self, others=()):
+        self.library, _ = test_motion_tool.MotionToolTests.installed(self, others)
+        self.songs, self.cache = self.library.root / "mmd-library", self.library.root / "mmd-library/cache"
+        return self.library
+
+    def vmd(self, name, seconds=1, turn=.2, **more):
+        from agentic_complex_build.mmd.io import Vmd, BoneKey
+        from mmd_fixtures import write_vmd
+        path = self.root / (name + ".vmd")
+        write_vmd(Vmd(bones=[BoneKey("上半身", 0, (0, 0, 0), (0, 0, 0, 1)),
+                             BoneKey("上半身", 30 * seconds, (0, 0, 0), (0, math.sin(turn), 0, math.cos(turn)))], **more), path)
+        return path
+
+    def run_tool(self, command, *args): return tool_command("dance_tool.py", command, "--library", self.library.root, *args)
+
+    def tool(self, command, *args): return self.success(self.run_tool(command, *args))
+
+    def refused(self, command, *args):
+        result = self.run_tool(command, *args)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        return json.loads(result.stderr.splitlines()[-1])["reason"]
+
+    def add(self, *dances):
+        """import's results for dances, each (VMD, music or None)."""
+        plan = self.root / "plan.json"
+        plan.write_text(json.dumps([dict(source=str(vmd), morph=None, camera=None, bgm=bgm and str(bgm), bgm_start=None, title=vmd.stem, project="p", role="r")
+                                    for vmd, bgm in dances]), encoding="utf-8")
+        return self.tool("import", "--plan", plan)["results"]
+
+    def bake(self, action, character="fixture", limit=GB, *more):
+        return Path(self.tool("bake", "--character", character, "--action", action, "--limit", limit, *more)["folder"])
+
+    def listed(self): return {e["id"]: e for e in self.tool("list")["entries"]}
+
+    def sources(self): return {p.name for p in (self.songs / "sources").iterdir()}
+
+    def test_an_import_takes_what_it_can_changes_no_character_and_says_of_each_other_dance_why_not(self):
+        library = self.installed()
+        files = lambda: {p.relative_to(library.root).as_posix(): p.read_bytes() for p in library.root.rglob("*")
+                         if p.is_file() and not p.is_relative_to(self.songs) and not p.name.endswith("lock")}
+        before = files()
+        noise = self.root / "noise.mp3"; noise.write_bytes(bytes(100))
+        left, right = self.vmd("duo左"), self.vmd("duo右", 2)  # one name once it is an id
+        cut = self.root / "cut.vmd"; cut.write_bytes(left.read_bytes()[:100])
+        tail = self.root / "tail.vmd"; tail.write_bytes(self.vmd("whole", 3).read_bytes() + b"rest")
+        results = self.add((left, self.wav("song.wav")), (cut, None), (right, noise), (right, None), (left, self.wav("song.wav")), (tail, None),
+                           (self.vmd("long", 361), None))
+        self.assertEqual([r.get("reason") for r in results], [None, "vmd_incomplete", "music_unreadable", None, "already_imported", None, "too_long"])
+        self.assertIn("noise.mp3", results[2]["detail"])
+        self.assertEqual([results[n]["warnings"] for n in (0, 5)], [[], ["vmd_tail"]])
+        listed = self.listed()
+        self.assertEqual([(listed[results[n]["id"]]["duration_s"], listed[results[n]["id"]]["has_bgm"]) for n in (0, 3, 5)], [(1, True), (2, False), (3, False)])
+        self.assertEqual((len(listed), len(self.sources())), (3, 4), "the library keeps the files of the dances it took")
+        self.assertEqual(files(), before)
+        self.assertEqual(self.add((left, self.wav("song.wav")))[0]["reason"], "already_imported")
+
+    def test_a_song_is_baked_for_the_one_who_dances_it_with_its_music_and_kept_for_the_next_time(self):
+        self.installed(others=["second"])
+        [song] = self.add((self.vmd("slow"), self.wav("a.wav")))
+        folder = self.bake(song["id"])
+        dance = json.loads((folder / "dance.json").read_text(encoding="utf-8"))
+        self.assertEqual({key: dance[key] for key in ("action", "clip", "length", "face", "camera", "music", "stance_start", "stance_end")},
+                         dict(action="mmd_slow", clip="imported_vmd_slow", length=1, face=False, camera=False, music=True, stance_start="stand", stance_end="stand"))
+        body = json.loads((folder / "body.json").read_text(encoding="utf-8"))
+        self.assertEqual((body["name"], body["length"], (folder / "body.keys").read_bytes()[:8]), ("imported_vmd_slow", 1, b"EFKEY001"))
+        self.assertTrue((folder.parent / "music.wav").is_file())
+        made = (folder / "body.keys").stat().st_ino
+        self.assertEqual((self.bake(song["id"]), (folder / "body.keys").stat().st_ino), (folder, made))
+        self.assertEqual(self.bake(song["id"], "second").parent, folder.parent, "the two share the music")
+        # Her package as it is after an update.
+        package = self.library.package("fixture").path; os.utime(package, (1, 1))
+        self.assertNotEqual(self.bake(song["id"]), folder); self.assertFalse(folder.exists())
+
+    def test_the_cache_gives_up_the_songs_played_longest_ago_and_none_that_plays(self):
+        self.installed()
+        songs = [r["id"] for r in self.add(*((self.vmd("s%d" % n, 1, .1 + n / 10), None) for n in range(4)))]
+        size = lambda name: sum(p.stat().st_size for p in (self.cache / name).rglob("*") if p.is_file())
+        held = lambda: {p.name for p in self.cache.iterdir()}
+        for n, song in enumerate(songs[:3]): self.bake(song); os.utime(self.cache / song, (n + 1, n + 1))
+        two = size(songs[0]) * 2 + size(songs[0]) // 2
+        self.bake(songs[3], "fixture", two, "--keep", songs[0])
+        self.assertEqual(held(), {songs[0], songs[3]}, "the first plays")
+        os.utime(self.cache / songs[0], (1, 1)); self.bake(songs[0], "fixture", two); self.bake(songs[1], "fixture", two)
+        self.assertEqual(held(), {songs[0], songs[1]}, "playing a song keeps it")
+        self.tool("trim", "--limit", 0, "--keep", songs[1]); self.assertEqual(held(), {songs[1]})
+        self.assertEqual(set(self.listed()), set(songs))
+
+    def test_a_song_that_cannot_be_baked_says_why_in_the_list_until_it_can(self):
+        library = self.installed()
+        [song] = self.add((self.vmd("one"), None)); [file] = self.sources()
+        (self.songs / "sources" / file).rename(self.root / file)
+        self.assertEqual(self.refused("bake", "--character", "fixture", "--action", song["id"], "--limit", GB), "no_source")
+        self.assertEqual(self.listed()[song["id"]]["failed"], {"fixture": "no_source"})
+        (self.root / file).rename(self.songs / "sources" / file)
+        self.bake(song["id"]); self.assertEqual(self.listed()[song["id"]]["failed"], {})
+        self.assertEqual(self.refused("bake", "--character", "fixture", "--action", "mmd_none", "--limit", GB), "unknown_action")
+        self.assertIsNotNone(library)
+
+    def test_other_music_a_new_name_and_a_deleted_song_that_comes_back(self):
+        self.installed()
+        [song] = self.add((self.vmd("one"), self.wav("first.wav"))); action = song["id"]
+        detail = lambda: self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]
+        self.assertEqual((detail()["bgm"]["name"], len(detail()["lanes"]["loudness"])), ("first.wav", 600))
+        with (self.root / "second.wav").open("wb") as file: file.write((self.root / "first.wav").read_bytes()[:-400])
+        self.tool("media", "--action", action, "--bgm", self.root / "second.wav")
+        self.assertEqual((detail()["bgm"]["name"], len(self.sources())), ("second.wav", 2), "the first music is gone")
+        self.tool("media", "--action", action, "--no-bgm")
+        self.assertEqual((detail()["bgm"], detail()["lanes"]["loudness"], self.listed()[action]["has_bgm"]), (None, None, False))
+        self.tool("rename", "--action", action, "--title", " 慢舞 ")
+        self.assertEqual(self.listed()[action]["title"], "慢舞")
+        self.assertEqual(self.refused("rename", "--action", action, "--title", " "), "bad_title")
+        self.tool("remove", "--action", action)
+        self.assertEqual((self.listed(), (self.cache / action).exists(), len(self.sources())), ({}, False, 1))
+        self.tool("restore", "--action", action)
+        self.bake(action); self.assertEqual(self.listed()[action]["title"], "慢舞")
+        self.tool("remove", "--action", action)
+        index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
+        doc["entries"][0]["removed_at"] = "2026-01-01T00:00:00+00:00"; index.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertEqual(self.refused("restore", "--action", action), "unknown_action")
+        self.add((self.vmd("two", 2), None)); self.assertEqual(len(self.sources()), 1, "a week is over")
+
+    def test_a_song_whose_entry_is_broken_hides_no_other_and_is_kept(self):
+        self.installed()
+        broken, other = (r["id"] for r in self.add((self.vmd("one"), None), (self.vmd("two", 2), None)))
+        index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
+        entry = next(e for e in doc["entries"] if e["id"] == broken); del entry["has_face"]; index.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertEqual(set(self.listed()), {other})
+        self.tool("remove", "--action", other)
+        self.assertEqual(json.loads(index.read_bytes())["unread"], [entry]); self.assertIn(entry["source"]["file"], self.sources())
+
+    def old_dance(self, package, stage, name="old"):
+        """A dance in the overlay stage of package, as earlier versions baked it there."""
+        import numpy as np
+        from agentic_complex_build import import_vmd
+        from agentic_complex_build.motion_import.take import report_document
+        rig, _ = import_vmd.package_rig(package)
+        q, t = (np.tile(np.array([n[key] for n in rig["nodes"]], float), (31, 1, 1)) for key in ("rotation", "position"))
+        q[-1, 1] = (0, math.sin(.2), 0, math.cos(.2))
+        clip = dict(name="imported_vmd_" + name, action="mmd_" + name, title=name, trigger="", q=q, t=t, provenance={}, bgm=dict(source=self.wav("old.wav"), start=0, file=name + ".wav"))
+        import_vmd.install_clips(package, stage, [clip], "vmd-" + name, lambda installed: report_document(character=package.id, format="vmd",
+            action=dict(id=clip["action"], clip=clip["name"], title=name, duration_s=1, frames=31, has_bgm=True), source={}, tracks=dict(audio=None, face=None, camera=None), warnings=[]))
+
+    def test_the_dances_an_earlier_version_baked_into_a_character_leave_her_once_and_come_with_no_package(self):
+        import motion_tool
+        from character_library import export_package
+        library = self.installed(others=["second"])
+        package = library.package("fixture"); stage = self.root / "stage"
+        self.old_dance(motion_tool.on_stage(package, stage), stage)
+        library.publish_overlay("fixture", stage, built_from=package.key_text)
+        rows = lambda: {row["id"] for row in motion_tool.animation_rows(library.package("fixture"))}
+        self.assertIn("mmd_old", rows())
+        exported = self.root / "old.acchar"; export_package(library.package("fixture"), exported, {})
+        self.assertEqual(self.tool("clean")["characters"], ["fixture"])
+        self.assertEqual((rows(), [n for n in library.package("fixture").files() if "old" in n]), ({"fixture_0"}, []))
+        revision = library.snapshot()["revision"]
+        self.assertEqual((self.tool("clean")["characters"], library.snapshot()["revision"]), ([], revision))
+        library.install(exported, replace=True); self.assertEqual(rows(), {"fixture_0"})
+
+
+if __name__ == "__main__": unittest.main()

@@ -1,6 +1,5 @@
 // A change of the character library: the switch is held while it runs, then she loads the new package where she stands.
-import type { CharacterSwitch, SwitchOutcome } from '../../common/switch.ts';
-import type { OpsContext } from './context.ts';
+import type { CharacterSwitch } from '../../common/switch.ts';
 
 /** Her package changed: she loads it again where she stands. */
 export async function reloadAvatar(ctx: { switcher: Pick<CharacterSwitch, 'reload'>; preview?: { packagesChanged(): void } | null }): Promise<void> {
@@ -9,7 +8,3 @@ export async function reloadAvatar(ctx: { switcher: Pick<CharacterSwitch, 'reloa
   await ctx.switcher.reload();
 }
 
-/** `CharacterSwitch.hold` with the automatic dance sync out of its way. */
-export function holding<T>(ctx: OpsContext, body: (switchTo: (id: string) => Promise<SwitchOutcome>) => Promise<T>, wait?: AbortSignal): Promise<T> {
-  return ctx.switcher.hold((switchTo) => ctx.mmdSync?.sync.without(() => body(switchTo)) ?? body(switchTo), wait);
-}

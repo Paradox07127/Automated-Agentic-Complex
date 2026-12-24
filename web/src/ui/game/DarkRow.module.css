@@ -327,8 +327,7 @@ button.hit:focus-visible {
 }
 
 .row[data-kind='dance'] .chips {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
 }
 
 .row[data-kind='dance'] .chips i {

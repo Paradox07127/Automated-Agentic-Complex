@@ -14,7 +14,7 @@ import type { WindowPreview } from './window.ts';
 /** A generated clip's files, which agentd may delete at any time. */
 export interface GeneratedFiles { meta: string; keys: string }
 
-export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'onReload'>
+export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'onReload' | 'packagesChanged'>
   & { readonly progress: EventSource; readonly position: EventSource };
 
 interface PreviewControllerOptions {
@@ -26,6 +26,8 @@ interface PreviewControllerOptions {
   /** The character's remembered mod settings by appearance (`avatar.modSettings.*`). */
   modSettings(character: string): Record<string, Record<string, number>>;
   renderArgs(): string[];
+  /** The dance `id` baked for the character, made first when it is not; `signal` gives up the wait. */
+  dance(character: string, id: string, signal: AbortSignal): string | Promise<string>;
 }
 
 /** The one record of a failed bridge op: `preview_failed` for an `avatar.preview.*` op whose code is one of
@@ -64,6 +66,8 @@ export class PreviewController {
   /** The generated clip playing in place of the action, until the page shows another action or revision. */
   private generated: (GeneratedFiles & { character: string; take: number }) | null = null;
   private takes = 0;
+  /** Ends the wait for the dance the last load shows. */
+  private making: AbortController | null = null;
 
   constructor(options: PreviewControllerOptions) {
     this.options = options;
@@ -73,7 +77,7 @@ export class PreviewController {
     options.view.onReload(() => { void this.again().catch(() => { /* the load reported the failure */ }); });
   }
 
-  /** Shows `action`, null for none; another `revision` plays the same action again. With `stage` it plays as the stage: its
+  /** Shows `action`, null for none; another `revision` plays the same action again. With `stage` it is a dance, played as the stage: its
    *  camera and music, standing at 0 s until resumed.
    *  A show a newer one superseded (the page's, or an expression's or generated clip's) answers with the newer one's outcome. */
   show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
@@ -105,7 +109,7 @@ export class PreviewController {
     let library: MotionLibrary | null;
     try {
       library = await task;
-      if (action !== null && library?.clips.some((c) => c.actionID === action) !== true && this.request === expected) {
+      if (action !== null && !stage && library?.clips.some((c) => c.actionID === action) !== true && this.request === expected) {
         task = this.options.library(id);
         this.libraries.set(id, task);
         library = await task;
@@ -119,11 +123,23 @@ export class PreviewController {
     if (library === null) throw new BridgeFailure('unknown_character', `no motion library of ${id}`);
     const generated = this.generated?.character === id ? this.generated : null;
     let clip: string | null = null;
-    if (action !== null) {
+    if (action !== null && !stage) {
       const found = library.clips.find((c) => c.actionID === action);
       if (!found) throw new BridgeFailure('failed', i18n.t('appMain:preview.notPreviewable'));
       if (generated === null) clip = found.clip;
     }
+    const before = this.making, making = this.making = new AbortController();
+    const made = stage && action !== null ? this.options.dance(id, action, making.signal) : null;
+    // After the new wait began: the same dance shown again goes on being made.
+    before?.abort();
+    let folder: string | null;
+    try {
+      folder = await made;
+    } catch (e) {
+      if (this.request !== expected) return false;
+      throw e;
+    }
+    if (this.request !== expected) return false;
     // The desktop's mod settings and render arguments as of now, so the preview draws her the same; the page shows again when
     // it changes them.
     const mods = this.options.modSettings(id);
@@ -133,7 +149,7 @@ export class PreviewController {
       appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
       loop: loop && clip !== null, renderArgs,
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
-      ...(stage && action !== null && generated === null ? { stage: true, action } : {}),
+      ...(folder !== null ? { dance: { id: action!, folder } } : {}),
       ...(generated ? { generated } : {}) });
   }
 
@@ -167,12 +183,14 @@ export class PreviewController {
     this.request += 1;
     this.placed = null;
     this.latest = null;
+    this.making?.abort();
     this.options.view.hide();
   }
 
   /** A package was published, removed or baked again: the next show reads the library anew. */
   packagesChanged(): void {
     this.libraries.clear();
+    this.options.view.packagesChanged();
   }
 
   sequence(clips: string[], blendSeconds: number[]): Promise<void> { return this.options.view.sequence(clips, blendSeconds); }

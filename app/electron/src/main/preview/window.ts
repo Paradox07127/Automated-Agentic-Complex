@@ -96,6 +96,8 @@ export class WindowPreview {
 
   control(c: StageControl): void { this.session?.control(c); }
 
+  packagesChanged(): void { this.session?.packagesChanged(); }
+
   /** `f` is called when the view lost its service under a preview on screen. */
   onReload(f: () => void): void { this.reload = f; }
 

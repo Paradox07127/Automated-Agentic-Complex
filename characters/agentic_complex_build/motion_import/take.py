@@ -10,7 +10,6 @@ from ..mmd import rotation
 
 RESULT_SCHEMA = 'endfield-motion-import/v1'
 INDEX_SCHEMA = 'endfield-motion-imports/v2'
-MMD_SCHEMA = 'endfield-mmd-library/v2'
 FORMATS = ('vmd', 'bvh', 'gltf', 'vrma', 'fbx', 'zip', 'generated')
 FPS = 30
 MAX_SECONDS = 360

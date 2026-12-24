@@ -46,15 +46,15 @@ export interface AvatarAction {
   durationS?: number | null;
   missingReason?: string | null;
   playable?: boolean;
-  /** C3 `motion_media`: the media tracks the renderer plays with it; only on actions that have them. */
-  media?: { bgm: boolean; face: boolean; camera: boolean };
+  /** C3 `motion_media`: the music and the face the renderer plays with an imported motion. */
+  media?: { bgm: boolean; face: boolean };
   /** The clips her programs do not play while the switch is off. */
   clips?: string[];
 }
 
 /** `character.getPlaylist`/`setPlaylist`: the one MMD list of every character (config.json `motion_playlist`). */
 export interface MotionPlaylist {
-  /** Action ids, 1–64 bytes each, at most 192. */
+  /** Song ids, 1–64 bytes each. */
   items: string[];
   /** `shuffle` plays every item once a round in a random order, round after round. */
   loop: 'off' | 'one' | 'all' | 'shuffle';

@@ -1,4 +1,5 @@
 {
+  "danceCacheDesc": "Played dances stay on disk so they start at once next time; over the limit, those not played for longest go first",
   "liveScreen": {
     "appearanceDesc": "Choose how notes and labels look on your desktop.",
     "appearanceTip": "Match page uses the screen to estimate fonts, sizes and colors. You can dismiss notes without changing the file. Choose before starting a session.",

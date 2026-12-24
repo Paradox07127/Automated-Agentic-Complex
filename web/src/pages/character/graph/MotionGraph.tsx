@@ -22,7 +22,7 @@ import { canvasOf } from './GraphNodes';
 import { GraphTimeline } from './GraphTimeline';
 import { layoutView, triggerName, viewsOf, type GraphRef } from './layout';
 import { chainJoints, type Junction } from './joints';
-import { danceChain, libraryItems, type LibraryItem } from './library';
+import { libraryItems, type LibraryItem } from './library';
 import { candidates, packEntries, poolsOf, type Pool } from './pools';
 import { useGraphEdit, withValue } from './useGraphEdit';
 import { useMotions } from '../useMotions';
@@ -160,7 +160,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
     return { ...c, nodes: c.nodes.map((n) => ({ ...n, ...placed[n.id] })) };
   }, [laid, placed, chainOfSel, actionOf, switches.value]);
   const { problems, fine } = useMemo(() => {
-    const joints = Object.keys(g.chains).flatMap((chain) => (danceChain(ix, chain) ? [] : chainJoints(g, ix, chain).junctions.map((j) => ({ chain, j }))));
+    const joints = Object.keys(g.chains).flatMap((chain) => chainJoints(g, ix, chain).junctions.map((j) => ({ chain, j })));
     const faulty = joints.filter((x) => x.j.fault);
     // Missing transitions first: a chain with one does not play.
     return { problems: faulty.sort((a, b) => Number(a.j.fault !== 'gap') - Number(b.j.fault !== 'gap')), fine: joints.length - faulty.length };

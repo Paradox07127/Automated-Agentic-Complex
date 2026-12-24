@@ -17,7 +17,7 @@ export interface SettingSchema {
   min?: number;
   max?: number;
   step?: number;
-  format?: 'percent' | 'points' | 'degrees' | 'days';
+  format?: 'percent' | 'points' | 'degrees' | 'days' | 'gigabytes';
 }
 
 export interface SettingsSnapshot {

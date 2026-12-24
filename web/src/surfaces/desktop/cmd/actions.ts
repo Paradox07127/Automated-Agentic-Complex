@@ -1,6 +1,6 @@
 // Her wheel's action table: 8 slots a level.
 import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
-import type { AvatarAction, DesktopState } from '../../../bridge';
+import type { AvatarAction, DesktopState, MmdEntry } from '../../../bridge';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
@@ -43,13 +43,15 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
   return null;
 }
 
-/** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most. `actions` names what she plays;
+type Song = Pick<MmdEntry, 'id' | 'title' | 'durationS'>;
+
+/** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most. `actions` and `songs` name what she plays;
  *  `gift` is why 送礼物 cannot play; 打开对话 leaves its slot empty while no chat kernel runs. */
-export function wheelItems(s: DesktopState | null, actions: readonly AvatarAction[], gift: string | null): (CmdItem | null)[] {
+export function wheelItems(s: DesktopState | null, actions: readonly AvatarAction[], songs: readonly Song[], gift: string | null): (CmdItem | null)[] {
   const t = i18next.t;
   return [
     s?.playing != null
-      ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
+      ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: songs.find((e) => e.id === s.playing)?.title ?? actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
       : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
     s?.quiet
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
@@ -128,11 +130,11 @@ export function placeItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** 动作's level: 舞蹈 and 播放演出列表 (off while her setlist holds no dance she has; 继续演出列表 once a show stopped at `resume`)
+/** 动作's level: 舞蹈 and 播放演出列表 (off while the setlist holds no dance of the library; 继续演出列表 once a show stopped at `resume`)
  *  while 舞蹈 is on, and 姿态. */
-export function actionItems(s: DesktopState | null, setlist: readonly string[], resume: string | null, actions: readonly AvatarAction[]): CmdItem[] {
+export function actionItems(s: DesktopState | null, setlist: readonly string[], resume: string | null, songs: readonly Song[]): CmdItem[] {
   const t = i18next.t;
-  const listed = setlistDances(setlist, actions), left = listed.findIndex((d) => d.a.id === resume);
+  const listed = setlistDances(setlist, songs), left = listed.findIndex((d) => d.a.id === resume);
   const dances: CmdItem[] = [
     { id: 'dances', label: t('surfaces:ring.dances'), icon: 'play', deeper: true },
     left < 0
@@ -145,30 +147,28 @@ export function actionItems(s: DesktopState | null, setlist: readonly string[], 
   ];
 }
 
-/** A dance her renderer can play: the shell's `playsAlone` skips the others (app/electron ops/avatar.ts). */
-const playable = (a: AvatarAction) => a.playable !== false;
-
-/** Her setlist's dances as her MMD page lists them: the `mmd_` ids she has and can play, each keeping its place in the saved list. */
-function setlistDances(setlist: readonly string[], actions: readonly AvatarAction[]): { a: AvatarAction; start: number }[] {
+/** The setlist's dances as the MMD page lists them: those of the library, each keeping its place in the saved list. */
+function setlistDances(setlist: readonly string[], songs: readonly Song[]): { a: Song; start: number }[] {
+  const byId = new Map(songs.map((e) => [e.id, e]));
   return setlist.flatMap((id, start) => {
-    const a = id.startsWith('mmd_') ? actions.find((x) => x.id === id) : undefined;
-    return a && playable(a) ? [{ a, start }] : [];
+    const a = byId.get(id);
+    return a ? [{ a, start }] : [];
   });
 }
 
-/** 舞蹈's level: her setlist's dances in its order, each once, then her other `mmd_` dances, a shorter list leaving holes; 打开 MMD
+/** 舞蹈's level: her setlist's dances in its order, each once, then the library's others, a shorter list leaving holes; 打开 MMD
  *  页 at 08. */
-export function danceItems(s: DesktopState | null, setlist: readonly string[], actions: readonly AvatarAction[]): (CmdItem | null)[] {
+export function danceItems(s: DesktopState | null, setlist: readonly string[], songs: readonly Song[]): (CmdItem | null)[] {
   const t = i18next.t;
-  const listed = new Map(setlistDances(setlist, actions).reverse().map((d) => [d.a.id, d.start]));
-  const inList = setlistDances(setlist, actions).filter((d) => listed.get(d.a.id) === d.start).map((d) => d.a);
-  const dances = [...inList, ...actions.filter((a) => a.id.startsWith('mmd_') && playable(a) && !listed.has(a.id))];
+  const listed = new Map(setlistDances(setlist, songs).reverse().map((d) => [d.a.id, d.start]));
+  const inList = setlistDances(setlist, songs).filter((d) => listed.get(d.a.id) === d.start).map((d) => d.a);
+  const dances = [...inList, ...songs.filter((e) => !listed.has(e.id))];
   return [
     ...Array.from({ length: DANCES }, (_, i): CmdItem | null => {
       const a = dances[i];
       if (!a) return null;
       const start = listed.get(a.id);
-      return { id: 'dance', label: a.label, icon: 'play', desc: a.durationS != null ? formatElapsed(a.durationS * 1000) : '', on: s?.playing === a.id, ...(start === undefined ? { play: a.id } : { start }) };
+      return { id: 'dance', label: a.title, icon: 'play', desc: formatElapsed(a.durationS * 1000), on: s?.playing === a.id, ...(start === undefined ? { play: a.id } : { start }) };
     }),
     { id: 'goMmd', label: t('surfaces:ring.goMmd'), icon: 'ext', desc: t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } },
   ];

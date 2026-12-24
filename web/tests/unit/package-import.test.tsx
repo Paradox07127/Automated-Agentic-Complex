@@ -245,21 +245,21 @@ describe('the character page', () => {
   });
 
   it('an export lists what the user added, all ticked, and leaves out what is unticked; without any it asks nothing', async () => {
-    const items = [{ kind: 'outfit' as const, id: 'mod_1', name: '夏装' }, { kind: 'dance' as const, id: 'mmd_1', name: '极乐净土' }, { kind: 'music' as const, id: 'mmd_1', name: '极乐净土' }];
+    const items = [{ kind: 'outfit' as const, id: 'mod_1', name: '夏装' }, { kind: 'motion' as const, id: 'bvh_1', name: '鞠躬' }, { kind: 'music' as const, id: 'bvh_1', name: '鞠躬' }];
     const contents = vi.spyOn(bridge.character, 'exportContents').mockResolvedValue({ ok: true, items, voice: true });
     const save = vi.spyOn(bridge.character, 'exportPackage').mockResolvedValue({ ok: true, file: '/out.acchar' });
     const pane = await openManage();
     const start = pane.getAllByRole('button', { name: /^导出 / })[0]!;
     await click(start);
     const dialog = within(screen.getByRole('dialog'));
-    const [outfit, dance, music] = dialog.getAllByRole<HTMLInputElement>('checkbox');
-    expect([outfit!.checked, dance!.checked, music!.checked]).toEqual([true, true, true]);
+    const [outfit, motion, music] = dialog.getAllByRole<HTMLInputElement>('checkbox');
+    expect([outfit!.checked, motion!.checked, music!.checked]).toEqual([true, true, true]);
     await click(outfit!);
-    await click(dance!);
-    // No dance, no music to it.
+    await click(motion!);
+    // No motion, no music to it.
     expect([music!.checked, music!.disabled]).toEqual([false, true]);
     await click(dialog.getByRole('button', { name: '导出' }));
-    expect(save.mock.lastCall![1]).toEqual([{ kind: 'outfit', id: 'mod_1' }, { kind: 'dance', id: 'mmd_1' }]);
+    expect(save.mock.lastCall![1]).toEqual([{ kind: 'outfit', id: 'mod_1' }, { kind: 'motion', id: 'bvh_1' }]);
     expect(await screen.findByText('已导出到 /out.acchar，不含声线')).toBeTruthy();
     contents.mockResolvedValue({ ok: true, items: [], voice: false });
     await click(start);

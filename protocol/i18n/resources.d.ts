@@ -449,6 +449,8 @@ export interface Resources {
       "motionsNotStored": "无法写入动作设置文件"
     },
     "character": {
+      "danceMaking": "首次播放「{{name}}」，正在准备",
+      "danceNotMade": "「{{name}}」准备失败，演出列表已停止",
       "noLibrary": "未配置角色库目录",
       "chooseBgm": "选择背景音乐",
       "chooseBgmMessage": "与动作同步播放的背景音乐",
@@ -1030,7 +1032,6 @@ export interface Resources {
       "noPlay": "由行为触发 │ 不支持单独预览",
       "media": {
         "face": "表情",
-        "camera": "镜头",
         "bgm": "背景音乐"
       },
       "missing": "缺少资源",
@@ -1230,7 +1231,6 @@ export interface Resources {
         "note": "以下是导入的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
         "outfit": "外观",
         "motion": "动作",
-        "dance": "舞蹈",
         "music": "音乐"
       },
       "empty": "当前无可用角色",
@@ -4163,23 +4163,24 @@ export interface Resources {
       "deckAria": "桌面演出",
       "stopDesk": "停止桌面播放",
       "playDesk": "桌面播放",
-      "notSynced": "「{{title}}」{{why}}，同步后才能播放",
       "deskOn": "桌面上",
       "danceOnly": "跳舞期间将暂停视线跟随、转头、点击互动及日常动作，舞蹈结束后自动恢复",
       "danceTrack": "舞蹈播放",
-      "removeNote": "将从所有角色中删除此舞蹈，角色会重新加载；7 天内、下次改动前可以在角色包「···」里撤销",
+      "removeNote": "将从所有角色中删除此舞蹈",
       "onDesk": "正在桌面上播放",
       "retryPreview": "重试预览",
-      "importTip": "支持导入 VMD 动作文件（身体、镜头、口型），或包含这些文件的工程文件夹、ZIP 压缩包，并可附带 WAV、MP3 等音频；暂不支持在此导入 PMX 模型。"
+      "importTip": "支持导入 VMD 动作文件（身体、镜头、口型），或包含这些文件的工程文件夹、ZIP 压缩包，并可附带 WAV、MP3 等音频；暂不支持在此导入 PMX 模型。",
+      "making": "首次播放，正在为{{ta}}准备这支舞蹈",
+      "notPlayable": "「{{title}}」无法播放：{{why}}",
+      "removed": "已删除「{{title}}」",
+      "renameFailed": "重命名失败：{{reason}}",
+      "removeFailed": "删除失败：{{reason}}",
+      "restoreFailed": "撤销失败：{{reason}}"
     },
     "library": {
-      "awaitingSync": "待同步",
-      "all": "全部",
-      "playable": "可播放",
       "emptyTitle": "舞蹈库尚无内容",
-      "emptyDesc": "可导入 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。",
+      "emptyDesc": "可导入 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用。",
       "shared": "所有角色共用",
-      "filter": "筛选",
       "dances": "舞蹈",
       "camera": "镜头",
       "music": "音乐",
@@ -4233,7 +4234,7 @@ export interface Resources {
       "goOn": "继续第 {{n}} 支",
       "addFirst": "请先将舞蹈加入列表",
       "sum_other": "{{count}} 项 │ 共 {{total}} s",
-      "empty": "列表为空：点击舞蹈库中已同步舞蹈右侧的 ＋ 添加",
+      "empty": "列表为空：点击舞蹈右侧的 ＋ 添加",
       "tracks": "演出曲目",
       "earlier": "前移",
       "first": "已位于首位",
@@ -4274,9 +4275,7 @@ export interface Resources {
       "missedNames": "{{titles}}：{{reason}}"
     },
     "status": {
-      "syncAria": "舞蹈库同步",
       "importAria": "MMD 导入",
-      "syncing": "正在同步舞蹈库至 {{who}}",
       "importingTitle": "正在导入「{{title}}」",
       "importing": "正在导入",
       "importingCount_other": "正在导入 {{count}} 支舞蹈",
@@ -6193,6 +6192,7 @@ export interface Resources {
       },
       "mute": "静音 只显示文字 仅文字 语音 语音播报",
       "voice_volume": "音量 声音大小 响度 大声 小声 语音",
+      "danceCache": "舞蹈 缓存 硬盘 空间 占用 MMD",
       "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
       "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
       "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",
@@ -6727,6 +6727,7 @@ export interface Resources {
     }
   };
   "settingsGroups": {
+    "danceCacheDesc": "放过的舞蹈留在硬盘上，再放不用等；超过上限时先删最久没放的",
     "liveScreen": {
       "appearanceDesc": "选择{{ta}}在桌面上显示便签和文字的样式。",
       "appearanceTip": "融入页面时，{{ta}}会参考画面选择字体、字号和颜色。说明可关闭，不会写进原文件。请在开始协作前选择。",
@@ -7803,6 +7804,7 @@ export interface Resources {
       "voice_hotkey": "按住说话",
       "mute": "静音（仅文字回复）",
       "voice_volume": "语音音量",
+      "dance_cache_gb": "舞蹈缓存上限",
       "mic_device": "麦克风",
       "sound_output_device": "声音输出设备",
       "proactive_speech": "主动交互",

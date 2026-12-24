@@ -14,7 +14,6 @@ from infra import plugins
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
-from motion.catalog import DANCE_CLIP
 from motion.chooser import CHAINED_STEPS, REGION_KEYS
 from observation.body_state import BodyState
 from observation.facing_decisions import GLANCE_LEASE
@@ -1152,7 +1151,7 @@ class Spatial:
 
     def dancing(self):
         with self._lock:
-            return (self._user_clip or "").startswith(DANCE_CLIP)
+            return (self._user_clip or "").startswith("imported_vmd_")
 
     def table(self, actions):
         """The card table's seat holds her body (play/seat.py). actions: its performs' action ids, None at its close."""

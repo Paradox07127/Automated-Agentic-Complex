@@ -47,3 +47,45 @@ test('her progress of the play reaches the page until its end; pause and seek na
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a dance that is not made yet plays once it is, she goes on until then; a stop or a newer play gives it up', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'c3-at-')), userPlays: boolean[] = [];
+  const bakes: { signal: AbortSignal; made(folder: string): void }[] = [];
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, onUserPlay: (on) => userPlays.push(on),
+    dance: (_character, id, signal) => (id === 'wave' ? null : new Promise((made) => bakes.push({ signal, made }))),
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
+  await link.start();
+  link.rendererStarted();
+  const a = new FakeAvatar(link);
+  const plays = () => a.got.filter((m) => m.type === 'play_action').map((m) => [m.id, m.dance]);
+  try {
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 2, character: 'aster', capabilities: ['actions'] });
+    assert.ok(await until(2, () => link.connected));
+    const stopped = link.playAction('aster', 'mmd_1', 1, false);
+    assert.ok(await until(2, () => bakes.length === 1));
+    assert.deepEqual([userPlays, link.playingAction], [[], 'mmd_1']);
+    link.stopAction();
+    await assert.rejects(stopped, { code: 'stopped' });
+    const replaced = link.playAction('aster', 'mmd_2', 1, false);
+    assert.ok(await until(2, () => bakes.length === 2));
+    const newer = link.playAction('aster', 'wave', 1, false);
+    await assert.rejects(replaced, { code: 'busy' });
+    assert.deepEqual(bakes.map((b) => b.signal.aborted), [true, true]);
+    for (const b of bakes) b.made('/late');
+    assert.ok(await until(2, () => a.last('play_action') !== undefined));
+    a.send({ type: 'action_played', play_id: a.last('play_action')!.play_id, id: 'wave', phase: 'started', reason: null });
+    await newer;
+    const waited = link.playAction('aster', 'mmd_3', 1, false);
+    assert.ok(await until(2, () => bakes.length === 3));
+    assert.equal(link.playingAction, 'wave', 'what she plays stays shown');
+    bakes[2]!.made('/cache/mmd_3');
+    assert.ok(await until(2, () => a.last('play_action')!.id === 'mmd_3'));
+    a.send({ type: 'action_played', play_id: a.last('play_action')!.play_id, id: 'mmd_3', phase: 'started', reason: null });
+    await waited;
+    assert.deepEqual(plays(), [['wave', undefined], ['mmd_3', '/cache/mmd_3']]);
+  } finally {
+    a.close();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

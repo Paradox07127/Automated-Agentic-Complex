@@ -1,0 +1,88 @@
+// The songs' cache as the shell reads it, over a fake dance_tool.
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import type { ImportProgress } from '../src/common/import-state.ts';
+import { Dances } from '../src/main/dances.ts';
+import { PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
+import type { PreviewSelection } from '../src/main/preview/session.ts';
+import { writeLibrary } from './character-library.ts';
+import { settle } from './wait.ts';
+
+interface Run { args: string[]; signal: AbortSignal; progress: ((p: ImportProgress) => void) | undefined; made(folder: string): void }
+
+function over(name: string, body: (f: { library: string; dances: Dances; runs: Run[]; waited: () => unknown }) => Promise<void>): void {
+  test(name, async () => {
+    const library = mkdtempSync(join(tmpdir(), 'dances-')), runs: Run[] = [];
+    const catalog = writeLibrary(library, [{ id: 'si' }]);
+    mkdirSync(join(library, 'packages', 'si'), { recursive: true });
+    writeFileSync(join(library, 'packages', 'si', '1.0.0.acchar'), '');
+    const dances = new Dances({ catalog, limitBytes: () => 7e9, playing: () => ['mmd_on', 'wave'], log: () => {},
+      runTool: (_script, args, progress, signal) => new Promise((resolve) => {
+        signal.addEventListener('abort', () => resolve({ status: 1, last: '', stderr: '{"reason": "stopped", "detail": ""}' }));
+        runs.push({ args, signal, progress, made: (folder) => resolve({ status: 0, last: JSON.stringify({ ok: true, folder }), stderr: '' }) });
+      }) });
+    let waited: unknown = null;
+    dances.events.subscribe((e) => { waited = JSON.parse(e.data as string); });
+    try {
+      await body({ library, dances, runs, waited: () => waited });
+    } finally {
+      rmSync(library, { recursive: true, force: true });
+    }
+  });
+}
+const patience = () => new AbortController();
+
+over('a song made for her package plays at once and counts as played now; one made for her package before it is made again', async ({ library, dances, runs }) => {
+  const file = join(library, 'packages', 'si', '1.0.0.acchar'), song = join(library, 'mmd-library', 'cache', 'mmd_1');
+  const folder = join(song, `si@${Math.floor(statSync(file).mtimeMs)}`);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'dance.json'), '{}');
+  utimesSync(song, 1000, 1000);
+  assert.equal(dances.folder('si', 'mmd_1', patience().signal), folder);
+  assert.ok(Date.now() - statSync(song).mtimeMs < 60_000);
+  assert.equal(runs.length, 0);
+  utimesSync(file, 2000, 2000);
+  const made = dances.folder('si', 'mmd_1', patience().signal);
+  assert.ok(runs[0]!.args.includes('--limit=7000000000') && runs[0]!.args.includes('--keep=mmd_on') && !runs[0]!.args.includes('--keep=wave'));
+  runs[0]!.made('/new');
+  assert.equal(await made, '/new');
+});
+
+over('all who wait for a song share its one bake, which ends once each gave up; one made ahead goes on', async ({ dances, runs, waited }) => {
+  const play = patience(), page = patience();
+  void Promise.resolve(dances.folder('si', 'mmd_1', play.signal)).catch(() => {});
+  void Promise.resolve(dances.folder('si', 'mmd_1', page.signal)).catch(() => {});
+  runs[0]!.progress!({ stage: 'retarget', fraction: 0.5 });
+  assert.deepEqual([runs.length, waited()], [1, [{ id: 'mmd_1', fraction: 0.5 }]]);
+  play.abort();
+  assert.equal(runs[0]!.signal.aborted, false);
+  page.abort();
+  assert.deepEqual([runs[0]!.signal.aborted, waited()], [true, []]);
+  await settle();
+
+  dances.ahead('si', 'mmd_2');
+  assert.deepEqual([runs[1]!.args.includes('--ahead'), waited()], [true, []]);
+  const early = patience();
+  void dances.folder('si', 'mmd_2', early.signal);
+  early.abort();
+  assert.deepEqual([runs.length, runs[1]!.signal.aborted], [2, false]);
+});
+
+over('the page previews a song once it is made; another song chosen meanwhile gives the first up', async ({ dances, runs }) => {
+  const loads: PreviewSelection[] = [];
+  const view = { place: () => {}, load: async (s: PreviewSelection) => { loads.push(s); return true; }, hide: () => {}, onReload: () => {}, progress: null, position: null } as unknown as PreviewView;
+  const page = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [],
+    library: async () => ({ package: '/si', overlay: null, character: 'si', clips: [] }), dance: (c, id, signal) => dances.folder(c, id, signal) });
+  const rect = { x: 0, y: 0, w: 10, h: 10 };
+  const first = page.show(rect, 'mmd_1', false, 0, true);
+  await settle();
+  const second = page.show(rect, 'mmd_2', false, 0, true);
+  await settle();
+  assert.deepEqual(runs.map((r) => r.signal.aborted), [true, false]);
+  runs[1]!.made('/cache/mmd_2');
+  assert.deepEqual([await first, await second], [true, true]);
+  assert.deepEqual(loads.map((s) => s.dance), [{ id: 'mmd_2', folder: '/cache/mmd_2' }]);
+});

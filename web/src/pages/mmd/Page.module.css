@@ -145,6 +145,28 @@
   margin-right: 2px;
 }
 
+/* The library's list and the setlist share the panel's height: each scrolls by itself, and once even their least heights do not fit,
+   all of it scrolls. */
+.shelf {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.shelf > .lib {
+  display: contents;
+}
+
+.set {
+  flex: none;
+  max-height: 45%;
+  overflow: hidden auto;
+}
+
 .lib[hidden] {
   display: none;
 }

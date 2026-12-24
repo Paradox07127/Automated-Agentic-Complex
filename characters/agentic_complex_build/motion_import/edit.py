@@ -1,4 +1,4 @@
-"""Remove an imported motion or give it other music, in the character's overlay stage, undoing what
+"""Remove an imported motion or its music, in the character's overlay stage, undoing what
 import_vmd.install_clips wrote."""
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 from character import pack_rows
 from character_library import CHAIN_LINKS, MOTION_MAP, PackageError, need, read_json, relative, write_json
 from ..motion_graph import FILE as GRAPH, pack_graph, write_graph
-from .take import RESULT_SCHEMA, audio_track, read_report, report_document
+from .take import RESULT_SCHEMA, read_report, report_document
 
 EDIT_SCHEMA = 'endfield-motion-edit/v1'
 MAP = 'intent-motion-map.json'
@@ -27,22 +27,19 @@ def imported_report(package, action):
     return None, None
 
 
-def edit_package(package, stage, *, action, music=None):
-    """Write into stage, the overlay package reads (package_copy.overlay_stage), action given other music
-    (music=dict(source, start): source None takes the music out, start None starts it with the motion) or, without music,
-    removed; what removing it leaves unused goes from stage.
+def edit_package(package, stage, *, action, only_music=False):
+    """Write into stage, the overlay package reads (package_copy.overlay_stage), action removed, or its music alone (only_music);
+    what that leaves unused goes from stage.
 
-    Returns the endfield-motion-edit/v1 report. Raises PackageError unknown_action, not_imported (new music for a motion
-    import_vmd did not add too) or outside_package (package JSON names a file outside the package)."""
+    Returns the endfield-motion-edit/v1 report. Raises PackageError unknown_action, not_imported, no_music or outside_package
+    (package JSON names a file outside the package)."""
     root, stage = package.root, Path(stage)
     rows = read_json(root/'animation/actions.json')['actions']
     need(any(x['id'] == action for x in rows), 'unknown_action')
     report_name, report = imported_report(package, action)
     need(report_name is not None, 'not_imported')
     clip = report['action']['clip']
-    op = 'remove' if music is None else 'music'
-    if op == 'music':
-        need(report['format'] == 'vmd' or music['source'] is None, 'not_imported')
+    op = 'music' if only_music else 'remove'
     # Package JSON names the files this rewrites and deletes; an absolute or .. path would reach the user's own files.
     def listed(file):
         """file, an entry name package JSON gives; PackageError outside_package for an absolute, .. or non-POSIX one."""
@@ -103,33 +100,18 @@ def edit_package(package, stage, *, action, music=None):
             if media['tracks']: write_json(stage/media_name, media)
             else: (stage/media_name).unlink(missing_ok=True); unlisted(media_name)
     else:
-        from ..import_vmd import finish_media, load_media, prepare_music, set_audio
-        [length] = [x['length'] for x in palette['clips'] if x['name'] == clip]
+        from ..import_vmd import load_media
         media = load_media(root, pack)
-        track = next((x for x in media['tracks'] if x['action'] == action), None)
-        if track is None: track = dict(action=action, clip=clip, length=length); media['tracks'].append(track)
-        if 'audio' in track:
-            (stage/listed(track['audio']['file'])).unlink(missing_ok=True)
-            for name in ('audio', 'sample_rate', 'channels'): track.pop(name)
-        info = None
-        if music['source'] is not None:
-            start = music['start']
-            if start is None:
-                [item] = [x for x in read_json(root/archive_name)['clips'] if x['name'] == clip]
-                start = read_json(root/listed(item['file']))['curve_provenance']['source_start_seconds']
-            wav = 'animation/music/'+action[len('mmd_'):]+'.wav'
-            info = prepare_music(music['source'], stage/wav, start, length)
-            set_audio(track, wav)
-        # A VMD import is a dance, whose track the stage preview plays with or without music (import_vmd's clip dance).
-        finish_media(media)
-        if info is None and report['format'] != 'vmd' and not {'face', 'camera'} & track.keys(): media['tracks'].remove(track)
+        track = next((x for x in media['tracks'] if x['action'] == action and 'audio' in x), None)
+        need(track is not None, 'no_music')
+        (stage/listed(track['audio']['file'])).unlink(missing_ok=True)
+        for name in ('audio', 'sample_rate', 'channels'): track.pop(name)
+        if not {'face', 'camera'} & track.keys(): media['tracks'].remove(track)
         if media['tracks']: write_json(stage/media_name, media)
         else: (stage/media_name).unlink(missing_ok=True); unlisted(media_name)
-        if media['tracks'] and not pack_rows.listed(pack, 'animation', 'motion-media.json'): pack['animation']['data'].append(dict(file=media_name))
-        change('interaction/blend-times.json', lambda d: d['clips'][clip].update(blend_in_s=0 if info else .25))
+        change('interaction/blend-times.json', lambda d: d['clips'][clip].update(blend_in_s=.25))
         write_json(stage/report_name, report_document(character=report['character'], format=report['format'], source=report['source'],
-            action=dict(report['action'], has_bgm=info is not None), tracks=dict(report['tracks'], audio=audio_track(info, action[len('mmd_'):])),
-            warnings=report['warnings']))
+            action=dict(report['action'], has_bgm=False), tracks=dict(report['tracks'], audio=None), warnings=report['warnings']))
     write_json(stage/palette_name, palette)
     if (root/'animation'/GRAPH).is_file():
         # From the old graph's poses: only the character build samples the archive.

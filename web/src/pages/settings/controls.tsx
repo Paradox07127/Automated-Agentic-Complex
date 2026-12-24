@@ -32,6 +32,7 @@ const UNIT: Record<string, string> = {
   percent: '%',
   points: '%',
   degrees: '°',
+  gigabytes: ' GB',
   get days() {
     return i18next.t('settings:controls.days');
   },

@@ -101,7 +101,7 @@ export interface FeatureSettingsProps {
 }
 
 /** The plug-ins that have no rows of their own. */
-export const NO_ROWS: ReadonlySet<PluginId> = new Set(['external_access', 'card_game', 'dance']);
+export const NO_ROWS: ReadonlySet<PluginId> = new Set(['external_access', 'card_game']);
 
 /** A plug-in's own settings rows by its id, its switch left out: in its details on the canvas. */
 export function FeatureSettings({ plugin, services, components }: FeatureSettingsProps) {
@@ -162,6 +162,8 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
       return <ServiceCards s={services} ids={['motion']} components={components} />;
     case 'motion_capture':
       return <ServiceCards s={services} ids={['mocap']} components={components} />;
+    case 'dance':
+      return <SetRow id="danceCache" title={labelOf('danceCache')} desc={t('danceCacheDesc')} indent control={c.slider('danceCache')} />;
     default:
       return null;
   }

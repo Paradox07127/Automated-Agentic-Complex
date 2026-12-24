@@ -129,14 +129,12 @@ class VmdImportTests(unittest.TestCase):
                              'emotion-lipsync':dict(default='normal')}.items():
                 (tree/'animation'/(name+'.json')).write_text(json.dumps(doc),encoding='utf-8')
         return Package(pack(tree))
-    def imported(self,package,vmd,**options):
-        from agentic_complex_build.import_vmd import import_motion
-        from agentic_complex_build.package_copy import overlay_stage
-        stage=self.root/('stage%d'%len(list(self.root.glob('stage*'))))
-        return stage,import_motion(overlay_stage(package,stage),vmd,stage,**options)
+    def baked(self,package,vmd,**options):
+        from agentic_complex_build.import_vmd import bake_dance
+        folder=self.root/('baked%d'%len(list(self.root.glob('baked*'))));folder.mkdir()
+        return folder,bake_dance(package,folder,'mmd_dance',vmd,**options)
     def testADanceWhoseFaceIsTooLargeSaysThatItWasLeftOut(self):
         from agentic_complex_build.mmd import morph
-        from agentic_complex_build.motion_import import pipeline
         from agentic_complex_build.package_copy import overlay_stage
         body=self.root/'body.vmd'
         write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))],
@@ -144,13 +142,13 @@ class VmdImportTests(unittest.TestCase):
         package=self.package();face=dict(
             controls=[dict(name='mouth',bones=['b'])],poses=[dict(name='A',weights=[dict(control='mouth',weight=1)])],
             lipsync_groups=[dict(label='normal',vowels=dict(a='A'))])
-        for name,limit,warnings in (('small',morph.TOLERANCES,[]),('large',(),['face_budget'])):
+        for name,limit in (('small',morph.TOLERANCES),('large',())):
             stage=overlay_stage(package,self.root/name)
             for file,doc in (('original-face-controls',face),('emotion-lipsync',dict(default='normal'))):
                 path=stage.overlay/f'animation/{file}.json';path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(doc),encoding='utf-8')
             with self.subTest(name),mock.patch.object(morph,'TOLERANCES',limit):
-                parts=pipeline.import_file(stage,body,'vmd',stage.overlay)
-                self.assertEqual((parts['warnings'],parts['tracks']['face'] is None),(warnings,name=='large'))
+                folder,dance=self.baked(stage,body)
+                self.assertEqual((dance['report']['face_too_large'],dance['face'],(folder/'face.json').is_file()),(name=='large',name=='small',name=='small'))
     def vrma(self,name,expressions,takes=1):
         """takes times 31 frames of a humanoid turning its spine; each expression rises from 0 to 1."""
         from test_bvh_import import cmu_joints
@@ -195,15 +193,17 @@ class VmdImportTests(unittest.TestCase):
         self.assertEqual((still,none),(keys,None));self.assertNotIn('expressions_not_applied',plain['warnings'])
         dance=self.root/'dance.vmd'
         write_vmd(Vmd(bones=[BoneKey('上半身',f,(0,0,0),(0,math.sin(f/90),0,math.cos(f/90))) for f in (0,30)],morphs=[MorphKey('お',0,0.0),MorphKey('お',30,1.0)]),dance)
-        self.assertEqual(imported(dance)[2]['mouth_o_normal_ctrl'],curves['mouth_o_normal_ctrl'])
+        folder,_=self.baked(package,dance)
+        face={c['control']:c['curve']['m_Curve'] for c in json.loads((folder/'face.json').read_text(encoding='utf-8'))['curves']}
+        self.assertEqual(face['mouth_o_normal_ctrl'],curves['mouth_o_normal_ctrl'])
     def testCameraKeepsItsKeysAndItsCut(self):
         body,camera=self.root/'body.vmd',self.root/'camera.vmd'
         write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',60,(0,0,0),(0,0,0,1))]),body)
         lin=bytes([20,107,20,107]*6)
         write_vmd(Vmd(cameras=[(0,0.0,(0,0,0),(0,0,0),lin,30,0),(30,10.0,(0,0,0),(0,0,0),lin,30,0),
                                (31,-5.0,(0,0,0),(0,0,0),lin,30,0),(90,-5.0,(0,0,0),(0,0,0),lin,30,0)]),camera)
-        stage,report=self.imported(self.package(),body,camera=camera)
-        doc=json.loads((stage/report['tracks']['camera']['file']).read_text(encoding='utf-8'))
+        folder,dance=self.baked(self.package(),body,camera=camera)
+        doc=json.loads((folder/'camera.json').read_text(encoding='utf-8'));self.assertTrue(dance['camera'])
         self.assertEqual((doc['frame_rate'],doc['cuts'],doc['frames']),(30,[31],61))
         self.assertAlmostEqual(doc['distance'][15],5.0,places=6)
 

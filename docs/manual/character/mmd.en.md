@@ -41,13 +41,15 @@ You can click "Stop importing" during the import; the dances already imported st
 
 The file window opens in the folder you last chose dances from.
 
-After the import, she reloads once. When it says "Imported" and the dance is in the list, it worked.
+When it says "Imported" and the dance is in the list, it worked. She carries on as usual during the import, and can dance meanwhile.
 
 ## Make her dance
 
 1. Click a dance in the "Dance Library".
 2. Under "On Desktop" at the bottom left, choose where she dances.
 3. Click "Play on Desktop". Before that you can choose the speed (0.5×, 1×, 2×), and change "Once" to "Loop" to have her keep dancing.
+
+The first time an Operator dances a dance, it takes a few seconds, up to about 20, to get ready; the stage shows the progress. A dance that is ready is kept, so it starts at once the next time.
 
 | On Desktop | Effect |
 | --- | --- |
@@ -62,7 +64,7 @@ She can dance without this page open too: right-click her, choose "Motions › D
 
 ![Dance page: on the right, the Dance Library and her setlist, with Change Audio, Rename and Delete open under the selected dance; on the left, the preview, the timeline and Play on Desktop](../../images/dance-page.webp)
 
-Dances are shared by all Operators. After you switch Operators, the ones marked "Awaiting Sync" need a moment; she can dance them once they are synced. When there are many dances, use the search box, or click "Playable" to see only the ones she can dance.
+Dances are shared by all Operators, and you can keep as many as you like. When there are many, use the search box. A dance she can't do says why on its line.
 
 Open a dance to see its music offset, how she blinks, and three buttons ([Developer Mode](app:settings/about/dev) adds the number of expressions, the camera cuts and the field of view):
 
@@ -73,7 +75,7 @@ Open a dance to see its music offset, how she blinks, and three buttons ([Develo
 | Delete… | Deletes it from all Operators |
 
 > [!WARNING]
-> You can undo a delete for 7 days, until the next change: click "···" of "Operator Pack" in [Overview](app:character). After that, to dance it again, import it again from the original files.
+> After a delete, you can click "Undo" while the notice is shown. After that, to dance it again, import it again from the original files.
 
 ## The timeline
 
@@ -87,7 +89,7 @@ The timeline under the stage has three tracks: "Body", "Camera" and "Music". The
 
 Put several dances in a row and dance them one after another.
 
-1. Click "＋" to the right of a dance to add it. To add many at once, narrow the library down with the search box or "Playable", then click "Add All to Setlist" next to the search box; right after importing several dances, click "Add to Setlist" on the "Imported" line. Dances already in the list and ones not synced yet are left out.
+1. Click "＋" to the right of a dance to add it. To add many at once, narrow the library down with the search box, then click "Add All to Setlist" next to the search box; right after importing several dances, click "Add to Setlist" on the "Imported" line. Dances already in the list and ones she can't dance are left out.
 2. Drag, or click ◀ ▶, to change the order. Click "Remove" for ones you don't want.
 3. Choose the speed and how it repeats, then click "Play All".
 
@@ -112,7 +114,7 @@ Gaze following, head turning, click reactions and everyday motions pause first, 
 | One piece of music | 256 MB |
 | One ZIP | 512 MB, 2000 files, 1 GB unpacked |
 | One folder | 10,000 files |
-| Motions of one Operator | 192, plus 128 media files that go with them |
+| Space for dances that are ready | 5 GB by default. When it is full, the ones not danced for longest go first and are made ready again the next time. Change "Dance Cache Limit" in [Features › Dance](app:features/plugins.dance) |
 
 ## Common problems
 
@@ -128,7 +130,6 @@ Gaze following, head turning, click reactions and everyday motions pause first, 
 | The current Operator’s bones don’t fit this MMD motion | Switch Operators, or pick another dance |
 | The archive can’t be read or has unsafe paths | Unpack it first, then import the folder |
 | This motion is already imported | It is already in the Dance Library. Search for its name |
-| The motion library is full (192) | Delete dances you don't use |
 
 **Motion but no sound**: see whether this dance says "No Music". If so, click "Change Audio" to add it.
 

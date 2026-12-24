@@ -9,7 +9,7 @@ import { mountPage } from './mountPage';
 let bridge: AgenticComplexBridge;
 
 const MMD: AvatarAction[] = [
-  { id: 'mmd_a', label: '舞蹈甲', enabled: true, section: 'idle', durationS: 12, playable: true, media: { bgm: true, face: true, camera: false } },
+  { id: 'mmd_a', label: '舞蹈甲', enabled: true, section: 'idle', durationS: 12, playable: true },
   { id: 'mmd_b', label: '舞蹈乙', enabled: true, section: 'idle', durationS: 9, playable: true },
 ];
 
@@ -34,7 +34,7 @@ const row = (id: string) => document.querySelector(`[data-playlist-row="${id}"]`
 const list = () => screen.findByRole('region', { name: '演出列表' });
 const add = (id: string) => click(within(document.querySelector(`[data-mmd="${id}"]`) as HTMLElement).getByRole('button', { name: '加入演出列表' }));
 // The library entries of her two dances, baked for her.
-const LIBRARY = MMD.map((a) => ({ id: a.id, title: a.label, durationS: a.durationS ?? 0, hasBgm: false, hasCamera: false, hasFace: false, project: null, role: null, createdAt: '', characters: [{ id: 'si', state: 'baked' as const, reason: null }] }));
+const LIBRARY = MMD.map((a) => ({ id: a.id, title: a.label, durationS: a.durationS ?? 0, hasBgm: false, hasCamera: false, hasFace: false, project: null, role: null, createdAt: '', failed: {} }));
 
 beforeEach(() => {
   install(MMD);
@@ -80,11 +80,9 @@ describe('MMD list', () => {
   });
 
   it('adds every dance the search shows that she can play and the list lacks, in one save', async () => {
-    const more = ['乙一', '乙二', '乙三'].map((label, i) => ({ ...MMD[1]!, id: `mmd_b${i}`, label }));
-    install([...MMD, ...more]);
-    const baked = (a: AvatarAction, state: 'baked' | 'pending') => ({ ...LIBRARY[0]!, id: a.id, title: a.label, characters: [{ id: 'si', state, reason: null }] });
-    const late = { ...MMD[1]!, id: 'mmd_late', label: '乙四' };
-    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [...LIBRARY, ...more.map((a) => baked(a, 'baked')), baked(late, 'pending')] });
+    const more = ['乙一', '乙二', '乙三'].map((title, i) => ({ ...LIBRARY[0]!, id: `mmd_b${i}`, title }));
+    const broken = { ...LIBRARY[0]!, id: 'mmd_broken', title: '乙四', failed: { si: 'bad_vmd' } };
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [...LIBRARY, ...more, broken] });
     await bridge.character.setPlaylist('si', { items: ['mmd_b1'], loop: 'off', speed: 1 });
     const set = vi.spyOn(bridge.character, 'setPlaylist');
     await mount();

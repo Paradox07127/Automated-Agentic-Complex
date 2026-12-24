@@ -47,7 +47,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - `c1.py`：C1 的常量，以及哪些行为争用她的身体。
 - `route_registry.py`：HTTP 路由登记；`protocol/tools/gen_routes.py` 导入它，生成 `protocol/ui-bridge/routes.json` 和网页的 `agentd-routes.generated.ts`。
 - `control_panel.py`：对话与自有会话的控制面板路由（`/conversations*`、`PUT/DELETE /sessions/<id>`）。
-- `character_tool.py`、`motion_tool.py`、`outfit_tool.py`：外壳按脚本路径运行的角色包、动作和外观工具。发行版 Python 带 `-I`，这些脚本自己把所在目录加进 `sys.path`。
+- `character_tool.py`、`motion_tool.py`、`outfit_tool.py`、`dance_tool.py`：外壳按脚本路径运行的角色包、动作、外观和舞蹈库工具。发行版 Python 带 `-I`，这些脚本自己把所在目录加进 `sys.path`。
 - `model_tool.py`：把用户自己的 3D 模型转成角色包；外壳的导入按脚本路径运行它，再用 `character_tool install --model` 装进角色库。
 - `character_library.py`、`resource_store.py`：角色库的校验与发布、写时复制；`characters/` 的构建脚本按顶层模块导入它们。
 - `fsutil.py`：整文件原子替换。

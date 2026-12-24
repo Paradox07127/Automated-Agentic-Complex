@@ -132,6 +132,10 @@ export function desktopBubble(saved: Record<string, unknown>, platform: ShellPla
     bubbleOpacity: current(settingValues(saved), null, platform).values.desktop_bubble_opacity as number };
 }
 
+/** The most bytes the baked dances take, from config.json's 舞蹈缓存上限. */
+export const danceCacheBytes = (saved: Record<string, unknown>): number =>
+  (current(settingValues(saved), null, 'mac').values.dance_cache_gb as number) * 1e9;
+
 // MARK: rows
 
 function accepts(row: Setting, value: SettingValue): boolean {

@@ -5,7 +5,6 @@ import type { CanvasPort, CanvasTone, CanvasWireState } from '../../../ui/canvas
 import type { Base, ChainPath, GraphIndex } from './chainPath';
 import { groupName, type GraphSeg, type MotionGraph } from './graph';
 import { chainJoints, type Junction } from './joints';
-import { danceChain } from './library';
 import type { Pool } from './pools';
 import { rangeText } from './timing';
 
@@ -134,14 +133,14 @@ export function triggerWhen(p: Pool): string | null {
 }
 
 export function viewsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[]): Array<{ id: string; title: string }> {
-  const used = new Set([...pools.map((p) => p.group), ...Object.keys(g.chains).flatMap((k) => (danceChain(ix, k) ? [] : [ix.clips.get(k)?.group ?? '']))]);
+  const used = new Set([...pools.map((p) => p.group), ...Object.keys(g.chains).map((k) => ix.clips.get(k)?.group ?? '')]);
   return g.groups.filter((x) => used.has(x.id)).map((x) => ({ id: x.id, title: groupName(g, x.id) }));
 }
 
 function chainsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[], view: string, entriesOf: (p: Pool) => MotionPoolEntry[]): string[] {
   const out: string[] = [];
   const add = (k: string) => {
-    if (g.chains[k] && !danceChain(ix, k) && !out.includes(k)) out.push(k);
+    if (g.chains[k] && !out.includes(k)) out.push(k);
   };
   for (const p of pools.filter((x) => x.group === view)) for (const e of entriesOf(p)) add(e.clip);
   for (const k of Object.keys(g.chains).sort()) if (ix.clips.get(k)?.group === view) add(k);

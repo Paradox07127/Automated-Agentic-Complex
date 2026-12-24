@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AvatarAction, type DesktopState } from '../../../../bridge';
+import { getBridge, type AvatarAction, type DesktopState, type MmdEntry } from '../../../../bridge';
 import { commandKey } from '../../../../bridge/platformText';
 import { GameWheel, type WheelPress } from '../../../../ui/game/GameWheel';
 import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
@@ -66,9 +66,10 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   // Its own subscription: each forwarded move counts, not only the last command.
   useEffect(() => bridge.desktop.onCommand((c) => c.kind === 'ringPointer' && setPress(c)), [bridge]);
 
-  // Each open reads her action list and setlist again: a gift action she lacks greys 送礼物 with why, and the two name
-  // 舞蹈's dances. Until it reads, 送礼物 stays open, 播放歌单 is off and 舞蹈 has no dances; a failed read greys 送礼物.
+  // Each open reads her action list, the songs and the setlist again: a gift action she lacks greys 送礼物 with why, and the
+  // songs and the setlist name 舞蹈's dances. Until it reads, 送礼物 stays open, 播放歌单 is off and 舞蹈 has no dances; a failed read greys 送礼物.
   const [actions, setActions] = useState<AvatarAction[] | 'unread' | null>(null);
+  const [songs, setSongs] = useState<MmdEntry[]>([]);
   const [setlist, setSetlist] = useState<string[]>([]);
   const [resume, setResume] = useState<string | null>(null);
   const who = state?.character?.id ?? null;
@@ -76,6 +77,7 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     if (!bridge.capabilities.avatar) return;
     let live = true;
     bridge.avatar.actions().then((list) => live && setActions(list), () => live && setActions('unread'));
+    void bridge.mmd.list().then((r) => live && r.ok && setSongs(who === null ? r.entries : r.entries.filter((e) => e.failed[who] === undefined)), () => {});
     // The setlist of the character the ring names; another one current by then is refused.
     const read = who === null ? Promise.resolve([]) : bridge.character.getPlaylist(who).then((list) => list.items, () => []);
     void read.then((items) => live && setSetlist(items));
@@ -122,17 +124,17 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     const names = Array.isArray(actions) ? actions : [];
     if (level === null)
       return {
-        items: wheelItems(state, names, actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
+        items: wheelItems(state, names, songs, actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
         center: { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : t('ring.standby') },
       };
-    const motions = actionItems(state, setlist, resume, names);
+    const motions = actionItems(state, setlist, resume, songs);
     const levels: Record<CmdLevel, (CmdItem | null)[]> = {
       play: playItems(state), quiet: quietItems(), view: viewItems(state), place: placeItems(state),
-      poses: poseItems(state), dances: danceItems(state, setlist, names), actions: motions,
+      poses: poseItems(state), dances: danceItems(state, setlist, songs), actions: motions,
     };
     const [en, name] = OPENED_BY[level];
     return { items: levels[level], center: { en: en ?? `0${motions.length}`, name: t(name), desc: '' } };
-  }, [level, state, setlist, resume, actions, sharing, t]);
+  }, [level, state, setlist, resume, songs, actions, sharing, t]);
   return (
     <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (

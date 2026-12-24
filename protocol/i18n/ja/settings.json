@@ -544,6 +544,7 @@
     },
     "mute": "ミュート テキストのみ ボイス 音声",
     "voice_volume": "音量 ボリューム 大きく 小さく ボイス",
+    "danceCache": "ダンス キャッシュ 容量 ディスク 空き MMD",
     "tts": "tts TTS 音声サービス GPT-SoVITS API OpenAI 互換API アプリ内蔵 ローカルエンジン プロバイダー トークン テスト 接続できません 再接続",
     "uiLang": "表示 言語 表示言語 中国語 英語 日本語 English ui_language",
     "replyLang": "返答 言語 中国語 英語 日本語 English reply_language エンジン 音声認識 長押しで音声入力 音声の言語",

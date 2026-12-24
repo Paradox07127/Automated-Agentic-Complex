@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import type { MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
 
 interface HostCharacter {
   /** The character the shell and agentd agree on; null until known. */
@@ -31,35 +29,12 @@ export function useHostCharacter(): HostCharacter & { confirm: (id: string) => v
 
 export const currentOf = (roster: CharacterEntry[] | undefined, host: string | null) => roster?.find((c) => c.id === host) ?? roster?.find((c) => c.active) ?? roster?.[0];
 
-const SYNC_IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
-
-export function useMmdSync(on = true): MmdSyncState {
-  const qc = useQueryClient();
-  const [sync, setSync] = useState<MmdSyncState>(SYNC_IDLE);
+/** The dances being made that a play or the preview waits for: 0–1 of each by its id. */
+export function useMmdBakes(on: boolean): Record<string, number> {
+  const [bakes, setBakes] = useState<Record<string, number>>({});
   useEffect(() => {
     if (!on) return;
-    let running = false;
-    let pushed = false;
-    let live = true;
-    const apply = (s: MmdSyncState) => {
-      if (running && !s.running) {
-        void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
-        void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
-      }
-      running = s.running;
-      setSync(s);
-    };
-    getBridge()
-      .mmd.syncState()
-      .then((s) => live && !pushed && apply(s), () => {});
-    const off = getBridge().mmd.onSync((s) => {
-      pushed = true;
-      apply(s);
-    });
-    return () => {
-      live = false;
-      off();
-    };
-  }, [on, qc]);
-  return sync;
+    return getBridge().mmd.onBake((list) => setBakes(Object.fromEntries(list.map((b) => [b.id, b.fraction]))));
+  }, [on]);
+  return bakes;
 }

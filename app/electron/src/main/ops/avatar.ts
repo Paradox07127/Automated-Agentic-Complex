@@ -14,6 +14,7 @@ import { configStore } from '../config-store.ts';
 import {
   ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, type MotionEdits, type TransportOp,
 } from '../renderer/link.ts';
+import { isDance } from '../dances.ts';
 import { playChain } from '../renderer/play-chain.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
@@ -98,7 +99,10 @@ function playlistOf(ctx: OpsContext): PlaylistHost {
       }
       if (e.kind !== 'message' || e.message.type !== 'action_played') return;
       const m = e.message as ActionPlayed;
-      followCharacter(ctx, made).player.received(m.play_id, m.phase);
+      const { player } = followCharacter(ctx, made);
+      player.received(m.play_id, m.phase);
+      const next = m.phase === 'started' ? player.next : null;
+      if (next !== null && made.character !== null) ctx.dances?.ahead(made.character, next);
     });
     playlistHosts.set(link, made);
   }
@@ -122,7 +126,7 @@ export function stopDances(ctx: OpsContext): void {
   try {
     // The setlist's stop stops the play it sent; a dance the user played, shown or under a newer motion, is stopped apart.
     if (h?.player.state.kind === 'playing') h.player.stop();
-    for (const p of link.livePlays) if (p.id.startsWith('mmd_')) link.stopAction(p.playId);
+    for (const p of link.livePlays) if (isDance(p.id)) link.stopAction(p.playId);
   } catch (e) {
     ctx.log(`dance off: stop_action not sent: ${errorText(e)}`);
   }
@@ -377,20 +381,20 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const notStarted = { ok: false, reason: 'not_started' };
       if (h.character === null || link.hello === null) return notStarted;
       const character = h.character, ticket = ++h.starts;
-      let rows: ActionRow[];
+      let songs: Set<string>;
       try {
-        rows = (await link.actions(character)).actions;
+        songs = new Set(((await ctx.dances!.list()).entries as { id: string; failed: Record<string, string> }[])
+          .filter((e) => e.failed[character] === undefined).map((e) => e.id));
       } catch {
         return notStarted;
       }
-      // A stop, 舞蹈 off, a lost link, a newer start or another character while her list loaded.
+      // A stop, 舞蹈 off, a lost link, a newer start or another character while the list loaded.
       if (h.starts !== ticket || followCharacter(ctx, h).character !== character) return notStarted;
-      // Items she cannot play are skipped; `start` counts in the whole list.
-      const hers = new Set(rows.filter(playsAlone).map((a) => a.id));
+      // Dances no longer in the library, and those that cannot be made for her, are skipped; `start` counts in the whole list.
       const saved = savedPlaylist(ctx);
-      const items = saved.items.filter((id) => hers.has(id));
+      const items = saved.items.filter((id) => songs.has(id));
       const at = resume ? saved.items.indexOf(h.player.resume ?? '') : start ?? 0;
-      const from = saved.items.slice(0, at).filter((id) => hers.has(id)).length;
+      const from = saved.items.slice(0, at).filter((id) => songs.has(id)).length;
       if (at < 0 || from >= items.length) return { ok: false, reason: 'empty' };
       if (resume) h.player.goOn({ ...saved, items }, from);
       else h.player.start({ ...saved, items }, start === null ? null : from);

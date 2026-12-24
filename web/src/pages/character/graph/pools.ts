@@ -5,7 +5,6 @@ import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
 import type { GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
-import { danceChain } from './library';
 
 type PoolKind = 'event' | 'tier' | 'activity' | 'intent' | 'speech';
 
@@ -72,5 +71,5 @@ function emptyPools(mg: MotionGroups, g: MotionGraph, have: Pool[]): Pool[] {
 export const packEntries = (p: Pool): MotionPoolEntry[] => p.entries.map((e) => ({ clip: e.clip, weight: e.weight ?? 1 }));
 
 export function candidates(g: MotionGraph, ix: GraphIndex, posture: string, have: MotionPoolEntry[]): string[] {
-  return Object.keys(g.chains).filter((k) => !danceChain(ix, k) && (ix.clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));
+  return Object.keys(g.chains).filter((k) => (ix.clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));
 }

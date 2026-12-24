@@ -71,6 +71,7 @@
     "voice_hotkey": "Hold to Talk",
     "mute": "Mute (Text Replies Only)",
     "voice_volume": "Voice Volume",
+    "dance_cache_gb": "Dance Cache Limit",
     "mic_device": "Microphone",
     "sound_output_device": "Sound Output",
     "proactive_speech": "Proactive Interaction",

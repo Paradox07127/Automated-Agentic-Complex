@@ -86,15 +86,11 @@
               },
               "face": {
                 "type": "boolean"
-              },
-              "camera": {
-                "type": "boolean"
               }
             },
             "required": [
               "bgm",
-              "face",
-              "camera"
+              "face"
             ],
             "additionalProperties": false
           },

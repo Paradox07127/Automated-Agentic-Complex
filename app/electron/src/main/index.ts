@@ -37,7 +37,7 @@ import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
 import { wishFile } from './component-wishes.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
-import { captureMode, current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
+import { captureMode, current, danceCacheBytes, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
@@ -90,7 +90,8 @@ import { SystemNotifier } from './notify/system.ts';
 import { onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { danceOn, dropImportFiles, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
+import { dropImportFiles, endLiveFollows, importMotion, stopTools as stopCharacterTools } from './ops/character.ts';
+import { Dances, isDance } from './dances.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
@@ -392,6 +393,13 @@ const drops = new DropHandover({
   dance: (paths) => opsDance(mainCtx!, openMainAt)(paths),
 });
 const hostLink = new HostLink({
+  dance: (character, id, signal) => {
+    if (!isDance(id)) return null;
+    const folder = danceFolder(character, id, signal);
+    // The dance page says so itself.
+    if (folder instanceof Promise && !mainWindow.window?.isFocused()) void danceNotice('danceMaking', id);
+    return folder;
+  },
   path: transport === 'pipe' ? hostPipePath(supportDir) : hostSocketPath(supportDir, process.getuid?.() ?? 0),
   transport, pid: process.pid, build: { version: app.getVersion(), git: (typeof AAC_BUILD_GIT === 'string' && AAC_BUILD_GIT) || 'unknown' },
   defaultCharacter: () => childCharacter(config) || null,
@@ -606,6 +614,7 @@ const preview = previewTransport ? new PreviewController({
   library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
   modSettings: (id) => looks.modSettings(id) ?? {},
   renderArgs: () => lookArguments(readObject()),
+  dance: (character, id, signal) => danceFolder(character, id, signal),
 }) : null;
 const shownCharacter = () => currentCharacterOf(switcher, hostLink, launched);
 /** The renderer restart after a package write; the preview keeps each action's old bundle until told. */
@@ -634,20 +643,34 @@ const switcher = (() => {
   hostLink.on((e) => { if (e.kind === 'character') sw.avatar(e.event); });
   return sw;
 })();
-const mmdSync = config.characterCatalog ? shellMmdSync({
+const dances = config.characterCatalog ? new Dances({
   catalog: config.characterCatalog,
   runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
-  // The reload ends what she does.
-  reload: async (signal) => {
-    while (hostLink.hello && !hostLink.hidden && (performance.now() - shownAt < 10_000 || hostLink.speaking || play.id !== null || desktop?.holdsWalks)) {
-      await sleep(500);
-      if (signal.aborted) return;
-    }
-    await reloadAvatar({ switcher, preview });
-  },
-  current: () => switcher.current,
+  limitBytes: () => danceCacheBytes(readObject()),
+  playing: () => hostLink.livePlays.map((p) => p.id),
   log: (line) => companionLog(`AVATAR ${line}`),
 }) : null;
+/** `mmd_…` of the user's plays: a song of the library, made for `character` when it is not. */
+const danceFolder = (character: string, id: string, signal: AbortSignal) => {
+  if (dances === null) throw new BridgeFailure('failed', i18n.t('appMain:character.noLibrary'));
+  return dances.folder(character, id, signal);
+};
+const danceNotice = async (text: 'danceMaking' | 'danceNotMade', id: string): Promise<void> => {
+  const { entries } = await dances!.list() as { entries: { id: string; title: string }[] };
+  desktop?.notice(i18n.t(`appMain:character.${text}`, { name: entries.find((e) => e.id === id)?.title ?? id }), text === 'danceMaking');
+};
+// Only a setlist's dance is answered so: the one who asked for a single one hears why.
+hostLink.on((e) => {
+  if (e.kind === 'message' && e.message.type === 'action_played' && e.message.reason === 'dance_not_made') void danceNotice('danceNotMade', e.message.id);
+});
+// Once per launch: an earlier version kept the dances in her package.
+const cleaning = hostLink.on((e) => {
+  if (e.kind !== 'hello') return;
+  cleaning();
+  void dances?.clean((run) => switcher.hold(async () => {
+    if ((await run()).includes(switcher.current ?? '')) await reloadAvatar({ switcher, preview });
+  }, new AbortController().signal)).catch((e: unknown) => companionLog(`AVATAR old dances stay in the packages: ${errorText(e)}`));
+});
 const characterName = (id: string) => (config.characters.find((c) => c.id === id) ?? roster.of(id))?.name ?? id;
 const titleOverlay = new TitleOverlay({
   url: `${ORIGIN}/stack.html#/title`,
@@ -687,7 +710,6 @@ switcher.onChange = (view) => {
   avatarChanged();
   runtime.set({ character: view, ...(!view.switching && genderOf(view.current)) });
   titleOverlay.view(view);
-  if (danceOn({ config: { path: configPath } })) void mmdSync?.sync.follow(view.current);
   desktop?.pushState();
   menus.refreshIcon();
 };
@@ -738,10 +760,7 @@ function settingsKeysChanged(keys: string[]): void {
     restartServices('voice engine', 'changed', SERVICE_IDS.filter(isVoice));
   }
   if (['plugins.card_game', 'voice_provider'].some((key) => keys.includes(key)) && agentdState.kind === 'running') downloadNeeded();
-  if (keys.includes('plugins.dance')) {
-    if (danceOn({ config: { path: configPath } })) void mmdSync?.sync.follow(switcher.current);
-    else mmdSync?.sync.cancel();
-  }
+  if (keys.includes('dance_cache_gb')) void dances?.trim().catch((e: unknown) => companionLog(`AVATAR dance cache not trimmed: ${errorText(e)}`));
 }
 const sharedBlacklist = readsUser || process.argv.includes('--control')
   ? new BlacklistFile(blacklistPath)
@@ -1229,7 +1248,7 @@ function opsContext(surface: Surface): OpsContext {
     lookThumbs,
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
     processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
-    looks, switcher, mmdSync,
+    looks, switcher, dances,
     placement: placer,
     preview,
     mocapLive: mocap,
@@ -1669,6 +1688,7 @@ app.on('will-quit', (e) => {
   const controlStopped = stop('computer control', () => control?.stop());
   looks.stop();
   stopCharacterTools();
+  dances?.stop();
   const dropFiles = () => stop('import files', async () => dropImportFiles(supportDir));
   e.preventDefault();
   stopping = true;

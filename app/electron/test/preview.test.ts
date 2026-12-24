@@ -69,6 +69,24 @@ test('a load connects, sends the selection and resolves once its first frame is 
   s.disconnect();
 });
 
+test('after a package changed the next load is of a service started anew, which reads the package again', async () => {
+  const { s, transport, presenter } = session();
+  const draw = async (o: Partial<PreviewSelection>, load: number) => {
+    const loaded = s.load(selection(o));
+    transport.emit({ event: 'frame', load_id: load }, 'surface', load);
+    presenter.finish();
+    await loaded;
+    return [transport.connections.length, transport.stops];
+  };
+  assert.deepEqual(await draw({ clip: 'wave' }, 1), [1, 0]);
+  assert.deepEqual(await draw({ clip: 'bow' }, 2), [1, 0]);
+  s.packagesChanged();
+  assert.deepEqual([transport.stops, transport.sent.at(-1)!.op], [0, 'ack'], 'what it shows stays until the next load');
+  assert.deepEqual(await draw({ clip: 'new' }, 3), [2, 1]);
+  assert.deepEqual(await draw({ clip: 'wave' }, 4), [2, 1]);
+  s.disconnect();
+});
+
 test('a stalled frame ring reconnects once and cannot ack through the new connection', async () => {
   const { s, transport, presenter } = session();
   const value = selection({ clip: 'wave' });

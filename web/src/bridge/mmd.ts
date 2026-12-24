@@ -1,8 +1,8 @@
 // `mmd.*` types: the MMD library every character shares, re-exported by protocol.ts.
-import type { ImportState, MmdImportPlan, MmdScan, MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
+import type { ImportState, MmdBake, MmdImportPlan, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
 
-/** A dance in the MMD library every character shares, with its bake state on each character; `reason` is motion_tool's code of a failed bake.
+/** A dance in the MMD library every character shares; `failed` has dance_tool's code of why it cannot be played, by the character it failed for.
  *  `project` is the song it was imported from and `role` the part of it this dance is; both null for a single VMD. */
 export interface MmdEntry {
   id: string;
@@ -14,7 +14,7 @@ export interface MmdEntry {
   project: string | null;
   role: string | null;
   createdAt: string;
-  characters: Array<{ id: string; state: 'baked' | 'pending' | 'failed'; reason: string | null }>;
+  failed: Record<string, string>;
 }
 
 type MmdListResult = { ok: true; entries: MmdEntry[] } | { ok: false; reason: string; detail: string };
@@ -36,7 +36,7 @@ export interface MmdDetail {
   id: string;
   /** The body VMD's file name as imported; null when the library entry has none. */
   source: string | null;
-  /** From the import report of the character it was read from: the morph names that drove her face and those that did not. */
+  /** On the current character: the morph names that drove her face and those that did not. */
   face: { mapped: string[]; unmapped: string[]; blinkFromDance: boolean } | null;
   /** Cut times in seconds of the clip, and the narrowest and widest vertical field of view in degrees. */
   camera: { cuts: number[]; fovDeg: [number, number] } | null;
@@ -46,10 +46,9 @@ export interface MmdDetail {
   lanes: { bins: number; mouth: number[] | null; loudness: number[] | null };
 }
 
-/** `not_baked`: no character has the dance yet; `unknown_action`: no such dance. */
+/** `unknown_action`: no such dance; else why it cannot be made for her. */
 type MmdDetailResult = { ok: true; detail: MmdDetail } | { ok: false; reason: string; detail?: string };
 
-/** The same id with other music: the current character's bake gets it now, the others on their next sync. */
 type MmdMediaResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
 
@@ -61,27 +60,32 @@ export interface ImportStateOps {
   onImport(cb: (s: ImportState) => void): Unsubscribe;
 }
 
-/** `character.renameMotion`/`removeMotion` on an `mmd_` id change the library for every character. Main surface only. */
+type MmdChangeResult = { ok: true } | { ok: false; reason: string; detail?: string };
+
+/** Every change is for every character, and none makes her load again. Main surface only, but for `list`. */
 export interface MmdOps {
   list(): Promise<MmdListResult>;
-  /** The dance `id` read from the current character's package when she has it baked, else from any character's that has. */
+  /** The dance `id` on the current character, made for her first when it is not. */
   detail(id: string): Promise<MmdDetailResult>;
   /** Asks for an MMD project and sorts it. With `capabilities.filesOrFolderPicker` one panel takes files and folders and `folder` is
    *  not read; otherwise it opens the folder panel when true, the files panel when false. `drop` (the page's `?drop=`, set by the shell)
    *  sorts the files dropped on her instead, once; a token the shell no longer holds is `cancelled`. `reason`: `cancelled` or
    *  motion_tool's code. */
   scan(o: { folder: boolean } | { drop: string }): Promise<MmdScanResult>;
-  /** Imports the plan's bodies; each dance is baked for the current character and pending for the others, and one that fails
-   *  leaves the rest. The scan is gone afterwards. */
+  /** Imports the plan's bodies; one that fails leaves the rest. The scan is gone afterwards. */
   importScan(plan: MmdImportPlan): Promise<MmdImportScanResult>;
-  /** Ends the running `importScan`, which answers with the dances it has made. */
+  /** Ends the running `importScan`, which answers with the dances it has taken in. */
   stopImport(): Promise<void>;
   /** Deletes the scan's unpacked files; nothing for another token. */
   dropScan(token: string): Promise<void>;
   /** Asks for music anywhere for the song `song` of the scan `token` and adds it to its `audio` once; `reason`: `cancelled` or `scan_gone`. */
   pickScanAudio(token: string, song: number): Promise<MmdPickAudioResult>;
-  /** The dance `id`, its id kept and not baked again, given music picked in a panel (`pick`) or none (`none`), at the offset (null: none). */
+  /** The dance `id`, its id kept, given music picked in a panel (`pick`) or none (`none`), at the offset (null: none). */
   setMedia(id: string, media: { bgm: 'pick' | 'none'; bgmStartS: number | null }): Promise<MmdMediaResult>;
-  syncState(): Promise<MmdSyncState>;
-  onSync(cb: (s: MmdSyncState) => void): Unsubscribe;
+  rename(id: string, title: string): Promise<{ ok: true; title: string } | { ok: false; reason: string; detail?: string }>;
+  remove(id: string): Promise<MmdChangeResult>;
+  /** Brings a dance removed in the last 7 days back. */
+  restore(id: string): Promise<MmdChangeResult>;
+  /** The dances being made that a play or the preview waits for. */
+  onBake(cb: (b: MmdBake[]) => void): Unsubscribe;
 }

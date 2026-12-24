@@ -335,7 +335,7 @@ class CharacterUpdateTests(unittest.TestCase):
         """The rows of the catalog, and what each file the library has besides the undo holds."""
         root = self.library.root
         return self.library.snapshot()["characters"], {name: (root / name).read_bytes() for name in tree(root)
-                                                       if name.startswith(("packages/", "user/", "mmd-library/")) and (root / name).is_file()}
+                                                       if name.startswith(("packages/", "user/")) and (root / name).is_file()}
 
     def changes(self):
         """Every kind of change, by name."""
@@ -398,7 +398,7 @@ class CharacterUpdateTests(unittest.TestCase):
     def test_the_last_change_can_be_undone_for_a_week_and_takes_no_room_after(self):
         self.dressed(); before = self.content()
         self.library.install(self.package("1.0.1"), replace=True, undo=NEW)
-        # The dances made again after an update are none of the user's changes.
+        # A rewrite the app itself makes after an update is none of the user's changes.
         package = self.library.package("fixture")
         self.library.publish_overlay("fixture", package.overlay, undo=LAST)
         self.assertGreater(self.library.undo_bytes(), 0)
@@ -540,7 +540,7 @@ class CharacterUpdateTests(unittest.TestCase):
 
     def test_a_change_after_a_stopped_undo_keeps_its_files_and_is_refused_while_they_are_held(self):
         other = self.root / "other"; fixture(other, "other"); third = self.root / "third"; fixture(third, "third")
-        self.dressed(); write_json(self.library.root / "mmd-library/index.json", {}); self.library.install(pack(other))
+        self.dressed(); self.library.install(pack(other))
         mod = self.mod("Straw Coat")
         later = dict(remove=lambda: self.library.remove("other"), install=lambda: self.library.install(pack(third)),
                      outfit=lambda: self.run_tool("import", "--source", mod))
@@ -576,7 +576,7 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertEqual(self.content(), before)
 
     def test_an_undo_stopped_anywhere_leaves_a_library_that_loads_and_can_be_undone_until_it_is(self):
-        self.dressed(); write_json(self.library.root / "mmd-library/index.json", {}); before = self.content()
+        self.dressed(); before = self.content()
         for name in ("update", "same_version", "removed", "outfit_deleted"):
             for n, settled in itertools.product(range(1, 40), (True, False)):
                 self.changes()[name](); after = self.content()

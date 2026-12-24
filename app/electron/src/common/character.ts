@@ -51,11 +51,11 @@ export function importedMotions(line: Json): ImportedMotionEntry[] {
     hasBgm: m.has_bgm, createdAt: m.created_at ?? null, warnings: m.warnings }) as ImportedMotionEntry);
 }
 
-/** motion_tool `mmd-list`'s entries as `mmd.list` sends them. */
+/** dance_tool `list`'s entries as `mmd.list` sends them. */
 export function mmdEntries(line: Json): MmdEntry[] {
   return (line.entries as Json[]).map((e: Json) => ({ id: e.id, title: e.title, durationS: e.duration_s, hasBgm: e.has_bgm, hasCamera: e.has_camera,
     hasFace: e.has_face === true, project: e.project ?? null, role: e.role ?? null, createdAt: e.created_at,
-    characters: (e.characters as Json[]).map((c: Json) => ({ id: c.id, state: c.state, reason: c.reason ?? null })) }) as MmdEntry);
+    failed: e.failed }) as MmdEntry);
 }
 
 /** The pictures of a package, each at `characters/<id>/<kind>.<its type>`. */
@@ -70,15 +70,15 @@ export const SPEEDS: readonly number[] = [0.5, 1, 2];
  *  dropped, an unknown `loop` is `off`, an unknown `speed` is 1. */
 export function decodePlaylist(raw: unknown): MotionPlaylist {
   if (!isObject(raw) || !Array.isArray(raw.items)) return { items: [], loop: 'off', speed: 1 };
-  const items = raw.items.filter((i): i is string => motionID(i) !== null).slice(0, 192);
+  const items = raw.items.filter((i): i is string => motionID(i) !== null);
   const loop = typeof raw.loop === 'string' && LOOPS.includes(raw.loop) ? raw.loop as MotionPlaylist['loop'] : 'off';
   const speed = typeof raw.speed === 'number' && SPEEDS.includes(raw.speed) ? raw.speed as MotionPlaylist['speed'] : 1;
   return { items, loop, speed };
 }
 
-/** `character.setPlaylist`'s argument: at most 192 action ids, `off|one|all|shuffle`, 0.5, 1 or 2. */
+/** `character.setPlaylist`'s argument: action ids, `off|one|all|shuffle`, 0.5, 1 or 2. */
 export function playlistArg(value: unknown): MotionPlaylist {
-  if (!isObject(value) || !Array.isArray(value.items) || value.items.length > 192 || typeof value.loop !== 'string'
+  if (!isObject(value) || !Array.isArray(value.items) || typeof value.loop !== 'string'
     || !LOOPS.includes(value.loop) || typeof value.speed !== 'number' || !SPEEDS.includes(value.speed)) {
     throw new BridgeFailure('invalid_args', '{items, loop: off|one|all|shuffle, speed: 0.5|1|2}');
   }

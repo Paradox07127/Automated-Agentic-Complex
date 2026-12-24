@@ -23,11 +23,16 @@ export function motionImportTitle(source: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-/** The action of a motion_tool import or mmd-media result, as `character.import` and `mmd.importScan` send it. */
+/** The action of a motion_tool import, as `character.import` sends it. */
 export function importedMotion(o: Json): ImportedMotion {
   const action = o.action as Json;
-  return { id: action.id, title: action.title, durationS: action.duration_s, hasBgm: action.has_bgm, format: o.format ?? 'vmd',
+  return { id: action.id, title: action.title, durationS: action.duration_s, hasBgm: action.has_bgm, format: o.format,
     warnings: o.warnings ?? [] } as ImportedMotion;
+}
+
+/** A song of dance_tool's import or media result, as `mmd.importScan` and `mmd.setMedia` send it. */
+export function importedDance(o: Json): ImportedMotion {
+  return { id: o.id, title: o.title, durationS: o.duration_s, hasBgm: o.has_bgm, format: 'vmd', warnings: o.warnings } as ImportedMotion;
 }
 
 /** MMD files the import panel offers: VMD, a ZIP of them, and the music. */
@@ -36,7 +41,7 @@ export const MMD_SCAN_EXTENSIONS = ['vmd', 'zip', ...BGM_EXTENSIONS];
 const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 const isString = (v: unknown): v is string => typeof v === 'string';
 
-/** motion_tool mmd-scan's result line. */
+/** dance_tool scan's result line. */
 interface ScannedSong {
   title: string;
   bodies: { path: string; name: string; label: string; model: string; duration_s: number; place_frame: number | null; has_morph: boolean }[];

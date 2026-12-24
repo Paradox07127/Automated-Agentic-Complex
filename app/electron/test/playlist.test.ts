@@ -8,6 +8,7 @@ import type { MotionPlaylist } from '../../../web/src/bridge/protocol.ts';
 import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import type { Dances } from '../src/main/dances.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { registry } from '../src/main/ops/index.ts';
 import { opsContext } from './ops-context.ts';
@@ -18,22 +19,21 @@ function show(list: Partial<MotionPlaylist>) {
   const dir = mkdtempSync(join(tmpdir(), 'playlist-'));
   const save = (l: Partial<MotionPlaylist>) => writeFileSync(join(dir, 'config.json'), JSON.stringify({ motion_playlist: { items: IDS, loop: 'off', speed: 1, ...l } }));
   save(list);
-  const played: string[] = [];
+  const played: string[] = [], made: string[] = [];
   let hear: (e: unknown) => void = () => {};
   const link = {
     hello: {}, currentCharacter: 'si', livePlays: [], stopAction: () => {},
     on: (cb: typeof hear) => { hear = cb; return () => {}; },
-    actions: async () => ({ actions: IDS.map((id) => ({ id, missing: null, section: 'mmd' })) }),
     playListed: (_: string, id: string) => `play-${played.push(id)}`,
   };
-  const ctx = opsContext(dir, { avatar: link as unknown as AvatarHost }), page = new PageSession(() => {});
+  const ctx = opsContext(dir, { avatar: link as unknown as AvatarHost, dances: { list: async () => ({ entries: IDS.map((id) => ({ id, failed: {} })) }), ahead: (_: string, id: string) => made.push(id) } as unknown as Dances }), page = new PageSession(() => {});
   const surfaces = { main: registry(ctx), stack: registry({ ...ctx, surface: 'stack' }) };
   const call = async (op: string, arg?: unknown, on: 'main' | 'stack' = 'main') => {
     const r = await handle(on, { mainFrame: true, origin: ORIGIN }, { op, args: arg === undefined ? [] : [arg] }, surfaces[on], page);
     return r.ok ? r.value : r.error;
   };
   return {
-    played, save, call, link,
+    played, made, save, call, link,
     /** What her renderer says of the dance playing now. */
     hears: (phase: string) => hear({ kind: 'message', message: { type: 'action_played', play_id: `play-${played.length}`, phase } }),
     lost: () => hear({ kind: 'lost', reason: 'closed' }),
@@ -41,10 +41,14 @@ function show(list: Partial<MotionPlaylist>) {
   };
 }
 
-test('shuffle plays every dance once a round, in a new order, and no dance twice in a row', async () => {
+test('shuffle plays every dance once a round, in a new order, no dance twice in a row, each made ready while the one before plays', async () => {
   const s = show({ loop: 'shuffle' });
   await s.call('avatar.playPlaylist');
-  for (let i = 1; i < 40 * IDS.length; i += 1) s.hears('completed');
+  for (let i = 1; i < 40 * IDS.length; i += 1) {
+    s.hears('started');
+    s.hears('completed');
+  }
+  assert.deepEqual(s.made, s.played.slice(1));
   const rounds = Array.from({ length: 40 }, (_, i) => s.played.slice(i * IDS.length, (i + 1) * IDS.length));
   for (const r of rounds) assert.deepEqual([...r].sort(), IDS);
   assert.ok(new Set(rounds.map(String)).size > 1);

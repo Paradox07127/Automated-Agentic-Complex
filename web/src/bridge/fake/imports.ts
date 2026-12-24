@@ -1,8 +1,8 @@
 // The fake bridge's imported motions: per-character imports, the shared MMD library (`mmd.*`), their `avatar.actions()` rows
 // the library's bake after a switch, and the progress of a running import.
-import { CHARACTERS } from '../../mock/fixtures';
+import { hashQuery } from '../../ui/pageQuery';
 import type { AvatarAction, AgenticComplexBridge, ImportedMotion, MmdEntry } from '../protocol';
-import { IMPORT_IDLE, type ImportStage, type ImportState, MMD_SYNC_IDLE, type MmdScan, type MmdSong, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
+import { IMPORT_IDLE, type ImportStage, type ImportState, type MmdScan, type MmdSong } from '../../../../protocol/ui-bridge/motion.mts';
 
 const ROOT = '/tmp/agentic-complex-mmd-scan/scan';
 
@@ -53,7 +53,7 @@ export const busyReply = (e: unknown) => {
 };
 const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
   motion: ['read', 'sample', 'retarget', 'write', 'publish'],
-  mmd: ['read', 'sample', 'retarget', 'write', 'publish'],
+  mmd: ['read', 'write'],
   outfit: ['read', 'compose', 'write', 'publish'],
   package: ['read', 'write', 'publish'],
 };
@@ -63,13 +63,12 @@ export function fakeImports(character: () => string) {
   const byCharacter: Record<string, AvatarAction[]> = {};
   const imported = (): AvatarAction[] => (byCharacter[character()] ??= []);
   let motionsMade = 0;
-  const mmd: MmdEntry[] = [];
-  let sync = MMD_SYNC_IDLE;
-  const watchers = new Set<(s: MmdSyncState) => void>();
-  const push = (s: MmdSyncState) => {
-    sync = s;
-    watchers.forEach((cb) => cb({ ...s }));
-  };
+  // `songs=<n>`: a library of that many dances, for a check at scale.
+  let mmd: MmdEntry[] = Array.from({ length: Number(hashQuery().get('songs')) || 0 }, (_, i) => ({
+    id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), hasBgm: i % 7 !== 0, hasCamera: i % 2 === 0,
+    hasFace: i % 4 !== 0, project: null, role: null, createdAt: '2026-12-24T00:00:00Z', failed: {},
+  }));
+  let deleted: MmdEntry[] = [];
   let importing = IMPORT_IDLE;
   const importWatchers = new Set<(s: ImportState) => void>();
   const report = (s: ImportState) => {
@@ -97,7 +96,7 @@ export function fakeImports(character: () => string) {
       const action = { id: `bvh_sample_${++motionsMade}`, title, durationS: 12.5, hasBgm, format: 'bvh', warnings: [] };
       list.push({
         id: action.id, label: title, enabled: true, section: 'idle', trigger: '导入 BVH · 手动播放', durationS: action.durationS, missingReason: null, playable: true,
-        media: { bgm: hasBgm, face: false, camera: false },
+        media: { bgm: hasBgm, face: false },
       });
       return action;
     }) }));
@@ -111,7 +110,7 @@ export function fakeImports(character: () => string) {
         const action = { id: `generated_${id}`, title, durationS: 3, hasBgm: false, format: 'generated', warnings: [] };
         list.push({
           id: action.id, label: title, enabled: true, section: 'idle', trigger: '生成 · 手动播放', durationS: 3, missingReason: null, playable: true,
-          media: { bgm: false, face: false, camera: false },
+          media: { bgm: false, face: false },
         });
         return { ok: true as const, action };
       }).catch(busyReply);
@@ -133,15 +132,14 @@ export function fakeImports(character: () => string) {
     },
     renameMotion: async (c, id, title) => {
       if (c !== character()) return CHANGED;
-      const motion = mmd.find((e) => e.id === id) ?? imported().find((a) => a.id === id);
+      const motion = imported().find((a) => a.id === id);
       if (!motion) return { ok: false, reason: 'unknown_action' };
-      if ('title' in motion) motion.title = title.trim();
-      else motion.label = title.trim();
+      motion.label = title.trim();
       return { ok: true, id, title: title.trim() };
     },
     removeMotion: async (c, id) => {
       if (c !== character()) return CHANGED;
-      const list: Array<{ id: string }> = mmd.some((e) => e.id === id) ? mmd : imported();
+      const list = imported();
       const i = list.findIndex((a) => a.id === id);
       if (i < 0) return { ok: false, reason: 'unknown_action' };
       list.splice(i, 1);
@@ -151,17 +149,14 @@ export function fakeImports(character: () => string) {
   let scans = 0;
   let pending: { token: string; scan: MmdScan } | null = null;
   let made = 0;
-  /** A dance baked for her and pending for the others; `ImportedMotion` of it. */
-  const add = (e: Omit<MmdEntry, 'id' | 'createdAt' | 'characters'>) => {
+  /** A new dance; `ImportedMotion` of it. */
+  const add = (e: Omit<MmdEntry, 'id' | 'createdAt' | 'failed'>) => {
     const id = `mmd_dance_${++made}`;
-    mmd.push({
-      ...e, id, createdAt: new Date().toISOString(),
-      characters: CHARACTERS.map((c) => ({ id: c.id, state: c.id === character() ? 'baked' : 'pending', reason: null })),
-    });
+    mmd.push({ ...e, id, createdAt: new Date().toISOString(), failed: {} });
     return { id, title: e.title, durationS: e.durationS, hasBgm: e.hasBgm, format: 'vmd', warnings: [] };
   };
   const ops: AgenticComplexBridge['mmd'] = {
-    list: async () => ({ ok: true, entries: mmd.map((e) => ({ ...e, characters: e.characters.map((c) => ({ ...c })) })) }),
+    list: async () => ({ ok: true, entries: mmd.map((e) => ({ ...e })) }),
     // As if the user picked, or dropped on her, a two-dancer project, or picked a folder of songs.
     scan: async (from) => {
       const folder = 'folder' in from && from.folder;
@@ -215,7 +210,6 @@ export function fakeImports(character: () => string) {
     detail: async (id) => {
       const e = mmd.find((m) => m.id === id);
       if (e === undefined) return { ok: false, reason: 'unknown_action', detail: id };
-      if (!e.characters.some((c) => c.state === 'baked')) return { ok: false, reason: 'not_baked', detail: id };
       const bins = 600;
       const at = (i: number) => ((i + 0.5) / bins) * e.durationS;
       return {
@@ -233,11 +227,23 @@ export function fakeImports(character: () => string) {
         },
       };
     },
-    syncState: async () => ({ ...sync }),
-    onSync: (cb) => {
-      watchers.add(cb);
-      return () => void watchers.delete(cb);
+    rename: async (id, title) => {
+      const e = mmd.find((m) => m.id === id);
+      if (e === undefined) return { ok: false, reason: 'unknown_action', detail: id };
+      e.title = title.trim();
+      return { ok: true, title: e.title };
     },
+    remove: async (id) => {
+      deleted.push(...mmd.filter((m) => m.id === id));
+      mmd = mmd.filter((m) => m.id !== id);
+      return { ok: true };
+    },
+    restore: async (id) => {
+      mmd.push(...deleted.filter((m) => m.id === id));
+      deleted = deleted.filter((m) => m.id !== id);
+      return { ok: true };
+    },
+    onBake: () => () => {},
   };
   return {
     motions,
@@ -245,23 +251,7 @@ export function fakeImports(character: () => string) {
     importMotion,
     /** For the packages and appearances of characterImport.ts. */
     progressed,
-    /** The imported rows of the current character's `avatar.actions()`: her own imports, then the library's dances baked into her. */
-    actions: (): AvatarAction[] => [
-      ...imported().map((a) => ({ ...a })),
-      ...mmd.filter((e) => e.characters.some((c) => c.id === character() && c.state === 'baked')).map((e) => ({
-        id: e.id, label: e.title, enabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: e.durationS, missingReason: null, playable: true,
-        media: { bgm: e.hasBgm, face: e.hasFace, camera: e.hasCamera },
-      })),
-    ],
-    /** As native, bakes the dances she lacks in the background once she is on the desktop. */
-    switched: (id: string) => {
-      const due = mmd.filter((e) => e.characters.some((c) => c.id === id && c.state === 'pending'));
-      if (due.length === 0) return;
-      setTimeout(() => push({ running: true, character: id, total: due.length, done: 0, failed: 0, stage: 'write', fraction: 0 }));
-      setTimeout(() => {
-        due.forEach((e) => e.characters.forEach((c) => c.id === id && (c.state = 'baked')));
-        push(MMD_SYNC_IDLE);
-      }, 1000);
-    },
+    /** The imported rows of the current character's `avatar.actions()`. */
+    actions: (): AvatarAction[] => imported().map((a) => ({ ...a })),
   };
 }

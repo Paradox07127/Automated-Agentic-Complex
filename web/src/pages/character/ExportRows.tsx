@@ -4,13 +4,13 @@ import type { ExportItem } from '../../bridge/character';
 import rows from '../mmd/ImportDialog.module.css';
 import styles from './Page.module.css';
 
-const KINDS = ['outfit', 'motion', 'dance', 'music'] as const;
+const KINDS = ['outfit', 'motion', 'music'] as const;
 
-/** What the user added to her, all ticked; `onChange` gets what is left out. Music goes with its dance or motion only. */
+/** What the user added to her, all ticked; `onChange` gets what is left out. Music goes with its motion only. */
 export function ExportRows({ items, onChange }: { items: ExportItem[]; onChange: (leftOut: ExportItem[]) => void }) {
   const { t } = useTranslation('character');
   const [left, setLeft] = useState<ExportItem[]>([]);
-  const silenced = (x: ExportItem) => x.kind === 'music' && left.some((y) => y.kind !== 'music' && y.kind !== 'outfit' && y.id === x.id);
+  const silenced = (x: ExportItem) => x.kind === 'music' && left.some((y) => y.kind === 'motion' && y.id === x.id);
   const toggle = (x: ExportItem) => {
     const next = left.includes(x) ? left.filter((y) => y !== x) : [...left, x];
     setLeft(next);

@@ -21,7 +21,6 @@ const SIT_DOWN = 'sit_down_a';
 const HEART = 'heart_a';
 const STAND_UP = 'stand_up_a';
 const SPIN = 'spin_gen_a';
-const DANCE = 'imported_vmd_dance_a';
 
 export const MOTION_GRAPH = {
   schema: 'endfield-motion-graph/v1',
@@ -100,11 +99,6 @@ export const MOTION_GRAPH = {
     },
     { name: STAND_UP, group: 'seat', length_s: 1.1, loop: false, origin: 'game', stance: { start: 'sit', end: 'stand' }, uses: [], chains: [] },
     { name: SPIN, group: 'idle', length_s: 2.6, loop: false, origin: 'generated', stance: STAND, uses: [], chains: [] },
-    // An MMD dance: played on the dance page only, never part of the motion editor.
-    {
-      name: DANCE, group: 'idle', length_s: 12, loop: false, origin: 'imported', stance: STAND,
-      uses: [{ type: 'action', key: 'mmd_dance_a', group: 'idle', via: 'actions', weight: 1, active: true }], chains: [],
-    },
   ],
   edges: [
     edge(THINK, IDLE, 'next', 1.8),

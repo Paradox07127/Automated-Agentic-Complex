@@ -10,7 +10,7 @@ export interface ImportProgress {
   stage: ImportStage;
   /** The whole subcommand's progress, 0–1. */
   fraction: number;
-  /** The dances of an `mmd-sync` or an import of several. */
+  /** Of an import of several dances. */
   total?: number;
   done?: number;
 }

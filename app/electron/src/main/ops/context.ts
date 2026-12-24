@@ -8,7 +8,7 @@ import type { OpAnswer, OpArgs, OpName } from '../../common/op-types.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { Installs } from '../../common/start-installs.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
-import type { MmdSync } from '../../common/mmd-sync.ts';
+import type { Dances } from '../dances.ts';
 import type { Route } from '../../common/routes.ts';
 import type { ServiceView, VoicePids } from '../../common/runtime.ts';
 import type { LookResult, LookTarget } from '../../common/screen-context.ts';
@@ -91,8 +91,8 @@ export interface OpsContext {
   /** The character switch, its hold and the import under way; one for every surface. */
   switcher: Pick<CharacterSwitch, 'taken' | 'current' | 'hold' | 'switchOutcome' | 'reload' | 'imports'> &
     Partial<Pick<CharacterSwitch, 'emptied'>>;
-  /** The shared MMD library's bake into the current character and its `sync` events; null without a library. */
-  mmdSync?: { sync: MmdSync; events: EventSource } | null;
+  /** The songs every character shares; null without a library. */
+  dances?: Pick<Dances, keyof Dances> | null;
   /** Where she stands on the desktop. */
   placement: Pick<AvatarPlacer, 'setScale' | 'keepClearOfMain'>;
   /** The character page's live preview. */

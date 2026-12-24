@@ -4,7 +4,7 @@
 
 ## 概述
 
-App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、FBX 动作导入当前角色。所有格式都走 `motion_import.pipeline.import_file`，结果是 `endfield-motion-import/v1`。
+App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动作导入当前角色；VMD 是舞蹈，由 `agent/agentd/dance_tool.py` 收进所有角色共用的舞蹈库，不进角色包。所有格式都走 `motion_import.pipeline.import_file`，结果是 `endfield-motion-import/v1`。
 
 在 App 里，在「角色 › 动作」导入动作，或直接把 `.vmd`（进舞蹈库）、`.bvh` / `.vrma`（进当前角色动作）拖到桌面角色身上。
 
@@ -32,14 +32,16 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 
 一首 MMD 曲子的整包（文件夹、ZIP 或多选的文件）可以一次导入共享舞蹈库，包里可以有多条身体动作、口型 VMD、多条镜头和多段音源：
 
-- `motion_tool.py mmd-scan` 先把文件分好类：有骨骼关键帧的 VMD 是身体，只有相机关键帧的是镜头，只有表情关键帧的是口型（表情）VMD，音频按后缀，其余列为忽略。文件夹递归走，跳过隐藏项和 `__MACOSX`；ZIP 展开到临时目录。
+- `dance_tool.py scan` 先把文件分好类：有骨骼关键帧的 VMD 是身体，只有相机关键帧的是镜头，只有表情关键帧的是口型（表情）VMD，音频按后缀，其余列为忽略。文件夹递归走，跳过隐藏项和 `__MACOSX`；ZIP 展开到临时目录。
 - 每条身体按文件名里和别的身体不同的那段起名（如 `…_SampleDancerA_v1.1[f-19].vmd` 和 `…_SampleDancerB_v1.1[f-19].vmd` 分别是 `SampleDancerA`、`SampleDancerB`）。
 - 身体 VMD 主名末尾的 `[fN]`（如 `[f-19]`、`[f4930]`）表示动作放在歌曲的第 N 帧（30 fps），音乐偏移缺省取 N / 30 秒，可以是负数：负数表示音乐在这么多秒静音之后才开始。
 - 选中的内容里有多首曲子时，扫描按文件夹把文件分成一首一首（`motion/mmd_songs.py`），每首各有自己的身体、口型、镜头、音源和缺省选择；里面的 ZIP 各算一个文件夹。
 - 缺省选最长的身体、最长的镜头、第一段音源，以及文件名含所选身体名字的口型 VMD（只有一个口型时就用它）。页面上可以逐项改选。
-- `motion_tool.py import` 的 `--morph` 给口型 VMD、`--camera` 给镜头 VMD，两者只配 VMD 身体；`--project`、`--role` 记下曲名和这支身体的角色。直接拖进来的多个文件或 ZIP 也按同样的分类取缺省选择，没用上的文件记成告警 `ignored_file`，不再因为「多于一个」失败。
-- 页面用 `motion_tool.py mmd-import --plan <文件>` 一次导入一批（每批 10 支，几支同时烘焙，整批只发布一次）；一支失败不影响别的，结果逐支给出。
-- `motion_tool.py mmd-media` 给库里的一首换音乐或偏移：只换音乐，不重新烘焙，id 不变；当前角色的那一行马上换，别的角色在下一次 `mmd-sync` 只换音乐。
+- 页面用 `dance_tool.py import --plan <文件>` 一次导入一批：只检查文件并存一份，VMD 压缩存放、音乐原样存放，不烘焙，也不动角色包；一支失败不影响别的，结果逐支给出。没用上的文件记成告警 `ignored_file`。
+- 库在 `<角色库>/mmd-library/`：`index.json` 是曲目表，`sources/` 是源文件，`cache/<舞蹈 id>/` 是烘焙好的结果。
+- 第一次给某个角色播放时，`dance_tool.py bake` 按她的骨架烘焙，写出 `body.json`、`body.keys`，以及有口型时的 `face.json`、有镜头时的 `camera.json`；所有角色共用一份 `music.wav`。外壳把这个目录随 `play_action` 的 `dance` 交给渲染器。演出列表会提前烘焙下一支。角色包换了就重新烘焙；烘焙不成的记在 `failed.json`。
+- 缓存超过设置里的「舞蹈缓存上限」时，先删最久没播放的。
+- `dance_tool.py media` 给一首换音乐或偏移：只重做音乐，不重新烘焙，id 不变。
 - 上限：ZIP 文件 512 MiB，最多 2000 个文件、解压后合计 1 GiB；一个文件夹最多 10000 个文件。
 
 ## 格式
@@ -57,7 +59,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 - `fbx` 由 `fbx-tool` 读。App 自带这个工具；在源码目录里第一次用到时，由 `characters/agentic_complex_build/motion_import/native/` 的 `build.sh` 或 `build.bat` 编出来（macOS 要有 clang，Windows 要有带 C++ x64 工具的 Visual Studio）。
 - `zip` 只认出、不导入（报 `unsupported_format: zip`）。App 侧由 `agent/agentd/motion/zip_import.py` 展开 ZIP。
 - `generated` 是角色自己生成并播放过的一段动作：`EFGEN001`、u32 小端长度 n、n 字节的 UTF-8 clip 文档（`metal-actor-clip-v1`），后接它的 EFKEY001 关键帧。曲线已在角色原生骨架上，原样装进动作表（`retarget: "generated"`），clip 的 `curve_provenance.kind` 保持生成动作的种类，编排按它认作「生成」。在「角色 › 动作 › 生成」里对已收藏的动作点「加入动作库」时，agentd 的 `POST /motions/library/<id>/table` 把它写成这种文件再导入。
-- VMD 由 `import_vmd.import_motion` 重定向（`retarget: "mmd-vmd"`）。其他格式先读成规范关节上的 `MotionTake`，重采样到 30 fps，再由 `motion_import/bake.py` 按骨骼方向烘到角色原生骨架（`retarget: "humanoid-bone-direction"`）。
+- VMD 由 `import_vmd.bake_dance` 重定向。其他格式先读成规范关节上的 `MotionTake`，重采样到 30 fps，再由 `motion_import/bake.py` 按骨骼方向烘到角色原生骨架（`retarget: "humanoid-bone-direction"`）。
 
 ## 重定向
 
@@ -72,7 +74,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 
 上限：
 
-- 动作、音乐和表情片段单段最长 360 秒（`motion_import/take.py` 的 `MAX_SECONDS`，`motion_tool.py` 导入 VMD 前也按它检查），导入后统一 30 fps。
+- 动作、音乐和表情片段单段最长 360 秒（`motion_import/take.py` 的 `MAX_SECONDS`，舞蹈库导入 VMD 时也按它检查），导入后统一 30 fps。
 - ZIP 文件 512 MiB，最多 2000 个文件、解压后合计 1 GiB；一个文件夹最多 10000 个文件。
 - 文件大小：VMD、BVH 64 MiB，glTF/GLB/VRMA 256 MiB，背景音乐 256 MiB。
 - 采样数：BVH、glTF 的帧数 × 关节/节点数不超过 4,000,000；BVH 最多 512 个关节。
@@ -81,8 +83,8 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 
 - 身体和根位移：所有能导入的格式都导入。
 - 手指：VMD 照常重定向（`fingers: "retargeted"`）。其他格式的手指骨能映射时也重定向；映射不到时保持 rest（`fingers: "rest"`，告警 `fingers_rest`）。
-- 表情：VMD 的表情（身体 VMD 自带的，或 `--morph` 给的口型 VMD）进 `tracks.face`。VRMA 表情和 glTF morph 权重也进 `tracks.face`：`mmd/expression-names.json` 把 VRM 的预设表情（happy、angry、sad、relaxed、surprised、aa/ih/ou/ee/oh、blink）以及 VRoid、ARKit 的 morph 名对到角色的脸，MMD 的 morph 名也认。源文件的全部名字列在 `source.expressions`；对不上的列在 `tracks.face.unmapped`，告警 `expressions_not_applied`；lookLeft/Right/Up/Down 也在其中，眼睛朝哪看由她自己的注视决定。
-- 相机：VMD 相机进 `tracks.camera`；其他格式不导入相机。
+- 表情：VMD 的表情（身体 VMD 自带的和口型 VMD 的）随舞蹈烘焙。VRMA 表情和 glTF morph 权重进 `tracks.face`：`mmd/expression-names.json` 把 VRM 的预设表情（happy、angry、sad、relaxed、surprised、aa/ih/ou/ee/oh、blink）以及 VRoid、ARKit 的 morph 名对到角色的脸，MMD 的 morph 名也认。源文件的全部名字列在 `source.expressions`；对不上的列在 `tracks.face.unmapped`，告警 `expressions_not_applied`；lookLeft/Right/Up/Down 也在其中，眼睛朝哪看由她自己的注视决定。
+- 相机：只有舞蹈有（相机 VMD）；其他格式不导入相机。
 - VRMA 的 `lookAt` 忽略；VRMA 非 hips 的平移和所有缩放通道忽略（`translation_ignored`、`scale_ignored`）。
 
 ## VMD 导入
@@ -96,8 +98,8 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 ### 覆盖与限制
 
 - 支持 VMD 0002 的身体、根位移、Bezier 插值、手指、扭转和标准足/趾 IK。重定向以项目自行编写的标准 MMD 控制骨架为源，动作原模型的比例不同会影响效果。
-- 表情：VMD 带 morph，且角色包有 `original-face-controls.json`（`endfield-original-face-controls-v2`）和 `emotion-lipsync.json` 时，`import_vmd.py` 用 `mmd/morph.py` 把能映射的 morph 写成 `animation/face/<clip>.json`，登记进表情库 `facial-animations.json`，宿主随动作播放。包里的 `mmd-morph-map.json` 覆盖默认映射。
-- 相机：`motion_tool.py` 的导入从输入文件里认出相机 VMD 时，`import_vmd.py` 写出 `animation/camera/<clip>.json`；宿主只在 `set_render.camera.track` 为 `stage` 时按它在舞台框里取景。
+- 表情：VMD 带 morph，且角色包有 `original-face-controls.json`（`endfield-original-face-controls-v2`）和 `emotion-lipsync.json` 时，`import_vmd.py` 用 `mmd/morph.py` 把能映射的 morph 写成 `face.json`，宿主随舞蹈播放。包里的 `mmd-morph-map.json` 覆盖默认映射。
+- 相机：有相机 VMD 时，`import_vmd.py` 写出 `camera.json`；宿主只在 `set_render.camera.track` 为 `stage` 时按它在舞台框里取景。
 - 不导入灯光和 PMX 模型，不做完整的 MMD 物理。
 - 竖版取景沿用角色原来的构图，大幅横移或伸展可能超出画框。
 

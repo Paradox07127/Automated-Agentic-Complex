@@ -160,6 +160,8 @@ export interface LinkOptions {
   onUnitState?(state: Body<A2c['unit_state']>): void;
   /** True before the user's `play_action`: agentd gives her body up; false once no user play is asked for or plays. */
   onUserPlay?(playing: boolean): void;
+  /** The baked folder of the dance `id`, at once or after its bake, which `signal` gives up; null for an action of her package. */
+  dance?(character: string, id: string, signal: AbortSignal): string | Promise<string> | null;
   onMotionRequest?(request: Body<A2c['motion_request']>): void;
   onClick?(e: ClickEvent): void;
   /** `reason` is agentd's `/speech/cancel` one. */
@@ -277,8 +279,10 @@ interface SentPlay {
   /** The wait before it is asked again, and the `busy` answer held back meanwhile. */
   retry: ReturnType<typeof setTimeout> | null;
   busy: A2c['action_played'] | null;
-  /** playAction's; null for a setlist play or a chain, whose answers come as messages. */
-  waiter: { resolve(): void; reject(e: Error): void } | null;
+  /** Ends the wait for the dance it plays to be made; null once it is on the line. */
+  baking: AbortController | null;
+  /** playAction's, `sent` told once it is on the line; null for a setlist play or a chain, whose answers come as messages. */
+  waiter: { sent(): void; resolve(): void; reject(e: Error): void } | null;
 }
 
 /** A command until its `ack`, or with `reply` until a message of these types with its `req`, which follows an ok `ack` unless
@@ -667,6 +671,7 @@ export class HostLink {
       this.settlePlay();
       for (const p of plays) {
         clearTimeout(p.retry ?? undefined);
+        p.baking?.abort();
         p.waiter?.reject(disconnected());
       }
       for (const w of this.listWaiters) w.reject(disconnected());
@@ -962,9 +967,10 @@ export class HostLink {
     return this.live === null ? sent : [this.live, ...sent];
   }
 
-  /** The newest play sent until her answer to it, else the one she plays. */
+  /** The newest play sent until her answer to it, else the one she plays, else one whose dance is being made. */
   private get shown(): { playId: string; id: string } | null {
-    return this.newest ?? this.live;
+    const newest = this.newest;
+    return newest !== undefined && newest.baking === null ? newest : this.live ?? newest ?? null;
   }
 
   private get newest(): SentPlay | undefined { return [...this.sent.values()].at(-1); }
@@ -1007,13 +1013,18 @@ export class HostLink {
     await this.linked();
     let timer: ReturnType<typeof setTimeout> | undefined;
     return new Promise((resolve, reject) => {
-      const play = this.sendAction(character, id, speed, loop, { resolve: () => { clearTimeout(timer); resolve(); },
-        reject: (e) => { clearTimeout(timer); reject(e); } });
-      if (play === null) return reject(unsupported());
-      timer = setTimeout(() => {
-        play.waiter = null;
-        reject(timedOut());
-      }, LINK_TIMING.playStart * 1000);
+      const waiter = {
+        sent: () => {
+          timer = setTimeout(() => {
+            play!.waiter = null;
+            reject(timedOut());
+          }, LINK_TIMING.playStart * 1000);
+        },
+        resolve: () => { clearTimeout(timer); resolve(); },
+        reject: (e: Error) => { clearTimeout(timer); reject(e); },
+      };
+      const play = this.sendAction(character, id, speed, loop, waiter);
+      if (play === null) reject(unsupported());
     });
   }
 
@@ -1023,23 +1034,60 @@ export class HostLink {
     return this.sendAction(character, id, speed, loop, null)?.playId ?? null;
   }
 
+  /** A dance that is not made yet is made first: until then the play is open like a sent one, and what she does goes on. */
   private sendAction(character: string, id: string, speed: ActionSpeed, loop: boolean, waiter: SentPlay['waiter']): SentPlay | null {
     if (!this.capabilities.includes('actions')) return null;
     const playId = `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
-    return this.sendPlay(playId, id, () => this.send({ v: 1, type: 'play_action', play_id: playId, character, id, speed, ...(loop && { loop }) }), waiter);
+    const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }) };
+    const baking = new AbortController();
+    const dance = this.options.dance?.(character, id, baking.signal) ?? null;
+    if (!(dance instanceof Promise)) return this.sendPlay(playId, id, () => this.send({ ...line, ...(dance !== null && { dance }) }), waiter);
+    this.giveUpWaiting();
+    const play: SentPlay = { playId, id, send: () => false, until: 0, retry: null, busy: null, baking, waiter };
+    this.sent.set(playId, play);
+    this.settlePlay();
+    dance.then((folder) => {
+      if (this.sent.get(playId) !== play) return;
+      play.baking = null;
+      play.send = () => this.send({ ...line, dance: folder });
+      if (!this.putOnLine(play)) this.refusePlay(play, 'not_sent', disconnected());
+    }, (e: unknown) => {
+      if (this.sent.get(playId) === play) this.refusePlay(play, 'dance_not_made', e as Error);
+    });
+    return play;
   }
 
-  /** A user play, after agentd gives her body up; the plays waiting out `busy` are given up first. Null when not sent. */
+  /** `play` never got to her: its playAction fails with `failure`, a setlist play is answered as rejected. */
+  private refusePlay(play: SentPlay, reason: string, failure: Error): void {
+    this.sent.delete(play.playId);
+    this.settlePlay();
+    if (play.waiter !== null) play.waiter.reject(failure);
+    else this.emit({ kind: 'message', message: { v: 1, type: 'action_played', play_id: play.playId, id: play.id, phase: 'rejected', reason } });
+  }
+
+  /** A user play, after agentd gives her body up; the plays that wait are given up first. Null when not sent. */
   private sendPlay(playId: string, id: string, send: SentPlay['send'], waiter: SentPlay['waiter']): SentPlay | null {
-    for (const p of [...this.sent.values()]) if (p.busy !== null) this.giveUp(p, rejected('busy'));
+    this.giveUpWaiting();
+    const play: SentPlay = { playId, id, send, until: 0, retry: null, busy: null, baking: null, waiter };
+    this.sent.set(playId, play);
+    if (this.putOnLine(play)) return play;
+    this.sent.delete(playId);
+    this.settlePlay();
+    return null;
+  }
+
+  private putOnLine(play: SentPlay): boolean {
     this.holding = true;
     this.options.onUserPlay?.(true);
-    const play: SentPlay = { playId, id, send, until: Date.now() + LINK_TIMING.playBusy * 1000 * (this.options.timeScale ?? 1),
-      retry: null, busy: null, waiter };
-    const sent = send();
-    if (sent) this.sent.set(playId, play);
-    this.settlePlay();
-    return sent ? play : null;
+    play.until = Date.now() + LINK_TIMING.playBusy * 1000 * (this.options.timeScale ?? 1);
+    const sent = play.send();
+    if (sent) play.waiter?.sent();
+    return sent;
+  }
+
+  /** Gives up the plays that wait out `busy` or a bake: a newer one comes. */
+  private giveUpWaiting(): void {
+    for (const p of [...this.sent.values()]) if (p.busy !== null || p.baking !== null) this.giveUp(p, rejected('busy'));
   }
 
   /** `play` will not start, its playAction failing with `failure`: one on the line is stopped if it starts, and the held
@@ -1047,6 +1095,10 @@ export class HostLink {
   private giveUp(play: SentPlay, failure: Error): void {
     this.sent.delete(play.playId);
     clearTimeout(play.retry ?? undefined);
+    if (play.baking !== null) {
+      play.baking.abort();
+      return this.refusePlay(play, 'busy', failure);
+    }
     if (play.busy === null) this.abandoned.add(play.playId);
     else if (play.waiter === null) this.emit({ kind: 'message', message: play.busy });
     play.waiter?.reject(failure);
@@ -1155,7 +1207,7 @@ export class HostLink {
     const plays = [...this.sent.values()].filter((p) => playId === undefined || p.playId === playId);
     const live = this.live !== null && (playId === undefined ? plays.length === 0 : playId === this.live.playId) ? this.live : null;
     // A play waiting out `busy` is not on the line; one that is needs a stop if it starts.
-    if ((live !== null || plays.some((p) => p.busy === null)) && !this.capabilities.includes('actions')) throw unsupported();
+    if ((live !== null || plays.some((p) => p.busy === null && p.baking === null)) && !this.capabilities.includes('actions')) throw unsupported();
     for (const p of plays) this.giveUp(p, new ActionFailure('stopped', i18n.t('appMain:collaboration.interrupted')));
     this.settlePlay();
     if (live === null || live.stopping) return;

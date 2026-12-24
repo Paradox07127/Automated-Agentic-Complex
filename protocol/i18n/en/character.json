@@ -395,7 +395,6 @@
     "noPlay": "Triggered by behavior │ Can’t be previewed alone",
     "media": {
       "face": "Face",
-      "camera": "Camera",
       "bgm": "Music"
     },
     "missing": "Missing Files",
@@ -606,7 +605,6 @@
       "note": "These were imported. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
       "outfit": "Appearances",
       "motion": "Motions",
-      "dance": "Dances",
       "music": "Music"
     },
     "empty": "No Operators available",

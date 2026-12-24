@@ -96,8 +96,7 @@ const NO_ACTIONS: AvatarAction[] = [];
 export function Operator(p: OperatorProps) {
   const { t } = useTranslation(['character', 'common']);
   const actions = p.actions ?? NO_ACTIONS;
-  // `mmd_` dances belong to the shared MMD library, not to her own actions.
-  const groups = useMemo(() => groupMotions(actions.filter((a) => !a.id.startsWith('mmd_'))), [actions]);
+  const groups = useMemo(() => groupMotions(actions), [actions]);
   const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const [sel, setSel] = useState(p.motionRow ?? '');
   const [landed, setLanded] = useState(p.motionRow);

@@ -544,6 +544,7 @@
     },
     "mute": "静音 只显示文字 仅文字 语音 语音播报",
     "voice_volume": "音量 声音大小 响度 大声 小声 语音",
+    "danceCache": "舞蹈 缓存 硬盘 空间 占用 MMD",
     "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
     "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
     "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",

@@ -551,6 +551,7 @@
     },
     "mute": "mute text only voice speech",
     "voice_volume": "volume loudness loud quiet voice",
+    "danceCache": "dance cache disk space storage MMD",
     "tts": "tts TTS voice service GPT-SoVITS API OpenAI compatible built-in local engine provider token test can't connect reconnect",
     "uiLang": "interface language display language Chinese English Japanese 中文 日本語 ui_language",
     "replyLang": "reply answer language Chinese English Japanese 中文 日本語 reply_language engine speech recognition hold to talk voice language",

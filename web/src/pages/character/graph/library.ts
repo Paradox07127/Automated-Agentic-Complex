@@ -23,19 +23,10 @@ const OF_FILTER: Record<LibraryFilter, LibraryGroup[]> = {
   trigger: ['trigger'],
 };
 
-/** An imported MMD dance: import_vmd names its clip `imported_vmd_…` and its action `mmd_…`. */
-export const isDance = (c: GraphClip) => c.name.startsWith('imported_vmd_') || c.uses.some((u) => u.type === 'action' && !!u.key?.startsWith('mmd_'));
-
-/** The graph makes every clip nothing reaches a chain of its own, so a dance is one too: the editor leaves it out. */
-export const danceChain = (ix: GraphIndex, key: string) => {
-  const c = ix.clips.get(key);
-  return !!c && isDance(c);
-};
-
 export function libraryItems(g: MotionGraph, ix: GraphIndex, pools: Pool[], groupTitle: (id: string) => string): LibraryItem[] {
   // A chain's later segments go with its first clip: the library lists the chain once.
   const later = new Set(Object.entries(g.chains).flatMap(([key, segs]) => segs.map((s) => s.clip).filter((c) => c !== key)));
-  const clips = g.clips.filter((c) => !isDance(c) && !ix.bases.has(c.name) && !(later.has(c.name) && !g.chains[c.name]));
+  const clips = g.clips.filter((c) => !ix.bases.has(c.name) && !(later.has(c.name) && !g.chains[c.name]));
   return [
     ...[...ix.bases.values()].map((b): LibraryItem => ({ id: b.clip, group: 'pose', name: baseLabel(b), clip: ix.clips.get(b.clip)! })),
     ...clips.map((c): LibraryItem => {

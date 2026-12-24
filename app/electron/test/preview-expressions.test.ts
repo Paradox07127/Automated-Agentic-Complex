@@ -29,6 +29,7 @@ class FakeView implements PreviewView {
   hide(): void {}
   control(): void {}
   onReload(): void {}
+  packagesChanged(): void {}
 }
 
 const library: MotionLibrary = { package: '/b.acchar', overlay: null, character: 'si',
@@ -81,7 +82,7 @@ test('avatar.preview.playGenerated plays the files agentd holds of the clip', as
 
 test('a generated clip deleted while it is on the stage gives way to the action at the next show', async () => {
   const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library });
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library, dance: () => '/cache' });
   await c.show(rect, 'wave', false, 1);
   const meta = join(dir, 'meta.json');
   writeFileSync(meta, '{}');
@@ -93,7 +94,7 @@ test('a generated clip deleted while it is on the stage gives way to the action 
 
 test('of two generated clips clicked in a row the second plays, though the first one\'s files arrive last', async () => {
   const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library });
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library, dance: () => '/cache' });
   await c.show(rect, 'wave', false, 1);
   const files = (id: string): GeneratedFiles => ({ meta: join(dir, `${id}.json`), keys: join(dir, `${id}.bin`) });
   writeFileSync(files('b').meta, '{}');

@@ -76,7 +76,7 @@ def additions(library, package):
     looks = read_json(package.resolve(package.native_entry["presentation"]))["appearances"]
     items = [dict(kind="outfit", id=a["id"], name=a["name"]) for a in looks if a.get("kind") == "imported"]
     motions = list_motions(argparse.Namespace(library=library.root, character=package.id))["motions"]
-    items += [dict(kind="dance" if m["format"] == "vmd" else "motion", id=m["id"], name=m["title"]) for m in motions]
+    items += [dict(kind="motion", id=m["id"], name=m["title"]) for m in motions]
     return items + [dict(kind="music", id=m["id"], name=m["title"]) for m in motions if m["has_bgm"]]
 
 
@@ -88,12 +88,11 @@ def without(package, stage, left_out):
     left_out = [item.partition(":")[::2] for item in left_out]
     outfits = [ident for kind, ident in left_out if kind == "outfit"]
     if outfits: package = strip(package, stage / "outfits", outfits)
-    gone = [ident for kind, ident in left_out if kind in ("motion", "dance")]
+    gone = [ident for kind, ident in left_out if kind == "motion"]
     for n, (kind, ident) in enumerate(left_out):
         if kind == "outfit" or kind == "music" and ident in gone: continue
         package = on_stage(package, stage / str(n))
-        change = dict(music=dict(source=None, start=None)) if kind == "music" else {}
-        edit.edit_package(package, package.overlay, action=ident, **change)
+        edit.edit_package(package, package.overlay, action=ident, only_music=kind == "music")
     return package
 
 

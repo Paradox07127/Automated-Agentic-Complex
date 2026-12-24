@@ -223,6 +223,8 @@
     "motionsNotStored": "无法写入动作设置文件"
   },
   "character": {
+    "danceMaking": "首次播放「{{name}}」，正在准备",
+    "danceNotMade": "「{{name}}」准备失败，演出列表已停止",
     "noLibrary": "未配置角色库目录",
     "chooseBgm": "选择背景音乐",
     "chooseBgmMessage": "与动作同步播放的背景音乐",

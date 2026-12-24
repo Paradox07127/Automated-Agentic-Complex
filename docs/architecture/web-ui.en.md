@@ -131,7 +131,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: character composites `ImportRun`, `MotionEditDialog`, `Transport`, `ViewCube`, and the hooks `useHostCharacter`, `useImportState`, `useMotionLibrary`, `usePreview`. The label tables are in `labels.ts`, the model conversion in `conversion.ts`.
 - Entry: library with no `index.ts`. Pages import each file directly, for example `pages/mmd` and `pages/home`.
-- Data: bridge `character.import`, `character.listImportedMotions`, `character.removeMotion`, `character.renameMotion`, `avatar.controlAction`, `avatar.onActionProgress`, `avatar.preview.*`, `mmd.onSync`, `mmd.syncState`, `capabilities.avatar`; `data/runtimeSnapshot`.
+- Data: bridge `character.import`, `character.listImportedMotions`, `character.removeMotion`, `character.renameMotion`, `avatar.controlAction`, `avatar.onActionProgress`, `avatar.preview.*`, `mmd.onBake`, `capabilities.avatar`; `data/runtimeSnapshot`.
 - Tests: unit `character-preview`, `model-import`, `action-transport`, `character-page`.
 
 ### `features/codex/`
@@ -292,7 +292,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the MMD pane of the Operator page: stage preview, timeline, desktop play bar, dance library and the video mocap tab.
 - Entry: no `route.ts`. `pages/character/Page.tsx` mounts `MmdPage`; the URL is `main.html#/character?pane=mmd`.
-- Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.stopImport`, `mmd.setMedia`, `mmd.pickScanAudio`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.actions`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`, `mocap.startLive`, `mocap.stopLive`, `mocap.pushFrame`, `mocap.captureVideo`, `mocap.listSources`; agentd `/components` (`MocapTry.tsx`); `data/roster`.
+- Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.stopImport`, `mmd.setMedia`, `mmd.rename`, `mmd.remove`, `mmd.restore`, `mmd.onBake`, `mmd.pickScanAudio`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`, `mocap.startLive`, `mocap.stopLive`, `mocap.pushFrame`, `mocap.captureVideo`, `mocap.listSources`; agentd `/components` (`MocapTry.tsx`); `data/roster`.
 - Tests: unit `mmd-page`, `mmd-import`, `mocap`, `character-playlist`, `action-transport`; e2e that open it with `character?pane=mmd`: `light-text`, `overflow-guard`.
 
 ### `pages/onboarding/` (First-Time Setup)
