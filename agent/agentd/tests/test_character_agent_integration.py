@@ -2155,7 +2155,7 @@ class ScopedCancelTests(unittest.TestCase):
                 self.release.set()
                 with patch.object(self.server, 'between_lines', return_value=False):
                     self.wait(lambda: not self.server._live_lines)
-                restarted = CharacterAgentController(self.server, self.fixture.root, session_factory=self.factory)
+                    restarted = CharacterAgentController(self.server, self.fixture.root, session_factory=self.factory)
                 self.addCleanup(restarted.close)
                 [row] = restarted.interactions.list()
                 self.assertEqual((row['state'], row['answer']), ('pending', {'answers': {'q': ['核查']}, 'error': 'interrupted'}))
