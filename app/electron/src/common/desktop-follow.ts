@@ -232,7 +232,9 @@ export class DesktopFollow {
 
   tick(input: AnchorInput, mouse: Point): void {
     if (input.placement) this.scale = input.placement.w / 540;
-    const snapshot = this.tracker.update(input), { screens, now } = input;
+    const { screens, now } = input;
+    // The shares of `bust` are of what shows of her: her capsules go on below the screen.
+    const snapshot = this.tracker.update(this.bust ? { ...input, stand: input.visual } : input);
     const cmd = this.panels.cmd;
     if (cmd && this.wheelOpen) {
       if (cmd.isShown) this.cmdShown = true;

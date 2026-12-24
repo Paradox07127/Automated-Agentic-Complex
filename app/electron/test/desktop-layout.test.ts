@@ -115,7 +115,7 @@ class Panel implements FollowPanel {
 
 /** Her face is 60 points wide and high, at the top of `body`. */
 function sample(body: Rect | null, now: number, hidden = false, moving = false) {
-  return { body, stand: null, bodyAt: body ? now : null, hidden, frontFullscreen: false, dragging: false, now, screens: [main],
+  return { body, stand: null, visual: null, bodyAt: body ? now : null, hidden, frontFullscreen: false, dragging: false, now, screens: [main],
     placement: body, head: body && r(body.x + body.w / 2 - 30, body.y + body.h - 60, 60, 60), moving };
 }
 

@@ -88,8 +88,6 @@ RULES = {
     ("a2c", "character_changed"): looks_rules,
     ("a2c", "character_change_failed"): lambda m: [] if m["reason"] in CHARACTER_CHANGE_FAILED_REASONS else [
         "character_change_failed.reason must be a renderer or library code of protocol/errors/errors.json"],
-    ("a2c", "hit_capsules"): lambda m: ["hit_capsules.visual needs space 'global'"] if "visual" in m and
-    m.get("space") != "global" else [],
     ("a2c", "click"): click_rules,
     ("a2c", "actions"): actions_rules,
     ("a2c", "action_switches"): lambda m: ["action_switches.adjusted must not be longer than switches"] if

@@ -6,6 +6,8 @@ export interface AnchorSample {
   body: Rect | null;
   /** `body` with her standing width, once that is measured. */
   stand: Rect | null;
+  /** What shows of her; on Windows only in the half-body view. */
+  visual: Rect | null;
   head: Rect | null;
   /** When her renderer was last heard with `body` in place. */
   bodyAt: number | null;

@@ -7,6 +7,7 @@ import type { Display, Rectangle } from 'electron';
 import type { C3Message } from '../src/common/c3.ts';
 import type { A2cMessage } from '../src/common/c3.generated.ts';
 import { AnchorTracker } from '../src/common/desktop-anchor.ts';
+import { DesktopFollow } from '../src/common/desktop-follow.ts';
 import { avatarHovered } from '../src/common/desktop-hover.ts';
 import { defaultAnchor, type ScreenInfo } from '../src/common/placement.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -126,6 +127,40 @@ test('an outline that does not change stays good while her renderer is heard, fo
     }
     now += 3;
     assert.deepEqual(seen(), [false, true], 'no heartbeat any more');
+  } finally {
+    s.done();
+  }
+});
+
+test('in the half-body view the bubble and the buttons stand by her head, whatever her legs do below the screen', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now * 1000);
+  const screen: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 0, y: 40, w: 1920, h: 1040 } };
+  const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
+    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [screen] });
+  /** Her head is at x 877 to 1041; the buttons clear her chest too. */
+  const beside = (kind: 'bubble' | 'dock', width: number, reach: number) => {
+    const at: number[] = [];
+    const follow = new DesktopFollow({ [kind]: { isShown: true, isFrozen: false, isKey: false, isDragging: false, contentSize: { w: width, h: 200 },
+      cardInsets: { left: 0, right: 0, top: 0, bottom: 0 }, move: (f: { x: number }) => { at.push(f.x); }, pushAnchor() {}, takeKey() {}, releaseKey() {} } },
+    () => {}, () => {}, () => {}, { get: () => null, set() {}, clear() {} }, () => 1);
+    for (let i = 0; i < 60; i++) {
+      // Her head comes up into the view, whose first reports have no share for her face.
+      if (i % 8 === 0) s.link.message({ type: 'hit_capsules', space: 'window', visual: [632, 0, 656, 616], head: [959, i ? 358 : 258, 82],
+        capsules: [{ a: [957, 340], b: [961, 376], r: 82 }, { a: [840, -750], b: [840, 100], r: 138 }, { a: [1080, -750], b: [1080, 100], r: 138 }] });
+      follow.bust = { face: i < 10 ? null : [0.25, 0.69] };
+      now += 1 / 60;
+      follow.tick({ ...s.p.anchorSample(), hidden: false, frontFullscreen: false, screens: [screen],
+        placement: { x: 690, y: 60, w: 540, h: 780 } }, { x: 0, y: 0 });
+    }
+    const gaps = at.map((x) => Math.max(877 - (x + width), x - 1041));
+    assert.ok(gaps.length > 0 && gaps.every((gap) => gap > 0 && gap < reach), `${kind}: ${gaps}`);
+  };
+  try {
+    s.link.hello();
+    s.link.message({ type: 'window_frame', frame: { x: 0, y: 40, w: 1920, h: 1040 }, scale: 1, window_number: 1, display_id: 1 });
+    beside('bubble', 380, 60);
+    beside('dock', 180, 160);
   } finally {
     s.done();
   }

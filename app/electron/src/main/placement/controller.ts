@@ -259,8 +259,8 @@ export class AvatarPlacer {
       case 'moving': this.moving = m.moving; break;
       case 'heartbeat': if (this.bodyAt !== null) this.bodyAt = seconds(); break;
       case 'hit_capsules': {
-        const segments = capsulesOf(m), box = capsulesBox(segments), global = m.space === 'global';
-        const origin = global ? { x: 0, y: 0 } : this.c3Frame;
+        const segments = capsulesOf(m), box = capsulesBox(segments);
+        const origin = m.space === 'global' ? { x: 0, y: 0 } : this.c3Frame;
         const placed = (x: number, y: number, w: number, h: number) => this.o.space.rectFromC3({ x: x + origin!.x, y: y + origin!.y, w, h });
         this.body = box && origin && placed(box.x, box.y, box.w, box.h);
         this.capsules = this.body === null ? [] : segments.map(({ ax, ay, bx, by, r }) => {
@@ -269,7 +269,7 @@ export class AvatarPlacer {
         });
         this.bodyAt = seconds();
         const { visual: v, head: h, stand: st } = m;
-        this.visual = global && v && v[2] > 0 && v[3] > 0 && inReach(v) ? placed(...v) : null;
+        this.visual = origin && v && v[2] > 0 && v[3] > 0 && inReach(v) ? placed(...v) : null;
         this.head = this.body && h && h[2] > 0 && inReach(h) ? placed(h[0] - h[2], h[1] - h[2], 2 * h[2], 2 * h[2]) : null;
         this.stand = this.body && st && st[2] > 0 && st[3] > 0 && inReach(st) ? placed(...st) : null;
         break;
@@ -286,7 +286,7 @@ export class AvatarPlacer {
     return id == null ? null : String(id);
   }
 
-  anchorSample(): AnchorSample & { visual: Rect | null } {
+  anchorSample(): AnchorSample {
     return { now: seconds(), body: this.body, stand: this.stand, bodyAt: this.body && this.bodyAt, visual: this.visual, head: this.head,
       moving: this.moving, placement: this.placement, dragging: this.dragging };
   }

@@ -79,8 +79,8 @@ export interface LayoutInput {
   pixelsPerDip: (screen: ScreenInfo) => number;
 }
 
-/** Shares of her box's height from its bottom. */
-export interface Bust { face: [number, number] }
+/** Shares of her box's height from its bottom; null until her renderer has measured them. */
+export interface Bust { face: [number, number] | null }
 
 export interface PanelPlacement { frame: Rect; side: PanelSide; docked: DockReason | null; far: boolean }
 
@@ -103,10 +103,10 @@ const CONSOLE_DROP = 4;
 export const inset = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
 
 function torsoAndFace(body: Rect, head: Rect, bust: Bust | null): { torso: Rect; face: Rect } {
-  const tall = bust ? (bust.face[1] - bust.face[0]) * body.h / (FACE.to - FACE.from) : body.h;
+  const f = bust?.face, tall = f ? (f[1] - f[0]) * body.h / (FACE.to - FACE.from) : body.h;
   const box = (from: number, to: number, half: number): Rect =>
     ({ x: midX(head) - half * tall, y: body.y + from * body.h, w: 2 * half * tall, h: (to - from) * body.h });
-  return bust ? { torso: box(0, bust.face[0], TORSO.half), face: box(bust.face[0], bust.face[1], FACE.half) }
+  return f ? { torso: box(0, f[0], TORSO.half), face: box(f[0], f[1], FACE.half) }
     : { torso: box(TORSO.from, TORSO.to, TORSO.half), face: box(FACE.from, FACE.to, FACE.half) };
 }
 

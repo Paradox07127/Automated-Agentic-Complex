@@ -90,7 +90,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     feed: o.feed ?? null,
     sample: () => {
       const now = performance.now() / 1000, body = o.body?.() ?? { x: 600, y: 100, w: 200, h: 400 };
-      return { now, body, stand: null, head: null, bodyAt: now, moving: o.moving?.() ?? false, dragging: false,
+      return { now, body, stand: null, visual: null, head: null, bodyAt: now, moving: o.moving?.() ?? false, dragging: false,
         placement: { x: body.x + body.w / 2, y: body.y, scale: 1, displayId: 1 } };
     },
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false,

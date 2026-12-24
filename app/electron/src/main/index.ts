@@ -1540,10 +1540,8 @@ function startDesktop(): void {
     covers: () => (watchers?.covers ?? []).map((b) => space.rectFromC3(b)),
     reserved: () => collaborationAreas().map(area => area.frame),
     bust: () => {
-      const c = (hostLink.lastPipeline?.render as { camera?: { framing?: unknown; face?: unknown } } | undefined)?.camera;
-      const face = c?.face;
-      return c?.framing === 'bust' && Array.isArray(face) && face.length === 2 && face.every((x) => typeof x === 'number')
-        ? { face: face as [number, number] } : null;
+      const c = hostLink.lastPipeline?.render.camera;
+      return c?.framing === 'bust' ? { face: (c.face as [number, number] | undefined) ?? null } : null;
     },
     hover: () => {
       const at = pointer(), hidden = hostLink.hidden;
