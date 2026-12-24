@@ -136,14 +136,26 @@ class BriefDayTest(unittest.TestCase):
         self.db.execute("INSERT INTO personal_deliveries (delivery_id,canonical_task_id,run_id,character_id,generation,state,outcome,"
                         "verification_source,title,payload,produced_at) VALUES ('d','job:j','run-old0','aster',1,'produced','succeeded',"
                         "'automatic_checks','周报',?,0)", (json.dumps({'artifacts': [{'path': 'out/周报.xlsx'}]}),))
+        def job(ident, *runs):
+            """runs: the hour of each run's end."""
+            self.db.execute("INSERT INTO personal_jobs (job_id,title,state,run_id,result,created_at,updated_at) VALUES (?,?,'succeeded',?,?,0,?)",
+                            (ident, f'后台 {ident}', f'run-{ident}', '{"reply":"好了"}', self.now))
+            for seq, hour in enumerate(runs, 1):
+                self.db.execute("INSERT INTO personal_job_events (event_id,job_id,seq,state,at) VALUES (?,?,?,'succeeded',?)",
+                                (f'{ident}-{seq}', ident, seq, self.clock(hour)))
+        job('words', 14, 15)
+        job('filed', 16)
+        task('character-bg-filed', 0, 16)  # an earlier version kept a task of a job's run too
+        self.db.execute("INSERT INTO personal_job_runs (job_id,run_id,generation,created_at) VALUES ('filed','bg-filed',0,0)")
         task('coded', 0, 20, session='own:1')
         for ident in ('own:1', 'own:2'):
             self.db.execute("INSERT INTO own_sessions (session_id, target, cwd, title, state, started_at, updated_at)"
                             " VALUES (?, 'codex', '/w', '修测试', 'done', ?, ?)", (ident, self.clock(18), self.clock(19)))
         body = self.brief()
-        self.assertEqual((body['items']['done']['today'], len(body['done'])), (8, 8))
-        self.assertEqual(body['done'][0], {'id': 'job:j', 'title': '任务 old0', 'at': self.clock(8), 'files': ['周报.xlsx']})
-        self.assertEqual([d['id'] for d in body['done'][-2:]], ['own:2', 'task:coded'])
+        self.assertEqual((body['items']['done']['today'], len(body['done'])), (10, 10))
+        self.assertEqual(body['done'][0], {'id': 'old0', 'title': '任务 old0', 'at': self.clock(8), 'files': ['周报.xlsx']})
+        self.assertEqual([d['id'] for d in body['done'][-2:]], ['own:2', 'coded'])
+        self.assertEqual([(d['id'], d['at']) for d in body['done'][6:8]], [('words', self.clock(15)), ('filed', self.clock(16))])
         plugins.resolved.update(personal_agent=False, coding_sessions=False)
         self.assertEqual(self.brief()['done'], [])
 

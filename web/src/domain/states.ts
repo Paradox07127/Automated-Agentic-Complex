@@ -1,7 +1,7 @@
 // State unions shared by every page, chart and fixture. Values follow the agentd field values.
 
 /** Run or role state: presence `role.state` plus `/agent/runs` state. */
-export type RunState =
+type RunState =
   | 'queued'
   | 'thinking'
   | 'running_tool'
@@ -17,22 +17,8 @@ export type RunState =
   | 'waiting_user'
   | 'completed';
 
-/** Job / task status (`/agent/tasks`, `/tasks`; tasks.py TRANSITIONS plus job states). */
-export type TaskStatus =
-  | 'proposed'
-  | 'approved'
-  | 'queued'
-  | 'running'
-  | 'waiting_user'
-  | 'succeeded'
-  | 'failed'
-  | 'denied'
-  | 'expired'
-  | 'interrupted'
-  | 'cancelled';
-
-/** Where a task comes from: role task, coding session dispatched by the user, external session. */
-export type TaskSource = 'role' | 'code' | 'ext';
+/** What a piece of her work is at (`/work`). */
+export type WorkState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
 
 /** `/sessions` state: registry effective_state for external sessions, own.py states for own ones. */
 export type SessionState = 'running' | 'awaiting_approval' | 'awaiting_input' | 'error' | 'idle' | 'accepted' | 'thinking' | 'running_tool';
@@ -42,9 +28,6 @@ export type PendingKind = 'approval' | 'question';
 
 /** Plan step status (`/feed plan steps[].status`). */
 export type StepStatus = 'pending' | 'in_progress' | 'waiting' | 'completed' | 'failed';
-
-/** Personal delivery state (deliveries.py). */
-export type DeliveryState = 'produced' | 'presented' | 'viewed';
 
 /** Trace turn result (diag timeline, turn waterfall header). */
 export type TurnResult = 'ok' | 'failed' | 'interrupted' | 'skipped' | 'running' | 'unknown';
@@ -64,9 +47,6 @@ export type FactKind = 'fact' | 'preference' | 'experience' | 'agreement' | 'nam
 /** `/character/runtime` backend (integration.py available_backends). */
 export type RuntimeBackend = 'codex' | 'pi' | 'acp' | 'claude';
 
-/** Task grouping; the task legend, tabs, overview and badges all count with it. */
-export type EffectiveState = 'waiting' | 'running' | 'idle' | 'done' | 'failed' | 'stopped';
-
 /** Colour family of a state. */
 export type VisualTone = 'ok' | 'failed' | 'warning' | 'waiting' | 'running' | 'idle' | 'cancelled';
 
@@ -76,13 +56,11 @@ export type VisualShape = 'ring' | 'diamond' | 'triangle' | 'square' | 'check' |
 /** Every state value `stateVisual` understands. */
 export type VisualStateKey =
   | RunState
-  | TaskStatus
   | SessionState
   | StepStatus
-  | DeliveryState
   | TurnResult
   | NodeState
-  | EffectiveState
+  | WorkState
   | 'warning'
   | 'skipped'
   | 'blocked'

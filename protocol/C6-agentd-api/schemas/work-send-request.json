@@ -2,15 +2,21 @@
   "type": "object",
   "properties": {
     "text": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
     },
     "use_current_backend": {
       "type": "boolean"
     }
   },
-  "required": [],
+  "required": [
+    "text"
+  ],
   "additionalProperties": false,
   "examples": [
-    {}
+    {
+      "text": "标题改成蓝色"
+    }
   ]
 }

@@ -4,6 +4,7 @@ import threading
 
 from brain.language import localized
 from character.guide import SESSION as GUIDE_SESSION
+from character_agent.services.work_list import SESSION_STATES, session_changed
 from infra import paths, plugins
 from sessions import approval_hooks
 from sessions.logs import SessionLogs
@@ -33,7 +34,8 @@ def start(server, args, store_db, hook_token):
                 argv=installed_argv(server.character_agent.engine.program), store=store_db,
                 reply_language=server.word_language, egress=server.egress,
                 approval_mode=lambda: server.character_agent.settings.snapshot()["approval_mode"])
-            server.sessions.on_change = server.registry.on_session = lambda ev: server.feed.publish("session", ev)
+            server.sessions.on_change = own_session
+            server.registry.on_session = lambda ev: server.feed.publish("session", ev)
             server.sessions.on_codex_done = lambda session_id, cwd: server.timed is not None and server.timed.happened(
                 "session_done", agent="codex", session_id=session_id, project=cwd, dispatched=False)
             server.sessions.tasks = server.dispatcher.tasks = server.tasks
@@ -41,6 +43,19 @@ def start(server, args, store_db, hook_token):
         if server.signals is not None:
             server.signals.sessions = server.sessions
         give_desktop()
+
+    shown = {}  # own session id -> the state its work had last
+
+    def own_session(event):
+        server.feed.publish("session", event)
+        if event["kind"] != "state":
+            return
+        ident, now = event["session_id"], SESSION_STATES[event["state"]]
+        was, shown[ident] = shown.get(ident), now
+        session = server.sessions and server.sessions.sessions.get(ident)
+        # The other states of one with a task come with the task's own.
+        if session is not None and now != was and (session.origin is None or "waiting" in (now, was)):
+            session_changed(server, session)
 
     def folder_mode(folder):
         scope = server.character_agent.workspace.folder_scope(folder, moded=True)

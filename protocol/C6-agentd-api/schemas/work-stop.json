@@ -1,16 +1,17 @@
 {
   "type": "object",
   "properties": {
-    "job_id": {
+    "id": {
       "type": "string"
     },
-    "cancelled": {
-      "type": "boolean"
+    "stopped": {
+      "type": "boolean",
+      "description": "false: it had ended already."
     }
   },
   "required": [
-    "job_id",
-    "cancelled"
+    "id",
+    "stopped"
   ],
   "additionalProperties": false
 }

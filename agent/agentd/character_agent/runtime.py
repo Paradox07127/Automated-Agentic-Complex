@@ -8,7 +8,6 @@ import time
 from character_agent.services.approvals import ERRORS
 from character_agent.services.interactions import ASK_TOOL
 from character_agent.services.jobs import WORD
-from character_agent.services.store import TERMINAL
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
 from tool_gateway.registry import Offer
@@ -29,6 +28,16 @@ MISSING = {'zh-Hans': ('（你点名要的没有写出来：{}。这项任务没
 UNCONFIRMED = {'zh-Hans': '（电脑上有一步没能确认做成，这项任务不算做完。）',
                'en': '(One step on the computer could not be confirmed, so this task is not complete.)',
                'ja': '（パソコン上の操作のうち、完了を確認できなかったものがあるため、このタスクは完了していません。）'}
+
+
+def undone(result, language):
+    """What a run did not get done though its model ended well, in words before its reply."""
+    if any(e['state'] != 'committed' and (e['tool'] != 'desktop_act' or (e['receipt'] or {}).get('effect') != 'unverifiable')
+           for e in result.get('effects', ())):
+        yield localized(UNCONFIRMED, language)
+    if result.get('missing'):
+        words, separator, section = localized(MISSING, language)
+        yield words.format(separator.join(m['path'] + (section.format(m['section']) if m['section'] else '') for m in result['missing']))
 
 
 @dataclass
@@ -384,16 +393,12 @@ class _Run:
                 "unconfirmed": self.unconfirmed})
 
     def begin_task(self):
-        tasks = self.runtime.tasks
+        """It writes a file or uses the desktop: from here on it is a piece of the user's work, and a later run can go on from it."""
         with self.lock:
             if not self():
                 raise ValueError("cancelled")
-            if self.task_id is None and tasks is not None:
+            if self.task_id is None and self.runtime.workspace is not None:
                 self.task_id = "character-" + self.run_id
-                tasks.create(self.task_id, "character", str(self.runtime.state_dir),
-                             self.runtime.egress.without_keys(self.goal)[:200], "workspace_write")
-                tasks.transition(self.task_id, "approved", result={"authority": "user_request_and_scope"})
-                tasks.transition(self.task_id, "running")
                 self.save_checkpoint()
                 self.emit("task_started", task_id=self.task_id)
 
@@ -441,8 +446,6 @@ class _Run:
         read += [{'source': 'memory', 'id': fact['fact_id'], 'version': fact['version']} for fact in self.knowledge.facts()
                  if not any(d['source'] == 'memory' and d['id'] == fact['fact_id'] for d in read)]
         self.store.finish(self.run_id, 'waiting_user', task_id=self.task_id, dependencies=read)
-        if self.task_id and self.runtime.tasks.get(self.task_id)['state'] == 'running':
-            self.runtime.tasks.transition(self.task_id, 'waiting_user')
 
     def load_previous(self, character_id):
         """The checkpoint it goes on from."""
@@ -483,10 +486,10 @@ class _Run:
                     source.open(self)
             if previous:
                 self.unconfirmed = [*self.unconfirmed, *self.runtime.tools.ledger.acknowledge(self.resume_run_id)]
-                if previous.get("task_id") and self.runtime.tasks:
-                    self.runtime.tasks.resume_character(previous["task_id"])
+                if previous.get("task_id") and workspace is not None:
                     self.task_id = previous["task_id"]
                     self.save_checkpoint()
+                    self.emit("task_started", task_id=self.task_id)
         return opened_ms
 
     def previous_work(self):
@@ -556,29 +559,17 @@ class _Run:
         if spawned and not workspace.run_artifacts(self.run_id) and not ledger.effects(self.run_id):
             self.emit('background_pending', task_id=self.task_id)
             return text, {'background_jobs': spawned}, 'background_pending'
-        if self.task_id is None and (self.expected_outputs is None or self.runtime.tasks is None):
+        if self.task_id is None and (self.expected_outputs is None or workspace is None):
             return text, None, 'answered'
         if self.task_id is None:
             self.begin_task()
         missing = workspace.missing(self.run_id, self.expected_outputs, self.earlier) if self.expected_outputs is not None else []
-        effects = ledger.effects(self.run_id)
-        unsure = any(e['state'] != 'committed' and (e['tool'] != 'desktop_act' or
-                          (e['receipt'] or {}).get('effect') != 'unverifiable') for e in effects)
-        result = {"ok": not missing and not unsure, "run_id": self.run_id, "backend": self.runtime.backend,
+        result = {"run_id": self.run_id, "backend": self.runtime.backend,
                   "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
-                  "missing": missing, "effects": effects}
-        if missing:
-            words, separator, section = localized(MISSING, language)
-            names = [m['path'] + (section.format(m['section']) if m['section'] else '') for m in missing]
-            text = "\n\n".join(filter(None, (words.format(separator.join(names)), text)))
-        if unsure:
-            text = "\n\n".join(filter(None, (localized(UNCONFIRMED, language), text)))
-        outcome = "succeeded" if result["ok"] else "failed"
-        with self.lock:
-            if not self():
-                raise ValueError("cancelled")
-            self.runtime.tasks.transition(self.task_id, outcome, result=result)
-        return text, result, outcome
+                  "missing": missing, "effects": ledger.effects(self.run_id)}
+        said = list(undone(result, language))
+        result["ok"] = not said
+        return "\n\n".join(filter(None, (*said, text))), result, "failed" if said else "succeeded"
 
     def complete(self, language):
         """The reply of a run whose engine is done."""
@@ -636,15 +627,8 @@ class _Run:
         from character_agent.harness.transport import classify_failure
         failure = ended.get("failure") or getattr(error, "failure", None) or classify_failure(code)
         if self.begun:
-            # Under the store's lock: a job cancel can end this suspended run at once (CharacterAgentController._cancel_job).
-            with store.lock:
-                task = runtime.tasks.get(self.task_id) if self.task_id is not None else None
-                stored = store.get(self.run_id)
-                if task and task["state"] in ("running", "waiting_user") and stored and stored["state"] not in TERMINAL:
-                    runtime.tasks.transition(self.task_id, "interrupted" if state == "failed" and task["state"] == "waiting_user" else state,
-                                             result={"reason": code, "run_id": self.run_id})
-                store.finish(self.run_id, state, task_id=self.task_id, dependencies=self.knowledge.dependencies(),
-                             result={"error": code, "failure": failure}, model=self.model, usage=ended.get("usage"))
+            store.finish(self.run_id, state, task_id=self.task_id, dependencies=self.knowledge.dependencies(),
+                         result={"error": code, "failure": failure}, model=self.model, usage=ended.get("usage"))
             self.save_checkpoint()
             seq = store.event(self.run_id, state, {"task_id": self.task_id, "error": code})
             if seq is not None and runtime.event_sink:
@@ -657,14 +641,14 @@ class _Run:
 
 
 class PersonalAgentRuntime:
-    def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress, tasks=None,
+    def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress,
                  backend="", model="", event_sink=None, native_tools=(), native_handler=None,
                  fresh_turns=False, served_window=lambda: None):
         self.state_dir = Path(state_dir)
         self.fresh_turns = fresh_turns
         self.served_window = served_window
         self._kept = SessionKeeper(session_factory)
-        self.workspace, self.tasks = workspace, tasks
+        self.workspace = workspace
         self.backend, self.model, self.event_sink = backend, model, event_sink
         self.egress = egress
         self.native_tools, self.native_handler = list(native_tools), native_handler

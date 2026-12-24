@@ -16,7 +16,7 @@ from sessions.tasks import TaskLedger
 from sessions.own import OwnSession, SessionManager
 from infra.store import open_store
 from character_agent.services.store import RunStore
-from support import give_stores
+from support import give_stores, old_delivery
 import test_server
 
 
@@ -122,7 +122,6 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(self.conversations(), before)
 
     def test_clear_erases_the_delivery_index_and_character_tasks_as_deleting_a_conversation_does(self):
-        from character_agent.services.deliveries import DeliveryService
         from character_agent.services.jobs import JobStore
         conversation = self.conversations()[0]
         runs = RunStore(Path(self.tmp.name) / 'task-runs.sqlite')
@@ -132,14 +131,13 @@ class ControlPanelTest(test_server.FeedServerCase):
         task_db = open_store(self.path)
         self.addCleanup(task_db.close)
         tasks = TaskLedger(task_db)
-        deliveries = DeliveryService(memory, runs, tasks, jobs, validate_scope=lambda scope_id: None)
         for ident, target in (('chat', 'character'), ('coding', 'codex')):
             tasks.create(ident, target, self.tmp.name, ident.upper(), 'workspace_write')
             for state in ('approved', 'running', 'succeeded'):
                 tasks.transition(ident, state)
         runs.begin('run-chat', conversation['id'], 'aster', 1, delivery_eligible=True)
         runs.finish('run-chat', 'completed', task_id='chat', result={'artifacts': []})
-        deliveries.produce('run-chat')
+        old_delivery(self.history.db, 'run-chat', 'task:chat', 'CHAT', conversation_id=conversation['id'])
         done = jobs.submit('DONE', {'character_id': 'aster'}, conversation_id=conversation['id'])
         jobs.claim()
         jobs.settle(done['job_id'], 'succeeded', {'task_id': 'chat'}, expected_run_id=done['run_id'])
@@ -256,6 +254,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         deleted = self.next_event(response)
         self.assertEqual((deleted['event'], json.loads(deleted['data'])['action'], json.loads(deleted['data'])['conversation_id']),
                          ('conversation', 'deleted', gone))
+        self.assertEqual(json.loads(self.next_event(response)['data'])['id'], None)  # any of the work may have gone with it
         self.assertEqual(json.loads(self.next_event(response)['data'])['text_delta'], 'kept words')
         # a reconnecting client is replayed the deleted topic's line end alone, without its words
         self.assertEqual(self.server.feed.stream_epoch, epoch)

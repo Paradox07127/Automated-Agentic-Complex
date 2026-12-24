@@ -1,15 +1,6 @@
-// Work entities: tasks, runs, pending items, deliveries, sessions. All times are epoch milliseconds.
-import type {
-  DeliveryState,
-  PendingKind,
-  RunState,
-  SessionState,
-  StepStatus,
-  TaskSource,
-  TaskStatus,
-} from './states';
-import type { CanonicalTaskId, DeliveryId, TaskKey } from './ids';
-import type { CwdFrom, DispatchSource, WireApproval } from './wire';
+// Work entities: tasks, pending items, sessions. All times are epoch milliseconds.
+import type { PendingKind, SessionState, StepStatus } from './states';
+import type { CwdFrom, DispatchSource, WireApproval, WireWork } from './wire';
 
 /** One step in a task's step list (task detail timeline, plan progress, overview running rows). */
 export interface PlanStep {
@@ -31,63 +22,19 @@ export interface Plan {
   at?: number;
 }
 
-export interface Task {
-  id: TaskKey;
-  /** Ledger id (`/tasks/:id/(continue|cancel)` 1–128 chars). */
-  task_id: string | null;
-  /** 32 hex; `/agent/jobs/{hex}/(cancel|resume)`. */
-  job_id: string | null;
-  run_id: string | null;
-  generation: number;
-  /** delivery.revision, 0 without a delivery. */
-  revision: number;
-  delivery: Delivery | null;
-  redacted: boolean;
-  character_id: string | null;
-  updated_at: number;
-  target?: 'claude' | 'codex' | 'character';
-  title: string;
-  source: TaskSource;
-  /** Coding tool name for code/ext tasks. */
-  agent?: string;
-  status: TaskStatus;
-  created_at: number;
-  started_at: number | null;
-  ended_at: number | null;
-  conversation_id?: string;
-  cwd?: string;
-  /** Plan steps when known; empty when the backend has none. */
+/** One piece of her work (`/work`): a job, a chat's file task, or what a coding engine does for her. */
+export interface Task extends Omit<WireWork, 'files'> {
+  files: Artifact[];
+  /** The live plan's steps; empty until the feed names some. */
   steps: PlanStep[];
-  summary?: string;
-  failure?: { reason: string; fix?: string; detail?: string };
-  /** A coding task's verify result (`/tasks` result). */
-  verify?: TaskVerify;
-}
-
-/** What a coding task's result says: why it ended, or an older row's exit code and output tail. */
-export interface TaskVerify {
-  exit_code: number | null;
-  output_tail: string | null;
-  reason: string | null;
-}
-
-/** Live run as seen by presence + feed. */
-export interface ActiveRun {
-  run_id: string;
-  task_id: string | null;
-  generation: number;
-  conversation_id: string | null;
-  state: RunState;
-  started_at: number;
-  /** Since when `state` holds (the run's state_since). */
-  since: number | null;
-  /** Current tool name while state is running_tool. */
+  /** The tool its run is calling now. */
   tool?: string;
 }
 
 interface PendingBase {
   id: string;
   kind: PendingKind;
+  /** The work it names; null when only its run or its session says whose it is. */
   task_id: string | null;
   title: string;
   /** "Codex · 修 HostLink 断线重连" style origin line. */
@@ -172,43 +119,21 @@ export interface Question extends PendingBase {
 export type PendingItem = Approval | Question;
 
 export interface Artifact {
-  artifact_id: string;
   /** Last segment of `path`. */
   name: string;
+  /** The run that wrote it, an earlier one when the last wrote none. */
+  run_id: string;
   path: string;
   absolute_path: string;
   version: number;
-  /** The user opened it at least once ("0/2 打开过"): agentd keeps its opened_at. */
+  /** The user opened it at least once. */
   opened: boolean;
-}
-
-/** `personal_deliveries` row (deliveries.py). Send `revision` and `generation` back; `version` is display only. */
-export interface Delivery {
-  id: DeliveryId;
-  task_id: CanonicalTaskId;
-  /** Per-task delivery sequence; never sent as the concurrency revision. */
-  version: number;
-  /** Goes up by one on every receipt; use the reply's delivery next. */
-  revision: number;
-  generation: number;
-  run_id: string;
-  job_id: string | null;
-  title: string;
-  summary: string;
-  outcome: string;
-  /** Revoked: title, summary and artifacts are gone. */
-  redacted: boolean;
-  state: DeliveryState;
-  produced_at: number;
-  artifacts: Artifact[];
 }
 
 /** Coding or external session (`/sessions`). */
 export interface Session {
   /** `own:<12hex>` for an own session, else display_session. */
   id: string;
-  /** Own session: its dispatch card's ledger row; external session: its `ext:` row, so the row sees the session state. */
-  task_id: TaskKey | null;
   kind: 'code' | 'ext';
   own: boolean;
   /** claude, codex … */

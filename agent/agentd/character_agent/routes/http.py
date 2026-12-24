@@ -1,20 +1,19 @@
 """Harnesses never receive the UI token."""
 from functools import wraps
-import re
 from urllib.parse import unquote
 
 from character_agent.services.workspace import WorkspaceError, _relative
-from character_agent.services.deliveries import DeliveryError
+from character_agent.services import work_list
+from character_agent.services.work_list import WorkError
+from character_agent.services.taken_back import revoke_deliveries
 from character_agent.harness import acp_agents, model_list
 from character_agent.harness.registry import HARNESSES
 from character_agent.engine import KernelNotReady
-from brain.language import localized
-from daemon.line import Message
 from infra.secrets import ModelError
+from personal.history import is_conversation_id
 
-CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
-                 "en": "Please continue this task and check the result.",
-                 "ja": "このタスクを続けて、結果を確認してください。"}
+WORK_CONFLICTS = frozenset(('plugin_off', 'scope_revoked', 'checkpoint_missing', 'already_answered', 'job_not_resumable', 'archived',
+                            'not_started', 'character_busy'))
 
 
 def _memory_run(run):
@@ -33,19 +32,11 @@ def _guard(server):
 
 def _jobs(controller):
     if controller.jobs is None:
-        raise DeliveryError('job_store_unavailable', 503)
-    return controller.jobs
-
-
-def _deliveries(controller):
-    if controller.deliveries is None:
-        raise DeliveryError('delivery_store_unavailable', 503)
-    return controller.deliveries
+        raise WorkError('job_store_unavailable', 503)
 
 
 SNAPSHOT = {'interactions': lambda controller: {'requests': controller.interactions.list()},
-            'personal_tasks': lambda controller: _deliveries(controller).tasks_page(limit=50),
-            'deliveries': lambda controller: _deliveries(controller).list(cursor=None, limit=50)}
+            'work': lambda controller: work_list.page(controller.server)}
 
 
 def _answered(server, action):
@@ -55,7 +46,7 @@ def _answered(server, action):
         return refused
     try:
         return action(server.character_agent)
-    except DeliveryError as error:
+    except WorkError as error:
         return error.status, {'error': error.code}
     except (ValueError, WorkspaceError) as error:
         code = getattr(error, "code", str(error))
@@ -80,39 +71,73 @@ def _action(action):
     return answer
 
 
-def _page(h, *more):
-    """The page of a list the query asks for."""
-    if set(h.query) - {'cursor', 'limit', 'conversation_id', 'character_id', *more}: raise ValueError('invalid_query')
-    return {'cursor': h.arg('cursor'), 'limit': _limit(h),
-            **{key: h.arg(key) for key in ('conversation_id', 'character_id') if h.arg(key)}}
-
-
 def _limit(h):
     try: return int(h.arg('limit', 50))
     except ValueError: raise ValueError('invalid_limit') from None
 
 
 @_action
-def tasks(h, controller):
-    page = _page(h, 'run_id')
-    return 200, _deliveries(controller).tasks_page(**page, run_ids=list(filter(None, h.query.get('run_id', ()))) or None)
+def work(h, controller):
+    _jobs(controller)
+    if set(h.query) - {'cursor', 'limit', 'conversation_id'}: raise ValueError('invalid_query')
+    return 200, work_list.page(h.server, cursor=h.arg('cursor'), limit=_limit(h), conversation_id=h.arg('conversation_id'))
 
 
 @_action
-def task_detail(h, controller, ident):
-    ident = unquote(ident)
-    if not re.fullmatch(r'(job|task):[A-Za-z0-9_-]{1,160}', ident): raise ValueError('invalid_canonical_task')
-    return 200, _deliveries(controller).detail(ident)
+def create_work(h, controller, body):
+    _jobs(controller)
+    def create():
+        try:
+            job = controller.submit_job(body['title'], body['text'], body['text'], controller.settings.snapshot().get('scope_id'),
+                                        conversation_id=None, own_words=True)
+        except KernelNotReady as error:
+            return 503, {'error': error.code, 'runtime': error.runtime}
+        return 202, {'id': job['job_id']}
+    h._idempotent(create, body)
+
+
+def _piece(controller, ident):
+    _jobs(controller)
+    piece = next(iter(work_list.works(controller, unquote(ident), everyone=True)), None)
+    if piece is None: raise WorkError('unknown_work', 404)
+    return piece
 
 
 @_action
-def deliveries(h, controller):
-    return 200, _deliveries(controller).list(**_page(h))
+def work_steps(h, controller, ident):
+    return 200, work_list.steps(controller, _piece(controller, ident))
 
 
 @_action
-def delivery_opened(h, controller, ident, body):
-    return 200, {'delivery': _deliveries(controller).opened(ident, body['artifact_id'])}
+def send_to_work(h, controller, ident, body):
+    def send():
+        if not body['text'].strip(): raise ValueError('invalid_text')
+        piece = _piece(controller, ident)  # here, as a request sent again asks for work that may have gone on under another id
+        conversation = piece['conversation_id']
+        try:
+            sent, now = work_list.send(controller, piece, body['text'], use_current_backend=body.get('use_current_backend', False),
+                                       character_id=piece['character_id'],
+                                       **({'conversation_id': conversation} if is_conversation_id(conversation) else {}))
+        except KernelNotReady as error:
+            return 503, {'error': error.code, 'runtime': error.runtime}
+        except ValueError as error:
+            code = getattr(error, 'code', str(error))
+            if code in WORK_CONFLICTS or code.startswith('session_'): return 409, {'error': code}
+            raise
+        return 202, {'id': now, 'sent': sent}
+    h._idempotent(send, body)
+
+
+@_action
+def stop_work(h, controller, ident, body):
+    piece = _piece(controller, ident)
+    return 202, {'id': unquote(ident), 'stopped': piece['state'] in work_list.OPEN and work_list.stop(controller, piece)}
+
+
+@_action
+def work_opened(h, controller, ident, body):
+    work_list.opened(controller, _piece(controller, ident), body['path'])
+    return 200, {'ok': True}
 
 
 @_action
@@ -234,24 +259,24 @@ def create_scope(h, controller, body):
 @_action
 def revoke_scope(h, controller, ident, body):
     controller.workspace.revoke_scope(ident)
-    # A step that fails still lets the later ones take the folder's runs and deliveries back.
+    # A step that fails still lets the later ones take the folder's runs and what they made back.
     try:
         controller.drop_default_scope(ident)
     finally:
         try:
             controller.cancel("scope_revoked", scope_id=ident)
         finally:
-            if controller.deliveries is not None:
-                controller.deliveries.revoke(scope_id=ident)
+            revoke_deliveries(h.server.memory, scope_id=ident)
+            with controller.store.lock:
+                runs = {row[0] for row in controller.store.db.execute('SELECT run_id FROM character_runs WHERE scope_id=?', (ident,))}
+            h.server.stack_view.forget_runs(runs)
+            work_list.many_changed(h.server)
     return 200, {"revoked": True}
 
 
 @_action
 def revert_artifact(h, controller, body):
-    value = controller.workspace.revert_artifact(body["run_id"], body["path"])
-    if controller.deliveries is not None:
-        controller.deliveries.artifact_rewritten(body["run_id"], value)
-    return 200, value
+    return 200, controller.workspace.revert_artifact(body["run_id"], body["path"])
 
 
 @_action
@@ -273,66 +298,6 @@ def run_items(h, controller, ident):
 @_action
 def cancel_run(h, controller, ident, body):
     return controller.cancel_run(ident, body['generation'])
-
-
-@_action
-def submit_job(h, controller, body):
-    _jobs(controller)
-    def submit():
-        validate_say(body)
-        try:
-            return 202, controller.submit_job(body['title'], body['text'], body['text'],
-                body['scope_id'] if 'scope_id' in body else controller.settings.snapshot().get('scope_id'),
-                expected_outputs=body.get('expected_outputs'), conversation_id=None, own_words=True)
-        except KernelNotReady as error:
-            return 503, {'error': error.code, 'runtime': error.runtime}
-    h._idempotent(submit, body)
-
-
-@_action
-def cancel_job(h, controller, ident, body):
-    return 202, {'job_id': ident, 'cancelled': _jobs(controller).cancel(ident)}
-
-
-@_action
-def resume_job(h, controller, ident, body):
-    _jobs(controller)
-    return 202, controller.job_runner.resume_job(
-        ident, text=body.get('text', ''), use_current_backend=body.get('use_current_backend', False))
-
-
-@_action
-def cancel_task(h, controller, ident, body):
-    item = h.server.tasks.get(ident)
-    if item is None:
-        return 404, {"error": "unknown_character_task"}
-    if item["state"] != "running":
-        return 409, {"error": "invalid_state"}
-    # A coding task runs on with Agent Sessions off, when its session's own routes answer nothing.
-    if not (controller.cancel_task(ident) if item["target"] == "character"
-            else h.server.sessions.interrupt(item["session_id"]) == "interrupted"):
-        return 409, {"error": "task_not_active"}
-    return 202, {"task_id": ident, "cancellation_requested": True}
-
-
-@_action
-def continue_task(h, controller, ident, body):
-    server = h.server
-    item = server.tasks.get(ident)
-    if item is None or item["target"] != "character":
-        return 404, {"error": "unknown_character_task"}
-    with controller.store.lock:
-        runs = [row[0] for row in controller.store.db.execute(
-            'SELECT run_id FROM character_runs WHERE task_id=? ORDER BY started_at DESC,rowid DESC', (ident,))]
-    for background in filter(None, map(controller.jobs.store.by_run, runs)):
-        return 202, controller.job_runner.resume_job(background['job_id'], text=body.get('text', ''))
-    if controller.busy():
-        return 409, {"error": "character_busy"}
-    checkpoint = controller.store.load_checkpoint(task_id=ident)
-    if checkpoint is None:
-        return 409, {"error": "checkpoint_missing"}
-    text = body.get("text", "").strip() or localized(CONTINUE_TEXT, server.reply_language_now())
-    return server.say(Message(text, scope_id=checkpoint["scope_id"], resume_run_id=checkpoint["run_id"]))
 
 
 def validate_say(body):

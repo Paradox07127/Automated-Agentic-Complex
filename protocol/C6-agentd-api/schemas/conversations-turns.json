@@ -170,6 +170,30 @@
                 "additionalProperties": false
               }
             ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "absolute_path": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "path",
+                "absolute_path",
+                "version"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What its run wrote; of a line that tells how background work came out, what that work wrote."
           }
         },
         "required": [
@@ -257,12 +281,33 @@
           "started_at": 1793503660.1,
           "ended_at": 1793503662.4,
           "raw_reply": "在呢"
+        },
+        {
+          "id": 42,
+          "event_id": "1b2c3d4e-5f60-4718-a9ba-cbdcedfe0f10",
+          "turn_id": "tr42",
+          "source": "text",
+          "character_id": "voice_a",
+          "persona_revision": "3",
+          "user_text": "写一份周报",
+          "reply": "写好了。",
+          "state": "completed",
+          "started_at": 1793503660.1,
+          "ended_at": 1793503662.4,
+          "raw_reply": "写好了。",
+          "files": [
+            {
+              "path": "周报.md",
+              "absolute_path": "/tmp/周报.md",
+              "version": 1
+            }
+          ]
         }
       ],
       "before": 40,
       "running": [
         {
-          "turn_id": "tr42",
+          "turn_id": "tr43",
           "user_text": "讲个故事",
           "reply": "从前",
           "started_at": 1793503670.2,

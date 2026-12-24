@@ -139,7 +139,7 @@ class ProactiveServerTest(test_server.ObservedCase):
 
     def test_what_she_reported_goes_with_its_conversation_and_with_the_history(self):
         topics, log = self.server.history.conversations, self.server.proactive_log
-        self.server.character_agent.end_waiting, self.server.character_agent.deliveries = lambda ident: None, None
+        self.server.character_agent.end_waiting = lambda ident: None
 
         def report(ident, words):
             self.assertTrue(self.server.claim_line(ident, words, reason={"code": "work_report", "work_id": "job:" + ident, "kind": "succeeded"},
@@ -162,7 +162,6 @@ class ProactiveServerTest(test_server.ObservedCase):
 
     def test_a_report_that_outlives_a_clear_of_the_history_leaves_no_words(self):
         self.server.character_agent.end_waiting = self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
-        self.server.character_agent.deliveries = None
         asked = []
 
         def recheck():
@@ -273,7 +272,7 @@ class ProactiveServerTest(test_server.ObservedCase):
 
     def test_a_line_that_waits_is_written_again_after_a_conversation_or_the_history_is_deleted(self):
         topics = self.server.history.conversations
-        self.server.character_agent.end_waiting, self.server.character_agent.deliveries = lambda ident: None, None
+        self.server.character_agent.end_waiting = lambda ident: None
 
         def one():
             gone = topics.active

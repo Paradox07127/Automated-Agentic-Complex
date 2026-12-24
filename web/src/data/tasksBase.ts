@@ -1,59 +1,29 @@
 import { useQuery } from '@tanstack/react-query';
 import type { AgentdResponse } from '../bridge';
-import { AgentdCallError, request } from '../bridge/agentd';
+import { AgentdCallError, get, request } from '../bridge/agentd';
+import type { SessionsResponse, WorkResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
 import {
   fromApproval,
-  fromDelivery,
   fromInteraction,
   fromSession,
-  indexActiveRuns,
-  taskList,
-  type ActiveRun,
+  fromWork,
   type Approval,
-  type Delivery,
   type Question,
   type Session,
   type Task,
   type WireApproval,
-  type WireDelivery,
   type WireInteraction,
-  type WireLedgerTask,
-  type WireRun,
-  type WireSession,
-  type WireTaskRow,
 } from '../domain';
 import { usePlugins } from '../shell/plugins';
 
-/** Everything the task page lists, as domain objects. `roleMissing` = `/agent/tasks` answered 404. */
+/** What the task page lists, as domain objects. */
 export interface TasksBase {
+  /** As `/work` orders them: the open ones first, then the last ended first. */
   tasks: Task[];
-  /** Every version of every task; a row's `task.delivery` is its current one. */
-  deliveries: Delivery[];
   sessions: Session[];
   approvals: Approval[];
   questions: Question[];
-  activeRuns: Record<string, ActiveRun>;
-  roleMissing: boolean;
-}
-
-const get = <T>(path: string) => request<T>('GET', path);
-
-/** Pages of a cursor-paged list (deliveries.py `_page`, at most 100 rows a page) from `cursor` on, as one reply; only the first unless `all`. A failed page fails it; `next` is the cursor left unread. */
-async function pages<K extends string, T>(
-  key: K,
-  read: (query: string) => Promise<AgentdResponse<Record<K, T[]> & { next_cursor: string | null }>>,
-  all: boolean,
-  cursor: string | null = null,
-): Promise<AgentdResponse<Record<K, T[]>> & { next: string | null }> {
-  const rows: T[] = [];
-  for (;;) {
-    const res = await read(`limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-    if (res.status !== 200 || !res.body) return { ...res, body: null, next: null };
-    rows.push(...res.body[key]);
-    cursor = res.body.next_cursor;
-    if (!cursor || !all) return { status: 200, body: { [key]: rows } as Record<K, T[]>, next: cursor };
-  }
 }
 
 /** A reply's failure; null when it answered or the endpoint is missing (404). */
@@ -62,11 +32,6 @@ const loadFail = ({ status, error, body }: AgentdResponse<unknown>): AgentdCallE
 
 /** The failure that says most: that agentd is away, else the first. */
 const worst = (fails: Array<AgentdCallError | null>) => fails.find((f) => f?.code === 'offline') ?? fails.find((f) => f !== null);
-
-function check(all: Array<AgentdResponse<unknown>>): void {
-  const fatal = worst(all.map(loadFail));
-  if (fatal) throw fatal;
-}
 
 /** 待处理 as read: approvals and questions. */
 export interface PendingBase {
@@ -78,7 +43,7 @@ export interface PendingBase {
 
 /** One pending read, mapped when it answers: an approval's seconds left count from then. */
 async function part<T, R>(path: string, map: (body: T, now: number) => R[]): Promise<{ res: AgentdResponse<T>; rows: R[] }> {
-  const res = await get<T>(path);
+  const res = await request<T>('GET', path);
   return { res, rows: res.status === 200 && res.body ? map(res.body, appNow()) : [] };
 }
 
@@ -117,125 +82,44 @@ export function usePending() {
   });
 }
 
-export type TasksList = Omit<TasksBase, 'approvals' | 'questions'>;
-
-interface ListWire {
-  rows: WireTaskRow[];
-  versions: WireDelivery[];
-  ledger: WireLedgerTask[];
-  sessions: WireSession[];
-  runs: WireRun[];
+export interface TasksList extends Pick<TasksBase, 'tasks' | 'sessions'> {
+  /** The cursor of the `/work` page not read yet. */
+  next: string | null;
 }
 
-export interface TasksListPage extends TasksList {
-  wire: ListWire;
-  /** Cursors of the `/agent/tasks` and `/agent/deliveries` pages not read yet. */
-  next: { tasks: string | null; deliveries: string | null };
-  /** Set by loadRestOfList: the first page's wire it joined and the later pages' rows and versions. */
-  later?: LaterPages;
-}
-
-export interface LaterPages {
-  head: ListWire;
-  rows: WireTaskRow[];
-  versions: WireDelivery[];
-}
-
-function buildList(wire: ListWire, roleMissing: boolean, next: TasksListPage['next']): TasksListPage {
-  const { rows, runs } = wire;
-  const sessions = wire.sessions.map(fromSession);
-  const tasks = taskList(rows, wire.ledger, runs, sessions);
-  const current = rows.flatMap((r) => (r.delivery ? [fromDelivery(r.delivery)] : []));
-  const shown = new Set<string>(current.map((c) => c.id));
-  const earlier = wire.versions.filter((d) => !shown.has(d.delivery_id)).map(fromDelivery);
-  return {
-    tasks,
-    deliveries: [...current, ...earlier],
-    sessions,
-    activeRuns: indexActiveRuns(runs, tasks),
-    roleMissing,
-    wire,
-    next,
-  };
-}
-
-const readRoles = (q: string) => get<{ tasks: WireTaskRow[]; next_cursor: string | null }>(`/agent/tasks?${q}`);
-const readVersions = (q: string) => get<{ deliveries: WireDelivery[]; next_cursor: string | null }>(`/agent/deliveries?${q}`);
-
-/** The plug-ins the task list reads for: `sessions` 智能体会话's `/sessions`, `agent` 派发任务与定时任务's `/tasks` and `/agent/runs`. */
+/** The plug-ins the task list reads for: `sessions` 智能体会话's `/sessions`, `agent` 派发任务与定时任务's `/work`. */
 export interface ListReads {
   sessions: boolean;
   agent: boolean;
 }
 
-/** `runs` plus the runs of running or waiting rows it lacks: `/agent/runs` lists only the newest 50, so those are read by id. */
-async function withLiveRuns(rows: readonly WireTaskRow[], runs: WireRun[]): Promise<WireRun[]> {
-  const known = new Set(runs.map((r) => r.run_id));
-  const missing = [...new Set(rows.flatMap((r) => (r.run_id && !known.has(r.run_id) && (r.state === 'running' || r.state === 'waiting_user') ? [r.run_id] : [])))];
-  if (!missing.length) return runs;
-  const more = await get<{ runs: WireRun[] }>(`/agent/runs?${missing.map((id) => `run_id=${encodeURIComponent(id)}`).join('&')}`);
-  check([more]);
-  return [...runs, ...(more.body?.runs ?? [])];
-}
-
-/** A read whose plug-in is off: not sent, read as empty. */
-const off = <T>(body: T): Promise<AgentdResponse<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
-
-/** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/runs` (派发任务与定时任务) and `/sessions` (智能体会话). */
-export async function loadTasksList(on: ListReads): Promise<TasksListPage> {
-  const [role, versions, ledger, sessions, runs] = await Promise.all([
-    on.agent ? pages('tasks', readRoles, false) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
-    on.agent ? pages('deliveries', readVersions, false) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
-    on.agent ? get<{ tasks: WireLedgerTask[] }>('/tasks') : off({ tasks: [] }),
-    on.sessions ? get<{ sessions: WireSession[] }>('/sessions') : off({ sessions: [] }),
-    on.agent ? get<{ runs: WireRun[] }>('/agent/runs') : off({ runs: [] }),
-  ]);
-  check([role, versions, ledger, sessions, runs]);
-  const rows = role.body?.tasks ?? [];
-  const wire: ListWire = {
-    rows,
-    versions: versions.body?.deliveries ?? [],
-    ledger: ledger.body?.tasks ?? [],
-    sessions: sessions.body?.sessions ?? [],
-    runs: await withLiveRuns(rows, runs.body?.runs ?? []),
-  };
-  return buildList(wire, role.status === 404, { tasks: role.next, deliveries: versions.next });
-}
+const readWork = async (cursor?: string) => {
+  const page = await get<WorkResponse>(`/work?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+  return { tasks: page.work.map(fromWork), next: page.next_cursor };
+};
 
 /** Every cached read of the task list. */
 export const TASKS_KEY = ['tasks-page'] as const;
 
-/** The task list's first page: the task page and ⌘K share its entry. */
+/** The task list's first page, which holds the open work: the task page and ⌘K share its entry. */
 export const tasksPage = (on: ListReads) => ({
   queryKey: [...TASKS_KEY, on.sessions, on.agent],
-  queryFn: () => loadTasksList(on),
+  queryFn: async (): Promise<TasksList> => {
+    const [page, sessions] = await Promise.all([
+      on.agent ? readWork() : { tasks: [], next: null },
+      on.sessions ? get<SessionsResponse>('/sessions').then((r) => r.sessions.map(fromSession)) : [],
+    ]);
+    return { ...page, sessions };
+  },
 });
 
-export async function loadRestOfList(first: TasksListPage): Promise<TasksListPage> {
-  const [role, versions] = await Promise.all([
-    first.next.tasks ? pages('tasks', readRoles, true, first.next.tasks) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
-    first.next.deliveries ? pages('deliveries', readVersions, true, first.next.deliveries) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
-  ]);
-  check([role, versions]);
-  const page = joinLater(first, { head: first.wire, rows: role.body?.tasks ?? [], versions: versions.body?.deliveries ?? [] });
-  const wire = { ...page.wire, runs: await withLiveRuns(page.wire.rows, page.wire.runs) };
-  return { ...buildList(wire, first.roleMissing, { tasks: null, deliveries: null }), later: page.later };
+/** The work on every page from `cursor` on. */
+export async function readRestOfWork(cursor: string | null): Promise<Task[]> {
+  const rest: Task[] = [];
+  while (cursor) {
+    const page = await readWork(cursor);
+    rest.push(...page.tasks);
+    cursor = page.next;
+  }
+  return rest;
 }
-
-/** `later` after `first`, which may be a newer read than the one they were read from: a row or version `first` holds is not repeated. */
-export function joinLater(first: TasksListPage, later: LaterPages): TasksListPage {
-  const w = first.wire;
-  const rows = new Set(w.rows.map((r) => r.canonical_task_id));
-  const versions = new Set(w.versions.map((d) => d.delivery_id));
-  const wire = {
-    ...w,
-    rows: [...w.rows, ...later.rows.filter((r) => !rows.has(r.canonical_task_id))],
-    versions: [...w.versions, ...later.versions.filter((d) => !versions.has(d.delivery_id))],
-  };
-  return { ...buildList(wire, first.roleMissing, { tasks: null, deliveries: null }), later: { ...later, head: w } };
-}
-
-export function joinTasks(list: TasksList, pending: PendingBase): TasksBase {
-  return { ...list, approvals: pending.approvals, questions: pending.questions };
-}
-

@@ -1,6 +1,7 @@
-"""Clearing what was seen, with the character agent on or off, leaves no copy of the words in her work memory, the delivery
-receipts, the job rows, or a run that went on from one by its checkpoint, and leaves the others alone."""
+"""Clearing what was seen, with the character agent on or off, leaves no copy of the words in her work memory, the rows an
+earlier version kept of it, the job rows, or a run that went on from one by its checkpoint, and leaves the others alone."""
 import json
+from support import old_delivery
 import test_character_agent_integration as base
 
 
@@ -19,7 +20,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
         self.leaves_nothing_of_what_was_seen(lambda: self.server._context_changed('activity', since=0))
 
     def leaves_nothing_of_what_was_seen(self, forget):
-        store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active
+        store, active = self.controller.store, self.server.history.conversations.active
         seen = [{'source': 'observations'}]
         def task(task_id, title):
             self.server.tasks.create(task_id, 'character', str(self.root), title, 'workspace_write')
@@ -30,7 +31,8 @@ class LifecycleForgetTests(base.IntegrationFixture):
                         'summary': 'SAID ' + ident, 'text': 'SAID ' + ident})
             if source or not dependencies: store.checkpoint(ident, task_id, {'source_run_id': source})
             store.finish(ident, 'completed', task_id=task_id, dependencies=dependencies)
-            return deliveries.produce(ident, summary='SUMMARY ' + ident if ident == 'r-kept' else 'PRIVATE SUMMARY ' + ident)
+            old_delivery(self.db, ident, 'task:' + task_id, self.server.tasks.get(task_id)['title'],
+                         'SUMMARY ' + ident if ident == 'r-kept' else 'PRIVATE SUMMARY ' + ident)
         task('t-seen', 'PRIVATE SEEN TITLE')
         run('r-seen', 't-seen', seen)
         task('t-went-on', 'PRIVATE WENT ON TITLE')

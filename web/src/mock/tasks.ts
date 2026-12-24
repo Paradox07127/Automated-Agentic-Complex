@@ -1,32 +1,17 @@
-import type { WireLedgerTask, WireRun, WireRunItem } from '../domain';
-import {
-  atS,
-  ledgerRow,
-  NOW,
-  TASKS,
-  taskRow,
-  WIRE_DELIVERIES,
-  WIRE_INTERACTIONS,
-  WIRE_ITEMS,
-  WIRE_LEDGER,
-  WIRE_RUNS,
-  WIRE_SESSIONS,
-  WIRE_TASK_RUN_IDS,
-  WIRE_TASK_ROWS,
-} from './fixtures';
+import type { WireRun, WireRunItem, WireWork } from '../domain';
+import { atS, NOW, TASKS, WIRE_INTERACTIONS, WIRE_ITEMS, WIRE_RUNS, WIRE_SESSIONS, WIRE_TASK_RUN_IDS, WIRE_WORK, work } from './fixtures';
 import { CODE_DONE, CODE_FAILED, S_C07A, T1, T3, T4, T6 } from './fixtures/ids';
-import type { MockRoute } from './types';
+import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
 
-// Task page endpoints in agentd's shapes (http.py, deliveries.py, server.py). `state=error` and `demo=code-ended` in the
+// Task page endpoints in agentd's shapes (http.py, server.py). `state=error` and `demo=code-ended` in the
 // page URL pick a demo.
 
 const NOW_S = NOW / 1000;
 
 /** own.py `manage`: PUT /sessions/<own id> with {expected_version, …}; the fixture row is not changed, so every demo write starts from revision 1. */
 const ownSession = (id: string | undefined) => WIRE_SESSIONS.find((x) => x.own && x.session_id === id) as Extract<(typeof WIRE_SESSIONS)[number], { own: true }> | undefined;
-const hex32 = (n: number) => n.toString(16).padStart(32, '0');
 
 /** What `result` a finished task run stores (store.py finish: `{error, failure}`, or what it wrote and what is missing). */
 const RESULTS: Record<string, unknown> = {
@@ -57,107 +42,47 @@ const itemsOf = (runId: string): WireRunItem[] | null => {
   return [...(WIRE_ITEMS[runId] ?? []), ...(plan ? [plan] : [])];
 };
 
-const rowOf = (cid: string) => WIRE_TASK_ROWS.find((r) => r.canonical_task_id === cid) ?? null;
-
-const CODE_LEDGER: WireLedgerTask[] = [
-  ledgerRow({
-    task_id: CODE_DONE.slice('task:'.length),
-    target: 'codex',
-    cwd: '/Users/me/demo-app/app',
-    title: '给快速输入加「这一轮不记」开关',
-    mode: 'workspace_write',
-    state: 'succeeded',
-    created_at: atS(13, 40),
-    updated_at: atS(13, 58),
-  }),
-  ledgerRow({
-    task_id: CODE_FAILED.slice('task:'.length),
-    target: 'claude',
-    cwd: '/Users/me/demo-app/app',
-    title: '修 Supervisor 端口冲突重试',
-    mode: 'workspace_write',
-    state: 'failed',
-    created_at: atS(11, 20),
-    updated_at: atS(11, 41),
-    result: {
-      exit_code: 1,
-      output_tail: [
-        "Test Suite 'SupervisorTests' started",
-        "Test Case 'SupervisorTests.testPortInUseRetries' started",
-        'SupervisorTests.swift:212: error: XCTAssertEqual failed: ("2") is not equal to ("3")',
-        "Test Case 'SupervisorTests.testPortInUseRetries' failed (0.412 seconds)",
-        'Executed 14 tests, with 1 failure (0 unexpected) in 3.208 seconds',
-      ].join('\n'),
-      reason: null,
-    },
-  }),
-];
-/** The ledger rows as `/agent/tasks` lists them (deliveries.py `_canonical`). */
-const CODE_ROWS = CODE_LEDGER.map(({ task_id, target, title, state, created_at, updated_at }) => taskRow({ canonical_task_id: `task:${task_id}`, target, title, state, created_at, updated_at }));
-const codeDemo = () => hashQuery().get('demo') === 'code-ended';
-
-/** jobs.py job_record without the private payload, as POST /agent/jobs and the resume routes return it. */
-function jobRecord(jobId: string, title: string, over: Partial<Record<string, unknown>> = {}): Record<string, unknown> {
-  const row = WIRE_TASK_ROWS.find((r) => r.job_id === jobId);
-  return {
-    job_id: jobId,
-    title: row?.title ?? title,
-    state: 'queued',
-    run_id: `bg-${hex32(NOW + 2)}`,
-    previous_run_id: row?.run_id ?? null,
-    result: null,
-    created_at: row?.created_at ?? NOW_S,
-    updated_at: NOW_S,
-    conversation_id: row?.conversation_id ?? null,
-    source_turn_id: null,
-    generation: row ? row.generation + 1 : 0,
-    ...over,
-  };
+/** The page's work; `demo=code-ended` adds two ended coding tasks, the last that ended. */
+function listed(): WireWork[] {
+  if (hashQuery().get('demo') !== 'code-ended') return WIRE_WORK;
+  const first = WIRE_WORK.findIndex((w) => w.ended_at !== null);
+  const folder = '/Users/me/demo-app/app';
+  return [
+    ...WIRE_WORK.slice(0, first),
+    work({ id: CODE_DONE, engine: 'codex', folder, title: '给快速输入加「这一轮不记」开关', state: 'done', created_at: atS(13, 40), ended_at: atS(13, 58) }),
+    work({ id: CODE_FAILED, engine: 'claude', folder, title: '修 Supervisor 端口冲突重试', state: 'failed', created_at: atS(11, 20), ended_at: atS(11, 41) }),
+    ...WIRE_WORK.slice(first),
+  ];
 }
+/** One piece of it, answered by `reply`, or agentd's 404. */
+const onWork = (reply: (w: WireWork, body: Record<string, unknown>) => MockResponse): MockRoute['handler'] => ({ params, body }) => {
+  const found = listed().find((w) => w.id === params.id);
+  return found ? reply(found, obj(body)) : bad('unknown_work', 404);
+};
 
 /** Coding session transcript (own.py lines). */
 const LINES: Record<string, string[]> = {
   [S_C07A]: ['读取 Sources/CompanionCore/HostLink.swift', '运行 swift test --filter HostLinkTests（42 通过，1 失败）', '修改 reconnect()：心跳超时从 1.5 s 放宽到 3 s', '待批准：修改 HostLink.swift、运行 swift test'],
 };
 
-/** deliveries.py opened: the artifact's first opened_at; the revision stays. */
-const opened: MockRoute['handler'] = ({ params, body }) => {
-  const d = WIRE_DELIVERIES.find((x) => x.delivery_id === params.id);
-  if (!d) return bad('unknown_delivery', 404);
-  if (d.redacted) return bad('delivery_revoked', 409);
-  const id = obj(body).artifact_id;
-  if (!d.artifacts.some((a) => a.artifact_id === id)) return bad('unknown_artifact', 404);
-  return ok({ delivery: { ...d, artifacts: d.artifacts.map((a) => (a.artifact_id === id ? { ...a, opened_at: a.opened_at ?? NOW_S } : a)) } });
-};
-
 export const routes: MockRoute[] = [
-  // The reads behind loadTasksList and loadPending (deliveries.py tasks_page, tasks.py, http.py).
-  { method: 'GET', path: '/agent/tasks', handler: ({ query }) => {
-    if (hashQuery().get('state') === 'error') return bad('not_found', 404);
-    const rows = codeDemo() ? [...WIRE_TASK_ROWS, ...CODE_ROWS] : WIRE_TASK_ROWS;
-    return ok({ tasks: query.has('run_id') ? rows.filter((r) => query.getAll('run_id').includes(r.run_id ?? '')) : rows, next_cursor: null });
+  { method: 'GET', path: '/work', handler: ({ query }) => {
+    if (hashQuery().get('state') === 'error') return bad('internal_error', 500);
+    const conversation = query.get('conversation_id');
+    return ok({ work: listed().filter((w) => conversation === null || w.conversation_id === conversation), next_cursor: null });
   } },
-  { method: 'GET', path: '/agent/deliveries', handler: () => ok({ deliveries: WIRE_DELIVERIES, next_cursor: null }) },
-  { method: 'GET', path: '/tasks', handler: () => ok({ tasks: codeDemo() ? [...WIRE_LEDGER, ...CODE_LEDGER] : WIRE_LEDGER }) },
+  { method: 'POST', path: '/work', handler: () => ok({ id: NOW.toString(16).padStart(32, '0') }, 202) },
+  { method: 'GET', path: '/work/:id/steps', handler: onWork((w) => {
+    const runIds = WIRE_TASK_RUN_IDS[w.id] ?? [];
+    const last = RUNS.find((r) => r.run_id === runIds[0]);
+    const result = obj(last?.result);
+    return ok({ run_ids: runIds, steps: planOf(w.id), failed: last?.state === 'failed' ? { error: result.error ?? null, failure: result.failure ?? null } : null });
+  }) },
+  { method: 'POST', path: '/work/:id/send', handler: onWork((w) => ok({ id: w.id, sent: w.ended_at === null ? 'joined' : 'resumed' }, 202)) },
+  { method: 'POST', path: '/work/:id/stop', handler: onWork((w) => ok({ id: w.id, stopped: w.ended_at === null }, 202)) },
+  { method: 'POST', path: '/work/:id/opened', handler: onWork((w, body) => (w.files.some((f) => f.path === body.path) ? ok({ ok: true }) : bad('unknown_artifact', 404))) },
   { method: 'GET', path: '/agent/interactions', handler: () => ok({ requests: WIRE_INTERACTIONS }) },
-  { method: 'GET', path: '/agent/runs', handler: ({ query }) => ok({ runs: query.has('run_id') ? RUNS.filter((r) => query.getAll('run_id').includes(r.run_id)) : RUNS }) },
-  {
-    method: 'GET',
-    path: '/agent/tasks/:id/detail',
-    handler: ({ params }) => {
-      const id = params.id ?? '';
-      if (!rowOf(id)) return bad('unknown_task', 404);
-      const runIds = WIRE_TASK_RUN_IDS[id] ?? [];
-      const last = RUNS.find((r) => r.run_id === runIds[0]);
-      const result = obj(last?.result);
-      return ok({
-        run_ids: runIds,
-        steps: planOf(id),
-        failed: last?.state === 'failed' ? { error: result.error ?? null, failure: result.failure ?? null } : null,
-        interrupted_reason: null,
-      });
-    },
-  },
+  { method: 'GET', path: '/agent/runs', handler: () => ok({ runs: RUNS }) },
   {
     method: 'GET',
     path: '/agent/runs/:id/items',
@@ -176,7 +101,6 @@ export const routes: MockRoute[] = [
       return ok({ lines, next: lines.at(-1)?.seq ?? after });
     },
   },
-  { method: 'POST', path: '/agent/deliveries/:id/opened', handler: opened },
   { method: 'POST', path: '/approvals/:id/decision', handler: () => ok({ ok: true }) },
   {
     method: 'POST',
@@ -188,36 +112,7 @@ export const routes: MockRoute[] = [
     },
   },
   { method: 'POST', path: '/agent/interactions/:id/dismiss', handler: () => ok({ dismissed: true }) },
-  {
-    method: 'POST',
-    path: '/agent/jobs/:id/resume',
-    handler: ({ params }) => {
-      return WIRE_TASK_ROWS.some((r) => r.job_id === params.id) ? ok(jobRecord(params.id ?? '', ''), 202) : bad('unknown_job');
-    },
-  },
-  {
-    method: 'POST',
-    path: '/tasks/:id/continue',
-    // http.py: a character ledger task its job owns resumes that job; another character task starts a resumed turn (server.say).
-    handler: ({ params }) => {
-      // A job's run records its ledger id as `character-<run_id>` (store.py).
-      const owned = WIRE_TASK_ROWS.find((r) => r.job_id && (r.task_id ?? `character-${r.run_id}`) === params.id);
-      if (owned?.job_id) return ok(jobRecord(owned.job_id, ''), 202);
-      if (!WIRE_LEDGER.some((l) => l.task_id === params.id && l.target === 'character')) return bad('unknown_character_task', 404);
-      return ok({ line_id: '5ay0c0ffee13', generation: 43, run_id: '5ay0c0ffee13', runtime: 'codex' }, 202);
-    },
-  },
-  { method: 'POST', path: '/agent/runs/:id/cancel', handler: ({ params }) => ok({ run_id: params.id, cancellation_requested: true }, 202) },
-  {
-    method: 'POST',
-    path: '/agent/jobs',
-    handler: ({ body }) => {
-      const b = obj(body);
-      return ok(jobRecord(hex32(NOW), String(b.title), { created_at: NOW_S, previous_run_id: null }), 202);
-    },
-  },
   { method: 'POST', path: '/sessions', handler: () => ok({ session_id: 'own:0f1e2d3c4b5a', state: 'accepted' }, 201) },
-  { method: 'POST', path: '/sessions/:id/interrupt', handler: () => ok({ state: 'accepted' }, 202) },
   {
     method: 'PUT',
     path: '/sessions/:id',
@@ -229,5 +124,4 @@ export const routes: MockRoute[] = [
     },
   },
   { method: 'DELETE', path: '/sessions/:id', handler: ({ params }) => (ownSession(params.id) ? ok({ deleted: true }) : bad('unknown_session', 404)) },
-  { method: 'POST', path: '/sessions/:id/messages', handler: () => ok({ state: 'accepted' }, 202) },
 ];

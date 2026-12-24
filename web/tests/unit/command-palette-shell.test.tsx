@@ -6,9 +6,8 @@ import { getBridge } from '../../src/bridge';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
-import type { Task } from '../../src/domain';
-import { pick, TASKS } from '../../src/mock/fixtures';
-import { T1, T3, T4 } from '../../src/mock/fixtures/ids';
+import { pick, TASKS, WIRE_WORK } from '../../src/mock/fixtures';
+import { T1, T2, T3, T4, T8 } from '../../src/mock/fixtures/ids';
 import { WIRE_FACTS } from '../../src/mock/fixtures/wire/memory';
 import { pluginsBody, STAGED_PLUGIN } from '../../src/mock/plugins';
 import { runtime } from '../../src/mock/runtime';
@@ -65,25 +64,41 @@ const choose = async (name: RegExp) => act(async () => fireEvent.click(await scr
 
 const t1 = pick(TASKS, T1);
 
-it.each<[string, Partial<Task>, string, unknown]>([
-  ['a job', { id: T3, job_id: T3.slice(4), status: 'running' }, `/agent/jobs/${T3.slice(4)}/cancel`, {}],
-  ['a character task', { id: 'task:character-run-77a2', job_id: null, task_id: 'character-run-77a2', target: 'character' }, '/tasks/character-run-77a2/cancel', {}],
-  ['a coding task', { id: 'task:t-c07a', job_id: null, task_id: 't-c07a', target: 'codex', source: 'code', run_id: 'run-5b20', generation: 2 }, '/agent/runs/run-5b20/cancel', { generation: 2 }],
-])('stopping %s stops that one and says so', async (_, over, path, body) => {
-  const spy = serve();
-  await stopTask({ ...t1, ...over });
-  expect(posts(spy, path).map((c) => c[2])).toEqual([body]);
+it.each([
+  ['a job', T3],
+  ['a chat’s task', 'character-run-77a2'],
+  ['a coding session', T2],
+  ['a dispatch', T8],
+])('stopping %s stops that one and says so', async (_, id) => {
+  const spy = serve((m) => (m === 'POST' ? { status: 202, body: { id, stopped: true } } : null));
+  await stopTask({ ...t1, id });
+  expect(spy.mock.calls.filter(([m]) => m === 'POST').map(([, p]) => p)).toEqual([`/work/${id}/stop`]);
   expect(lastToast()?.[0]).toBe(`已停止「${t1.title}」`);
+});
+
+it('opened again it lists work begun since', async () => {
+  const client = createQueryClient();
+  let rows: typeof WIRE_WORK = [];
+  serve((_, p) => (p.startsWith('/work?') ? { status: 200, body: { work: rows, next_cursor: null } } : null));
+  const open = () => render(<QueryClientProvider client={client}><Palette onClose={() => {}} /></QueryClientProvider>);
+  const running = pick(WIRE_WORK, T3);
+  open();
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  cleanup();
+  rows = [running];
+  open();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '停止' } });
+  expect(await screen.findByRole('option', { name: new RegExp(running.title) })).toBeTruthy();
 });
 
 it('a stop that did not happen does not read 已停止, and 重试 asks for it again', async () => {
   await stopTask(pick(TASKS, T4));
   expect(lastToast()?.[0]).toBe('该任务已结束，无需停止');
   const spy = serve((m) => (m === 'POST' ? { status: 0, body: null, error: { code: 'offline' } } : null));
-  await stopTask({ ...t1, id: T3, job_id: T3.slice(4), status: 'running' });
+  await stopTask({ ...t1, id: T3 });
   expect(lastToast()?.[0]).toBe('停止失败：后台服务未运行');
   await act(async () => lastToast()![1]!.action!.onClick!());
-  expect(posts(spy, `/agent/jobs/${T3.slice(4)}/cancel`)).toHaveLength(2);
+  expect(posts(spy, `/work/${T3}/stop`)).toHaveLength(2);
 });
 
 it('while the saved settings are not read, a plug-in switch saves nothing', async () => {
@@ -286,7 +301,7 @@ it('search reads no tasks, sessions or conversations while their plug-ins are of
   setPlugins({ 'plugins.light_ai': false, 'plugins.personal_agent': false, 'plugins.coding_sessions': false });
   mount('周报');
   await waitFor(() => expect(spy.mock.calls.some(([, path]) => path === '/memory')).toBe(true));
-  expect(spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(agent|tasks|sessions|conversations)/.test(p))).toEqual([]);
+  expect(spy.mock.calls.map(([, path]) => path).filter((p) => /^\/(agent|work|sessions|conversations)/.test(p))).toEqual([]);
 });
 
 it('Enter on the full name of a plug-in action runs it, though the manual has the same words', async () => {
@@ -306,10 +321,10 @@ it('Enter runs the action picked by arrow even after search hits land above it',
   const gate = new Promise<void>((r) => (release = r));
   vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body, headers) => {
     const res = await real(method, path, body, headers);
-    if (method !== 'GET' || !path.startsWith('/agent/tasks')) return res;
+    if (method !== 'GET' || !path.startsWith('/work')) return res;
     await gate;
-    const tasks = (res.body as { tasks: Array<{ title: string }> }).tasks;
-    return { ...res, body: { tasks: tasks.map((r) => ({ ...r, title: `快速输入 ${r.title}` })) } };
+    const { work } = res.body as { work: Array<{ title: string }> };
+    return { ...res, body: { work: work.map((r) => ({ ...r, title: `快速输入 ${r.title}` })), next_cursor: null } };
   });
   const quick = vi.spyOn(app, 'openQuickInput').mockResolvedValue(undefined);
   const { input } = mount('快速输入');
@@ -376,13 +391,13 @@ it('undoing what she changed stays possible when it fails, and is done once', as
 
 it('a task sent again after a lost connection keeps its key, and takes a new one once agentd has it', async () => {
   let lost = false;
-  const spy = serve((m, p) => (m === 'POST' && p === '/agent/jobs' && !lost ? ((lost = true), { status: 0, body: null, error: { code: 'offline' } }) : null));
+  const spy = serve((m, p) => (m === 'POST' && p === '/work' && !lost ? ((lost = true), { status: 0, body: null, error: { code: 'offline' } }) : null));
   mount('周报');
   for (let sent = 1; sent <= 3; sent++) {
     await choose(TASK);
-    await waitFor(() => expect(posts(spy, '/agent/jobs')).toHaveLength(sent));
+    await waitFor(() => expect(posts(spy, '/work')).toHaveLength(sent));
   }
-  const [a, b, c] = posts(spy, '/agent/jobs').map(key);
+  const [a, b, c] = posts(spy, '/work').map(key);
   expect(a).toBeTruthy();
   expect(b).toBe(a);
   expect(c).not.toBe(a);
@@ -390,7 +405,7 @@ it('a task sent again after a lost connection keeps its key, and takes a new one
 
 it.each([
   [ASK, '/say', /^你说的「周报」可能已经发出/, '去对话页查看'],
-  [TASK, '/agent/jobs', /^任务「周报」可能已经发出/, '去任务页查看'],
+  [TASK, '/work', /^任务「周报」可能已经发出/, '去任务页查看'],
 ])('%s that agentd did not answer in time offers a look at the page instead of 重试', async (name, path, text, look) => {
   const spy = serve((m, p) => (m === 'POST' && p === path ? { status: 0, body: null, error: { code: 'timeout' } } : null));
   mount('周报');

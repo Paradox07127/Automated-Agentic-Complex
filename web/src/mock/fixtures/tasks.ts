@@ -1,16 +1,14 @@
-import type { Task, TaskKey } from '../../domain';
-import { fromLedgerTask, fromTaskRow, mergeTasks } from '../../domain/adapt';
+import type { Task } from '../../domain';
+import { fromWork } from '../../domain/adapt';
 import { at } from './clock';
-import { T1, T2, T3, T4, T6 } from './ids';
-import { SESSIONS } from './sessions';
-import { WIRE_TASK_RUNS } from './wire/runs';
-import { WIRE_LEDGER, WIRE_TASK_ROWS } from './wire/work';
+import { T1, T3, T4, T6 } from './ids';
+import { WIRE_WORK } from './wire/work';
 
 /**
- * What a page adds from `/feed` plan and job events and from the own session row (T2's start): agentd's task rows
- * carry no steps or failure text. The fixtures apply them so demos show a page that has been listening.
+ * What a page adds from `/feed` plan events: agentd's rows carry no steps. The fixtures apply them so demos show a page
+ * that has been listening.
  */
-const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
+const FEED: Record<string, Partial<Task>> = {
   [T1]: {
     steps: [
       { text: '读取提交记录', status: 'completed', since: at(14, 14, 20), detail: 'git log，142 条' },
@@ -20,7 +18,6 @@ const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
       { text: '生成提交统计表', status: 'in_progress', since: at(14, 26, 20) },
     ],
   },
-  [T2]: { started_at: at(14, 20) },
   [T3]: {
     steps: [
       { text: '读取 10 月账单', status: 'completed', since: at(14, 26, 25) },
@@ -42,12 +39,7 @@ const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
       { text: '读取需求', status: 'completed', since: at(10, 12) },
       { text: '下载索引', status: 'failed', since: at(10, 12, 15) },
     ],
-    failure: { reason: '资料授权已撤销：~/Downloads 不在可读取的文件夹里', fix: '去权限与授权' },
   },
 };
 
-export const TASKS: Task[] = mergeTasks(
-  WIRE_TASK_ROWS.map((r) => fromTaskRow(r, WIRE_LEDGER.find((l) => l.task_id === r.task_id), WIRE_TASK_RUNS.find((x) => x.run_id === r.run_id))),
-  WIRE_LEDGER.map(fromLedgerTask),
-  SESSIONS,
-).map((t) => ({ ...t, ...FEED[t.id] }));
+export const TASKS: Task[] = WIRE_WORK.map((w) => ({ ...fromWork(w), ...FEED[w.id] }));

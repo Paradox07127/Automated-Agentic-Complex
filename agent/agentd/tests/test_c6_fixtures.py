@@ -213,11 +213,9 @@ class C6SchemaTest(unittest.TestCase):
     # Lists explicitly populated by setUp's shared seed. Other responses may legitimately be empty.
     seeded_arrays = {
         "agent-interactions.json": ("requests",),
-        "agent-deliveries.json": ("deliveries",),
         "agent-run-items.json": ("items",),
         "agent-runs.json": ("runs",),
         "agent-scopes.json": ("scopes",),
-        "agent-tasks.json": ("tasks",),
         "approvals.json": ("approvals",),
         "attention-summary.json": ("items",),
         "conversations.json": ("conversations",),
@@ -236,9 +234,9 @@ class C6SchemaTest(unittest.TestCase):
         "state.json": ("sessions",),
         "timed.json": ("timed",),
         "task-understanding.json": ("tasks",),
-        "tasks.json": ("tasks",),
         "trace-turn.json": ("events",),
         "trace-turns.json": ("turns",),
+        "work.json": ("work",),
     }
 
     def setUp(self):
@@ -301,9 +299,6 @@ class C6SchemaTest(unittest.TestCase):
                                  "config": controller.settings.snapshot(), "character_id": server.character, "consent_epoch": None,
                                  "source_run_id": None, "expected_outputs": None},
                     conversation_id=conversation)
-        server.tasks.create("a" * 32, "character", self.tmp.name, "整理周报", "workspace_write")
-        for task_state in ("approved", "running", "succeeded"):
-            server.tasks.transition("a" * 32, task_state)
         server.timed = Timed(self.db)
         server.timed.add("提醒喝水", at=time.time() + 3600)
         work = {"does": "work", "instruction": "总结仓库变化"}
@@ -314,13 +309,13 @@ class C6SchemaTest(unittest.TestCase):
         server.timed.failed(failed, "workspace_missing", ahead=True, halt=True)
         runs = controller.store
         runs.begin("run-1", conversation, server.character, 1, delivery_eligible=True)
-        runs.finish("run-1", "completed", task_id="a" * 32, result={"artifacts": [
-            {"artifact_id": "art-1", "path": "周报.md", "absolute_path": "/tmp/周报.md", "version": 1}]})
+        runs.checkpoint("run-1", "a" * 32, {"goal": "整理周报", "task_id": "a" * 32, "dependencies": [], "scope_id": None})
+        controller.workspace.write_artifact(controller.workspace.create_scope([self.tmp.name])["scope_id"], "run-1", "周报.md", "周报")
+        runs.finish("run-1", "completed", task_id="a" * 32)
         with self.assertRaisesRegex(ValueError, "interaction_pending"):
             controller.interactions.ask("run-1", [{"id": "scope", "question": "包含外部会话吗？",
                                                    "options": [{"label": "包含"}]}],
                                         valid=lambda: True, character_id=server.character)
-        self.assertIsNotNone(controller.deliveries.produce("run-1"))
         server.broker.open("claude", "session", tool_name="Read", tool_summary="file")
         server.broker.open("claude", "session", tool_name="Edit", tool_summary="/work/orbit/notes.md", cwd="/work/orbit")
         self.params = {"conversation_id": conversation}
@@ -333,10 +328,8 @@ class C6SchemaTest(unittest.TestCase):
         server.trace.emit("input.received", "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e", turn_id="tr1", turn_generation=1, attrs={"source": "text"}, texts={"text": "你好"})
         episode = next(e["id"] for e in server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract")
         self.params.update(session_id=next(iter(server.sessions.sessions)), trace_id="5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
-                           episode_id=str(episode), run_id="run-1", job_id=jobs.list()[0]["job_id"])
-        canonical = {"task_id": "task:" + "a" * 32}
-        self.route_params = {"/agent/tasks/:task_id/detail": canonical,
-                             "/agent/runs/:run_id/items": {"run_id": "run-1"},
+                           episode_id=str(episode), run_id="run-1", work_id="a" * 32)
+        self.route_params = {"/agent/runs/:run_id/items": {"run_id": "run-1"},
                              "/characters/:character_id/mod-settings": {"character_id": server.character},
                              "/characters/:character_id/profile": {"character_id": server.character}}
 

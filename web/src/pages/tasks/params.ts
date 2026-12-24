@@ -1,10 +1,12 @@
+import { bareWorkId } from '../../domain/ids';
+
 /** 进行中 / 定时 / 已完成. */
 export type TasksTab = 'run' | 'sched' | 'done';
 
 /** Page URL state. */
 export interface TasksParams {
   tab: TasksTab | null;
-  /** Task id (`job:` / `task:` …) or schedule id; picks its tab when `tab` is absent. */
+  /** Work, open item or schedule id; picks its tab when `tab` is absent. */
   sel: string | null;
 }
 
@@ -15,6 +17,6 @@ export function parseTasksParams(search: string): TasksParams {
   const tab = q.get('tab') ?? '';
   return {
     tab: TABS.includes(tab) ? (tab as TasksTab) : null,
-    sel: q.get('sel'),
+    sel: q.has('sel') ? bareWorkId(q.get('sel')!) : null,
   };
 }

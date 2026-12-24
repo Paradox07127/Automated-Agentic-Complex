@@ -22,7 +22,7 @@ import { toast } from '../../shell/toast';
 import { addFolder } from '../settings/api';
 import { Btn, Empty, focusNext, isTyping, overlayOpen, ReadIssue, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
-import type { Task } from '../../domain';
+import { isEnded, stateVisual, type Task } from '../../domain';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { BottomBar, canNote } from './Bottom';
@@ -32,7 +32,7 @@ import { TypeIcon } from './Glyphs';
 import { ItemDetail } from './ItemDetail';
 import { Group, ListHead, ReminderGroup } from './List';
 import { parseTasksParams, type TasksTab } from './params';
-import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './rows';
+import { doneGroups, endedTasks, endState, matches, schedGroups, type RowGroup } from './rows';
 import { ScheduleDetail } from './ScheduleDetail';
 import { TaskDetail } from './TaskDetail';
 import { useClipIn } from './motion';
@@ -90,9 +90,10 @@ export function TasksPage() {
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
   // The task in the detail, known only after the desk's rows are read; the feed asks for it per event.
   const shown = useRef<string | null>(null);
-  const desk = useTaskDesk(() => shown.current, (id) => {
-    setNote(false);
-    put({ sel: id ?? undefined });
+  const desk = useTaskDesk(() => shown.current, (id, keepNote) => {
+    if (!keepNote) setNote(false);
+    // A bare `sel` picks the tab it belongs to now.
+    put(id === null ? { sel: undefined } : { tab: undefined, sel: id });
   });
   const timed = useTimed(remindersOn);
   const writes = useTimedWrites();
@@ -105,7 +106,10 @@ export function TasksPage() {
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
   const hits = useMemo(() => ended.filter((t) => matches(t, q.trim())), [ended, q]);
   const scheds = (agentOn && timed.data?.work) || [];
-  const selEnded = ended.some((t) => t.id === params.sel);
+  // The task a note is being written to stays in the detail when it leaves the list: what the user typed would go with it.
+  const noted = useRef<Task | null>(null);
+  const gone = note && view && noted.current?.id === params.sel && !view.tasks.some((t) => t.id === params.sel) ? noted.current : null;
+  const selEnded = gone ? isEnded(gone) : ended.some((t) => t.id === params.sel);
   // A task picked in 进行中 that has ended since (stopped, done, failed) goes on in 已完成.
   const endedSel = params.tab === 'run' && selEnded && !desk.runs.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
   // A bare `sel` picks the tab it belongs to.
@@ -115,19 +119,29 @@ export function TasksPage() {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
     if (tab === 'run') return desk.runs;
-    return doneGroups(hits.slice(0, limit), view, now);
+    return doneGroups(hits.slice(0, limit), now);
   }, [tab, scheds, view, desk.runs, hits, limit, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
   const reminders = tab === 'sched' ? (timed.data?.reminders ?? []) : [];
-  // A `sel` naming an open item or an external session picks the row that holds it.
+  // A `sel` naming an open item picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 已完成 knows it past the search and the page shown.
-  const sel = params.sel ? (keyed ?? (ids.includes(params.sel) || (tab === 'done' && selEnded) ? params.sel : null)) : (ids[0] ?? null);
-  const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? null) : null;
+  const sel = params.sel ? (keyed ?? (gone || ids.includes(params.sel) || (tab === 'done' && selEnded) ? params.sel : null)) : (ids[0] ?? null);
+  const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? gone) : null;
   shown.current = task?.id ?? null;
+  noted.current = task;
+  // The page's own pick of a first row would move on to another one when the list changes.
+  const pin = () => {
+    if (!params.sel && sel) put({ tab, sel });
+  };
+  const openNote = () => {
+    setNote(true);
+    pin();
+  };
   const item = tab === 'run' && sel && !task ? (view?.pending.find((p) => p.id === sel) ?? null) : null;
   const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.id === sel) ?? null) : null;
+  const lastJob = schedule ? view?.tasks.find((x) => x.id === schedule.last_job_id) : undefined;
   const waiting = desk.runs.some((g) => g.key === 'wait');
   // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
   const scopeGone = !!schedule?.scope_id && !!scopes.data && !scopes.data.some((x) => x.id === schedule.scope_id);
@@ -147,9 +161,8 @@ export function TasksPage() {
     known.current = new Set(view.tasks.map((x) => x.id));
     const fresh = was ? view.tasks.flatMap((x) => (!seen.has(x.id) && x.created_at >= opened ? [x.id] : [])) : [];
     for (const id of [...(was ?? []), ...fresh]) {
-      if (ids.has(id) || view.effective[id] !== 'failed' || id === params.sel) continue;
-      const title = view.tasks.find((x) => x.id === id)?.title || t('overview:events.untitled');
-      toast(t('page.failedNotice', { title }), { severity: 'danger', action: { label: t('common:actions.view'), onClick: () => latest.current.goTo({ tab: 'done', sel: id }) } });
+      const failed = ids.has(id) || id === params.sel ? undefined : view.tasks.find((x) => x.id === id && x.state === 'failed');
+      if (failed) toast(t('page.failedNotice', { title: failed.title }), { severity: 'danger', action: { label: t('common:actions.view'), onClick: () => latest.current.goTo({ tab: 'done', sel: id }) } });
     }
   }, [view, desk.runs, params.sel]);
 
@@ -224,9 +237,9 @@ export function TasksPage() {
   };
 
   // F (补充说明 in the foot) opens the note of the task in the detail.
-  const noteKey = !draft && !!task && !!view && canNote(task, view);
-  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, goTo, noteKey });
-  latest.current = { draft, dirty, note, ids, sel, tab, submit, goTo, noteKey };
+  const noteKey = !draft && !!task && canNote(task);
+  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, goTo, noteKey, openNote });
+  latest.current = { draft, dirty, note, ids, sel, tab, submit, goTo, noteKey, openNote };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
@@ -243,7 +256,7 @@ export function TasksPage() {
         else dismiss();
       } else if (e.key.toLowerCase() === 'f' && l.noteKey && !l.note && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        setNote(true);
+        l.openNote();
       } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && l.ids.length > 0) {
         e.preventDefault();
         const i = l.sel ? l.ids.indexOf(l.sel) : -1;
@@ -349,9 +362,9 @@ export function TasksPage() {
   const detailBody = draft ? (
     <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={scopes.data ?? (scopes.isError ? null : undefined)} conversations={convs.data ?? (convs.isError ? null : undefined)} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} now={now} kept={keptTime} />
   ) : task && view && desk.actions ? (
-    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
+    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onWrite={pin} onNote={openNote} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (
-    <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} onOpenTask={(id) => put({ tab: undefined, sel: id })} />
+    <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} />
   ) : schedule ? (
     <ScheduleDetail
       key={schedule.id}
@@ -362,7 +375,7 @@ export function TasksPage() {
       onToggle={(on) => writes.toggle(schedule, on)}
       onEdit={() => open(draftOf(schedule))}
       onOpenJob={(id) => put({ tab: undefined, sel: id })}
-      lastStatus={view?.tasks.find((x) => x.id === `job:${schedule.last_job_id}`)?.status}
+      lastStatus={lastJob && (isEnded(lastJob) ? endState(lastJob).text : stateVisual(lastJob.state).label)}
       onGoChat={(c) => go({ page: 'chat', conv: c })}
     />
   ) : (
@@ -428,7 +441,7 @@ export function TasksPage() {
             {listBody}
           </Col>
           <div className={styles.vdiv} aria-hidden="true" />
-          <Col key={draft ? 'edit' : `${tab}:${sel ?? ''}`} clip={gameClips.missionInfoIn} className={styles.detail} g="body" label={t('common:actions.details')}>
+          <Col key={draft ? 'edit' : (sel ?? '')} clip={gameClips.missionInfoIn} className={styles.detail} g="body" label={t('common:actions.details')}>
             {detailBody}
           </Col>
         </>
@@ -447,7 +460,7 @@ export function TasksPage() {
         dev={dev}
         schedule={schedule}
         onStop={() => setStopId(task?.id ?? null)}
-        onNote={() => setNote(true)}
+        onNote={openNote}
         stopping={!!task && stopping.includes(task.id)}
         onGoChat={(c) => go({ page: 'chat', conv: c })}
         onEdit={() => schedule && open(draftOf(schedule))}

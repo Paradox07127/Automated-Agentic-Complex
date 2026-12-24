@@ -1,16 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { Task } from '../../domain';
-import i18next from '../../i18n';
 import { Confirm } from '../../shell/feedback';
 
-/** A stopped character ledger task continues from its checkpoint (http.py); a stopped job or run does not (jobs.py resume). */
-export const canContinue = (t: Task): boolean => t.job_id == null && t.target === 'character' && t.task_id != null;
-
-const ENDED = new Set<Task['status']>(['succeeded', 'failed', 'denied', 'expired', 'cancelled']);
-
-/** Why a job cancel answered cancelled:false: jobs.py settles only a queued, running, interrupted or waiting_user job. */
-export const notStopped = (t: Task): string =>
-  i18next.t(`features:task.stop.notStopped.${ENDED.has(t.status) ? 'ended' : 'changed'}`);
+/** Whether a word can make the task go on once it is stopped: not after its words or folder were taken back, nor before its card let an engine begin. */
+export const canContinue = (t: Task): boolean => !t.withdrawn && (t.engine === null || t.session_id !== null);
 
 /** 停止任务确认：全站一个动词、一个确认框；默认焦点在「不停止」；写明产物保留，以及之后能不能「继续」。 */
 export interface StopConfirmProps {

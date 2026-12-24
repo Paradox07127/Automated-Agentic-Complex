@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { C1, F1 } from '../../src/mock/fixtures/ids';
+import { C1, F1, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_EPISODES } from '../../src/mock/fixtures/wire/memory';
-import { WIRE_TASK_RUN_IDS, WIRE_TASK_RUNS } from '../../src/mock/fixtures/wire/runs';
+import { WIRE_TASK_RUNS } from '../../src/mock/fixtures/wire/runs';
 import { problems, type Schema } from './schema';
 
 const SCHEMAS = new URL('../../../protocol/C6-agentd-api/schemas/', import.meta.url);
@@ -20,11 +20,10 @@ const resolved = (_key: string, node: unknown): unknown => {
   return { ...found, ...own, properties: { ...(found.properties as Node), ...(own.properties as Node) }, required: [...((found.required as string[]) ?? []), ...((own.required as string[]) ?? [])] };
 };
 const schema = (name: string) => JSON.parse(readFileSync(new URL(name, SCHEMAS), 'utf8'), resolved) as Schema;
-const PARAMS: Record<string, string> = { conversation_id: C1, task_id: 'task-hostlink', date: '2026-11-04', fact_id: F1, episode_id: String(WIRE_EPISODES[0]!.id), character_id: 'si', trace_id: 'tr7', brief_id: 'brief-060021117a99a52a5f7164e80ab20970' };
-/** A path whose `:run_id` or `:task_id` names something else than above, or that needs a query. */
+const PARAMS: Record<string, string> = { conversation_id: C1, work_id: T1, date: '2026-11-04', fact_id: F1, episode_id: String(WIRE_EPISODES[0]!.id), character_id: 'si', trace_id: 'tr7', brief_id: 'brief-060021117a99a52a5f7164e80ab20970' };
+/** A path whose `:run_id` names something else than above, or that needs a query. */
 const PATHS: Record<string, string> = {
   '/agent/runs/:run_id/items': `/agent/runs/${WIRE_TASK_RUNS[0]!.run_id}/items`,
-  '/agent/tasks/:task_id/detail': `/agent/tasks/${Object.keys(WIRE_TASK_RUN_IDS)[0]!}/detail`,
   '/character/models': '/character/models?kernel=codex',
 };
 /** Not in the fake: no page reads them over agentd. The shell pushes /desktop/presence and lists /characters. */

@@ -12,16 +12,12 @@ interface ItemDetailProps {
   desk: TaskDesk;
   /** 时间线 ↗ of a card asked in a turn; only in 开发者模式. */
   onOpenTurn?: ((trace: string) => void) | undefined;
-  /** 会话 ↗ of an own session's card: its task. */
-  onOpenTask: (id: string) => void;
 }
 
-export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailProps) {
+export function ItemDetail({ item, desk, onOpenTurn }: ItemDetailProps) {
   const { t } = useTranslation(['tasks', 'common']);
   const actions = desk.actions!;
   const session = item.kind === 'approval' ? (desk.view?.sessions.find((s) => s.id === item.session_id || s.id === item.display_session) ?? null) : null;
-  const ext = session?.kind === 'ext';
-  const own = session && !ext ? session.task_id : null;
   const where = session ? [t('detail.whereCode', { agent: session.agent }), session.cwd].filter(Boolean).join(' │ ') : item.source;
   return (
     <>
@@ -43,7 +39,7 @@ export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailPro
             key={item.id}
             item={item}
             onDecide={(v, m, r) => actions.approve(item, v, m, r)}
-            onOpenSession={session && ext ? () => void actions.jumpTo(session) : own ? () => onOpenTask(own) : undefined}
+            onOpenSession={session?.kind === 'ext' ? () => void actions.jumpTo(session) : undefined}
             onOpenTimeline={onOpenTurn && item.kind === 'approval' && item.trace_id ? () => onOpenTurn(item.trace_id!) : undefined}
           />
         ) : (

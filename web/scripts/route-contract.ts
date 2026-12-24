@@ -41,7 +41,6 @@ const ROUTES_JSON = join(ROOT, '../protocol/ui-bridge/routes.json');
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const SAMPLES = [
   '0123456789ab', '0123456789abcdef0123456789abcdef', '01234567-89ab-cdef-0123-456789abcdef',
-  'job:0123456789ab', 'task:0123456789ab', 'delivery-0123456789abcdef0123456789abcdef',
   'own:0123456789ab', 'daily-2026-11-04',
   'obs-0123456789abcdef0123456789abcdef', 'work-0123456789abcdef0123456789abcdef',
   '1', 'x1', '2026-11-04', 'gm-0123456789abcdef',
@@ -214,7 +213,6 @@ const WRAPPERS: Wrapper[] = [
   { file: 'src/bridge/agentd.ts', name: 'put', method: 'PUT', path: 0 },
   { file: 'src/bridge/agentd.ts', name: 'patch', method: 'PATCH', path: 0 },
   { file: 'src/bridge/agentd.ts', name: 'del', method: 'DELETE', path: 0 },
-  { file: 'src/data/tasksBase.ts', name: 'get', method: 'GET', path: 0 },
   { file: 'src/data/tasksBase.ts', name: 'part', method: 'GET', path: 0 },
 ];
 

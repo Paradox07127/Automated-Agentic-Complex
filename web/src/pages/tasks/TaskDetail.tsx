@@ -1,20 +1,21 @@
 // One task's detail (MissionInfoNode): the title, a yellow location line with its times and the state tag; then failure,
-// queue, result, the coding session's last lines, the goal list with the decision she waits on under its step, the check,
-// the notes; the delivered files as the reward strip at the bottom.
-import { useState } from 'react';
+// queue, result, the coding session's last lines, the goal list with the decision she waits on under its step, why a coding
+// task ended, the notes; the delivered files as the reward strip at the bottom.
+import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { formatDuration, type Approval, type Question, type Task } from '../../domain';
+import { AGENT_NAME, formatDuration, isEnded, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { verifyText } from '../../domain/errorText';
+import i18next, { tKey } from '../../i18n';
 import { canContinue, NoteBox } from '../../features/task';
-import { Btn, Field, Fold, Pill, Region, SecHead, type PillProps } from '../../ui';
+import { Btn, Field, Pill, Region, SecHead, type PillProps } from '../../ui';
 import { KitGlyph } from '../../ui/game';
+import { keepsPage } from '../../shell/pageInUse';
 import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
 import { Clock, Warn } from './Glyphs';
-import { isEnded } from './model';
-import { AskPaper, openScopes, QuestionPaper, waitsOf } from './Papers';
+import { pendingOf } from './model';
+import { AskPaper, openScopes, QuestionPaper } from './Papers';
 import { endState } from './rows';
 import { dayText } from './timed';
 import { SessionMenu } from './SessionMenu';
@@ -25,6 +26,10 @@ import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
 
+/** Words not sent yet, by task id, for the life of the app window. */
+const drafts = new Map<string, string>();
+keepsPage(() => drafts.size > 0);
+
 export interface TaskDetailProps {
   task: Task;
   desk: TaskDesk;
@@ -33,35 +38,51 @@ export interface TaskDetailProps {
   convTitle: (id: string) => string | null;
   /** 补一句 from the bottom bar opens the note paper. */
   note: boolean;
-  onNote: (open: boolean) => void;
+  /** Words are being typed to the task: it stays selected. */
+  onWrite: () => void;
+  /** Opens the note paper. */
+  onNote: () => void;
   /** The open item the address named; its card comes first. */
   focus?: string | undefined;
   /** 时间线 ↗ of a card asked in a turn; only in 开发者模式. */
   onOpenTurn?: ((trace: string) => void) | undefined;
 }
 
-export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, onOpenTurn }: TaskDetailProps) {
+export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, focus, onOpenTurn }: TaskDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const view = desk.view!;
   const actions = desk.actions!;
   const extras = useTaskExtras(task).data;
-  const { stopped, asks, questions, latest } = waitsOf(view, task);
-  const eff = view.effective[task.id];
-  const stoppedAt = view.stopped[task.id] ?? null;
-  const code = task.source === 'code';
-  const session = view.sessions.find((s) => s.task_id === task.id) ?? null;
-  const liveSession = code && !stopped && !isEnded(view, task.id) && session?.own ? session : null;
+  const code = task.engine !== null;
+  const ended = isEnded(task);
+  const session = view.sessions.find((s) => s.id === task.session_id) ?? null;
+  // A session of the user's own ends with each turn and takes the next word here.
+  const liveSession = !ended || session?.id === task.id ? session : null;
   const lines = useSessionLines(liveSession && liveSession.id);
-  const [msg, setMsg] = useState('');
-  const [sendingMsg, setSendingMsg] = useState(false);
-  const [noteBusy, setNoteBusy] = useState(false);
+  const [words, setWords] = useState(drafts.get(task.id) ?? '');
+  const [sending, setSending] = useState(false);
+  const write = (text: string) => {
+    if (text) drafts.set(task.id, text);
+    else drafts.delete(task.id);
+    setWords(text);
+  };
+  const send = async (text: string, useCurrentKernel?: boolean) => {
+    setSending(true);
+    if ((await actions.send(task, text, useCurrentKernel)) && drafts.get(task.id)?.trim() === text) write('');
+    setSending(false);
+  };
+  const field = !!liveSession && !liveSession.archived;
+  // Words left here, or in the field of a session that ended, wait in the note.
+  useEffect(() => {
+    if (!field && words) onNote();
+  }, [field]);
   const steps = task.steps.length > 0 ? task.steps : (extras?.steps ?? []);
-  const failure = task.failure ?? extras?.failure ?? null;
-  const ended = isEnded(view, task.id);
-  const end = endState(task, view);
+  const failure = extras?.failure ?? null;
+  const end = endState(task);
 
   // One paper on screen: the item the address named, else the first; the rest come up as each is decided.
-  const waits: Array<Approval | Question> = [...asks, ...questions];
+  const open = pendingOf(view, task);
+  const waits = [...open.filter((p) => p.kind === 'approval'), ...open.filter((p) => p.kind === 'question')];
   const shownAt = Math.max(0, waits.findIndex((w) => w.id === focus));
   const shown = waits[shownAt];
   const papers = !shown ? null : shown.kind === 'approval' ? (
@@ -80,26 +101,24 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
   const decision = shown ? { title: shown.title, note: t(shown.kind === 'approval' ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
 
   // The state word in its colour: yellow waits on you, blue runs, red failed, grey otherwise.
-  const tag: { tone: NonNullable<PillProps['tone']>; text: string } = eff === 'waiting'
-    ? { tone: 'attention', text: t(asks.length ? 'board.wait.approval' : questions.length ? 'board.wait.question' : 'common:status.pending') }
+  const tag: { tone: NonNullable<PillProps['tone']>; text: string } = task.state === 'waiting'
+    ? { tone: 'attention', text: t(waits[0] ? `board.wait.${waits[0].kind}` : 'common:status.pending') }
     : ended
       ? { tone: end.shape === 'forbid' ? 'danger' : 'paper', text: end.text }
-      : task.status === 'queued'
+      : task.state === 'queued'
         ? { tone: 'paper', text: t('rows.queued') }
-        : eff === 'idle'
-          ? { tone: 'paper', text: t('common:status.idle') }
-          : { tone: 'mission', text: t('common:status.inProgress') };
+        : { tone: 'mission', text: t('common:status.inProgress') };
   const conv = task.conversation_id;
   const from = conv ? t('detail.fromConv', { title: convTitle(conv) ?? t('common:nav.chat') }) : t('detail.standalone');
   // Who and where, each a text of the line itself between rules (.t-det .meta).
-  const agent = t('detail.whereCode', { agent: task.agent ?? t('detail.agent') });
-  const where = code ? (
-    <span className={styles.cut} title={task.cwd ? `${agent} │ ${task.cwd}` : agent}>
+  const agent = task.engine && t('detail.whereCode', { agent: AGENT_NAME[task.engine]! });
+  const where = agent ? (
+    <span className={styles.cut} title={task.folder ? `${agent} │ ${task.folder}` : agent}>
       {agent}
-      {task.cwd && (
+      {task.folder && (
         <>
           <i className={styles.rule} />
-          <span className="num">{task.cwd}</span>
+          <span className="num">{task.folder}</span>
         </>
       )}
     </span>
@@ -110,22 +129,22 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
       {from}
     </span>
   );
-  const endAt = stoppedAt ?? task.ended_at ?? (ended ? task.updated_at : null);
   const endWord = end.shape === 'ok' ? t('common:status.completed') : end.text;
-  const time = endAt != null ? formatClock(endAt) : '—';
-  const when =
-    eff === 'idle' && session
-      ? t('detail.endedAt', { when: dayText(session.since, desk.now), state: t('common:status.idle') })
-      : ended && endAt != null
-        ? task.started_at != null
-          ? t('detail.endedUsed', { when: dayText(endAt, desk.now), state: endWord, used: formatDuration(endAt - task.started_at) })
-          : t('detail.endedAt', { when: dayText(endAt, desk.now), state: endWord })
-        : task.started_at != null
-          ? t('detail.startedUsed', { time: formatClock(task.started_at), used: formatDuration((endAt ?? desk.now) - task.started_at) })
-          : t('detail.notStarted');
-  const why = extras?.interruptedReason;
-  const v = task.verify;
-  const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
+  const when = task.ended_at !== null
+    ? task.started_at !== null
+      ? t('detail.endedUsed', { when: dayText(task.ended_at, desk.now), state: endWord, used: formatDuration(task.ended_at - task.started_at) })
+      : t('detail.endedAt', { when: dayText(task.ended_at, desk.now), state: endWord })
+    : task.started_at !== null
+      ? t('detail.startedUsed', { time: formatClock(task.started_at), used: formatDuration(desk.now - task.started_at) })
+      : t('detail.notStarted');
+  const { reason } = task;
+  const stopLine = task.state !== 'stopped' || reason === 'denied' || reason === 'expired' ? null
+    : end.text === t('rows.end.interrupted')
+      ? reason === 'plugin_off' ? 'detail.interruptedPluginOff' : reason === 'restart' || reason === 'process_restarted' || reason === 'shutdown' ? 'detail.interrupted' : 'detail.interruptedOther'
+      : canContinue(task) && (!code || session) ? 'detail.stoppedContinue' : 'detail.stopped';
+  // Why a coding task ended, where the line above does not say it.
+  const whyKey = `domain:errorText.verify.reason.${reason}`;
+  const why = code && ended && reason !== 'restart' && i18next.exists(whyKey) ? tKey(whyKey) : null;
 
   return (
     <>
@@ -161,23 +180,18 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
             )}
           </div>
         )}
-        {stopped && (
+        {stopLine && (
           <p className={styles.desc} data-dim="" role="status">
-            <Trans t={t} i18nKey={canContinue(task) ? 'detail.stoppedContinue' : 'detail.stopped'} values={{ time }} components={{ num: <span className="num" /> }} />
+            <Trans t={t} i18nKey={stopLine} values={{ time: formatClock(task.ended_at!) }} components={{ num: <span className="num" /> }} />
           </p>
         )}
-        {task.status === 'interrupted' && (
-          <p className={styles.desc} data-dim="" role="status">
-            <Trans t={t} i18nKey={why === 'plugin_off' ? 'detail.interruptedPluginOff' : why === 'process_restarted' || why === 'shutdown' ? 'detail.interrupted' : 'detail.interruptedOther'} values={{ time }} components={{ num: <span className="num" /> }} />
-          </p>
-        )}
-        {task.status === 'queued' && (
+        {task.state === 'queued' && (
           <div className={styles.timer}>
             <Clock size={22} />
             <span>{t('detail.queued')}</span>
           </div>
         )}
-        {task.summary && (
+        {!code && task.summary && (
           <section className={styles.res} aria-label={t('detail.result')}>
             <MessageText text={task.summary} />
           </section>
@@ -188,59 +202,50 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, on
             <Region q={lines} what={t('reads.lines')} reserve={{ rows: 3 }} isEmpty={() => false}>
               {(got) => <pre className={styles.logs}>{got.length ? got.map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>}
             </Region>
-            {!liveSession.archived && (
+            {field && (
               <div className={styles.send}>
-                <Field label={t('detail.sendLabel')} placeholder={t('detail.sendPlaceholder')} value={msg} onChange={setMsg} />
-                <Btn size="sm" variant="ghost" loading={sendingMsg} disabled={!msg.trim()} disabledReason={t('detail.sendEmpty')} onClick={async () => {
-                  setSendingMsg(true);
-                  if (await actions.sendSession(liveSession.id, msg.trim())) setMsg((m) => (m === msg ? '' : m));
-                  setSendingMsg(false);
-                }}>
+                <Field label={t('detail.sendLabel')} placeholder={t('detail.sendPlaceholder')} value={words} onChange={(text) => {
+                  write(text);
+                  onWrite();
+                }} />
+                <Btn size="sm" variant="ghost" loading={sending} disabled={!words.trim()} disabledReason={t('detail.sendEmpty')} onClick={() => void send(words.trim())}>
                   {t('detail.send')}
                 </Btn>
               </div>
             )}
           </>
         )}
-        <Steps steps={steps} decision={decision} folded={ended && eff !== 'failed'} />
-        {/* A task that is not coding work says why it ended elsewhere. */}
-        {v && (code || v.output_tail || v.exit_code != null) && (
-          v.output_tail ? (
-            <Fold variant="head" id="check" label={t('detail.check')} right={ran}>
-              <pre className={styles.logs}>{v.output_tail}</pre>
-            </Fold>
-          ) : (
-            <section aria-label={t('detail.check')}>
-              <SecHead title={t('detail.check')} right={ran} />
-            </section>
-          )
+        <Steps steps={steps} decision={decision} folded={ended && task.state !== 'failed'} />
+        {why && (
+          <section aria-label={t('detail.check')}>
+            <SecHead title={t('detail.check')} right={why} />
+          </section>
         )}
         {note && (
           <div className={paper.paper} data-theme="light">
             <h4>{code ? t('detail.sendLabel') : ended ? t('detail.note.endedTitle') : t('detail.note.title')}</h4>
             {!code && <p>{ended ? t('detail.note.endedBody') : t('detail.note.body')}</p>}
             <NoteBox
-              kernelSwitch={!!task.job_id}
+              value={words}
+              onChange={write}
+              // Only a job's next run picks its engine: a chat's task (`character-…`) and words into a run under way do not.
+              kernelSwitch={!code && !task.id.startsWith('character-') && (ended || task.state === 'waiting')}
               kernelName={desk.kernel.data ?? undefined}
-              busy={noteBusy}
-              onSubmit={async (text, useCurrentKernel) => {
-                setNoteBusy(true);
-                if (await actions.note(task, text, useCurrentKernel)) onNote(false);
-                setNoteBusy(false);
-              }}
+              busy={sending}
+              onSubmit={(text, useCurrentKernel) => void send(text, useCurrentKernel)}
             />
           </div>
         )}
       </div>
-      {latest != null && (
+      {(task.withdrawn || task.files.length > 0 || (!code && (task.state === 'done' || task.state === 'failed'))) && (
         <div className={styles.rw}>
           <Artifacts
-            delivery={latest}
+            task={task}
             canReveal={getBridge().capabilities.revealInFinder}
-            onOpen={(a) => void actions.openArtifact(latest, a)}
+            onOpen={(a) => void actions.openArtifact(task, a)}
             onReveal={(a) => void actions.revealArtifact(a)}
             onCopy={(a) => void actions.copyPath(a)}
-            onRevert={(a) => actions.revert(latest, a)}
+            onRevert={(a) => actions.revert(a)}
           />
         </div>
       )}

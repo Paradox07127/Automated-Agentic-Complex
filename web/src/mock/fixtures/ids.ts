@@ -1,18 +1,15 @@
 // Fixture ids in agentd's formats, under the prototype's short names. Demos and tests import these; never write the ids out.
 
-/** Role tasks (`job:<32hex>`). */
-export const T1 = 'job:1a7e0c9d2b3f4a5e8c6d7b0a9f1e2d31';
-export const T3 = 'job:3c9e2a1f0b8d4c7e6a5f4e3d2c1b0a93';
-export const T4 = 'job:4d0f3b2a1c9e5d8f7b6a5f4e3d2c1b04';
-export const T6 = 'job:6f2b5d4c3e1a7f0b9d8c7b6a5f4e3d26';
+/** Work ids (`/work`): her background jobs, 32 hex. */
+export const T1 = '1a7e0c9d2b3f4a5e8c6d7b0a9f1e2d31';
+export const T3 = '3c9e2a1f0b8d4c7e6a5f4e3d2c1b0a93';
+export const T4 = '4d0f3b2a1c9e5d8f7b6a5f4e3d2c1b04';
+export const T6 = '6f2b5d4c3e1a7f0b9d8c7b6a5f4e3d26';
 
-/** Coding tasks dispatched from a card: `task:<ledger id>`, the ledger id being the card's request_id. */
-export const T2_LEDGER = '2b8f1d0c7e6a5f42';
-export const T7_LEDGER = '7e3a9c1b5d2f8a47';
-export const T8_LEDGER = '8f4b0d2c6e3a9b58';
-export const T2 = `task:${T2_LEDGER}` as const;
-export const T7 = `task:${T7_LEDGER}` as const;
-export const T8 = `task:${T8_LEDGER}` as const;
+/** Coding work dispatched from a card, whose request_id is its id. */
+export const T2 = '2b8f1d0c7e6a5f42';
+export const T7 = '7e3a9c1b5d2f8a47';
+export const T8 = '8f4b0d2c6e3a9b58';
 
 /** External sessions (display_session `<source>:<session id>`). */
 export const S_5E10 = 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c';
@@ -30,11 +27,6 @@ export const A3 = 'a3a7e9d1f2c4b6e8';
 /** `/agent/interactions` request ids (32 hex). */
 export const Q1 = 'b1c2d3e4f5a60718293a4b5c6d7e8f90';
 
-/** Deliveries (`delivery-<32hex>`). */
-export const DLV_T1_V1 = 'delivery-d1e1a0b9c8d7e6f5a4b3c2d1e0f9a8b1';
-export const DLV_T1_V2 = 'delivery-d1e2b1c0d9e8f7a6b5c4d3e2f1a0b9c2';
-export const DLV_T4_V1 = 'delivery-d4e1c2d3e4f5a6b7c8d9e0f1a2b3c4d5';
-
 export const C1 = 'c1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d1';
 export const C2 = 'c2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c2';
 export const C3 = 'c3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d3';
@@ -51,9 +43,9 @@ export const E3 = 1203;
 export const E4 = 1204;
 export const E5 = 1205;
 
-/** `?demo=code-ended`: coding tasks only the ledger knows, one done, one that failed. */
-export const CODE_DONE = 'task:1b2c3d4e5f6a7b81';
-export const CODE_FAILED = 'task:2c3d4e5f6a7b8c92';
+/** `?demo=code-ended`: two more coding tasks, one done, one that failed. */
+export const CODE_DONE = '1b2c3d4e5f6a7b81';
+export const CODE_FAILED = '2c3d4e5f6a7b8c92';
 
 /** Fact id in agentd's 32-hex form for a fixture key (`a3` → `f31a3…`). */
 export const v31Id = (key: string) => `f31${key}`.padEnd(32, '0');

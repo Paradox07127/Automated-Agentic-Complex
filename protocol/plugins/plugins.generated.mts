@@ -128,13 +128,10 @@ export const PLUGINS = [
     "agentd": {
       "routes": [
         "/agent/scopes",
-        "/agent/jobs",
-        "/agent/tasks",
-        "/agent/deliveries",
         "/agent/runs",
         "/agent/interactions",
         "/agent/artifacts",
-        "/tasks",
+        "/work",
         "/timed/:timed_id/run",
         "/approvals",
         "/hook"

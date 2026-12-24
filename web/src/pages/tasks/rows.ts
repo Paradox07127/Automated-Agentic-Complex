@@ -1,9 +1,9 @@
 // List rows of the three tabs: what each row says, its end shape and its corner tag, from the task view and the schedules.
-import { AGENT_NAME, formatDuration, type Approval, type Question, type Task } from '../../domain';
+import { AGENT_NAME, formatDuration, isEnded, type Approval, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { Timed } from '../../domain/timed';
 import i18next from '../../i18n';
-import { isEnded, pendingOf, type TasksView } from './model';
+import { pendingOf, type TasksView } from './model';
 import { dayName, dayText, timeText } from './timed';
 
 /** End shape: tracking ring (running), yellow ring (waiting for you), hatch (queued, paused, stopped), forbid (failed), check (done). */
@@ -22,7 +22,7 @@ export interface ListRow {
   src: 'role' | 'code' | 'sched';
   /** Corner tag: an approval's seconds left. */
   tag?: number | null;
-  /** Other `sel` values that pick this row: the open items it holds, and for an external session's item its `ext:` task. */
+  /** Other `sel` values that pick this row: the open items it holds. */
   keys?: string[];
 }
 
@@ -35,9 +35,8 @@ export interface RowGroup {
 /** What a row says it waits on, the first of these it has open. */
 const WAITS = ['approval', 'question'] as const;
 
-/** An open approval or question no listed task holds (an external session's, or one whose task is not live) is a row of its own. */
-function itemRow(p: Approval | Question, view: TasksView): ListRow {
-  const session = p.kind === 'approval' ? view.sessions.find((s) => s.id === p.session_id || s.id === p.display_session) : undefined;
+/** An open approval or question no listed task holds (an external session's, or one whose task is not open) is a row of its own. */
+function itemRow(p: Approval | Question): ListRow {
   return {
     id: p.id,
     title: p.title,
@@ -48,25 +47,19 @@ function itemRow(p: Approval | Question, view: TasksView): ListRow {
     category: 'yours',
     src: p.kind === 'approval' && !p.work ? 'code' : 'role',
     tag: p.kind === 'approval' ? p.seconds_left : null,
-    ...(session?.kind === 'ext' && session.task_id ? { keys: [session.task_id] } : {}),
   };
 }
 
-/** 进行中: live tasks, waiting ones in 要你处理, then the open items none of them holds; running ones first, then thinking, then idle, newest first in each. An external session's own row stays with 智能体会话. */
+/** 进行中: open tasks, waiting ones in 要你处理, then the open items none of them holds; running ones first, then thinking, newest first in each. */
 export function runGroups(view: TasksView, now: number): RowGroup[] {
   const held = new Set<string>();
   const rows = view.tasks
-    .filter((t) => t.source !== 'ext' && !isEnded(view, t.id))
+    .filter((t) => !isEnded(t))
     .map((t) => {
-      const eff = view.effective[t.id];
-      const waiting = eff === 'waiting';
-      const idle = eff === 'idle';
-      const queued = t.status === 'queued';
-      const code = t.source === 'code';
-      const run = view.activeRuns[t.id];
-      const session = view.sessions.find((s) => s.task_id === t.id);
-      const thinking = run?.state === 'thinking' || session?.state === 'thinking';
-      const open = pendingOf(view, t.id);
+      const waiting = t.state === 'waiting';
+      const queued = t.state === 'queued';
+      const thinking = view.sessions.find((s) => s.id === t.session_id)?.state === 'thinking';
+      const open = pendingOf(view, t);
       for (const p of open) held.add(p.id);
       const wait = WAITS.find((k) => open.some((p) => p.kind === k));
       const row: ListRow = {
@@ -74,25 +67,24 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
         title: t.title,
         state: queued ? i18next.t('tasks:rows.queued')
           : waiting ? i18next.t(wait ? `tasks:board.wait.${wait}` : 'common:status.pending')
-          : idle ? i18next.t('tasks:board.idleFor', { time: formatDuration(now - (session?.since ?? t.updated_at)) })
           : thinking ? i18next.t('common:status.thinking')
-          : run?.tool ? i18next.t('tasks:board.toolRunning', { tool: run.tool })
+          : t.tool ? i18next.t('tasks:board.toolRunning', { tool: t.tool })
           : i18next.t('common:status.inProgress'),
         sub: queued ? [i18next.t('tasks:rows.queuedSub')]
-          : code ? [/codex/i.test(`${t.target ?? ''} ${t.agent ?? ''}`) ? 'Codex' : 'Claude Code']
+          : t.engine ? [AGENT_NAME[t.engine]!]
           : t.started_at != null ? [formatDuration(now - t.started_at)] : [],
-        shape: waiting ? 'trkY' : queued || idle ? 'hatch' : 'trk',
-        category: waiting ? 'yours' : idle ? 'none' : 'doing',
-        src: code ? 'code' : 'role',
+        shape: waiting ? 'trkY' : queued ? 'hatch' : 'trk',
+        category: waiting ? 'yours' : 'doing',
+        src: t.engine ? 'code' : 'role',
         tag: open.find((p): p is Approval => p.kind === 'approval')?.seconds_left,
         keys: open.map((p) => p.id),
       };
-      return { row, waiting, rank: waiting ? 0 : idle ? 2 : thinking ? 1 : 0, first: t.started_at ?? t.created_at };
+      return { row, waiting, rank: thinking && !waiting ? 1 : 0, first: t.started_at ?? t.created_at };
     })
     .sort((a, b) => a.rank - b.rank || b.first - a.first);
   const wait = [
     ...rows.filter((r) => r.waiting).map((r) => r.row),
-    ...view.pending.flatMap((p) => (held.has(p.id) ? [] : [itemRow(p, view)])),
+    ...view.pending.flatMap((p) => (held.has(p.id) ? [] : [itemRow(p)])),
   ];
   const run = rows.filter((r) => !r.waiting).map((r) => r.row);
   return [
@@ -101,47 +93,42 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
   ].filter((g) => g.rows.length > 0);
 }
 
-/** Ended tasks the page lists under 已完成: done, failed and stopped; newest end first. */
-export function endedTasks(view: TasksView): Task[] {
-  const end = (t: Task) => t.ended_at ?? t.updated_at;
-  return view.tasks.filter((t) => t.source !== 'ext' && isEnded(view, t.id)).sort((a, b) => end(b) - end(a));
-}
+/** Ended tasks, the last ended first as `/work` orders them. */
+export const endedTasks = (view: TasksView): Task[] => view.tasks.filter(isEnded);
+
+/** Reasons a piece of work was cut off, not stopped by the user (job_runner.py, own.py `pause_tasks`, memory_sync.py). */
+const CUT_OFF = new Set(['restart', 'process_restarted', 'shutdown', 'plugin_off', 'memory_changed', 'context_changed', 'checkpoint_missing']);
 
 /** 完成、出错、已停止… and its shape. */
-export function endState(t: Task, view: TasksView): { text: string; shape: Shape } {
-  switch (view.effective[t.id]) {
-    case 'failed':
-      return { text: i18next.t(t.status === 'denied' ? 'tasks:rows.end.denied' : 'tasks:rows.end.failed'), shape: 'forbid' };
-    case 'stopped':
-      return { text: i18next.t(t.status === 'interrupted' ? 'tasks:rows.end.interrupted' : t.status === 'expired' ? 'tasks:rows.end.expired' : 'common:status.stopped'), shape: 'hatch' };
-    default:
-      return { text: i18next.t('common:status.completed'), shape: 'ok' };
-  }
+export function endState({ state, reason }: Task): { text: string; shape: Shape } {
+  if (state === 'done') return { text: i18next.t('common:status.completed'), shape: 'ok' };
+  if (state === 'failed') return { text: i18next.t('tasks:rows.end.failed'), shape: 'forbid' };
+  const text = reason === 'denied' ? 'tasks:rows.end.denied' : reason === 'expired' ? 'tasks:rows.end.expired' : CUT_OFF.has(reason ?? '') ? 'tasks:rows.end.interrupted' : 'common:status.stopped';
+  return { text: i18next.t(text), shape: 'hatch' };
 }
 
 /** `tasks`, newest end first, by end day. */
-export function doneGroups(tasks: readonly Task[], view: TasksView, now: number): RowGroup[] {
+export function doneGroups(tasks: readonly Task[], now: number): RowGroup[] {
   const groups: RowGroup[] = [];
   for (const t of tasks) {
-    const at = t.ended_at ?? t.updated_at;
+    const at = t.ended_at!;
     const day = dayName(at, now);
-    const { text, shape } = endState(t, view);
-    const files = t.delivery?.artifacts.length;
+    const { text, shape } = endState(t);
     if (groups.at(-1)?.key !== day) groups.push({ key: day, title: day, rows: [] });
     groups.at(-1)!.rows.push({
       id: t.id,
       title: t.title,
       state: text,
-      sub: [t.source === 'role' ? i18next.t('tasks:rows.roleTask') : (t.agent ?? i18next.t('tasks:rows.codeSession')), formatClock(at), ...(files ? [i18next.t('tasks:rows.outputs', { count: files })] : [])],
+      sub: [t.engine ? AGENT_NAME[t.engine]! : i18next.t('tasks:rows.roleTask'), formatClock(at), ...(t.files.length ? [i18next.t('tasks:rows.outputs', { count: t.files.length })] : [])],
       shape,
       category: 'none',
-      src: t.source === 'code' ? 'code' : 'role',
+      src: t.engine ? 'code' : 'role',
     });
   }
   return groups;
 }
 
-export const matches = (t: Task, q: string) => !q || t.title.includes(q) || (t.summary ?? '').includes(q);
+export const matches = (t: Task, q: string) => !q || t.title.includes(q) || t.summary.includes(q);
 
 /** 开着, 暂停. */
 export function schedGroups(list: readonly Timed[], now: number): RowGroup[] {

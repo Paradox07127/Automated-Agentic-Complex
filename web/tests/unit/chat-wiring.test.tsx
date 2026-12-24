@@ -98,9 +98,9 @@ it('派发任务 pressed again after a lost answer does not start a second job',
     agentd: {
       ...base.agentd,
       request: vi.fn(async (method, path, body, headers) => {
-        if (path !== '/agent/jobs' || method !== 'POST') return base.agentd.request(method, path, body, headers);
+        if (path !== '/work' || method !== 'POST') return base.agentd.request(method, path, body, headers);
         keys.push(headers?.['Idempotency-Key']);
-        return keys.length === 1 ? { status: 0, body: null, error: { code: 'timeout' } } : { status: 202, body: { job_id: 'a'.repeat(32) } };
+        return keys.length === 1 ? { status: 0, body: null, error: { code: 'timeout' } } : { status: 202, body: { id: 'a'.repeat(32) } };
       }) as typeof base.agentd.request,
     },
   }));

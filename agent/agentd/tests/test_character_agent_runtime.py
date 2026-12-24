@@ -20,7 +20,6 @@ from character_agent.services.workspace import WorkspaceService
 from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
-from sessions.tasks import TaskLedger
 from tool_gateway.gateway import ToolGateway
 from tool_gateway.registry import ToolSource
 
@@ -91,7 +90,7 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
         self.db = open_store(self.root / 'domain.sqlite')
-        self.memory, self.history, self.tasks = Memory(self.db), History(self.db, character_id="birch"), TaskLedger(self.db)
+        self.memory, self.history = Memory(self.db), History(self.db, character_id="birch")
         self.inputs = self.root / 'inputs'; self.inputs.mkdir()
         (self.inputs / 'source.md').write_text('A quiet room for eight people. Price: 60 per hour.', encoding='utf-8')
         self.workspace = WorkspaceService(self.root / 'workspace', egress=EgressPolicy())
@@ -117,8 +116,15 @@ class RuntimeTests(unittest.TestCase):
         store = run_store or RunStore(self.root / 'runtime' / 'runs.sqlite')
         return PersonalAgentRuntime(self.root / 'runtime', self.factory, self.workspace, egress=EgressPolicy(),
                                     run_store=store, tools=ToolGateway(store),
-                                    tasks=self.tasks, backend='test-adapter', model='test-model',
+                                    backend='test-adapter', model='test-model',
                                     event_sink=self.events.append)
+
+    def task(self, task_id):
+        """How the last run of a piece of work left it."""
+        store = self.runtime.store
+        run = store.get(store.db.execute('SELECT run_id FROM character_runs WHERE task_id=? ORDER BY rowid DESC', (task_id,)).fetchone()[0])
+        ok = (run['result'] or {}).get('ok')
+        return {'state': run['state'] if run['state'] != 'completed' else 'failed' if ok is False else 'succeeded', 'result': run['result']}
 
     def run_agent(self, run='run-1', sources=(), mode='actions', **kwargs):
         knowledge = self.knowledge()
@@ -159,7 +165,7 @@ class RuntimeTests(unittest.TestCase):
         reply = self.run_agent(sources=[Questions(service, 'run-1')])
         self.assertEqual((reply.text, reply.error, reply.result), ('给谁看？\n哪天要？', None, {'state': 'waiting_user'}))
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'waiting_user')
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'waiting_user')
+        self.assertEqual(self.task(reply.task_id)['state'], 'waiting_user')
         self.assertFalse(self.runtime.busy())
         self.restart_product_runtime()
         def resumed(session, prompt, options):
@@ -191,7 +197,7 @@ class RuntimeTests(unittest.TestCase):
         self.script = self.report_script()
         reply = self.run_agent(expected_outputs=self.expected())
         self.assertIsNone(reply.error)
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
+        self.assertEqual(self.task(reply.task_id)['state'], 'succeeded')
         self.assertTrue(reply.result['ok'])
         artifact = reply.result['artifacts'][0]
         self.assertIn('Conclusion', Path(artifact['absolute_path']).read_text(encoding='utf-8'))
@@ -214,14 +220,12 @@ class RuntimeTests(unittest.TestCase):
         self.script = script
         reply = self.run_agent()
         self.assertEqual([a['path'] for a in reply.result['artifacts']], ['data/sheet.xlsx', 'huge.md', 'report.md'])
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
+        self.assertEqual(self.task(reply.task_id)['state'], 'succeeded')
 
     def restart_product_runtime(self):
         """Reopen durable stores as a new agentd would, without synthesizing a graceful run finish."""
         self.runtime.close(); self.runtime.store.close(); self.workspace.close()
         self.workspace = WorkspaceService(self.root / 'workspace', egress=EgressPolicy())
-        self.tasks = TaskLedger(self.db)
-        self.tasks.recover()
         self.runtime = self.make_runtime()
 
     def unfinished_report(self):
@@ -257,7 +261,7 @@ class RuntimeTests(unittest.TestCase):
         reply = self.run_agent(run='run-2', resume_run_id='run-1')
         self.assertIsNone(reply.error)
         self.assertEqual(reply.task_id, checkpoint['task_id'])
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
+        self.assertEqual(self.task(reply.task_id)['state'], 'succeeded')
         self.assertEqual(len(self.workspace.run_artifacts('run-1')), 1)
         self.assertIn('"previous_artifacts": [{"artifact_id":', self.sessions[-1].calls[0]['prompt'])
 
@@ -324,11 +328,11 @@ class RuntimeTests(unittest.TestCase):
         reply = self.run_agent()
         self.assertIsNone(reply.error)
         self.assertEqual(len(reply.result['artifacts']), 20)
-        self.assertEqual((reply.result['ok'], self.tasks.get(reply.task_id)['state']), (True, 'succeeded'))
+        self.assertEqual((reply.result['ok'], self.task(reply.task_id)['state']), (True, 'succeeded'))
         written = {'report.pdf': files['report.pdf']}
-        self.assertEqual(self.tasks.get(self.run_agent('run-2').task_id)['state'], 'succeeded')
+        self.assertEqual(self.task(self.run_agent('run-2').task_id)['state'], 'succeeded')
         reply = self.run_agent('run-3', expected_outputs={'artifacts': [{'path': 'data.csv'}]})
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
+        self.assertEqual(self.task(reply.task_id)['state'], 'failed')
         self.assertIn('data.csv', reply.text)
 
     def test_a_named_file_must_be_written_by_the_task_or_an_earlier_run_of_it(self):
@@ -345,7 +349,7 @@ class RuntimeTests(unittest.TestCase):
                 self.script = writes(*paths)
                 reply = self.run_agent(run, resume_run_id=previous, expected_outputs=None if previous else named)
                 self.assertIsNone(reply.error)
-                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+                self.assertEqual(self.task(reply.task_id)['state'], state)
                 self.assertEqual([m['path'] for m in reply.result['missing']], ['sub/B.md'] if state == 'failed' else [])
 
     def test_a_chat_without_a_folder_writes_a_file_and_reads_none_of_the_users(self):
@@ -356,7 +360,7 @@ class RuntimeTests(unittest.TestCase):
         self.script, written, read = script, {}, {}
         reply = self.run_agent(scope_id=None)
         self.assertIsNone(reply.error)
-        [artifact] = self.tasks.get(reply.task_id)['result']['artifacts']
+        [artifact] = self.task(reply.task_id)['result']['artifacts']
         self.assertEqual(artifact['absolute_path'], written['absolute_path'])
         self.assertEqual(Path(written['absolute_path']).read_text(encoding='utf-8'), '买牛奶')
         self.assertIn('＋', read['error']['message'])
@@ -388,7 +392,7 @@ class RuntimeTests(unittest.TestCase):
             yield {'type': 'result', 'success': True, 'text': 'Done'}
         self.script = script; reply = self.run_agent()
         self.assertIsNotNone(reply.error); self.assertEqual(self.workspace.run_artifacts('run-1'), [])
-        self.assertNotEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
+        self.assertNotEqual(self.task(reply.task_id)['state'], 'succeeded')
 
     def test_cancel_reaches_adapter_and_prevents_late_write(self):
         entered, release = threading.Event(), threading.Event()
@@ -404,7 +408,7 @@ class RuntimeTests(unittest.TestCase):
         release.set(); self.assertFalse(thread.is_alive())
         self.assertGreater(self.sessions[0].interrupted, 0)
         self.assertEqual([artifact['path'] for artifact in self.workspace.run_artifacts('run-1')], ['draft.md'])
-        self.assertEqual(self.tasks.get(replies[0].task_id)['state'], 'cancelled')
+        self.assertEqual(self.task(replies[0].task_id)['state'], 'cancelled')
 
     def test_duplicate_run_does_not_execute_again_or_corrupt_terminal_record(self):
         first = self.run_agent()
@@ -512,7 +516,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsNone(reply.error)
         self.assertIsNotNone(reply.task_id)
         self.assertFalse(reply.result['ok'])
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
+        self.assertEqual(self.task(reply.task_id)['state'], 'failed')
 
     def test_an_unrelated_observation_cannot_resolve_an_unknown_native_effect(self):
         self.runtime.native_tools = [dict(name=name, description='fixture', input_schema={'type': 'object'})
@@ -531,7 +535,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsNone(result.error)
         self.assertFalse(result.result['ok'])
         self.assertEqual(self.runtime.tools.ledger.effects('run-1')[0]['state'], 'unknown')
-        self.assertEqual(self.tasks.get(result.task_id)['state'], 'failed')
+        self.assertEqual(self.task(result.task_id)['state'], 'failed')
 
     def test_a_kept_session_is_told_what_changed_since_the_turn_before(self):
         def sent(run, *jobs, window=''):
@@ -570,5 +574,5 @@ class RuntimeTests(unittest.TestCase):
             self.runtime.invalidate('new session')
             reply = self.run_agent(run=f'run-{run}', scope_id=None)
             with self.subTest(acts=acts):
-                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+                self.assertEqual(self.task(reply.task_id)['state'], state)
                 self.assertEqual(reply.text == 'complete', state != 'failed')

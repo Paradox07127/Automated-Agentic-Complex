@@ -1,6 +1,6 @@
 // Overview reads in agentd's shapes. `demo=` and `state=error` in the page URL pick a demo.
 import { isoWithOffset } from '../domain/units';
-import { atS, MINUTE, NOW, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_TASK_ROWS } from './fixtures';
+import { atS, MINUTE, NOW, WIRE_APPROVALS, WIRE_INTERACTIONS, WIRE_OBSERVATION, WIRE_WORK } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import { openTimed } from './timed';
 import type { MockRoute } from './types';
@@ -10,10 +10,8 @@ import { hashQuery } from '../ui/pageQuery';
 /** `GET /agent/snapshot`: every part is that route's body. */
 const SNAPSHOT = {
   interactions: { requests: WIRE_INTERACTIONS },
-  tasks: { tasks: WIRE_LEDGER },
-  personal_tasks: { tasks: WIRE_TASK_ROWS, next_cursor: null },
-  deliveries: { deliveries: WIRE_DELIVERIES, next_cursor: null },
   approvals: { approvals: WIRE_APPROVALS },
+  work: { work: WIRE_WORK, next_cursor: null },
 };
 
 /** `GET /state`; `demo=quiet` sets a quiet window. */
@@ -43,8 +41,8 @@ export const routes: MockRoute[] = [
       const q = hashQuery();
       if (q.get('state') === 'loading') return never();
       if (q.get('state') === 'error' || q.get('demo') === 'fail') return bad('internal_error', 500);
-      if (q.get('state') === 'empty') return ok({ ...SNAPSHOT, interactions: null, tasks: null, personal_tasks: null, deliveries: null, approvals: null, timed: null });
-      return ok(q.get('demo') === 'sparse' ? { ...SNAPSHOT, timed: { timed: openTimed() }, interactions: null, tasks: null, personal_tasks: null, deliveries: null, approvals: null } : { ...SNAPSHOT, timed: { timed: openTimed() } });
+      if (q.get('state') === 'empty') return ok({ ...SNAPSHOT, interactions: null, work: null, approvals: null, timed: null });
+      return ok(q.get('demo') === 'sparse' ? { ...SNAPSHOT, timed: { timed: openTimed() }, interactions: null, work: null, approvals: null } : { ...SNAPSHOT, timed: { timed: openTimed() } });
     },
   },
   { method: 'GET', path: '/state', handler: () => ok(state(hashQuery().get('demo'))) },

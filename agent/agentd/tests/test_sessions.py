@@ -15,6 +15,7 @@ import unittest.mock
 from support import enable_plugins, exists, kill, serve_in_thread, until
 
 from character_agent.harness.transport import without_own_env
+from character_agent.services.store import RunStore
 from sessions.approvals import ApprovalBroker
 from daemon import start_sessions
 from daemon.agentd_server import AgentdServer
@@ -150,6 +151,8 @@ class SessionsTest(unittest.TestCase):
             f"http://127.0.0.1:{self.server.server_port}", HOOK, argv=fake_argv,
             store=open_store(Path(self.tmp.name) / "own.sqlite"))
         self.server.dispatcher.sessions = self.server.sessions
+        self.server.tasks = TaskLedger(self.server.sessions.store, lock=self.server.sessions.store.lock)
+        self.server.runs = RunStore(Path(self.tmp.name) / "runs.sqlite")
         self.thread = serve_in_thread(self.server)
         self.stored = []  # managers with a store, made by stored_manager
 
@@ -162,6 +165,7 @@ class SessionsTest(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
+        self.server.runs.close()
         self.tmp.cleanup()
 
     def request(self, method, path, body=None, token=UI, key=None):
@@ -246,6 +250,8 @@ class SessionsTest(unittest.TestCase):
                 deny = {"decision": "deny", "generation": card["generation"]}
                 self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", deny)[0], 200)
                 self.assertEqual(self.idle(sid)["last_line"], "没有写：被拒绝了")
+                if target == "claude":  # its hook asks; it tells nobody that it waits
+                    self.assertIn((sid, "waiting"), self.told_work())
                 roles = [l["role"] for l in self.request("GET", f"/sessions/{sid}/lines")[1]["lines"]]
                 self.assertIn("tool", roles)
 
@@ -293,11 +299,15 @@ class SessionsTest(unittest.TestCase):
                 self.wait(lambda: len(self.announcements()) == index)
                 self.assertEqual(self.announcements()[-1]["detail"], "答：标题改成蓝色")
 
+    def told_work(self):
+        return [(item["data"]["id"], item["data"]["state"]) for item in self.server.feed.since(0) if item["event"] == "work"]
+
     def test_a_reminder_for_codex_comes_due_when_her_own_codex_is_done(self):
         enable_plugins(self, "personal_agent")
         db = open_store(Path(self.tmp.name) / "started.sqlite")
         self.addCleanup(db.close)
         self.server.sessions, engine = None, SimpleNamespace(program=lambda target: None)
+        self.server.tasks = TaskLedger(db, lock=db.lock)
         with patch.object(self.server, "character_agent", SimpleNamespace(engine=engine)):
             start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), db, HOOK)
         manager = self.server.sessions
@@ -312,6 +322,9 @@ class SessionsTest(unittest.TestCase):
             session = manager.create(target, self.tmp.name, "看看测试")
             self.wait(lambda: not session.busy)
         self.wait(due_at)
+        told = self.told_work()
+        for sid in manager.sessions:
+            self.assertEqual([state for ident, state in told if ident == sid], ["running", "done"])
 
     def scripted(self, mode):
         tmp = Path(self.tmp.name)

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The work that has the words now: a task of a chat goes on as a new piece."
+    },
+    "sent": {
+      "enum": [
+        "joined",
+        "later",
+        "answered",
+        "resumed"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "sent"
+  ],
+  "additionalProperties": false
+}

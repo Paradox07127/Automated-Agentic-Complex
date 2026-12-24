@@ -416,106 +416,6 @@ export interface AgentSnapshotResponse {
       generation: number;
     }>;
   } | null;
-  tasks: {
-    tasks: Array<{
-      task_id: string;
-      target: string;
-      cwd: string;
-      title: string;
-      mode: string;
-      state: string;
-      session_id: string | null;
-      created_at: number;
-      updated_at: number;
-      result: null | { exit_code?: number | null; output_tail?: string | null; reason?: string | null; delivery_id?: string };
-      requested_by: null | { kind: 'agent'; run_id: string; conversation_id: string | null; character_id: string };
-    }>;
-  } | null;
-  personal_tasks: {
-    tasks: Array<{
-      run_count: number;
-      canonical_task_id: string;
-      task_id: string | null;
-      job_id: string | null;
-      run_id: string | null;
-      source_run_id: string | null;
-      parent_run_id: string | null;
-      conversation_id: string | null;
-      character_id: string | null;
-      generation: number;
-      title: string;
-      target: string;
-      state: string;
-      created_at: number;
-      updated_at: number;
-      delivery: {
-        delivery_version: number;
-        delivery_id: string;
-        canonical_task_id: string;
-        run_id: string;
-        task_id: string | null;
-        job_id: string | null;
-        conversation_id: string | null;
-        character_id: string | null;
-        source_run_id: string | null;
-        parent_run_id: string | null;
-        scope_id: string | null;
-        generation: number;
-        revision: number;
-        state: 'produced' | 'presented' | 'viewed';
-        outcome: string;
-        title: string;
-        produced_at: number;
-        presented_at: number | null;
-        viewed_at: number | null;
-        redacted: boolean;
-        schema_version: number;
-        summary: string;
-        artifacts: Array<{
-          artifact_id: string;
-          path: string;
-          absolute_path: string;
-          version: number;
-          opened_at: number | null;
-        }>;
-        kind: string;
-        material_is_instruction: boolean;
-      } | null;
-      revision: number;
-      redacted: boolean;
-    }>;
-    next_cursor: string | null;
-  } | null;
-  deliveries: {
-    deliveries: Array<{
-      delivery_version: number;
-      delivery_id: string;
-      canonical_task_id: string;
-      run_id: string;
-      task_id: string | null;
-      job_id: string | null;
-      conversation_id: string | null;
-      character_id: string | null;
-      source_run_id: string | null;
-      parent_run_id: string | null;
-      scope_id: string | null;
-      generation: number;
-      revision: number;
-      state: 'produced' | 'presented' | 'viewed';
-      outcome: string;
-      title: string;
-      produced_at: number;
-      presented_at: number | null;
-      viewed_at: number | null;
-      redacted: boolean;
-      schema_version: number;
-      summary: string;
-      artifacts: Array<{ artifact_id: string; path: string; absolute_path: string; version: number; opened_at: number | null }>;
-      kind: string;
-      material_is_instruction: boolean;
-    }>;
-    next_cursor: string | null;
-  } | null;
   timed: {
     timed: Array<{
       id: string;
@@ -592,6 +492,26 @@ export interface AgentSnapshotResponse {
       created_at: number;
       seconds_left: number | null;
     }>;
+  } | null;
+  work: {
+    work: Array<{
+      id: string;
+      title: string;
+      state: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
+      reason: string | null;
+      engine: 'claude' | 'codex' | null;
+      folder: string | null;
+      session_id: string | null;
+      conversation_id: string | null;
+      run_id: string | null;
+      created_at: number;
+      started_at: number | null;
+      ended_at: number | null;
+      summary: string;
+      files: Array<{ run_id: string; path: string; absolute_path: string; version: number; opened: boolean }>;
+      withdrawn: boolean;
+    }>;
+    next_cursor: string | null;
   } | null;
 }
 
@@ -1092,23 +1012,6 @@ export interface MocapHealthResponse {
   busy?: boolean;
 }
 
-/** protocol/C6-agentd-api/schemas/tasks.json */
-export interface TasksResponse {
-  tasks: Array<{
-    task_id: string;
-    target: string;
-    cwd: string;
-    title: string;
-    mode: string;
-    state: string;
-    session_id: string | null;
-    created_at: number;
-    updated_at: number;
-    result: null | { exit_code?: number | null; output_tail?: string | null; reason?: string | null; delivery_id?: string };
-    requested_by: null | { kind: 'agent'; run_id: string; conversation_id: string | null; character_id: string };
-  }>;
-}
-
 /** protocol/C6-agentd-api/schemas/capabilities.json */
 export interface CapabilitiesResponse {
   plugins: {
@@ -1599,6 +1502,7 @@ export interface ConversationsTurnsResponse {
     }>;
     learned?: Array<{ id: string; text: string }>;
     quote?: null | { text: string; app: string | null };
+    files?: Array<{ path: string; absolute_path: string; version: number }>;
   }>;
   before: number | null;
   running: Array<{
@@ -1848,95 +1752,33 @@ export interface MemoryRunsResponse {
   paused: 'usage_cap' | 'day_cap' | null;
 }
 
-/** protocol/C6-agentd-api/schemas/agent-tasks.json */
-export interface AgentTasksResponse {
-  tasks: Array<{
-    run_count: number;
-    canonical_task_id: string;
-    task_id: string | null;
-    job_id: string | null;
-    run_id: string | null;
-    source_run_id: string | null;
-    parent_run_id: string | null;
-    conversation_id: string | null;
-    character_id: string | null;
-    generation: number;
+/** protocol/C6-agentd-api/schemas/work.json */
+export interface WorkResponse {
+  work: Array<{
+    id: string;
     title: string;
-    target: string;
-    state: string;
+    state: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
+    reason: string | null;
+    engine: 'claude' | 'codex' | null;
+    folder: string | null;
+    session_id: string | null;
+    conversation_id: string | null;
+    run_id: string | null;
     created_at: number;
-    updated_at: number;
-    delivery: {
-      delivery_version: number;
-      delivery_id: string;
-      canonical_task_id: string;
-      run_id: string;
-      task_id: string | null;
-      job_id: string | null;
-      conversation_id: string | null;
-      character_id: string | null;
-      source_run_id: string | null;
-      parent_run_id: string | null;
-      scope_id: string | null;
-      generation: number;
-      revision: number;
-      state: 'produced' | 'presented' | 'viewed';
-      outcome: string;
-      title: string;
-      produced_at: number;
-      presented_at: number | null;
-      viewed_at: number | null;
-      redacted: boolean;
-      schema_version: number;
-      summary: string;
-      artifacts: Array<{ artifact_id: string; path: string; absolute_path: string; version: number; opened_at: number | null }>;
-      kind: string;
-      material_is_instruction: boolean;
-    } | null;
-    revision: number;
-    redacted: boolean;
+    started_at: number | null;
+    ended_at: number | null;
+    summary: string;
+    files: Array<{ run_id: string; path: string; absolute_path: string; version: number; opened: boolean }>;
+    withdrawn: boolean;
   }>;
   next_cursor: string | null;
 }
 
-/** protocol/C6-agentd-api/schemas/agent-task-detail.json */
-export interface AgentTaskDetailResponse {
+/** protocol/C6-agentd-api/schemas/work-steps.json */
+export interface WorkStepsResponse {
   run_ids: string[];
   steps: Array<{ text: string; status: string }>;
   failed: { error: string | null; failure: unknown } | null;
-  interrupted_reason: string | null;
-}
-
-/** protocol/C6-agentd-api/schemas/agent-deliveries.json */
-export interface AgentDeliveriesResponse {
-  deliveries: Array<{
-    delivery_version: number;
-    delivery_id: string;
-    canonical_task_id: string;
-    run_id: string;
-    task_id: string | null;
-    job_id: string | null;
-    conversation_id: string | null;
-    character_id: string | null;
-    source_run_id: string | null;
-    parent_run_id: string | null;
-    scope_id: string | null;
-    generation: number;
-    revision: number;
-    state: 'produced' | 'presented' | 'viewed';
-    outcome: string;
-    title: string;
-    produced_at: number;
-    presented_at: number | null;
-    viewed_at: number | null;
-    redacted: boolean;
-    schema_version: number;
-    summary: string;
-    artifacts: Array<{ artifact_id: string; path: string; absolute_path: string; version: number; opened_at: number | null }>;
-    kind: string;
-    material_is_instruction: boolean;
-  }>;
-  next_cursor: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/task-understanding.json */
@@ -2227,23 +2069,14 @@ export interface CharacterLoginResponse {
   accounts: Record<string, { signed_in: boolean; email: string | null; plan: string | null }>;
 }
 
-/** protocol/C6-agentd-api/schemas/agent-job.json */
-export interface AgentJobResponse {
-  job_id: string;
-  title: string;
-  state: string;
-  run_id: string;
-  previous_run_id: string | null;
-  result: unknown;
-  created_at: number;
-  updated_at: number;
-  conversation_id: string | null;
-  source_turn_id: string | null;
-  generation: number;
-}
+/** protocol/C6-agentd-api/schemas/work-created.json */
+export interface WorkCreatedResponse { id: string }
 
-/** protocol/C6-agentd-api/schemas/agent-job-cancel.json */
-export interface AgentJobCancelResponse { job_id: string; cancelled: boolean }
+/** protocol/C6-agentd-api/schemas/work-send.json */
+export interface WorkSendResponse { id: string; sent: 'joined' | 'later' | 'answered' | 'resumed' }
+
+/** protocol/C6-agentd-api/schemas/work-stop.json */
+export interface WorkStopResponse { id: string; stopped: boolean }
 
 /** protocol/C6-agentd-api/schemas/observation-quiet.json */
 export interface ObservationQuietResponse { quiet: boolean; quiet_until: string | null }
@@ -2359,7 +2192,6 @@ export interface AgentdResponses {
   'GET /motions/library': MotionsLibraryResponse;
   'GET /mocap/settings': MocapSettingsResponse;
   'GET /mocap/health': MocapHealthResponse;
-  'GET /tasks': TasksResponse;
   'GET /capabilities': CapabilitiesResponse;
   'GET /plugins': PluginsTableResponse;
   'POST /plugins': PluginUserResponse;
@@ -2387,9 +2219,8 @@ export interface AgentdResponses {
   'GET /agent/runs': AgentRunsResponse;
   'GET /agent/runs/:run_id/items': AgentRunItemsResponse;
   'GET /memory/runs': MemoryRunsResponse;
-  'GET /agent/tasks': AgentTasksResponse;
-  'GET /agent/tasks/:task_id/detail': AgentTaskDetailResponse;
-  'GET /agent/deliveries': AgentDeliveriesResponse;
+  'GET /work': WorkResponse;
+  'GET /work/:work_id/steps': WorkStepsResponse;
   'GET /task-understanding': TaskUnderstandingResponse;
   'GET /observation/sources': ObservationSourcesResponse;
   'GET /observation/briefs': ObservationBriefsResponse;
@@ -2452,8 +2283,9 @@ export interface AgentdResponses {
   'POST /character/login/start': CharacterLoginResponse;
   'POST /character/login/cancel': CharacterLoginResponse;
   'POST /character/login/logout': CharacterLoginResponse;
-  'POST /agent/jobs': AgentJobResponse;
-  'POST /agent/jobs/:job_id/cancel': AgentJobCancelResponse;
+  'POST /work': WorkCreatedResponse;
+  'POST /work/:work_id/send': WorkSendResponse;
+  'POST /work/:work_id/stop': WorkStopResponse;
   'PUT /observation/quiet': ObservationQuietResponse;
   'PUT /proactive/settings': ProactiveSettingsResponse;
   'PUT /motion/settings': MotionSettingsResponse;
@@ -2544,9 +2376,6 @@ export interface TimedChangeRequestRequest {
   conversation_id?: string | null;
   scope_id?: string | null;
 }
-
-/** protocol/C6-agentd-api/schemas/agent-delivery-opened-request.json */
-export interface AgentDeliveryOpenedRequestRequest { artifact_id: string }
 
 /** protocol/C6-agentd-api/schemas/observation-briefs-request.json */
 export interface ObservationBriefsRequestRequest { period?: 'daily' | 'weekly'; date?: string }
@@ -3004,9 +2833,6 @@ export type AgentScopeRevokeRequestRequest = Record<string, unknown>;
 /** protocol/C6-agentd-api/schemas/agent-artifact-revert-request.json */
 export interface AgentArtifactRevertRequestRequest { run_id: string; path: string }
 
-/** protocol/C6-agentd-api/schemas/character-task-request.json */
-export interface CharacterTaskRequestRequest { text?: string }
-
 /** protocol/C6-agentd-api/schemas/agent-run-cancel-request.json */
 export interface AgentRunCancelRequestRequest { generation: number }
 
@@ -3016,16 +2842,14 @@ export interface CharacterLoginStartRequestRequest { method_id?: string }
 /** protocol/C6-agentd-api/schemas/agent-interaction-request.json */
 export interface AgentInteractionRequestRequest { expected_version: number; answers: unknown }
 
-/** protocol/C6-agentd-api/schemas/agent-job-request.json */
-export interface AgentJobRequestRequest {
-  title: string;
-  text: string;
-  scope_id?: string | null;
-  expected_outputs?: null | { artifacts: Array<{ path: string; checks?: { required_sections?: string[] } }> };
-}
+/** protocol/C6-agentd-api/schemas/work-create-request.json */
+export interface WorkCreateRequestRequest { title: string; text: string }
 
-/** protocol/C6-agentd-api/schemas/agent-job-action-request.json */
-export interface AgentJobActionRequestRequest { text?: string; use_current_backend?: boolean }
+/** protocol/C6-agentd-api/schemas/work-send-request.json */
+export interface WorkSendRequestRequest { text: string; use_current_backend?: boolean }
+
+/** protocol/C6-agentd-api/schemas/work-opened-request.json */
+export interface WorkOpenedRequestRequest { path: string }
 
 /** protocol/C6-agentd-api/schemas/mocap-capture-request.json */
 export interface MocapCaptureRequestRequest { video_path: string; max_seconds?: number }
@@ -3208,7 +3032,6 @@ export interface AgentdRequests {
   'POST /plugins/:plugin_id/actions/:action_id': PluginActionRequest;
   'POST /timed': TimedRequestRequest;
   'PUT /timed/:timed_id': TimedChangeRequestRequest;
-  'POST /agent/deliveries/:delivery_id/opened': AgentDeliveryOpenedRequestRequest;
   'POST /observation/briefs': ObservationBriefsRequestRequest;
   'POST /observation/briefs/settings': ObservationBriefsSettingsRequestRequest;
   'POST /task-understanding/:item_id/correct': TaskUnderstandingCorrectionRequestRequest;
@@ -3290,16 +3113,15 @@ export interface AgentdRequests {
   'POST /agent/scopes': AgentScopeRequestRequest;
   'POST /agent/scopes/:scope_id/revoke': AgentScopeRevokeRequestRequest;
   'POST /agent/artifacts/revert': AgentArtifactRevertRequestRequest;
-  'POST /tasks/:task_id/continue': CharacterTaskRequestRequest;
-  'POST /tasks/:task_id/cancel': EmptyRequestRequest;
   'POST /agent/runs/:run_id/cancel': AgentRunCancelRequestRequest;
   'POST /character/login/start': CharacterLoginStartRequestRequest;
   'POST /character/login/logout': EmptyRequestRequest;
   'POST /agent/interactions/:interaction_id/answer': AgentInteractionRequestRequest;
   'POST /agent/interactions/:interaction_id/dismiss': ExpectedVersionRequestRequest;
-  'POST /agent/jobs': AgentJobRequestRequest;
-  'POST /agent/jobs/:job_id/cancel': EmptyRequestRequest;
-  'POST /agent/jobs/:job_id/resume': AgentJobActionRequestRequest;
+  'POST /work': WorkCreateRequestRequest;
+  'POST /work/:work_id/send': WorkSendRequestRequest;
+  'POST /work/:work_id/stop': EmptyRequestRequest;
+  'POST /work/:work_id/opened': WorkOpenedRequestRequest;
   'POST /mocap/capture': MocapCaptureRequestRequest;
   'PUT /observation/quiet': ObservationQuietRequestRequest;
   'PUT /proactive/settings': ProactiveSettingsRequestRequest;

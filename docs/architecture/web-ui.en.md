@@ -103,7 +103,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: agentd queries shared across pages, and the React Query setup. It reads failed queries again when agentd comes back, reads again after a character switch, and resets when access changes.
 - Entry: library. `main.tsx` calls `createQueryClient`, `refetchFailedWhenAgentdUp`, `rereadOnCharacterSwitch` and `followSettings`.
-- Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/agent/tasks` and others; bridge `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`, `settings.read`, `settings.save`, `settings.onChange`.
+- Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/work` and others; bridge `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`, `settings.read`, `settings.save`, `settings.onChange`.
 - Tests: unit `agentd-up-refetch`, `query-client-offline`, `character-switch-reread`, `runtime-query`, `runTools`, `release-mail-data`, `shared-reads-fresh`, `kept-error`.
 
 ### `design/`
@@ -243,14 +243,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the character roster, looks and outfits, Operator Pack import, motions, voice, persona, settings and the MMD pane.
 - Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
-- Data: agentd `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterSwitch`, `data/diag`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
+- Data: agentd `/work`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterSwitch`, `data/diag`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `character-*` (except `character-switch-reread`, which does not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
 
 ### `pages/chat/` (Chat)
 
 - Does: the conversation list, the message stream, the composer and side replies.
 - Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`; `ChatGate` in `Gate.tsx` opens it.
-- Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns?turn_id=…` (`useTurnData.ts`, only to tell whether a reply with no words really ended), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
+- Data: agentd `/state`, `/chat/prewarm`, `/work`, `/conversations`, `/agent/scopes`, `/agent/runs`, `/agent/interactions`, `/trace/turns?turn_id=…` (`useTurnData.ts`, only to tell whether a reply with no words really ended), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
 - Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `guide`; `e2e:smoke`.
 
 ### `pages/diag/` (Diagnostics)
@@ -320,7 +320,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the tabs “In Progress”, “Scheduled” and “History”. The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=` and `sel=`.
 - Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `light_ai`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
-- Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/agent/jobs`, `/timed`, `/agent/scopes`, `/feed`; per task it reads `/agent/tasks/:id/detail` (`useTasksData.ts`); the actions send `/tasks/:id/cancel|continue`, `/agent/jobs/:id/resume`, `/sessions/:id/messages`, `/agent/runs/:id/cancel`, `/agent/interactions/:id/dismiss`, `/agent/deliveries/:id/opened` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
+- Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/work`, `/timed`, `/agent/scopes`, `/feed`; per task it reads `/work/:id/steps` (`useTasksData.ts`); the actions send `/work/:id/send|stop|opened`, `/agent/interactions/:id/dismiss` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
 - Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`; e2e `task-detail`, `coding-task-done`; `e2e:smoke`.
 
 ### `pages/trace/`
@@ -334,7 +334,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the main-window frame: layout, command bar, bottom bar, ⌘K palette, hash router (TanStack Router), page registry, navigation and page titles, the demo flags `useDemo`, toasts, hotkeys, plug-in gating, developer mode, system theme, `LanguageRoot`, `ErrorPage` and `ComputerUseBanner`.
 - Entry: `main.html` loads `main.tsx`, which calls `createAppRouter()` from `shell/router.ts`. `shell/registry.ts` collects `pages/*/route.ts` with `import.meta.glob`.
-- Data: agentd `/agent/tasks`, `/tasks`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/agent/jobs`, `/agent/jobs/:id/cancel`, `/agent/runs/:id/cancel`, `/tasks/:id/cancel`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when Do Not Disturb changes, it makes the home page read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; the setting `dev_mode` (`shell/devMode.ts`); for the URL flags see "URL state".
+- Data: agentd `/work`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/work/:id/stop`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when Do Not Disturb changes, it makes the home page read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; the setting `dev_mode` (`shell/devMode.ts`); for the URL flags see "URL state".
 - Tests: unit `shell-chrome`, `shell-live-state`, `command-palette-shell`, `layout`, `error-page`, `native-route`, `computer-use-banner`; e2e `nav`, `command-palette`, `shell-appearance`.
 
 ### `surfaces/desktop/`: the panels

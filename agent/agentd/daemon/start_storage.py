@@ -4,6 +4,7 @@ from character.desk_log import DeskLog
 from character.focus import Focus
 from character.proactive_log import ProactiveLog
 from character_agent.services.store import RunStore
+from character_agent.services.work_list import changed
 from daemon.error_record import RESTARTED
 from infra import paths, plugins
 from infra.store import open_activity
@@ -102,7 +103,7 @@ def open_stores(server, store_db, memory, lists):
     server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
     server.tasks = TaskLedger(store_db, lock=lock)
     server.tasks.open = plugins.on("personal_agent")
-    server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
+    server.tasks.on_change = lambda task: changed(server, task["task_id"])
 
 
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):

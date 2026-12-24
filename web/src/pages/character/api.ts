@@ -1,16 +1,15 @@
 import { del, get, post, put, seg } from '../../bridge/agentd';
-import type { AgentTasksResponse, MotionsLibraryItemResponse, MotionsLibraryPlayResponse, MotionsLibraryResponse } from '../../bridge/agentd-routes.generated';
+import type { MotionsLibraryItemResponse, MotionsLibraryPlayResponse, MotionsLibraryResponse, WorkResponse } from '../../bridge/agentd-routes.generated';
 import { explain } from '../../domain/errorText';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
-import { fromTaskRow } from '../../domain';
+import { fromWork } from '../../domain';
 
-/** Character tasks running now among the newest 100 (`/agent/tasks`, agentd's page maximum); a switch pauses their input for a moment. None without 派发任务与定时任务. */
+/** Her work under way, which `/work` lists first; a switch pauses their input for a moment. None without 派发任务与定时任务. */
 export async function readRunningTasks(): Promise<Array<{ title: string }>> {
   if (!getPlugins().personal_agent) return [];
-  const r = await get<AgentTasksResponse>('/agent/tasks?limit=100');
-  return r.tasks.map((row) => fromTaskRow(row)).filter((t) => t.status === 'running');
+  return (await get<WorkResponse>('/work?limit=100')).work.map(fromWork).filter((t) => !t.engine && (t.state === 'running' || t.state === 'waiting'));
 }
 
 /** GET /motions/library: newest first; `recentLimit` is how many not-kept ones agentd keeps. */

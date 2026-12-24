@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fromLedgerTask, fromRuntimePublic, fromSession, fromTaskRow, mergeTasks, turnsToMessages } from '../../src/domain/adapt';
-import { WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { S_5E10, T1, T2, T7 } from '../../src/mock/fixtures/ids';
+import { fromRuntimePublic, turnsToMessages } from '../../src/domain/adapt';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { turnState } from '../../src/pages/chat/stream';
 import { C1_TURNS } from '../../src/mock/fixtures/chatDemo';
 
@@ -14,19 +13,6 @@ it.each([
 ])('a reply %s says what became of it', (_, turn, word) => {
   const reply = turnsToMessages([{ ...C1_TURNS[0]!, source: 'text', ...turn }]).find((m) => m.kind === 'ai')!;
   expect(turnState(reply.state ?? 'completed')).toBe(word);
-});
-
-describe('tasks', () => {
-  const ledger = WIRE_LEDGER.find((l) => `task:${l.task_id}` === T7)!;
-
-  it('a task that agentd lists in two places is one row', () => {
-    const all = mergeTasks(WIRE_TASK_ROWS.map((r) => fromTaskRow(r)), WIRE_LEDGER.map(fromLedgerTask), WIRE_SESSIONS.map(fromSession));
-    expect(all.filter((t) => t.id === T2)).toHaveLength(1);
-    expect(all.filter((t) => t.id === `ext:${S_5E10}`)).toHaveLength(1);
-    const run = { ...ledger, task_id: 'character-run-8d03', target: 'character' };
-    const job = { ...WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!, task_id: run.task_id };
-    expect(mergeTasks([fromTaskRow(job, run)], [fromLedgerTask(run)], []).map((t) => t.id)).toEqual([T1]);
-  });
 });
 
 describe('the AI engine', () => {

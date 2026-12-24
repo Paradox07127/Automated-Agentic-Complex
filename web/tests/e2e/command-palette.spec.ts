@@ -17,7 +17,7 @@ test('⌘K search opens the selected task', async ({ page }) => {
   const options = await palette(page, '周报');
   await expect(options.filter({ hasText: '交付的文件' }).first()).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/#\/tasks\?.*sel=(job|task)%3A[\w-]+/);
+  await expect(page).toHaveURL(/#\/tasks\?.*sel=\w{16,}/);
   await expect(page.getByRole('region', { name: '详情' }).getByRole('heading', { level: 2 })).toBeVisible();
   expect(errors).toEqual([]);
 });

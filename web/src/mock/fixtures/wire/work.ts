@@ -1,167 +1,55 @@
-// Work rows as agentd sends them: tasks, ledger, deliveries, approvals, interactions, sessions.
-import type {
-  WireApproval,
-  WireDelivery,
-  WireInteraction,
-  WireLedgerTask,
-  WireSession,
-  WireTaskRow,
-} from '../../../domain/wire';
+// Work as agentd sends it: `/work`, approvals, interactions, sessions.
+import type { WireApproval, WireInteraction, WireSession, WireWork } from '../../../domain/wire';
 import { atS, DAY, NOW } from '../clock';
 import * as id from '../ids';
 
-const hex = (canonical: string) => canonical.slice(canonical.indexOf(':') + 1);
 const YESTERDAY_S = DAY / 1000;
 
-// ---- deliveries ----
+const file = (path: string, version = 1, opened = false) => ({ run_id: 'run-wrote', path, absolute_path: path.replace(/^~\//, '/Users/me/'), version, opened });
 
-const artifact = (n: number, path: string, version = 1, opened_at: number | null = null) => ({
-  artifact_id: `art-${n}`,
-  path,
-  absolute_path: path.replace(/^~\//, '/Users/me/'),
-  version,
-  opened_at,
-});
-
-const delivery = (d: Partial<WireDelivery> & Pick<WireDelivery, 'delivery_id' | 'canonical_task_id' | 'run_id' | 'generation' | 'revision' | 'state'>): WireDelivery => ({
-  delivery_version: d.generation + 1,
-  task_id: null,
-  job_id: d.canonical_task_id.startsWith('job:') ? hex(d.canonical_task_id) : null,
-  conversation_id: null,
-  character_id: id.CHARACTER,
-  source_run_id: null,
-  parent_run_id: null,
-  scope_id: null,
-  outcome: 'succeeded',
-  title: '',
-  summary: '',
-  artifacts: [],
-  produced_at: 0,
-  presented_at: null,
-  viewed_at: null,
-  redacted: false,
-  schema_version: 1,
-  kind: 'task_notice',
-  material_is_instruction: false,
-  ...d,
-});
-
-/** `personal_deliveries`. Timestamps only move forward: produced ≤ presented ≤ viewed; revision counts each step. */
-export const WIRE_DELIVERIES: WireDelivery[] = [
-  delivery({
-    delivery_id: id.DLV_T1_V1,
-    canonical_task_id: id.T1,
-    run_id: 'run-71a2',
-    conversation_id: id.C1,
-    generation: 0,
-    revision: 3,
-    state: 'viewed',
-    title: '整理本周提交周报',
-    summary: '按日期整理了 10-26 至 10-29 的 142 条提交。',
-    artifacts: [artifact(1, '~/Documents/周报/2026-W44 周报.md')],
-    produced_at: atS(14, 20),
-    presented_at: atS(14, 20),
-    viewed_at: atS(14, 21),
-  }),
-  delivery({
-    delivery_id: id.DLV_T1_V2,
-    canonical_task_id: id.T1,
-    run_id: 'run-8d03',
-    conversation_id: id.C1,
-    generation: 1,
-    revision: 3,
-    state: 'viewed',
-    title: '整理本周提交周报',
-    summary:
-      '按项目分组整理了 10-26 至 10-29 的 142 条提交：Companion 58、agentd 41、渲染管线 29、其他 14。每个项目列出主要变更和未合入的分支。',
-    artifacts: [artifact(2, '~/Documents/周报/2026-W44 周报.md', 2), artifact(3, '~/Documents/周报/提交统计.csv', 1, atS(14, 31))],
-    produced_at: atS(14, 26),
-    presented_at: atS(14, 27),
-    viewed_at: atS(14, 30),
-  }),
-  delivery({
-    delivery_id: id.DLV_T4_V1,
-    canonical_task_id: id.T4,
-    run_id: 'run-5b20',
-    generation: 0,
-    revision: 3,
-    state: 'viewed',
-    title: '生成 Metal 渲染基准报告',
-    summary: 'Metal 渲染基准：60 fps 下 p95 15.6 ms，GPU 6.1 ms。',
-    artifacts: [artifact(4, '~/Documents/报告/metal-bench-1029.md')],
-    produced_at: atS(10, 58),
-    presented_at: atS(10, 58),
-    viewed_at: atS(11, 0),
-  }),
-];
-
-const deliveryOf = (deliveryId: string) => WIRE_DELIVERIES.find((d) => d.delivery_id === deliveryId) ?? null;
-
-// ---- tasks ----
-
-export const taskRow = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_task_id' | 'title' | 'state' | 'created_at' | 'updated_at'>): WireTaskRow => {
-  const d = r.delivery ?? null;
-  return {
-    task_id: r.canonical_task_id.startsWith('task:') ? hex(r.canonical_task_id) : null,
-    job_id: r.canonical_task_id.startsWith('job:') ? hex(r.canonical_task_id) : null,
-    run_id: null,
-    source_run_id: null,
-    parent_run_id: null,
-    conversation_id: null,
-    character_id: r.canonical_task_id.startsWith('job:') ? id.CHARACTER : null,
-    generation: 0,
-    target: 'character',
-    run_count: r.run_id ? 1 : 0,
-    delivery: d,
-    revision: d?.revision ?? 0,
-    redacted: d?.redacted ?? false,
-    ...r,
-  };
-};
-
-/** `GET /agent/tasks` page, newest first (deliveries.py `_canonical`): jobs plus every ledger row as `task:<id>`. */
-export const WIRE_TASK_ROWS: WireTaskRow[] = [
-  taskRow({ canonical_task_id: id.T8, title: '给 agentd 的 /feed line 加 lane 字段', target: 'claude', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
-  taskRow({ canonical_task_id: id.T3, title: '汇总 10 月开销表', state: 'running', run_id: 'run-9c1e', created_at: atS(14, 26), updated_at: atS(14, 30) }),
-  taskRow({ canonical_task_id: id.T2, title: '修 HostLink 断线重连', target: 'codex', state: 'running', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
-  taskRow({
-    canonical_task_id: id.T1,
-    title: '整理本周提交周报',
-    state: 'waiting_user',
-    run_count: 2,
-    run_id: 'run-8d03',
-    conversation_id: id.C1,
-    generation: 1,
-    delivery: deliveryOf(id.DLV_T1_V2),
-    created_at: atS(14, 14),
-    updated_at: atS(14, 26),
-  }),
-  taskRow({
-    canonical_task_id: id.T4,
-    title: '生成 Metal 渲染基准报告',
-    state: 'succeeded',
-    run_id: 'run-5b20',
-    delivery: deliveryOf(id.DLV_T4_V1),
-    created_at: atS(10, 40),
-    updated_at: atS(11, 2),
-  }),
-  taskRow({ canonical_task_id: id.T6, title: '下载资源索引', state: 'failed', run_id: 'run-0f11', created_at: atS(10, 12), updated_at: atS(10, 15) }),
-  taskRow({ canonical_task_id: id.T7, title: '清理旧截图缓存', target: 'claude', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
-];
-
-export const ledgerRow = (l: Pick<WireLedgerTask, 'task_id' | 'target' | 'cwd' | 'title' | 'state' | 'created_at' | 'updated_at'> & Partial<WireLedgerTask>): WireLedgerTask => ({
-  mode: 'read_only',
+export const work = (w: Pick<WireWork, 'id' | 'title' | 'state' | 'created_at'> & Partial<WireWork>): WireWork => ({
+  reason: null,
+  engine: null,
+  folder: null,
   session_id: null,
-  result: null,
-  requested_by: null,
-  ...l,
+  conversation_id: null,
+  run_id: null,
+  started_at: null,
+  ended_at: null,
+  summary: '',
+  files: [],
+  withdrawn: false,
+  ...w,
 });
 
-/** `GET /tasks` ledger rows (tasks.py COLUMNS): only coding tasks dispatched from a card; external sessions are not here. */
-export const WIRE_LEDGER: WireLedgerTask[] = [
-  ledgerRow({ task_id: id.T8_LEDGER, target: 'claude', cwd: '~/demo-app/agent', title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
-  ledgerRow({ task_id: id.T2_LEDGER, target: 'codex', cwd: '~/demo-app/app', title: '修 HostLink 断线重连', state: 'running', session_id: id.S_C07A, mode: 'workspace_write', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
-  ledgerRow({ task_id: id.T7_LEDGER, target: 'claude', cwd: '~/Library/Caches', title: '清理旧截图缓存', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
+/** `GET /work`: the open ones first, the newest first; then the ended, the last ended first. */
+export const WIRE_WORK: WireWork[] = [
+  work({ id: id.T8, title: '给 agentd 的 /feed line 加 lane 字段', engine: 'claude', folder: '~/demo-app/agent', state: 'running', created_at: atS(14, 32, 10) }),
+  work({ id: id.T3, title: '汇总 10 月开销表', state: 'running', run_id: 'run-9c1e', created_at: atS(14, 26), started_at: atS(14, 26) }),
+  work({ id: id.T2, title: '修 HostLink 断线重连', engine: 'codex', folder: '~/demo-app/app', session_id: id.S_C07A, state: 'waiting', created_at: atS(14, 20), started_at: atS(14, 20) }),
+  work({
+    id: id.T1,
+    title: '整理本周提交周报',
+    state: 'waiting',
+    run_id: 'run-8d03',
+    conversation_id: id.C1,
+    created_at: atS(14, 14),
+    started_at: atS(14, 22, 5),
+    files: [file('~/Documents/周报/2026-W44 周报.md', 2), file('~/Documents/周报/提交统计.csv', 1, true)],
+  }),
+  work({
+    id: id.T4,
+    title: '生成 Metal 渲染基准报告',
+    state: 'done',
+    run_id: 'run-5b20',
+    created_at: atS(10, 40),
+    started_at: atS(10, 40),
+    ended_at: atS(10, 58),
+    summary: 'Metal 渲染基准：60 fps 下 p95 15.6 ms，GPU 6.1 ms。',
+    files: [file('~/Documents/报告/metal-bench-1029.md')],
+  }),
+  work({ id: id.T6, title: '下载资源索引', state: 'failed', run_id: 'run-0f11', created_at: atS(10, 12), started_at: atS(10, 12), ended_at: atS(10, 15) }),
+  work({ id: id.T7, title: '清理旧截图缓存', engine: 'claude', folder: '~/Library/Caches', state: 'stopped', reason: 'restart', created_at: atS(22, 31) - YESTERDAY_S, ended_at: atS(22, 40) - YESTERDAY_S }),
 ];
 
 // ---- pending ----
@@ -254,7 +142,7 @@ export const WIRE_INTERACTIONS: WireInteraction[] = [
       character_id: id.CHARACTER,
       scope_id: null,
       user_text: '帮我整理这周的提交，出一份周报',
-      job_id: id.T1.slice('job:'.length),
+      job_id: id.T1,
     },
   },
 ];
@@ -277,7 +165,7 @@ export const WIRE_SESSIONS: WireSession[] = [
     started_at: atS(14, 20),
     updated_at: atS(14, 31, 38),
     origin: null,
-    task_id: id.T2_LEDGER,
+    task_id: id.T2,
     mode: 'workspace_write',
     pinned: false,
     archived: false,

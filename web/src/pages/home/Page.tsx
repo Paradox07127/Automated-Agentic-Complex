@@ -214,7 +214,7 @@ export function HomePage() {
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
-  const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
+  const delivered = deliveriesOn && q.data ? snap.work.find((w) => (w.state === 'done' || w.state === 'failed') && w.engine === null && !w.withdrawn && w.ended_at! >= t0) : undefined;
   // A key taking focus out of the window would scroll the page itself; the list scrolls it in.
   const keepPut = (e: UIEvent<HTMLDivElement>) => e.currentTarget.scrollTo(0, 0);
   // The face turns up to a degree toward the pointer, like a watch held in the hand.
@@ -254,7 +254,7 @@ export function HomePage() {
   const banner = useMemo(() => {
     const news: NewsItem[] = [
       ...(next && nextAt ? [{ kind: t('page.news.reminder'), title: next.title, at: nextAt, go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
-      ...(delivered ? [{ kind: t('page.news.delivery'), title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
+      ...(delivered ? [{ kind: t('page.news.delivery'), title: delivered.title, at: formatClock(delivered.ended_at!), go: () => go({ page: 'tasks', sel: delivered.id }) }] : []),
     ];
     if (news.length === 0) {
       if (notice) news.push({ kind: t('common:nav.notice'), title: noticeText(notice).title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });

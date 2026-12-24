@@ -10,6 +10,7 @@ from character_agent.harness.registry import native_web
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.interactions import QuestionTurn, asked_text, said_before
 from character_agent.services.jobs import JobStore
+from character_agent.services.work_list import changed
 from infra import paths, plugins
 from infra.localtime import local_time
 from traces.trace_store import TURN_TRACE, new_span_id
@@ -33,15 +34,6 @@ class JobRunner:
             if memory.setting('results_told_from') is None:  # an earlier version kept no mark of what it had told
                 memory.set_setting('results_told_from', repr(started))
             self._recover_jobs()
-            with self.store.lock:
-                runs = [row[0] for row in self.store.db.execute(
-                    "SELECT run_id FROM character_runs WHERE task_id IS NOT NULL AND delivery_eligible=1 "
-                    "AND delivery_revoked=0 AND state IN ('completed','failed') AND ended_at>=? ORDER BY started_at",
-                    (float(memory.setting('personal_agent_started_at') or 0),))]
-            with memory.lock:
-                delivered = {row[0] for row in memory.db.execute('SELECT run_id FROM personal_deliveries')}
-            for ident in runs:
-                if ident not in delivered: self.controller.deliveries.produce(ident)
             memory.set_setting('personal_agent_started_at', repr(started))
         else:
             store = JobStore(memory)
@@ -61,50 +53,23 @@ class JobRunner:
             try: return self.resume_job(job['job_id'])
             except ValueError as refused:  # it cannot go on: what it did is told as its end
                 if str(refused) == 'plugin_off': raise  # the event comes again once tasks are on
-        self.server.feed.publish('background_job', {**event, 'source':'task_notice', 'not_user_authorization':True,
-            'run_id':job['run_id'] if job else None, 'conversation_id':job['conversation_id'] if job else None,
-            'character_id':payload.get('character_id'), 'parent_run_id':payload.get('source_run_id')})
         kind = {'succeeded': 'job_done', 'failed': 'job_failed'}.get(event['state'])
         if kind and self.server.behavior is not None:
             self.server.behavior.event(kind)
-        if job:
-            self.controller.deliveries.produce(job['run_id'])
-            if job['state'] in ('succeeded', 'failed', 'cancelled'):
-                self.interactions.retire_questions(job['job_id'])
+        if job and job['state'] in ('succeeded', 'failed', 'cancelled'):
+            self.interactions.retire_questions(job['job_id'])
         if self.server.live.active():
             self.server.live.job_updated(event['job_id'], event['state'])
-        if payload.get('source_run_id'):
-            self._settle_background_parent(payload['source_run_id'])
-
-    def _settle_background_parent(self, run_id):
-        run = self.store.get(run_id)
-        if not run or run['state'] != 'completed' or not run.get('task_id') or not isinstance(run.get('result'), dict): return
-        ids = run['result'].get('background_jobs', [])
-        if not ids: return
-        jobs = [self.controller.jobs.store.get(i) for i in ids]
-        if any(not j or j['state'] in ('running', 'queued', 'waiting_user') for j in jobs): return
-        with self._lock:
-            task = self.server.tasks.get(run['task_id'])
-            if not task or task['state'] != 'running': return
-            if all(j['state'] == 'cancelled' for j in jobs):
-                self.server.tasks.transition(task['task_id'], 'cancelled', result={'reason': 'background_work_cancelled', 'background_jobs': ids})
-                return
-            failed = any(j['state'] in ('failed', 'cancelled', 'interrupted') for j in jobs)
-            self.server.tasks.transition(task['task_id'], 'failed' if failed else 'succeeded',
-                result={'reason': 'background_work_returned', 'background_jobs': ids,
-                    'child_states': {j['job_id']: j['state'] for j in jobs}})
-        self.controller.deliveries.produce(run_id)
+        changed(self.server, event['job_id'])
 
     def _recover_job(self, job, store=None, reason='process_restarted'):
         store = store or self.controller.jobs.store
         run = self.store.get(job['run_id'])
-        task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') else None
-        if run and run['state'] == 'completed' and task:
-            store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed') else 'interrupted',
-                {'task_id': task['task_id'], 'recovered': True, 'validation': task['result']}, expected_run_id=job['run_id'])
+        if run and run['state'] == 'completed' and run['task_id']:
+            result = run['result'] or {}
+            store.settle(job['job_id'], 'failed' if result.get('ok') is False else 'succeeded', {'recovered': True, 'validation': result},
+                         expected_run_id=job['run_id'])
         else:
-            if task and task['state'] == 'running':
-                self.server.tasks.transition(task['task_id'], 'interrupted')
             store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
 
     def _recover_jobs(self):
@@ -112,17 +77,14 @@ class JobRunner:
             self._recover_job(job)
         if self.controller.jobs.store.list(states=('queued',), limit=1): self.controller.jobs.start()
         self.controller.jobs.publish()
-        for parent_id in self.controller.jobs.store.source_parents():
-            self._settle_background_parent(parent_id)
 
-    def adopt_task(self, task_id, user_request, instruction, *, source_run_id=None, **submit):
-        task = self.server.tasks.get(task_id)
-        checkpoint = self.store.load_checkpoint(task_id=task_id)
+    def adopt_task(self, work, user_request, instruction, *, source_run_id=None, **submit):
+        """A job that goes on with the last turn of a chat's piece of work."""
+        checkpoint = self.store.load_checkpoint(task_id=work['id'])
         run = self.store.get(checkpoint['run_id']) if checkpoint else None
-        if task is None or task['target'] != 'character' or run and run['character_id'] != (submit.get('character_id') or self.server.character):
-            raise ValueError('unknown_task')
+        if run and run['character_id'] != (submit.get('character_id') or self.server.character): raise ValueError('unknown_task')
         if run is None or run['run_id'] == source_run_id: raise ValueError('checkpoint_missing')
-        return self.controller.submit_job(task['title'][:200], user_request, instruction, checkpoint['scope_id'],
+        return self.controller.submit_job(work['title'][:200], user_request, instruction, checkpoint['scope_id'],
                                source_run_id=source_run_id, resume_run_id=run['run_id'], **submit)
 
     def _execute_job(self, job, cancel):
@@ -192,7 +154,7 @@ class JobRunner:
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'],
                                                                  private_workspace=private),
-            self.controller.workspace, tasks=s.tasks, backend=config['backend'], model=self.engine._model(config),
+            self.controller.workspace, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
             run_store=self.store, tools=self.tools, egress=s.egress)
         offer = runtime.offer('background', knowledge,
@@ -220,18 +182,27 @@ class JobRunner:
             status = 'cancelled' if not current() else 'failed' if answer.error else 'completed'
             s._step(trace, "model.usage", span, attrs=self.controller.engine.meter(
                 'background_job', config, answer.model, status, answer.usage, answer.cost_usd, round((time.monotonic() - started) * 1000)))
-            task = s.tasks.get(answer.task_id) if answer.task_id else None
             run = self.store.get(job['run_id']) or {}
             failure = (run.get('result') or {}).get('failure') or {} if answer.error else {}
-            return {'job_state': 'cancelled' if not current() else 'waiting_user' if run.get('state') == 'waiting_user' else 'failed' if answer.error else task['state'] if task else 'succeeded',
-                    'run_id': job['run_id'], 'task_id': answer.task_id, 'reply': answer.text,
+            return {'job_state': 'cancelled' if not current() else 'waiting_user' if run.get('state') == 'waiting_user' else 'failed' if answer.error or (answer.result or {}).get('ok') is False else 'succeeded',
+                    'run_id': job['run_id'], 'reply': answer.text,
                     'error': answer.error, 'reason': failure.get('code') if failure.get('code') in JOB_FAILURE_REASONS else None,
                     'validation': answer.result}
         finally:
             runtime.close()
             with self._lock: self.controller._background_runtimes.pop(job['run_id'], None)
 
-    def send(self, ident, said, meant='', *, said_in=None, shown=None):
+    def join_chat(self, run_ids, words):
+        """The user's words into a task's chat turn under way."""
+        runtime, taken = self.controller.runtime, []
+        with runtime._lock if runtime else self._lock:
+            under_way = runtime and runtime.active and runtime.active.run_id in run_ids
+        if under_way:
+            runtime.steer(ADDED_NOTE + words, lambda accepted, code: taken.append(accepted))
+        if taken != [True]: raise ValueError('character_busy')
+        return 'joined'
+
+    def send(self, ident, said, meant='', *, said_in=None, shown=None, use_current_backend=False):
         """The user's word into a job, whatever it does now; what became of it is a key of services.work.SENT."""
         jobs, words = self.controller.jobs, '\n'.join(filter(None, (said, meant)))
         if jobs is None: raise ValueError('plugin_off')
@@ -240,7 +211,7 @@ class JobRunner:
         state, word_id = jobs.store.add(ident, run_id, said, meant, said_in, shown)
         if state is None:
             if question: meant = '\n'.join(filter(None, (meant, said_before(question), asked_text(question))))
-            self.resume_job(ident, text=said, meant=meant, said_in=said_in, shown=shown, use_current_backend=question is not None)
+            self.resume_job(ident, text=said, meant=meant, said_in=said_in, shown=shown, use_current_backend=use_current_backend or question is not None)
             return 'answered' if question else 'resumed'
         if state == 'queued': return 'joined'
         taken = []

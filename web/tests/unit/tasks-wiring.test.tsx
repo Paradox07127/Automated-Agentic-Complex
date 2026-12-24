@@ -2,10 +2,9 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
-import type { TasksListPage } from '../../src/data/tasksBase';
 import { settled } from './settled';
-import { APPROVALS, NOW, pick, QUESTIONS, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { A1, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
+import { APPROVALS, NOW, pick, QUESTIONS, WIRE_INTERACTIONS, WIRE_SESSIONS, WIRE_WORK, work } from '../../src/mock/fixtures';
+import { A1, Q1, S_C07A, T1, T2, T3, T4, T6, T8 } from '../../src/mock/fixtures/ids';
 import { WIRE_WORK_APPROVAL } from './workApproval';
 import { pluginsOn, pluginsReset } from './plugins';
 import { installBridge, mountTasksPage, row } from './tasksPageMount';
@@ -24,18 +23,18 @@ afterEach(() => {
   pluginsReset();
 });
 
-const wireRow = (id: string) => WIRE_TASK_ROWS.find((r) => r.canonical_task_id === id)!;
 const refuse = (status: number, code: string): AgentdResponse<unknown> => ({ status, body: { error: code }, error: { code } });
-const listed = (tasks: unknown[], next_cursor: string | null = null) => ({ status: 200, body: { tasks, next_cursor } });
-const isList = (m: string, p: string) => m === 'GET' && p.startsWith('/agent/tasks?');
+const listed = (work: unknown[], next_cursor: string | null = null) => ({ status: 200, body: { work, next_cursor } });
+const isList = (m: string, p: string) => m === 'GET' && p.startsWith('/work?');
 const bar = () => screen.findByRole('group', { name: '任务操作' });
 const key = async (name: string | RegExp) => within(await bar()).findByRole('button', { name });
 /** An older finished task's row, `n` hours before T6's. */
 const older = (n: number) => {
-  const hex = n.toString(16).padStart(32, '0');
-  const t6 = wireRow(T6);
-  return { ...t6, canonical_task_id: `job:${hex}`, job_id: hex, run_id: null, run_count: 0, title: `旧任务 ${n}`, created_at: t6.created_at - 3600 * n, updated_at: t6.updated_at - 3600 * n };
+  const t6 = pick(WIRE_WORK, T6);
+  return { ...t6, id: n.toString(16).padStart(32, '0'), run_id: null, title: `旧任务 ${n}`, created_at: t6.created_at - 3600 * n, ended_at: t6.ended_at! - 3600 * n };
 };
+const sel = (router: ReturnType<typeof mountTasksPage>['router']) => (router.state.location.search as { sel?: string }).sel;
+const toasts = () => [...document.querySelectorAll('[data-stub="Toast"]')].map((t) => t.textContent);
 
 describe('stopping a task', () => {
   const confirmStop = async () => {
@@ -43,68 +42,210 @@ describe('stopping a task', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '停止任务' }));
   };
 
-  it('asks first, interrupts the coding session once and stays busy until agentd answers', async () => {
+  it('asks first, stops the coding session once and stays busy until agentd answers', async () => {
     let land!: (r: AgentdResponse<unknown>) => void;
-    const { writes } = installBridge((_, p) => (p.endsWith('/interrupt') ? new Promise((r) => (land = r)) : null));
+    const { writes } = installBridge((_, p) => (p.endsWith('/stop') ? new Promise((r) => (land = r)) : null));
     mountTasksPage(`&sel=${T2}`);
     fireEvent.click(await key('停止任务'));
     expect(writes()).toEqual([]);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '停止任务' }));
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/sessions/${S_C07A}/interrupt`, body: undefined }]));
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/work/${T2}/stop`, body: undefined }]));
     fireEvent.click(await key('停止任务'));
     expect(screen.queryByRole('dialog')).toBeNull();
-    await act(async () => land({ status: 200, body: {} }));
+    await act(async () => land({ status: 202, body: { id: T2, stopped: true } }));
     expect(await screen.findByText(/已停止「/)).toBeTruthy();
   });
 
-  it('stops a coding task by the task while Agent Sessions is off and lists no session', async () => {
-    const { writes } = installBridge((m, p) => (m === 'GET' && p.startsWith('/sessions') ? { status: 200, body: { sessions: [] } } : null));
-    mountTasksPage(`&sel=${T2}`);
+  it.each([['a background job', T3], ['a chat’s task', 'character-run-1'], ['a coding session', T2], ['a dispatch not begun', T8]])('%s stops through the one route', async (_, id) => {
+    const { writes } = installBridge((m, p) => (isList(m, p) ? listed([...WIRE_WORK, work({ id: 'character-run-1', title: '存成表格', state: 'running', run_id: 'run-1', created_at: NOW / 1000 })])
+      : p.endsWith('/stop') ? { status: 202, body: { id, stopped: true } } : null));
+    mountTasksPage(`&sel=${id}`);
     await confirmStop();
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/tasks/${wireRow(T2).task_id}/cancel`, body: {} }]));
+    await waitFor(() => expect(writes().map((w) => w.path)).toEqual([`/work/${id}/stop`]));
+    await waitFor(() => expect(row(id)?.textContent).toContain('已停止'));
   });
 
-  it('a job agentd did not cancel is not said to be stopped', async () => {
-    installBridge((_, p) => (p.endsWith('/cancel') ? { status: 200, body: { cancelled: false } } : null));
+  it('work that had ended already is not said to be stopped', async () => {
+    installBridge((_, p) => (p.endsWith('/stop') ? { status: 202, body: { id: T3, stopped: false } } : null));
     mountTasksPage(`&sel=${T3}`);
     await confirmStop();
-    expect(await screen.findByText(/未能停止该任务/)).toBeTruthy();
+    expect(await screen.findByText(/该任务已结束，无需停止/)).toBeTruthy();
     expect(screen.queryByText(/已停止「汇总 10 月开销表/)).toBeNull();
   });
 });
 
-describe('a finished task', () => {
-  const doneJob = (m: string, p: string) => (isList(m, p) ? listed(WIRE_TASK_ROWS.map((r) => (r.canonical_task_id === T1 ? { ...r, state: 'succeeded' } : r))) : null);
-  const send = async (text: string) => {
-    fireEvent.click(await key('补充说明并继续'));
+describe('a word to a task', () => {
+  const write = async (text: string) => {
     fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: text } });
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
   };
+  const send = async (text: string) => {
+    fireEvent.click(await key('补充说明并继续'));
+    await write(text);
+  };
 
-  it('is in 已完成 with its files, waits for nothing, and goes on with a note', async () => {
-    const { writes } = installBridge((m, p) => doneJob(m, p) ?? (p === '/agent/interactions' ? { status: 200, body: { interactions: [] } } : null));
-    mountTasksPage(`&sel=${T1}`);
+  it('to a finished one: it is in 已完成 with its files, waits for nothing, and goes on with the note', async () => {
+    const { writes } = installBridge();
+    mountTasksPage(`&sel=${T4}`);
     expect(await screen.findByRole('group', { name: '产物' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /历史/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(await bar()).queryByRole('button', { name: /接受|驳回|验收/ })).toBeNull();
     expect(writes()).toEqual([]);
     await send('按作者拆一列');
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/jobs/${T1.slice(4)}/resume`, body: { text: '按作者拆一列', use_current_backend: true } }]));
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/work/${T4}/send`, body: { text: '按作者拆一列', use_current_backend: true } }]));
   });
 
-  it('of an agent takes the note in its own session', async () => {
+  it('to one under way goes with F, and answers no approval', async () => {
+    const { writes } = installBridge();
+    mountTasksPage(`&sel=${T3}`);
+    await screen.findByRole('heading', { name: '汇总 10 月开销表' });
+    fireEvent.keyDown(document, { key: 'f' });
+    await write('金额保留两位小数');
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/work/${T3}/send`, body: { text: '金额保留两位小数' } }]));
+  });
+
+  it.each(['done', 'stopped'] as const)('to an agent’s that is %s takes the same route', async (state) => {
     const id = '9c0d1e2f3a4b5c6d';
-    const task = { task_id: id, requested_by: null, target: 'codex', cwd: '/w/app', title: '修重连测试', mode: 'workspace_write', state: 'succeeded', session_id: S_C07A, created_at: NOW / 1000 - 600, updated_at: NOW / 1000 - 60, result: null };
-    const session = { session_id: S_C07A, own: true, target: 'codex', cwd: '/w/app', title: '修重连测试', state: 'idle', last_line: null, started_at: null, updated_at: NOW / 1000 - 60, task_id: id, mode: 'workspace_write', pinned: false, archived: false, revision: 1, capabilities: [] };
-    const { writes } = installBridge((m, p) => {
-      if (m !== 'GET') return p.endsWith('/messages') ? { status: 202, body: {} } : null;
-      if (p === '/tasks') return { status: 200, body: { tasks: [task] } };
-      if (p.startsWith('/tasks/')) return { status: 200, body: { task } };
-      return p === '/sessions' ? { status: 200, body: { sessions: [session] } } : null;
-    });
-    mountTasksPage(`&sel=task:${id}`);
+    const { writes } = installBridge((m, p) => (isList(m, p) ? listed([work({ id, title: '修重连测试', engine: 'codex', session_id: S_C07A, state, created_at: NOW / 1000 - 600, ended_at: NOW / 1000 - 60 })])
+      : p.endsWith('/send') ? { status: 202, body: { id, sent: 'resumed' } } : null));
+    mountTasksPage(`&sel=${id}`);
     await send('再补一条测试');
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/sessions/${S_C07A}/messages`, body: { text: '再补一条测试' } }]));
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/work/${id}/send`, body: { text: '再补一条测试' } }]));
+  });
+
+  it('a chat’s task goes on as a new piece of work, and the page follows it there', async () => {
+    const chat = work({ id: 'character-run-1', title: '存成表格', state: 'stopped', reason: 'user_cancelled_task', run_id: 'run-1', created_at: NOW / 1000 - 600, ended_at: NOW / 1000 - 60 });
+    const next = work({ id: 'f'.repeat(32), title: '存成表格', state: 'running', run_id: 'bg-1', created_at: NOW / 1000 });
+    let rows = [chat];
+    installBridge((m, p) => (isList(m, p) ? listed(rows) : p === `/work/${chat.id}/send` ? ((rows = [next]), { status: 202, body: { id: next.id, sent: 'resumed' } }) : null));
+    const { router } = mountTasksPage(`&tab=done&sel=${chat.id}`);
+    await send('再加一列合计');
+    await waitFor(() => expect(sel(router)).toBe(next.id));
+    await waitFor(() => expect(row(next.id)?.getAttribute('aria-pressed')).toBe('true'));
+    expect(screen.getByRole('tab', { name: /^进行中/ }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('the old id leaving the list before the answer moves neither the page nor the words', async () => {
+    const chat = work({ id: 'character-run-1', title: '存成表格', state: 'done', run_id: 'run-1', created_at: NOW / 1000 - 600, ended_at: NOW / 1000 - 60 });
+    const next = work({ id: 'f'.repeat(32), title: '存成表格', state: 'running', run_id: 'bg-1', created_at: NOW / 1000 });
+    let rows = [chat, pick(WIRE_WORK, T4)];
+    let answer!: () => void;
+    const { emit } = installBridge((m, p) => (isList(m, p) ? listed(rows)
+      : p === `/work/${chat.id}/send` ? new Promise((r) => (answer = () => r({ status: 202, body: { id: next.id, sent: 'resumed' } }))) : null));
+    const { router } = mountTasksPage('&tab=done');
+    await send('再加一列合计');
+    rows = [next, pick(WIRE_WORK, T4)];
+    act(() => emit('work', { id: chat.id, state: null, run_id: null, conversation_id: null }));
+    await waitFor(() => expect(row(chat.id)).toBeNull(), { timeout: 3000 });
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^补充要求/).value).toBe('再加一列合计');
+    await act(async () => answer());
+    await waitFor(() => expect(sel(router)).toBe(next.id));
+    expect(screen.queryByLabelText(/^补充要求/)).toBeNull();
+  });
+
+  it('to one another window has gone on with keeps the words once the list is read without it', async () => {
+    const chat = work({ id: 'character-run-1', title: '存成表格', state: 'done', run_id: 'run-1', created_at: NOW / 1000 - 600, ended_at: NOW / 1000 - 60 });
+    let rows = [chat, pick(WIRE_WORK, T4)];
+    installBridge((m, p) => (isList(m, p) ? listed(rows) : p.endsWith('/send') ? ((rows = rows.slice(1)), refuse(404, 'unknown_work')) : null));
+    mountTasksPage(`&sel=${chat.id}`);
+    await send('再加一列合计');
+    await waitFor(() => expect(toasts().at(-1)).toMatch(/另一个窗口/));
+    await waitFor(() => expect(row(chat.id)).toBeNull());
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^补充要求/).value).toBe('再加一列合计');
+    expect(screen.getByRole('heading', { name: '存成表格' })).toBeTruthy();
+  });
+
+  it.each([['named', `&sel=${T3}`], ['the first row', '&tab=run']])('stays while the work ends (%s)', async (_, search) => {
+    const t3 = pick(WIRE_WORK, T3);
+    let rows = [t3, pick(WIRE_WORK, T4)];
+    const { emit } = installBridge((m, p) => (isList(m, p) ? listed(rows) : m === 'GET' && p === '/approvals' ? { status: 200, body: { approvals: [] } }
+      : m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [] } } : null));
+    mountTasksPage(search);
+    await screen.findByRole('heading', { name: t3.title });
+    fireEvent.keyDown(document, { key: 'f' });
+    fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: '金额保留两位小数' } });
+    rows = [{ ...t3, state: 'done', ended_at: NOW / 1000 }, pick(WIRE_WORK, T4)];
+    act(() => emit('work', { id: T3, state: 'done', run_id: t3.run_id, conversation_id: null }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /历史/ }).getAttribute('aria-selected')).toBe('true'), { timeout: 3000 });
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^补充要求/).value).toBe('金额保留两位小数');
+  });
+
+  it('stays while its approval is decided', async () => {
+    installBridge((m, p) => (m === 'GET' && p === '/approvals' ? { status: 200, body: { approvals: [WIRE_WORK_APPROVAL] } } : null));
+    mountTasksPage(`&sel=${T3}`);
+    const deny = await screen.findByRole('button', { name: /^拒绝/ });
+    fireEvent.keyDown(document, { key: 'f' });
+    fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: '金额保留两位小数' } });
+    fireEvent.click(deny);
+    await waitFor(() => expect(toasts().at(-1)).toMatch(/^已拒绝/));
+    await settled();
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^补充要求/).value).toBe('金额保留两位小数');
+  });
+
+  it.each([['the user’s own', S_C07A], ['a dispatched one', '9c0d1e2f3a4b5c6d']])('to a session stays when its turn ends (%s)', async (_, id) => {
+    const session = pick(WIRE_SESSIONS.map((s) => ({ ...s, id: s.session_id })), S_C07A);
+    const running = work({ id, title: '修断线', engine: 'codex', session_id: S_C07A, state: 'running', created_at: NOW / 1000 - 600, started_at: NOW / 1000 - 600 });
+    let rows = [running, pick(WIRE_WORK, T3)];
+    const { emit } = installBridge((m, p) => (isList(m, p) ? listed(rows) : m === 'GET' && p === '/sessions' ? { status: 200, body: { sessions: [session] } }
+      : m === 'GET' && p === '/approvals' ? { status: 200, body: { approvals: [] } } : m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [] } } : null));
+    mountTasksPage(`&tab=run&sel=${id}`);
+    const field = () => screen.getByLabelText<HTMLInputElement>('向智能体会话发送消息');
+    await screen.findByRole('heading', { name: '修断线' });
+    fireEvent.change(field(), { target: { value: '再补一条测试' } });
+    rows = [{ ...running, state: 'done', ended_at: NOW / 1000 }, pick(WIRE_WORK, T3)];
+    act(() => emit('work', { id, state: 'done', run_id: null, conversation_id: null }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /历史/ }).getAttribute('aria-selected')).toBe('true'), { timeout: 3000 });
+    // The user's own session takes the next word in the same field; a dispatched one goes on with a note.
+    expect((id === S_C07A ? field() : await screen.findByLabelText<HTMLTextAreaElement>(/^补充要求/)).value).toBe('再补一条测试');
+  });
+
+  it('waits in its note while another tab or another page is shown, until it is sent', async () => {
+    const { writes } = installBridge();
+    mountTasksPage(`&sel=${T4}`);
+    fireEvent.click(await key('补充说明并继续'));
+    fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: '按作者拆一列' } });
+    fireEvent.click(screen.getByRole('tab', { name: /^进行中/ }));
+    await waitFor(() => expect(screen.queryByLabelText(/^补充要求/)).toBeNull());
+    cleanup();
+    mountTasksPage(`&sel=${T4}`);
+    expect((await screen.findByLabelText<HTMLTextAreaElement>(/^补充要求/)).value).toBe('按作者拆一列');
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    cleanup();
+    mountTasksPage(`&sel=${T4}`);
+    await key('补充说明并继续');
+    expect(screen.queryByLabelText(/^补充要求/)).toBeNull();
+  });
+
+  it('to an agent’s whose session was deleted is not offered', async () => {
+    const id = '9c0d1e2f3a4b5c6d';
+    installBridge((m, p) => (isList(m, p) ? listed([work({ id, title: '修断线', engine: 'codex', session_id: 'own:gone', state: 'done', conversation_id: 'c1', created_at: NOW / 1000 - 600, ended_at: NOW / 1000 - 60 })]) : null));
+    mountTasksPage(`&sel=${id}`);
+    await screen.findByRole('heading', { name: '修断线' });
+    await key('在对话中打开');
+    expect(screen.queryByRole('button', { name: '补充说明并继续' })).toBeNull();
+  });
+
+  it.each([
+    ['plugin_off', /已关闭.*「功能」/],
+    ['scope_revoked', /授权已撤销/],
+    ['checkpoint_missing', /断点进度/],
+    ['already_answered', /已经回答过/],
+    ['job_not_resumable', /另一个窗口/],
+    ['archived', /取消归档/],
+    ['not_started', /批准卡/],
+    ['character_busy', /稍后再发/],
+    ['session_busy', /等待结束后发送/],
+    ['session_unknown', /已删除/],
+  ])('refused with %s says why, keeps what was typed and reads the list again', async (code, words) => {
+    const { calls } = installBridge((_, p) => (p.endsWith('/send') ? refuse(409, code) : null));
+    mountTasksPage(`&sel=${T4}`);
+    fireEvent.click(await key('补充说明并继续'));
+    const reads = calls.filter((c) => isList(c.method, c.path)).length;
+    await write('再来一次');
+    await waitFor(() => expect(toasts().at(-1)).toMatch(words));
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^补充要求/).value).toBe('再来一次');
+    await waitFor(() => expect(calls.filter((c) => isList(c.method, c.path)).length).toBeGreaterThan(reads));
   });
 });
 
@@ -131,7 +272,7 @@ describe('approvals and questions', () => {
     await settled();
     fireEvent.click(deny);
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/approvals/${WIRE_WORK_APPROVAL.request_id}/decision`, body: { generation: WIRE_WORK_APPROVAL.generation, decision: 'deny' } }]));
-    await waitFor(() => expect([...document.querySelectorAll('[data-stub="Toast"]')].at(-1)?.textContent).toBe('已拒绝 │ 角色'));
+    await waitFor(() => expect(toasts().at(-1)).toBe('已拒绝 │ 角色'));
   });
 
   it('text typed under her question is sent as the answer', async () => {
@@ -153,7 +294,7 @@ describe('approvals and questions', () => {
     expect(document.activeElement).toBe(options[1]);
     fireEvent.keyDown(options[1]!, { key: 'ArrowUp' });
     fireEvent.keyDown(options[0]!, { key: 'ArrowUp' });
-    expect((router.state.location.search as { sel?: string }).sel).toBe(T1);
+    expect(sel(router)).toBe(T1);
   });
 
   it('an answer inside a task keeps that task open: what is typed next goes to it', async () => {
@@ -162,7 +303,7 @@ describe('approvals and questions', () => {
     fireEvent.click(await screen.findByRole('radio', { name: '包含' }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     await screen.findAllByText(/^已回答/, { selector: '[data-stub="Toast"] *' });
-    expect((router.state.location.search as { sel?: string }).sel).toBe(T1);
+    expect(sel(router)).toBe(T1);
   });
 
   it('an answer sent as its task is left does not bring that task back', async () => {
@@ -175,7 +316,7 @@ describe('approvals and questions', () => {
     fireEvent.click(row(T2)!);
     await screen.findByText(/^已回答：全组/);
     expect(writes()).toMatchObject([{ path: `/agent/interactions/${Q1}/answer`, body: { answers: { scope: ['全组'] } } }]);
-    expect((router.state.location.search as { sel?: string }).sel).toBe(T2);
+    expect(sel(router)).toBe(T2);
   });
 
   it('Enter in the rename dialog of a session saves its new name', async () => {
@@ -191,7 +332,7 @@ describe('approvals and questions', () => {
 
   it('取消请求 on a question no listed task holds dismisses it at its version', async () => {
     const [q] = WIRE_INTERACTIONS;
-    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [{ ...q, run_id: null, data: { ...q!.data, job_id: null } }] } } : null));
+    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [{ ...q, run_id: 'run-gone', data: { ...q!.data, job_id: null } }] } } : null));
     mountTasksPage(`&sel=${Q1}`);
     fireEvent.click(await screen.findByRole('button', { name: '取消请求' }));
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/dismiss`, body: { expected_version: q!.revision } }]));
@@ -237,26 +378,23 @@ describe('the list follows agentd', () => {
     const before = reads();
     act(() => emit('approval'));
     for (let i = 0; i < 10; i += 1) {
-      act(() => emit('delivery'));
+      act(() => emit('work'));
       await act(() => vi.advanceTimersByTimeAsync(100));
     }
     expect(reads()).toBe(before + 1);
   });
 
-  it('reads again when agentd announces the end of a coding task, not for her own lines', async () => {
+  it('reads again when the feed is back after a loss', async () => {
     vi.mocked(Date.now).mockRestore();
     vi.useFakeTimers();
-    const { calls, emit } = installBridge();
+    const { calls, lose } = installBridge();
     mountTasksPage();
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    const reads = () => calls.filter((c) => isList(c.method, c.path)).length;
-    const before = reads();
-    act(() => emit('announce', { kind: 'reminder' }));
+    const reads = () => calls.filter((c) => c.method === 'GET').map((c) => c.path).slice(before);
+    const before = calls.length;
+    act(() => lose());
     await act(() => vi.advanceTimersByTimeAsync(1500));
-    expect(reads()).toBe(before);
-    act(() => emit('announce', { kind: 'dispatch_done' }));
-    await act(() => vi.advanceTimersByTimeAsync(1500));
-    expect(reads()).toBe(before + 1);
+    expect(reads()).toEqual(expect.arrayContaining(['/work?limit=100', '/approvals', '/agent/interactions', '/timed']));
   });
 
   it('a reminder leaves 定时 when it goes off', async () => {
@@ -272,45 +410,56 @@ describe('the list follows agentd', () => {
 
   it('a running task that fails while another is shown says so; 查看 opens it', async () => {
     let state = 'running';
-    const { emit } = installBridge((m, p) => (isList(m, p) ? listed(WIRE_TASK_ROWS.map((r) => (r.canonical_task_id === T3 ? { ...r, state } : r))) : null));
+    const { emit } = installBridge((m, p) => (isList(m, p) ? listed(WIRE_WORK.map((w) => (w.id === T3 ? { ...w, state, ended_at: state === 'failed' ? NOW / 1000 : null } : w))) : null));
     mountTasksPage(`&tab=run&sel=${T2}`);
     await waitFor(() => expect(row(T3)).not.toBeNull());
     expect(screen.queryByText(NOTICE)).toBeNull();
     state = 'failed';
-    act(() => emit('task'));
+    act(() => emit('work'));
     const notice = await screen.findByText(NOTICE);
     fireEvent.click(within(notice.closest<HTMLElement>('[role="alert"]')!).getByRole('button', { name: '查看' }));
     await waitFor(() => expect(row(T3)?.getAttribute('aria-pressed')).toBe('true'));
     expect(screen.getByRole('tab', { name: '历史记录' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('a row a new task pushes onto the second page stays listed', async () => {
-    const last = WIRE_TASK_ROWS.at(-1)!;
-    const fresh = { ...last, canonical_task_id: `job:${'e'.repeat(32)}`, job_id: 'e'.repeat(32), run_id: null, title: '新任务' };
+  it('a change of many pieces at once reads every page again, though the later ones were just read', async () => {
+    let taken = false;
+    const { emit } = installBridge((m, p) => (!isList(m, p) ? null : p.includes('cursor=') ? listed(taken ? [] : [older(1)]) : listed(WIRE_WORK, 'c2')));
+    mountTasksPage('&tab=done');
+    await waitFor(() => expect(row(older(1).id)).toBeTruthy());
+    taken = true;
+    act(() => emit('work', { id: null, state: null, run_id: null, conversation_id: null }));
+    await waitFor(() => expect(row(older(1).id)).toBeNull(), { timeout: 3000 });
+  });
+
+  it('a row a new task pushes onto the second page stays listed, once', async () => {
+    const last = WIRE_WORK.at(-1)!;
+    const fresh = work({ id: 'e'.repeat(32), title: '新任务', state: 'done', created_at: NOW / 1000, ended_at: NOW / 1000 });
     let added = false;
     const { emit } = installBridge((m, p) =>
       !isList(m, p) ? null
-      : p.includes('cursor=') ? listed(added ? [last, older(1)] : [older(1)])
-      : added ? listed([fresh, ...WIRE_TASK_ROWS.slice(0, -1)], 'c3') : listed(WIRE_TASK_ROWS, 'c2'));
+      : p.includes('cursor=') ? listed([last, older(1)])
+      : added ? listed([...WIRE_WORK.slice(0, 4), fresh, ...WIRE_WORK.slice(4, -1)], 'c3') : listed(WIRE_WORK, 'c2'));
     const { client } = mountTasksPage('&tab=done');
-    const titles = () => client.getQueriesData<TasksListPage>({ queryKey: ['tasks-page'] }).flatMap(([, b]) => b?.tasks?.map((t) => t.title) ?? []);
-    await waitFor(() => expect(titles()).toContain('旧任务 1'));
+    const rows = (id: string) => document.querySelectorAll(`[data-row="${id}"]`).length;
+    await waitFor(() => expect(rows(older(1).id)).toBe(1));
+    expect(rows(last.id)).toBe(1);
     added = true;
-    act(() => emit('task'));
-    await waitFor(() => expect(titles()).toContain('新任务'), { timeout: 3000 });
+    act(() => emit('work'));
+    await waitFor(() => expect(rows(fresh.id)).toBe(1), { timeout: 3000 });
     await waitFor(() => expect(client.isFetching()).toBe(0));
-    expect(titles()).toContain(last.title);
+    expect(rows(last.id)).toBe(1);
   });
 
   it('a later page that fails says the list is incomplete', async () => {
-    installBridge((m, p) => (!isList(m, p) ? null : p.includes('cursor=') ? refuse(500, 'internal') : listed(WIRE_TASK_ROWS, 'c2')));
+    installBridge((m, p) => (!isList(m, p) ? null : p.includes('cursor=') ? refuse(500, 'internal') : listed(WIRE_WORK, 'c2')));
     mountTasksPage();
     expect(await screen.findByText(/^读取较早的任务失败/)).toBeTruthy();
   });
 
   it('history: a search lists every hit, and an address opens a task past the first screenful', async () => {
-    installBridge((m, p) => (isList(m, p) ? listed([...WIRE_TASK_ROWS, ...Array.from({ length: 25 }, (_, i) => older(i + 1))]) : null));
-    mountTasksPage(`&tab=done&sel=${older(25).canonical_task_id}`);
+    installBridge((m, p) => (isList(m, p) ? listed([...WIRE_WORK, ...Array.from({ length: 25 }, (_, i) => older(i + 1))]) : null));
+    mountTasksPage(`&tab=done&sel=${older(25).id}`);
     expect(await screen.findByRole('heading', { name: '旧任务 25' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('搜索历史任务'), { target: { value: '旧任务' } });
     const list = within(screen.getByRole('region', { name: '任务列表' }));

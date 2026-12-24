@@ -9,6 +9,7 @@ from types import SimpleNamespace as NS
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.worklog import WorkLogService
+from character_agent.services.store import RunStore
 from infra.store import open_activity, open_store
 from sessions.coding_log import CodingLog
 from models.usage import UsageMeter
@@ -82,15 +83,17 @@ class WorkLogCase(unittest.TestCase):
         self.obs = Observations(activity)
         memory = Memory(self.db, lock=self.lock, clock=lambda: self.now)
         memory.paused = lambda: self.paused
+        self.runs = RunStore(Path(self.tmp.name) / "runs.sqlite")
+        self.addCleanup(self.runs.close)
         self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "screenshots",
                                           "background_screenshots"), True)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, tasks=TaskLedger(self.db, lock=self.lock), timeline=None, episodes=Episodes(self.db, self.lock),
+                         models=None, attention=None, tasks=TaskLedger(self.db, lock=self.lock), runs=self.runs, timeline=None, episodes=Episodes(self.db, self.lock),
                          spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
                          consent=NS(snapshot=lambda: (self.permissions, 0)),
                          kept_allowed=lambda requires: all(self.permissions.get(kind) for kind in requires),
                          screen_paused=lambda: self.hidden, observation_paused=lambda: self.hidden)
-        self.told, self.runs = [], {}
+        self.told = []
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
 
         def run(purpose, *args, **kwargs):

@@ -7,10 +7,10 @@ from brain.egress import redact
 LOG = logging.getLogger(__name__)
 DONE_LIFE = 20.0
 BRIEF_LIFE = 30.0
-DELIVERY_LIFE = 30.0  # from its production: an older one is no news
+DELIVERY_LIFE = 30.0  # from the end of the work: an older one is no news
 NOTES_KEEP = 512
 SAFETY_READ = 30.0  # seconds between full reads without an event
-STACK_EVENTS = ("approval", "task", "delivery", "agent_interaction", "timed")
+STACK_EVENTS = ("approval", "work", "agent_interaction", "timed")
 
 
 class Unavailable(Exception):
@@ -21,16 +21,12 @@ def ms(seconds):
     return round((seconds or 0) * 1000)
 
 
-def _is_hidden(row):
-    return row.get("redacted") is True or (row.get("delivery") or {}).get("redacted") is True
-
-
 def _note(kind, text, session_id=None, trace_id=None, **task):
     return {"kind": kind, "text": text, "session_id": session_id, "trace_id": trace_id, **task}
 
 
 class StackView:
-    """The cards the bubble draws, and a delivery's title for the shell's sound and system notification."""
+    """The cards the bubble draws, and the title of ended work for the shell's sound and system notification."""
 
     def __init__(self, feed, sources, notify, inbox, clock=time.time):
         """A source gives a list, None when agentd runs without it, or Unavailable."""
@@ -51,7 +47,7 @@ class StackView:
         with self._lock:
             now = self._clock()
             for read, sync in (("approvals", self._sync_approvals), ("questions", self._sync_questions),
-                               ("tasks", self._sync_deliveries), ("reminders", self._sync_reminders)):
+                               ("work", self._sync_deliveries), ("reminders", self._sync_reminders)):
                 try:
                     rows = getattr(self._sources, read)()
                 except Unavailable:
@@ -75,21 +71,17 @@ class StackView:
              "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in rows])
 
     def _sync_deliveries(self, rows, now):
-        rows = [row for row in rows if row.get("delivery")]
-        hidden = {f"d-{row['delivery']['delivery_id']}" for row in rows if _is_hidden(row)}
-        self._notes = [x for x in self._notes if x not in hidden]
-        self._let_go("d-", {f"d-{row['delivery']['delivery_id']}" for row in rows})
+        self._let_go("d-", {f"d-{row['run_id']}" for row in rows})
         fresh = []
         for row in rows:
-            d = row["delivery"]
-            ident, until = f"d-{d['delivery_id']}", d["produced_at"] + DELIVERY_LIFE
-            if _is_hidden(row) or until <= now or ident in self._away or d["state"] != "produced" and ident not in self._entries:
+            ident, until = f"d-{row['run_id']}", row["ended_at"] + DELIVERY_LIFE
+            if row["withdrawn"] or until <= now or ident in self._away:
                 continue
-            title, task = row.get("title") or d.get("title") or "", d.get("canonical_task_id") or row["canonical_task_id"]
+            title, task = row["title"], f"{row['kind']}:{row['id']}"
             level = "error" if row["state"] == "failed" else "done"
             fresh.append({"card": {"id": ident, "kind": "delivery", "title": title, "task_id": task},
-                          "key": (d["revision"], d["generation"]), "at": ms(d["produced_at"]), "until": until,
-                          "run_id": d.get("run_id") or row.get("run_id"), "level": level, "note": _note(level, title, task_id=task)})
+                          "key": row["ended_at"], "at": ms(row["ended_at"]), "until": until,
+                          "run_id": row["run_id"], "level": level, "note": _note(level, title, task_id=task)})
         self._sync("deliveries", fresh)
 
     def _sync_reminders(self, rows, now):

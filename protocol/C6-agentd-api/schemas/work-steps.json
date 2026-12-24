@@ -5,7 +5,8 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Its runs, the last first."
     },
     "steps": {
       "type": "array",
@@ -45,19 +46,12 @@
         "failure"
       ],
       "additionalProperties": false
-    },
-    "interrupted_reason": {
-      "type": [
-        "string",
-        "null"
-      ]
     }
   },
   "required": [
     "run_ids",
     "steps",
-    "failed",
-    "interrupted_reason"
+    "failed"
   ],
   "additionalProperties": false,
   "examples": [
@@ -72,8 +66,7 @@
           "status": "completed"
         }
       ],
-      "failed": null,
-      "interrupted_reason": null
+      "failed": null
     }
   ]
 }

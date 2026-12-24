@@ -53,8 +53,6 @@
   "actions": {
     "incomplete": "Couldn’t finish the action, and the cause is unknown. Try again later, or copy the diagnostics to report it",
     "incompleteWith": "Couldn’t finish the action: {{message}}",
-    "nothingToStop": "This task has no run to stop",
-    "cannotNote": "This task can’t take more instructions",
     "copyCode": "Copy Diagnostics",
     "copiedCode": "Copied diagnostics",
     "copyCodeFailed": "Couldn’t copy diagnostics",
@@ -65,13 +63,24 @@
     "revealed": "Shown {{where}}: {{name}}",
     "copied": "Path copied: {{path}}",
     "sentToSession": "Sent to the agent session",
-    "sessionBusy": "The session is busy with its current turn; send when it finishes",
     "approved": "Approved │ {{session}}",
     "denied": "Denied │ {{session}}",
     "answered": "Answered: {{answer}}",
     "questionCanceled": "Question canceled",
     "reverted": "Version restored: {{name}} is now v{{next}}, the same as v{{prev}}",
-    "jumped": "Switched to the terminal: {{agent}} │ {{title}}"
+    "jumped": "Switched to the terminal: {{agent}} │ {{title}}",
+    "notSent": {
+      "plugin_off": "Tasks & Schedules is off; turn it on in Features first",
+      "already_answered": "This question was already answered; check the task’s latest status",
+      "archived": "This session is archived; unarchive it first",
+      "not_started": "This task isn’t approved yet; decide its approval card first",
+      "character_busy": "The Operator is busy with something else; send it later",
+      "session_busy": "The session is busy with its current turn; send when it finishes",
+      "session_unknown": "This session was deleted and can’t continue",
+      "session_closed": "This session is closing; try again later",
+      "job_not_resumable": "This task can’t continue from here now; it may have gone on in another window. Check the latest task list",
+      "unknown_work": "This task is no longer in the list; it may have gone on in another window. Check the latest task list"
+    }
   },
   "schedules": {
     "error": {
@@ -125,7 +134,6 @@
     "queuedSub": "Starts when the current foreground task ends",
     "queued": "Queued",
     "roleTask": "Operator Task",
-    "codeSession": "Agent Session",
     "outputs_one": "{{count}} output",
     "outputs_other": "{{count}} outputs",
     "end": {
@@ -149,14 +157,10 @@
   },
   "board": {
     "toolRunning": "Running a Tool │ {{tool}}",
-    "idleFor": "Idle │ {{time}}",
     "wait": {
       "approval": "Waiting for your approval",
       "question": "Waiting for your answer"
     }
-  },
-  "data": {
-    "noFirstPage": "The task list hasn’t finished its initial load yet"
   },
   "create": {
     "noPicker": "Choosing a folder isn’t supported here"
@@ -264,11 +268,9 @@
     "stopTipBodyResume": "Files already written are kept. You can pick it up again later with Add Notes and Continue"
   },
   "detail": {
-    "agent": "Agent",
     "whereCode": "{{agent}} │ Agent Session",
     "fromConv": "From the chat “{{title}}”",
     "standalone": "Standalone task",
-    "exitCode": "{{check}} │ Exit code {{code}}",
     "notStarted": "Not started yet",
     "stopped": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; this task can’t continue",
     "stoppedContinue": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; add a note to continue this task",

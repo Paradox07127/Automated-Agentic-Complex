@@ -2,6 +2,7 @@
 ($AGENTD_DEV_CATALOG) from their sources and sends JSON requests to a test case's live server."""
 from contextlib import closing, contextmanager
 import filecmp
+import hashlib
 import http.client
 import json
 import os
@@ -73,6 +74,18 @@ def give_stores(case, server, root=None):
     for close in (db.close, server.activity_db.close, server.runs.close):
         case.addCleanup(close)
     return db
+
+
+def old_delivery(db, run_id, work_id, title="", summary="", artifacts=(), *, conversation_id=None, scope_id=None, redacted=False):
+    """The row an earlier version wrote when a run handed its work in, and the one that says it was told."""
+    ident = "delivery-" + hashlib.sha256(run_id.encode()).hexdigest()[:32]
+    with db.lock:
+        db.execute("INSERT INTO personal_deliveries(delivery_id,canonical_task_id,run_id,character_id,conversation_id,scope_id,generation,delivery_version,state,"
+                   "outcome,verification_source,title,payload,produced_at,redacted) VALUES(?,?,?,'aster',?,?,0,"
+                   "(SELECT COUNT(*) FROM personal_deliveries),'produced','succeeded','automatic_checks',?,?,1,?)",
+                   (ident, work_id, run_id, conversation_id, scope_id, title, json.dumps({"summary": summary, "artifacts": list(artifacts)}, ensure_ascii=False), redacted))
+        db.execute("INSERT INTO personal_delivery_events VALUES(?,0,'told',1,'role')", (ident,))
+        db.commit()
 
 
 CHECKED = {"period": "day", "does": "tell", "state": "on", "status": "active"}  # columns a CHECK limits

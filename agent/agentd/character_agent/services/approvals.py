@@ -112,9 +112,9 @@ class Call(NamedTuple):
 
 
 class WorkApprovals:
-    def __init__(self, broker, store, egress, job_of, changed=lambda: None, asked=lambda card: None):
-        """egress(): masks what a card shows. job_of(run_id): the id of the job a run belongs to, or None. changed() is called
-        after a card opened and after it closed; asked(request) once a card waits."""
+    def __init__(self, broker, store, egress, job_of, changed=lambda run_id=None: None, asked=lambda card: None):
+        """egress(): masks what a card shows. job_of(run_id): the id of the job a run belongs to, or None. changed(run_id) is called
+        after a card of the run opened and after it closed, changed() after several did; asked(request) once a card waits."""
         self.broker, self.store, self.egress, self.job_of = broker, store, egress, job_of
         self.changed, self.asked = changed, asked
         self.granted = set()  # (conversation, engine, key of Call.grant): what the user allowed for a whole conversation
@@ -132,12 +132,12 @@ class WorkApprovals:
             session_scope={"kind": "rule", "detail": mask(grant[1])} if grant and run["conversation_id"] else None,
             work={"run_id": run_id, "conversation_id": run["conversation_id"], "character_id": run["character_id"],
                   "job_id": self.job_of(run_id), "agent": agent})
-        self.changed()
+        self.changed(run_id)
         self.asked(request)
         try:
             decision = self.broker.wait(request.request_id, valid=valid)
         finally:
-            self.changed()
+            self.changed(run_id)
         if decision is None or not valid():
             return "cancelled", None
         if decision == "allow_session":

@@ -1,18 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
-import type { SessionLinesResponse } from '../../bridge/agentd-routes.generated';
+import type { SessionLinesResponse, WorkStepsResponse } from '../../bridge/agentd-routes.generated';
 import { useRuntimePublic } from '../../data/runtime';
 import { type RunTools, toolsAfter } from '../../data/runTools';
-import { joinLater, loadRestOfList, tasksPage, type TasksListPage } from '../../data/tasksBase';
-import i18next from '../../i18n';
+import { readRestOfWork, tasksPage, type TasksList } from '../../data/tasksBase';
 import { usePlugins } from '../../shell/plugins';
-import { fromRuntimePublic, isAgentdTask, runFailure, type PlanStep, type Task, type WireRuntimePublic, type WireTaskDetail } from '../../domain';
+import { fromRuntimePublic, runFailure, type PlanStep, type Task, type WireRuntimePublic } from '../../domain';
 import type { FeedPlan } from './model';
 
-/** The first page of tasks and deliveries, then every other page in the background; `data` is the first page with the later pages last read after it, `key` the first's query key. */
+/** The first page of work, then every other page in the background; `data` is the first page with the later pages last read after it, `key` the first's query key. */
 export function useTasksList() {
   const qc = useQueryClient();
   const plugins = usePlugins();
@@ -20,26 +19,25 @@ export function useTasksList() {
   const page = tasksPage(on);
   const key = useMemo(() => page.queryKey, [on.sessions, on.agent]);
   const first = useQuery({ ...page, staleTime: Number.POSITIVE_INFINITY });
-  const more = first.data != null && (first.data.next.tasks != null || first.data.next.deliveries != null);
+  const more = first.data?.next != null;
   const rest = useQuery({
     queryKey: [...key, 'rest'],
     queryFn: async () => {
       // A broad invalidate reads the first page alongside this one: wait for it, so the later pages join the new one; if it fails, they join the one held.
-      const firstRead = qc.getQueryCache().find<TasksListPage>({ queryKey: key, exact: true });
+      const firstRead = qc.getQueryCache().find<TasksList>({ queryKey: key, exact: true });
       if (firstRead?.state.fetchStatus === 'fetching') await firstRead.fetch().catch(() => undefined);
-      const head = qc.getQueryData<TasksListPage>(key);
-      return head ? loadRestOfList(head) : Promise.reject(new Error(i18next.t('tasks:data.noFirstPage')));
+      return readRestOfWork(qc.getQueryData<TasksList>(key)?.next ?? null);
     },
     enabled: more,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const joined = more ? rest.data : undefined;
-  // A first page read after the later pages takes them over until they are read again from it.
-  // Structural sharing hands back a copy of `later.head`, so it is compared by content.
-  const data = useMemo(
-    () => (first.data && joined?.later ? (replaceEqualDeep(first.data.wire, joined.later.head) === first.data.wire ? joined : joinLater(first.data, joined.later)) : first.data),
-    [first.data, joined],
-  );
+  const later = more ? rest.data : undefined;
+  // The first page can be the newer read: work it holds is not repeated from the later ones.
+  const data = useMemo(() => {
+    if (!first.data || !later) return first.data;
+    const held = new Set(first.data.tasks.map((t) => t.id));
+    return { ...first.data, tasks: [...first.data.tasks, ...later.filter((t) => !held.has(t.id))] };
+  }, [first.data, later]);
   return { key, first, rest: more ? rest : null, data };
 }
 
@@ -50,23 +48,22 @@ export interface TaskExtras {
   steps: PlanStep[];
   /** Why the last run failed. */
   failure: ReturnType<typeof runFailure>;
-  /** Why an interrupted job stopped: process_restarted, shutdown, plugin_off, or a change to what it had read (memory_changed). */
-  interruptedReason: string | null;
 }
 
 /** A plan's steps as the page holds them: none has a start time yet. */
 const planSteps = (steps: unknown) => (steps as PlanStep[]).map((s) => ({ text: s.text, status: s.status, since: null }));
 
 export async function loadTaskExtras(taskId: string): Promise<TaskExtras> {
-  const d = await get<WireTaskDetail>(`/agent/tasks/${seg(taskId)}/detail`);
-  return { runIds: d.run_ids, steps: planSteps(d.steps), failure: runFailure(d.failed), interruptedReason: d.interrupted_reason };
+  const d = await get<WorkStepsResponse>(`/work/${seg(taskId)}/steps`);
+  return { runIds: d.run_ids, steps: planSteps(d.steps), failure: runFailure(d.failed) };
 }
 
-export function useTaskExtras(task: Pick<Task, 'id'>) {
+/** Only of her own work: a coding engine's has its session's lines instead. */
+export function useTaskExtras(task: Pick<Task, 'id' | 'engine'>) {
   return useQuery({
     queryKey: ['task-extras', task.id],
     queryFn: () => loadTaskExtras(task.id),
-    enabled: isAgentdTask(task.id),
+    enabled: task.engine === null,
     staleTime: Number.POSITIVE_INFINITY,
   });
 }
@@ -129,20 +126,11 @@ export function useSessionLines(sessionId: string | null) {
   });
 }
 
-/** Events that change a task row, a pending item, a delivery, an approval or a coding session. */
-const BASE_EVENTS: ReadonlySet<string> = new Set(['delivery', 'background_job', 'agent_interaction', 'approval', 'task', 'session']);
+/** Events that change a piece of work, a pending item or a coding session. */
+const BASE_EVENTS: ReadonlySet<string> = new Set(['work', 'agent_interaction', 'approval', 'session']);
 
-/** Those of them that start, step or end no run, so no steps change with them. */
-const NO_RUN: ReadonlySet<string> = new Set(['delivery', 'agent_interaction', 'approval', 'task']);
-
-/** agent_run phases (runtime.py _emit) that happen inside a running run and change no row. */
-const IN_RUN_PHASES: ReadonlySet<unknown> = new Set(['capabilities_checked', 'first_token', 'tool_started', 'tool_finished']);
-
-/** agent_run phases after which runtime.py announces nothing more of the run. */
-const END_PHASES: ReadonlySet<unknown> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-
-/** `base`: a row may have changed; `extras`: an item of a run of the selected task arrived; `timed`: a reminder or work set for later changed. */
-type FeedChange = 'base' | 'extras' | 'timed';
+/** `base`: a row may have changed; `all`: many may have, on any page, or events were missed; `extras`: an item of a run of the selected task arrived; `timed`: a reminder or work set for later changed. */
+type FeedChange = 'base' | 'all' | 'extras' | 'timed';
 
 function parseRecord(data: string): Record<string, unknown> | null {
   try {
@@ -152,7 +140,7 @@ function parseRecord(data: string): Record<string, unknown> | null {
   }
 }
 
-/** The `/feed`'s live plans and tools by run id; `onChange` coalesces bursts into one read, and a burst during a read into one more read after it. `runs`: a run may have started, stepped or ended since the last `base`. */
+/** The `/feed`'s live plans and tools by run id; `onChange` coalesces bursts into one read, and a burst during a read into one more read after it. `runs`: a piece of work changed since the last `base`, so its steps may have too. */
 export function useTasksFeed(onChange: (what: FeedChange, runs: boolean) => unknown, isSelectedRun: (runId: string) => boolean): { plans: Record<string, FeedPlan>; tools: RunTools } {
   const [plans, setPlans] = useState<Record<string, FeedPlan>>({});
   const [tools, setTools] = useState<RunTools>({});
@@ -162,9 +150,6 @@ export function useTasksFeed(onChange: (what: FeedChange, runs: boolean) => unkn
     const due = new Set<FeedChange>();
     const reading = new Set<FeedChange>();
     const dirty = new Set<FeedChange>();
-    // Runs that ended: their plans go once a row read that began after the end lands, so the row has left 进行中 by then.
-    const ended = new Set<string>();
-    const phases = new Map<string, unknown>();
     let runs = false;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -175,13 +160,10 @@ export function useTasksFeed(onChange: (what: FeedChange, runs: boolean) => unkn
         return;
       }
       reading.add(w);
-      const gone = w === 'base' ? [...ended] : [];
-      for (const r of gone) ended.delete(r);
       const ran = runs;
       if (w === 'base') runs = false;
       void Promise.resolve(latest.current.onChange(w, ran)).finally(() => {
         if (!live) return;
-        if (gone.length > 0) setPlans((p) => Object.fromEntries(Object.entries(p).filter(([r]) => !gone.includes(r))));
         reading.delete(w);
         if (dirty.delete(w)) read(w);
       });
@@ -194,6 +176,7 @@ export function useTasksFeed(onChange: (what: FeedChange, runs: boolean) => unkn
       // 300 ms of quiet, but at most 1 s after the burst's first event, so a steady stream (a reply's deltas) cannot hold the reads back.
       timer = setTimeout(() => {
         timer = undefined;
+        if (due.has('all')) due.delete('base');
         for (const w of due) read(w);
         due.clear();
       }, Math.min(300, since + 1000 - now));
@@ -209,32 +192,18 @@ export function useTasksFeed(onChange: (what: FeedChange, runs: boolean) => unkn
         } else if (event === 'agent_item') {
           setTools((t) => toolsAfter(t, data));
           if (typeof runId === 'string' && latest.current.isSelectedRun(runId)) schedule('extras');
-        } else if (event === 'agent_run' && typeof runId === 'string') {
-          const phase = IN_RUN_PHASES.has(o?.phase) ? 'running' : o?.phase;
-          if (END_PHASES.has(phase)) {
-            phases.delete(runId);
-            ended.add(runId);
-            runs = true;
-            schedule('base');
-          } else if (phases.get(runId) !== phase) {
-            phases.set(runId, phase);
-            runs = true;
-            schedule('base');
-          }
-        }
-        // A transcript line changes no row; useSessionLines reads it. A coding task leaves 验证中 after its verify command, once
-        // its session has stopped changing: agentd announces that end as `dispatch_…`.
-        else if (event === 'announce' ? String(o?.kind).startsWith('dispatch_') : BASE_EVENTS.has(event) && !(event === 'session' && o?.kind === 'line')) {
-          runs ||= !NO_RUN.has(event);
-          schedule('base');
+        } else if (BASE_EVENTS.has(event) && !(event === 'session' && o?.kind === 'line')) {
+          // A transcript line changes no row; useSessionLines reads it.
+          runs ||= event === 'work';
+          // `work` with no id: the user took back words, a chat, the history or a folder.
+          schedule(event === 'work' && o?.id == null ? 'all' : 'base');
         }
       },
       () => {
         // Events may have been missed.
         setTools({});
         setPlans({});
-        runs = true;
-        schedule('base');
+        schedule('all');
         schedule('timed');
       },
     );

@@ -18,7 +18,6 @@ from character_agent.services.approvals import Call, WorkApprovals, harness_call
 from character_agent.services.interactions import InteractionService, QuestionTurn, answer_text, asked_text, question_text
 from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.product_guide import ProductGuideTurn
-from character_agent.services.deliveries import DeliveryService
 from character_agent.services.capabilities import own_tools_in_chat
 from character_agent.services.jobs import JobCoordinator, JobStore
 from character_agent.services.orchestration import OrchestrationTurn
@@ -28,6 +27,7 @@ from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.settings import ACCOUNT, APPROVAL_MODES, COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
 from character_agent.services.taken_back import blank_runs, seen_runs, stop_readers
+from character_agent.services import work_list
 from personal.history import is_conversation_id
 from personal.memory import TRUSTED
 from character_agent import turn_context
@@ -158,7 +158,7 @@ class CharacterAgentController:
         self._presentation_lock = threading.RLock()
         self.interactions = InteractionService(self.store, self._interaction_event, waiting=self._waiting_interaction)
         self.approvals = WorkApprovals(server.broker, self.store, lambda: server.egress, self._job_of,
-                                       changed=self.refresh_presentation, asked=self._asked)
+                                       changed=self._card_changed, asked=self._asked)
         self._lock = threading.RLock()
         enter("character_agent.engine")
         self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,
@@ -186,7 +186,7 @@ class CharacterAgentController:
         self._embodied, self._embodied_config, self._embodied_conversation = None, None, None
         self._embodied_heard, self._main_heard = HeardTurns(), HeardTurns()
         self._foreground_request = ''
-        self.jobs = self.deliveries = None
+        self.jobs = None
         self.job_runner = JobRunner(self)
         if plugins.on("personal_agent"):
             self._open_jobs()
@@ -199,9 +199,6 @@ class CharacterAgentController:
             self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
         self.jobs = JobCoordinator(JobStore(memory), self.job_runner._execute_job, self._cancel_job,
                                    emit=self.job_runner._job_event)
-        self.deliveries = DeliveryService(memory, self.store, server.tasks, self.jobs.store,
-            emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
-            scope_lock=self.workspace.lock)
         server.tasks.open = True
 
     def take_jobs(self, on):
@@ -224,17 +221,14 @@ class CharacterAgentController:
             if server.sessions is not None:
                 server.sessions.pause_tasks("plugin_off")
             self.jobs.close("plugin_off")
-            self.jobs = self.deliveries = None
+            self.jobs = None
             self.job_runner.recover()
         self.renew()
 
     def _waiting_interaction(self, run_id, job_id):
         checkpoint = self.store.load_checkpoint(run_id=run_id)
         if checkpoint:
-            task_id = checkpoint['task_id']
-            self.store.finish(run_id, 'waiting_user', task_id=task_id, dependencies=checkpoint['dependencies'])
-            if task_id and self.server.tasks.get(task_id)['state'] == 'running':
-                self.server.tasks.transition(task_id, 'waiting_user')
+            self.store.finish(run_id, 'waiting_user', task_id=checkpoint['task_id'], dependencies=checkpoint['dependencies'])
         if job_id:
             self.jobs.store.settle(job_id, 'waiting_user', expected_run_id=run_id)
             self.jobs.publish()
@@ -294,15 +288,7 @@ class CharacterAgentController:
             if run and run['state'] == 'waiting_user':
                 self.store.finish(run['run_id'], job['state'], task_id=run['task_id'], dependencies=run['dependencies'],
                     result={'error': reason})
-                if run['task_id']: self.server.tasks.transition(run['task_id'], job['state'])
-        if run:
-            self._drop_cards({run['run_id']})
-        elif (job['payload'] or {}).get('resume_run_id'):
-            original = self.store.get(job['payload']['resume_run_id'])
-            if original and original['state'] == 'waiting_user' and original['task_id']:
-                task = self.server.tasks.get(original['task_id'])
-                if task and task['state'] == 'waiting_user':
-                    self.server.tasks.transition(original['task_id'], job['state'])
+        if run: self._drop_cards({run['run_id']})
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
 
     def _web_turn(self, web_access, native, run_id, current, egress, read_url=None, said=""):
@@ -321,6 +307,11 @@ class CharacterAgentController:
     def _job_of(self, run_id):
         job = self.jobs and self.jobs.store.by_run(run_id)
         return job['job_id'] if job else None
+
+    def _card_changed(self, run_id=None):
+        self.refresh_presentation()
+        if run_id and (work_id := self._job_of(run_id) or (self.store.get(run_id) or {}).get('task_id')):
+            work_list.changed(self.server, work_id)
 
     def _asked(self, request):
         if self.server.signals is not None and request.work['character_id'] == self.server.character:
@@ -455,7 +446,7 @@ class CharacterAgentController:
         active = runtime and runtime.active
         if active is None:
             return ''
-        task = self.server.tasks.get(active.task_id) if active.task_id else None
+        task = active.task_id and self.store.load_checkpoint(run_id=active.run_id)
         items = self.store.items(active.run_id)
         plan = next((item['summary'] for item in items if item['item_id'] == active.run_id + ':plan'), None)
         summaries, calls = {item['item_id']: item['summary'] for item in items}, {}
@@ -468,7 +459,7 @@ class CharacterAgentController:
         steps = list(calls.values())
         return '\nWork under way for the user (state at query time): ' + json.dumps({
             'request': self._foreground_request,
-            'task': {'title': task['title'], 'state': task['state']} if task else None, 'plan': plan,
+            'task': {'title': task['goal'][:200], 'state': self.store.get(active.run_id)['state']} if task else None, 'plan': plan,
             'latest_step': steps[-1] if steps else None, 'steps_done': sum(step['state'] == 'done' for step in steps),
             'waiting_for_approval': [{'title': card['title'], 'waited_s': card['waited_s']}
                                      for card in self.approvals.pending() if card['run_id'] == active.run_id]},
@@ -592,9 +583,11 @@ class CharacterAgentController:
 
     def end_lost_task(self, run_id):
         """The answer goes on in the chat: a task of the run that asked, which has nothing to go on from, ends undone."""
-        task_id = (self.store.get(run_id) or {}).get('task_id')
-        if task_id and self.server.tasks.get(task_id)['state'] == 'waiting_user':
-            self.server.tasks.transition(task_id, 'interrupted', result={'reason': 'checkpoint_missing'})
+        run = self.store.get(run_id)
+        if run and run['task_id'] and run['state'] == 'waiting_user':
+            self.store.finish(run_id, 'interrupted', task_id=run['task_id'], dependencies=run['dependencies'],
+                              result={'error': 'checkpoint_missing'})
+            work_list.changed(self.server, run['task_id'])
 
     def _scope_of(self, run_id):
         run = self.store.get(run_id)
@@ -811,6 +804,8 @@ class CharacterAgentController:
             self.refresh_presentation()
             if event.get('phase') == 'running':
                 self.engine._runtime_changed()
+            if event.get('phase') == 'task_started' and job_id is None:
+                work_list.changed(self.server, event['task_id'])
 
     def _interaction_event(self, event):
         self.server.feed.publish('agent_interaction', event)
@@ -887,8 +882,7 @@ class CharacterAgentController:
             if self.store.get(run['run_id'])['state'] != 'waiting_user': return False
             self.store.finish(run['run_id'], 'cancelled', task_id=run['task_id'], dependencies=run['dependencies'],
                 result={'error': error})
-        if run['task_id'] and self.server.tasks.get(run['task_id'])['state'] == 'waiting_user':
-            self.server.tasks.transition(run['task_id'], 'cancelled')
+        if run['task_id'] and not self._job_of(run['run_id']): work_list.changed(self.server, run['task_id'])
         self._drop_cards({run['run_id']})
         return True
 
@@ -959,7 +953,6 @@ class CharacterAgentController:
             if {job['run_id'], job['previous_run_id']} & affected or (job['payload'] or {}).get('scope_id') == scope_id:
                 affected.add(job['run_id'])
                 self.jobs.cancel(job['job_id'], reason, run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
-        if self.deliveries: self.deliveries.revoke(affected)
         self._end_runs(affected, reason)
 
     def _forget_seen(self, reason, fact_ids, kind, since):
@@ -988,6 +981,7 @@ class CharacterAgentController:
                 affected.add(job['run_id'])
                 self.jobs.cancel(job['job_id'], reason, interrupted=True, run_id=job['run_id'], generation=job['generation'])
         self._end_runs(blank_runs(self.server, affected, reason, jobs=self.jobs, interrupted=True, screen=fact_ids is None) - speaking, reason)
+        work_list.many_changed(self.server)
         return speaking
 
     def _end_runs(self, run_ids, reason):
@@ -1003,6 +997,7 @@ class CharacterAgentController:
         if reason == 'context_changed':
             if self.observations: self.observations.clear()
             blank_runs(self.server, self.store.readers(DERIVED), reason, jobs=self.jobs, screen=True)
+            work_list.many_changed(self.server)
         if reason == "shutdown":
             with self._lock:
                 self._closing = True
@@ -1037,13 +1032,8 @@ class CharacterAgentController:
 
     def cancel_task(self, task_id):
         with self.server._turn_lock:
-            children = []
-            task_of = lambda run_id: (self.store.get(run_id) or {}).get('task_id') if run_id else None  # noqa: E731
-            for job in self.jobs.store.list(states=('queued', 'running', 'waiting_user'), limit=None, private=True):
-                if task_of(job['run_id']) == task_id:
-                    return self.jobs.cancel(job['job_id'])
-                if task_of((job['payload'] or {}).get('source_run_id')) == task_id:
-                    children.append(job['job_id'])
+            children = [job['job_id'] for job in self.jobs.store.list(states=('queued', 'running', 'waiting_user'), limit=None, private=True)
+                        if (run := self.store.get((job['payload'] or {}).get('source_run_id'))) and run['task_id'] == task_id]
             if children:
                 if self.runtime and self.runtime.cancel('user_cancelled_task', task_id=task_id): self.drop_waiting()
                 for ident in children: self.jobs.cancel(ident)
@@ -1137,7 +1127,7 @@ class CharacterAgentController:
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
                 native_tools=own_tools and own_tools_in_chat(config['backend'])),
-            self.workspace if self.jobs else None, tasks=self.server.tasks if self.jobs else None, backend=config['backend'], model=self.engine._model(config),
+            self.workspace if self.jobs else None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
             served_window=lambda: self.engine._served_window(config), **native)
@@ -1274,9 +1264,7 @@ class CharacterAgentController:
         result = answer.result or {}
         cancel.waiting_user = result.get("state") == "waiting_user"
         cancel.outcome = "background_pending" if result.get("background_jobs") else "failed" if result.get("ok") is False else None
-        if self.jobs: self.job_runner._settle_background_parent(line_id)
-        if self.deliveries:
-            self.deliveries.produce(line_id, remember=trace.get('remember', True), summary=answer.text)
+        if answer.task_id: work_list.changed(server, answer.task_id)
         for fact_id, deleted in memory.changed:
             server.feed.publish("memory", {"action": "deleted" if deleted else "corrected", "fact_id": fact_id})
         if memory.changed: server._facts_deleted({fact_id for fact_id, deleted in memory.changed if deleted})

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../bridge';
 import { openHelp } from '../features/help';
-import { post, postJob, seg, stopWork } from '../bridge/agentd';
+import { post, postWork, seg, stopWork } from '../bridge/agentd';
 import { keyText } from '../bridge/platformText';
 import { useDeskConversations } from '../data/conversations';
 import { useMemory } from '../data/memory';
@@ -14,7 +14,7 @@ import i18next from '../i18n';
 import { ellipsize, fromRuntimePublic, type Task } from '../domain';
 import { SAVED_QUERY, useSavedSettings } from '../data/settings';
 import { useHotkeyLabels } from './hotkeys';
-import { canContinue, notStopped, StopConfirm } from '../features/task';
+import { canContinue, StopConfirm } from '../features/task';
 import { explain } from '../domain/errorText';
 import { Empty, Icon, Kbd, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
@@ -52,14 +52,10 @@ async function recheck(qc: QueryClient) {
   }
 }
 
-/** External sessions are never offered. */
 export async function stopTask(task: Task) {
   try {
-    if (!(await stopWork(task, { run_id: task.run_id!, generation: task.generation }))) {
-      toast(notStopped(task), { severity: 'danger' });
-      return;
-    }
-    toast(i18next.t('shell:palette.stopTask.done', { title: task.title }));
+    if (await stopWork(task.id)) toast(i18next.t('shell:palette.stopTask.done', { title: task.title }));
+    else toast(i18next.t('features:task.stop.hadEnded'), { severity: 'danger' });
   } catch (e) {
     toast(i18next.t('shell:palette.stopTask.fail', { reason: explain(e).text }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void stopTask(task) } });
   }
@@ -69,9 +65,9 @@ export async function stopTask(task: Task) {
 async function dispatch(qc: QueryClient, text: string) {
   const title = ellipsize(text, 16);
   try {
-    const { job_id } = await postJob({ title, text });
+    const { id } = await postWork({ title, text });
     void qc.invalidateQueries({ queryKey: TASKS_KEY });
-    toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
+    toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: id }) } });
   } catch (e) {
     if (timedOut(e) || offline(e))
       toast(i18next.t(timedOut(e) ? 'shell:palette.dispatch.timedOut' : 'shell:palette.dispatch.lost', { title }), { severity: 'warning', action: { label: i18next.t('shell:palette.dispatch.look'), onClick: () => navigate({ page: 'tasks' }) } });
@@ -117,7 +113,7 @@ function Popup({ label, onClose, children }: { label: string; onClose: () => voi
   );
 }
 
-/** ⌘K: jump to a page, search tasks / memory / deliveries (Enter lands on `sel=`), or run an action. `onFlip` turns a plug-in on or off. */
+/** ⌘K: jump to a page, search tasks / memory / files (Enter lands on `sel=`), or run an action. `onFlip` turns a plug-in on or off. */
 export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; onClose: () => void; onFlip: (r: PluginFlipRequest) => void }) {
   const { t } = useTranslation(['shell', 'common']);
   const [query, setQuery] = useState('');
@@ -137,12 +133,12 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   // Tasks at once for the stop rows, the rest once there is something to look for; each only while agentd serves it.
   const reads = { sessions: plugins.coding_sessions, agent: !pluginBlock('personal_agent', plugins) };
   const chatOn = !pluginBlock('light_ai', plugins);
-  const tasks = useQuery({ ...tasksPage(reads), enabled: reads.sessions || reads.agent, staleTime: 30_000 });
+  const tasks = useQuery({ ...tasksPage(reads), enabled: reads.sessions || reads.agent, staleTime: 0 });
   const memory = useMemory({ enabled: searching, staleTime: 30_000 });
   const topics = useDeskConversations({ enabled: searching && chatOn, staleTime: 30_000 });
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
-    () => paletteItems(query, routes, { tasks: tasks.data?.tasks.filter((x) => x.source !== 'ext') ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [] }, keys, plugins, { dev, saved: saved ?? null, quietOn }, pluginActions(table.data), manual),
+    () => paletteItems(query, routes, { tasks: tasks.data?.tasks ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [] }, keys, plugins, { dev, saved: saved ?? null, quietOn }, pluginActions(table.data), manual),
     [query, routes, tasks.data, memory.data, chatOn, topics.data, keys, plugins, dev, saved, quietOn, table.data, manual],
   );
   // By key: rows the index read adds later do not move the selection off the row picked.

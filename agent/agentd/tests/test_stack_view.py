@@ -38,10 +38,8 @@ def announce(seq, **extra):
             "state": "progress", **extra}
 
 
-def produced(ident="delivery-1", title="周报", run_id="run-1", at=990.0):
-    return {"canonical_task_id": "job:j1", "title": title, "state": "running",
-            "delivery": {"delivery_id": ident, "revision": 1, "generation": 1, "state": "produced", "run_id": run_id,
-                         "produced_at": at, "summary": "写好了"}}
+def ended(run_id, title="周报", state="done", at=990.0):
+    return {"id": "j1", "kind": "job", "title": title, "state": state, "run_id": run_id, "ended_at": at, "withdrawn": False}
 
 
 def asked(ident, kind="approval", run_id="run-1", text="忘记记忆"):
@@ -56,7 +54,7 @@ def reminder(**extra):
 
 class Sources:
     def __init__(self):
-        self.rows = {"approvals": [], "questions": [], "tasks": [], "reminders": []}
+        self.rows = {"approvals": [], "questions": [], "work": [], "reminders": []}
 
     def __getattr__(self, name):
         def read():
@@ -139,19 +137,16 @@ class StackViewTest(unittest.TestCase):
         self.view.refresh()
         self.assertEqual(self.cards(), {})
 
-    def test_a_revoked_delivery_leaves_the_stack_its_notification_and_the_feed(self):
-        self.settings["system"] = True
-        rows = self.sources.rows["tasks"] = [produced("on-stack"), produced("in-note")]
+    def test_ended_work_that_is_withdrawn_or_goes_on_leaves_the_stack_and_the_feed(self):
+        rows = self.sources.rows["work"] = [ended("run-1"), ended("run-2")]
         self.view.refresh()
-        self.view.presented("d-in-note", True)
-        self.assertEqual((list(self.cards()), self.view.view()["notes"]), (["d-on-stack"], ["d-in-note"]))
+        self.assertEqual(list(self.cards()), ["d-run-1", "d-run-2"])
         self.follow()
-        for row in rows:  # as DeliveryService.revoke leaves the row and tells the feed
-            row.update(title="", redacted=True)
-            row["delivery"] = {**row["delivery"], "redacted": True, "revision": 2}
-            self.feed.publish("delivery", {k: row["delivery"][k] for k in ("delivery_id", "revision", "state", "redacted")})
-        support.until(self, lambda: "周报" not in self.shown(), message="the revoked title is still in the view or the feed")
-        self.assertEqual((self.cards(), self.view.view()["notes"]), ({}, []))
+        rows[0].update(title="", withdrawn=True)
+        del rows[1]
+        self.feed.publish("work", {"id": "j1", "state": "running", "run_id": "run-3", "conversation_id": None})
+        support.until(self, lambda: "周报" not in self.shown(), message="the withdrawn title is still in the view or the feed")
+        self.assertEqual(self.cards(), {})
 
     def test_an_answered_approval_leaves_nothing_of_what_it_asked_in_the_feed(self):
         self.sources.rows["questions"] = [asked("a", text="我住在杭州"), asked("b", text="另一条预览")]
@@ -171,22 +166,20 @@ class StackViewTest(unittest.TestCase):
 
     def test_forgetting_runs_takes_their_cards_and_notifications_off_the_stack_and_the_replay_and_leaves_the_others(self):
         self.settings["system"] = True
-        self.sources.rows["tasks"] = [produced("noted", "被清的通知", "run-a"), produced("live", "被清的交付", "run-a"),
-                                      produced("noted-b", "留下的通知", "run-b"), produced("live-b", "留下的交付", "run-b")]
-        self.sources.rows["questions"] = [asked("a", run_id="run-a", text="被清的批准"), asked("b", run_id="run-b", text="留下的批准")]
+        self.sources.rows["work"] = [ended("noted", "被清的通知"), ended("live", "被清的交付"),
+                                     ended("noted-b", "留下的通知"), ended("live-b", "留下的交付")]
+        self.sources.rows["questions"] = [asked("a", run_id="live", text="被清的批准"), asked("b", run_id="live-b", text="留下的批准")]
         self.sources.rows["reminders"] = [reminder()]
         self.view.refresh()
         self.assertTrue(self.view.presented("d-noted", True) and self.view.presented("d-noted-b", True))
-        self.view.forget_runs({"run-a"})
+        self.view.forget_runs({"noted", "live"})
         self.assertEqual(list(self.cards()), ["b" * 32, "d-live-b", "rem-c1"])
         self.assertEqual(self.view.view()["notes"], ["d-noted-b"])  # the shell withdraws a notification once it leaves notes
         self.assertNotIn("被清的", self.shown())
 
     def test_a_finished_task_follows_the_done_row_and_a_failed_one_the_error_row_and_an_old_one_is_no_news(self):
         self.settings["system"] = True
-        old, done, failed = produced("0", at=900.0), produced("1"), produced("2")
-        old["state"], done["state"], failed["state"] = "succeeded", "succeeded", "failed"
-        self.sources.rows["tasks"] = [old, done, failed, {**produced("3", at=900.0), "state": "failed"}]
+        self.sources.rows["work"] = [ended("0", at=900.0), ended("1"), ended("2", state="failed"), ended("3", state="failed", at=900.0)]
         self.view.refresh()
         for modes, shown in (({"done": "sound", "error": "silent"}, {"d-1": "sound", "d-2": "silent"}),
                              ({"done": "silent", "error": "sound"}, {"d-1": "silent", "d-2": "sound"})):
@@ -198,7 +191,6 @@ class StackViewTest(unittest.TestCase):
         self.assertTrue(self.view.presented("d-2", True))
         self.view.refresh()
         self.assertNotIn("d-2", self.cards())
-        self.assertEqual(self.sources.rows["tasks"][2]["delivery"]["state"], "produced")
 
     def test_a_reminders_notification_hides_a_password_that_its_card_shows(self):
         self.settings["system"] = True

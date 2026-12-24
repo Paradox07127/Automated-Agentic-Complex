@@ -1,16 +1,18 @@
 {
   "type": "object",
   "properties": {
-    "text": {
+    "path": {
       "type": "string",
-      "maxLength": 8000
+      "description": "One of the work's files, as its path says."
     }
   },
-  "required": [],
+  "required": [
+    "path"
+  ],
   "additionalProperties": false,
   "examples": [
     {
-      "text": "继续"
+      "path": "周报.md"
     }
   ]
 }

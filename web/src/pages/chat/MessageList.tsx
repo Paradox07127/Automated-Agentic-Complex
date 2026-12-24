@@ -191,7 +191,7 @@ export function MessageList(p: MessageListProps) {
         return (
           <div className={msg.msg} data-kind="asks">
             <span className={msg.foot}>
-              <Btn variant="ghost" size="sm" tail="chev" onClick={() => navigate({ page: 'tasks', sel: r.job_id ? `job:${r.job_id}` : r.id })}>
+              <Btn variant="ghost" size="sm" tail="chev" onClick={() => navigate({ page: 'tasks', sel: r.job_id ?? r.id })}>
                 {t('stream.asks', { count: requests.length })}
               </Btn>
             </span>

@@ -52,8 +52,6 @@
   "actions": {
     "incomplete": "操作を完了できませんでした。原因は不明です。しばらくしてから再試行するか、診断情報をコピーして報告してください",
     "incompleteWith": "操作を完了できませんでした：{{message}}",
-    "nothingToStop": "このタスクには停止できる実行がありません",
-    "cannotNote": "このタスクには指示を追加できません",
     "copyCode": "診断情報をコピー",
     "copiedCode": "診断情報をコピーしました",
     "copyCodeFailed": "診断情報をコピーできませんでした",
@@ -64,13 +62,24 @@
     "revealed": "{{where}}で表示しました：{{name}}",
     "copied": "パスをコピーしました：{{path}}",
     "sentToSession": "エージェントセッションに送りました",
-    "sessionBusy": "セッションは現在のターンを実行中です。終わってから送ってください",
     "approved": "承認しました │ {{session}}",
     "denied": "拒否しました │ {{session}}",
     "answered": "回答しました：{{answer}}",
     "questionCanceled": "この質問をキャンセルしました",
     "reverted": "版を戻しました：{{name}} は v{{next}} になり、内容は v{{prev}} と同じです",
-    "jumped": "ターミナルに切り替えました：{{agent}} │ {{title}}"
+    "jumped": "ターミナルに切り替えました：{{agent}} │ {{title}}",
+    "notSent": {
+      "plugin_off": "「タスクとスケジュール」はオフです。先に「機能」でオンにしてください",
+      "already_answered": "この質問には回答済みです。タスクの最新の状態を確認してください",
+      "archived": "このセッションはアーカイブ済みです。先にアーカイブを解除してください",
+      "not_started": "このタスクはまだ承認されていません。先に承認カードに回答してください",
+      "character_busy": "オペレーターは別の作業中です。あとで送ってください",
+      "session_busy": "セッションは現在のターンを実行中です。終わってから送ってください",
+      "session_unknown": "このセッションは削除されたため、続行できません",
+      "session_closed": "このセッションは終了処理中です。しばらくしてから再試行してください",
+      "job_not_resumable": "このタスクは今ここから続行できません。別のウィンドウで続いている可能性があります。最新のタスク一覧を確認してください",
+      "unknown_work": "このタスクはもう一覧にありません。別のウィンドウで続いている可能性があります。最新のタスク一覧を確認してください"
+    }
   },
   "schedules": {
     "error": {
@@ -124,7 +133,6 @@
     "queuedSub": "現在のフォアグラウンドタスクの終了後に開始",
     "queued": "順番待ち",
     "roleTask": "オペレータータスク",
-    "codeSession": "エージェントセッション",
     "outputs_other": "成果物 {{count}}",
     "end": {
       "denied": "拒否済み",
@@ -147,14 +155,10 @@
   },
   "board": {
     "toolRunning": "ツール実行中 │ {{tool}}",
-    "idleFor": "待機 │ {{time}}",
     "wait": {
       "approval": "承認待ち",
       "question": "回答待ち"
     }
-  },
-  "data": {
-    "noFirstPage": "タスク一覧の初回読み込みがまだ完了していません"
   },
   "create": {
     "noPicker": "この環境ではフォルダを選択できません"
@@ -261,11 +265,9 @@
     "stopTipBodyResume": "書き込み済みのファイルは保持され、後で「説明を追加して続ける」から再開できます"
   },
   "detail": {
-    "agent": "エージェント",
     "whereCode": "{{agent}} │ エージェントセッション",
     "fromConv": "会話「{{title}}」から",
     "standalone": "単独のタスク",
-    "exitCode": "{{check}} │ 終了コード {{code}}",
     "notStarted": "未開始",
     "stopped": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。このタスクは続行できません",
     "stoppedContinue": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。説明を追加するとこのタスクを続行できます",

@@ -66,7 +66,7 @@ class MemorySyncMixin:
         if turn is not None and turn["line"] in self._live_lines and fact_ids & {fact_id for fact_id, *_ in turn["facts"]}:
             said.append(turn["line"].line_id)
         if not said and not speaking:
-            return
+            return checkpoint(self.memory)  # background work may have lost its words
         with self._mouth_lock:
             line_ids = list(dict.fromkeys(said))
             for line_id in line_ids:

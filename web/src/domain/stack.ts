@@ -1,5 +1,4 @@
 // The desktop bubble's cards: agentd's (`GET /stack`, feed `stack`) merged with the shell's own by the page (bridge/stackWatch.ts).
-import type { TaskKey } from './ids';
 import type { Approval, Question } from './work';
 
 interface CardBase {
@@ -24,7 +23,7 @@ export type StackCard =
       variant: NoticeVariant;
       title: string;
       body?: string;
-      task_id?: TaskKey | null;
+      task_id?: string | null;
       /** `reminder`: every reminder it stands for, which its 延后 and 完成 post to. */
       timed_revisions?: Record<string, number>;
     });

@@ -3,25 +3,17 @@
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
-import { stoppable, type Task } from '../../domain';
+import { isEnded, type Task } from '../../domain';
 import type { Timed } from '../../domain/timed';
 import { canContinue } from '../../features/task';
 import { navigate } from '../../shell/nav';
 import { Btn, IconBtn, InfoTip, Kbd } from '../../ui';
 import type { EditDraft } from './draft';
-import { isEnded, type TasksView } from './model';
-import { noteSession } from './actions';
-import { waitsOf } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Bar.module.css';
 
-/** Whether F (补充说明) opens the note for a task still going: of those jobs.py resumes only one that waits on the user. */
-export const canNote = (task: Task, view: TasksView) => task.source === 'role' && !!task.job_id && task.status === 'waiting_user' && !isEnded(view, task.id);
-
-const DONE_OR_CUT = ['succeeded', 'failed', 'interrupted'];
-/** Whether an ended task goes on with a note: her task from its last run, a coding task in its own session. */
-const canGoOn = (task: Task, view: TasksView, stopped: boolean) =>
-  stopped ? canContinue(task) : task.source === 'role' ? DONE_OR_CUT.includes(task.status) : !!noteSession(task, view.sessions);
+/** Whether F (补充说明) opens the note for a task still open; a coding engine's has its session's own field in the detail. */
+export const canNote = (task: Task) => task.engine === null && !isEnded(task);
 
 interface BottomBarProps {
   empty: boolean;
@@ -69,21 +61,22 @@ export function BottomBar(p: BottomBarProps) {
     );
   } else if (task && desk.view) {
     const { view } = desk;
-    const w = waitsOf(view, task);
     // A role task's topic is a link under its title; a coding task has none, so it keeps this key.
-    const chat = task.conversation_id && task.source === 'code' ? <IconBtn key="chat" icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
+    const chat = task.conversation_id && task.engine ? <IconBtn key="chat" icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
     // 对话轮次 selects a turn by its run id; without one, the turn list.
     const trace = p.dev ? (
-      <Btn key="trace" variant="ghost" size="lg" icon="history" onClick={() => navigate({ page: 'diag', tab: 'turns', turn: view.activeRuns[task.id]?.run_id ?? task.run_id ?? undefined })}>
+      <Btn key="trace" variant="ghost" size="lg" icon="history" onClick={() => navigate({ page: 'diag', tab: 'turns', turn: task.run_id ?? undefined })}>
         {t('common:nav.chatTurns')}
       </Btn>
     ) : null;
     let keys: ReactNode[];
-    if (isEnded(view, task.id)) {
+    const session = view.sessions.find((s) => s.id === task.session_id);
+    if (isEnded(task)) {
       keys = [
         chat,
         trace,
-        canGoOn(task, view, w.stopped) && (
+        // A session of the user's own has its field in the detail.
+        canContinue(task) && (!task.engine || (session && !session.archived && session.id !== task.id)) && (
           <Btn key="more" variant="secondary" size="lg" onClick={p.onNote}>
             {t('bottom.noteContinue')}
           </Btn>
@@ -93,14 +86,12 @@ export function BottomBar(p: BottomBarProps) {
       keys = [
         chat,
         trace,
-        stoppable(task, view) && !w.stopped && (
-          <Fragment key="stop">
-            <InfoTip label={t('bottom.stopTip')}>{t(canContinue(task) ? 'bottom.stopTipBodyResume' : 'bottom.stopTipBody')}</InfoTip>
-            <Btn variant="secondary" size="lg" tail="close" loading={p.stopping} onClick={p.onStop}>
-              {t('bottom.stop')}
-            </Btn>
-          </Fragment>
-        ),
+        <Fragment key="stop">
+          <InfoTip label={t('bottom.stopTip')}>{t(canContinue(task) ? 'bottom.stopTipBodyResume' : 'bottom.stopTipBody')}</InfoTip>
+          <Btn variant="secondary" size="lg" tail="close" loading={p.stopping} onClick={p.onStop}>
+            {t('bottom.stop')}
+          </Btn>
+        </Fragment>,
       ];
     }
     const shown = keys.filter(Boolean);
@@ -118,7 +109,7 @@ export function BottomBar(p: BottomBarProps) {
       </>
     );
   }
-  const hint = !p.draft && !!task && !!desk.view && canNote(task, desk.view);
+  const hint = !p.draft && !!task && canNote(task);
   const left = !p.draft && !p.empty && p.newKey;
   if (!left && !hint && !right && !tip) return null;
   return (

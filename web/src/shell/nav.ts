@@ -55,7 +55,7 @@ export type NavTarget =
   | {
       page: 'tasks';
       tab?: 'run' | 'sched' | 'done';
-      /** Task id (`job:` / `task:` …) or schedule id. */
+      /** Work, open item or schedule id. */
       sel?: string;
       focus?: string;
     };

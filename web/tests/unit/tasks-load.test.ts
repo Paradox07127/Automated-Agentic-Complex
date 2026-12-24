@@ -2,9 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
-import { loadPending, loadTasksList } from '../../src/data/tasksBase';
-import { WIRE_RUNS } from '../../src/mock/fixtures';
-import { T3, T6 } from '../../src/mock/fixtures/ids';
+import { loadPending, tasksPage } from '../../src/data/tasksBase';
+import { T6 } from '../../src/mock/fixtures/ids';
 import { loadTaskExtras } from '../../src/pages/tasks/useTasksData';
 
 /** Fake bridge whose agentd answers `override(path)` when it returns a response, else the normal mock. */
@@ -32,7 +31,7 @@ afterEach(() => {
 describe('task page load errors', () => {
   it('a request agentd did not get is a disconnect, not an empty list', async () => {
     install(() => ({ status: 0, body: null, error: { code: 'offline' } }));
-    expect((await failure(loadTasksList({ sessions: true, agent: true }))).code).toBe('offline');
+    expect((await failure(tasksPage({ sessions: true, agent: true }).queryFn())).code).toBe('offline');
   });
 });
 
@@ -63,19 +62,13 @@ describe('task page reads split', () => {
     const w = wire.approvals[0]!;
     expect(p.approvals.find((a) => a.id === w.request_id)?.fetched_at).toBe(1_000_000);
   });
-
-  it("a running task whose run is older than the newest 50 runs still has its live run, so it can be stopped", async () => {
-    install((path) => (path === '/agent/runs' ? { status: 200, body: { runs: WIRE_RUNS.filter((r) => r.run_id !== 'run-9c1e') } } : null));
-    const base = await loadTasksList({ sessions: true, agent: true });
-    expect(base.activeRuns[T3]?.run_id).toBe('run-9c1e');
-  });
 });
 
 describe('what the detail adds to a task', () => {
   it('its newest plan and why the last run failed, in one request', async () => {
     const asked: string[] = [];
-    const detail = { run_ids: ['run-2', 'run-1'], steps: [{ text: '读资料', status: 'completed' }], failed: { error: 'timeout', failure: null }, interrupted_reason: null };
-    install((path) => (asked.push(path), path.endsWith('/detail') ? { status: 200, body: detail } : null));
+    const detail = { run_ids: ['run-2', 'run-1'], steps: [{ text: '读资料', status: 'completed' }], failed: { error: 'timeout', failure: null } };
+    install((path) => (asked.push(path), path === `/work/${T6}/steps` ? { status: 200, body: detail } : null));
     const read = await loadTaskExtras(T6);
     expect(read.steps.map((s) => s.text)).toEqual(['读资料']);
     expect(read.failure?.reason).toContain('超时');

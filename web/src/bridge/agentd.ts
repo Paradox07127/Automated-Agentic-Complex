@@ -1,9 +1,8 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
-import type { AgentJobRequestRequest, AgentJobResponse, CharacterBindingResponse, ObservationQuietResponse } from './agentd-routes.generated';
+import type { CharacterBindingResponse, ObservationQuietResponse, WorkCreatedResponse, WorkCreateRequestRequest, WorkStopResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
-import type { ActiveRun, Task } from '../domain';
-import { quiet, runCancel } from '../domain/bodies';
+import { quiet } from '../domain/bodies';
 import { isConflict } from '../domain/errorText';
 import type {
   WireBreezeReference, WireBreezeVoice, WireCharacterVoice, WireVoice, WireVoiceBaseModel, WireVoiceModels, WireVoicePreview,
@@ -38,7 +37,7 @@ export function matchPath(pattern: string, path: string): Record<string, string>
   return params;
 }
 
-/** One path segment (ids such as `own:…` or `job:…`). The colon stays literal: /sessions does not unquote and matches `own:` as is. */
+/** One path segment (ids such as `own:…`). The colon stays literal: /sessions does not unquote and matches `own:` as is. */
 export const seg = (id: string): string => encodeURIComponent(id).replace(/%3A/gi, ':');
 
 /** A non-2xx reply or a request the bridge did not complete. `body` is agentd's whole error JSON (409 extras such as `current_version` live there); null when status is 0. */
@@ -136,22 +135,22 @@ export const previewVoice = (body: { character: string; text: string; tuning: Wi
 export const readVoiceReference = (character: string, id: string) =>
   get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, id }).toString()}`);
 
-/** Idempotency-Keys of the jobs agentd may have taken without the page hearing back, by sent body; `at` ms of the first send. */
+/** Idempotency-Keys of the work agentd may have taken without the page hearing back, by sent body; `at` ms of the first send. */
 const unanswered = new Map<string, { key: string; at: number }>();
-/** The same text sent later than this is a new job: under the old key agentd would answer with the old one and run nothing. */
+/** The same text sent later than this is new work: under the old key agentd would answer with the old piece and run nothing. */
 const RESEND_MS = 10 * 60_000;
 
-/** POST /agent/jobs. The same job sent again after a lost answer keeps its key, so agentd does not make it twice. */
-export async function postJob(body: AgentJobRequestRequest): Promise<AgentJobResponse> {
+/** POST /work. The same work sent again after a lost answer keeps its key, so agentd does not begin it twice. */
+export async function postWork(body: WorkCreateRequestRequest): Promise<WorkCreatedResponse> {
   const text = JSON.stringify(body);
   const now = Date.now();
   for (const [sent, { at }] of unanswered) if (now - at > RESEND_MS) unanswered.delete(sent);
   const key = unanswered.get(text)?.key ?? crypto.randomUUID();
   if (!unanswered.has(text)) unanswered.set(text, { key, at: now });
   try {
-    const job = await post<AgentJobResponse>('/agent/jobs', body, { 'Idempotency-Key': key });
+    const work = await post<WorkCreatedResponse>('/work', body, { 'Idempotency-Key': key });
     unanswered.delete(text);
-    return job;
+    return work;
   } catch (e) {
     // agentd replays a refusal (below 500) under its key; it runs a failed one again.
     if (e instanceof AgentdCallError && e.status > 0 && e.status < 500) unanswered.delete(text);
@@ -159,10 +158,5 @@ export async function postJob(body: AgentJobRequestRequest): Promise<AgentJobRes
   }
 }
 
-/** Stops a task through its job, its character ledger row or else `run`; false when the job had already ended. */
-export async function stopWork(t: Pick<Task, 'job_id' | 'target' | 'task_id'>, run: Pick<ActiveRun, 'run_id' | 'generation'> | undefined): Promise<boolean> {
-  if (t.job_id) return (await post<{ cancelled: boolean }>(`/agent/jobs/${seg(t.job_id)}/cancel`, {})).cancelled;
-  if (t.target === 'character' && t.task_id) await post(`/tasks/${seg(t.task_id)}/cancel`, {});
-  else await post(`/agent/runs/${seg(run!.run_id)}/cancel`, runCancel(run!));
-  return true;
-}
+/** Stops a piece of work, whatever does it; false when it had ended already. */
+export const stopWork = async (id: string) => (await post<WorkStopResponse>(`/work/${seg(id)}/stop`)).stopped;

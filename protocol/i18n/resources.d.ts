@@ -2248,7 +2248,6 @@ export interface Resources {
         "version_conflict": "该记录已更新，请刷新后重试",
         "job_not_resumable": "该任务当前状态不支持继续，请刷新状态后重试",
         "busy": "{{ta}}正在执行中，请先停止当前轮次",
-        "task_still_running": "{{ta}}正在执行中，请先停止当前轮次",
         "archived": "请先从归档中恢复该话题",
         "conversation_not_active": "请先在对话页打开这个话题，再继续",
         "checkpoint_missing": "未找到可继续的断点进度",
@@ -2259,16 +2258,14 @@ export interface Resources {
         "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
         "unknown_job": "该记录已不存在，请刷新后查看",
         "unknown_task": "该记录已不存在，请刷新后查看",
+        "unknown_work": "该任务已不存在，请查看最新的任务列表",
         "unknown_run": "该运行记录已不存在，请刷新后查看",
-        "unknown_character_task": "该记录已不存在，请刷新后查看",
-        "invalid_state": "任务当前状态不支持此操作",
         "invalid_query": "查询内容无效，后台服务未接受",
         "invalid_cursor": "列表分页位置已失效，请刷新",
         "task_hypothesis_changed": "该任务推断已变更，请刷新后重试",
         "unauthorized": "后台服务拒绝访问，请尝试重启应用",
         "shutting_down": "后台服务正在退出，请稍候或重启应用",
         "character_runtime_unavailable": "AI 引擎尚未启动，请前往「设置 › AI 引擎」重新检测或重启后台服务",
-        "delivery_store_unavailable": "任务交付记录暂不可用，请稍后重试",
         "invalid_answers": "每个问题均须作答",
         "offline": "后台服务未运行",
         "no_config": "$t(surfaces:console.configReadFailed)",
@@ -2365,7 +2362,6 @@ export interface Resources {
         "unknown_scope": "工作目录授权不存在",
         "idempotency_conflict": "这条请求与之前发送的不一致，未执行。请重新发起",
         "character_not_present": "角色当前未在桌面显示",
-        "task_not_active": "任务已结束，不在运行中",
         "unknown_session": "未找到该会话",
         "not_own": "外部智能体会话不支持在此操作",
         "idle": "会话当前未运行，无法发送消息",
@@ -2414,10 +2410,7 @@ export interface Resources {
           "interrupted": "当前轮次已中断",
           "restart": "后台服务重启时已中断",
           "stop_task": "已被停止"
-        },
-        "unfinished": "检查未完成",
-        "passed": "检查通过",
-        "failed": "检查没通过"
+        }
       },
       "unknown": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
     },
@@ -2432,10 +2425,6 @@ export interface Resources {
       "queued": "排队中",
       "runningTool": "工具执行中",
       "current": "当前",
-      "approved": "已批准",
-      "denied": "已拒绝",
-      "expired": "已过期",
-      "produced": "已产出",
       "warning": "注意",
       "blocked": "已阻塞",
       "accepted": "已接受",
@@ -3204,10 +3193,7 @@ export interface Resources {
           "all": "已生成的产物会保留，后续可在任务详情中「继续」。",
           "none": "已生成的产物会保留，停止后无法恢复执行。"
         },
-        "notStopped": {
-          "ended": "该任务已结束，无需停止",
-          "changed": "后台服务未能停止该任务：任务状态已变更，请刷新查看"
-        }
+        "hadEnded": "该任务已结束，无需停止"
       },
       "note": {
         "label": "补充要求（只作用于这张卡）",
@@ -8650,8 +8636,6 @@ export interface Resources {
     "actions": {
       "incomplete": "操作未完成，原因未知。可稍后重试，或复制诊断信息反馈",
       "incompleteWith": "操作未完成：{{message}}",
-      "nothingToStop": "该任务当前无运行中的进程可停止",
-      "cannotNote": "该任务当前状态不支持补充说明",
       "copyCode": "复制诊断信息",
       "copiedCode": "已复制诊断信息",
       "copyCodeFailed": "未能复制诊断信息",
@@ -8662,13 +8646,24 @@ export interface Resources {
       "revealed": "已{{where}}显示：{{name}}",
       "copied": "已复制路径：{{path}}",
       "sentToSession": "已发送至智能体会话",
-      "sessionBusy": "会话正在执行当前轮次，请等待结束后发送",
       "approved": "已批准 │ {{session}}",
       "denied": "已拒绝 │ {{session}}",
       "answered": "已回答：{{answer}}",
       "questionCanceled": "已取消本次提问",
       "reverted": "已恢复版本：{{name}} 现为 v{{next}}，内容与 v{{prev}} 一致",
-      "jumped": "已切换至终端：{{agent}} │ {{title}}"
+      "jumped": "已切换至终端：{{agent}} │ {{title}}",
+      "notSent": {
+        "plugin_off": "「派发任务与定时任务」已关闭，请先在「功能」中开启",
+        "already_answered": "这个问题已经回答过，请查看最新的任务状态",
+        "archived": "该会话已归档，请先取消归档",
+        "not_started": "该任务还没有批准，请先处理它的批准卡",
+        "character_busy": "{{ta}}正在忙别的，请稍后再发",
+        "session_busy": "会话正在执行当前轮次，请等待结束后发送",
+        "session_unknown": "该会话已删除，无法继续",
+        "session_closed": "该会话正在关闭，请稍后再试",
+        "job_not_resumable": "该任务现在不能从这里继续，可能已在另一个窗口接着做，请查看最新的任务列表",
+        "unknown_work": "该任务已不在列表中，可能已在另一个窗口接着做，请查看最新的任务列表"
+      }
     },
     "schedules": {
       "error": {
@@ -8722,7 +8717,6 @@ export interface Resources {
       "queuedSub": "等待当前前台任务结束后开始",
       "queued": "排队中",
       "roleTask": "角色任务",
-      "codeSession": "智能体会话",
       "outputs_other": "产物 {{count}}",
       "end": {
         "denied": "已拒绝",
@@ -8745,14 +8739,10 @@ export interface Resources {
     },
     "board": {
       "toolRunning": "工具执行中 │ {{tool}}",
-      "idleFor": "空闲 │ {{time}}",
       "wait": {
         "approval": "等你批准",
         "question": "等你回答"
       }
-    },
-    "data": {
-      "noFirstPage": "任务列表尚未完成首次加载"
     },
     "create": {
       "noPicker": "当前客户端环境不支持原生目录选择"
@@ -8859,11 +8849,9 @@ export interface Resources {
       "stopTipBodyResume": "停止后已写入的文件将保留，之后可通过「补充说明并继续」从中断处继续"
     },
     "detail": {
-      "agent": "智能体",
       "whereCode": "{{agent}} │ 智能体会话",
       "fromConv": "来自对话「{{title}}」",
       "standalone": "独立任务",
-      "exitCode": "{{check}} │ 退出码 {{code}}",
       "notStarted": "尚未开始",
       "stopped": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，无法继续执行此任务",
       "stoppedContinue": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，可补充说明后继续执行此任务",

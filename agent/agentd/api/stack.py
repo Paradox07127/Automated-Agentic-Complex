@@ -1,9 +1,9 @@
 from contextlib import suppress
 from urllib.parse import unquote
 
-from character_agent.routes.http import _deliveries, snapshot_part
-from character_agent.services.deliveries import DeliveryError
-from daemon.stack_view import Unavailable
+from character_agent.routes.http import snapshot_part
+from character_agent.services.work_list import ended_since
+from daemon.stack_view import DELIVERY_LIFE, Unavailable
 from infra import plugins
 from observation.privacy import saved_settings, setting
 
@@ -59,22 +59,14 @@ class ServerSources:
             raise Unavailable(body.get("error"))
         return body["requests"]
 
-    def tasks(self):
+    def work(self):
+        """What ended so lately that it is still news."""
         if not plugins.on("personal_agent"):
             return None
         controller = self.server.character_agent
         if controller is None or self.server.closing:
             raise Unavailable("character_runtime_unavailable")
-        rows, cursor = [], None
-        try:
-            while True:
-                page = _deliveries(controller).tasks_page(cursor=cursor, limit=50)
-                rows.extend(page["tasks"])
-                cursor = page["next_cursor"]
-                if cursor is None:
-                    return rows
-        except (DeliveryError, OSError) as error:
-            raise Unavailable(str(error)) from error
+        return ended_since(self.server, self.server.clock() - DELIVERY_LIFE)
 
     def reminders(self):
         if self.server.timed is None:

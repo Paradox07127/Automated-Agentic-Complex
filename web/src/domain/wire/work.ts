@@ -1,8 +1,9 @@
-// agentd wire shapes for tasks, pending items, deliveries, sessions and runs (see index.ts).
+// agentd wire shapes for her work, pending items, sessions and runs (see index.ts).
 import type {
-  AgentDeliveriesResponse, AgentInteractionsResponse, AgentRunItemsResponse, AgentRunsResponse, AgentTaskDetailResponse, AgentTasksResponse,
-  ApprovalsResponse, SessionsResponse, TasksResponse,
+  AgentInteractionsResponse, AgentRunItemsResponse, AgentRunsResponse, ApprovalsResponse, SessionsResponse, WorkResponse,
 } from '../../bridge/agentd-routes.generated';
+
+export type WireWork = WorkResponse['work'][number];
 
 export type WireApproval = ApprovalsResponse['approvals'][number];
 
@@ -13,17 +14,8 @@ export type CwdFrom = NonNullable<NonNullable<WireApproval['dispatch']>['cwd_fro
 
 export type WireInteraction = AgentInteractionsResponse['requests'][number];
 
-export type WireDelivery = AgentDeliveriesResponse['deliveries'][number];
-
-export type WireTaskRow = AgentTasksResponse['tasks'][number];
-
-export type WireLedgerTask = TasksResponse['tasks'][number];
-
 export type WireSession = SessionsResponse['sessions'][number];
 
-
 export type WireRun = AgentRunsResponse['runs'][number];
-
-export type WireTaskDetail = AgentTaskDetailResponse;
 
 export type WireRunItem = AgentRunItemsResponse['items'][number];

@@ -1,16 +1,5 @@
 // Pure state for the task page: local decisions applied on top of what agentd returned.
-import {
-  effectiveState,
-  sortPending,
-  versionOf,
-  type ActiveRun,
-  type Delivery,
-  type EffectiveState,
-  type PendingItem,
-  type Plan,
-  type Session,
-  type Task,
-} from '../../domain';
+import { isEnded, sortPending, versionOf, type PendingItem, type Plan, type Session, type Task } from '../../domain';
 import { type RunTools, toolOf } from '../../data/runTools';
 import type { TasksBase } from '../../data/tasksBase';
 
@@ -25,46 +14,32 @@ export const emptyLocal = (): TasksLocal => ({ resolved: {}, stopped: {} });
 
 export interface TasksView {
   tasks: Task[];
-  deliveries: Delivery[];
   /** Unresolved pending items in `sortPending` order. */
   pending: PendingItem[];
-  activeRuns: Record<string, ActiveRun>;
   sessions: Session[];
-  effective: Record<string, EffectiveState>;
-  /** Stop time of each task whose local stop still holds. */
-  stopped: Record<string, number>;
 }
 
-/** What a stop ends: the own session's turn as it stands, else the live run, else the row as it stands. */
-export function stopMark(t: Pick<Task, 'id' | 'status' | 'updated_at'>, base: Pick<TasksBase, 'sessions' | 'activeRuns'>): string {
-  const s = base.sessions.find((x) => x.own && x.task_id === t.id);
-  if (s) return `session:${s.id}:${s.state}:${s.since}`;
-  const run = base.activeRuns[t.id];
-  return run ? `run:${run.run_id}:${run.generation}` : `task:${t.status}:${t.updated_at}`;
-}
+/** What a stop ends: the run as it stands, and an own session's last progress. */
+export const stopMark = (t: Task, sessions: readonly Session[]): string =>
+  [t.state, t.run_id, t.started_at, sessions.find((s) => s.id === t.session_id)?.since].join();
+
+/** Whether an open item is the task's: it names it, or its run or its coding session asks it. */
+const holds = (t: Task, p: PendingItem) =>
+  p.task_id === t.id ||
+  (p.kind === 'question' ? p.run_id === t.run_id : p.work ? p.work.run_id === t.run_id : t.session_id !== null && [p.session_id, p.display_session].includes(t.session_id));
 
 export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
   // Once the snapshot shows the stopped run settled, or a newer one, the snapshot decides again.
-  const stopped = Object.fromEntries(base.tasks.flatMap((t) => {
-    const stop = local.stopped[t.id];
-    return stop?.mark === stopMark(t, base) ? [[t.id, stop.at] as const] : [];
-  }));
+  const stopped = new Set<Task>();
   const tasks = base.tasks.map((t): Task => {
-    const at = stopped[t.id];
-    return at != null ? { ...t, status: 'cancelled', ended_at: at } : t;
+    const stop = local.stopped[t.id];
+    if (stop?.mark !== stopMark(t, base.sessions)) return t;
+    stopped.add(t);
+    return { ...t, state: 'stopped', ended_at: stop.at };
   });
-  // A foreground run asks with no job, so with no task id: it belongs to the task whose live run it is.
-  const runTask = new Map(Object.entries(base.activeRuns).map(([id, r]) => [r.run_id, id]));
-  const questions = base.questions.map((q) => (q.task_id == null ? { ...q, task_id: runTask.get(q.run_id) ?? null } : q));
-  const pending = sortPending([...questions, ...base.approvals].filter((p) => !p.resolved && !local.resolved[versionOf(p)] && (p.task_id == null || stopped[p.task_id] == null)));
-  const activeRuns = Object.fromEntries(Object.entries(base.activeRuns).filter(([id]) => stopped[id] == null));
-  const sessions = base.sessions.filter((s) => s.task_id == null || stopped[s.task_id] == null);
-  const effective = Object.fromEntries(tasks.map((t) => [t.id, effectiveState(t, { activeRuns, sessions, pending })]));
-  return { tasks, deliveries: base.deliveries, pending, activeRuns, sessions, effective, stopped };
+  const pending = sortPending([...base.questions, ...base.approvals].filter((p) => !p.resolved && !local.resolved[versionOf(p)] && ![...stopped].some((t) => holds(t, p))));
+  return { tasks, pending, sessions: base.sessions };
 }
-
-const ENDED: ReadonlySet<EffectiveState | undefined> = new Set(['done', 'failed', 'stopped']);
-export const isEnded = (view: TasksView, taskId: string) => ENDED.has(view.effective[taskId]);
 
 /** After an item leaves the list, select the one that took its place (or the new last one). */
 export function nextAfter(ids: readonly string[], removed: string): string | null {
@@ -73,28 +48,21 @@ export function nextAfter(ids: readonly string[], removed: string): string | nul
   return rest[Math.min(Math.max(i, 0), rest.length - 1)] ?? null;
 }
 
-/** A task's open items: those naming it, and approvals of its own coding session (approvals carry no task id). */
-export function pendingOf(view: Pick<TasksView, 'pending' | 'sessions'>, taskId: string): PendingItem[] {
-  const sessions = new Set(view.sessions.filter((s) => s.task_id === taskId).map((s) => s.id));
-  return view.pending.filter((p) => p.task_id === taskId || (p.kind === 'approval' && p.task_id == null && (sessions.has(p.session_id) || sessions.has(p.display_session ?? ''))));
-}
+/** A task's open items. */
+export const pendingOf = (view: Pick<TasksView, 'pending'>, task: Task): PendingItem[] => view.pending.filter((p) => holds(task, p));
 
 /** A live plan from the feed. */
 export type FeedPlan = Pick<Plan, 'revision' | 'steps'>;
 
-/** The feed's plans and tools laid onto the snapshot: each task whose run has a plan gets its steps, each live run the tool it is calling. */
+/** The feed's plans and tools laid onto the open tasks: each whose run has a plan gets its steps, and the tool the run is calling. */
 export function withFeed(base: TasksBase, plans: Readonly<Record<string, FeedPlan>>, tools: RunTools): TasksBase {
   return {
     ...base,
     tasks: base.tasks.map((t) => {
-      const plan = t.run_id ? plans[t.run_id] : undefined;
-      return plan ? { ...t, steps: plan.steps } : t;
+      if (t.run_id === null || isEnded(t)) return t;
+      const plan = plans[t.run_id];
+      const tool = toolOf(tools, t.run_id);
+      return { ...t, ...(plan && { steps: plan.steps }), ...(tool && { tool }) };
     }),
-    activeRuns: Object.fromEntries(
-      Object.entries(base.activeRuns).map(([id, r]) => {
-        const tool = toolOf(tools, r.run_id);
-        return [id, tool ? { ...r, tool } : r];
-      }),
-    ),
   };
 }

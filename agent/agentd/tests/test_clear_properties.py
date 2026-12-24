@@ -42,8 +42,8 @@ QUIET = 3600  # seconds: a conversation this quiet is read by her next memory ex
 # what the app reads; with the feed a reconnecting client is replayed and the window her next line is written with
 READS = ("/memory", "/memory/projects", "/memory/sessions", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
          "/trace/turns", "/conversations", "/agent/runs", "/memory/runs",
-         "/agent/tasks", "/agent/deliveries", "/attention/summary", "/task-understanding",
-         "/observation/briefs", "/tasks", "/memory/sessions")
+         "/work", "/attention/summary", "/task-understanding",
+         "/observation/briefs", "/memory/sessions")
 # times and durations in a read, which go on as it waits, and the count of privacy syncs each sync adds 1 to
 CLOCK = re.compile(r'\b\d+\.\d+|\b\d{13}\b|"consent_epoch": \d+')
 # The memory runs' record of what each run read: a clear of anything a run may have read blanks every record.

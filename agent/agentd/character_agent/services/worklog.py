@@ -1,9 +1,11 @@
 import datetime
+from itertools import takewhile
 import json
 import logging
 import threading
 import time
 
+from character_agent.services import work_list
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
 from infra import canonical_json
@@ -369,7 +371,7 @@ class WorkLogService:
         chats = [e for e in server.episodes.between(begin, end, character_id=server.character)
                  if e["run_id"] and e["start"] >= begin and not any(t.get("requires") for t in e["threads"])
                  and self.controller._permitted("episodes", e)]
-        sources = [s["id"] for s in sessions] + ["task-role-" + t["task_id"] for t in tasks] \
+        sources = [s["id"] for s in sessions] + ["task-role-" + t["id"] for t in tasks] \
             + [f"tl-{s['segment']}" for s in summaries] + [f"episode:{e['id']}" for e in chats]
         if not sources:
             return None
@@ -402,12 +404,10 @@ class WorkLogService:
         return {**built, "material": material}
 
     def _own_tasks(self, begin, end):
-        """Her own tasks of this character that moved between begin and end, newest first; one whose words were taken back
-        has no title."""
-        mine = lambda task: (run := self.controller.store.get(task["task_id"].removeprefix("character-"))) is not None \
-            and run["character_id"] == self.server.character  # noqa: E731
-        return [task for task in self.server.tasks.list(200) if task["target"] == "character" and task["title"]
-                and begin <= task["updated_at"] < end and mine(task)][:OWN_TASKS]
+        """The work of this character that moved between begin and end, newest first; one whose words were taken back has no title."""
+        recent = takewhile(lambda work: work["state"] in work_list.OPEN or work["at"] >= begin, work_list.rows(self.server, sessions=False))
+        return sorted((work for work in recent if work["kind"] != "session" and work["title"] and begin <= work["at"] < end
+                       and work["character_id"] == self.server.character), key=lambda work: -work["at"])[:OWN_TASKS]
 
     def _week_material(self, monday):
         days = self._kept(self.log.day((monday + datetime.timedelta(days=n)).isoformat()) for n in range(7))

@@ -189,14 +189,13 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertEqual(self.controller.settings.snapshot(),
                          {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'approval_mode': 'auto'})
 
-    def test_revoking_a_folder_takes_back_its_runs_and_deliveries_even_when_its_default_cannot_be_cleared(self):
+    def test_revoking_a_folder_takes_back_its_runs_and_their_results_even_when_its_default_cannot_be_cleared(self):
         inputs = self.root / 'inputs'; inputs.mkdir()
         for fails in (None, 'save', 'cancel'):
             with self.subTest(fails=fails):
                 scope = self.controller.workspace.create_scope([str(inputs)], str(self.root / 'outputs'))['scope_id']
                 self.controller.settings.save({**self.controller.settings.snapshot(), 'scope_id': scope})
-                deliveries = SimpleNamespace(revoke=unittest.mock.Mock())
-                with patch.object(self.controller, 'deliveries', deliveries), \
+                with patch('character_agent.routes.http.revoke_deliveries') as revoked, \
                         patch.object(self.controller, 'cancel', side_effect=OSError('busy') if fails == 'cancel' else None) as cancel, \
                         patch.object(self.controller.settings, 'save', side_effect=OSError('disk full') if fails == 'save' else None):
                     status, _ = test_route_registry.ProactiveRoutesTest.request(
@@ -204,7 +203,7 @@ class RuntimeRouteTests(unittest.TestCase):
                 self.assertEqual(status == 200, not fails)
                 self.assertTrue(self.controller.workspace.get_scope(scope)['revoked'])
                 cancel.assert_called_once_with('scope_revoked', scope_id=scope)
-                deliveries.revoke.assert_called_once_with(scope_id=scope)
+                revoked.assert_called_once_with(self.server.memory, scope_id=scope)
 
     def test_mended_at_moves_when_the_engine_turns_ready_or_its_settings_change_not_when_a_run_ends(self):
         mended = lambda: self.request('GET')[1]['mended_at']  # noqa: E731

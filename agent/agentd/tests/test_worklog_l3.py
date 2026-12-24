@@ -8,10 +8,10 @@ from types import SimpleNamespace as NS
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from character_agent.services.jobs import JobStore
 from daemon.line import Line
 from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
-from sessions.tasks import TaskLedger
 from support import open_timeline, add_episode, wait_for
 import worklog_case
 from worklog_case import Client, summary
@@ -166,13 +166,21 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.assertEqual(self.write(reply()), [])
 
     def test_her_own_background_work_of_the_day_is_in_the_report(self):
-        ledger = self.server.tasks = TaskLedger(self.db, lock=self.lock, clock=lambda: T0)
-        for task_id, title, owner in (("character-r1", "整理三家民宿的价格", "aster"), ("character-r2", "别的角色的事", "birch")):
-            ledger.create(task_id, "character", "/w", title, "workspace_write")
-            self.runs[task_id.removeprefix("character-")] = {"character_id": owner}
+        for run_id, title, owner in (("r1", "整理三家民宿的价格", "aster"), ("r2", "别的角色的事", "birch")):
+            self.runs.begin(run_id, "chat", owner, 0)
+            self.runs.checkpoint(run_id, "character-" + run_id, {"goal": title})
+            self.runs.finish(run_id, "completed", task_id="character-" + run_id)
+        jobs = JobStore(self.server.memory, clock=lambda: T0)
+        jobs.submit("只要一句话的事", {"character_id": "aster"})
+        job = jobs.claim()
+        self.runs.begin(job["run_id"], "chat", "aster", 0)
+        jobs.settle(job["job_id"], "succeeded", {"reply": "好了"}, expected_run_id=job["run_id"])
+        self.runs.db.execute("UPDATE character_runs SET started_at=?,ended_at=?", (T0, T0))
+        self.runs.db.commit()
         self.now = T0 + 24 * HOUR
         [asked] = self.write(reply("看了民宿"))
-        self.assertIn("整理三家民宿的价格", asked)
+        for title in ("整理三家民宿的价格", "只要一句话的事"):
+            self.assertEqual(asked.count(title), 1)
         self.assertNotIn("别的角色的事", asked)
         self.log.forget_days({"task-role-character-r1"}.__contains__)
         self.assertEqual(self.reports(), [])

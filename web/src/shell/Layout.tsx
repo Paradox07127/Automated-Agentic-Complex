@@ -11,6 +11,7 @@ import { ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
 import { usePageParams } from './feedback';
 import { HeaderSlotContext, type FullWindowDeco } from './headerSlot';
+import { bareWorkId } from '../domain/ids';
 import { pageTitle, useLandingFocus } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge, type DesktopState } from '../bridge';
@@ -115,7 +116,7 @@ export function Layout() {
     };
   }, []);
 
-  useLandingFocus(guide ? null : focus, `${pathname}?${searchStr}`, still);
+  useLandingFocus(guide || focus === null ? null : bareWorkId(focus), `${pathname}?${searchStr}`, still);
   // Focus left on the page that went away goes to the new page's name, so a screen reader says where the user is.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {

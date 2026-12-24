@@ -8,27 +8,6 @@
         "null"
       ]
     },
-    "tasks": {
-      "$ref": "tasks.json",
-      "type": [
-        "object",
-        "null"
-      ]
-    },
-    "personal_tasks": {
-      "$ref": "agent-tasks.json",
-      "type": [
-        "object",
-        "null"
-      ]
-    },
-    "deliveries": {
-      "$ref": "agent-deliveries.json",
-      "type": [
-        "object",
-        "null"
-      ]
-    },
     "timed": {
       "$ref": "timed.json",
       "type": [
@@ -42,15 +21,20 @@
         "object",
         "null"
       ]
+    },
+    "work": {
+      "$ref": "work.json",
+      "type": [
+        "object",
+        "null"
+      ]
     }
   },
   "required": [
     "interactions",
-    "tasks",
-    "personal_tasks",
-    "deliveries",
     "timed",
-    "approvals"
+    "approvals",
+    "work"
   ],
   "additionalProperties": false,
   "examples": [
@@ -92,122 +76,6 @@
             "generation": 0
           }
         ]
-      },
-      "tasks": {
-        "tasks": [
-          {
-            "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "target": "character",
-            "cwd": "/Users/me/Documents",
-            "title": "整理周报",
-            "mode": "workspace_write",
-            "state": "succeeded",
-            "session_id": "own:0123456789ab",
-            "created_at": 1793503600.2,
-            "updated_at": 1793503662.4,
-            "result": null,
-            "requested_by": null
-          }
-        ]
-      },
-      "personal_tasks": {
-        "tasks": [
-          {
-            "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "job_id": "0123456789abcdef0123456789abcdef",
-            "run_id": "run-8d03",
-            "source_run_id": "run-7c02",
-            "parent_run_id": "run-7c01",
-            "conversation_id": "0123456789abcdef0123456789abcdef",
-            "character_id": "voice_a",
-            "generation": 1,
-            "run_count": 1,
-            "title": "整理周报",
-            "target": "character",
-            "state": "succeeded",
-            "created_at": 1793503600.2,
-            "updated_at": 1793503662.4,
-            "delivery": {
-              "delivery_version": 1,
-              "delivery_id": "delivery-0123456789abcdef0123456789abcdef",
-              "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "run_id": "run-8d03",
-              "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "job_id": "0123456789abcdef0123456789abcdef",
-              "conversation_id": "0123456789abcdef0123456789abcdef",
-              "character_id": "voice_a",
-              "source_run_id": "run-7c02",
-              "parent_run_id": "run-7c01",
-              "scope_id": "scope-1",
-              "generation": 1,
-              "revision": 2,
-              "state": "presented",
-              "outcome": "succeeded",
-              "title": "整理周报",
-              "produced_at": 1793503662.4,
-              "presented_at": 1793503663.0,
-              "viewed_at": 1793503664.0,
-              "redacted": false,
-              "schema_version": 1,
-              "summary": "按项目整理了本周提交。",
-              "artifacts": [
-                {
-                  "artifact_id": "art-1",
-                  "path": "周报.md",
-                  "absolute_path": "/Users/me/Documents/周报.md",
-                  "version": 1,
-                  "opened_at": 1793503664.0
-                }
-              ],
-              "kind": "task_notice",
-              "material_is_instruction": false
-            },
-            "revision": 2,
-            "redacted": false
-          }
-        ],
-        "next_cursor": "eyJvZmZzZXQiOiA1MH0"
-      },
-      "deliveries": {
-        "deliveries": [
-          {
-            "delivery_version": 1,
-            "delivery_id": "delivery-0123456789abcdef0123456789abcdef",
-            "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "run_id": "run-8d03",
-            "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "job_id": "0123456789abcdef0123456789abcdef",
-            "conversation_id": "0123456789abcdef0123456789abcdef",
-            "character_id": "voice_a",
-            "source_run_id": "run-7c02",
-            "parent_run_id": "run-7c01",
-            "scope_id": "scope-1",
-            "generation": 1,
-            "revision": 2,
-            "state": "presented",
-            "outcome": "succeeded",
-            "title": "整理周报",
-            "produced_at": 1793503662.4,
-            "presented_at": 1793503663.0,
-            "viewed_at": 1793503664.0,
-            "redacted": false,
-            "schema_version": 1,
-            "summary": "按项目整理了本周提交。",
-            "artifacts": [
-              {
-                "artifact_id": "art-1",
-                "path": "周报.md",
-                "absolute_path": "/Users/me/Documents/周报.md",
-                "version": 1,
-                "opened_at": 1793503664.0
-              }
-            ],
-            "kind": "task_notice",
-            "material_is_instruction": false
-          }
-        ],
-        "next_cursor": "eyJvZmZzZXQiOiA1MH0"
       },
       "timed": {
         "timed": [
@@ -279,6 +147,36 @@
             "seconds_left": 54.9
           }
         ]
+      },
+      "work": {
+        "work": [
+          {
+            "id": "5983bf4f5fee4a3c9405d2d9d53bb1a3",
+            "title": "整理周报",
+            "state": "done",
+            "reason": null,
+            "engine": null,
+            "folder": null,
+            "session_id": null,
+            "conversation_id": "28a3da4c6d81447cb44ec35d8a51abe5",
+            "run_id": "bg-cc8cc1f808ce4a8387d763c1a0ec95c1",
+            "created_at": 1797803900.1,
+            "started_at": 1797803901.0,
+            "ended_at": 1797803963.3,
+            "summary": "写好了。",
+            "files": [
+              {
+                "run_id": "bg-cc8cc1f808ce4a8387d763c1a0ec95c1",
+                "path": "周报.md",
+                "absolute_path": "/tmp/周报.md",
+                "version": 1,
+                "opened": false
+              }
+            ],
+            "withdrawn": false
+          }
+        ],
+        "next_cursor": null
       }
     }
   ]

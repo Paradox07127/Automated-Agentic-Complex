@@ -115,10 +115,7 @@
         "all": "Outputs made so far are kept; you can “Continue” later from the task details.",
         "none": "Outputs made so far are kept; a stopped task can’t resume."
       },
-      "notStopped": {
-        "ended": "This task has already ended",
-        "changed": "The background service couldn’t stop this task: its status changed. Refresh to see it."
-      }
+      "hadEnded": "This task has already ended"
     },
     "note": {
       "label": "Additional instructions (this card only)",

@@ -1,26 +1,16 @@
-// White decision papers inside a task's detail: approve a call, answer a question; and what a task waits on, which the detail
-// and the foot bar both read.
+// White decision papers inside a task's detail: approve a call, answer a question.
 import { useState } from 'react';
-import { type Approval, type Question, type Task, versionOf } from '../../domain';
+import { type Approval, type Question, versionOf } from '../../domain';
 import { ApprovalCard, QuestionBox } from '../../features/approval';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import type { Verdict } from './actions';
-import { pendingOf, type TasksView } from './model';
 import styles from './Paper.module.css';
 
 /** A version as the page says it: 第二版 (the language's own numerals up to ten, from tasks:papers.numerals), else 第 11 版. */
 export function versionWord(version: number): string {
   const own = [...i18next.t('tasks:papers.numerals')];
   return i18next.t('tasks:papers.version', { n: own[version] ?? version });
-}
-
-/** What `task` waits on: its open approvals and questions; and its latest version. */
-export function waitsOf(view: TasksView, task: Task) {
-  const stopped = task.status === 'cancelled' || view.stopped[task.id] != null;
-  const open = stopped ? [] : pendingOf(view, task.id);
-  const latest = view.deliveries.filter((d) => d.task_id === task.id).sort((a, b) => b.version - a.version)[0] ?? null;
-  return { stopped, asks: open.filter((p): p is Approval => p.kind === 'approval'), questions: open.filter((p): p is Question => p.kind === 'question'), latest };
 }
 
 interface AskPaperProps {

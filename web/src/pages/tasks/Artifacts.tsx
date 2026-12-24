@@ -3,7 +3,7 @@
 // A cell's right-click menu opens, reveals, copies its path or writes the previous version back.
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Artifact, Delivery } from '../../domain';
+import type { Artifact, Task } from '../../domain';
 import { Confirm } from '../../shell/feedback';
 import { ContextMenu, type MenuItem } from '../../ui';
 import { KitGlyph } from '../../ui/game';
@@ -11,8 +11,7 @@ import { versionWord } from './Papers';
 import styles from './Artifacts.module.css';
 
 interface ArtifactsProps {
-  /** The latest version. */
-  delivery: Delivery;
+  task: Pick<Task, 'files' | 'withdrawn'>;
   canReveal: boolean;
   onOpen: (a: Artifact) => void;
   onReveal: (a: Artifact) => void;
@@ -21,7 +20,7 @@ interface ArtifactsProps {
   onRevert: (a: Artifact) => Promise<unknown>;
 }
 
-export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
+export function Artifacts({ task: { files, withdrawn }, canReveal, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const [hot, setHot] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; a: Artifact } | null>(null);
@@ -29,7 +28,7 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
   const [reverting, setReverting] = useState<readonly string[]>([]);
   const where = t('shell:fileManager');
   // The name beside the cells: the one pointed at, else the first not yet opened.
-  const named = d.artifacts.find((a) => a.absolute_path === hot) ?? d.artifacts.find((a) => !a.opened) ?? d.artifacts[0];
+  const named = files.find((a) => a.absolute_path === hot) ?? files.find((a) => !a.opened) ?? files[0];
   const at = (e: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, a: Artifact) => {
     const r = e.currentTarget.getBoundingClientRect();
     const x = 'clientX' in e && e.clientX ? e.clientX : r.left + r.width / 2;
@@ -55,14 +54,14 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
     <section className={styles.rw} aria-label={t('artifacts.title')}>
       <div className={styles.lab}>{t('artifacts.strip')}</div>
       <div className={styles.bar}>
-        {d.redacted ? (
+        {withdrawn ? (
           <p className={styles.gone} role="status">
             {t('artifacts.redacted')}
           </p>
         ) : (
           <>
             <div className={styles.items} role="group" aria-label={t('artifacts.title')}>
-              {d.artifacts.map((a) => (
+              {files.map((a) => (
                 <button
                   key={a.absolute_path}
                   type="button"
@@ -97,7 +96,7 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
             </div>
             <span className={styles.nm} title={named ? tip(named) : undefined}>
               <b>{named ? named.name : t('artifacts.noFiles')}</b>
-              {named && reverting.includes(named.absolute_path) ? t('artifacts.reverting', { version: named.version - 1 }) : named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : versionWord(d.version)}
+              {named && reverting.includes(named.absolute_path) ? t('artifacts.reverting', { version: named.version - 1 }) : named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : null}
             </span>
           </>
         )}

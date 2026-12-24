@@ -121,25 +121,6 @@ class TaskLedger:
         return [(task_id, self.transition(task_id, RESTART[state], reason="restart")["state"])
                 for task_id, state in rows]
 
-    def resume_character(self, task_id):
-        now = self.clock()
-        with self.lock:
-            task = self._get(task_id)
-            if task is None or task["target"] != "character":
-                raise ValueError("unknown_character_task")
-            if task["state"] == "running":
-                raise ValueError("task_still_running")
-            if task["state"] not in ("interrupted", "failed", "cancelled", "succeeded", "waiting_user"):
-                raise ValueError("task_not_resumable")
-            # Resumed and running in one commit: a stored approved would expire at the next start.
-            self.db.execute("UPDATE tasks SET state='running',updated_at=?,result_json=NULL WHERE task_id=?", (now, task_id))
-            _event(self.db, task_id, "resumed", now, {"previous_state": task["state"]})
-            _event(self.db, task_id, "running", now, None)
-            self.db.commit()
-            resumed = self._get(task_id)
-        self.on_change(resumed)
-        return resumed
-
     def get(self, task_id):
         with self.lock:
             return self._get(task_id)
@@ -149,11 +130,4 @@ class TaskLedger:
             states = ("succeeded", "failed", "interrupted", *DONE_BEFORE)
             rows = self.db.execute(f"{SELECT} WHERE updated_at >= ? AND target != 'character' AND state IN"
                                    f" ({', '.join('?' * len(states))}) ORDER BY updated_at", (cutoff, *states)).fetchall()
-        return [_row(row) for row in rows]
-
-    def list(self, limit=50):
-        with self.lock:
-            # The latest event breaks ties of tasks changed within one Windows clock tick: every change writes one.
-            rows = self.db.execute(f"{SELECT} ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e"
-                                   " WHERE e.task_id = tasks.task_id) DESC LIMIT ?", (limit,)).fetchall()
         return [_row(row) for row in rows]

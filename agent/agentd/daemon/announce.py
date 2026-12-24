@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import secrets
 import threading
@@ -10,6 +11,7 @@ from infra.store import truncate_owed
 from brain.language import SUPPORTED, localized
 from character import work_report
 from character.moment import OWN, RESULT, TIMED
+from character_agent.services import work_list
 from character_agent.services.work import coding_session
 from daemon.error_record import WINDOW_S
 from daemon.line import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
@@ -91,6 +93,10 @@ ROWS = (
     ("announce", 0.0, lambda s: (s._announce_slots or s._ended) and s._announce_due()),
     ("trace.flush", 0.0, lambda s: s.trace and s.trace.flush()),
 )
+
+
+def _told_id(key):
+    return "delivery-" + hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
 class AnnounceMixin:
@@ -188,11 +194,13 @@ class AnnounceMixin:
     def _ended_work(self):
         """The work she handed over that ended and nobody told, oldest first."""
         agent, cutoff, ended = self.character_agent, float(self.memory.setting("results_told_from")), []
+        with self.memory.lock:  # of a coding task, and of a job that an earlier version told
+            told = {row[0] for row in self.memory.db.execute("SELECT delivery_id FROM personal_delivery_events WHERE state='told'")}
         for job in agent.jobs.store.results_since(cutoff, limit=-1, states=("succeeded", "failed", "interrupted")):
             payload, result = job["payload"] or {}, job["result"] or {}
             if job["run_id"] in payload.get("unsaid", ()):
                 result = {**result, "reply": None, "unsaid": True}  # it may repeat words since taken back
-            if job["title"] and (job["state"] != "interrupted" or result.get("reason") in RESTARTED):
+            if job["title"] and "told_at" not in result and (job["state"] != "interrupted" or result.get("reason") in RESTARTED):
                 ended.append({"key": job["run_id"], "run_id": job["run_id"], "at": job["updated_at"], "state": job["state"],
                               "id": "job:" + job["job_id"], "title": job["title"], "by": "you, in the background",
                               "character_id": payload.get("character_id"), "conversation_id": job["conversation_id"],
@@ -208,7 +216,7 @@ class AnnounceMixin:
                               "character_id": asked.get("character_id"), "conversation_id": asked.get("conversation_id"),
                               "source_run_id": asked.get("run_id"), "session_id": task["session_id"],
                               "engine": task["target"], "cwd": task["cwd"], "reason": (task["result"] or {}).get("reason")})
-        return [work for work in sorted(ended, key=lambda work: work["at"]) if not agent.deliveries.was_told(work["key"])]
+        return [work for work in sorted(ended, key=lambda work: work["at"]) if _told_id(work["key"]) not in told]
 
     def _tell_work(self, work):
         """Work that ended is told once, in its own conversation, by the character it was handed to. False: a later tick tells it."""
@@ -216,21 +224,27 @@ class AnnounceMixin:
         key, conversation_id = "report-" + work["key"], work["conversation_id"]
         if key in self._reported_tasks or conversation_id and not conversations.exists(conversation_id):
             return True  # being told, or work that outlived the history the user deleted
-        delivery = work["run_id"] and agent.deliveries.produce(work["run_id"])
-        if delivery and delivery["redacted"]:
+        coding = work["run_id"] is None
+        shown = None if coding else work_list.item(self, work["id"].removeprefix("job:"))
+        if not coding and (shown is None or shown["withdrawn"]):
             return True
-        if work["state"] == "succeeded" and work["run_id"] and not delivery:
-            return False
         words = {"succeeded": "work_done", "failed": "work_failed", "interrupted": "task_interrupted"}[work["state"]]
         plain = self._headlines()[words].format(title=work["title"])
-        told = lambda: agent.deliveries.told(work["key"])  # noqa: E731
+        jobs = agent.jobs.store
+
+        def told():
+            if not coding:
+                return jobs.told(shown["id"], work["run_id"])
+            with self.memory.lock:
+                self.memory.db.execute("INSERT OR IGNORE INTO personal_delivery_events VALUES(?,0,'told',?,'role')",
+                                       (_told_id(work["key"]), self.clock()))
+                self.memory.db.commit()
         if work["character_id"] != self.character:
             self._write_report(key, plain, work)
             told()
             return True
         if self._must_wait():
             return False
-        coding = work["run_id"] is None
 
         def may_share():
             return not coding or self.consent.snapshot()[0]["agent_sessions"] and not coding_session(self, work, work["cwd"])[1]
@@ -248,13 +262,14 @@ class AnnounceMixin:
         if shared:
             turn = conversation_id and work["source_run_id"] and conversations.turn(conversation_id, work["source_run_id"], model=True)
             if not coding:
-                reply = delivery and not work["unsaid"] and delivery["summary"] or work["reply"]
+                reply = not work["unsaid"] and shown["summary"] or work["reply"]
             elif work["reason"] == "not_started":
                 reply = localized(NOT_STARTED, self.word_language())[1]
             else:
                 reply = self.sessions and self.sessions.last_text(work["session_id"])
             instruction, material = work_report.build({**work, "handoff": turn and turn["reply"], "reply": reply or "",
-                                                       "artifacts": delivery["artifacts"] if delivery else []}, self.user_title())
+                                                       "artifacts": [] if coding else [
+                                                           file for file in shown["files"] if file["run_id"] == work["run_id"]]}, self.user_title())
         with self._announce_lock:
             self._reported_tasks.add(key)  # reserve before claim_line can start its thread
         claimed = False
@@ -441,13 +456,18 @@ class AnnounceMixin:
         return origin
 
     def recover_tasks(self):
-        for task_id, state in self.tasks.recover():
-            task = self.tasks.get(task_id)
+        # The task an earlier version kept beside a job is told with the job.
+        ended = [(self.tasks.get(task_id), state) for task_id, state in self.tasks.recover() if not task_id.startswith("character-bg-")]
+        chats = [work_list.item(self, ident) for ident in sorted(self.runs.cut_off - {task["task_id"] for task, _ in ended})]
+        self.runs.cut_off.clear()
+        ended += [({"task_id": work["id"], "title": work["title"], "cwd": None, "session_id": None}, "interrupted")
+                  for work in chats if work and work["title"]]
+        for task, state in ended:
             kind, level = {"expired": ("task_expired", OWN), "interrupted": ("task_interrupted", RESULT)}[state]
             headline = self._headlines()[kind].format(title=task['title'])
             self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline,
                            "project": task["cwd"], "session_id": task["session_id"], "detail": None,
-                           "origin": task_id})
+                           "origin": task["task_id"]})
 
     def focus_start(self, minutes):
         started = self.focus.start(minutes)

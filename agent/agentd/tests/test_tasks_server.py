@@ -2,15 +2,14 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-from types import SimpleNamespace
 import unittest
 import unittest.mock
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character_agent.services.store import RunStore  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from infra import plugins  # noqa: E402
 from sessions.own import SessionManager  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
@@ -45,6 +44,8 @@ class TaskServerTest(unittest.TestCase):
                                  f"http://127.0.0.1:{server.server_port}", HOOK, store=db)
         self.addCleanup(manager.close, 0)
         server.tasks = server.dispatcher.tasks = manager.tasks = TaskLedger(db)
+        server.runs = RunStore(Path(self.tmp.name) / "runs.sqlite")
+        self.addCleanup(server.runs.close)
         server.sessions = server.dispatcher.sessions = manager
         thread = serve_in_thread(server)
 
@@ -67,9 +68,8 @@ class TaskServerTest(unittest.TestCase):
         return [i["data"] for i in (server or self.server).feed.since(0) if i["event"] == "announce"]
 
     def tasks(self):
-        status, body = self.request("GET", "/tasks")
-        self.assertEqual(status, 200)
-        return {t["task_id"]: t for t in body["tasks"]}
+        rows = self.server.tasks.db.execute("SELECT task_id FROM tasks").fetchall()
+        return {task_id: self.server.tasks.get(task_id) for task_id, in rows}
 
     def until(self, task_id, *states):
         for _ in range(300):
@@ -93,25 +93,18 @@ class TaskServerTest(unittest.TestCase):
     def end_turn(self, session, status, text=None):
         self.server.sessions.turn_ended(session, status, text, backend=session.backend)
 
-    def test_a_dispatched_task_is_stopped_by_its_own_id_with_agent_sessions_off(self):
-        self.server.character_agent = SimpleNamespace(close=lambda: None)
-        task, session = self.dispatch()
-        cancel = f"/tasks/{task['task_id']}/cancel"
-        with unittest.mock.patch.dict(plugins.resolved, coding_sessions=False):
-            self.assertEqual(self.request("POST", f"/sessions/{session.session_id}/interrupt", {})[0], 409)
-            self.assertEqual(self.request("POST", cancel, {}), (202, {"task_id": task["task_id"], "cancellation_requested": True}))
-            self.assertEqual(session.backend.interrupted, 1)
-            session.backend.client = SimpleNamespace(stderr=bytearray())
-            self.end_turn(session, "interrupted")
-            self.until(task["task_id"], "cancelled")
-            self.assertEqual(self.request("POST", cancel, {}), (409, {"error": "invalid_state"}))
-
-    def test_a_restart_interrupts_a_running_task_with_one_announcement(self):
+    def test_a_restart_interrupts_a_running_task_and_a_chat_s_work_with_one_announcement_each(self):
         task, _ = self.dispatch()
+        for run_id in ("written", "bg-job", "chatted"):  # a job tells its own end, and a turn that only talked was no work
+            self.server.runs.begin(run_id, "topic", self.server.character, 0)
+            if run_id != "chatted":
+                self.server.runs.checkpoint(run_id, "character-" + run_id, {"goal": "写周报"})
         second = self.start()
         second.recover_tasks()
-        [interrupted] = self.announced(second)
-        self.assertEqual(interrupted["kind"], "task_interrupted")
+        told = self.announced(second)
+        self.assertEqual([(a["kind"], a["origin"]) for a in told],
+                         [("task_interrupted", task["task_id"]), ("task_interrupted", "character-written")])
+        self.assertIn("写周报", told[1]["headline"])
         self.assertEqual(second.tasks.get(task["task_id"])["state"], "interrupted")
         third = self.start()
         third.recover_tasks()

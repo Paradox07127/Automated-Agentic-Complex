@@ -1,5 +1,6 @@
 """A job's state and its event commit together."""
 from contextlib import nullcontext
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -49,6 +50,11 @@ def users_words(payload):
     return [words for words in (*asked, *(word.get('shown', word['said']) for word in payload.get('added', ()))) if words]
 
 
+def adopter(run_id):
+    """The id of the job that goes on with a chat turn, so that the turn alone finds it."""
+    return hashlib.sha256(('goes on with ' + run_id).encode()).hexdigest()[:32]
+
+
 def _said(word):
     return WORD + word['said']
 
@@ -87,13 +93,17 @@ class JobStore:
         """stored(job_id) writes in the job's transaction; what it raises takes the job back."""
         if not 1 <= len(title.strip()) <= 200:
             raise ValueError('invalid_job')
-        ident, run, now = uuid.uuid4().hex, 'bg-' + uuid.uuid4().hex, self.clock()
+        resumed = payload.get('resume_run_id')
+        ident, run, now = adopter(resumed) if resumed else uuid.uuid4().hex, 'bg-' + uuid.uuid4().hex, self.clock()
         with self.lock, self.db:
             if require_conversation and self.db.execute(
                     'SELECT 1 FROM conversations WHERE id=?', (conversation_id,)).fetchone() is None:
                 raise ValueError('conversation_unavailable')
             pending = self.db.execute("SELECT COUNT(*) FROM personal_jobs WHERE state IN ('queued','running')").fetchone()[0]
             if pending >= 20: raise ValueError('background_queue_full')
+            if resumed and self.db.execute("SELECT 1 FROM personal_jobs WHERE instr(payload,'\"resume_run_id\"') AND "
+                    "json_extract(payload,'$.resume_run_id')=?", (resumed,)).fetchone():
+                raise ValueError('job_not_resumable')  # another job goes on with it
             self.db.execute("INSERT INTO personal_jobs(job_id,title,state,run_id,payload,created_at,updated_at,conversation_id,source_turn_id) "
                             "VALUES(?,?,'queued',?,?,?,?,?,?)",
                             (ident, title, run, encode(payload), now, now, conversation_id, source_turn_id))
@@ -139,12 +149,6 @@ class JobStore:
                 (cutoff, *states, limit)).fetchall()
         return [job_record(row, private=True) for row in rows]
 
-    def source_parents(self):
-        with self.lock:
-            rows = self.db.execute("SELECT DISTINCT json_extract(payload,'$.source_run_id') FROM personal_jobs "
-                "WHERE json_extract(payload,'$.source_run_id') IS NOT NULL").fetchall()
-        return [row[0] for row in rows]
-
     def claim(self):
         queued = "SELECT job_id FROM personal_jobs WHERE state='queued' ORDER BY created_at,rowid LIMIT 1"
         with self.lock:
@@ -176,6 +180,12 @@ class JobStore:
             self.db.commit()
         return bool(changed)
 
+    def told(self, ident, run_id):
+        """She told the user how this run of the job came out."""
+        with self.lock:
+            self.db.execute("UPDATE personal_jobs SET result=json_set(COALESCE(result,'{}'),'$.told_at',?) WHERE job_id=? AND run_id=?",
+                            (self.clock(), ident, run_id)); self.db.commit()
+
     def add(self, ident, run_id, said, meant, said_in=None, shown=None):
         """The user's word for a job that has not ended: a running one goes on with it once run_id ends.
         (the job's state, the word's id); the state is None once it has ended."""
@@ -200,8 +210,8 @@ class JobStore:
 
     def take_back(self, run_ids, runs=None):
         """Forget the words these turns added, for a coding session too, and what the job's runs in the run store `runs` keep of them;
-        of a task that goes on from one of these turns, also what it was to do. Of each job that held some: (the job, its tasks
-        renamed for that, whether the run under way has read one)."""
+        of a task that goes on from one of these turns, also what it was to do. Of each job that held some: (the job, the tasks of an
+        earlier version renamed for that, whether the run under way has read one)."""
         found = []
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             went_on = runs.continuations(run_ids) if runs is not None else set()

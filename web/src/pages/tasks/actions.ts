@@ -2,10 +2,11 @@ import type { Dispatch, SetStateAction } from 'react';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, post, seg, stopWork } from '../../bridge/agentd';
+import type { WorkSendResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
-import { AGENT_NAME, interactionDismiss, type Approval, type Artifact, type Delivery, type PendingItem, type Question, type Session, type Task, versionOf } from '../../domain';
+import { AGENT_NAME, interactionDismiss, isEnded, type Approval, type Artifact, type PendingItem, type Question, type Session, type Task, versionOf } from '../../domain';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
-import { notStopped } from '../../features/task';
+import { labelTable } from '../../features/labelTable';
 import { bridgeFailure, codeText, explain, isConflict } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
@@ -19,21 +20,21 @@ export interface ActionDeps {
   order: string[];
   /** The task the detail shows now. */
   selected: () => string | null;
-  /** After a decision: the row that took its task's place. */
-  select: (id: string | null) => void;
+  /** After a decision the row that took its task's place, after a word the work that has it now. */
+  select: (id: string | null, keepNote?: boolean) => void;
   /** Reads the snapshot and the open detail again. */
   reload: () => Promise<unknown> | void;
 }
 
-/** Toast text for a failed write: offline, someone else's change, or a short reason; null when its plug-in is off. */
-export function failMessage(e: unknown): string | null {
+/** Toast text for a failed write: offline, someone else's change, or a short reason; null when its plug-in is off. `own`: the caller's words for a code. */
+export function failMessage(e: unknown, own: Readonly<Record<string, string>> = {}): string | null {
   if (!(e instanceof AgentdCallError)) {
     const { code, detail } = bridgeFailure(e);
     const message = code === 'failed' ? detail : code ? codeText(code) : e instanceof Error ? e.message : '';
     return message ? i18next.t('tasks:actions.incompleteWith', { message }) : i18next.t('tasks:actions.incomplete');
   }
-  if (isPluginOff(e)) return null;
-  return explain(e).text;
+  if (isPluginOff(e) && !own[e.code]) return null;
+  return explain(e, own).text;
 }
 
 /** Whether a failure's toast is a generic sentence that does not name the cause. */
@@ -42,37 +43,21 @@ function unknownCause(e: unknown): boolean {
   return explain(e).code !== null;
 }
 
-/** Stop by source: a job, a character ledger task, an own coding session's turn, a coding task's, else the live run. */
-async function stopOne(t: Task, view: TasksView): Promise<void> {
-  const session = view.sessions.find((s) => s.own && s.task_id === t.id);
-  const run = view.activeRuns[t.id];
-  const coding = !t.job_id && !(t.target === 'character' && t.task_id);
-  if (coding && session) await post(`/sessions/${seg(session.id)}/interrupt`);
-  else if (coding && t.task_id) await post(`/tasks/${seg(t.task_id)}/cancel`, {}); // Agent Sessions is off: no session is listed
-  else if (coding && !run) throw new Error(i18next.t('tasks:actions.nothingToStop'));
-  else if (!(await stopWork(t, run))) throw new Error(notStopped(t));
-}
-
-/** The supplementary note, while running or once ended: a job resumes, a coding task's session gets it, a character ledger task continues. */
-async function sendNote(t: Task, text: string, useCurrentKernel: boolean, sessions: readonly Session[]): Promise<void> {
-  const session = noteSession(t, sessions);
-  if (session) await post(`/sessions/${seg(session.id)}/messages`, { text });
-  else if (t.job_id) await post(`/agent/jobs/${seg(t.job_id)}/resume`, { text, use_current_backend: useCurrentKernel });
-  else if (t.task_id) await post(`/tasks/${seg(t.task_id)}/continue`, { text });
-  else throw new Error(i18next.t('tasks:actions.cannotNote'));
-}
-
-/** The own session a coding task goes on in; undefined for another task, and once the session is put away. */
-export const noteSession = (t: Task, sessions: readonly Session[]) =>
-  t.source === 'code' ? sessions.find((s) => s.own && s.task_id === t.id && !s.archived) : undefined;
+/** Why agentd did not pass a word on (`/work/:id/send`), where the page can say more than the shared sentence. */
+const NOT_SENT = labelTable(
+  ['plugin_off', 'already_answered', 'archived', 'not_started', 'character_busy', 'session_busy', 'session_unknown', 'session_closed', 'job_not_resumable', 'unknown_work'] as const,
+  (code) => i18next.t(`tasks:actions.notSent.${code}`),
+);
 
 export type Verdict = 'allow' | 'allow_session' | 'deny';
 
 export function createTasksActions(d: ActionDeps) {
   /** Selects the row that takes the place of `itemId`'s own; an item inside a listed task leaves that task selected, or the next
    *  message typed there would go to another one. */
-  const leave = (itemId: string) =>
-    d.select((!d.order.includes(itemId) && d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id) || nextAfter(d.order, itemId));
+  const leave = (itemId: string) => {
+    const next = (!d.order.includes(itemId) && d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t).some((p) => p.id === itemId))?.id) || nextAfter(d.order, itemId);
+    d.select(next, next === d.selected());
+  };
   const resolve = (p: PendingItem) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [versionOf(p)]: true } }));
   const copyDiagnostics = {
     action: {
@@ -86,23 +71,11 @@ export function createTasksActions(d: ActionDeps) {
           ),
     },
   };
-  const fail = (e: unknown) => {
-    const text = failMessage(e);
+  const fail = (e: unknown, own?: Readonly<Record<string, string>>) => {
+    const text = failMessage(e, own);
     if (text === null) return;
     toast(text, { severity: 'danger', ...(unknownCause(e) ? copyDiagnostics : {}) });
     if (isConflict(e)) void d.reload();
-  };
-  /** Resolves true once agentd took the write, so its composer can clear. */
-  const send = async (op: () => Promise<unknown>, done: string, onFail = fail) => {
-    try {
-      await op();
-    } catch (e) {
-      onFail(e);
-      return false;
-    }
-    toast(done);
-    void d.reload();
-    return true;
   };
   const native = async (op: Promise<void>, done: string) => {
     try {
@@ -119,10 +92,11 @@ export function createTasksActions(d: ActionDeps) {
 
   const stopNow = async (task: Task) => {
     try {
-      await stopOne(task, d.view);
-      const at = appNow();
-      d.setLocal((l) => ({ ...l, stopped: { ...l.stopped, [task.id]: { at, mark: stopMark(task, d.view) } } }));
-      toast(i18next.t('tasks:actions.stoppedOne', { title: task.title, time: formatClock(at) }));
+      if (await stopWork(task.id)) {
+        const at = appNow();
+        d.setLocal((l) => ({ ...l, stopped: { ...l.stopped, [task.id]: { at, mark: stopMark(task, d.view.sessions) } } }));
+        toast(i18next.t('tasks:actions.stoppedOne', { title: task.title, time: formatClock(at) }));
+      } else toast(i18next.t('features:task.stop.hadEnded'), { severity: 'danger' });
     } catch (e) {
       fail(e);
     }
@@ -163,21 +137,39 @@ export function createTasksActions(d: ActionDeps) {
     answer,
     approve,
     cancelQuestion: async (q: Question) => {
-      if (!(await send(() => post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q)), i18next.t('tasks:actions.questionCanceled')))) return;
+      try {
+        await post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q));
+      } catch (e) {
+        fail(e);
+        return;
+      }
+      toast(i18next.t('tasks:actions.questionCanceled'));
+      void d.reload();
       resolve(q);
       leave(q.id);
     },
-    note: (task: Task, text: string, useCurrentKernel: boolean) => send(() => sendNote(task, text, useCurrentKernel, d.view.sessions), i18next.t('tasks:actions.noteSent')),
-    sendSession: (sessionId: string, text: string) =>
-      send(() => post(`/sessions/${seg(sessionId)}/messages`, { text }), i18next.t('tasks:actions.sentToSession'), (e) => {
-        // 409 busy: the session is still running its turn (own.py message), not someone else's change.
-        if (e instanceof AgentdCallError && e.code === 'busy') toast(i18next.t('tasks:actions.sessionBusy'), { severity: 'danger' });
-        else fail(e);
-      }),
-    openArtifact: async (delivery: Delivery, a: Artifact) => {
+    /** The user's words into the task, whatever it does now. Resolves true once agentd took them, so their composer can clear; the note closes with the selection. */
+    send: async (task: Task, text: string, useCurrentKernel = false) => {
+      let now: string;
+      try {
+        now = (await post<WorkSendResponse>(`/work/${seg(task.id)}/send`, { text, ...(useCurrentKernel && { use_current_backend: true }) })).id;
+      } catch (e) {
+        fail(e, NOT_SENT);
+        void d.reload();
+        return false;
+      }
+      toast(i18next.t(task.engine && !isEnded(task) ? 'tasks:actions.sentToSession' : 'tasks:actions.noteSent'));
+      const read = d.reload();
+      // A chat's task goes on under a new id, listed once the page has read again.
+      if (now !== task.id) await read;
+      // The user may have opened another task meanwhile.
+      if (d.selected() === task.id) d.select(now);
+      return true;
+    },
+    openArtifact: async (task: Task, a: Artifact) => {
       if (!(await native(getBridge().open.artifact(a.absolute_path), i18next.t('tasks:actions.opened', { name: a.name })))) return;
       try {
-        await post(`/agent/deliveries/${seg(delivery.id)}/opened`, { artifact_id: a.artifact_id });
+        await post(`/work/${seg(task.id)}/opened`, { path: a.path });
         void d.reload();
       } catch (e) {
         fail(e);
@@ -194,8 +186,8 @@ export function createTasksActions(d: ActionDeps) {
           toast(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
         }, fail),
     /** Writes the kept previous version back as a new version; settles once the new version is read. */
-    revert: (delivery: Delivery, a: Artifact) =>
-      post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path }).then(async () => {
+    revert: (a: Artifact) =>
+      post('/agent/artifacts/revert', { run_id: a.run_id, path: a.path }).then(async () => {
         toast(i18next.t('tasks:actions.reverted', { name: a.name, next: a.version + 1, prev: a.version - 1 }));
         await d.reload();
       }, fail),

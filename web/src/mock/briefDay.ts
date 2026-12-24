@@ -68,7 +68,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const errHours = hourly(SHAPE.err);
   const self = count(SHAPE.say);
   const done = (on.agent || on.code ? hourly(SHAPE.done) : z(24)).flatMap((n, h) => Array.from({ length: n }, (_, i) => day0 + h * 3600 + (12 + 9 * i) * 60))
-    .map((at, i) => ({ id: i ? `task:mock-done-${i}` : T4, title: DONE[i % DONE.length]![0], at, files: DONE[i % DONE.length]![1] }));
+    .map((at, i) => ({ id: i ? `mock-done-${i}` : T4, title: DONE[i % DONE.length]![0], at, files: DONE[i % DONE.length]![1] }));
   const items: BriefDay['items'] = {
     done: { enabled: on.agent || on.code, today: done.length, avg7: AVG.done, yesterday: Math.round(AVG.done * 1.1) },
     err: { today: errHours.reduce((a, b) => a + b, 0) },

@@ -81,7 +81,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'cancelled',
   'abandoned',
   'interaction_version_changed',
-  'delivery_revoked',
   'version_conflict',
   'run_changed',
   'run_finished',
@@ -91,7 +90,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'stale_generation',
   'interaction_cancelled',
 ]);
-
 
 /** Someone else changed what the call wrote: an agentd error with a CONFLICT_CODES code, whatever its status. By name: bridge/agentd.ts imports the domain. */
 export const isConflict = (e: unknown): boolean => e instanceof Error && e.name === 'AgentdCallError' && CONFLICT_CODES.has((e as Error & { code: string }).code);
@@ -151,20 +149,6 @@ export function explain(e: unknown, own: Readonly<Record<string, string>> = {}):
   if (status === 0 && (code === 'failed' || code === 'busy') && detail) return { text: detail, code: null };
   const known = (code && own[code]) || codeText(code);
   return known ? { text: known, code: null } : { text: statusText(status), code };
-}
-
-/** What a coding task's verify result says (dispatch.py, own.py and server.py stop_task). */
-const VERIFY_REASONS = ['start_failed', 'not_started', 'interrupted', 'restart', 'stop_task'] as const;
-type VerifyReason = (typeof VERIFY_REASONS)[number];
-
-export function verifyText(v: { exit_code: number | null; reason: string | null }): string {
-  if (v.reason) {
-    return VERIFY_REASONS.includes(v.reason as VerifyReason)
-      ? i18next.t(`domain:errorText.verify.reason.${v.reason as VerifyReason}`)
-      : i18next.t('domain:errorText.verify.unfinished');
-  }
-  if (v.exit_code === 0) return i18next.t('domain:errorText.verify.passed');
-  return i18next.t(v.exit_code == null ? 'domain:errorText.verify.unfinished' : 'domain:errorText.verify.failed');
 }
 
 /** What every page says when the shell refused a settings.save. */

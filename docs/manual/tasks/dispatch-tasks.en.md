@@ -52,9 +52,9 @@ A yellow mark on a tab means something is waiting for you. Click a task, and the
 
 - **Done, but not right**: a finished task goes straight to “History” and needs no confirmation from you. Open it, click “Add Notes and Continue” and write what needs changing. She goes on with the next version. For work handed to Claude Code or Codex, the note goes to its own session, and she tells you again when it is done.
 - **Change it halfway**: just say it in chat, such as “make the title of the weekly report blue”. She passes your words to the work under way. If the engine cannot take them at that moment, it finishes its current round first and then makes the change. Claude Code and Codex also finish their current round first. When several tasks are open and she cannot tell which one you mean, she asks.
-- **Add Notes**: when a task stops to wait for your answer, click “Add Notes” (or press F) to add a line. She goes on with that line in mind. You can also tell her the answer in chat. While she is working, the button is not there: tell her in chat.
-- **Stop Task**: say “stop that one” in chat, or click “Stop Task” in the details. Files already written are kept. To go on after a stop, say “carry on” in chat. For a task she did on the spot in chat, you can also click “Add Notes and Continue” in its details.
-- **Add Notes and Continue**: a task that is done, failed or was interrupted goes on with the note you write. If she was controlling the computer and one step was not confirmed, she looks at the screen before she goes on.
+- **Add Notes**: while she is working, or when a task stops to wait for your answer, click “Add Notes” (or press F) to add a line. She goes on with that line in mind. You can also just say it in chat. For work handed to Claude Code or Codex, write it under “Message the agent session” in the details.
+- **Stop Task**: say “stop that one” in chat, or click “Stop Task” in the details. Files already written are kept. To go on after a stop, click “Add Notes and Continue” in the details, or say “carry on” in chat. Work you stopped before approving it cannot go on: ask for it again.
+- **Add Notes and Continue**: a task that is done, failed, stopped or was interrupted goes on with the note you write. A task she did on the spot in chat goes on as a new background task, and the page moves to it. If she was controlling the computer and one step was not confirmed, she looks at the screen before she goes on.
 - **Manage sessions**: for work handed to Claude Code or Codex, click “⋯” to rename, archive or delete it. Deleting removes only the record in the app. Files in the working folder stay. A session that is running must be stopped first.
 
 ## Where the delivered files are
@@ -123,4 +123,4 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 
 **Can she click buttons on my computer for me**: not in tasks she runs by herself in the background. Ask her in chat instead. Tasks handed to Claude Code or Codex can, with Computer Control on. See [Computer Control](computer-use.en.md).
 
-**I stopped it but still want it done**: tell her “carry on” in chat, and what to change.
+**I stopped it but still want it done**: click “Add Notes and Continue” in the task’s details and write what to change, or tell her “carry on” in chat.

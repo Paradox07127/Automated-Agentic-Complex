@@ -1,0 +1,204 @@
+{
+  "type": "object",
+  "properties": {
+    "work": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Empty once the user took back the words it came from."
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "waiting",
+              "done",
+              "failed",
+              "stopped"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it stopped or failed: denied, expired, restart, or the code its end was stored with."
+          },
+          "engine": {
+            "enum": [
+              "claude",
+              "codex",
+              null
+            ],
+            "description": "null: she does it herself."
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Of work a coding engine does; null while the user's lists hide its session."
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "started_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "description": "What it handed in, at most 4000 characters."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "run_id": {
+                  "type": "string",
+                  "description": "The run that wrote it."
+                },
+                "path": {
+                  "type": "string"
+                },
+                "absolute_path": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "opened": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "run_id",
+                "path",
+                "absolute_path",
+                "version",
+                "opened"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Its last run's, or those of the last run that wrote any."
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "description": "The user took back its words or its folder: it has neither summary nor files."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "state",
+          "reason",
+          "engine",
+          "folder",
+          "session_id",
+          "conversation_id",
+          "run_id",
+          "created_at",
+          "started_at",
+          "ended_at",
+          "summary",
+          "files",
+          "withdrawn"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "work",
+    "next_cursor"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "work": [
+        {
+          "id": "0f3a5c7e9b1d2f46",
+          "title": "修断线",
+          "state": "waiting",
+          "reason": null,
+          "engine": "codex",
+          "folder": "/Users/demo/work/orbit",
+          "session_id": null,
+          "conversation_id": "28a3da4c6d81447cb44ec35d8a51abe5",
+          "run_id": null,
+          "created_at": 1797803900.1,
+          "started_at": null,
+          "ended_at": null,
+          "summary": "",
+          "files": [],
+          "withdrawn": false
+        },
+        {
+          "id": "5983bf4f5fee4a3c9405d2d9d53bb1a3",
+          "title": "整理周报",
+          "state": "done",
+          "reason": null,
+          "engine": null,
+          "folder": null,
+          "session_id": null,
+          "conversation_id": "28a3da4c6d81447cb44ec35d8a51abe5",
+          "run_id": "bg-cc8cc1f808ce4a8387d763c1a0ec95c1",
+          "created_at": 1797803900.1,
+          "started_at": 1797803901.0,
+          "ended_at": 1797803963.3,
+          "summary": "写好了。",
+          "files": [
+            {
+              "run_id": "bg-cc8cc1f808ce4a8387d763c1a0ec95c1",
+              "path": "周报.md",
+              "absolute_path": "/tmp/周报.md",
+              "version": 1,
+              "opened": false
+            }
+          ],
+          "withdrawn": false
+        }
+      ],
+      "next_cursor": null
+    }
+  ]
+}

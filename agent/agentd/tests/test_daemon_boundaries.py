@@ -79,7 +79,7 @@ class DaemonBoundariesTest(unittest.TestCase):
                             "generation,state,outcome,verification_source,title,payload,produced_at)"
                             " VALUES('result','task','done','aster',1,'produced','succeeded','automatic_checks',"
                             "'Report','{}',1)")
-        delivery = self.c.deliveries.get('result')
+        delivery = self.db.execute('SELECT * FROM personal_deliveries').fetchall()
         status, result = self.server.say(Message('Search for the latest report'))
         self.assertEqual(status, 202, result)
         self.server._wait_for_closing_turns(time.monotonic() + 5)
@@ -91,4 +91,4 @@ class DaemonBoundariesTest(unittest.TestCase):
         self.assertEqual([run for run in self.c.store.list() if run['run_id'] != 'done'], [])
         self.assertEqual(jobs.get(job['job_id']), job)
         self.assertIsNotNone(self.c.workspace.get_scope(scope))
-        self.assertEqual(self.c.deliveries.get('result'), delivery)
+        self.assertEqual(self.db.execute('SELECT * FROM personal_deliveries').fetchall(), delivery)

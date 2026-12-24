@@ -1,7 +1,7 @@
 // Endpoints more than one page calls, in agentd's shapes; registered only here. Nothing checks that a method + path is
 // registered once: the dispatcher answers a second registration and never reaches the first.
 import { isoWithOffset } from '../domain/units';
-import { WIRE_APPROVALS, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
+import { WIRE_APPROVALS, WIRE_SESSIONS } from './fixtures';
 import { putRuntime } from './runtime';
 import { hashQuery } from '../ui/pageQuery';
 import type { MockRoute } from './types';
@@ -29,14 +29,4 @@ export const routes: MockRoute[] = [
     path: '/character/runtime',
     handler: ({ body }) => ({ status: 200, body: putRuntime(hashQuery().get('demo'), obj(body)) }),
   },
-  // jobs.py cancel settles only a live job; a finished job answers cancelled:false.
-  {
-    method: 'POST',
-    path: '/agent/jobs/:id/cancel',
-    handler: ({ params }) => {
-      const state = WIRE_TASK_ROWS.find((r) => r.job_id === params.id)?.state;
-      return { status: 202, body: { job_id: params.id, cancelled: state === 'queued' || state === 'running' || state === 'interrupted' || state === 'waiting_user' } };
-    },
-  },
-  { method: 'POST', path: '/tasks/:id/cancel', handler: ({ params }) => ({ status: 202, body: { task_id: params.id, cancellation_requested: true } }) },
 ];

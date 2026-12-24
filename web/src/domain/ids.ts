@@ -1,17 +1,2 @@
-// Id formats agentd uses (canonical task ids, delivery ids). Put an id into a path with `seg()` (bridge/agentd.ts).
-
-/** `/agent/tasks` canonical_task_id: `job:<32hex>` or `task:<ledger id>`. */
-export type CanonicalTaskId = `job:${string}` | `task:${string}`;
-
-/**
- * Task row key in the web: a canonical id, `ext:<display_session>` for an external session, or the session id `own:<12hex>`
- * of an own session no dispatch card names; ext and own row keys never go to agentd as task ids.
- */
-export type TaskKey = CanonicalTaskId | `ext:${string}` | `own:${string}`;
-
-/** `delivery-<32hex>`. */
-export type DeliveryId = `delivery-${string}`;
-
-export const toCanonical = (ledgerId: string): CanonicalTaskId => `task:${ledgerId}`;
-
-export const isAgentdTask = (id: string): id is CanonicalTaskId => id.startsWith('job:') || id.startsWith('task:');
+/** The desktop's cards, and links made before `/work`, name work as `job:<id>` or `task:<id>`; `/work` names it by the bare id. Also reads a landing name (`task-job:<id>`). */
+export const bareWorkId = (id: string): string => id.replace(/^(task-)?(?:job|task):/, '$1');

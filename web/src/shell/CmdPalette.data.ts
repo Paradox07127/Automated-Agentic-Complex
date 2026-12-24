@@ -1,8 +1,7 @@
-import { effectiveState, type Fact, type Task, type WireConversation } from '../domain';
+import { isEnded, type Fact, type Task, type WireConversation } from '../domain';
 import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
-import { stoppable as canStop } from '../domain';
 import { INNER, RIGHT, rightBlock } from '../pages/home/rightKeys';
 import type { Vals } from '../pages/settings/fields';
 import { entryTarget, groupLabel, searchSettings } from '../pages/settings/registry';
@@ -69,11 +68,6 @@ const MAX_SETTINGS = 6;
 
 /** 重新运行首次设置's row in 设置 › 关于, where its one confirm is. */
 export const ONBOARDING_ROW: NavTarget = { page: 'settings', group: 'about', item: 'onb' };
-
-/** The task page's rule, without own sessions' turn states; a task stops through its job, its
- *  character ledger row or its run. */
-const stoppable = (t: Task) =>
-  canStop(t, { sessions: [] }) && (t.id.startsWith('job:') || (t.target === 'character' && t.task_id != null) || t.run_id != null);
 
 const desktop = (op: Extract<PaletteRun, { kind: 'desktop' }>['op'], hint: string) => ({ hint, run: { kind: 'desktop' as const, op } });
 
@@ -166,7 +160,7 @@ export function paletteItems(
     { key: 'codex-open', group: actionGroup, label: t('features:help.title'), hint: t('features:help.tabs.manual'), icon: 'help' as const, words: t('shell:palette.codex.words'), run: { kind: 'codex' as const } },
     // Its row in 设置 › 关于 asks first: setup clears which page tours were seen.
     { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: settingPath('about'), run: { kind: 'nav' as const, target: ONBOARDING_ROW } },
-    ...index.tasks.filter(stoppable).map((task) => ({
+    ...index.tasks.filter((t) => !isEnded(t)).map((task) => ({
       key: `stop-${task.id}`,
       group: actionGroup,
       label: t('shell:palette.stopTask.label', { title: task.title }),
@@ -232,9 +226,9 @@ export function paletteItems(
         run: { kind: 'nav' as const, target: { page: 'memory', view: 'about', sel: f.id } as NavTarget },
       })),
     ...index.tasks
-      .flatMap(({ delivery: d }) => d?.artifacts.filter((a) => has(a.name)).map((a) => ({ d, a })) ?? [])
+      .flatMap(({ id, files }) => files.filter((f) => has(f.name)).map((f) => ({ id, f })))
       .slice(0, MAX_HITS)
-      .map(({ d, a }) => ({ key: `file-${d.id}-${a.artifact_id}`, label: a.name, icon: 'narrate' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: d.task_id } as NavTarget } })),
+      .map(({ id, f }) => ({ key: `file-${id}-${f.path}`, label: f.name, icon: 'narrate' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: id } as NavTarget } })),
   ];
   // The rows 设置's own search finds, without those that are actions above.
   const settings: PaletteItem[] = saved
@@ -276,13 +270,11 @@ export function paletteItems(
 }
 
 /** A task's state as the tasks page's board names it. */
-function taskState(task: Task): string {
+function taskState({ state }: Task): string {
   const t = i18next.t;
-  const eff = effectiveState(task);
-  if (eff === 'waiting') return t('tasks:rows.groups.wait');
-  if (eff === 'failed') return t('tasks:steps.failed');
-  if (eff === 'done') return t('common:status.completed');
-  if (eff === 'stopped') return t('common:status.stopped');
-  if (eff === 'idle') return t('common:status.idle');
+  if (state === 'waiting') return t('tasks:rows.groups.wait');
+  if (state === 'failed') return t('tasks:steps.failed');
+  if (state === 'done') return t('common:status.completed');
+  if (state === 'stopped') return t('common:status.stopped');
   return t('common:status.inProgress');
 }

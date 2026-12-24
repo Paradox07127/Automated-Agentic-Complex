@@ -1,10 +1,10 @@
 // Request bodies agentd's write routes take. Each takes the domain object so the concurrency field comes from the
-// row the user saw; after a write, replace the cached row with the reply's (delivery revision and conversation
-// revision go up by one on every write).
+// row the user saw; after a write, replace the cached row with the reply's (a conversation's revision goes up by
+// one on every write).
 import type { Conversation, Fact } from './context';
 import { msToEpochSec } from './units';
-import type { WireRuntimeSettings } from './wire';
-import type { ActiveRun, Approval, Question } from './work';
+import type { WireRun, WireRuntimeSettings } from './wire';
+import type { Approval, Question } from './work';
 
 /** POST /approvals/{id}/decision. `mode` only goes with a dispatch card; `message`, the user's reason, only with a deny. */
 export function approvalDecision(a: Approval, decision: 'allow' | 'allow_session' | 'deny', mode?: string, message?: string) {
@@ -36,11 +36,8 @@ export const conversationCreate = (character_id: string) => ({ character_id });
 /** DELETE /conversations/{id} and POST …/activate (DELETE needs this JSON body too). */
 export const conversationDelete = (c: Conversation) => ({ expected_version: c.revision });
 
-/** POST /agent/runs/{id}/cancel. */
-export const runCancel = (r: Pick<ActiveRun, 'generation'>) => ({ generation: r.generation });
-
 /** POST /conversations/{id}/cancel. */
-export const conversationCancel = (r: Pick<ActiveRun, 'run_id' | 'generation'>) => ({ run_id: r.run_id, generation: r.generation });
+export const conversationCancel = (r: Pick<WireRun, 'run_id' | 'generation'>) => ({ run_id: r.run_id, generation: r.generation });
 
 /** POST /memory/{id}/confirm without text; PATCH /memory/{id} with the corrected text. DELETE uses `?expected_version=`. */
 export const factWrite = (f: Fact, text?: string) => ({ expected_version: f.version, ...(text !== undefined ? { text } : {}) });

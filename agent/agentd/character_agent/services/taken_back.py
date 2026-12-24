@@ -1,6 +1,18 @@
-from character_agent.services.deliveries import DeliveryService
+import json
+
 from character_agent.services.jobs import JobStore
 from character_agent.services.knowledge import DERIVED
+
+
+def revoke_deliveries(memory, run_ids=(), scope_id=None):
+    """What an earlier version kept of the results of these runs, or of the work in a folder, goes."""
+    with memory.lock:
+        found = [row[0] for row in memory.db.execute(
+            'SELECT delivery_id FROM personal_deliveries WHERE NOT redacted AND (scope_id=? OR run_id IN (SELECT value FROM json_each(?)))',
+            (scope_id, json.dumps(list(run_ids))))]
+        memory.db.executemany("UPDATE personal_deliveries SET title='',payload='{}',redacted=1,revision=revision+1 WHERE delivery_id=?",
+                              [(ident,) for ident in found])
+        memory.db.commit()
 
 
 def stop_readers(server, found, reason, jobs, *, interrupted=True):
@@ -33,7 +45,7 @@ def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False, screen=
     """The words of these runs and of those that go on from them go, from the jobs, tasks and reports they made too. jobs: the
     coordinator, None while no background work runs. screen: as in redact_items(). Returns all those runs, with the runs of jobs they sent."""
     run_ids, quoted, dispatched = run_ids | server.runs.continuations(run_ids), [], set()
-    memory, tasks = server.memory, server.tasks
+    memory = server.memory
     store = jobs.store if jobs else JobStore(memory)
     with store.lock:
         attempts = {}
@@ -72,16 +84,9 @@ def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False, screen=
         memory.db.executemany("UPDATE personal_deliveries SET title='' WHERE canonical_task_id=?",
             [('job:' + job['job_id'],) for job, _, _ in quoted] + [('task:' + task_id,) for task_id in task_ids])
         memory.db.commit()
-    DeliveryService(memory, None, None, None, validate_scope=None,
-                    emit=lambda event: server.feed.publish('delivery', event)).revoke(run_ids | dispatched)
-    server.worklog.forget_days({'task-role-' + task_id for task_id in (*task_ids, *renamed)}.__contains__)
-    for job, _, _ in quoted:
-        current = store.get(job['job_id']) or job
-        server.feed.publish('background_job', {'job_id': job['job_id'], 'state': current['state'],
-            'source': 'task_notice', 'not_user_authorization': True, 'run_id': current['run_id'],
-            'conversation_id': current['conversation_id']})
-    for task_id in task_ids:
-        task = tasks.get(task_id)
-        server.feed.publish('task', {'task_id': task_id, 'state': task['state'] if task else None})
+    revoke_deliveries(memory, run_ids | dispatched)
+    server.stack_view.forget_runs(owned)
+    jobs_of = {job['job_id'] for job, *_ in (*quoted, *found)}
+    server.worklog.forget_days({'task-role-' + ident for ident in (*task_ids, *renamed, *jobs_of)}.__contains__)
     server.runs.redact_items(run_ids | dispatched, screen=screen)
     return run_ids | dispatched

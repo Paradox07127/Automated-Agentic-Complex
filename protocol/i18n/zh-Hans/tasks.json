@@ -52,8 +52,6 @@
   "actions": {
     "incomplete": "操作未完成，原因未知。可稍后重试，或复制诊断信息反馈",
     "incompleteWith": "操作未完成：{{message}}",
-    "nothingToStop": "该任务当前无运行中的进程可停止",
-    "cannotNote": "该任务当前状态不支持补充说明",
     "copyCode": "复制诊断信息",
     "copiedCode": "已复制诊断信息",
     "copyCodeFailed": "未能复制诊断信息",
@@ -64,13 +62,24 @@
     "revealed": "已{{where}}显示：{{name}}",
     "copied": "已复制路径：{{path}}",
     "sentToSession": "已发送至智能体会话",
-    "sessionBusy": "会话正在执行当前轮次，请等待结束后发送",
     "approved": "已批准 │ {{session}}",
     "denied": "已拒绝 │ {{session}}",
     "answered": "已回答：{{answer}}",
     "questionCanceled": "已取消本次提问",
     "reverted": "已恢复版本：{{name}} 现为 v{{next}}，内容与 v{{prev}} 一致",
-    "jumped": "已切换至终端：{{agent}} │ {{title}}"
+    "jumped": "已切换至终端：{{agent}} │ {{title}}",
+    "notSent": {
+      "plugin_off": "「派发任务与定时任务」已关闭，请先在「功能」中开启",
+      "already_answered": "这个问题已经回答过，请查看最新的任务状态",
+      "archived": "该会话已归档，请先取消归档",
+      "not_started": "该任务还没有批准，请先处理它的批准卡",
+      "character_busy": "{{ta}}正在忙别的，请稍后再发",
+      "session_busy": "会话正在执行当前轮次，请等待结束后发送",
+      "session_unknown": "该会话已删除，无法继续",
+      "session_closed": "该会话正在关闭，请稍后再试",
+      "job_not_resumable": "该任务现在不能从这里继续，可能已在另一个窗口接着做，请查看最新的任务列表",
+      "unknown_work": "该任务已不在列表中，可能已在另一个窗口接着做，请查看最新的任务列表"
+    }
   },
   "schedules": {
     "error": {
@@ -124,7 +133,6 @@
     "queuedSub": "等待当前前台任务结束后开始",
     "queued": "排队中",
     "roleTask": "角色任务",
-    "codeSession": "智能体会话",
     "outputs_other": "产物 {{count}}",
     "end": {
       "denied": "已拒绝",
@@ -147,14 +155,10 @@
   },
   "board": {
     "toolRunning": "工具执行中 │ {{tool}}",
-    "idleFor": "空闲 │ {{time}}",
     "wait": {
       "approval": "等你批准",
       "question": "等你回答"
     }
-  },
-  "data": {
-    "noFirstPage": "任务列表尚未完成首次加载"
   },
   "create": {
     "noPicker": "当前客户端环境不支持原生目录选择"
@@ -261,11 +265,9 @@
     "stopTipBodyResume": "停止后已写入的文件将保留，之后可通过「补充说明并继续」从中断处继续"
   },
   "detail": {
-    "agent": "智能体",
     "whereCode": "{{agent}} │ 智能体会话",
     "fromConv": "来自对话「{{title}}」",
     "standalone": "独立任务",
-    "exitCode": "{{check}} │ 退出码 {{code}}",
     "notStarted": "尚未开始",
     "stopped": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，无法继续执行此任务",
     "stoppedContinue": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，可补充说明后继续执行此任务",

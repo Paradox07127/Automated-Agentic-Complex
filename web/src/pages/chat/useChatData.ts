@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@
 import { getBridge } from '../../bridge';
 import type { CharacterEntry } from '../../bridge/character';
 import { get, seg } from '../../bridge/agentd';
-import type { ConversationsResponse, ConversationsTurnsResponse } from '../../bridge/agentd-routes.generated';
+import type { ConversationsResponse, ConversationsTurnsResponse, WorkResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { reread } from '../../data/queryClient';
@@ -15,10 +15,8 @@ import {
   fromConversation,
   fromInteraction,
   fromRuntimePublic,
-  fromTaskRow,
-  indexActiveRuns,
+  fromWork,
   turnsToMessages,
-  type ActiveRun,
   type Approval,
   type Conversation,
   type Question,
@@ -27,7 +25,6 @@ import {
   type WireInteraction,
   type WireRun,
   type WireRuntimePublic,
-  type WireTaskRow,
   type RuntimeInfo,
 } from '../../domain';
 import { kernelBreak } from '../../features/kernel';
@@ -123,7 +120,7 @@ export interface ChatTasks {
   questions: Question[];
   /** The topic's role task whose run goes now, a foreground one first, and that run: 停止 asks before it stops that run, and a side reply names it. */
   task: Task | null;
-  run: ActiveRun | null;
+  run: WireRun | null;
   /** A foreground run (not `bg-`) is running anywhere: agentd answers a new line in a side session. */
   frontRunning: boolean;
   /** A run of the topic, or a foreground one anywhere, is running. */
@@ -135,16 +132,12 @@ export interface ChatTasks {
 /** A foreground run is going; `bg-` jobs and the observation `semantic-` runs (services/semantic.py) have their own sessions. */
 const inFront = (r: WireRun) => r.state === 'running' && !r.run_id.startsWith('bg-') && !r.run_id.startsWith('semantic-');
 
-/** The role task that one of `runs`, a topic's live runs, works on. */
-async function taskOf(runs: readonly WireRun[]): Promise<Pick<ChatTasks, 'task' | 'run'>> {
-  const ids = runs.filter((r) => r.task_id != null || r.run_id.startsWith('bg-')).map((r) => r.run_id);
-  if (ids.length === 0) return { task: null, run: null };
-  const { tasks } = await get<{ tasks: WireTaskRow[] }>(`/agent/tasks?${ids.map((id) => `run_id=${encodeURIComponent(id)}`).join('&')}`);
-  const rows = tasks.map((r) => fromTaskRow(r, undefined, runs.find((x) => x.run_id === r.run_id)));
-  const live = indexActiveRuns(runs, rows);
-  const mine = rows.filter((t) => t.source === 'role' && live[t.id]);
-  const task = mine.find((t) => !t.run_id?.startsWith('bg-')) ?? mine[0] ?? null;
-  return { task, run: (task && live[task.id]) ?? null };
+/** The work of topic `conv` that one of `runs`, its live runs, is at. */
+async function taskOf(conv: string, runs: readonly WireRun[]): Promise<Pick<ChatTasks, 'task' | 'run'>> {
+  if (!runs.some((r) => r.task_id != null || r.run_id.startsWith('bg-'))) return { task: null, run: null };
+  const { work } = await get<WorkResponse>(`/work?conversation_id=${encodeURIComponent(conv)}`);
+  const live = work.flatMap((w) => runs.filter((r) => r.run_id === w.run_id).map((run) => ({ task: fromWork(w), run })));
+  return live.find(({ run }) => !run.run_id.startsWith('bg-')) ?? live[0] ?? { task: null, run: null };
 }
 
 /**
@@ -167,7 +160,7 @@ export function useChatTasks(conv: string | null) {
       const now = appNow();
       const here = runs.filter((r) => r.conversation_id === conv && (r.state === 'running' || r.state === 'waiting_user'));
       return {
-        ...(await taskOf(here)),
+        ...(await taskOf(conv!, here)),
         approvals: approvals.map((w) => fromApproval(w, now)),
         questions: interactions.requests.map(fromInteraction),
         frontRunning: runs.some(inFront),

@@ -50,9 +50,9 @@ interface RunEnd {
 interface FeedHandlers {
   /** A line of this conversation began or ended: re-read its turns and the list. */
   turns: () => void;
-  /** A run, request or delivery changed: re-read the task reads. */
+  /** A run, request or piece of work changed: re-read the task reads. */
   tasks: () => void;
-  /** A line began in another topic, a topic became free or was deleted, or a job that keeps one busy changed: re-read the list. */
+  /** A line began in another topic, a topic became free or was deleted, or work that keeps one busy changed: re-read the list. */
   list: () => void;
   /** A memory was taken from a talk, changed or deleted: re-read the turns that name it. */
   memory: () => void;
@@ -64,8 +64,8 @@ interface FeedHandlers {
 const joined = (parts: LineUpdate[]): LineUpdate => ({ ...(Object.assign({}, ...parts) as LineUpdate), text: parts.map((p) => p.text).join('') });
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-/** The feed events this page reads: replies, run ends, questions, approvals, deliveries, memories and topics. */
-const EVENTS = new Set(['line', 'agent_run', 'agent_interaction', 'approval', 'delivery', 'background_job', 'turn_accepted', 'memory', 'conversation']);
+/** The feed events this page reads: replies, run ends, questions, approvals, work, memories and topics. */
+const EVENTS = new Set(['line', 'agent_run', 'agent_interaction', 'approval', 'work', 'turn_accepted', 'memory', 'conversation']);
 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -168,7 +168,6 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
         }
         case 'agent_interaction':
         case 'approval':
-        case 'delivery':
           on.current.tasks();
           return;
         case 'turn_accepted':
@@ -176,7 +175,9 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
           if (mine) on.current.turns();
           else on.current.list();
           return;
-        case 'background_job':
+        case 'work':
+          // With no id many changed at once: the user took back words, a chat, the history or a folder.
+          if (d.id === null) return on.current.reload();
           on.current.tasks();
           on.current.list();
           return;

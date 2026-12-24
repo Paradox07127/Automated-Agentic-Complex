@@ -4,7 +4,7 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import type { MockRoute } from '../../src/mock';
 import { WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
-import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
+import { WIRE_WORK } from '../../src/mock/fixtures/wire/work';
 import { WIRE_WORK_APPROVAL } from './workApproval';
 import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from './chatPage';
 import { pluginsReset } from './plugins';
@@ -61,15 +61,14 @@ describe('停止 beside the input', () => {
   const stop = async () => void fireEvent.click(await screen.findByRole('button', { name: '停止' }));
   const idle: MockRoute = { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) };
   const confirm = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '停止任务' }));
-  /** The topic's only run is a background one, of a task with or without a job. */
-  const background = (job: boolean): MockRoute[] => {
-    const bg = (r: { run_id: string | null }) => ({ ...r, ...(r.run_id === 'run-8d03' ? { run_id: 'bg-8d03' } : {}), ...(job ? {} : { job_id: null }) });
-    return [
-      idle,
-      { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: WIRE_RUNS.map(bg) } }) },
-      { method: 'GET', path: '/agent/tasks', handler: () => ({ status: 200, body: { tasks: WIRE_TASK_ROWS.map(bg), next_cursor: null } }) },
-    ];
-  };
+  /** The topic's only run is a background one. */
+  const bg = (r: { run_id: string | null }) => ({ ...r, ...(r.run_id === 'run-8d03' ? { run_id: 'bg-8d03' } : {}) });
+  const background: MockRoute[] = [
+    idle,
+    { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: WIRE_RUNS.map(bg) } }) },
+    { method: 'GET', path: '/work', handler: () => ({ status: 200, body: { work: WIRE_WORK.map(bg), next_cursor: null } }) },
+  ];
+  const STOP = `/work/${T1}/stop`;
 
   it('stops her voice', async () => {
     const stopSpeech = vi.fn(async () => {});
@@ -97,23 +96,23 @@ describe('停止 beside the input', () => {
     await waitFor(() => expect(b.of('POST', CANCEL)).toEqual([{ run_id: 'run-1', generation: 1 }]));
   });
 
-  it('stops a background job through the job, after a question', async () => {
-    const b = chatBridge(background(true));
+  it('stops background work through the work, after a question that says it can go on', async () => {
+    const b = chatBridge(background);
     await mountChat();
     await stop();
-    const path = `/agent/jobs/${WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!.job_id}/cancel`;
-    expect(b.of('POST', path)).toEqual([]);
+    expect(b.of('POST', STOP)).toEqual([]);
+    expect(screen.getByRole('dialog').textContent).toContain('后续可在任务详情中「继续」');
     confirm();
-    await waitFor(() => expect(b.of('POST', path)).toHaveLength(1));
+    await waitFor(() => expect(b.of('POST', STOP)).toHaveLength(1));
     expect(b.of('POST', CANCEL)).toEqual([]);
   });
 
-  it('asks only for the task whose run goes, and for none while nothing runs', async () => {
+  it('asks for the topic’s work while one of its runs goes, and for none while nothing runs', async () => {
     const running = chatBridge([idle]);
     await mountChat();
     await screen.findByRole('button', { name: '停止' });
-    const reads = (b: typeof running) => b.calls.filter((c) => c.path.startsWith('/agent/tasks')).map((c) => c.path);
-    expect(reads(running)).toEqual(['/agent/tasks?run_id=run-8d03']);
+    const reads = (b: typeof running) => b.calls.filter((c) => c.path.startsWith('/work')).map((c) => c.path);
+    expect(reads(running)).toEqual([`/work?conversation_id=${C1}`]);
     cleanup();
     const quiet = chatBridge([idle, { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: [] } }) }]);
     await mountChat();
@@ -122,12 +121,12 @@ describe('停止 beside the input', () => {
   });
 
   it('stops the topic its dialog was opened in, though another one is shown by then', async () => {
-    const b = chatBridge(background(false));
+    const b = chatBridge(background);
     await mountChat();
     await stop();
     fireEvent.click(within(topics()).getByText('HostLink 断线排查'));
     await screen.findByText(/超时阈值是 1.5 s/);
     confirm();
-    await waitFor(() => expect(b.calls.filter((c) => c.path.endsWith('/cancel')).map((c) => c.path)).toEqual([CANCEL]));
+    await waitFor(() => expect(b.calls.filter((c) => /\/(cancel|stop)$/.test(c.path)).map((c) => c.path)).toEqual([STOP]));
   });
 });

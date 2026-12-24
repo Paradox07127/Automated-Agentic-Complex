@@ -4,7 +4,8 @@ import { getBridge } from '../bridge';
 import { get } from '../bridge/agentd';
 import type { AgentSnapshotResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
-import { dayKey, fromApproval, fromDelivery, fromInteraction, secToMs, taskList, type Delivery, type PendingItem, type Task } from '../domain';
+import { dayKey, fromApproval, fromInteraction, fromWork, secToMs, type PendingItem, type Task } from '../domain';
+import type { WorkState } from '../domain/states';
 import { DIAG_STATE_KEY } from './diag';
 import { useKeptError } from './keptError';
 
@@ -12,8 +13,7 @@ export interface OverviewSnapshot {
   /** Clock when `/agent/snapshot` was read; approval countdowns count from it. */
   now: number;
   pending: PendingItem[];
-  tasks: Task[];
-  deliveries: Delivery[];
+  work: Task[];
   reminders: Array<{ title: string; at: number }>;
 }
 
@@ -31,24 +31,22 @@ export async function readSnapshot(): Promise<SnapshotRead> {
 export function overviewOf(read: SnapshotRead | undefined): OverviewSnapshot {
   const now = read?.now ?? appNow();
   const s = read?.wire;
-  const tasks = taskList(s?.personal_tasks?.tasks ?? [], s?.tasks?.tasks ?? [], [], []);
   return {
     now,
     pending: [
       ...(s?.interactions?.requests ?? []).map(fromInteraction),
       ...(s?.approvals?.approvals ?? []).map((a) => fromApproval(a, now)),
     ],
-    tasks,
-    deliveries: (s?.deliveries?.deliveries ?? []).map(fromDelivery),
+    work: (s?.work?.work ?? []).map(fromWork),
     reminders: (s?.timed?.timed ?? []).flatMap((e) => (e.does === 'tell' && e.at !== null && e.state === 'on' ? [{ title: e.text, at: secToMs(e.at) }] : [])),
   };
 }
 
-const RELOAD_ON: ReadonlySet<string> = new Set(['agent_run', 'agent_interaction', 'delivery', 'timed', 'approval', 'task']);
+const RELOAD_ON: ReadonlySet<string> = new Set(['agent_run', 'agent_interaction', 'timed', 'approval', 'work']);
 
-/** 每日简报 counts tasks and reminders that changed; its other figures wait for the page's own reread. */
+/** 每日简报 counts the work that ended or was taken back (state null) and the reminders that changed; its other figures wait for the page's own reread. */
 const briefChanged = (e: { event: string; data: string }) =>
-  e.event === 'timed' || e.event === 'delivery' || (e.event === 'task' && ['succeeded', 'failed'].includes((JSON.parse(e.data) as { state?: string }).state ?? ''));
+  e.event === 'timed' || (e.event === 'work' && ['done', 'failed', null].includes((JSON.parse(e.data) as { state: WorkState | null }).state));
 
 /**
  * `/agent/snapshot`, read again on the feed's events. `on`: a plug-in that owns some of it runs.

@@ -287,9 +287,10 @@ export function ChatPage() {
   const onStop = () => {
     if (stopsSpeech) void stopSpeech();
     if (!stopsRun || !stopRun || !conv) return;
-    const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? t('page.thisChat') };
     // The reply being generated stops at once; a task or background job asks first.
-    if (stopRun === turnRun && !stopRun.run_id.startsWith('bg-')) void actions.stop(ask.target, ask.title);
+    const reply = stopRun === turnRun && !stopRun.run_id.startsWith('bg-');
+    const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, work_id: reply ? null : (stopTask?.id ?? null) }, task: stopTask, title: stopTask?.title ?? current?.title ?? t('page.thisChat') };
+    if (reply) void actions.stop(ask.target, ask.title);
     else setStopAsk(ask);
   };
 

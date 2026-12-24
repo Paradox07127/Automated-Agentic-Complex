@@ -2,19 +2,14 @@
   "type": "object",
   "properties": {
     "title": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
     },
     "text": {
-      "type": "string"
-    },
-    "scope_id": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "expected_outputs": {
-      "$ref": "say-request.json#/properties/expected_outputs"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
     }
   },
   "required": [

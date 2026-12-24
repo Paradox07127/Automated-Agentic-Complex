@@ -5,7 +5,6 @@ import threading
 import time
 import uuid
 
-from character_agent.services.deliveries import forget_index
 from character_agent.services.jobs import JobStore
 from personal.quotes import forget_quotes
 
@@ -50,6 +49,20 @@ def match_query(text, among=" OR "):
 
 def is_conversation_id(ident):
     return isinstance(ident, str) and re.fullmatch(r'[0-9a-f]{32}', ident) is not None
+
+
+def forget_index(db, run_ids=(), *, conversation_id=None):
+    """What an earlier version kept of the results of these runs, and which job had them. Runs in the caller's transaction."""
+    if conversation_id is not None:
+        db.execute('DELETE FROM personal_delivery_events WHERE delivery_id IN '
+                   '(SELECT delivery_id FROM personal_deliveries WHERE conversation_id=?)', (conversation_id,))
+        db.execute('DELETE FROM personal_deliveries WHERE conversation_id=?', (conversation_id,))
+        db.execute('DELETE FROM personal_job_runs WHERE conversation_id=?', (conversation_id,))
+    for run_id in run_ids:
+        db.execute('DELETE FROM personal_delivery_events WHERE delivery_id IN '
+                   '(SELECT delivery_id FROM personal_deliveries WHERE run_id=?)', (run_id,))
+        db.execute('DELETE FROM personal_deliveries WHERE run_id=?', (run_id,))
+        db.execute('DELETE FROM personal_job_runs WHERE run_id=?', (run_id,))
 
 
 def _title_of(user_text):
@@ -420,7 +433,7 @@ class Conversations:
 
     def delete(self, ident, body, *, runs=None, traces=None, busy_character=None):
         """Its run ids and what take_back() found, for stop_readers(). The other files forget them first: a failure after that leaves the conversation listed, to be deleted again."""
-        # RunStore readers and delivery production take its lock before the shared-store lock.
+        # RunStore readers take its lock before the shared-store lock.
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             character, run_ids, task_ids = self._deletion_targets(ident, body, runs, busy_character)
             with self.db:  # before the run store, which alone ties them to the conversation

@@ -4,6 +4,7 @@ import re
 import socket
 import time
 
+from character_agent.services.work_list import session_changed
 from infra import plugins
 from sessions.events import approval_targets
 from sessions.own import CLAUDE_ASK
@@ -85,11 +86,15 @@ class HooksMixin:
             event.request_id = request.request_id
             registry.ingest(event)
         self.server.presence_feed.poke()
+        if own:
+            session_changed(self.server, own)
         decision = broker.wait(request.request_id, abandoned=self._peer_closed)
         outcome = {"cancelled": "retired", "abandoned": "abandoned"}.get(
             request.status, "allow" if decision == "allow_session" else decision)
         registry.approval_resolved(event.key, request.request_id, outcome)
         self.server.presence_feed.poke()
+        if own:
+            session_changed(self.server, own)
         if request.status == "expired":
             self.server.approval_missed(request, "missed_approval")
         if decision is None:

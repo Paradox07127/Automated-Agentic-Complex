@@ -1,7 +1,6 @@
 import { topicTitle, type PendingItem } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { codeText } from '../../domain/errorText';
-import { isAgentdTask, toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';
 import type { WireBriefError } from '../../domain/wire';
 import i18next, { tKey } from '../../i18n';
@@ -55,13 +54,13 @@ export function reasonText(reason: string | null, dev: boolean): string {
 /** An error opens its task, else its turn's steps in 开发者模式 and its record out of it; a coding session has nowhere to open. */
 export function errorOpen(e: WireBriefError, dev: boolean): NavTarget | undefined {
   const turn = e.trace_id ?? e.turn_id;
-  return e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : turn ? { page: 'diag', ...(dev && { tab: 'turns' as const }), turn } : undefined;
+  return e.task_id ? { page: 'tasks', sel: e.task_id } : turn ? { page: 'diag', ...(dev && { tab: 'turns' as const }), turn } : undefined;
 }
 
 export function dayEvents({ day, pending, dev }: EventInput): DayEvent[] {
   const out: DayEvent[] = [];
   for (const d of day.done) {
-    out.push({ key: `done:${d.id}`, at: secToMs(d.at), kind: 'done', who: t('who.done'), title: d.title || tKey('overview:running.withdrawn'), note: delivered(d.files), open: isAgentdTask(d.id) ? { page: 'tasks', sel: d.id } : undefined });
+    out.push({ key: `done:${d.id}`, at: secToMs(d.at), kind: 'done', who: t('who.done'), title: d.title || tKey('overview:running.withdrawn'), note: delivered(d.files), open: d.id.startsWith('own:') ? undefined : { page: 'tasks', sel: d.id } });
   }
   for (const e of day.errors) {
     out.push({ key: `err:${e.kind}:${e.id}:${e.at}`, at: secToMs(e.at), kind: 'err', who: t(`who.err.${e.kind}`), title: e.title ?? tKey(`overview:errors.untitled.${e.kind}`), note: reasonText(e.reason, dev), tone: 'err', open: errorOpen(e, dev) });

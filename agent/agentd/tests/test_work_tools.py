@@ -155,6 +155,7 @@ class WorkToolTests(unittest.TestCase):
         self.start(engine='codex', folder=str(self.project))
         self.assertEqual(self.allow(mode='read_only'), 'read_only')
         self.assertEqual(self.start(engine='codex', folder=str(self.project))['mode'], 'read_only')
+        until(self, lambda: len(self.workers.created) == 2, HANG)  # else its start is taken for that of the next
         self.assertEqual(self.start(engine='codex', folder=str(self.project), changes_files=True)['state'], WAITING)
         self.assertEqual(self.allow(mode='workspace_write'), 'workspace_write')
         self.assertEqual(self.start(engine='codex', folder=str(self.project), changes_files=True)['mode'], 'workspace_write')
@@ -366,8 +367,8 @@ class WorkToolTests(unittest.TestCase):
         self.delete_topic(topic)
         self.assertEqual([jobs.get(job['job_id'])['state'] for job in (read, other)], ['interrupted', 'waiting_user'])
         self.assertEqual(asking(), {other['run_id']})
-        self.assertIn((read['job_id'], 'interrupted'), [(item['data']['job_id'], item['data']['state']) for item in self.server.feed.since(0)
-                                                        if item['event'] == 'background_job'])
+        self.assertIn((read['job_id'], 'stopped'), [(item['data']['id'], item['data']['state']) for item in self.server.feed.since(0)
+                                                    if item['event'] == 'work'])
         self.assertEqual(self.manage('send', said='接着做', work_id=read['job_id'])['message'], SENT['resumed'])
         until(self, lambda: jobs.get(read['job_id'])['state'] == 'succeeded', HANG)
 
@@ -495,7 +496,6 @@ class WorkToolTests(unittest.TestCase):
             self.controller.store.begin(work_id, self.server.history.conversations.active, self.server.character, 0)
             self.manage('send', said='给老板看，密码：hunter22secret', text='张三的工资给老板看', work_id=work_id, run=work_id)
             [job] = until(self, lambda: jobs.list(states=('waiting_user', 'succeeded')), HANG)
-            until(self, lambda: job['state'] == 'waiting_user' or self.controller.deliveries.list()['deliveries'], HANG)
         for name, asks in (('it asked again', 2), ('it ended', 1)):
             with self.subTest(name):
                 sent, stored = self.taken_over(asks, answers)

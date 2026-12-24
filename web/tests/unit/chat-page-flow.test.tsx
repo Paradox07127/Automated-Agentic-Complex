@@ -143,8 +143,20 @@ describe('a line to a topic that is not active', () => {
     const fresh = () => screen.getByRole<HTMLButtonElement>('button', { name: /新话题/ });
     await waitFor(() => expect(fresh().disabled).toBe(true));
     busy = false;
-    b.emit('background_job', { job_id: 'job-1', state: 'completed' });
+    b.emit('work', { id: 'job-1', state: 'done', run_id: 'bg-1', conversation_id: C1 });
     await waitFor(() => expect(fresh().disabled).toBe(false));
+  });
+
+  it('many pieces of work changing at once reads the topic again, its turns too', async () => {
+    const b = chatBridge([]);
+    await mountChat();
+    const turns = () => b.calls.filter((c) => c.method === 'GET' && c.path.startsWith(`/conversations/${C1}/turns`)).length;
+    const before = turns();
+    b.emit('work', { id: 'job-1', state: null, run_id: null, conversation_id: null });
+    await act(async () => {});
+    expect(turns()).toBe(before);
+    b.emit('work', { id: null, state: null, run_id: null, conversation_id: null });
+    await waitFor(() => expect(turns()).toBeGreaterThan(before));
   });
 
   it('新话题 is off from the send until agentd says the topic is free, which it does after the line ends', async () => {

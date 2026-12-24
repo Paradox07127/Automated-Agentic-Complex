@@ -1,7 +1,8 @@
 from functools import wraps
 
-from api.views import _add_failures, _add_guide_actions
+from api.views import _add_failures, _add_files, _add_guide_actions
 from character_agent.services.taken_back import stop_readers
+from character_agent.services.work_list import many_changed, session_changed
 from daemon.constants import MAX_MESSAGE, say_text
 from daemon.lifecycle import line_end
 from daemon.line import Message
@@ -66,8 +67,9 @@ def _own_session(h, ident, delete):
     if server.sessions is None: return 503, {'error': 'no_sessions'}
     owned = server.sessions.sessions.get(ident)
     status, value = server.sessions.manage(ident, h.body(), delete=delete)
-    if status == 200 and delete and owned is not None and owned.native_id:
-        server.registry.forget_session(owned.target, owned.native_id)
+    if status == 200 and owned is not None:
+        if delete and owned.native_id: server.registry.forget_session(owned.target, owned.native_id)
+        session_changed(server, owned)
     return status, value
 
 
@@ -98,6 +100,7 @@ def turns(h, ident):
     page = {**store.turns(ident, before, limit), 'running': running}
     _add_guide_actions(server, page['turns'])
     _add_failures(server, page['turns'])
+    _add_files(server, page['turns'])
     if server.memory is not None:
         sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
         for source, facts in server.memory.learned(sources, store.get(ident)['character_id']).items():
@@ -209,6 +212,7 @@ def delete(h, ident):
         server.feed.redact(scrub)
         server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
     stop_readers(server, found, 'context_changed', server.character_agent and server.character_agent.jobs)
+    many_changed(server)
     server.stack_view.forget_runs(deleted)
     server.stack_view.refresh()
     if present: _reload(server)

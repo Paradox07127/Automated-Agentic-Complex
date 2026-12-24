@@ -151,18 +151,6 @@ class WriteBodiesTest(unittest.TestCase):
         asking.join(5)
         self.assertEqual(answers, [("denied", "放到草稿里")])
 
-    def test_a_task_is_stopped_and_a_delivery_opened(self):
-        tasks = self.server.tasks
-        tasks.create("c" * 32, "character", self.fixture.tmp.name, "跑测试", "read_only")
-        for state in ("approved", "running"):
-            tasks.transition("c" * 32, state)
-        job = self.agent.jobs.store.list()[0]  # its run holds the character task
-        self.agent.store.begin(job["run_id"], job["conversation_id"], self.server.character, 0)
-        self.agent.store.checkpoint(job["run_id"], "c" * 32, {})
-        self.call("POST", f"/tasks/{'c' * 32}/cancel", status=202)
-        delivery = self.agent.deliveries.list(cursor=None, limit=50)["deliveries"][0]
-        self.call("POST", f"/agent/deliveries/{delivery['delivery_id']}/opened", {"artifact_id": delivery["artifacts"][0]["artifact_id"]})
-
 
 if __name__ == "__main__":
     unittest.main()

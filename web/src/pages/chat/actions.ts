@@ -1,4 +1,4 @@
-import { del, post, postJob, put, seg } from '../../bridge/agentd';
+import { del, post, postWork, put, seg, stopWork } from '../../bridge/agentd';
 import { isConflict } from '../../domain/errorText';
 import { appNow } from '../../bridge/clock';
 import {
@@ -42,12 +42,12 @@ export interface SendTarget {
   failed?: string;
 }
 
-/** What 停止 stops, fixed when its dialog opens: a background job through its own cancel, else the run of `conv`. */
+/** What 停止 stops, fixed when its dialog opens: a piece of her work, else the run of `conv`. */
 export interface StopTarget {
   conv: string;
   run_id: string;
   generation: number;
-  job_id: string | null;
+  work_id: string | null;
 }
 
 export interface ChatDeps {
@@ -103,10 +103,9 @@ export function createChatActions(d: ChatDeps) {
 
     stop: (t: StopTarget, title: string) =>
       attempt(i18next.t('chat:actions.stopFailed'), async () => {
-        // agentd's conversation cancel leaves the conversation's jobs running (integration.py _cancel_conversation).
-        if (t.job_id) {
-          const { cancelled } = await post<{ cancelled: boolean }>(`/agent/jobs/${seg(t.job_id)}/cancel`, {});
-          if (!cancelled) throw { code: 'not_stopped' };
+        // agentd's conversation cancel leaves the conversation's background work running (integration.py _cancel_conversation).
+        if (t.work_id) {
+          if (!(await stopWork(t.work_id))) throw { code: 'not_stopped' };
         } else await post(`/conversations/${seg(t.conv)}/cancel`, conversationCancel(t));
         toast(i18next.t('chat:actions.stopRequested', { title }));
         d.reload.tasks();
@@ -114,10 +113,10 @@ export function createChatActions(d: ChatDeps) {
 
     queueSide: (text: string) =>
       attempt(i18next.t('chat:actions.queueFailed'), async () => {
-        // /agent/jobs names no conversation: it works for the character on the desktop.
+        // POST /work names no conversation: it works for the character on the desktop.
         if (d.character != null && d.present != null && d.character !== d.present) throw { code: 'character_not_present' };
         const title = ellipsize(text, 16);
-        await postJob({ title, text });
+        await postWork({ title, text });
         toast(i18next.t('chat:actions.queued', { title }), { action: { label: i18next.t('chat:taskCard.view'), onClick: () => navigate({ page: 'tasks' }) } });
         d.reload.tasks();
       }, kernelReasonOf),

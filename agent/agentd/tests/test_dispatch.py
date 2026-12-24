@@ -72,7 +72,7 @@ class DispatchTest(unittest.TestCase):
         dispatcher.tasks.open = False
         with self.assertRaisesRegex(ValueError, "plugin_off"):
             dispatcher.propose("codex", "/repo", "x", "x")
-        self.assertEqual((self.broker.pending(), dispatcher.tasks.list()), ([], []))
+        self.assertEqual((self.broker.pending(), dispatcher.tasks.db.execute('SELECT * FROM tasks').fetchall()), ([], []))
 
     def test_an_allow_that_names_no_mode_writes_nothing(self):
         allowed = []

@@ -5,6 +5,7 @@ import json
 import math
 
 import c1
+from brain.egress import redact
 from infra import plugins
 from observation.attention import RETENTION, ROLLUP_RETENTION, _union
 from observation.blacklist import HIDDEN, judges
@@ -93,13 +94,78 @@ def _focus(server, enabled, sites_allowed, start, end):
     return focus, hours
 
 
-def _failed_runs(agent, since, stop):
-    """{run id: its error}."""
+def _failed_runs(agent, rows, since, stop):
+    """{run id: its error}, whose task_id is the piece of work the run belongs to."""
     with agent.store.lock:
-        rows = agent.store.db.execute("SELECT run_id,task_id,json_extract(result,'$.error'),ended_at FROM character_runs"
-                                      " WHERE state='failed' AND ended_at>=? AND ended_at<?", (since, stop)).fetchall()
-    return {run_id: _error('run', run_id, ended, reason=error, task_id=task_id, run_id=run_id)
-            for run_id, task_id, error, ended in rows}
+        found = agent.store.db.execute(
+            "SELECT run_id,r.task_id,json_extract(c.data,'$.goal'),json_extract(result,'$.error'),ended_at"
+            " FROM character_runs r LEFT JOIN character_checkpoints c USING(run_id)"
+            " WHERE state='failed' AND ended_at>=? AND ended_at<?", (since, stop)).fetchall()
+    jobs = {run_id: (job_id, title) for run_id, job_id, title in rows(
+        "SELECT r.run_id,job_id,title FROM personal_job_runs r JOIN personal_jobs USING(job_id) WHERE r.run_id IN (SELECT value FROM json_each(?))",
+        (json.dumps([run_id for run_id, *_ in found]),))}
+    made = {}
+    for run_id, task_id, goal, error, ended in found:
+        work, title = jobs.get(run_id, (task_id, task_id and _title(goal)))
+        made[run_id] = _error('run', run_id, ended, title, error, task_id=work, run_id=run_id)
+    return made
+
+
+def _agent_work(server, rows, since, stop, failing, finished, errors):
+    """Her background jobs, and the tasks that Claude Code and Codex or an earlier version's chats have. failing: the work whose run tells
+    its error."""
+    from character_agent.services.work_list import run_files
+    jobs = rows("SELECT e.at,e.state,job_id,j.title,j.run_id,COALESCE(json_extract(j.result,'$.error'),json_extract(j.result,'$.reason'))"
+                " FROM personal_job_events e JOIN personal_jobs j USING(job_id)"
+                " WHERE e.state IN ('succeeded','needs_review','failed') AND e.at>=? AND e.at<?", (since, stop))
+    files = run_files(server, [run_id for *_, run_id, _ in jobs])
+    for at, state, job_id, title, run_id, reason in jobs:
+        if state != 'failed':
+            finished(job_id, title, at, [_name(file['path']) for file in files.get(run_id, ())])
+        elif job_id not in failing:
+            errors.append(_error('task', job_id, at, title, reason, task_id=job_id, run_id=run_id))
+    for at, state, task_id, title, reason, run_id, artifacts in rows(
+            "SELECT e.at,e.kind,e.task_id,t.title,json_extract(t.result_json,'$.reason'),"
+            "json_extract(t.result_json,'$.run_id'),json_extract(d.payload,'$.artifacts')"
+            " FROM task_events e LEFT JOIN tasks t USING(task_id)"
+            " LEFT JOIN personal_deliveries d ON d.run_id=json_extract(t.result_json,'$.run_id') AND NOT d.redacted"
+            " WHERE e.kind IN ('succeeded','failed') AND e.at>=? AND e.at<? AND NOT EXISTS (SELECT 1 FROM personal_job_runs r"
+            " WHERE r.run_id IN (substr(e.task_id,11),json_extract(t.result_json,'$.run_id')))", (since, stop)):
+        if state == 'succeeded':
+            finished(task_id, title, at, [_name(a['path']) for a in json.loads(artifacts or '[]')])
+        elif task_id not in failing and not any(error['id'] == task_id for error in errors):
+            errors.append(_error('task', task_id, at, title, reason, task_id=task_id, run_id=run_id))
+
+
+def _chat_work(server, rows, since, stop, finished, errors):
+    """The chat turns that wrote a file or used the desktop, each under the job that went on with it, if one did."""
+    from character_agent.services.jobs import adopter
+    from character_agent.services.work_list import OF_CHATS, run_files
+    store = server.character_agent.store
+    with store.lock:
+        turns = store.db.execute(
+            "SELECT run_id,r.task_id,ended_at,json_extract(c.data,'$.goal'),json_extract(result,'$.ok')"
+            f" FROM character_runs r LEFT JOIN character_checkpoints c USING(run_id) WHERE state='completed' AND r.task_id IS NOT NULL AND {OF_CHATS}"
+            " AND ended_at>=? AND ended_at<?", (since, stop)).fetchall()
+    files = run_files(server, [run_id for run_id, *_ in turns])
+    jobs = {row[0] for row in rows("SELECT job_id FROM personal_jobs WHERE job_id IN (SELECT value FROM json_each(?))",
+                                   (json.dumps([adopter(run_id) for run_id, *_ in turns]),))}
+    for run_id, task_id, at, goal, ok in turns:
+        title = _title(goal)
+        task_id = adopter(run_id) if adopter(run_id) in jobs else task_id
+        if ok == 0:
+            errors.append(_error('task', task_id, at, title, task_id=task_id, run_id=run_id))
+        else:
+            finished(task_id, title, at, [_name(file['path']) for file in files.get(run_id, ())])
+
+
+def _title(goal):
+    """What a chat's piece of work is called: its words may hold a key."""
+    return redact(goal or '', contacts=False)[0][:200]
+
+
+def _name(path):
+    return path.replace('\\', '/').rsplit('/', 1)[-1]
 
 
 def _coding_sessions(server, rows, since, stop, finished, errors):
@@ -116,7 +182,7 @@ def _coding_sessions(server, rows, since, stop, finished, errors):
             "(SELECT task_id FROM tasks t WHERE t.session_id=own_sessions.session_id ORDER BY t.updated_at DESC LIMIT 1) FROM own_sessions"
             " WHERE state IN ('done','error') AND updated_at>=? AND updated_at<? AND started_at<?", (since, stop, stop)):
         if state == 'done':
-            finished(f'task:{task_id}' if task_id else session_id, title, at)
+            finished(task_id or session_id, title, at)
         elif (source, ident, date.fromtimestamp(at)) not in failed:
             errors.append(_error('session', f'{source}:{ident}', at, title, session_id=f'{source}:{ident}'))
 
@@ -130,13 +196,13 @@ def _failed_turns(rows, since, stop, runs, errors):
             " AND julianday(s.t_wall)>=julianday(?,'unixepoch') AND julianday(s.t_wall)<julianday(?,'unixepoch')",
             (since - STORED_EARLY, since, stop)):
         run = runs.get(turn_id)
-        if source == 'background' and run is not None:
-            run['trace_id'] = trace_id
+        if run is not None and (source == 'background' or run['task_id']):  # it names the work
+            run.update(turn_id=None if source == 'background' else turn_id, trace_id=trace_id)
             continue
         if run is not None:
             del runs[turn_id]
         errors.append(_error('turn', turn_id, datetime.fromisoformat(wall).timestamp(), reason=code,
-                             task_id=run and run['task_id'], run_id=run and turn_id, turn_id=turn_id, trace_id=trace_id))
+                             run_id=run and turn_id, turn_id=turn_id, trace_id=trace_id))
 
 
 def _traces(rows, switches, spatial, since, start, stop, now):
@@ -237,26 +303,13 @@ def _outcomes(server, rows, switches, since, start, stop):
         if kept is None or kept['at'] <= at:
             done[day, ident] = {'id': ident, 'title': title or '', 'at': at, 'files': list(files or (kept or {}).get('files', ()))}
     if switches['agent']:
-        for at, state, task_id, title, reason, run_id, canonical, artifacts in rows(
-                "SELECT e.at,e.kind,e.task_id,t.title,json_extract(t.result_json,'$.reason'),"
-                "json_extract(t.result_json,'$.run_id'),d.canonical_task_id,json_extract(d.payload,'$.artifacts')"
-                " FROM task_events e LEFT JOIN tasks t USING(task_id)"
-                " LEFT JOIN personal_deliveries d ON d.run_id=json_extract(t.result_json,'$.run_id') AND NOT d.redacted"
-                " WHERE e.kind IN ('succeeded','failed') AND e.at>=? AND e.at<?", (since, stop)):
-            if state == 'succeeded':
-                finished(canonical or f'task:{task_id}', title, at,
-                         [a['path'].replace('\\', '/').rsplit('/', 1)[-1] for a in json.loads(artifacts or '[]')])
-            else:
-                errors.append(_error('task', task_id, at, title, reason, task_id=task_id, run_id=run_id))
         if server.character_agent is not None:
-            runs = _failed_runs(server.character_agent, since, stop)
+            runs = _failed_runs(server.character_agent, rows, since, stop)
+            _chat_work(server, rows, since, stop, finished, errors)
+        _agent_work(server, rows, since, stop, {run['task_id'] for run in runs.values()}, finished, errors)
     if switches['code']:
         _coding_sessions(server, rows, since, stop, finished, errors)
     _failed_turns(_rows(server.trace), since, stop, runs, errors)
-    titles = dict(rows(f"SELECT task_id,title FROM tasks WHERE task_id IN ({','.join('?' * len(runs))})",
-                       [run['task_id'] for run in runs.values()])) if runs else {}
-    for run in runs.values():
-        run['title'] = titles.get(run['task_id'])
     return (sorted(done.values(), key=lambda d: d['at']),
             sorted((e for e in errors + list(runs.values()) if e['at'] >= start), key=lambda e: e['at']))
 

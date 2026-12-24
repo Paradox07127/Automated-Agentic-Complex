@@ -69,7 +69,9 @@ class RunStore:
             if name not in columns:
                 self.db.execute(f"ALTER TABLE character_runs ADD COLUMN {name} TEXT")
         self.db.execute("INSERT OR IGNORE INTO character_metadata VALUES('conversation_id',?)", (str(uuid.uuid4()),))
-        self.db.execute("UPDATE character_runs SET state='interrupted',ended_at=? WHERE state='running'", (time.time(),))
+        cut_off = self.db.execute("UPDATE character_runs SET state='interrupted',ended_at=? WHERE state='running' RETURNING run_id,task_id",
+                                  (time.time(),)).fetchall()
+        self.cut_off = {task_id for run_id, task_id in cut_off if task_id and not run_id.startswith('bg-')}  # the work of chats, still to be told
         self.db.execute("UPDATE character_effects SET state='unknown' WHERE state='prepared'")
         self.db.commit()
         self._closed = False
@@ -238,6 +240,18 @@ class RunStore:
                 (json.dumps(list(run_ids)),)).fetchall()
         return {run_id for run_id, in rows} - set(run_ids)
 
+    def continues_taken_back(self, run_id):
+        """Whether the user took back the words of this run or of one it goes on from."""
+        seen = set()
+        with self.lock:
+            while run_id and run_id not in seen:
+                row = self.db.execute('SELECT delivery_revoked FROM character_runs WHERE run_id=?', (run_id,)).fetchone()
+                if row is None: return False
+                if row[0]: return True
+                seen.add(run_id)
+                run_id = (self.load_checkpoint(run_id=run_id) or {}).get('source_run_id')
+        return False
+
     def begin(self, run_id, conversation_id, character_id, generation, scope_id=None, *, delivery_eligible=False,
               purpose="conversation", backend=None, model=None):
         with self.lock:
@@ -292,6 +306,14 @@ class RunStore:
                             " ELSE json_set(COALESCE(NULLIF(result,'null'),'{}'),'$.outcome',?) END WHERE run_id=?",
                             (json.dumps(detail, ensure_ascii=False) if kept else None,
                              None if kept or detail is None else "context_revoked", outcome, outcome, run_id))
+            self.db.commit()
+
+    def opened(self, run_id, artifact_id):
+        """The user opened a file the run wrote."""
+        with self.lock:
+            self.db.execute("UPDATE character_runs SET result=json_insert(COALESCE(NULLIF(result,'null'),'{}'),'$.opened[#]',?1) WHERE run_id=?2 "
+                            "AND NOT EXISTS(SELECT 1 FROM json_each(NULLIF(character_runs.result,'null'),'$.opened') WHERE value=?1)",
+                            (artifact_id, run_id))
             self.db.commit()
 
     def redact_details(self, reason, run_ids=None):

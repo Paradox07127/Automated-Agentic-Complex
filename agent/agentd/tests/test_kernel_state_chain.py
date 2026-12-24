@@ -18,7 +18,6 @@ from character_agent.services.workspace import WorkspaceService
 from infra.store import open_store
 from personal.history import History
 from personal.memory import Memory
-from sessions.tasks import TaskLedger
 from tool_gateway.gateway import ToolGateway
 from runner_fixture import fake_claude
 from test_character_agent_pi import HAS_SDK, NO_SDK, NODE, RUNTIME, FixtureModel
@@ -40,7 +39,7 @@ class Chain:
         self.addCleanup(store.close)
         self.runtime = PersonalAgentRuntime(self.root / 'runtime', self.make_session, self.workspace, egress=EgressPolicy(),
                                             run_store=store, tools=ToolGateway(store),
-                                            tasks=TaskLedger(self.db), backend=self.backend, model='fixture',
+                                            backend=self.backend, model='fixture',
                                             event_sink=self.events.append)
         self.addCleanup(self.runtime.close)
 

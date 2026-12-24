@@ -1,8 +1,6 @@
 // Work set for later (MissionInfoNode): ON/OFF, its time on the location line, the last run; the failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
 import { Trans, useTranslation } from 'react-i18next';
 import type { Timed } from '../../domain/timed';
-import type { TaskStatus } from '../../domain/states';
-import { stateVisual } from '../../domain/status';
 import { Btn, KV, SecHead, Switch } from '../../ui';
 import { Clock, Pin, Warn } from './Glyphs';
 import { dayText, spanText, timedError, timeText, toolLabel, type Choice } from './timed';
@@ -21,8 +19,8 @@ interface ScheduleDetailProps {
   onEdit: () => void;
   onOpenJob: (taskId: string) => void;
   onGoChat: (id: string) => void;
-  /** How the last run's job stands, while it is in the task list. */
-  lastStatus: TaskStatus | undefined;
+  /** How the last run's job stands, in words, while it is in the task list. */
+  lastStatus: string | undefined;
 }
 
 const SCOPE_ERR = new Set(['scope_expired', 'scope_revoked', 'unknown_scope', 'scope_changed']);
@@ -49,11 +47,11 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
             {s.last_run_at != null ? (
               <>
                 <Trans t={t} i18nKey="schedule.last" values={{ when: dayText(s.last_run_at * 1000, now) }} components={{ b: <b /> }} />
-                {lastStatus && ` │ ${stateVisual(lastStatus).label}`}
+                {lastStatus && ` │ ${lastStatus}`}
                 {s.last_job_id && (
                   <>
                     {' │ '}
-                    <Btn size="sm" variant="text" onClick={() => onOpenJob(`job:${s.last_job_id}`)}>
+                    <Btn size="sm" variant="text" onClick={() => onOpenJob(s.last_job_id!)}>
                       {t('schedule.openJob')}
                     </Btn>
                   </>

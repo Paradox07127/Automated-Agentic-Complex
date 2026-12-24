@@ -296,10 +296,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             snapshot[part] = None if code == 503 else body
 
         for part, route_path in (("interactions", "/agent/interactions"),
-                                 ("personal_tasks", "/agent/tasks"),
-                                 ("deliveries", "/agent/deliveries")):
+                                 ("work", "/work")):
             read_part(part, route_path, lambda p=part: agent_http.snapshot_part(self.server, p))
-        read_part("tasks", "/tasks", self._tasks_read)
         read_part("timed", "/timed", lambda: self._timed_read(("on", "due")))
         read_part("approvals", "/approvals", lambda: (200, {"approvals": self.server.broker.pending()}))
         return self.json(200, snapshot)
@@ -309,11 +307,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(503, {"error": "models_unavailable"})
         return self.json(200, self.server.models.public())
 
-    def _tasks_read(self):
-        return 200, {"tasks": self.server.tasks.list()}
-
-    def _tasks_get(self):
-        return self.json(*self._tasks_read())
 
     def _capabilities(self):
         """?voice_speed=1 lists the devices for voice_slow if no ask did yet, which can take seconds."""

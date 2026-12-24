@@ -174,11 +174,14 @@ class LifecycleMixin:
     def forget_observed_runs(self, since, reason):
         """While no character agent runs."""
         from character_agent.services.taken_back import blank_runs, seen_runs
+        from character_agent.services.work_list import many_changed
         blank_runs(self, seen_runs(self, SEEN, since), reason, interrupted=True, screen=True)
+        many_changed(self)
         self.memory.forget_prompts(reason)
 
     def clear_history(self):
         from character_agent.services.taken_back import stop_readers
+        from character_agent.services.work_list import many_changed
         self.cancel_turn("client_cancel")
         with self._write_lock:
             self.history_generation += 1
@@ -186,6 +189,7 @@ class LifecycleMixin:
         run_ids, found = self.history.clear(self.runs)
         self.runs.redact_items((), screen=True)  # of a job that goes on, too
         stop_readers(self, found, "context_changed", self.character_agent and self.character_agent.jobs)
+        many_changed(self)
         self.stack_view.forget_runs(run_ids)
         self.stack_view.refresh()
         self.memory.forget_prompts("context_changed")
