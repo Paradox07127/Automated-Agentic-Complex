@@ -48,15 +48,6 @@
       "tap": "タッチ",
       "background": "バックグラウンドタスク"
     },
-    "judgeAnswer": {
-      "speak": "発言",
-      "wait": "待機",
-      "silent": "沈黙",
-      "want_comment": "自発的な発言を検討",
-      "useful": "内容が有効",
-      "need_image": "スクリーンショットを要求",
-      "next_check": "後で再確認"
-    },
     "toolName": {
       "exec": "実行",
       "read": "読取",
@@ -91,7 +82,6 @@
     "kv": {
       "observation": "観察",
       "ctxItems": "コンテキスト項目",
-      "judgeEngine": "判断エンジン",
       "error": "エラー",
       "decision": "判定",
       "actedVia": "操作元",
@@ -157,7 +147,6 @@
     }
   },
   "stepRows": {
-    "picked": "◀ 選択",
     "waiting": "承認待ち {{ms}}",
     "firstToken": "初回トークン {{ms}}"
   },

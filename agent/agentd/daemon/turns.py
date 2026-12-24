@@ -102,8 +102,7 @@ class TurnsMixin:
             return 409, {"error": "conversation_not_active"}
         self._user_took_over()
         self.guide.clear("user_spoke")
-        if self.proactive is not None:
-            self.proactive.said(reply_to)
+        self._nudged.clear()
         if plugins.on("light_ai"):
             self.proactive_log.said(text, reply_to, self.clock())
         if command is None:
@@ -364,14 +363,17 @@ class TurnsMixin:
                                                      "yaw": yaw, "reason": reason or trace["source"]})
         return reason
 
+    def glance_over(self):
+        with self.spatial._lock:
+            self.spatial.director.glance_over()
+
     def _glance_until_first_word(self, trace):
         span = new_span_id()
         if self.glance(trace, span) is not None:
             return
 
         def over(why):
-            with self.spatial._lock:
-                self.spatial.director.glance_over()
+            self.glance_over()
             self._step(trace, "glance", span, attrs={"phase": "over", "window_id": None, "yaw": 0, "reason": why})
         trace["glance_over"] = over
 
@@ -382,10 +384,7 @@ class TurnsMixin:
             if self._occupied():
                 return False
             if scripted is None and not lane and plain is None:
-                if reason and reason.get("code") == "back":
-                    scripted = self._scripted_line("greeting_back")
-                if scripted is None:
-                    return False
+                return False
             return self.start_line(line_id, text, recheck, reason, material=material, conversation_id=conversation_id,
                                    resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced, own=own, plain=plain) is not False
 
@@ -672,7 +671,7 @@ class TurnsMixin:
                             cancel.set()
                             return
                         if source == "proactive":
-                            self._proactive_voiced(line_id, unsounded("".join(spoken)).strip(), reason)
+                            self._log_proactive_line(line_id, unsounded("".join(spoken)).strip(), reason)
                         if on_voiced is not None:
                             trace["voiced"] = True
                             on_voiced()
@@ -846,7 +845,7 @@ class TurnsMixin:
                 shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
             if utterance is None and words and not error and not self._stale(cancel, generation):
                 if source == "proactive":
-                    self._proactive_voiced(line_id, words, reason)
+                    self._log_proactive_line(line_id, words, reason)
                 if on_voiced is not None:
                     trace["voiced"] = True
                     on_voiced()

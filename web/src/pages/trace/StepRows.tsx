@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMs } from '../../domain';
 import { RawFold } from '../../features/trace';
@@ -9,7 +9,6 @@ import { LAMP, shapeLabel, type Shape } from './data';
 import { StepMark } from './Glyphs';
 import { longestOf, type Part, type Step, type Turn } from './steps';
 import s from './Steps.module.css';
-import t from './Trace.module.css';
 
 const parts = (p: Part[]) =>
   p.map((x, i) =>
@@ -27,7 +26,6 @@ const parts = (p: Part[]) =>
 const pct = (n: number, total: number) => `${Math.max(0, Math.min(100, (n / total) * 100))}%`;
 
 function Body({ x, extra, onCopy }: { x: Step; extra: ReactNode; onCopy: (text: string) => void }) {
-  const { t: tr } = useTranslation('trace');
   return (
     <div className={s.sb}>
       {x.mems && x.mems.length > 0 && (
@@ -36,18 +34,6 @@ function Body({ x, extra, onCopy }: { x: Step; extra: ReactNode; onCopy: (text: 
             <Btn key={m.id} variant="ghost" size="sm" icon="g-memory" onClick={() => navigate({ page: 'memory', view: 'about', sel: m.id })}>
               <span className={s.ct}>{m.text}</span>
             </Btn>
-          ))}
-        </div>
-      )}
-      {x.judge && (
-        <div className={s.jg} role="list" aria-label={tr('steps.name.judge')}>
-          {x.judge.map((j) => (
-            <span key={j.label} role="listitem" style={{ display: 'contents' }}>
-              <span>{j.label}</span>
-              <i data-on={j.on || undefined} style={{ '--p': `${Math.round(j.p * 100)}%` } as CSSProperties} />
-              <span className={t.num}>{j.p.toFixed(2)}</span>
-              <em>{j.on ? tr('stepRows.picked') : ''}</em>
-            </span>
           ))}
         </div>
       )}
@@ -108,7 +94,7 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
       </div>
       <InTable.Provider value={true}>
         {turn.steps.map((x) => {
-          const body = !!(x.raw || x.kv.length || x.mems?.length || x.judge || (x === firstFail && related != null));
+          const body = !!(x.raw || x.kv.length || x.mems?.length || (x === firstFail && related != null));
           const c = x.st === 'fail' ? 'f' : x.st === 'cut' ? 'c' : x.st === 'wait' ? 'w' : x === top ? 'cr' : undefined;
           const sign: Shape | null = x.st === 'ok' ? null : x.st === 'wait' ? 'wait' : x.st;
           return (

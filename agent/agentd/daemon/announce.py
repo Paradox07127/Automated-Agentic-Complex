@@ -141,6 +141,9 @@ class AnnounceMixin:
                         self._schedules_due(marker)
                 with FAILURES("greet_day"):
                     self.greet_day()
+                if self.thoughts is not None:
+                    with FAILURES("thoughts.tick"):
+                        self.thoughts.tick()
                 if now >= expiry:
                     expiry = now + EXPIRE_EVERY
                     truncate_owed()

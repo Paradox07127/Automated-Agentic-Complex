@@ -1,28 +1,30 @@
 import collections
 import datetime
+import math
 import re
-import secrets
 import threading
 import time
 
 from brain.language import mismatch
 from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
-from character.thoughts import _thread, session_names
+from character.thoughts import HOLD, Trigger, _thread, session_names
 from observation.user_now import ABSENT
 from sessions.check_result import parse
 from sessions.events import computer_use_app
-from sessions.registry import APPS, HISTORY, own_app_wait
+from sessions.registry import APPS, HISTORY, own_app_wait, remember
 from brain.language import localized
 
 EVERY = 5.0
-DAILY_CAP = 12
 REPEAT_FROM = (17, 30)  # local hour and minute from which a repeat is told
 REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of the three days a repeat needs
-RECHECKED = ('approval_wait', 'run_quiet')  # each tick finds these again while they hold; the others are told of once
+PROMPTED = 60.0  # seconds after a prompt in which a session's start is no trigger: it would echo the prompt
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
-VALUES = {'approval_wait': .8, 'own_approval': .8, 'check_failed': .7, 'session_error': .7, 'run_quiet': .6, 'turn_done': .5,
-          'repeat': .5}
+STARTED_FROM = (None, 'idle', 'done', 'stale', 'error')
+TURNED = {'started': ('A session started working.', RUNNING), 'error': ('A session stopped on an error.', ('error',)),
+          'needs_input': ('A session stopped to wait for a reply or an approval.', ('awaiting_approval', 'awaiting_input'))}
+"""Kind -> what the model hears, and the states in which it is still so."""
+ENDS = {'error': 'error', 'awaiting_approval': 'needs_input', 'awaiting_input': 'needs_input'}
 ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请求被限流',
                       'authentication_failed': '认证失败', 'authentication_error': '认证失败',
                       'api_error': '接口出错', 'api': '接口出错', 'server_error': '服务出错',
@@ -76,7 +78,22 @@ HEADING = re.compile(r'^#+\s.*$', re.M)
 STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')
 
 
+def _words(text, offer=None, reply=None):
+    return {'text': text, 'offer': offer, 'reply': reply}
+
+
+def transition(was, state):
+    """The kind of trigger a session gives by going from state was (None: new) to state, or None."""
+    if state == was:
+        return None
+    if state == 'thinking':
+        return 'started' if was in STARTED_FROM else None
+    return ENDS.get(state)
+
+
 class Signals:
+    """What the user's coding sessions and finished days give her to say; most of it in ready-made words."""
+
     def __init__(self, gate, thoughts, registry, *, sessions=None, presence=lambda: "unknown",
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
                  semantic, language, egress, spawn=_thread,
@@ -87,29 +104,20 @@ class Signals:
         self.look = look
         self._lock = threading.RLock()
         self._turns = {}
-        self._seen = collections.OrderedDict()
-        self._told = ()  # the sessions her latest welcome line named
-        self._day, self._count, self._tick_at = None, 0, None
+        self._failing = collections.OrderedDict()  # (display_session, label) of each check told as failed, until it passes
+        self._tick_at = None
         self.worklog, self.semantic, self.language = worklog, semantic, language
         self.egress = egress
         self.spawn, self.work_allowed = spawn, work_allowed
         self._repeat_day = None
         self._repeat_checked = None  # clock time
-        self._repeat_told = None  # the day one was told
-        self._repeat_running = False
-        self._seed()
-
-    def _seed(self):
-        for trigger, _, _, at in self.thoughts.log.thoughts_from('signal.'):
-            if trigger == 'signal.repeat':
-                self._repeat_told = datetime.date.fromtimestamp(at)
 
     def _own(self, sid):
         return sid.startswith('own:') or self.sessions is not None and self.sessions.own_id(sid) != sid
 
     def _turn(self, event):
-        return self._turns.setdefault(event.key, {'start': event.ts, 'check': None, 'sent': set(),
-                                                 'work': None, 'ended': False, 'message': '', 'error': ''})
+        return self._turns.setdefault(event.key, {'start': event.ts, 'check': None, 'work': None, 'ended': False,
+                                                 'message': '', 'error': ''})
 
     def on_hook(self, event, body):
         if event.kind == 'tool_start' and not self._own(event.session_id) and self.gate.moment().look:
@@ -129,7 +137,7 @@ class Signals:
                 if result is not None:
                     turn['check'] = label, failed = result
                     if not failed:
-                        self._seen.pop(('check_failed', (f'{event.source}:{event.session_id}', label)), None)
+                        self._failing.pop((f'{event.source}:{event.session_id}', label), None)
             if event.kind == 'stop':
                 message = body.get('last_assistant_message')
                 turn['message'] = self.egress.without_keys(message) if isinstance(message, str) else ''
@@ -137,9 +145,15 @@ class Signals:
                 error = body.get('error_type') or body.get('error')
                 turn['error'] = error if isinstance(error, str) else ''
 
-    def on_transition(self, row, event):
-        if row is None or event.agent_id or self._own(event.session_id) or not self.allowed(row):
-            return False
+    def on_transition(self, row, event, was):
+        """The registry took event: row is its session now, was its state before."""
+        if row is None or not self.allowed(row):
+            return
+        if event.agent_id or self._own(event.session_id) or not self._ended(row, event):
+            self._turned(row, transition(was, row['state']))
+
+    def _ended(self, row, event):
+        """Follows the turn; whether event ended it with something to tell."""
         with self._lock:
             if event.kind == 'prompt_submit' and self._turn(event)['ended']:
                 self._turns.pop(event.key)
@@ -151,29 +165,38 @@ class Signals:
                 turn['work'] = state
             elif state != 'stale':
                 turn['work'] = None
-            agent = APPS.get(row['source'], row['source'])
-            handled = False
-            label, failed = turn['check'] or (None, False)
-            lines = self._lines()
-            if event.kind in ('stop', 'stop_failure') and failed:
-                handled = self._emit('check_failed', row, lines['check'].format(agent=agent, label=label), lines['check_offer'],
-                                     lines['check_reply'].format(project=self._session_name(row, event.ts), label=label),
-                                     subject=(row['display_session'], label))
-            if not handled and event.kind == 'stop_failure':
+            turn['ended'] = event.kind in ('stop', 'stop_failure', 'interrupt', 'session_end')
+            if event.kind not in ('stop', 'stop_failure'):
+                return False
+            agent, project = APPS.get(row['source'], row['source']), self._session_name(row, event.ts)
+            lines, (label, failed) = self._lines(), turn['check'] or (None, False)
+            check = row['display_session'], label
+            if failed and check not in self._failing:
+                if self._tell('check_failed', row, turn, lines['check'].format(agent=agent, label=label), lines['check_offer'],
+                              lines['check_reply'].format(project=project, label=label)):
+                    remember(self._failing, check, True, HISTORY)
+                return True
+            if event.kind == 'stop_failure':
                 detail = localized(ERRORS, self.language()).get(turn['error'], lines['error_default'])
-                project = self._session_name(row, event.ts)
-                handled = self._emit('session_error', row, lines['error'].format(agent=agent, project=project, detail=detail),
-                                     lines['error_offer'], lines['error_reply'].format(project=project))
-            if event.kind == 'stop' and not handled and not turn['sent'].intersection(('check_failed', 'session_error')) \
-                    and event.ts - turn['start'] >= 600 and turn['message']:
+                self._tell('session_error', row, turn, lines['error'].format(agent=agent, project=project, detail=detail),
+                           lines['error_offer'], lines['error_reply'].format(project=project))
+                return True
+            if event.kind == 'stop' and event.ts - turn['start'] >= 600 and turn['message']:
                 message = turn['message'].strip()
                 sentence = '' if STRUCTURED.match(message) else \
                     re.split(r'(?<=[。！？.!?])\s*|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
-                done = lines['done'].format(agent=agent, project=self._session_name(row, event.ts), sentence=sentence)
-                handled = self._emit('turn_done', row, done if sentence else done.rstrip(':： '))
-            if event.kind in ('stop', 'stop_failure', 'interrupt', 'session_end'):
-                turn['ended'] = True
-            return handled
+                done = lines['done'].format(agent=agent, project=project, sentence=sentence)
+                self._tell('turn_done', row, turn, done if sentence else done.rstrip(':： '))
+                return True
+            return False
+
+    def _turned(self, row, kind):
+        now, session, since = self.clock(), row['display_session'], row['since']
+        if kind is None or kind == 'started' and now - (row['started_at'] or 0) < PROMPTED:
+            return
+        facts, states = TURNED[kind]
+        self.thoughts.tell(Trigger(kind, (session, since), facts, session=session, expires=now + HOLD,
+                                   still=lambda: self.allowed(row) and self._state(row) in states))
 
     def tick(self, now):
         with self._lock:
@@ -192,67 +215,53 @@ class Signals:
                 turn = self._turns.get((row['source'], row['session_id']))
                 if turn is None or turn['ended']:
                     continue
-                agent = APPS.get(row['source'], row['source'])
-                target = row.get('tool_target') or row.get('last_tool_target') or lines['task']
                 if row['effective_state'] == 'awaiting_approval' and now - row['since'] >= 90 \
                         and (own_app_wait(row) or not pending.intersection(row['pending_approvals'])):
-                    self._emit('approval_wait', row, self._approval_text(row, now), now=now)
+                    self._tell('approval_wait', row, turn, self._approval_text(row, now),
+                               still=lambda row=row: self._state(row) == 'awaiting_approval')
                 elif row['effective_state'] == 'stale' and turn['work'] in ('running_tool', 'thinking') \
                         and now - row['observed_at'] >= 900:
-                    minutes = int((now - row['observed_at']) / 60)
-                    self._emit('run_quiet', row, lines['quiet'].format(agent=agent, target=target, minutes=minutes),
-                               lines['quiet_offer'],
-                               lines['quiet_reply'].format(project=session_names(rows)[row['display_session']]), now=now)
+                    text = lines['quiet'].format(agent=APPS.get(row['source'], row['source']), target=self._target(row),
+                                                 minutes=int((now - row['observed_at']) / 60))
+                    self._tell('run_quiet', row, turn, text, lines['quiet_offer'],
+                               lines['quiet_reply'].format(project=session_names(rows)[row['display_session']]),
+                               subject=('quiet', row['display_session'], turn['start']),
+                               still=lambda row=row: self._state(row) == 'stale')
             self._repeat(now)
 
-    def returned(self, told=()):
-        """told: the display_session ids her welcome line already names."""
-        with self._lock:
-            self._told = told
-            for (source, sid), turn in self._turns.items():
-                if f'{source}:{sid}' in told:
-                    turn['sent'].update(RECHECKED)
-        self.gate.wake('user_returns')
-
-    def _back(self, turn, reason, row, *said):
-        """Tells what ended while the user was away, unless the session began another turn or the welcome line told it."""
-        with self._lock:
-            if row['display_session'] not in self._told \
-                    and self._turns.setdefault((row['source'], row['session_id']), turn) is turn:
-                self._emit(reason, row, *said)
-
     def own_approval(self, request_id, title):
-        moment = datetime.datetime.fromtimestamp(self.clock())
-        candidate = repr(('own_approval', request_id))
-        with self._lock:
-            refused = self._refused('session', 'own_approval', candidate)
-            if refused is not None:
-                self.gate.refuse('session', 'P2', refused, subject=candidate)
-                return
-            lines = self._lines()
-            text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
-            self._post('session', 'own_approval', candidate, moment, text=text)
+        lines = self._lines()
+        text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
+        self.thoughts.tell(Trigger('own_approval', ('approval', request_id), words=_words(text), ready=True,
+                                   expires=self.clock() + HOLD))
 
-    def _refused(self, category, reason, candidate):
-        return self.gate.check(category, subject=candidate, value=VALUES[reason]) or self.gate.check('thought')
+    def _state(self, row):
+        """The state of the session of row now."""
+        with self.registry.cv:
+            session = self.registry.sessions.get((row['source'], row['session_id']))
+            return session and session.effective_state
 
-    def _post(self, category, reason, candidate, moment, **data):
-        thought_id = secrets.token_hex(6)
-        if not self.gate.admit(category, 'P2', moment, key=thought_id, subject=candidate,
-                               value=VALUES[reason])[0]:
-            return False
-        self.gate.voiced(thought_id)
-        self.thoughts.post({'id': thought_id, 'reason': f'signal.{reason}', **data})
-        return True
+    def _tell(self, kind, row, turn, *words, subject=None, still=None):
+        """Told until the session begins another turn; what ended while the user was away waits for the return."""
+        key = row['source'], row['session_id']
+
+        def same():
+            with self._lock:
+                return self.allowed(row) and self._turns.get(key, turn) is turn and (still is None or still())
+        away = self.presence() in ABSENT
+        return self.thoughts.tell(Trigger(kind, subject or (row['display_session'], row['since']), words=_words(*words), ready=True,
+                                          session=row['display_session'], ended_away=away and still is None, still=same,
+                                          expires=math.inf if away else self.clock() + HOLD))
 
     def _session_name(self, row, now):
         return session_names(self.registry.snapshot(now)['sessions'])[row['display_session']]
 
     def _approval_text(self, row, now):
-        lines = self._lines()
-        target = row.get('tool_target') or row.get('last_tool_target') or lines['task']
-        return lines['approval'].format(agent=APPS.get(row['source'], row['source']), target=target,
-                                        minutes=max(1, int((now - row['since']) / 60)))
+        return self._lines()['approval'].format(agent=APPS.get(row['source'], row['source']), target=self._target(row),
+                                                minutes=max(1, int((now - row['since']) / 60)))
+
+    def _target(self, row):
+        return row.get('tool_target') or row.get('last_tool_target') or self._lines()['task']
 
     def _lines(self):
         return localized(LINES, self.language())
@@ -266,16 +275,14 @@ class Signals:
         return not self._own(sid) and self.work_allowed(summary) and self.allowed(
             {'source': summary.get('agent') or 'worklog', 'session_id': sid, 'cwd': summary.get('cwd')})
 
-    def _work_valid(self, row):
-        return row['version'] == self._version() and all(self._summary_allowed(s) for s in row['evidence'])
-
     def _repeat(self, now):
         moment, worklog, version = datetime.datetime.fromtimestamp(now), self.worklog, self._version()
-        if version is None or self._repeat_running or self._repeat_day == moment.date() \
-                or (moment.hour, moment.minute) < REPEAT_FROM \
-                or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK:
+        if version is None or self._repeat_day == moment.date() or (moment.hour, moment.minute) < REPEAT_FROM \
+                or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK \
+                or self.gate.check('repeat') is not None:
             return
-        if self._refused('repeat', 'repeat', None) is not None:
+        if datetime.date.fromtimestamp(self.thoughts.log.last('repeat')) == moment.date():
+            self._repeat_day = moment.date()
             return
         summaries = [s for n in range(7)
                      for s in worklog.sessions_on((moment.date() - datetime.timedelta(days=n)).isoformat())
@@ -284,79 +291,25 @@ class Signals:
             self._repeat_checked = now
             return
         self._repeat_day, self._repeat_checked = moment.date(), None
-        self._repeat_running = True
-        self.spawn(lambda: self._find_repeat(summaries, version))
+        self.spawn(lambda: self._find_repeat(summaries, version, moment.date()))
 
-    def _find_repeat(self, summaries, version):
+    def _find_repeat(self, summaries, version, day):
         def valid():
-            return version == self._version() \
-                and all(self._summary_allowed(s) for s in summaries)
-        try:
-            reply = self.semantic.reply()
-            for _ in range(2):
-                if not valid():
-                    return
-                found = find_repeat(summaries, self.semantic, egress=self.egress, reply=reply, valid=valid)
-                if found is None or reply is None or not mismatch(reply, found['what']):
-                    break
-            else:
+            return version == self._version() and all(self._summary_allowed(s) for s in summaries)
+        reply = self.semantic.reply()
+        for _ in range(2):
+            if not valid():
                 return
-            if found is None:
-                return
-            evidence = [s for s in summaries if s['id'] in found['evidence']]
-            what, days = found['what'], len({s['day'] for s in evidence})
-            now = self.clock()
-            row = {'category': 'repeat', 'source': 'repeat', 'session_id': what,
-                   'display_session': f'repeat:{what}', 'observed_at': now, 'version': version, 'evidence': evidence}
-            language = self.language()
-            offer, reply = reminder_offer(what, language) \
-                if found['cadence'] == 'daily' else (None, None)
-            text = localized(REPEAT, language).format(days=days, what=what)
-            with self._lock:
-                self._emit('repeat', row, text, offer, reply, now=now)
-        finally:
-            with self._lock:
-                self._repeat_running = False
-
-    def _emit(self, reason, row, text, offer=None, reply=None, subject=None, *, now=None):
-        now = self.clock() if now is None else now
-        category = row.get('category', 'session')
-        if not self.allowed(row) or (self._own(row['session_id']) if category == 'session'
-                                     else not self._work_valid(row)):
-            return False
-        turn = self._turns.get((row['source'], row['session_id']))
-        if category == 'session' and (turn is None or reason in ('approval_wait', 'run_quiet') and reason in turn['sent']):
-            return False
-        key = (reason, subject) if subject is not None else None
-        candidate = repr(key or (reason, row['display_session']))
-        if key in self._seen or self.gate.waiting(category, candidate):
-            return False
-        moment = datetime.datetime.fromtimestamp(now)
-        refused = self._refused(category, reason, candidate)
-        if refused == 'offstage' and self.presence() in ABSENT and category == 'session' and reason not in RECHECKED:
-            # one subject for all: she tells the newest one when the user is back
-            self.gate.refuse(category, 'P2', 'away', subject='return',
-                             retry=lambda: self._back(turn, reason, row, text, offer, reply, subject))
-            return True
-        if refused is not None:
-            self.gate.refuse(category, 'P2', refused, subject=candidate)
-            return False
-        if self._day != moment.date():
-            self._day, self._count = moment.date(), 0
-        if self._count >= DAILY_CAP:
-            return False
-        if category == 'repeat' and self._repeat_told == moment.date():
-            return False
-        if not self._post(category, reason, candidate, moment, text=text, offer=offer, reply=reply,
-                          session_id=row['display_session'] if category == 'session' else None):
-            return False
-        self._count += 1
-        if turn is not None:
-            turn['sent'].add(reason)
-        if category == 'repeat':
-            self._repeat_told = moment.date()
-        if key is not None:
-            self._seen[key] = True
-            while len(self._seen) > HISTORY:
-                self._seen.popitem(last=False)
-        return True
+            found = find_repeat(summaries, self.semantic, egress=self.egress, reply=reply, valid=valid)
+            if found is None or reply is None or not mismatch(reply, found['what']):
+                break
+        else:
+            return
+        if found is None:
+            return
+        evidence = [s for s in summaries if s['id'] in found['evidence']]
+        what, language = found['what'], self.language()
+        text = localized(REPEAT, language).format(days=len({s['day'] for s in evidence}), what=what)
+        self.thoughts.tell(Trigger(
+            'repeat', ('repeat', day), words=_words(text, *(reminder_offer(what, language) if found['cadence'] == 'daily' else ())),
+            ready=True, still=lambda: version == self._version() and all(self._summary_allowed(s) for s in evidence)))

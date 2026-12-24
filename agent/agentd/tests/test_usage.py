@@ -91,21 +91,21 @@ class UsageMeterTest(unittest.TestCase):
 
     def test_a_running_call_counts_toward_the_daily_cap_before_it_is_recorded(self):
         meter = self.meter()
-        cap = PURPOSES["proactive_decide"].day
+        cap = PURPOSES["worklog_deep"].day
         for _ in range(cap - 1):
-            meter.record(MODEL, "proactive_decide", usage(1, 1))
-        self.assertIsNone(meter.start("proactive_decide"))
-        self.assertEqual(meter.start("proactive_decide"), "day_cap")
-        meter.done("proactive_decide")
-        self.assertIsNone(meter.refusal("proactive_decide"))  # it ended before a request went out: nothing was recorded
+            meter.record(MODEL, "worklog_deep", usage(1, 1))
+        self.assertIsNone(meter.start("worklog_deep"))
+        self.assertEqual(meter.start("worklog_deep"), "day_cap")
+        meter.done("worklog_deep")
+        self.assertIsNone(meter.refusal("worklog_deep"))  # it ended before a request went out: nothing was recorded
 
     def test_a_purpose_stops_when_its_runs_for_the_day_are_used_until_local_midnight(self):
         meter = self.meter()
-        for status in ["completed", "failed", "cancelled"] + ["completed"] * (PURPOSES["proactive_decide"].day - 3):
-            meter.record(MODEL, "proactive_decide", usage(1, 1), status=status)
-        self.assertEqual(meter.refusal("proactive_decide"), "day_cap")
+        for status in ["completed", "failed", "cancelled"] + ["completed"] * (PURPOSES["worklog_deep"].day - 3):
+            meter.record(MODEL, "worklog_deep", usage(1, 1), status=status)
+        self.assertEqual(meter.refusal("worklog_deep"), "day_cap")
         for call in ("mouth", "thought", "memory_extract"):
             self.assertIsNone(meter.refusal(call))
-        self.assertEqual(self.meter().refusal("proactive_decide"), "day_cap")  # the day's count survives a restart
+        self.assertEqual(self.meter().refusal("worklog_deep"), "day_cap")  # the day's count survives a restart
         self.now = time.mktime((2026, 10, 20, 0, 5, 0, 0, 0, -1))
-        self.assertIsNone(meter.refusal("proactive_decide"))
+        self.assertIsNone(meter.refusal("worklog_deep"))

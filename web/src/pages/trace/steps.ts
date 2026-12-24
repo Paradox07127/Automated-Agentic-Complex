@@ -29,7 +29,6 @@ export interface Step {
   sum: Part[];
   kv: Array<[string, Part[]]>;
   mems?: TiMem[];
-  judge?: Array<{ label: string; p: number; on: boolean }>;
   raw?: Raw;
   /** 首字, ms after the turn's start. */
   ttft?: number;
@@ -56,8 +55,6 @@ const m = (t: string): Part => ({ t, k: 'm' });
 const rich = (s: string): Part[] => s.split(/<b>(.*?)<\/b>/).flatMap((t, i): Part[] => (t === '' ? [] : [i % 2 ? { t, k: 'b' } : { t }]));
 
 const inputName = (source: string) => (SRC_WORD[source] ? i18next.t(`trace:steps.input.${SRC_WORD[source]}`) : source);
-const JUDGE = ['speak', 'wait', 'silent', 'want_comment', 'useful', 'need_image', 'next_check'] as const;
-const judgeName = (id: string) => (isOne(JUDGE, id) ? i18next.t(`trace:steps.judgeAnswer.${id}`) : id);
 type ToolWord = 'exec' | 'read' | 'list' | 'write' | 'edit' | 'move' | 'search' | 'fetch';
 const TOOL: Readonly<Record<string, ToolWord>> = { exec_command: 'exec', shell: 'exec', bash: 'exec', Bash: 'exec', read_file: 'read', Read: 'read',
   list_dir: 'list', write_file: 'write', Write: 'write', Edit: 'edit', apply_patch: 'edit', move_files: 'move', web_search: 'search', fetch: 'fetch' };
@@ -75,7 +72,7 @@ function span(list: At[]): { t0: number; end: number } | null {
   const started = list.find((x) => /\.(started|requested|opened)$/.test(x.e.kind));
   const timed = list.find((x) => x.e.duration_ms != null);
   const t0 = started && started.at < end ? started.at : timed ? end - (timed.e.duration_ms ?? 0) : Math.min(...list.map((x) => x.at));
-  // All before the turn's start (a proactive judge precedes its input.received): kept whole at 0, the axis has no negative side.
+  // All before the turn's start (the check whether she may speak precedes its input.received): kept whole at 0, the axis has no negative side.
   if (end < 0) return { t0: 0, end: end - Math.min(t0, end) };
   return { t0: Math.max(0, Math.min(t0, end)), end };
 }
@@ -138,19 +135,14 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: Tur
     });
   }
 
-  const judged = first('judge.decided');
   const gate = first('gate.decided');
-  if (judged || gate) {
-    const s = span(of('judge.decided', 'gate.decided'))!;
-    const answers = Array.isArray(judged?.e.attrs.answers) ? (judged.e.attrs.answers as Array<Record<string, unknown>>) : [];
-    const rows = answers.map((a) => ({ label: judgeName(String(a.id)), p: finiteNumber(a.prob) ?? 0, on: a.value === true || a.value === 'yes' }));
-    const pick = rows.find((r) => r.on);
-    const sum: Part[] = pick ? [{ t: `${pick.label} ` }, { t: pick.p.toFixed(2), k: 'b' }, d(rows.filter((r) => r !== pick).map((r) => ` │ ${r.label} ${r.p.toFixed(2)}`).join(''))] : [];
-    if (gate) sum.push(...(sum.length ? [d(' │ ')] : []), { t: gate.e.attrs.speak === false ? i18next.t('trace:steps.gateBlocked') : i18next.t('trace:steps.gatePassed') }, ...(nonEmptyString(gate.e.attrs.reason) ? [d(` │ ${nonEmptyString(gate.e.attrs.reason)}`)] : []));
+  if (gate) {
+    const s = span([gate])!;
+    const reason = nonEmptyString(gate.e.attrs.reason);
     steps.push({
-      id: 'judge', icon: 'judge', name: i18next.t('trace:steps.name.judge'), sub: false, t0: s.t0, dur: s.end - s.t0, st: gate?.e.status === 'blocked' ? 'skip' : 'ok', sum,
-      kv: [...(nonEmptyString(judged?.e.attrs.backend) ? [[i18next.t('trace:steps.kv.judgeEngine'), [{ t: String(judged!.e.attrs.backend) }]] as [string, Part[]]] : [])],
-      ...(rows.length ? { judge: rows } : {}),
+      id: 'judge', icon: 'judge', name: i18next.t('trace:steps.name.judge'), sub: false, t0: s.t0, dur: s.end - s.t0, st: gate.e.status === 'blocked' ? 'skip' : 'ok',
+      sum: [{ t: gate.e.attrs.speak === false ? i18next.t('trace:steps.gateBlocked') : i18next.t('trace:steps.gatePassed') }, ...(reason ? [d(` │ ${reason}`)] : [])],
+      kv: [],
     });
   }
 

@@ -8,8 +8,10 @@ from unittest.mock import patch
 
 import support
 import test_server
+from test_thoughts import FakeSemantic
 
-from character.proactive import Proactive, WORK_FRESH
+from brain.egress import EgressPolicy
+from daemon.start_behavior import start_thoughts
 from infra.store import open_store
 from personal.memory import Memory
 from personal.rituals import Rituals
@@ -66,11 +68,12 @@ class FirstGreetingTest(test_server.FeedServerCase):
         server.character_agent = test_server.KernelLines(server)
         server.gate.enabled = True
         server.rituals = Rituals(self.db, clock=server.clock, memory=server.memory, character=lambda: server.character)
-        server.proactive = Proactive(None, server.gate, server.feed.publish, server.busy, claim=server.claim_line,
-                                     clock=server.clock, activity=lambda: None, log=server.proactive_log,
-                                     sessions=lambda: {"sessions": [], "outcomes": [
-                                         {"display_session": "claude:s", "kind": "error", "ts": self.now - 60, "source": "claude",
-                                          "project": "garden", "cwd": "/w/garden", "title": None}]})
+        self.model = server.character_agent.semantic = FakeSemantic()
+        server.egress = EgressPolicy()
+        start_thoughts(server)
+        server.thoughts.spawn = lambda job: job()
+        ended = {"display_session": "claude:s", "kind": "error", "source": "claude", "project": "garden", "cwd": "/w/garden", "title": None}
+        server.thoughts.sessions = lambda: {"sessions": [], "outcomes": [{**ended, "ts": self.now - 60}]}
 
     def beats(self, seconds, idle_s, **beat):
         for _ in range(seconds):
@@ -93,10 +96,10 @@ class FirstGreetingTest(test_server.FeedServerCase):
 
     def test_the_first_return_of_a_birthday_brings_one_wish_and_no_second_welcome(self):
         self.server.memory.add(BIRTHDAY, "confirmed_by_user", kind="birthday")
-        self.assertEqual(self.returns(4, 30), [("back", "back")])
+        self.assertEqual(self.returns(4, 30), [("thought", None)])
         self.assertEqual(self.returns(8), [("ritual", "birthday")])
         self.assertIn("birthday", self.server.mouth.calls[-1][0])
-        self.assertEqual(self.returns(9), [("back", "back")])
+        self.assertEqual(self.returns(9), [("thought", None)])
         self.assertEqual({row["kind"] for row in self.server.rituals.today()}, {"birthday", "morning"})
 
     def test_agentd_starting_with_the_user_there_says_good_morning_once(self):
@@ -149,14 +152,12 @@ class FirstGreetingTest(test_server.FeedServerCase):
                 self.assertEqual([self.said(), self.said()], [said, []])
 
     def test_after_it_she_does_not_ask_about_a_task_stuck_before_the_night(self):
-        proactive, awake = self.server.proactive, [0.0]
-        proactive.monotonic = lambda: awake[0]  # it stands still while the Mac sleeps
-        proactive.activity = lambda: {"stuck": False, "withheld": None}
-        proactive.followed([], [{"key": "k", "title": "修断线", "progress": "", "state": "blocked"}])
-        awake[0] = WORK_FRESH
+        self.now = at(0) - 3600
+        self.beats(5, 1200)
+        self.server.thoughts.followed([], [{"key": "k", "title": "修断线", "progress": "", "state": "blocked"}])
         self.assertEqual(self.returns(8), [("ritual", "morning")])
-        proactive.beat({})
-        self.assertEqual(self.said(), [])
+        self.server.thoughts.tick()
+        self.assertEqual((self.said(), self.model.calls), ([], []))
 
     def test_a_touch_is_only_a_touch(self):
         self.now = at(18)

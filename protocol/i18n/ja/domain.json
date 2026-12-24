@@ -381,11 +381,9 @@
       "stuck": "行き詰まり時の声かけ",
       "thought": "思いつき",
       "session": "セッションリマインダー",
-      "task": "タスクリマインダー",
       "repeat": "繰り返しの用件"
     },
     "until": {
-      "user_returns": "戻ってくる",
       "stage_normal": "忙しくなくなる",
       "user_speech_ends": "音声入力が終わる",
       "speech_ends": "オペレーターが話し終わる",
@@ -393,11 +391,7 @@
       "fullscreen_ends": "全画面が終わる",
       "screen_readable": "パスワード欄や除外したウィンドウから離れる",
       "focus_ends": "集中が終わる",
-      "dnd_ends": "サイレントが終わる",
-      "user_turn": "次にオペレーターに話しかけたとき",
-      "subject_changes": "新しい話題が出る",
-      "unmuted": "ミュート解除",
-      "proactive_on": "自発的な交流をONにする"
+      "dnd_ends": "サイレントが終わる"
     }
   },
   "pending": {

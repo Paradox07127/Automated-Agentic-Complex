@@ -72,6 +72,6 @@ While Screen Awareness is on and you delete nothing, screenshots stay 2 hours, t
 
 ## After you turn it off
 
-She no longer knows what you are doing, so she starts conversations much less often. The Daily Report then covers only conversations and tasks, without computer and app time. The [Exclusion List](../privacy/filters.en.md) still applies to Read My Screen.
+She no longer knows what you are doing and does not talk about it. She still welcomes you back when you return, and still tells you when an agent session has a result. The Daily Report then covers only conversations and tasks, without computer and app time. The [Exclusion List](../privacy/filters.en.md) still applies to Read My Screen.
 
 Turning it off does not delete what is already recorded. They are still deleted at the end of their retention time, and you can clear them yourself. The two buttons above are still in [Features › Screen Awareness](app:features/plugins.screen_awareness) after you turn it off, and they still work.

@@ -10,7 +10,7 @@ const changed = () => ({ rows: settings.quiet_enabled ? ['quiet_hours'] : [] });
 const STATS: ProactiveStats = {
   comment: { shown: 5, replied: 2, accepted: 0, feedback: 1 },
   stuck: { shown: 3, replied: 1, accepted: 1, feedback: 1 },
-  'signal.check_failed': { shown: 2, replied: 0, accepted: 1, feedback: 0 },
+  check_failed: { shown: 2, replied: 0, accepted: 1, feedback: 0 },
 };
 
 export const routes: MockRoute[] = [

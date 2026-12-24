@@ -23,7 +23,7 @@ DIAG_HOT = 7 * 86400
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
 DAILY_CAP = 50000
 DROPPED_EVERY = 1000
-KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
+KEPT_KINDS = {"input.received", "gate.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
               "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
               "quiet.changed", "glance"}
 KEPT_PREFIXES = ("dispatch.", "approval.", "cancel.")
@@ -31,7 +31,7 @@ _UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})
 _UNCAPPED = " OR ".join([f"kind IN ({', '.join('?' * len(_UNCAPPED_KINDS))})",
                          *["(kind >= ? AND kind < ?)"] * len(KEPT_PREFIXES)])
 _UNCAPPED_ARGS = (*_UNCAPPED_KINDS, *(bound for prefix in KEPT_PREFIXES for bound in (prefix, prefix[:-1] + "/")))
-DECISION_KINDS = ("gate.decided", "judge.decided", "behavior.ticked", "proactive.feedback")
+DECISION_KINDS = ("gate.decided", "behavior.ticked", "proactive.feedback")
 DECISION_PREFIXES = ("dispatch", "approval")
 FIELDS = ("event_id", "trace_id", "turn_id", "producer", "producer_epoch", "seq", "kind", "status", "t_wall", "t_recv_wall")
 COLUMNS = (*FIELDS, "day", "stored_at", "event", "text")

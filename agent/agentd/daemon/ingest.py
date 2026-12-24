@@ -2,7 +2,7 @@ import itertools
 import json
 import threading
 
-from character.thoughts import project, transition
+from character.thoughts import project
 from infra import plugins
 from daemon.constants import RECEIPTS_KEPT, RAW_PAST
 from sessions.titles import clean as clean_title
@@ -27,7 +27,6 @@ class IngestMixin:
             was = before and before.state
             registry.ingest(event)
             after = registry.sessions.get(event.key)
-            turned = after and transition(was, after.state)
             row = after.to_dict() if after else None
             done = [o for o in itertools.takewhile(lambda o: o is not last, reversed(registry.outcomes))
                     if o["kind"] == "done"]
@@ -49,11 +48,8 @@ class IngestMixin:
         if self.behavior is not None:
             for kind in ended:
                 self.behavior.event(kind)
-        signals = self.signals
-        allowed = not hidden and self.attention is not None and self._signals_allowed(event.to_dict())
-        handled = signals is not None and allowed and signals.on_transition(row, event)
-        if turned and allowed and not handled and self.thoughts is not None:
-            self.thoughts.notice(turned, {"session_id": after.display_id, "state": after.state})
+        if self.signals is not None and not hidden and self._signals_allowed(event.to_dict()):
+            self.signals.on_transition(row, event, was)
 
     def _signals_allowed(self, row):
         return self._signals_open() and not self._session_hidden(row)
@@ -158,7 +154,7 @@ class IngestMixin:
         title = body.get("session_title")
         session = {**event.to_dict(), "title": title if isinstance(title, str) and title else None}
         signals = self.signals
-        if signals is not None and attention is not None and self._signals_allowed(session):
+        if signals is not None and self._signals_allowed(session):
             signals.on_hook(event, body)
         if attention is None or self.character is None or event.kind not in RECORDED or event.kind == "prompt_submit" and not _own_prompt(event, body) \
                 or self._session_hidden(session):

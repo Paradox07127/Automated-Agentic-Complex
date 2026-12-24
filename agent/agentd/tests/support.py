@@ -30,10 +30,8 @@ from infra.store import open_store  # noqa: E402
 from traces.trace_format import validate_event  # noqa: E402
 
 UI = "ui-token"
-# A ProactiveLog that keeps nothing, for the thoughts, signals and proactive lines a test builds without a store.
-NO_LOG = SimpleNamespace(recent=lambda kind, count: [], thoughts_from=lambda prefix: [],
-                         said=lambda *_: None, ignore=lambda *_: None)
-NO_SESSIONS = lambda: {"sessions": [], "outcomes": []}  # noqa: E731  a Registry.snapshot() with nothing in it
+# A ProactiveLog that keeps nothing, for the thoughts and signals a test builds without a store.
+NO_LOG = SimpleNamespace(recent=lambda count: [], last=lambda kind: 0)
 NO_SEMANTIC = SimpleNamespace(reply=lambda: None)  # a SemanticService whose reply language is the harness's
 # Research A6: the only body keys a payload derived from an agent's session log may carry.
 A6 = {"hook_event_name", "session_id", "tool_name", "prompt", "tool_input", "tool_response", "tool_output", "result",

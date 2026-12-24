@@ -4,10 +4,8 @@ import json
 import os
 import time
 
-from character.behavior import category
 from observation.capture import WINDOW_TEXT_FRESH
 from daemon.constants import VIEW_FRESH
-from character.proactive import DWELL
 from sessions import approval_hooks
 from tools import install_hooks
 from infra.localtime import ms_between, wall
@@ -22,7 +20,7 @@ PHASES = {"input.received": "received", "observation.requested": "waiting_observ
 # seconds a context item stays current
 FRESH = {"view": VIEW_FRESH, "window_text": WINDOW_TEXT_FRESH}
 REJECTED = ("declined", "unavailable", "expired", "failed")
-DIAG_VOLATILE = {"phases_ms", "dwell_s", "waited_ms"}
+DIAG_VOLATILE = {"phases_ms", "waited_ms"}
 NO_PERMISSION = {"secure_input", "blacklisted", "incognito", "permission_denied"}
 
 
@@ -59,18 +57,16 @@ class DiagnosticsMixin:
     def _diag_gate(self):
         midnight = datetime.datetime.combine(datetime.datetime.fromtimestamp(self.clock()), datetime.time()).timestamp()
         gate = self.gate.diag()
-        for purpose, spent in (("thought", "thoughts_spent"), ("proactive_decide", "comments_spent")) if self.usage else ():
-            cap = self.usage.refusal(purpose)
-            why = spent if cap == "day_cap" else cap
-            if why is not None and why not in gate["why"]:
-                gate["why"].append(why)
-        return {**gate, "today": self.proactive_log.count_since(midnight)}
+        if self.usage and (cap := self.usage.refusal("thought")) is not None:
+            gate["why"].append("thoughts_spent" if cap == "day_cap" else cap)
+        return {**gate, "waiting": self.thoughts.waiting() if self.thoughts is not None else {},
+                "today": self.proactive_log.count_since(midnight)}
 
     def diag_state(self, with_text=False, block=None):
         """Every block, or only the one named `block`; KeyError when there is none of that name."""
         observation, scene = cache(self._diag_observation), cache(self.activity)
         readers = {"hooks": self._diag_hooks, "turn": self._diag_turn, "mouth_voice": self._diag_voice, "gate": self._diag_gate,
-                   "proactive": self._diag_proactive, "observation": lambda: observation()[0],
+                   "observation": lambda: observation()[0],
                    "body": lambda: {"activity": self.registry.activity, "mood": self.registry.mood},
                    "sessions": lambda: {"sessions": [{"display_session": s["display_session"],
                                                       "effective_state": s["effective_state"],
@@ -168,15 +164,6 @@ class DiagnosticsMixin:
             return value
         return {"claude": {"installed": installed(self.hook_files.get("claude")),
                            "last_at": None if self.hook_seen.get("claude") is None else wall(self.hook_seen["claude"])}}
-
-    def _diag_proactive(self):
-        run = self.attention.dwell() if self.attention is not None else None
-        proactive = self.proactive
-        asks = run is not None and proactive is not None and proactive.judge is not None and proactive._asked != run[0]
-        return {"focus": run and {"category": category(run[2]), "dwell_s": round(run[1], 1)},
-                "next_judge_at": wall(run[0] + DWELL) if asks and self.gate.enabled else None,
-                "last_judge": self._last_judge,
-                "misses": proactive and proactive.misses, "factor": proactive and proactive.factor}
 
     def _diag_rituals(self):
         if self.rituals is None:

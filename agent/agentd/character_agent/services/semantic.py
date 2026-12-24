@@ -1,4 +1,5 @@
 import base64
+import itertools
 import json
 import logging
 import re
@@ -14,7 +15,7 @@ from character_agent.harness.transport import HarnessError
 from character_agent.services.knowledge import DEFINITIONS
 from infra.errors_generated import ERRORS
 from infra.platform import USER_MACHINE
-from infra.schema import TEXT, array_of, closed
+from infra.schema import TEXT, closed
 from models.usage import PURPOSES
 from tool_gateway.registry import check
 
@@ -84,29 +85,26 @@ def structured(text):
 
 
 class SemanticScheduler:
+    """One request runs at a time; of those that wait, the first of the most urgent purpose is next."""
+
     def __init__(self):
         self.slot = threading.Lock()
         self.condition = threading.Condition()
-        self.pending = {}
-
-    @staticmethod
-    def priority(purpose):
-        return PURPOSES[purpose].priority
+        self.waiting = []  # (priority of its purpose, number) of each request, the number its place in the order of arrival
+        self.numbers = itertools.count()
 
     def acquire(self, purpose, valid):
-        request = object()
         with self.condition:
-            self.pending[purpose] = request
-            self.condition.notify_all()
+            request = PURPOSES[purpose].priority, next(self.numbers)
+            self.waiting.append(request)
             try:
                 while True:
-                    if self.pending.get(purpose) is not request or not valid():
+                    if not valid():
                         raise ValueError('semantic_cancelled')
-                    first = min(self.pending,key=self.priority)
-                    if first == purpose and self.slot.acquire(blocking=False): return
+                    if min(self.waiting) == request and self.slot.acquire(blocking=False): return
                     self.condition.wait(.1)
             finally:
-                if self.pending.get(purpose) is request: self.pending.pop(purpose)
+                self.waiting.remove(request)
                 self.condition.notify_all()
 
     def release(self):
@@ -189,7 +187,7 @@ class SemanticService:
             enforced = schema is not None and HARNESSES[config['backend']].output_schema
             if schema is not None and not enforced:
                 system += '\nThe returned object follows this JSON Schema: ' + json.dumps(schema, ensure_ascii=False)
-            if row.shown and reply:
+            if reply:
                 system += (f'\nWrite the free-text values in {language.SUPPORTED[reply]}; keep JSON keys, enum values, ids, '
                            'names and verbatim quotes as they are.')
             context = knowledge.sanitize({'evidence': evidence},part='semantic_context')
@@ -304,32 +302,6 @@ class SemanticService:
                         with self.lock: self.sessions.pop(ident, None)
                         if meter: meter.done(purpose)
                         self.scheduler.release()
-
-
-class SemanticJudge:
-    name = 'character_agent'
-    SCHEMA = closed(answers=array_of(closed(id=TEXT, value={'anyOf':[{'type':'boolean'},{'type':'number'},TEXT]}, prob={'type':'number'})))
-    def __init__(self, service, purpose): self.service, self.purpose = service, purpose
-    def answer(self, state, questions, valid):
-        window = 'category' in state
-        result = self.service.run(self.purpose,
-            '<judge>\nDecide whether the desktop character speaks up now. The user did not call the character, so speaking interrupts them. '
-            'A wrong "speak" breaks their focus, and too many make them annoyed enough to turn the character off; a wrong "stay quiet" '
-            'only loses one line, and later chances come. So when both answers are defensible, answer false.\n'
-            'evidence.state is the scene summary: ' + ('category is the foreground app\'s category, dwell_min the minutes in the same window, '
-            if window else '') + 'hour the current hour, activity what the user does (other means it is none of the known ones, not that it is a '
-            'bad time' + (': judge from category and dwell_min' if window else '') + '). evidence.questions are the questions to answer.\n'
-            'Good moments: the user sits at a sticking point and one line will not cut into typing in progress, such as failed true '
-            '(a failed command sitting there).\n'
-            'Bad moments: coding while failed is false, typing (writing right now), meeting (a meeting or call), sharing (their screen is shown to others), '
-            'watching, gaming, fullscreen content, reading (focused reading).\n'
-            'Clearly useful: one concrete help tied to the current activity, such as offering to look at the error after a failed '
-            'command. Small talk, praising their effort or a vague offer of help do not count.\n'
-            'A window appearing, a long stay or typing only shows they are doing that thing, not that they finished, decided or need help.\n'
-            'Return {"answers":[{"id":"question id","value":answer,"prob":0 to 1}]}, one item per question, in question order. '
-            'value is true or false for yes_no, one of options for choice, a number within scale for score; prob is how sure you are.\n</judge>',
-            {'state':state,'questions':questions}, schema=self.SCHEMA, valid=valid)
-        return result['value'].get('answers')
 
 
 class SemanticVision:

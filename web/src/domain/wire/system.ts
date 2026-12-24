@@ -29,7 +29,7 @@ type DiagBlock<T extends { updated_at: string }> = Omit<T, 'updated_at'> & Parti
 
 export type WireDiagBudget = DiagBlock<DiagStateResponse['budget']>;
 
-/** `threshold` is the 主动程度 bar a proactive line must reach; `waiting` is {category: the events its refused lines wait for}. */
+/** `waiting` is {category: the events its held lines wait for}. */
 export type WireDiagGate = DiagBlock<DiagStateResponse['gate']>;
 
 export type WireDiagTurn = DiagBlock<DiagStateResponse['turn']>;

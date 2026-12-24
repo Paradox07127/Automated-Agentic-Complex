@@ -465,25 +465,14 @@ class QuietTest(unittest.TestCase):
         self.now+=30
         self.assertEqual([s.paused_at(self.now-ago) for ago in (100,60,45,10)],[False,True,True,False])
 
-    def test_a_line_held_under_it_is_tried_again_once_it_ends(self):
-        s,tried=self.server,[]
-        s.gate.spawn=lambda fn:fn()
-        s.set_quiet_until(self.now+60)
-        self.assertEqual(s.gate.admit('back','P1',retry=lambda:tried.append(1)),(False,'dnd'))
-        self.shown(self.now+59);self.assertEqual(tried,[])
-        self.shown(self.now+1);self.assertEqual(tried,[1])
-
-    def test_ending_where_the_quiet_hours_go_on_it_stays_on_and_wakes_nothing(self):
-        s,tried=self.server,[]
-        s.gate.spawn=lambda fn:fn()
+    def test_ending_where_the_quiet_hours_go_on_it_stays_on(self):
+        s=self.server
         s.set_quiet_hours(True,[[22*60,0],[0,8*60]])
         self.now=self.at(21,50);s.set_quiet_until(self.at(22,20))
-        self.assertEqual(s.gate.admit('back','P1',retry=lambda:tried.append(1)),(False,'dnd'))
         midnight=self.at(0,day=21)
         for now,end in ((self.at(22,20),midnight),(midnight,self.at(8,day=21))):
             self.assertEqual(self.shown(now),wall(end))
-        self.assertEqual(tried,[])
-        self.assertIsNone(self.shown(self.at(8,day=21)));self.assertEqual(tried,[1])
+        self.assertIsNone(self.shown(self.at(8,day=21)))
 
     def test_a_pause_saved_by_an_earlier_version_still_holds_until_its_end(self):
         self.server.memory.set_setting('observation_paused_until',repr(self.now+600))

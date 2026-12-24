@@ -12,6 +12,8 @@ from character.signals import Signals  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from support import NO_LOG, NO_SEMANTIC, user  # noqa: E402
+from character.thoughts import HOLD, Thoughts  # noqa: E402
+from test_thoughts import SILENT, FakeSemantic as Model  # noqa: E402
 
 T0 = datetime.datetime(2026, 11, 2, 12).timestamp()
 
@@ -19,9 +21,12 @@ T0 = datetime.datetime(2026, 11, 2, 12).timestamp()
 class SignalsTest(unittest.TestCase):
     def setUp(self):
         self.now, self.posts, self.presence = T0, [], 'present'
-        self.gate = Gate(enabled=True, spawn=lambda fn: fn())
+        self.gate, self.model, self.outcomes = Gate(enabled=True, clock=lambda: self.now), Model(), []
+        self.model.replies = [SILENT] * 999
         self.registry = Registry(clock=lambda: self.now)
-        self.signals = Signals(self.gate, NS(post=lambda data: self.posts.append(data), log=NO_LOG), self.registry,
+        self.thoughts = Thoughts(self.gate, lambda event, data: self.posts.append(data), self.model, log=NO_LOG, egress=EgressPolicy(),
+                                 sessions=lambda: self.registry.snapshot(self.now), clock=lambda: self.now, spawn=lambda fn: fn())
+        self.signals = Signals(self.gate, self.thoughts, self.registry,
                                semantic=NO_SEMANTIC, language=lambda: 'zh-Hans', egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid),
                                presence=lambda: self.presence,
                                allowed=lambda row: True, pending=lambda: [],
@@ -32,18 +37,29 @@ class SignalsTest(unittest.TestCase):
                                  now=self.now)
         event.request_id = body.get('request_id')
         self.signals.on_hook(event, body)
+        before = self.registry.sessions.get(event.key)
+        was = before and before.state
         self.registry.ingest(event)
         after = self.registry.sessions.get(event.key)
-        return self.signals.on_transition(after.to_dict() if after else None, event)
+        self.signals.on_transition(after.to_dict() if after else None, event, was)
+
+    def ticks(self, seconds):
+        for _ in range(seconds):
+            self.now += 1
+            self.signals.tick(self.now)
+            self.thoughts.tick()
+
+    def reasons(self):
+        return [post['reason'] for post in self.posts]
 
     def failed(self, sid='A'):
         self.hook('UserPromptSubmit', sid)
         self.hook('PostToolUseFailure', sid, tool_name='Bash', tool_input={'command': 'swift test'},
                   error='Exit code 1\nExecuted 12 tests, with 3 failures (0 unexpected)')
-        return self.hook('Stop', sid)
+        self.hook('Stop', sid)
 
-    def test_category_and_thought_mutes_and_context_gates(self):
-        for name, hold in (('session', lambda: self.gate.set_muted({'session'})), ('thought', lambda: self.gate.set_muted({'thought'})),
+    def test_a_mute_and_a_moment_that_is_not_for_it_hold_a_session_back(self):
+        for name, hold in (('session', lambda: self.gate.set_muted({'session'})),
                            ('focus', lambda: setattr(self.gate, 'focus', True)),
                            ('meeting', lambda: setattr(self.gate, 'user', lambda: user('meeting'))),
                            ('fullscreen', lambda: setattr(self.gate, 'user', lambda: user(fullscreen=True)))):
@@ -61,75 +77,82 @@ class SignalsTest(unittest.TestCase):
         self.signals.tick(self.now)
         self.assertEqual(self.posts, [])
         self.gate.dnd = False
-        self.now += 5
-        self.signals.tick(self.now)
-        self.assertEqual([post['reason'] for post in self.posts], ['signal.approval_wait'])
+        self.ticks(1)
+        self.assertEqual(self.reasons(), ['approval_wait'])
 
     def away(self, away):
         self.presence = 'away' if away else 'present'
         self.gate.user = lambda: user(presence=self.presence, stage='offstage' if away else 'normal')
-        if not away:
-            self.gate.wake('stage_normal')
+
+    def test_after_a_dozen_finished_turns_an_approval_that_waits_is_still_told(self):
+        for n in range(12):
+            self.hook('UserPromptSubmit', str(n))
+            self.now += 600
+            self.hook('Stop', str(n), last_assistant_message='好了。')
+        self.hook('UserPromptSubmit')
+        self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
+        self.ticks(100)
+        self.assertEqual(self.reasons(), ['turn_done'] * 12 + ['approval_wait'])
+
+    def test_a_session_that_waits_is_told_once_by_the_model_or_after_a_while_in_ready_made_words(self):
+        for replies, reasons in (([SILENT], ['approval_wait']), ([], ['needs_input'])):
+            self.setUp()
+            self.model.replies = replies
+            self.hook('UserPromptSubmit')
+            self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
+            self.ticks(200)
+            self.assertEqual((self.reasons(), len(self.model.calls)), (reasons, 1))
 
     def test_while_the_user_types_a_signal_shows_at_once(self):
         self.gate.user = lambda: user(typing=True)
         self.failed()
-        self.assertEqual([post['reason'] for post in self.posts], ['signal.check_failed'])
+        self.assertEqual(self.reasons(), ['check_failed'])
 
     def test_of_two_sessions_that_ended_while_the_user_was_away_only_the_newest_is_told(self):
-        for again, posts in ((None, ['claude:B']), ('B', []), ('A', ['claude:B'])):
+        for again, posts in ((None, ['claude:B']), ('B', ['claude:A']), ('A', ['claude:B'])):
             with self.subTest(again=again):
                 self.setUp()
                 self.away(True)
                 self.failed('A')
+                self.now += 1
                 self.failed('B')
                 if again:  # a new prompt makes what ended before it old news
+                    self.now += 1
                     self.hook('UserPromptSubmit', again)
+                self.ticks(int(HOLD) + 5)
+                self.assertEqual(self.posts, [])
                 self.away(False)
-                self.signals.returned()
+                self.thoughts.back(HOLD + 7)
+                self.ticks(20)
                 self.assertEqual([post['session_id'] for post in self.posts], posts)
 
-    def test_an_approval_that_waited_while_the_user_was_away_is_told_unless_the_welcome_named_it(self):
-        for told, posts in (((), ['signal.approval_wait']), (('claude:A',), [])):
-            with self.subTest(told=told):
+    def test_what_the_welcome_named_is_not_told_again(self):
+        def approval():
+            self.hook('UserPromptSubmit')
+            self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
+        for happens in (approval, self.failed):
+            with self.subTest(happens):
                 self.setUp()
                 self.away(True)
-                self.hook('UserPromptSubmit')
-                self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
-                self.now += 95
-                self.signals.tick(self.now)
-                self.assertEqual(self.posts, [])
+                happens()
+                self.ticks(900)
                 self.away(False)
-                self.signals.returned(told)
-                for _ in range(2):
-                    self.now += 5
-                    self.signals.tick(self.now)
-                self.assertEqual([post['reason'] for post in self.posts], posts)
-
-    def test_a_session_that_ended_while_the_user_was_away_is_told_once(self):
-        for told, posts in (((), ['signal.check_failed']), (('claude:B',), ['signal.check_failed']), (('claude:A',), [])):
-            with self.subTest(told=told):
-                self.setUp()
-                self.away(True)
-                self.failed()
-                self.assertEqual(self.posts, [])
-                self.away(False)
-                self.signals.returned(told)
-                self.now += 5
-                self.signals.tick(self.now)
-                self.assertEqual([post['reason'] for post in self.posts], posts)
+                self.model.replies = []
+                self.thoughts.back(901)
+                self.ticks(20)
+                self.assertEqual(self.reasons(), ['back'])
 
     def test_tests_that_keep_failing_are_told_once_until_they_pass(self):
         self.failed()
-        self.gate.user_turn()
+        self.now += 60
         self.failed()
-        self.assertEqual([post['reason'] for post in self.posts], ['signal.check_failed'])
+        self.assertEqual(self.reasons(), ['check_failed'])
         self.hook('UserPromptSubmit')
         self.hook('PostToolUse', tool_name='Bash', tool_input={'command': 'swift test'}, tool_response='Executed 12 tests')
         self.hook('Stop')
         self.now += 3600
         self.failed()
-        self.assertEqual([post['reason'] for post in self.posts], ['signal.check_failed'] * 2)
+        self.assertEqual(self.reasons(), ['check_failed'] * 2)
 
     def test_only_a_turn_that_ended_in_an_error_is_told_as_stopped(self):
         self.hook('UserPromptSubmit')
@@ -138,7 +161,7 @@ class SignalsTest(unittest.TestCase):
             self.hook('PostToolUseFailure', tool_name='Bash', tool_input={'command': 'ls x'}, error='no such file')
         self.assertEqual(self.posts, [])
         self.hook('StopFailure', error='rate_limit')
-        self.assertEqual([post['reason'] for post in self.posts], ['signal.session_error'])
+        self.assertEqual(self.reasons(), ['session_error'])
 
     def test_a_done_line_never_quotes_a_secret_from_the_assistant_message(self):
         self.hook('UserPromptSubmit')
@@ -172,7 +195,7 @@ class WorkSignalsTest(unittest.TestCase):
                           generation=0, character=lambda: 'test')
         self.gate = Gate(enabled=True)
         self.client = FakeSemantic()
-        self.signals = Signals(self.gate, NS(post=self.posts.append, log=NO_LOG), NS(snapshot=lambda now: {'sessions': []}),
+        self.signals = Signals(self.gate, NS(tell=self.posts.append, log=NO_LOG), NS(snapshot=lambda now: {'sessions': []}),
                                worklog=self.worklog, semantic=self.client, language=lambda: 'zh-Hans', egress=EgressPolicy(), presence=lambda: 'present',
                                allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn())
 

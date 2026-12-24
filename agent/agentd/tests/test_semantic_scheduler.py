@@ -1,10 +1,13 @@
 """Offline admission, replay, scheduling and private generation regressions."""
+import threading
 import time
 from types import SimpleNamespace
 import unittest
 
 import test_character_agent_semantic as fixtures
+from character_agent.services.semantic import SemanticScheduler
 from models.usage import UsageMeter
+from support import wait_for
 
 
 class SemanticAdmissionTests(unittest.TestCase):
@@ -27,3 +30,23 @@ class SemanticAdmissionTests(unittest.TestCase):
         [run] = self.c.store.list()
         self.assertEqual((run['purpose'],run['state']),('worklog_deep','failed'))
         self.assertNotIn('private-',str(self.c.store.detail(run['run_id'])))
+
+
+class SchedulerTests(unittest.TestCase):
+    def test_requests_that_wait_run_in_order_the_urgent_purpose_first_and_none_ends_another(self):
+        scheduler, ran = SemanticScheduler(), []
+
+        def run(purpose, name):
+            scheduler.acquire(purpose, lambda: True)
+            ran.append(name)
+            scheduler.release()
+        scheduler.acquire('repeat', lambda: True)
+        threads = []
+        for count, (purpose, name) in enumerate((('repeat', 1), ('repeat', 2), ('user_vision', 3)), 1):
+            threads.append(threading.Thread(target=run, args=(purpose, name), daemon=True))
+            threads[-1].start()
+            self.assertTrue(wait_for(lambda: len(scheduler.waiting) == count))
+        scheduler.release()
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual(ran, [3, 1, 2])

@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api.handler import Handler  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
-from character.proactive import Proactive  # noqa: E402
+from character.thoughts import Thoughts  # noqa: E402
 from character_agent.services.semantic import SemanticVision  # noqa: E402
 from daemon import switches  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -42,10 +42,8 @@ class LiveSettingsTest(unittest.TestCase):
         server.server_port = 48810
         self.addCleanup(server.server_close)
         self.addCleanup(server._stopped.set)
-        server.proactive = Proactive(None, server.gate, lambda *_: None, lambda: False,
-                                     claim=lambda *_, **__: True, activity=lambda: None, sessions=support.NO_SESSIONS,
-                                     log=support.NO_LOG)
         server.egress = EgressPolicy()
+        server.thoughts = Thoughts(server.gate, lambda *_: None, None, egress=server.egress, log=support.NO_LOG)
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
                                                  refresh_presentation=lambda: None,  # the ticker's
                                                  interactions=SimpleNamespace(held=lambda resuming=False: []))
@@ -80,9 +78,8 @@ class LiveSettingsTest(unittest.TestCase):
         self.saved(json.dumps(changes))
         self.assertEqual(self.notice({"ui_language": "zh-Hans"}), (200, {"ok": True}))
 
-    def test_the_gate_refuses_by_what_the_user_does_now_and_a_held_line_wakes_when_it_ends_or_beats_stop(self):
+    def test_the_gate_refuses_by_what_the_user_does_now_until_it_ends_or_beats_stop(self):
         now, gate = self.server.user_now, self.server.gate
-        gate.spawn = lambda fn: fn()
         start = time.time()
         at = itertools.count(start)
         coarse = lambda **beat: now.coarse({"ts": next(at), "idle_s": 0, **beat})  # noqa: E731
@@ -98,11 +95,10 @@ class LiveSettingsTest(unittest.TestCase):
         now.set_overrides(hidden=False)
         for end in (lambda: coarse(), lambda: now.tick(next(at) + 6)):
             with self.subTest(end=end):
-                woken = []
                 coarse(**speaking)
-                self.assertEqual(gate.admit("comment", "P2", subject="s", retry=lambda: woken.append(1)), (False, "user_speaking"))
+                self.assertEqual(gate.admit("comment"), (False, "user_speaking"))
                 end()
-                self.assertEqual(woken, [1])
+                self.assertIsNone(gate.check("comment"))
 
     def test_do_not_disturb_holds_her_lines_and_leaves_her_where_she_is(self):
         gate, now = self.server.gate, self.server.user_now

@@ -1,5 +1,6 @@
 import datetime
 import re
+import secrets
 import time
 
 from observation import activity
@@ -53,10 +54,18 @@ class ContextMixin:
                 "doing": user["doing"], "meeting": user["doing"] in ("meeting", "sharing"),
                 "typing": user["typing"]}
 
+    def nudge(self, beat):
+        """Tells the shell of a dialog that came to the front, once."""
+        window = beat.get("focus_window") or {}
+        if window.get("role") != "AXSheet" and window.get("subrole") not in ("AXDialog", "AXSystemDialog"):
+            return
+        window_id = self.attention.blacklist.scrub(beat["front"]).get("window_id")
+        if _window_id(window_id) and window_id not in self._nudged:
+            self._nudged.append(window_id)
+            self.feed.publish("nudge", {"nudge_id": secrets.token_hex(6), "target": window_id})
+
     def spatial_situation(self):
         scene = self.activity()
-        if self.thoughts is not None:
-            self.thoughts.observe(scene)
         run = self.attention.dwell() if self.attention is not None else None
         window_id = run[2].get("window_id") if run is not None else None
         focus = self.registry.body_focus()

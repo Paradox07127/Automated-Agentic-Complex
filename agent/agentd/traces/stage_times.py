@@ -22,8 +22,6 @@ class StageTimes:
             return
         if kind in SPANS and turn_id is not None and duration_ms is not None:
             self._add(SPANS[kind], duration_ms)
-        elif kind == "judge.decided" and attrs.get("latency_ms") is not None:
-            self._add("judge", attrs["latency_ms"])
 
     def assembled(self, marks, at):
         start = max((mark for kind, mark in marks if kind in CONTEXT_FROM), default=None)

@@ -20,9 +20,8 @@ from support import lock_fact, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
-from character.judge import Judge  # noqa: E402
 from personal.rituals import Rituals
-from character.proactive import Proactive  # noqa: E402
+from character.thoughts import Thoughts  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon import lifecycle  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
@@ -73,11 +72,8 @@ class ResetTest(unittest.TestCase):
         server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"))
         server.capture = CaptureManager(server.feed, server.attention.blacklist, server.attention.focus,
                                         open_store(self.db))
-        server.proactive = Proactive(server.attention, server.gate, server.feed.publish, server.busy,
-                                     claim=server.claim_line, activity=lambda: None,
-                                     sessions=server.registry.snapshot, log=NO_LOG,
-                                     judge=Judge(None))
         server.egress = EgressPolicy()
+        server.thoughts = Thoughts(server.gate, server._proactive_publish, None, egress=server.egress, log=NO_LOG)
         server.load_receipts(open_store(self.db), server._receipts_lock)
         self.thread = serve_in_thread(server)
 

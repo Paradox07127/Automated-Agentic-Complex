@@ -2,31 +2,33 @@
 import threading
 import time
 
+ANSWERED_IN = 90  # seconds after a line in which what the user says answers it
+
 
 class ProactiveLog:
     def __init__(self, db, lock=None):
         self.db = db
         self._lock = threading.RLock() if lock is None else lock
+        with self._lock, self.db:  # the names an earlier version gave these
+            self.db.execute("UPDATE proactive_log SET trigger = substr(trigger, 8) WHERE trigger LIKE 'signal.%'")
+            self.db.execute("UPDATE proactive_log SET trigger = 'stuck' WHERE channel = 'thought' AND trigger = 'blocked'")
 
     def shown(self, id, channel, trigger, subject, text, offer, reply, at):
         with self._lock, self.db:
             self.db.execute("DELETE FROM proactive_log WHERE shown_at < ?", (at - 30 * 86400,))
-            if channel == "thought":
-                self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ?"
-                                " WHERE channel = 'thought' AND outcome IS NULL AND id != ?", (at, id))
+            self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ? WHERE outcome IS NULL AND id != ?", (at, id))
             self.db.execute("INSERT INTO proactive_log (id, channel, trigger, subject, text, offer, reply, shown_at)"
                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET text = excluded.text",
                             (id, channel, trigger, subject, text, offer, reply, at))
 
     def said(self, text, reply_to=None, now=None):
-        if reply_to is None:
-            return
+        """The user said text, in reply to one of her lines, or to none: then it answers what she said just before."""
         now = time.time() if now is None else now
+        which, args = ("channel = ? AND id = ?", (reply_to["kind"], reply_to["id"])) if reply_to else ("shown_at >= ?", (now - ANSWERED_IN,))
         with self._lock, self.db:
             self.db.execute("UPDATE proactive_log SET outcome = CASE WHEN channel = 'thought' AND reply = ?"
-                            " THEN 'accepted' ELSE 'replied' END, outcome_at = ?"
-                            " WHERE outcome IS NULL AND channel = ? AND id = ?",
-                            (text, now, reply_to["kind"], reply_to["id"]))
+                            f" THEN 'accepted' ELSE 'replied' END, outcome_at = ? WHERE outcome IS NULL AND {which}",
+                            (text, now, *args))
 
     def text(self, kind, id):
         with self._lock:
@@ -34,29 +36,30 @@ class ProactiveLog:
         return row and row[0]
 
     def entry(self, id):
-        """(channel, outcome), or None."""
+        """(trigger, outcome), or None."""
         with self._lock:
-            return self.db.execute("SELECT channel, outcome FROM proactive_log WHERE id = ?", (id,)).fetchone()
+            return self.db.execute("SELECT trigger, outcome FROM proactive_log WHERE id = ?", (id,)).fetchone()
 
-    def ignore(self, id, now):
-        with self._lock, self.db:
-            self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ? WHERE id = ? AND outcome IS NULL",
-                            (now, id))
-
-    def thoughts_from(self, prefix):
+    def last(self, trigger):
+        """When a line of trigger was last shown; 0: never."""
         with self._lock:
-            return self.db.execute("SELECT trigger, subject, text, shown_at FROM proactive_log WHERE channel = 'thought'"
-                                   " AND trigger LIKE ? ORDER BY shown_at", (prefix + '%',)).fetchall()
+            return self.db.execute("SELECT max(shown_at) FROM proactive_log WHERE trigger = ?", (trigger,)).fetchone()[0] or 0
+
+    def count(self, triggers, since):
+        with self._lock:
+            return self.db.execute(f"SELECT COUNT(*) FROM proactive_log WHERE shown_at >= ? AND trigger IN ({', '.join('?' * len(triggers))})",
+                                   (since, *triggers)).fetchone()[0]
 
     def forget_texts(self, channel):
         with self._lock, self.db:
             self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL"
                             " WHERE channel = ? AND text != ''", (channel,))
 
-    def recent(self, channel, count):
+    def recent(self, count):
+        """[(text, outcome)] of what she said last on her own, newest first."""
         with self._lock:
-            return self.db.execute("SELECT shown_at, text FROM proactive_log WHERE channel = ? AND text IS NOT NULL AND text != ''"
-                                   " ORDER BY shown_at DESC LIMIT ?", (channel, count)).fetchall()
+            return self.db.execute("SELECT text, outcome FROM proactive_log WHERE text != '' ORDER BY shown_at DESC, rowid DESC LIMIT ?",
+                                   (count,)).fetchall()
 
     def feedback(self, id, value, now=None):
         now = time.time() if now is None else now

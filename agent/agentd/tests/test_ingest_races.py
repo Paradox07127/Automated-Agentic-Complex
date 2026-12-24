@@ -111,10 +111,8 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.server.attention, self.server.state_dir = None, state
         seen = []
         self.server.signals = types.SimpleNamespace(
-            on_transition=lambda row, event: seen.append(("signal", event.session_id)) and False,
-            on_hook=lambda event, body: seen.append(("hook", event.session_id)))
-        self.server.thoughts = types.SimpleNamespace(notice=lambda reason, detail: seen.append(("thought", detail)),
-                                                     forget=lambda *_: None)
+            on_transition=lambda row, event, was: seen.append((event.session_id, was)),
+            on_hook=lambda event, body: None)
         self.server.share_agent_sessions = True
         self.server.sync_privacy()
         self.server.registry.ingest(claude("SessionStart", time.time(), session="gardensession", cwd="/x/gardenproj"))
@@ -123,8 +121,7 @@ class IngestRacesTest(test_server.FeedServerCase):
         context = self.server.context()
         self.assertIn("Sessions: tidy", context)
         self.assertIn("Pending approvals (1): tidy wants Write: /x/gardenproj/todo.md", context)
-        # Signals and thoughts about a session stay off without screen awareness.
-        self.assertEqual(seen, [])
+        self.assertEqual(seen, [("gardensession", "idle")], "she hears of it without screen awareness too")
         path = state / "blacklist.json"
         lists = Blacklist(path)
         readable = path.read_text(encoding="utf-8")

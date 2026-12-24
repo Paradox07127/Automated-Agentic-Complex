@@ -109,7 +109,7 @@ class WriteBodiesTest(unittest.TestCase):
         triggered = commitments._move(due, "triggered", time.time())
         self.call("POST", f"/commitments/{due}/seen", {"revision": triggered["revision"]})
         self.call("POST", f"/commitments/{first['id']}/cancel")
-        self.server._proactive_lines.append("line-1")
+        self.server.proactive_log.shown("line-1", "thought", "comment", None, "x", None, None, time.time())
         self.call("POST", "/feedback", {"line_id": "line-1", "value": "useful"})
         [task] = self.fixture.get("/task-understanding", c6.UI)[1]["tasks"]
         self.call("POST", f"/task-understanding/{task['id']}/correct",

@@ -93,7 +93,7 @@ const BY_CALL = {
   desktop_task: usage(61, 412_000, 88_000, 300_000, 40_000, 0.29),
   character_agent: usage(12, 150_000, 30_000, 60_000, 10_000, 0, 12),
   observation_summary: usage(96, 80_000, 2000, 10_000, 8000, 0.08),
-  proactive_decide: usage(45, 38_000, 3000, 5000, 4000, 0.05),
+  thought: usage(45, 38_000, 3000, 5000, 4000, 0.05),
 };
 
 const sum = (rows: WireUsage[]): WireUsage =>
@@ -122,8 +122,7 @@ export const WIRE_DIAG_GATE: WireDiagGate = {
   enabled: true,
   quiet_hours: [[22 * 60, 8 * 60]],
   why: [],
-  threshold: 0.5,
-  waiting: { back: ['fullscreen_ends'], comment: ['user_turn'] },
+  waiting: { back: ['fullscreen_ends'], comment: ['speech_ends'] },
   today: 6,
   blocked_today: 3,
   updated_at: isoAt(14, 31, 2),

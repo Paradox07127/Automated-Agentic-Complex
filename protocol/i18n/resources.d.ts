@@ -2111,8 +2111,7 @@ export interface Resources {
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
         "dnd": "免打扰中",
         "usage_cap": "今天的用量已到你设的上限，明天继续",
-        "thoughts_spent": "今天的想法次数已用完，明天继续",
-        "comments_spent": "今天的评论次数已用完，明天继续"
+        "thoughts_spent": "今天的想法次数已用完，明天继续"
       },
       "waitsFor": "等待{{what}}",
       "today": "今天主动发言",
@@ -2176,7 +2175,6 @@ export interface Resources {
         "observation_vision": "屏幕识图",
         "observation_summary": "观察摘要",
         "user_vision": "识读你的图片",
-        "proactive_decide": "主动判断",
         "thought": "内心想法",
         "look": "查看屏幕",
         "repeat": "重复操作识别",
@@ -2582,11 +2580,9 @@ export interface Resources {
         "stuck": "遇阻时询问",
         "thought": "想法",
         "session": "会话提醒",
-        "task": "任务提醒",
         "repeat": "重复事项"
       },
       "until": {
-        "user_returns": "你回来",
         "stage_normal": "不再忙碌",
         "user_speech_ends": "语音输入结束",
         "speech_ends": "{{ta}}播报结束",
@@ -2594,11 +2590,7 @@ export interface Resources {
         "fullscreen_ends": "退出全屏",
         "screen_readable": "离开密码框或已排除的窗口",
         "focus_ends": "专注结束",
-        "dnd_ends": "免打扰结束",
-        "user_turn": "下次发起对话",
-        "subject_changes": "出现新话题",
-        "unmuted": "取消静音",
-        "proactive_on": "开启主动交互"
+        "dnd_ends": "免打扰结束"
       }
     },
     "pending": {
@@ -7648,7 +7640,7 @@ export interface Resources {
       "speakUp": "主动发言",
       "descActive": "检测到可辅助的场景或关联思考时主动提示",
       "descAsked": "仅在你发起对话时回复；任务结果与已设提醒仍正常送达",
-      "info": "均衡：只说较有价值的话。高频：门槛更低，主动发言更多，走动等主动动作也更频繁。两档下同一件事在你再次开口前都不会重复提起。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
+      "info": "均衡：每天主动发言的次数上限是高频的一半。高频：主动发言更多，走动等主动动作也更频繁。两档下同一件事只说一次；智能体会话的提醒不计入次数。未开启「功能 › 屏幕感知」时，只在你回来和智能体会话有变化时主动发言。如需完全静音，请关闭上方「{{mute}}」。",
       "readOnly": "后台服务当前不可写"
     },
     "webAccess": {
@@ -8960,15 +8952,6 @@ export interface Resources {
         "tap": "触碰交互",
         "background": "后台任务"
       },
-      "judgeAnswer": {
-        "speak": "发言",
-        "wait": "等待",
-        "silent": "静默",
-        "want_comment": "评估主动发言",
-        "useful": "内容有效",
-        "need_image": "请求截图",
-        "next_check": "延后重检"
-      },
       "toolName": {
         "exec": "执行命令",
         "read": "读取文件",
@@ -9003,7 +8986,6 @@ export interface Resources {
       "kv": {
         "observation": "观察",
         "ctxItems": "上下文项",
-        "judgeEngine": "判断引擎",
         "error": "错误",
         "decision": "判定",
         "actedVia": "操作来源",
@@ -9069,7 +9051,6 @@ export interface Resources {
       }
     },
     "stepRows": {
-      "picked": "◀ 已选中",
       "waiting": "待批准 {{ms}}",
       "firstToken": "首字 {{ms}}"
     },

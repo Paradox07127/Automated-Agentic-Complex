@@ -137,7 +137,7 @@ class EgressPolicyTest(unittest.TestCase):
 
     def test_thought_evidence_is_redacted(self):
         from brain.egress import EgressPolicy
-        from character.thoughts import Thoughts
+        from character.thoughts import Thoughts, Trigger
         from support import NO_LOG
         from test_thoughts import FakeSemantic
         policy = EgressPolicy()
@@ -146,7 +146,7 @@ class EgressPolicyTest(unittest.TestCase):
         thoughts = Thoughts(None, None, semantic, consent=lambda: True,
                             context=lambda: '甲乙丙丁戊己庚 alice@example.com Bearer secret-value', egress=policy,
                             log=NO_LOG)
-        self.assertEqual(thoughts._ask('activity', {}, None, [], 0), {'thought': '想法', 'offer': None, 'reply': None})
+        self.assertEqual(thoughts._word(Trigger('activity', 1), 0), {'text': '想法', 'offer': None, 'reply': None})
         [sent] = semantic.calls
         self.assertNotIn('alice@example.com', sent['evidence']['observed'])
         self.assertEqual(policy.redactions, {'key': 1, 'email': 1, 'phone': 0, 'private_key': 0, 'card': 0, 'id_card': 0, 'ssn': 0})

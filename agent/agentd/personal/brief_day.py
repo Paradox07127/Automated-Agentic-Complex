@@ -301,12 +301,13 @@ def brief_day(server, day: date, now: float):
     replies = rows(
         f"SELECT ended_at,reply FROM history_turns WHERE {HEARD} AND reply!='' AND source IN ('text','voice')"
         " AND resume_run_id IS NULL AND ended_at>=? AND ended_at<? ORDER BY ended_at,id", (start, stop))
-    said = rows("SELECT shown_at,trigger,text,outcome FROM proactive_log WHERE channel='line' AND shown_at>=? AND shown_at<?"
-                " ORDER BY shown_at,rowid", (start, stop))
+    said = rows('SELECT shown_at,trigger,text,outcome FROM proactive_log WHERE shown_at>=? AND shown_at<?'
+                ' ORDER BY shown_at,rowid', (start, stop))
     lines = {'reply': {'at': at, 'kind': 'reply', 'text': reply} for at, reply in replies[-1:]}
     for at, _, text, outcome in said:
-        kind = 'self' if outcome == 'replied' else 'miss'
-        lines[kind] = {'at': at, 'kind': kind, 'text': text}
+        kind = 'self' if outcome in ('replied', 'accepted') else 'miss'
+        if text:
+            lines[kind] = {'at': at, 'kind': kind, 'text': text}
 
     for at, in rows('SELECT recorded_at FROM facts WHERE version=1 AND recorded_at>=? AND recorded_at<?', (since, stop)):
         add('mem', at)
@@ -383,8 +384,7 @@ def brief_range(server, first: date, last: date, now: float):
                     " AND resume_run_id IS NULL AND ended_at>=? AND ended_at<?", (start, stop)):
         add('said', at)
         add('replied', at)
-    for at, in rows("SELECT shown_at FROM proactive_log WHERE channel='line' AND shown_at>=? AND shown_at<?",
-                    (start, stop)):
+    for at, in rows('SELECT shown_at FROM proactive_log WHERE shown_at>=? AND shown_at<?', (start, stop)):
         add('said', at)
         add('self', at)
     for key, items in zip(('done', 'err'), _outcomes(server, rows, switches, start, start, stop)):

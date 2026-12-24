@@ -21,7 +21,7 @@ const channelName = (k: string): string =>
 const CALL_LABEL: Readonly<Record<string, string>> = labelTable(
   [
     'character_agent', 'background_job', 'desktop_task', 'live_voice', 'memory_extract', 'observation_interpret',
-    'observation_vision', 'observation_summary', 'user_vision', 'proactive_decide', 'thought',
+    'observation_vision', 'observation_summary', 'user_vision', 'thought',
     'look', 'repeat', 'worklog_fast', 'worklog_deep', 'model_test',
   ] as const,
   (id) => i18next.t(`diag:usage.call.${id}`),

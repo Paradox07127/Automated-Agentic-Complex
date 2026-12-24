@@ -142,8 +142,9 @@ class ContextInputMixin:
             return
         self.server.user_now.look(beat["ts"], activity.front(store))
         self.server.focus.beat(category(beat["front"]), beat["ts"], presence == "present")
-        if self.server.proactive is not None:
-            self.server.proactive.beat(beat)
+        if self.server.thoughts is not None:
+            self.server.nudge(beat)
+            self.server.thoughts.beat()
         if self.server.capture is not None:
             self.server.capture.secure_input(beat.get("secure_input") is True)
 

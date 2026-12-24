@@ -2,8 +2,7 @@ import datetime
 import threading
 
 from character.behavior import Behavior
-from character.judge import Judge
-from character.proactive import Proactive
+from character.gate import GROUPS
 from character.signals import Signals
 from character.thoughts import Thoughts
 from character_agent.services.worklog_digest import project
@@ -24,51 +23,49 @@ def thought_work(server, allowed, cwds):
     return "\n".join(lines)[:400]
 
 
-def start(server, store_db):
-    light, awareness = plugins.on("light_ai"), plugins.on("screen_awareness")
-    server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character, lock=store_db.lock)
-
+def start_thoughts(server):
+    """What she says on her own, and what gives her a reason to."""
     def work(cwds):
         return thought_work(server, lambda row: not server.observation_paused() and server.kept_allowed(row['requires']), cwds) if plugins.on("daily_brief") else ""
 
-    if awareness and light:
-        from character_agent.services.semantic import SemanticJudge
-        server.proactive = Proactive(server.attention, server.gate, server.feed.publish,
-                                     lambda: server.live.active() or server.busy(),
-                                     judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide")),
-                                     activity=server.activity,
-                                     claim=lambda *args, **kwargs: server.claim_line(*args, **kwargs, own=True),
-                                     sessions=lambda: named_sessions(server),
-                                     log=server.proactive_log, user=server.user_title,
-                                     language=server.word_language, work=work)
+    def said_today(group):
+        midnight = datetime.datetime.combine(datetime.date.fromtimestamp(server.clock()), datetime.time()).timestamp()
+        return server.proactive_log.count([kind for kind, of in GROUPS.items() if of == group] or [group], midnight)
 
-    if light:
-        server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
-                                   scene=server.activity, context=server._attention_context,
-                                   sessions=lambda: named_sessions(server),
-                                   consent=server.screen_text_allowed,
-                                   egress=server.egress, work=work, log=server.proactive_log, user=server.user_title,
-                                   known=lambda: server.character_agent.knowledge().known())
-        server.thoughts.on_decision = server._decision
+    def greeting():
+        scripted = server._scripted_line("greeting_back")
+        return scripted and scripted[1]
 
-    if server.proactive is not None:
-        def followed(known, made):
-            server.thoughts.followed(known, made)
-            server.proactive.followed(known, made)
-        server.character_agent.observations.on_tasks = followed
-        server.proactive.judge.on_decision = server._proactive_judged
+    server.gate.said_today = said_today
+    server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
+                               scene=server.activity, context=server._attention_context,
+                               sessions=lambda: named_sessions(server),
+                               consent=lambda: server.attention is not None and server.screen_text_allowed(),
+                               egress=server.egress, work=work, log=server.proactive_log, user=server.user_title,
+                               busy=lambda: server._occupied() or server.spatial.dancing(),
+                               stay=lambda: server.attention.dwell() if server.attention is not None else None,
+                               glance=lambda: server.glance_over if server.glance(None, None) is None else None,
+                               greeting=greeting, clock=server.clock,
+                               known=lambda: server.character_agent.knowledge().known())
+    server.thoughts.on_decision = server._decision
+    server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
+                             presence=lambda: server.user_now.snapshot()["presence"],
+                             allowed=server._signals_allowed,
+                             pending=server.broker.pending, clock=server.clock,
+                             worklog=server.worklog if plugins.on("daily_brief") else None,
+                             semantic=server.character_agent.semantic, language=server.word_language,
+                             egress=server.egress,
+                             work_allowed=lambda row: not server.observation_paused() and server.kept_allowed(row['requires']),
+                             look=lambda app: server.spatial.computer_use(
+                                 app, server.attention.front_window(app) if server.attention else None))
 
-    if light:
-        server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
-                                 presence=lambda: server.user_now.snapshot()["presence"],
-                                 allowed=lambda row: server.attention is not None and server._signals_allowed(row),
-                                 pending=server.broker.pending, clock=server.clock,
-                                 worklog=server.worklog if plugins.on("daily_brief") else None,
-                                 semantic=server.character_agent.semantic, language=server.word_language,
-                                 egress=server.egress,
-                                 work_allowed=lambda row: not server.observation_paused() and server.kept_allowed(row['requires']),
-                                 look=lambda app: server.spatial.computer_use(
-                                     app, server.attention.front_window(app) if server.attention else None))
+
+def start(server, store_db):
+    server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character, lock=store_db.lock)
+    if plugins.on("light_ai"):
+        start_thoughts(server)
+        if server.character_agent.observations is not None:
+            server.character_agent.observations.on_tasks = server.thoughts.followed
     server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine)
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
     if server.character_agent is not None:

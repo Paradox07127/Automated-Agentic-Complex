@@ -337,7 +337,7 @@ class SemanticRouteTests(unittest.TestCase):
         configs, factory = self.recorded()
         with factory:
             with self.assertRaisesRegex(ValueError, '^runtime_missing$'):
-                self.c.semantic.run('proactive_decide', '返回JSON', {})
+                self.c.semantic.run('worklog_deep', '返回JSON', {})
             rows.append(RuntimeRouteTests.found('claude', False))
             with self.assertRaisesRegex(ValueError, '^native_login_required$'):
                 self.c.semantic.run('thought', '返回JSON', {})

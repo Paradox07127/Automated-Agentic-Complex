@@ -23,13 +23,11 @@ class Purpose(NamedTuple):
     effort: str
     seconds: int | None = None  # None: the run lasts until its result
     tools: tuple[str, ...] = ()
-    shown: bool = True  # its text reaches the user, so it follows the reply language
     priority: int = 4  # lower runs first
     day: int | None = None  # calls a day; None: the user asked for it, so no cap holds it
 
 
 PURPOSES = {
-    "proactive_decide": Purpose("low", seconds=30, shown=False, priority=1, day=10),
     "thought": Purpose("low", seconds=30, priority=1, day=120),
     "repeat": Purpose("low", seconds=30, day=1),
     "user_vision": Purpose("low", priority=0),

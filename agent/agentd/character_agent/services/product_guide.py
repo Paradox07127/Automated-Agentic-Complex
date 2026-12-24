@@ -8,7 +8,7 @@ import re
 
 from brain.egress import EgressPolicy
 from brain.language import SETTINGS as REPLY_LANGUAGES, localized
-from character.proactive import MUTABLE
+from character.gate import MUTABLE
 from daemon.error_record import FILE as ERROR_FILE
 from infra import plugins
 from infra.platform import OS_NAME

@@ -166,32 +166,19 @@ class RitualsGlueMixin:
     def _log_proactive_line(self, line_id, text, reason):
         scene = self.activity()
         subject = scene and (scene.get("subject") or scene.get("focus_id"))
-        self.proactive_log.shown(line_id, "line", (reason or {}).get("kind", "comment"), subject,
+        self.proactive_log.shown(line_id, "line", reason and (reason.get("kind") or reason["code"]) or "line", subject,
                                  text, None, None, self.clock())
-
-    def _proactive_voiced(self, line_id, text, reason):
-        self._log_proactive_line(line_id, text, reason)
-        if self.proactive is not None:
-            self.proactive.voiced(line_id)
 
     def feedback(self, line_id, value):
         with self._feedback_lock:
-            if line_id in self._proactive_lines:
-                channel = "line"
-                if line_id in self._feedback_seen:
-                    return True
-                self._feedback_seen.intersection_update(self._proactive_lines)
-                self._feedback_seen.add(line_id)
-            else:
-                entry = plugins.on("light_ai") and self.proactive_log.entry(line_id)
-                if not entry or entry[0] != "thought":
-                    return False
-                channel = "thought"
-                if entry[1] not in (None, "ignored", "accepted", "replied"):
-                    return True
+            entry = plugins.on("light_ai") and self.proactive_log.entry(line_id)
+            if not entry:
+                return False
+            kind, outcome = entry
+            if value == outcome or value == "dismissed" and outcome in ("less", "useful"):
+                return True
             self._decision("proactive.feedback", {"line_id": line_id, "value": value}, line_id)
-            if self.proactive is not None:
-                self.proactive.feedback(line_id, value, channel)
+            self.gate.feedback(kind, value)
             self.proactive_log.feedback(line_id, value, self.clock())
             return True
 

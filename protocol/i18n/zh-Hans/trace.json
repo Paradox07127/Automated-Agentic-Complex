@@ -48,15 +48,6 @@
       "tap": "触碰交互",
       "background": "后台任务"
     },
-    "judgeAnswer": {
-      "speak": "发言",
-      "wait": "等待",
-      "silent": "静默",
-      "want_comment": "评估主动发言",
-      "useful": "内容有效",
-      "need_image": "请求截图",
-      "next_check": "延后重检"
-    },
     "toolName": {
       "exec": "执行命令",
       "read": "读取文件",
@@ -91,7 +82,6 @@
     "kv": {
       "observation": "观察",
       "ctxItems": "上下文项",
-      "judgeEngine": "判断引擎",
       "error": "错误",
       "decision": "判定",
       "actedVia": "操作来源",
@@ -157,7 +147,6 @@
     }
   },
   "stepRows": {
-    "picked": "◀ 已选中",
     "waiting": "待批准 {{ms}}",
     "firstToken": "首字 {{ms}}"
   },

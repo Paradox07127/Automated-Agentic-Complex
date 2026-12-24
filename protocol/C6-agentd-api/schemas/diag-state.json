@@ -196,13 +196,9 @@
               "user_speaking",
               "fullscreen",
               "usage_cap",
-              "thoughts_spent",
-              "comments_spent"
+              "thoughts_spent"
             ]
           }
-        },
-        "threshold": {
-          "type": "number"
         },
         "waiting": {
           "type": "object",
@@ -227,107 +223,9 @@
         "enabled",
         "quiet_hours",
         "why",
-        "threshold",
         "waiting",
         "today",
         "blocked_today",
-        "updated_at"
-      ],
-      "additionalProperties": false
-    },
-    "proactive": {
-      "type": "object",
-      "properties": {
-        "focus": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "properties": {
-            "category": {
-              "type": "string"
-            },
-            "dwell_s": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "category",
-            "dwell_s"
-          ],
-          "additionalProperties": false
-        },
-        "next_judge_at": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "last_judge": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "properties": {
-            "backend": {
-              "type": "string"
-            },
-            "answers": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "value": {
-                    "type": "boolean"
-                  },
-                  "prob": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "id",
-                  "value",
-                  "prob"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "at": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "backend",
-            "answers",
-            "at"
-          ],
-          "additionalProperties": false
-        },
-        "misses": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "factor": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "updated_at": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "focus",
-        "next_judge_at",
-        "last_judge",
-        "misses",
-        "factor",
         "updated_at"
       ],
       "additionalProperties": false
@@ -1326,8 +1224,11 @@
         "name": {
           "type": "string"
         },
-        "threshold": {
-          "type": "number"
+        "day": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
         },
         "need_rate": {
           "type": "number"
@@ -1341,7 +1242,7 @@
       },
       "required": [
         "name",
-        "threshold",
+        "day",
         "need_rate",
         "focus_walk_probability",
         "updated_at"
@@ -1433,7 +1334,6 @@
     "turn",
     "mouth_voice",
     "gate",
-    "proactive",
     "observation",
     "body",
     "sessions",
@@ -1497,35 +1397,13 @@
           ]
         ],
         "why": [],
-        "threshold": 0.5,
         "waiting": {
           "comment": [
-            "user_turn"
+            "fullscreen_ends"
           ]
         },
         "today": 1,
         "blocked_today": 0,
-        "updated_at": "2026-11-03T04:32:36.399-05:00"
-      },
-      "proactive": {
-        "focus": {
-          "category": "coding",
-          "dwell_s": 240.0
-        },
-        "next_judge_at": "2026-11-03T04:31:36.372-05:00",
-        "last_judge": {
-          "backend": "rules",
-          "answers": [
-            {
-              "id": "want_comment",
-              "value": false,
-              "prob": 1.0
-            }
-          ],
-          "at": "2026-11-03T04:32:36.372164-05:00"
-        },
-        "misses": 0,
-        "factor": 1,
         "updated_at": "2026-11-03T04:32:36.399-05:00"
       },
       "observation": {
@@ -1795,7 +1673,12 @@
       },
       "interaction": {
         "name": "balanced",
-        "threshold": 0.5,
+        "day": {
+          "thought": 30,
+          "comment": 15,
+          "back": 10,
+          "stuck": 5
+        },
         "need_rate": 1.0,
         "focus_walk_probability": 0.5,
         "updated_at": "2026-11-03T04:32:36.371-05:00"

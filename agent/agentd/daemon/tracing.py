@@ -3,7 +3,6 @@ import re
 import sqlite3
 import time
 
-from character.proactive import WANT_COMMENT
 from daemon.error_record import failure
 from infra.errors_generated import ERRORS
 from sessions.registry import remember
@@ -72,11 +71,6 @@ class TracingMixin:
                 self.focus.count("approvals")
             except OSError:  # the broker has yet to wake the hook that waits for this decision
                 LOG.warning("focus count not saved", exc_info=True)
-
-    def _proactive_judged(self, kind, attrs, key, status):
-        if WANT_COMMENT["id"] in {a["id"] for a in attrs["answers"]}:
-            self._last_judge = {"backend": attrs["backend"], "answers": attrs["answers"], "at": wall(time.time())}
-        self._decision(kind, attrs, key, status)
 
     def _open_trace(self, line_id, generation, source, text, trace_id=None, causation=None, remember=True,
                     voice_timing=None, gift=None, detached=False):

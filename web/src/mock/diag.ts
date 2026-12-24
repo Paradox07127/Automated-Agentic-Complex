@@ -49,7 +49,7 @@ const BY_CHANNEL: Record<string, WireUsage> = {
   deepseek_api: use(42, 30_000, 8000, 4000, 0.02),
 };
 
-/** `GET /diag/state`: the 16 blocks of server.py `diag_state`. */
+/** `GET /diag/state`: the 15 blocks of server.py `diag_state`. */
 export const DIAG_STATE: WireDiagState = {
   hooks: stamp(WIRE_DIAG_HOOKS, isoAt(14, 29)),
   turn: stamp(WIRE_DIAG_TURN, WIRE_DIAG_TURN.updated_at!),
@@ -58,10 +58,6 @@ export const DIAG_STATE: WireDiagState = {
     isoAt(14, 32, 5),
   ),
   gate: stamp(WIRE_DIAG_GATE, WIRE_DIAG_GATE.updated_at!),
-  proactive: stamp(
-    { focus: { category: 'coding', dwell_s: 840 }, next_judge_at: isoAt(14, 35), last_judge: { backend: 'haiku', answers: [{ id: 'want_comment', value: false, prob: 0.9 }], at: isoAt(14, 31, 2) }, misses: 1, factor: 1 },
-    isoAt(14, 31, 2),
-  ),
   observation: stamp(
     {
       ...WIRE_OBSERVATION,
@@ -110,9 +106,9 @@ export const DIAG_STATE: WireDiagState = {
     unsupported: { hold_window_edge: 840 },
     body_state: { rev: 12, holder: 'agent', blocks: [], floor_seat: true, window_tops: { usable: 1, total: 2 }, edges: { usable: 2, total: 2 } },
   }, isoAt(14, 2)),
-  interaction: stamp({ name: 'balanced', threshold: 0.5, need_rate: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),
+  interaction: stamp({ name: 'balanced', day: { thought: 30, comment: 15, back: 10, stuck: 5 }, need_rate: 1, focus_walk_probability: 0.5 }, isoAt(13, 20)),
   rituals: stamp({ pending: ['birthday'], today: [{ kind: 'morning', line_id: 'line-morning', at: isoAt(9, 2) }] }, isoAt(9, 2)),
-  stages: stamp({ window_s: 3600, nodes: { ctx: { p50_ms: 38, n: 6 }, judge: { p50_ms: 410, n: 3 }, model: { p50_ms: 3120, n: 6 }, tts: { p50_ms: 640, n: 5 }, play: { p50_ms: 2400, n: 5 } } }, isoAt(14, 31, 58)),
+  stages: stamp({ window_s: 3600, nodes: { ctx: { p50_ms: 38, n: 6 }, model: { p50_ms: 3120, n: 6 }, tts: { p50_ms: 640, n: 5 }, play: { p50_ms: 2400, n: 5 } } }, isoAt(14, 31, 58)),
 };
 
 /** `GET /capabilities`: the voice is degraded (TTS unreachable); screenshots sharing is off, which is not a problem. */
@@ -256,7 +252,6 @@ function eventsOf(r: WireTraceTurn, withText: boolean): TraceEvent[] {
 /** Decision events of the turns, newest first. */
 export const DECISIONS: TraceEvent[] = [
   event('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
-  event('d2', 'tr2', 'tr2', 'judge.decided', NOW - 69_000, { backend: 'haiku', answers: { speak: 'yes' } }),
   event('d3', 'tr4', 'tr4', 'dispatch.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
   event('d4', 'bh-tick', null, 'behavior.ticked', NOW - 1_810_000, { chosen: 'fidget', reason: null }),
   event('d5', 'ap-2', null, 'approval.opened', NOW - 420_000, { request_id: 'ap-2', tool: 'Bash' }),

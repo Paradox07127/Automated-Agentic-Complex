@@ -214,8 +214,7 @@
       "fullscreen": "前面が全画面、重要なお知らせのみ",
       "dnd": "サイレント中",
       "usage_cap": "本日の利用量が設定した上限に達しました。明日再開します",
-      "thoughts_spent": "本日の思いつきの回数を使い切りました。明日再開します",
-      "comments_spent": "本日のコメントの回数を使い切りました。明日再開します"
+      "thoughts_spent": "本日の思いつきの回数を使い切りました。明日再開します"
     },
     "waitsFor": "{{what}}待ち",
     "today": "今日の自発的な発言",
@@ -279,7 +278,6 @@
       "observation_vision": "画面の読み取り",
       "observation_summary": "観察要約",
       "user_vision": "あなたの画像の読み取り",
-      "proactive_decide": "自発判断",
       "thought": "思考",
       "look": "画面を見る",
       "repeat": "繰り返し作業の検出",

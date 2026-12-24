@@ -110,10 +110,14 @@ A message can be at most 8000 characters.
 Choose in [Features › AI Chat › Proactive Interaction](app:features/speakWhen):
 
 - **Only When Asked**: she speaks only when you talk to her. Task results and reminders still arrive.
-- **Balanced** (default): she says something now and then, when you come back after being away, or when you seem stuck in one place.
-- **Frequent**: she speaks up more often.
+- **Balanced** (default): she says something now and then, when you come back after being away, turn to something else, or seem stuck in one place.
+- **Frequent**: at most twice as many lines a day as Balanced.
 
-To notice these moments, she needs [Screen Awareness](app:features/plugins.screen_awareness) on. It is off by default, so right after you install the app she will hardly ever speak up by herself. She does not speak up while you are in a meeting, watching something full screen, or when you have hidden her; while you type, her words show as text only.
+When you come back after 10 minutes or more, she welcomes you, at most once in 2 hours. This works without Screen Awareness, and she does not look at your windows. With [Agent Sessions](app:features/plugins.coding_sessions) on, she also tells you when a session finishes, fails or waits for you; these lines have no daily limit. To have her talk about what you are doing, turn on [Screen Awareness](app:features/plugins.screen_awareness), which is off by default.
+
+She mentions the same thing only once. A thumbs down on her bubble stops that kind of remark for today; it comes back tomorrow, or earlier when you give a thumbs up. Ignoring or closing a bubble does not make her say less later.
+
+She does not speak up while you are in a meeting, watching something full screen, or when you have hidden her; while you type, her words show as text only.
 
 ## Common settings
 

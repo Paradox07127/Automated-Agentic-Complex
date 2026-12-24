@@ -1,25 +1,18 @@
 import datetime
 import json
-from pathlib import Path
-import sys
-import tempfile
 import threading
 import time
 import types
-import unittest
 
-from support import HANG, NO_LOG, NO_SESSIONS, user, user_beat
+from support import HANG, until, user, user_beat
 
-from observation.attention import AttentionStore
-from observation.blacklist import DEFAULTS, Blacklist
-from character.gate import Gate
-from character.judge import Judge
-from character.proactive import DWELL, Proactive
-from daemon.named_sessions import named_sessions
+from brain.egress import EgressPolicy
+from character.thoughts import STAY, Trigger
+from daemon.start_behavior import start_thoughts
 import test_server
+from test_thoughts import FakeSemantic
 import test_turn
 
-T0 = 1792300000.0
 CODE = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11, "window_id": 2, "title": "SECRET-TITLE"}
 SAFARI = {"app": "Safari", "bundle_id": "com.apple.Safari", "pid": 10, "window_id": 1, "title": "新闻"}
 WECHAT = {"app": "WeChat", "bundle_id": "com.tencent.xinWeChat", "pid": 12, "window_id": 3, "title": "聊天"}
@@ -30,160 +23,217 @@ def beat(ts, front, **extra):
             "secure_input": False, **extra}
 
 
-class WantBackend:
-    name = "fake"
-
-    def __init__(self, want=True):
-        self.want, self.states = want, []
-        self.on_ask = lambda: None  # runs while the judge thinks
-
-    def answer(self, state, questions, valid):
-        self.states.append(state)
-        self.on_ask()
-        return [{"id": q["id"], "value": self.want, "prob": 0.9} for q in questions]
-
-
-class ProactiveTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(self.tmp.cleanup)
-        self.now = T0
-        self.clock = lambda: self.now
-        self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
-                                    Blacklist(Path(self.tmp.name) / "blacklist.json"), clock=lambda: self.now)
-        self.addCleanup(self.store.close)
-        self.gate = Gate(enabled=True, spawn=lambda f: f())
-        self.backend, self.published, self.lines, self.busy = WantBackend(), [], [], False
-        self.materials = []
-        self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
-                           lambda: self.busy, claim=self.claim, activity=lambda: None, sessions=NO_SESSIONS, log=NO_LOG,
-                           judge=Judge(self.backend), clock=self.clock, monotonic=self.clock, spawn=lambda f: f())
-
-    def claim(self, line_id, text, recheck, reason, material=None):
-        """claim_line: refused while self.busy, else voiced at once; its material goes to self.materials."""
-        if self.busy:
-            return False
-        self.lines.append((line_id, text))
-        self.materials.append(material)
-        self.voice(line_id)
-        return True
-
-    def voice(self, line_id):
-        """What the server does when a proactive line's first clause is voiced."""
-        self.voiced_at = datetime.datetime.fromtimestamp(self.now)
-        self.p.voiced(line_id)
-
-    def run_for(self, seconds, front, **extra):
-        end = self.now + seconds
-        while self.now < end:
-            self.now += 1.0
-            body = beat(self.now, front, **extra)
-            self.store.ingest(body)
-            self.p.beat(body)
-
-    def test_with_proactive_speech_off_a_dwell_asks_no_judge(self):
-        self.gate.enabled = False
-        self.run_for(DWELL + 65, CODE)
-        self.assertEqual(self.backend.states, [])
-        self.assertEqual(self.lines, [])
-
-    def test_no_judge_for_a_blacklisted_window(self):
-        self.run_for(DWELL + 5, WECHAT)
-        self.assertEqual(self.backend.states, [])
-
-    def test_the_user_starting_to_speak_while_the_judge_thinks_drops_the_comment(self):
-        self.backend.on_ask = lambda: setattr(self.gate, "user", lambda: user(user_speaking=True))
-        self.run_for(DWELL + 1, CODE)
-        self.assertEqual((len(self.backend.states), self.lines), (1, []))
-
-
-class WorkResultTest(unittest.TestCase):
-    """A result ending a task the user waited on may start one comment, through the comment judge and gate."""
-    setUp, claim, voice = ProactiveTest.setUp, ProactiveTest.claim, ProactiveTest.voice
-
-    def test_a_result_comment_held_before_a_reset_is_not_said_after_it(self):
-        self.backend.on_ask = lambda: setattr(self.gate, "user", lambda: user(user_speaking=True))
-        task = {"key": "render", "title": "修复渲染编译", "state": "waiting", "progress": "检查声明", "next_step": ""}
-        self.p.followed([task], [{**task, "state": "result", "progress": "secret progress"}])
-        self.assertEqual(len(self.backend.states), 1)
-        self.p.reset()
-        self.gate.user = user
-        self.gate.wake("user_speech_ends")
-        self.assertEqual((self.lines, self.materials), ([], []))
-
-
 HIDDEN_NAMES = ("vault-ledger", "bank transfer", "payroll-sync", "payroll plan")
 
 
-class EchoMouth(test_server.FakeMouth):
-    """Says the text it is given, so what reaches the model reaches her line."""
-
-    def stream(self, text, context):
-        self.calls.append((text, context))
-        yield text
-
-
-class ProactiveServerTest(test_server.FeedServerCase):
-    request = test_server.SayTest.request
-    lines_until_final = test_server.SayTest.lines_until_final
+class ProactiveServerTest(test_server.ObservedCase):
+    """Her own lines as agentd builds them, up to the model, which FakeSemantic plays."""
 
     def setUp(self):
         super().setUp()
-        state = Path(self.tmp.name)
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"))
-        self.addCleanup(self.server.attention.close)
         self.server.mouth = test_server.FakeMouth(["好久", "没动了。"])
-        self.server.character_agent = test_server.KernelLines(self.server)
-        self.server.gate = Gate(enabled=True)
+        self.server.gate.enabled, self.server.egress = True, EgressPolicy()
+        self.server.share_agent_sessions = self.server.share_screen_text = True
+        self.start()
 
-    def proactive(self, **changes):
-        """The server's Proactive as main() builds it, but for changes, on this thread."""
-        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish, self.server.busy,
-                                          **{"claim": self.server.claim_line, "activity": lambda: None, "log": NO_LOG,
-                                             "sessions": self.server.registry.snapshot, "spawn": lambda f: f(), **changes})
+    def start(self):
+        self.model = self.server.character_agent.semantic = FakeSemantic()
+        start_thoughts(self.server)
+        self.server.thoughts.spawn = lambda job: job()
 
     def post(self, body):
         return self.request("POST", "/user/coarse", user_beat(body))
 
-    def test_the_judge_state_carries_no_raw_sensing_value(self):
-        backend = WantBackend(want=False)
-        self.proactive(judge=Judge(backend), activity=self.server.activity)
-        now = time.time()
-        for i in range(DWELL + 2):
-            self.assertEqual(self.post(beat(now - DWELL - 1 + i, CODE, **test_server.RAW_SENSING))[0], 200)
-        [state] = backend.states
-        sent = json.dumps(state, ensure_ascii=False)
+    def stay(self, seconds, front=CODE, **extra):
+        """seconds of the user in one window."""
+        for _ in range(seconds):
+            self.now += 1
+            self.assertEqual(self.post(beat(self.now, front, **extra))[0], 200)
+
+    def lines(self):
+        return [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
+
+    def sent(self):
+        return json.dumps(self.model.calls, ensure_ascii=False)
+
+    def log(self, name, session="A", **extra):
+        return test_server.ServerTest.log(self, name, session=session, **extra)
+
+    def test_a_result_an_approval_and_a_welcome_with_a_finished_session_give_one_line_each(self):
+        task = {"key": "k", "title": "修复渲染编译", "progress": "检查声明"}
+        for before, after in (("waiting", "result"), ("doing", "blocked")):
+            for _ in range(2):
+                self.server.thoughts.followed([{**task, "key": after, "state": before}], [{**task, "key": after, "state": after}])
+        self.log("UserPromptSubmit", session="C", cwd="/w/garden-notes", prompt="tidy")
+        self.log("Stop", session="C", cwd="/w/garden-notes")
+        self.server.thoughts.back(1200.0)
+        self.assertEqual([call["evidence"]["reason"].count("garden-notes") for call in self.model.calls], [0, 0, 1])
+        self.assertEqual([line["reason"] for line in self.lines()], [{"code": "thought"}] * 3)
+        rows = self.server.proactive_log.db.execute("SELECT trigger FROM proactive_log ORDER BY rowid").fetchall()
+        self.assertEqual(rows, [("result",), ("stuck",), ("back",)])
+
+    def test_a_long_stay_asks_the_model_once_and_never_while_she_speaks_only_when_asked(self):
+        self.server.gate.enabled = False
+        self.stay(STAY + 5)
+        self.assertEqual(self.model.calls, [])
+        self.server.gate.enabled = True
+        self.stay(STAY + 5, SAFARI)
+        self.assertEqual(["same window" in call["evidence"]["reason"] for call in self.model.calls].count(True), 1)
+
+    def test_no_model_for_a_window_the_user_excluded(self):
+        self.stay(STAY + 5, WECHAT)
+        self.assertEqual(self.model.calls, [])
+
+    def test_what_is_sent_carries_no_raw_sensing_value(self):
+        self.stay(STAY + 2, **test_server.RAW_SENSING)
+        self.assertTrue(self.model.calls)
         for raw in test_server.RAW_SENSING_VALUES:
-            self.assertNotIn(raw, sent)
+            self.assertNotIn(raw, self.sent())
 
-    def test_in_front_of_a_password_field_no_judge_is_asked_and_she_says_nothing_until_it_is_gone(self):
-        backend = WantBackend()
-        ended = {"display_session": "claude:C", "source": "claude", "project": "garden-notes", "cwd": "/w/garden-notes", "title": None,
-                 "kind": "done", "ts": time.time()}
-        self.proactive(judge=Judge(backend), activity=self.server.activity, sessions=lambda: {"sessions": [], "outcomes": [ended]})
-        self.server.gate.spawn = lambda f: f()
-        now = time.time()
-        for i in range(DWELL + 2):
-            self.assertEqual(self.post(beat(now - DWELL - 1 + i, CODE, idle_s=10.0, secure_input=True))[0], 200)
-        self.server.proactive.back(1200.0)
-        self.assertEqual((backend.states, [i for i in self.server.feed.since(0) if i["event"] == "line"]), ([], []))
-        self.assertEqual(self.server.gate.diag()["waiting"], {"back": ["screen_readable"]})
-        self.post(beat(now + 2, CODE, idle_s=10.0))
+    def test_in_front_of_a_password_field_no_model_is_asked_and_she_says_nothing_until_it_is_gone(self):
+        self.stay(STAY + 2, idle_s=10.0, secure_input=True)
+        self.server.thoughts.back(1200.0)
+        self.assertEqual((self.model.calls, self.lines()), ([], []))
+        self.assertEqual(self.server.thoughts.waiting()["back"], ["screen_readable"])
+        self.post(beat(self.now, CODE, idle_s=10.0))
+        self.server.thoughts.tick()
+        self.assertEqual(len(self.lines()), 1, "the welcome held meanwhile")
+
+    def test_without_coding_session_sharing_a_session_gives_no_line(self):
+        self.server.share_agent_sessions = False
+        self.log("UserPromptSubmit", prompt="tidy")
+        self.log("StopFailure", error="rate_limit")
+        self.assertEqual((self.model.calls, self.lines()), ([], []))
+
+    def test_without_screen_awareness_a_session_that_stopped_is_told(self):
+        self.server.attention = None
+        self.start()
+        self.log("UserPromptSubmit", prompt="tidy")
+        self.log("StopFailure", error="rate_limit")
+        self.assertEqual((self.model.calls, len(self.lines())), ([], 1))
+
+    def test_an_approval_her_own_reply_waits_for_and_a_session_that_stops_meanwhile_show_at_once(self):
+        self.server.speech, answered = test_server.FakeRelay(), threading.Event()
+        self.addCleanup(answered.set)
+
+        class Asks(test_server.FakeMouth):
+            def stream(self, text, context):
+                answered.wait(HANG)
+                yield from super().stream(text, context)
+
+        self.server.mouth = Asks(["删好了。"])
+        self.assertEqual(self.request("POST", "/say", {"text": "整理一下", "source": "text"})[0], 202)
+        self.assertTrue(test_turn.wait_for(self.server._occupied))
+        self.server.signals.own_approval("r1", "删除 a.txt")
+        self.log("UserPromptSubmit", session="C", prompt="tidy")
+        self.log("StopFailure", session="C", error="rate_limit")
+        told = [line for line in self.lines() if line["reason"] == {"code": "thought"}]
+        self.assertEqual([line["speak"] for line in told], [False, False])
+        self.assertIn("删除 a.txt", told[0]["text_delta"])
+        self.assertIn("请求被限流", told[1]["text_delta"])
+        answered.set()
         self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
-        self.assertTrue([i for i in self.server.feed.since(0) if i["event"] == "line"], "the welcome held meanwhile")
 
-    def test_do_not_disturb_silences_comments_until_it_is_off(self):
-        self.proactive(judge=Judge(WantBackend()))
+    def test_what_she_reported_goes_with_its_conversation_and_with_the_history(self):
+        topics, log = self.server.history.conversations, self.server.proactive_log
+        self.server.character_agent.end_waiting, self.server.character_agent.deliveries = lambda ident: None, None
+
+        def report(ident, words):
+            self.assertTrue(self.server.claim_line(ident, words, reason={"code": "work_report", "work_id": "job:" + ident, "kind": "succeeded"},
+                                                   plain=words, scripted=("work_report", words)))
+            until(self, lambda: not self.server._live_lines)
+            return topics.active
+        gone = report("one", "SECRET-ONE is done")
+        self.stay(STAY + 2)
+        thoughts = [text for text, _ in log.recent(9)][:-1]
+        self.assertTrue(thoughts)
+        topics.create()
+        report("two", "SECRET-TWO is done")
+        self.assertEqual(self.request("DELETE", f"/conversations/{gone}", {"expected_version": topics.get(gone)["revision"]})[0], 200)
+        self.assertEqual([text for text, _ in log.recent(9)], ["SECRET-TWO is done", *thoughts])
+        self.server.clear_history()
+        self.assertEqual([text for text, _ in log.recent(9)], thoughts)
+        self.server.thoughts.tell(Trigger("started", "s", "A session started working."))
+        self.assertIn(thoughts[0], json.dumps(self.model.calls[-1], ensure_ascii=False))
+        self.assertNotIn("is done", json.dumps(self.model.calls[-1]))
+
+    def test_a_line_made_with_a_memory_the_user_deletes_is_never_said_and_is_written_again_without_it(self):
+        memory, run = self.server.memory, self.model.run
+        self.server.character_agent.forget_facts = lambda ids: None
+        self.server.character_agent.knowledge = lambda: types.SimpleNamespace(
+            known=lambda: "\n".join(fact["text"] for fact in memory.visible(self.server.character)))
+
+        def delete():
+            [fact] = memory.visible(self.server.character)
+            if case == "gone with what was seen":
+                memory.delete(fact["fact_id"], expected_version=fact["version"])
+                self.server._memories_changed([fact["fact_id"]])
+            else:
+                self.assertEqual(self.request("DELETE", f"/memory/facts/{fact['fact_id']}?expected_version={fact['version']}")[0], 200)
+
+        for case, spoken, again in (("kept for a better moment", "SECRET-CHECKUP is next week.", "The build is quiet."),
+                                    ("gone with what was seen", "Is the SECRET-CHECKUP far away?", "Tests pass, nice."),
+                                    ("being written", "Sleep early before the SECRET-CHECKUP!", "One more session to watch.")):
+            with self.subTest(case):
+                memory.add("SECRET-CHECKUP on Wednesday", source="user")
+                self.model.replies = [json.dumps({"thought": words, "offer": None, "reply": None}) for words in (spoken, again)]
+                said = len(self.lines())
+
+                def answers(*args, **kwargs):
+                    value = run(*args, **kwargs)
+                    self.model.run = run
+                    if case == "being written":
+                        delete()
+                    else:
+                        self.server.gate.user = lambda: user(user_speaking=True)  # as the answer comes
+                    return value
+                self.model.run, self.server.gate.user = answers, user
+                self.server.thoughts.tell(Trigger("started", case, "A session started working."))
+                self.assertIn("SECRET-CHECKUP", self.model.calls[-1]["instructions"])
+                self.assertEqual(self.lines()[said:], [])
+                if case != "being written":
+                    delete()
+                self.server.gate.user = user
+                self.now += 1
+                self.server.thoughts.tick()
+                self.assertEqual([line["text_delta"] for line in self.lines()[said:]], [again])
+                self.assertNotIn("SECRET-CHECKUP", self.model.calls[-1]["instructions"])
+
+    def test_a_line_that_waits_is_written_again_after_a_conversation_or_the_history_is_deleted(self):
+        topics = self.server.history.conversations
+        self.server.character_agent.end_waiting, self.server.character_agent.deliveries = lambda ident: None, None
+
+        def one():
+            gone = topics.active
+            topics.create()
+            self.assertEqual(self.request("DELETE", f"/conversations/{gone}", {"expected_version": topics.get(gone)["revision"]})[0], 200)
+        for case, delete, again in (("one conversation", one, "The build is quiet."), ("the history", self.server.clear_history, "One more session to watch.")):
+            with self.subTest(case):
+                self.model.replies = [json.dumps({"thought": words, "offer": None, "reply": None})
+                                      for words in (f"You told me a SECRET in {case}.", again)]
+                said, run = len(self.lines()), self.model.run
+
+                def answers(*args, **kwargs):
+                    self.model.run, self.server.gate.user = run, lambda: user(user_speaking=True)  # as the answer comes
+                    return run(*args, **kwargs)
+                self.model.run = answers
+                self.server.thoughts.tell(Trigger("started", case, "A session started working."))
+                self.assertEqual(self.lines()[said:], [])
+                delete()
+                self.server.gate.user = user
+                self.now += 1
+                self.server.thoughts.tick()
+                self.assertEqual([line["text_delta"] for line in self.lines()[said:]], [again])
+
+    def test_do_not_disturb_silences_her_until_it_is_off(self):
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True}), (200, {"quiet": True, "quiet_until": None}))
-        now = time.time()
-        for i in range(DWELL + 2):  # it pauses observation: proactive sees no beat
-            self.assertTrue(self.post(beat(now - DWELL - 1 + i, CODE))[1]["paused"])
-        self.assertEqual([i for i in self.server.feed.since(0) if i["event"] == "line"], [])
+        for _ in range(2):  # it pauses observation: she sees no beat
+            self.assertTrue(self.post(beat(self.now, CODE))[1]["paused"])
+        self.server.thoughts.back(1200.0)
+        self.assertEqual((self.model.calls, self.lines()), ([], []))
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False}), (200, {"quiet": False, "quiet_until": None}))
-        for i in range(DWELL + 2):
-            self.post(beat(now + 1 + i, SAFARI))
-        self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
-        self.assertEqual(len({i["data"]["line_id"] for i in self.server.feed.since(0) if i["event"] == "line"}), 1)
+        self.server.thoughts.tick()
+        self.assertEqual(len(self.lines()), 1)
 
     def test_while_the_user_types_her_own_words_show_unsaid_and_a_result_is_said(self):
         self.server.speech = test_server.FakeRelay()
@@ -226,59 +276,43 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.assertTrue(self.server.claim_line("p2", "（主动搭话）"))
 
     def away(self):
-        """Three logged sessions that finished or began to wait while the user was away, the blacklist hiding titles
-        with "bank" and "payroll": vault-ledger (finished) hidden by its first prompt, payroll-sync (waiting) by the
-        title it kept, garden-notes (finished) shown. Proactive
-        reads the sessions as main() passes them; self.claims keeps (cue, material) of each line it claims."""
-        self.request("PUT", "/observation/quiet", {"on": False})
-        self.server.attention.blacklist.path.write_text(json.dumps(DEFAULTS), encoding="utf-8")
-        self.server.share_agent_sessions = self.server.share_typed_text = True
-        self.server.mouth = EchoMouth([])
-        self.server.gate = Gate(enabled=True)
-        hidden = set()
-        self.server.session_logs = types.SimpleNamespace(
-            running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
-            hide=lambda *key: hidden.add(key), start=lambda: None, stop=hidden.clear)
-        self.server.attention.blacklist.add("titles", "bank")
-        log = lambda *args, **extra: test_server.ServerTest.log(self, *args, **extra)  # noqa: E731
-        asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}
-        for session, cwd, prompt, end in (("A", "/w/vault-ledger", "bank transfer", {"hook_event_name": "Stop"}),
-                                          ("B", "/w/payroll-sync", "payroll plan", asks),
-                                          ("C", "/w/garden-notes", "garden notes", {"hook_event_name": "Stop"})):
-            self.assertTrue(log("UserPromptSubmit", session=session, cwd=cwd, prompt=prompt))
-            self.assertTrue(log(end.pop("hook_event_name"), session=session, cwd=cwd, **end))
-        self.assertEqual(sorted(self.server.registry.titles().values()), ["garden notes", "payroll plan"])
-        self.server.attention.blacklist.add("titles", "payroll")
-        self.claims = []
-        claim = self.server.claim_line
+        """coding_sessions() while the user was away."""
+        self.server.gate.enabled = False  # nothing is told of them yet
+        test_server.AttentionServerTest.coding_sessions(self)
+        self.server.gate.enabled = True
+        self.start()
 
-        def claimed(line_id, text, recheck, reason, material=None):
-            self.claims.append((text, material))
-            return claim(line_id, text, recheck, reason, material=material)
-
-        self.proactive(claim=claimed, sessions=lambda: named_sessions(self.server))
-
-    def test_a_back_line_names_no_coding_session_the_blacklist_hides(self):
+    def test_a_welcome_names_no_coding_session_the_blacklist_hides(self):
         self.away()
-        self.assertEqual(self.server.proactive.back(1200.0), ("claude:C",))
-        [(cue, _)] = self.claims
-        self.assertIn('While away: "garden-notes" finished.', cue)
-        self.assertTrue(test_turn.wait_for(lambda: self.server.mouth.calls and not self.server._live_lines))
-        said = "".join(i["data"]["text_delta"] for i in self.server.feed.since(0) if i["event"] == "line")
-        # The turn context the mouth also gets comes from the registry, not from this line.
-        sent = json.dumps([self.claims, [text for text, _ in self.server.mouth.calls]], ensure_ascii=False)
-        for text in (sent, said):
-            self.assertIn("garden-notes", text)
-            for name in HIDDEN_NAMES:
-                self.assertNotIn(name, text)
+        self.server.thoughts.back(1200.0)
+        [call] = self.model.calls
+        self.assertIn('While away: "garden-notes" finished.', call["evidence"]["reason"])
+        for name in HIDDEN_NAMES:
+            self.assertNotIn(name, self.sent())
 
-    def test_a_back_line_names_no_coding_session_without_sharing_while_paused_or_unreadable_rules(self):
+    def test_a_welcome_names_no_coding_session_without_sharing_or_with_unreadable_rules(self):
         unreadable = lambda: self.server.attention.blacklist.path.write_text("{", encoding="utf-8")  # noqa: E731
         for case, hide in (("sharing off", lambda: setattr(self.server, "share_agent_sessions", False)),
-                           ("paused", lambda: self.request("PUT", "/observation/quiet", {"on": True})),
                            ("unreadable blacklist", unreadable)):
             with self.subTest(case):
                 self.away()
                 hide()
-                self.server.proactive.back(1200.0)
-                self.assertEqual(self.claims, [], "nothing to say: no session she may name, no scene before leaving")
+                self.server.proactive_log.db.execute("DELETE FROM proactive_log")
+                self.server.thoughts.back(1200.0)
+                self.assertEqual(len(self.model.calls), 1)
+                for name in (*HIDDEN_NAMES, "garden", "While away"):
+                    self.assertNotIn(name, self.sent())
+
+    def test_without_screen_awareness_she_welcomes_the_user_back_and_reads_no_window(self):
+        self.server.gate.enabled = False
+        self.stay(5)
+        self.server.gate.enabled, self.server.attention = True, None
+        self.start()
+        self.server.capture = types.SimpleNamespace(share_text=True, vision=None, window_text=lambda: self.fail("read"), view=lambda: self.fail("read"))
+        self.server.thoughts.back(300.0)
+        self.assertEqual(self.lines(), [])
+        for _ in range(2):
+            self.server.thoughts.back(900.0)
+        self.assertEqual((len(self.model.calls), len(self.lines())), (1, 1))
+        for seen in ("SECRET-TITLE", "Code", "VSCode"):
+            self.assertNotIn(seen, self.sent())

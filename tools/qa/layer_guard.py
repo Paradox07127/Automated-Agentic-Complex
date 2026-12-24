@@ -33,11 +33,10 @@ RELATIVE_RULE = 'agentd imports absolutely outside character_agent/harness/'
 # Known exceptions and what each is for; the list only shrinks.
 ALLOWED = {
     'agent/agentd/character/guide.py -> tool_gateway': 'it reads windows through computer use',
-    'agent/agentd/character/proactive.py -> sessions': 'own_app_wait says what a session waits for',
     'agent/agentd/character/repeat_finder.py -> character_agent': 'room is the text limit of a language',
     'agent/agentd/character/signals.py -> sessions': 'it reads the app, test result and wait of a session event',
     'agent/agentd/character/thoughts.py -> character_agent': 'room is the text limit of a language',
-    'agent/agentd/character/thoughts.py -> sessions': 'project_root names the project of a folder',
+    'agent/agentd/character/thoughts.py -> sessions': 'project_root names the project of a folder, own_app_wait says what a session waits for',
     'agent/agentd/observation/desktop_presence.py -> character_agent': 'project is the running background task',
     'agent/agentd/observation/desktop_presence.py -> sessions': 'it shows the state of the coding sessions',
 }

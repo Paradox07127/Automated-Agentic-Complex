@@ -25,6 +25,8 @@ class MemorySyncMixin:
         if self.character_agent is not None:
             self.character_agent.forget_facts(set(fact_ids))
         delete()
+        if self.thoughts is not None:
+            self.thoughts.unword()
         checkpoint(self.memory)
 
     def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed", hides=None, revoked=()):
@@ -48,6 +50,8 @@ class MemorySyncMixin:
     def _memories_changed(self, fact_ids, *, reason="memory_changed"):
         """The facts went with what was seen: the words made from them go too."""
         fact_ids = set(fact_ids)
+        if self.thoughts is not None:
+            self.thoughts.unword()
         speaking = set() if self.character_agent is None else self.character_agent.cancel(reason, fact_ids=fact_ids)
         with self._write_lock:
             for run_id in speaking:

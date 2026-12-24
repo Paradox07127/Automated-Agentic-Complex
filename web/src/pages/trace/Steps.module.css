@@ -217,38 +217,6 @@
   text-overflow: ellipsis;
 }
 
-.jg {
-  display: grid;
-  grid-template-columns: auto minmax(80px, 220px) auto auto;
-  gap: 4px 10px;
-  align-items: center;
-  font-size: 13px;
-}
-
-.jg i {
-  position: relative;
-  height: 8px;
-  background: var(--ef-line);
-}
-
-.jg i::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--p);
-  background: var(--ef-text-2);
-}
-
-.jg i[data-on]::after {
-  background: var(--ef-accent);
-}
-
-.jg em {
-  color: var(--ef-accent-text);
-  font-size: 12px;
-  font-style: normal;
-}
-
 /* Under 1200 px the steps sit in the 640 px drawer: the time bars give way to the sentence; offset and length stay as numbers. */
 @media (max-width: 1199px) {
   .steps {

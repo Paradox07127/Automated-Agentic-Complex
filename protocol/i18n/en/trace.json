@@ -48,15 +48,6 @@
       "tap": "Touch",
       "background": "Background Task"
     },
-    "judgeAnswer": {
-      "speak": "Speak",
-      "wait": "Wait",
-      "silent": "Stay Silent",
-      "want_comment": "Consider Commenting",
-      "useful": "Content Useful",
-      "need_image": "Needs Screenshot",
-      "next_check": "Recheck Later"
-    },
     "toolName": {
       "exec": "Run",
       "read": "Read",
@@ -95,7 +86,6 @@
     "kv": {
       "observation": "Observation",
       "ctxItems": "Context Items",
-      "judgeEngine": "Judge Engine",
       "error": "Error",
       "decision": "Decision",
       "actedVia": "Acted Via",
@@ -164,7 +154,6 @@
     }
   },
   "stepRows": {
-    "picked": "◀ Picked",
     "waiting": "Awaiting Approval {{ms}}",
     "firstToken": "First token {{ms}}"
   },

@@ -3,8 +3,11 @@ from character_agent.services.jobs import JobStore
 
 
 def stop_readers(server, found, reason, jobs, *, interrupted=True):
-    """End the jobs of found, from JobStore.take_back(), whose run has read a word it took back; returns those runs.
+    """End the jobs of found, from JobStore.take_back(), whose run has read a word it took back, and drop the lines she has
+    written and not said; returns those runs.
     Call it with no store lock held. jobs: as in blank_titles()."""
+    if server.thoughts is not None:
+        server.thoughts.unword()
     stopped = set()
     for job, _, read in found:
         if not read: continue

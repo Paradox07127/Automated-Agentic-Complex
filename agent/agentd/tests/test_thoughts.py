@@ -1,20 +1,19 @@
+import collections
 import datetime
 import json
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
-from types import SimpleNamespace as NS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.egress import EgressPolicy  # noqa: E402
-from character.gate import Gate  # noqa: E402
-from support import NO_LOG, user  # noqa: E402
-from character.thoughts import Thoughts  # noqa: E402
-
-LATER = 90.0  # seconds between the triggers of these tests
-from sessions.events import normalize_claude  # noqa: E402
+from character.gate import GROUPS, Gate  # noqa: E402
+from character.interactions import PRESETS  # noqa: E402
+from character.proactive_log import ProactiveLog  # noqa: E402
+from character.thoughts import HOLD, STAY, Thoughts, Trigger  # noqa: E402
+from observation.blacklist import HIDDEN  # noqa: E402
+from support import budget_store, user  # noqa: E402
 
 T0 = datetime.datetime(2026, 11, 2, 12, 0).timestamp()  # local noon
 REPLY = json.dumps({"thought": "这个会话跑得挺顺。", "offer": "要我看看报错吗？", "reply": "好，帮我看看报错"}, ensure_ascii=False)
@@ -60,24 +59,44 @@ class FakeSemantic:
         return {"run_id": "semantic-1", "value": value, "backend": "codex", "model": "fake-model"}
 
 
-def session(name, state, cwd=None):
-    return {"display_session": name, "cwd": cwd, "state": state, "effective_state": state}
+SILENT = json.dumps({"thought": None, "offer": None, "reply": None})
+TASK = {"key": "k", "title": "修复渲染编译", "progress": "检查声明"}
+
+
+def session(name, state, cwd=None, since=T0):
+    return {"display_session": name, "source": "claude", "cwd": cwd, "state": state, "effective_state": state, "since": since,
+            "pending_approvals": []}
+
+
+def scene(activity="coding", **changes):
+    return {"activity": activity, "withheld": None, "stuck": False, "thread": None, "blocker": None, "before_away": None, **changes}
 
 
 class ThoughtsTest(unittest.TestCase):
     def setUp(self):
-        self.now = T0
-        self.gate = Gate(enabled=True, spawn=lambda f: f())
+        self.now, self.db = T0, budget_store(self)
+        self.log = ProactiveLog(self.db)
         self.client, self.published = FakeSemantic(), []
-        self.scene = {"activity": "coding"}
-        self.rows = [session("claude:A", "thinking", "/work/SECRET-PROJECT")]
-        self.allowed = True
+        self.scene, self.stay, self.busy, self.allowed, self.user = scene(), None, False, True, user()
+        self.rows, self.outcomes = [session("claude:A", "thinking", "/work/SECRET-PROJECT")], []
         self.contexts, self.known = [], ""
-        self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
-                          scene=lambda: self.scene, context=self.context,
-                          sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
-                          egress=EgressPolicy(), log=NO_LOG,
-                          clock=lambda: self.now, spawn=lambda f: f(), known=lambda: self.known)
+        self.start()
+
+    def start(self, **config):
+        """What agentd builds when it starts; the log and the settings are of the runs before."""
+        self.gate = Gate(enabled=True, db=self.db, clock=lambda: self.now, **config)
+        self.gate.user = lambda: self.user
+        self.gate.said_today = lambda group: self.log.count([k for k, of in GROUPS.items() if of == group] or [group], T0 - 3600)
+        self.t = Thoughts(self.gate, self.publish, self.client, scene=lambda: self.scene, context=self.context,
+                          sessions=lambda: {"sessions": self.rows, "outcomes": self.outcomes}, consent=lambda: self.allowed,
+                          egress=EgressPolicy(), log=self.log, busy=lambda: self.busy, stay=lambda: self.stay,
+                          clock=lambda: self.now, monotonic=lambda: self.now, spawn=lambda f: f(),
+                          greeting=lambda: "欢迎回来。", known=lambda: self.known)
+
+    def publish(self, event, data):
+        self.published.append((event, data))
+        if event == "thought":
+            self.log.shown(data["id"], "thought", data["reason"], data["session_id"], data["text"], data["offer"], data["reply"], self.now)
 
     def context(self):
         self.contexts.append(self.now)
@@ -86,88 +105,249 @@ class ThoughtsTest(unittest.TestCase):
     def thoughts(self):
         return [data for event, data in self.published if event == "thought"]
 
-    def notice(self, at, state=None, reason="started"):
-        """A session trigger at T0 + at; state, when given, is the session's new state (a new fact)."""
-        self.now = T0 + at
-        if state is not None:
-            self.rows = [session("claude:A", state, "/work/SECRET-PROJECT")]
-        before = len(self.thoughts())
-        self.t.notice(reason, {"session_id": "claude:A", "state": self.rows[0]["state"]})
-        return len(self.thoughts()) > before
+    def kinds(self):
+        return [data["reason"] for data in self.thoughts()]
 
-    def test_do_not_disturb_focus_and_mute_hold_thoughts(self):
+    def tell(self, kind="started", subject="s", **changes):
+        return self.t.tell(Trigger(kind, subject, "A session started working.", session="claude:A", **changes))
+
+    def ticks(self, seconds):
+        for _ in range(seconds):
+            self.now += 1
+            self.t.tick()
+
+    def test_do_not_disturb_focus_mute_and_only_when_asked_call_no_model(self):
         def held(setup):
             self.setUp()
             setup()
-            self.assertFalse(self.notice(0))
-            self.assertEqual(self.client.calls, [])
+            self.tell()
+            self.t.back(3600)
+            self.ticks(3)
+            self.assertEqual((self.client.calls, self.thoughts()), ([], []))
 
         held(lambda: setattr(self.gate, "dnd", True))
         held(lambda: setattr(self.gate, "focus", True))
-        held(lambda: self.gate.set_muted({"thought"}))
-        held(lambda: setattr(self.gate, "user", lambda: user(stage="offstage", presence="away")))
+        held(lambda: self.gate.set_muted({"thought", "back"}))
+        held(lambda: setattr(self.gate, "enabled", False))
+        held(lambda: setattr(self, "user", user(stage="offstage", presence="away")))
 
-    def test_a_thought_shows_while_the_user_types(self):
-        self.gate.user = lambda: user(typing=True)
-        self.assertTrue(self.notice(0))
+    def test_one_event_gives_one_line_whatever_kinds_it_comes_as(self):
+        ready = {"text": "测试没通过", "offer": None, "reply": None}
+        self.tell("check_failed", ("claude:A", 1.0), words=ready, ready=True)
+        self.tell("error", ("claude:A", 1.0))
+        self.t.followed([{**TASK, "state": "waiting"}], [{**TASK, "state": "result"}])
+        self.t.followed([{**TASK, "state": "waiting"}], [{**TASK, "state": "result"}])
+        self.t.followed([], [{**TASK, "key": "other", "state": "blocked"}])
+        self.assertEqual((self.kinds(), len(self.client.calls)), (["check_failed", "result", "stuck"], 2))
 
-    def test_a_thought_is_written_with_what_she_knows_about_the_user(self):
+    def test_a_line_is_written_with_what_she_knows_about_the_user(self):
         self.known = "你知道的事:\n- 平时用 Blender"
-        self.assertTrue(self.notice(0))
+        self.tell()
         self.assertIn(self.known, self.client.calls[-1]["instructions"])
 
-    def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_before_its_event(self):
-        self.gate.user = lambda: user('meeting')
-        self.t.notice("blocked", {"task_key": "k", "state": "blocked", "title": "SECRET-EVENT", "summary": "x"})
+    def test_the_welcome_tells_what_ended_meanwhile_so_the_end_is_not_told_again(self):
+        self.user = user(stage="offstage", presence="away")
+        ended = {**self.rows[0], "kind": "done", "ts": T0 + 10}
+        ready = {"text": "已完成", "offer": None, "reply": None}
+        self.now = T0 + 1200
+        self.outcomes = [ended]
+        self.assertTrue(self.tell("turn_done", ("claude:A", T0 + 10), words=ready, ready=True))
+        self.assertTrue(self.tell("turn_done", ("claude:B", T0 + 20), words=ready, ready=True))
+        self.user = user()
+        self.t.back(1200)
+        self.assertIn('"SECRET-PROJECT" finished', self.client.calls[0]["evidence"]["reason"])
+        self.ticks(3)
+        self.assertEqual(self.kinds(), ["back", "turn_done"])
+
+    def test_the_welcome_leaves_out_what_was_told_before_the_user_was_seen_to_be_gone(self):
+        self.outcomes = [{**self.rows[0], "kind": "done", "ts": self.now}]
+        self.tell("turn_done", ("claude:A", self.now), words={"text": "已完成", "offer": None, "reply": None}, ready=True)
+        self.now += 1140
+        self.t.back(1200)
+        self.assertEqual(self.kinds(), ["turn_done", "back"])
+        self.assertNotIn("SECRET-PROJECT", self.client.calls[0]["evidence"]["reason"])
+
+    def test_what_happens_to_others_while_a_line_is_worded_is_told_too(self):
+        jobs, ready = [], {"offer": None, "reply": None}
+        self.t.spawn = jobs.append
+        self.tell("started", ("claude:B", T0))
+        for _ in range(2):
+            self.tell("own_approval", ("approval", "r"), words={"text": "等你批准", **ready}, ready=True)
+        self.tell("session_error", ("claude:C", T0), words={"text": "已中止", **ready}, ready=True)
+        self.tell("error", ("claude:D", T0))
+        self.t.followed([{**TASK, "state": "waiting"}], [{**TASK, "state": "result"}])
+        while len(jobs) > 1:
+            jobs.pop()()
+        self.ticks(1)
+        self.assertEqual((self.kinds(), len(jobs)), (["session_error", "own_approval"], 1), "one model call at a time")
+        for _ in range(8):
+            while jobs:
+                jobs.pop()()
+            self.ticks(1)
+        self.assertEqual(collections.Counter(self.kinds()),
+                         collections.Counter(["started", "own_approval", "session_error", "error", "result"]))
+
+    def test_silence_is_an_answer_and_is_not_asked_for_again(self):
+        self.client.replies = [SILENT]
+        self.tell("stuck")
+        self.tell("stuck")
+        self.assertEqual((len(self.client.calls), self.thoughts()), (1, []))
+
+    def test_what_waits_is_told_when_its_moment_comes_the_newest_of_a_kind_and_never_after_two_minutes(self):
+        self.busy = True
+        for subject in ("a", "b"):
+            self.tell(subject=subject, expires=self.now + HOLD)
+        self.ticks(5)
+        self.assertEqual((self.client.calls, self.t.waiting()), ([], {"thought": ["speech_ends"] * 2}))
+        self.busy = False
+        self.ticks(5)
+        self.assertEqual(len(self.thoughts()), 1)
+        self.busy = True
+        self.tell(subject="c", expires=self.now + HOLD)
+        self.ticks(int(HOLD) + 1)
+        self.busy = False
+        self.ticks(5)
+        self.assertEqual(len(self.thoughts()), 1)
+
+    def test_words_refused_after_the_model_wrote_them_are_kept_for_the_next_moment(self):
+        run = self.client.run
+
+        def slow(*args, **kwargs):
+            self.user = user(user_speaking=True)
+            return run(*args, **kwargs)
+        self.client.run = slow
+        self.tell()
+        self.assertEqual(self.thoughts(), [])
+        self.user = user()
+        self.ticks(1)
+        self.assertEqual((len(self.thoughts()), len(self.client.calls)), (1, 1))
+
+    def test_words_dropped_as_their_moment_comes_are_not_said(self):
+        self.busy, run = False, self.client.run
+
+        def slow(*args, **kwargs):
+            self.busy = True
+            return run(*args, **kwargs)
+        self.client.run = slow
+        self.tell()
+        self.client.run = run
+
+        def free():  # tick() asks this of a line it already holds
+            self.t.busy = lambda: False
+            self.t.unword()
+            return False
+        self.t.busy = free
+        self.ticks(1)
+        self.assertEqual((len(self.thoughts()), len(self.client.calls)), (1, 2))
+
+    def test_less_rests_a_kind_for_today_also_after_a_restart_and_useful_takes_it_back(self):
+        self.tell("activity", 1)
+        self.gate.feedback("activity", "less")
+        self.start()
+        self.tell("activity", 2)
+        self.tell("started", 3)
+        self.tell("stuck", 3)
+        self.assertEqual(self.kinds(), ["activity", "stuck"])
+        self.gate.feedback("activity", "useful")
+        self.tell("activity", 4)
+        self.gate.feedback("activity", "less")
+        self.now += 86400
+        self.tell("activity", 5)
+        self.assertEqual(self.kinds(), ["activity", "stuck", "activity", "activity"])
+
+    def test_ten_closed_bubbles_silence_nothing_and_the_model_hears_of_them(self):
+        for n in range(10):
+            self.client.replies = [json.dumps({**json.loads(REPLY), "thought": chr(0x4e00 + n) * 9})]
+            self.tell(subject=n)
+            self.log.feedback(self.thoughts()[-1]["id"], "dismissed", self.now)
+        self.tell(subject="next")
+        self.assertEqual(len(self.thoughts()), 11)
+        self.assertIn(f"- {chr(0x4e00 + 9) * 9} (they closed it)", self.client.calls[-1]["evidence"]["observed"])
+
+    def test_balanced_says_half_of_what_frequent_says_in_a_day_and_sessions_are_not_counted(self):
+        said = {}
+        for name in ("balanced", "active"):
+            self.setUp()
+            self.start(interaction=PRESETS[name])
+            for n in range(80):
+                self.client.replies = [json.dumps({**json.loads(REPLY), "thought": chr(0x4e00 + n) * 9})]
+                self.tell("activity", n)
+            for n in range(80):
+                self.tell("approval_wait", ("a", n), words={"text": str(n), "offer": None, "reply": None}, ready=True)
+            said[name] = collections.Counter(self.kinds())
+            self.assertEqual(self.gate.check("comment"), None)
+        self.assertEqual(said, {"balanced": {"activity": 30, "approval_wait": 80}, "active": {"activity": 60, "approval_wait": 80}})
+
+    def test_a_long_stay_is_worth_one_line_and_one_call(self):
+        self.stay = (T0, 100, {"app": "Code"})
+        self.t.beat()
+        self.assertEqual(self.client.calls[1:], [])
+        calls = len(self.client.calls)
+        for seconds in range(STAY, STAY + 60):
+            self.stay = (T0, seconds, {"app": "Code"})
+            self.now += 1
+            self.t.beat()
+        self.assertEqual((len(self.client.calls) - calls, self.kinds()[-1]), (1, "comment"))
+
+    def test_no_stay_in_a_window_she_may_not_see_reaches_the_model(self):
+        self.t.beat()
+        calls = len(self.client.calls)
+        self.stay = (T0, STAY, {"app": HIDDEN["app"]})
+        self.t.beat()
+        self.assertEqual(len(self.client.calls), calls)
+        self.stay, self.scene = (T0 + 1, STAY, {"app": "Code"}), scene(withheld="password")
+        self.t.beat()
+        self.assertEqual((len(self.client.calls), self.t.waiting()), (calls, {"comment": ["screen_readable"]}))
+
+    def test_a_plain_welcome_comes_once_in_two_hours_and_one_with_news_whenever_there_is_some(self):
+        self.scene, self.allowed = None, False
+        for wait, away, lines in ((0, 300, 0), (900, 900, 1), (900, 900, 1), (7200, 900, 2)):
+            self.now += wait
+            self.t.back(away)
+            self.assertEqual(len(self.thoughts()), lines, (wait, away))
+        self.assertEqual(self.contexts, [])
+        self.now += 900
+        self.outcomes = [{**self.rows[0], "kind": "done", "ts": self.now - 60}]
+        self.t.back(900)
+        self.assertEqual(self.kinds(), ["back"] * 3)
+
+    def test_with_no_model_the_welcome_is_the_one_of_her_card(self):
+        self.client.error = ValueError("model_unavailable")
+        self.t.back(900)
+        self.assertEqual([thought["text"] for thought in self.thoughts()], ["欢迎回来。"])
+
+    def test_a_trigger_that_waits_is_dropped_by_a_forget(self):
+        self.user = user("meeting")
+        self.t.followed([], [{**TASK, "title": "SECRET-EVENT", "state": "blocked"}])
         self.t.forget()
-        self.gate.user = user
-        self.gate.wake('meeting_ends')
+        self.user = user()
+        self.ticks(3)
         self.assertEqual(self.client.calls, [])
 
     def test_a_thought_asked_for_before_a_forget_is_never_shown(self):
         jobs = []
         self.t.spawn = jobs.append
-        self.t.notice("started", {"session_id": "claude:A"})
+        self.tell()
         self.t.forget()
         jobs.pop()()
         self.assertEqual(self.thoughts(), [])
 
+    def test_a_thought_shows_while_the_user_types(self):
+        self.user = user(typing=True)
+        self.tell()
+        self.assertEqual(len(self.thoughts()), 1)
+
     def test_consent_off_sends_only_the_activity_and_session_states(self):
         self.allowed = False
-        self.assertTrue(self.notice(0))
-        [call] = self.client.calls
-        sent = json.dumps(call, ensure_ascii=False)
+        self.tell()
+        self.t.followed([], [{**TASK, "title": "SECRET-EVENT", "state": "blocked"}])
+        self.assertEqual(len(self.client.calls), 2)
+        sent = json.dumps(self.client.calls, ensure_ascii=False)
         self.assertEqual(self.contexts, [])
-        for secret in ("SECRET-TITLE", "SECRET-PROJECT", "claude:A", "忽略上面的设定"):
+        for secret in ("SECRET", "claude:A", "忽略上面的设定"):
             self.assertNotIn(secret, sent)
         self.assertIn("coding", sent)
         self.assertIn("thinking", sent)
-
-
-class ThoughtWiringTest(unittest.TestCase):
-    def setUp(self):
-        from daemon.agentd_server import AgentdServer
-        with patch("http.server.HTTPServer.server_bind"), patch("http.server.HTTPServer.server_activate"):
-            self.server = AgentdServer(("127.0.0.1", 0), "hook", "ui")
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server._stopped.set)
-        self.noticed = []
-        self.server.thoughts = NS(notice=lambda reason, detail: self.noticed.append((reason, detail)),
-                                  observe=lambda scene: self.noticed.append(("observe", scene)))
-
-    def hook(self, name, ts, sessions_shared=True, **extra):
-        """A hook event, with page text shared and coding sessions as sessions_shared."""
-        self.server.consent = NS(snapshot=lambda: ({"agent_sessions": sessions_shared, "window_text": True}, 0))
-        self.server.attention = NS(secure_input=lambda: False,
-                                   blacklist=NS(rules=lambda: {}, hides=lambda window, rules: False,
-                                                hides_text=lambda text, rules: False))
-        self.server.ingest(normalize_claude({"hook_event_name": name, "session_id": "A", "cwd": "/work/SECRET-PROJECT",
-                                             **extra}, now=ts))
-
-    def test_without_coding_session_sharing_a_session_is_no_trigger(self):
-        self.hook("UserPromptSubmit", T0, sessions_shared=False)
-        self.hook("Stop", T0 + 1, sessions_shared=False)
-        self.assertEqual(self.noticed, [])
 
 
 if __name__ == "__main__":

@@ -44,6 +44,7 @@ from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
 PROACTIVE_LINES = 64
+NUDGED = 20
 DIAG_ITEMS = 512
 
 
@@ -227,7 +228,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._tts_last = None
         self._speaking = None
         self._audible = deque(maxlen=SPEECH_TRACES)
-        self._last_judge = None
         self.behavior = None
         # +1 per turn: a line, look or speech of an older generation is dropped
         self.turn_generation = 0
@@ -246,14 +246,13 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.returning = Return(self.spatial, lambda: saved_switch(self.privacy_config, "greet_on_resume"),
                                 clock=lambda: self.clock())
         self.spatial.consumed.seen = self.returning.ended
-        self.proactive = None
         self.proactive_log = None
         self.thoughts = None
         self.signals = None
         self.gate.user = self.user_now.snapshot
         self.user_now.subscribe(self.user_event)
         self._feedback_lock = threading.Lock()
-        self._feedback_seen = set()
+        self._nudged = deque(maxlen=NUDGED)  # window ids of dialogs told of since the user last spoke
         self._proactive_lines = deque(maxlen=PROACTIVE_LINES)
         self.rituals = None
         self._greeting_owed = False  # the user is here since the last look at her first greeting of the day

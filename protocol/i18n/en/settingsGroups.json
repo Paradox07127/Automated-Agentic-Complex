@@ -974,7 +974,7 @@
     "speakUp": "Proactive Remarks",
     "descActive": "Offers hints when it sees something it can help with or a related thought",
     "descAsked": "Replies only when you start a chat; task results and reminders still arrive",
-    "info": "Balanced: speaks up only when it matters more. Frequent: a lower bar, more proactive remarks, and more actions such as walking around. In both, the same thing isn’t brought up again until you speak. Both need Features › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",
+    "info": "Balanced: at most half as many proactive remarks a day as Frequent. Frequent: more proactive remarks, and more actions such as walking around. In both, the same thing is mentioned only once, and reminders about agent sessions are not counted. Without Features › Screen Awareness, remarks come only when you return or when an agent session changes. To stay fully silent, turn off “{{mute}}” above.",
     "readOnly": "The background service can’t be written right now"
   },
   "webAccess": {

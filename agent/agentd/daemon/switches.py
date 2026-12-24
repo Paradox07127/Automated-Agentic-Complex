@@ -17,9 +17,6 @@ from traces.trace_store import TURN_TRACE, new_trace_id
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_screen_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
 SAVE_WAIT_S = 10.0
-# user_now event -> the gate event lines held for it wait for
-GATE_WAKES = {"user.fullscreen_ended": "fullscreen_ends", "user.user_speaking_ended": "user_speech_ends",
-              "user.leave.meeting": "meeting_ends", "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal"}
 
 
 class SwitchesMixin:
@@ -178,8 +175,6 @@ class SwitchesMixin:
                 if "agent_sessions" in revoked:
                     self.registry.forget_titles()
                 self.forget_user_state()
-                if self.proactive is not None:
-                    self.proactive.reset()
                 if self.thoughts is not None:
                     self.thoughts.forget()
                 if self.memory is not None:
@@ -338,8 +333,6 @@ class SwitchesMixin:
                 self._set_quiet(end, by_hours=end is not None)
 
     def user_event(self, event):
-        if event["name"] in GATE_WAKES:
-            self.gate.wake(GATE_WAKES[event["name"]])
         if event["name"].startswith("stage."):
             self.registry.set_quiet(event["name"] != "stage.normal")
             self.spatial.stage_event(event["name"])
@@ -350,9 +343,8 @@ class SwitchesMixin:
         elif event["name"] == "user.return":
             if not self.live.active():
                 self.returning.returned(event, self._greeted)
-            told = self.proactive.back(event["data"]["away_s"], self.greeting_owed()) if self.proactive is not None else ()
-            if self.signals is not None:
-                self.signals.returned(told)
+            if self.thoughts is not None:
+                self.thoughts.back(event["data"]["away_s"], self.greeting_owed())
 
     def egress_masked(self, counts):
         self._trace("egress.checked", TURN_TRACE.get() or new_trace_id(), attrs={

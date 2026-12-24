@@ -751,19 +751,10 @@ export interface DiagStateResponse {
   gate: {
     enabled: boolean;
     quiet_hours: Array<number[]>;
-    why: Array<'dnd' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen' | 'usage_cap' | 'thoughts_spent' | 'comments_spent'>;
-    threshold: number;
+    why: Array<'dnd' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen' | 'usage_cap' | 'thoughts_spent'>;
     waiting: Record<string, string[]>;
     today: number;
     blocked_today: number;
-    updated_at: string;
-  };
-  proactive: {
-    focus: { category: string; dwell_s: number } | null;
-    next_judge_at: string | null;
-    last_judge: { backend: string; answers: Array<{ id: string; value: boolean; prob: number }>; at: string } | null;
-    misses: number | null;
-    factor: number | null;
     updated_at: string;
   };
   observation: {
@@ -895,7 +886,13 @@ export interface DiagStateResponse {
     } | null;
     updated_at: string;
   };
-  interaction: { name: string; threshold: number; need_rate: number; focus_walk_probability: number; updated_at: string };
+  interaction: {
+    name: string;
+    day: Record<string, number>;
+    need_rate: number;
+    focus_walk_probability: number;
+    updated_at: string;
+  };
   rituals: { pending: string[]; today: Array<{ kind: string; line_id: string; at: string }>; updated_at: string };
   stages: { window_s: number; nodes: Record<string, { p50_ms: number; n: number }>; updated_at: string };
 }

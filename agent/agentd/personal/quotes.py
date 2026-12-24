@@ -15,7 +15,10 @@ def unquoted(evidence):
 
 
 def forget_quotes(db, turns=None):
-    """The words taken from these turns go, with None those from any; the facts stay. Runs in the caller's transaction."""
+    """The words taken from these turns go, with None those from any, and what the log of her own lines keeps of them; the facts stay.
+    Runs in the caller's transaction."""
+    blank = "UPDATE proactive_log SET text = '' WHERE channel = 'line'"
+    db.execute(blank) if turns is None else db.executemany(blank + " AND id = ?", [(turn,) for turn in turns])
     sources = None if turns is None else {f"history:{turn}" for turn in turns}
     for row_id, fact_id, raw in db.execute("SELECT id, fact_id, evidence FROM facts WHERE instr(evidence, ?) > 0", (f'"{QUOTE}',)).fetchall():
         evidence = json.loads(raw)

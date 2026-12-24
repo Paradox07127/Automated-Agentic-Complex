@@ -384,11 +384,9 @@
       "stuck": "Check-Ins When Stuck",
       "thought": "Thoughts",
       "session": "Session Reminders",
-      "task": "Task Reminders",
       "repeat": "Recurring Items"
     },
     "until": {
-      "user_returns": "You are back",
       "stage_normal": "No longer busy",
       "user_speech_ends": "Voice input ends",
       "speech_ends": "The Operator finishes speaking",
@@ -396,11 +394,7 @@
       "fullscreen_ends": "Full screen ends",
       "screen_readable": "You leave the password field or the excluded window",
       "focus_ends": "Focus ends",
-      "dnd_ends": "Do Not Disturb ends",
-      "user_turn": "You next talk to the Operator",
-      "subject_changes": "A new topic comes up",
-      "unmuted": "Unmuted",
-      "proactive_on": "Proactive Interaction turned on"
+      "dnd_ends": "Do Not Disturb ends"
     }
   },
   "pending": {
