@@ -42,7 +42,7 @@ BUNDLED_FILES = ('protocol/ids.json', 'protocol/C12-platform-helper/ops.json')
 # The directories whose every file ships, but those under UNSHIPPED_PARTS and ELECTRON_TESTS.
 SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd',
     *(package.rstrip('/') for package in CONTENT_PACKAGES), f'{RENDERER}/host/Sources', f'{RENDERER}/runtime/Sources',
-    f'{RENDERER}/preview/Sources', f'{RENDERER}/character-assets/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge', 'protocol/i18n', 'voice/gsv',
+    f'{RENDERER}/preview/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge', 'protocol/i18n', 'voice/gsv',
     'voice/breeze', *SERVICES, *DOCS_DIRECTORIES, *BUNDLED_DIRECTORIES]
 ELECTRON_TESTS = ('app', 'electron', 'test')
 EXCLUDED_PARTS = ('.build', '__pycache__', '.swiftpm', 'node_modules', 'dist', 'test-results', '.shots', 'playwright-report')
@@ -62,7 +62,7 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
 PROFILE_KEY = '@release-profile'
 # The single files the release is built from; each must exist but the renderer's.
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',
-               f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/Makefile', f'{RENDERER}/windows/src/host_table.cpp',
+               f'{RENDERER}/Makefile', f'{RENDERER}/windows/src/host_table.cpp',
                *CONTENT_SOURCES, *DOCS_FILES, *BUNDLED_FILES, *RELEASE_TOOLS]
 # The profile's directories whose every file the app ships; props names a single file.
 PROFILE_DIRECTORIES = {'ui_art': '@ui-art/', 'game_ui': '@game-ui/', 'props': '@props/'}
