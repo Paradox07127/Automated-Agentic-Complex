@@ -111,11 +111,6 @@ def _reactions(chooser, standing, posture):
                 entry["hold"] = hold
             if timed:
                 entry["hold_s"] = {c: round(t, 3) for c, t in timed.items()}  # the pack's float32 seconds
-            if trigger in c1.STROKE_TRIGGERS:
-                strokes = {c: pack.entries[c].stroke_s for c in [clip] + entry.get("chain", [])
-                           if c in pack.entries and pack.entries[c].stroke_s is not None}
-                if strokes:
-                    entry["stroke_s"] = strokes
             table.setdefault(trigger, []).append(entry)
     return table
 

@@ -198,7 +198,6 @@ export interface A2c {
     values: Record<string, number>;
     adjusted?: Array<{ id: string; reason: 'defaulted' | 'unsupported' }>;
   };
-  'motion.stroke': { v: 1; type: 'motion.stroke'; token: string; clip: string };
   motion_request: {
     v: 1;
     type: 'motion_request';
@@ -563,7 +562,6 @@ const A2C: Record<string, Shape> = {
   'layers_change_failed': {"type":"object","required":["v","type","req","hidden","reason"],"properties":{"v":{"const":1},"type":{"const":"layers_change_failed"},"req":{"type":"integer"},"hidden":{"type":"array","items":{"type":"string"}},"reason":{"enum":["superseded","switching","unknown_layer","load_failed"]}}},
   'layers_changed': {"type":"object","required":["v","type","req","hidden"],"properties":{"v":{"const":1},"type":{"const":"layers_changed"},"req":{"type":"integer"},"hidden":{"type":"array","items":{"type":"string"}}}},
   'mod_settings': {"type":"object","required":["v","type","req","character","appearance","values"],"properties":{"v":{"const":1},"type":{"const":"mod_settings"},"req":{"type":["integer","null"]},"character":{"type":"string"},"appearance":{"type":"string"},"values":{"type":"object","additionalProperties":{"type":"integer"}},"adjusted":{"type":"array","items":{"type":"object","required":["id","reason"],"properties":{"id":{"type":"string"},"reason":{"enum":["defaulted","unsupported"]}}}}}},
-  'motion.stroke': {"type":"object","required":["v","type","token","clip"],"properties":{"v":{"const":1},"type":{"const":"motion.stroke"},"token":{"type":"string"},"clip":{"type":"string"}}},
   'motion_request': {"type":"object","required":["v","type","request_id","behavior_id","seconds","kind","geometry"],"properties":{"v":{"const":1},"type":{"const":"motion_request"},"request_id":{"type":"string"},"behavior_id":{"type":"string"},"seconds":{"type":"number"},"kind":{"enum":["turn","walk"]},"geometry":{"type":"object","properties":{"yaw":{"type":"number"},"to":{"type":"array","items":{"type":"number"}},"end_yaw":{"type":"number"}}}},"anyOf":[{"properties":{"kind":{"const":"turn"},"geometry":{"required":["yaw"],"properties":{"yaw":{"type":"number"}}}}},{"properties":{"kind":{"const":"walk"},"geometry":{"required":["to","end_yaw"],"properties":{"to":{"type":"array","items":{"type":"number"}},"end_yaw":{"type":"number"}}}}}]},
   'motion_state': {"type":"object","required":["v","type","origin","behavior_id","phase","resting","busy","clip"],"properties":{"v":{"const":1},"type":{"const":"motion_state"},"origin":{"enum":["agent","local","user"]},"behavior_id":{"type":["string","null"]},"phase":{"enum":["started","cycle_end","ended","expired","rejected"]},"resting":{"type":"boolean"},"busy":{"type":"boolean"},"clip":{"type":"string"}},"anyOf":[{"properties":{"origin":{"const":"agent"},"behavior_id":{"type":"string"}}},{"properties":{"origin":{"const":"local"}}},{"properties":{"origin":{"const":"user"},"behavior_id":{"type":"null"},"phase":{"enum":["started","ended","expired","rejected"]}}}]},
   'moving': {"type":"object","required":["v","type","moving"],"properties":{"v":{"const":1},"type":{"const":"moving"},"moving":{"type":"boolean"}}},

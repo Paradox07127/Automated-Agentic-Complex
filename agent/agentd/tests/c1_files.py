@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 import support  # noqa: F401  (puts agentd on sys.path)
-from c1 import (ENDED, HOLD_TRIGGERS, LAYER_CHANNELS, PAYLOADS, PLAY_FIELDS, STROKE_TRIGGERS,  # noqa: E402
+from c1 import (ENDED, HOLD_TRIGGERS, LAYER_CHANNELS, PAYLOADS, PLAY_FIELDS,  # noqa: E402
                 UNIT_FIELDS, contends)
 from infra import schema  # noqa: E402
 
@@ -121,16 +121,13 @@ def _receipt(m):
 
 
 def _entry(trigger, c):
-    """Problems with a reaction entry's held loop, timed loops and stroke times (v2.8). Whether a clip loops is in the
+    """Problems with a reaction entry's held loop and timed loops (v2.8). Whether a clip loops is in the
     character's pack, which the checker does not read."""
     problems, clips = [], [c["clip"]] + c.get("chain", [])
     if "hold" in c and (trigger not in HOLD_TRIGGERS or c["hold"] not in clips):
         problems.append(f"reactions.{trigger}: hold is its clip or one of its chain, and only on {HOLD_TRIGGERS}")
     if not all(k in clips and k != c.get("hold") for k in c.get("hold_s", {})):
         problems.append(f"reactions.{trigger}: hold_s maps its clip and chain but the hold to finite seconds > 0")
-    if "stroke_s" in c and (trigger not in STROKE_TRIGGERS or not all(k in clips for k in c["stroke_s"])):
-        problems.append(f"reactions.{trigger}: stroke_s maps its clip and chain to seconds >= 0, only on "
-                        f"{STROKE_TRIGGERS}")
     return problems
 
 

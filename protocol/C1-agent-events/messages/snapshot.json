@@ -86,18 +86,6 @@
                 "type": "number",
                 "exclusiveMinimum": 0
               }
-            },
-            "stroke_s": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string",
-                "minLength": 1,
-                "maxBytes": 64
-              },
-              "additionalProperties": {
-                "type": "number",
-                "minimum": 0
-              }
             }
           },
           "required": [

@@ -74,7 +74,6 @@ class Entry:
     exit_condition: str = None
     idle_variants: list = ()
     idle_interval_s: list = ()
-    stroke_s: float = None
 
     @classmethod
     def load(cls, row):

@@ -10,7 +10,6 @@ EXECUTORS = ("short_walk", "sit", "hold_window_edge", "perform")
 BLEND_S = (0, 2)
 FADE_S = (0.05, 2)
 HOLD_TRIGGERS = ("pat", "present", "drag_lift")
-STROKE_TRIGGERS = ("present",)
 CHAIN_MAX = 8
 CONSUMED_MAX = 64
 MOTION_STATE_PHASES = ("started", "cycle_end", "ended", "expired", "rejected")
