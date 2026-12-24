@@ -29,12 +29,12 @@ if os.environ.get("TEST_LOCK_WAIT"):
     daemon.main.LOCK_WAIT = float(os.environ["TEST_LOCK_WAIT"])
 release = os.environ.get("TEST_RELEASE")
 if release:
-    recover = AgentdServer.recover_tasks
+    recover = AgentdServer.tell_cut_off
     def slow(self):
         while not os.path.exists(release):
             time.sleep(.02)
         return recover(self)
-    AgentdServer.recover_tasks = slow
+    AgentdServer.tell_cut_off = slow
 if os.environ.get("TEST_BREAK_MEMORY"):
     def broken(self):
         raise RuntimeError("memory start fixture")

@@ -21,8 +21,8 @@ def ms(seconds):
     return round((seconds or 0) * 1000)
 
 
-def _note(kind, text, session_id=None, trace_id=None, **task):
-    return {"kind": kind, "text": text, "session_id": session_id, "trace_id": trace_id, **task}
+def _note(kind, text, session_id=None, **task):
+    return {"kind": kind, "text": text, "session_id": session_id, **task}
 
 
 class StackView:
@@ -135,7 +135,7 @@ class StackView:
 
     def _place(self, a, now):
         ident, terminal, reminder = f"announce-{a['seq']}", a.get("state") == "terminal", a["kind"].startswith("reminder_")
-        kind = "reminder" if reminder else "done" if a["kind"] in ("focus_done", "dispatch_done") else "error" if a["level"] == "P1" \
+        kind = "reminder" if reminder else "done" if a["kind"] == "focus_done" else "error" if a["level"] == "P1" \
             else "done" if terminal else "external" if a["kind"].startswith("integration_") else "brief"
         settings = self._notify()
         mode = "card" if kind == "external" else settings["modes"].get(kind, "silent")
@@ -168,7 +168,7 @@ class StackView:
             card["body"] = a["detail"]
         self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "mode": mode, "collapsed": False}
         if noted:
-            self._entries[ident]["note"] = _note(kind, redact(a["headline"], contacts=False)[0], a.get("session_id"), a.get("trace_id"))
+            self._entries[ident]["note"] = _note(kind, redact(a["headline"], contacts=False)[0], a.get("session_id"))
 
     def collapse(self, ident):
         with self._lock:

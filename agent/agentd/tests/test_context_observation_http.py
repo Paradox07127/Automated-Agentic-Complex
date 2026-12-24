@@ -10,7 +10,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
 from observation.privacy import scope_signature
-from support import budget_store, enable_plugins, open_timeline, give_stores, typed
+from support import budget_store, enable_plugins, old_task, open_timeline, give_stores, typed
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from character_agent.services.observation import ObservationService
@@ -18,7 +18,6 @@ from daemon.line import Line
 from daemon.start_observation import startup_privacy
 from personal.episodes import Episodes
 from sessions.events import normalize_claude
-from sessions.tasks import TaskLedger
 import test_server
 from test_character_agent_runtime import FakeSession
 
@@ -166,11 +165,10 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
     def stored_runs(self):
         """Runs that ended an hour ago or just now, that read observations or not, each with its words and a task they
         named; the hour-old one that read none was the last main line, made with the activity."""
-        self.server.tasks=TaskLedger(self.db,lock=self.server.memory.lock)
         store,now=self.controller.store,time.time()
         seen=[{'source':'observations','id':'f-x','version':1,'hash':''}]
         for ident,ended,used in (('old-reader',now-3600,seen),('recent-reader',now,seen),('recent-plain',now,[]),('last-line',now-3600,[])):
-            self.server.tasks.create('task-'+ident,'character',str(self.root),'TITLE '+ident,'workspace_write')
+            old_task(self.db,'task-'+ident,'TITLE '+ident)
             store.begin(ident,'conversation','birch',0)
             store.item({'run_id':ident,'item_id':'said','seq':1,'kind':'assistant_text','status':'completed','summary':'SAID '+ident,'text':'SAID '+ident})
             store.finish(ident,'completed',task_id='task-'+ident,dependencies=used)
@@ -181,7 +179,8 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
 
     def runs(self, *taken):
         """run -> (its words, its task's title), and what they are with every run but taken kept."""
-        got={ident:(''.join(item['text'] for item in self.controller.store.items(ident)),self.server.tasks.get('task-'+ident)['title'])
+        titles=dict(self.db.execute('SELECT task_id,title FROM tasks'))
+        got={ident:(''.join(item['text'] for item in self.controller.store.items(ident)),titles['task-'+ident])
              for ident in self.RUNS}
         return got,{ident:('','') if ident in taken else ('SAID '+ident,'TITLE '+ident) for ident in self.RUNS}
 

@@ -1,7 +1,9 @@
 from datetime import datetime
 import json
+import threading
 import time
 
+from brain import language
 from brain.persona import called, localized, render_brief_persona
 from character.binding import bound, effective, motion_service_available
 from character_agent import turn_context
@@ -13,10 +15,14 @@ from character_agent.services.jobs import JobStore
 from character_agent.services.work_list import changed
 from infra import paths, plugins
 from infra.localtime import local_time
+from sessions.own import MODES, SessionRun
+from tool_gateway.policy import UNTIL_ANSWERED
 from traces.trace_store import TURN_TRACE, new_span_id
 
 ADDED_NOTE = ("The user has just said this about the work you are doing, and knows that you have it. Change the work as it asks, "
               "then go on.\n\n")
+GO_ON = {'zh-Hans': '继续', 'en': 'Continue', 'ja': '続けて'}
+CODING_ENDS = {'completed': ('succeeded', None), 'interrupted': ('cancelled', 'interrupted')}  # how a turn ended -> the job's state and why
 JOB_FAILURE_REASONS = frozenset({'auth_expired', 'credentials_rejected', 'rate_limited', 'quota_exhausted', 'native_login_required'})
 
 
@@ -60,6 +66,10 @@ class JobRunner:
             self.interactions.retire_questions(job['job_id'])
         if self.server.live.active():
             self.server.live.job_updated(event['job_id'], event['state'])
+        if event['state'] == 'succeeded' and payload.get('engine') and self.server.timed is not None:
+            session = self.server.sessions and self.server.sessions.of_job(event['job_id'])
+            self.server.timed.happened('session_done', agent=payload['engine'], session_id=session and session.session_id,
+                                       project=payload['folder'], dispatched=True)
         changed(self.server, event['job_id'])
 
     def _recover_job(self, job, store=None, reason='process_restarted'):
@@ -75,8 +85,14 @@ class JobRunner:
     def _recover_jobs(self):
         for job in self.controller.jobs.store.list(states=('running',), limit=None):
             self._recover_job(job)
-        if self.controller.jobs.store.list(states=('queued',), limit=1): self.controller.jobs.start()
         self.controller.jobs.publish()
+
+    def go_on(self):
+        """What waited when agentd ended or her tasks were off: the jobs in line, and the cards of those the user has yet to allow."""
+        jobs = self.controller.jobs
+        if jobs.store.list(states=('queued',), limit=1): jobs.start()
+        for job in jobs.store.list(states=('waiting_user',), limit=None, private=True):
+            if not self._allowed(job): self._ask(job)
 
     def adopt_task(self, work, user_request, instruction, *, source_run_id=None, **submit):
         """A job that goes on with the last turn of a chat's piece of work."""
@@ -87,7 +103,79 @@ class JobRunner:
         return self.controller.submit_job(work['title'][:200], user_request, instruction, checkpoint['scope_id'],
                                source_run_id=source_run_id, resume_run_id=run['run_id'], **submit)
 
+    @staticmethod
+    def _allowed(job):
+        """Whether its work may have begun: what the user's own Claude Code or Codex does needs their yes to the folder first."""
+        payload = job['payload'] or {}
+        return not payload.get('engine') or payload['mode'] is not None
+
+    def hand_over(self, title, *, engine, folder, instruction, user_request, mode, changes_files, cwd_from, source_run_id, character_id, shown):
+        """A job for the user's own Claude Code or Codex. mode: what the user lets it do in this folder, None to ask them on a card, which
+        offers writing first for work that changes_files."""
+        if not self.controller.takes_work: raise ValueError('plugin_off')
+        jobs, source = self.controller.jobs, self.store.get(source_run_id)
+        payload = {'engine': engine, 'folder': folder, 'instruction': instruction, 'user_request': user_request, 'mode': mode,
+                   'changes_files': changes_files, 'cwd_from': cwd_from, 'source_run_id': source_run_id, 'character_id': character_id}
+        if shown is not None: payload['shown'] = shown
+        job = jobs.store.submit(title[:200], payload, conversation_id=source and source['conversation_id'], source_turn_id=source_run_id,
+                                state='waiting_user' if mode is None else 'queued')
+        if mode is None: self._ask(jobs.store.get(job['job_id'], private=True))
+        else: jobs.start()
+        return job
+
+    def _ask(self, job):
+        """Opens the card that lets a coding engine into a folder. It stays until the user answers, the job is gone or her tasks are off."""
+        jobs, broker, ident, p = self.controller.jobs, self.server.broker, job['job_id'], job['payload']
+        card = broker.open('agentd', ident, p['engine'], request_id=ident, kind='dispatch', tool_summary=p['instruction'],
+                           window=UNTIL_ANSWERED, dispatch={
+                               'target': p['engine'], 'cwd': p['folder'], 'prompt': p['instruction'], 'source': 'agent', 'title': job['title'],
+                               'utterance': self.server.egress.without_keys(p['user_request'])[:500], 'cwd_from': p['cwd_from'], 'modes': list(MODES),
+                               'mode': 'workspace_write' if p['changes_files'] else 'read_only',
+                               'requested_by': {'run_id': p['source_run_id'], 'conversation_id': job['conversation_id']}})
+
+        def answered():
+            decision = broker.wait(ident, valid=lambda: jobs is self.controller.jobs and not jobs.stopped.is_set()
+                                   and (jobs.store.get(ident) or {}).get('state') == 'waiting_user')
+            if decision == 'deny':
+                jobs.cancel(ident, 'denied', run_id=job['run_id'])
+            elif decision == 'allow':
+                try:
+                    if card.mode: self.controller.workspace.allow_folder(p['folder'], card.mode)
+                except (OSError, ValueError) as gone:
+                    line = self.server.sessions.text('start_failed', target=p['engine'], error=type(gone).__name__)
+                    jobs.store.settle(ident, 'failed', {'reason': 'not_started', 'reply': line}, from_states=('waiting_user',))
+                    return jobs.publish()
+                if jobs.store.allow(ident, mode=card.mode or 'read_only', once=card.mode is None): jobs.start()
+        threading.Thread(target=answered, daemon=True).start()
+
+    def _begin_coding(self, job, cancel):
+        """Gives the user's own Claude Code or Codex its next turn of a job; coding_turn_ended() hears its end."""
+        ident, p, sessions = job['job_id'], job['payload'], self.server.sessions
+        session = sessions.of_job(ident)
+        added = [word for word in p.get('added', ()) if not word.get('sent')]
+        words = '\n'.join(filter(None, (part for word in added for part in (word['said'], word['meant']))))
+        if session is None or not p.get('begun'): words = p['instruction']  # with the words added to it
+        words = self.server.egress.without_keys(words or language.localized(GO_ON, self.server.word_language()))
+        run = SessionRun(job['run_id'], cancel, lambda: self.controller.jobs.store.sent(ident, {word['id'] for word in added}))
+        if session is None:
+            sessions.create(p['engine'], p['folder'], words, origin=ident, mode=p['mode'], run=run)
+        elif (refused := sessions.message(session.session_id, words, run)) in ('unknown', 'archived'):
+            raise RuntimeError(refused)
+
+    def coding_turn_ended(self, session, run_id, status, text, reason):
+        state, why = CODING_ENDS.get(status, ('failed', reason))
+        if self.controller.jobs: self.controller.jobs.ended(session.origin, run_id, state, {'reply': text or '', 'reason': why})
+
+    def _may_go_on(self, job):
+        """Raises when the user's own Claude Code or Codex may not take the job up again."""
+        p, session = job['payload'], self.server.sessions.of_job(job['job_id'])
+        if not self._allowed(job): raise ValueError('not_started')
+        if session is not None and session.archived: raise ValueError('archived')
+        scope = self.controller.workspace.folder_scope(p['folder'], moded=True)
+        if not p.get('once') and (scope and scope['mode']) not in (p['mode'], 'workspace_write'): raise ValueError('scope_revoked')
+
     def _execute_job(self, job, cancel):
+        if job['payload'].get('engine'): return self._begin_coding(job, cancel)
         server = self.server
         started = time.monotonic()
         trace = server._open_trace(job['run_id'], job['generation'], 'background', '', remember=False, detached=True)
@@ -225,9 +313,13 @@ class JobRunner:
 
     def resume_job(self, ident, *, text='', meant='', said_in=None, shown=None, use_current_backend=False):
         jobs = self.controller.jobs
-        if not self.server.tasks.open: raise ValueError('plugin_off')
+        if not self.controller.takes_work: raise ValueError('plugin_off')
         job = jobs.store.get(ident, private=True)
         if job is None: raise ValueError('unknown_job')
+        if (job['payload'] or {}).get('engine'):
+            self._may_go_on(job)
+            value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, shown=shown)
+            jobs.start(); return value
         missing_checkpoint = self.store.load_checkpoint(run_id=job['run_id']) is None
         if missing_checkpoint and (self.tools.ledger.effects(job['run_id']) or self.controller.workspace.run_artifacts(job['run_id'])):
             raise ValueError('checkpoint_missing')

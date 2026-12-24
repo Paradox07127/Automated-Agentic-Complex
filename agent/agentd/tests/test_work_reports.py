@@ -9,6 +9,8 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.harness.transport import HarnessError  # noqa: E402
+from character_agent.services.store import RunStore  # noqa: E402
+from infra import paths  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
 from support import HANG, until, user  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
@@ -164,6 +166,19 @@ class WorkReportTests(WorkReportCase):
         self.assertEqual((len(self.told(conversation)), self.said()), (1, '整理好了，看 notes.md。'))
 
 
+    def test_a_chats_work_a_restart_cut_off_is_told_once_and_a_turn_that_only_talked_or_a_job_is_not(self):
+        runs = self.server.runs
+        for run_id in ('written', 'bg-job', 'chatted'):
+            runs.begin(run_id, 'topic', self.server.character, 0)
+            if run_id != 'chatted': runs.checkpoint(run_id, 'character-' + run_id, {'goal': '写周报'})
+        for told in ([('task_interrupted', 'character-written')], []):  # the start after it, and the next
+            seq = self.server.feed.seq
+            self.server.runs = RunStore(paths.runs_db(self.root))
+            self.addCleanup(self.server.runs.close)
+            self.server.tell_cut_off()
+            self.assertEqual([(item['data']['kind'], item['data']['origin']) for item in self.server.feed.since(seq) if item['event'] == 'announce'], told)
+
+
 class CodingReportTests(WorkReportCase):
     """Work Codex or Claude Code did for her."""
 
@@ -175,31 +190,30 @@ class CodingReportTests(WorkReportCase):
                                                close=lambda *args: None)
         self.addCleanup(setattr, self.server, 'sessions', None)
 
-    def task(self, state='succeeded', **attrs):
-        self.conversation = self.server.history.conversations.active
-        self.server.tasks.create('task-1', 'codex', str(self.inputs), '修 HostLink 断线', 'read_only', requested_by={
-            'kind': 'agent', 'character_id': self.server.character, 'conversation_id': self.conversation, 'run_id': None})
-        for step in ('approved', 'running'):
-            self.server.tasks.transition('task-1', step)
-        self.server.tasks.transition('task-1', state, **attrs)
+    def coding(self, state='succeeded', reply='SESSION-WORDS', reason=None):
+        """Work of Codex as it ended."""
+        jobs, self.conversation = self.controller.jobs.store, self.server.history.conversations.active
+        self.work = jobs.submit('修 HostLink 断线', {'engine': 'codex', 'folder': str(self.inputs), 'mode': 'read_only', 'user_request': '修一下',
+                                                  'instruction': '修一下', 'character_id': self.server.character}, conversation_id=self.conversation)
+        self.ends(self.work, state, reply, reason)
 
-    def end(self, kind='dispatch_done'):
-        self.server.announce({'kind': kind, 'level': 'P1', 'headline': 'codex 做完了', 'origin': 'task-1', 'session_id': None,
-                              'project': str(self.inputs), 'detail': None, 'ts': 1.0})
+    def ends(self, job, state='succeeded', reply='SESSION-WORDS', reason=None):
+        self.controller.jobs.store.claim(coding=True)
+        self.controller.jobs.ended(job['job_id'], job['run_id'], state, {'reply': reply, 'reason': reason})
 
-    def test_each_end_is_told_once_and_the_headline_is_not_said_beside_it(self):
-        self.task(); self.end(); self.tick()
+    def test_each_end_is_told_once(self):
+        self.coding(); self.tick()
         self.assertEqual((len(self.told(self.conversation)), self.said()), (1, '整理好了，看 notes.md。'))
-        self.assertIn('SESSION-WORDS', self.reports[0])
-        self.server.tasks.transition('task-1', 'running')
-        self.server.tasks.transition('task-1', 'succeeded'); self.end(); self.tick()
+        self.assertIn('SESSION-WORDS', self.reports[0]); self.assertIn('Codex', self.reports[0])
+        again = self.controller.jobs.store.resume(self.work['job_id'], text='再改')
+        self.ends(again); self.tick()
         self.assertEqual(len(self.told(self.conversation)), 2)
         self.server._reported_tasks.clear(); self.server._reports_marker = None  # a new process
         self.tick()
         self.assertEqual(len(self.told(self.conversation)), 2)
 
     def test_a_result_waits_for_days_and_what_ended_before_an_update_is_not_told_again(self):
-        self.task()
+        self.coding()
         self.server.memory.set_setting('results_told_from', None)  # as the version before left it, which told this end without a mark
         self.controller.job_runner.recover()
         self.job('定时整理')
@@ -213,28 +227,21 @@ class CodingReportTests(WorkReportCase):
         self.assertIn('定时整理', self.reports[0])
 
     def test_without_the_session_permission_no_word_of_the_session_reaches_a_model(self):
-        self.task()
+        self.coding()
         self.server.share_agent_sessions = False
-        self.end(); self.tick()
+        self.tick()
         self.assertEqual((self.told(self.conversation), self.reports), (['「修 HostLink 断线」做完了，结果在任务页'], []))
 
     def test_no_word_of_a_session_the_user_hides_reaches_a_model(self):
-        self.task()
+        self.coding()
         with patch.object(self.server, '_session_hidden', side_effect=lambda row: row['cwd'] == str(self.inputs)):
-            self.end(); self.tick()
+            self.tick()
         self.assertEqual((self.told(self.conversation), self.reports), (['「修 HostLink 断线」做完了，结果在任务页'], []))
 
-    def test_she_says_to_ask_again_for_a_task_that_never_started(self):
-        self.server.sessions.last_text.return_value = None
-        self.task('failed', result={'reason': 'not_started'})
-        self.end('dispatch_failed'); self.tick()
-        self.assertIn('没能启动它，请再交代一次', self.reports[0])
-
-    def test_a_task_a_restart_cut_off_is_told(self):
-        self.task('waiting_user')
-        self.server.tasks.transition('task-1', 'interrupted', reason='restart')
-        self.end('task_interrupted'); self.tick()
-        self.assertEqual(len(self.told(self.conversation)), 1)
+    def test_work_a_restart_cut_off_is_told_and_work_stopped_with_its_plug_in_is_not(self):
+        for reason, told in (('process_restarted', 1), ('plugin_off', 1)):
+            self.coding('interrupted', '', reason); self.tick()
+            self.assertEqual(len(self.told(self.conversation)), told)
 
 
 if __name__ == '__main__':

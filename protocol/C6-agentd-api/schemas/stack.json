@@ -67,12 +67,6 @@
                       "null"
                     ]
                   },
-                  "trace_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
                   "task_id": {
                     "type": "string"
                   }
@@ -80,8 +74,7 @@
                 "required": [
                   "kind",
                   "text",
-                  "session_id",
-                  "trace_id"
+                  "session_id"
                 ],
                 "additionalProperties": false
               }
@@ -172,8 +165,7 @@
             "note": {
               "kind": "done",
               "text": "智能体会话 fix-login 已完成",
-              "session_id": "6f1c2a9e",
-              "trace_id": null
+              "session_id": "6f1c2a9e"
             }
           }
         }

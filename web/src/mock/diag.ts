@@ -251,12 +251,12 @@ function eventsOf(r: WireTraceTurn, withText: boolean): TraceEvent[] {
 /** Decision events of the turns, newest first. */
 export const DECISIONS: TraceEvent[] = [
   event('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
-  event('d3', 'tr4', 'tr4', 'dispatch.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
+  event('d3', 'tr4', 'tr4', 'approval.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
   event('d4', 'bh-tick', null, 'behavior.ticked', NOW - 1_810_000, { chosen: 'fidget', reason: null }),
   event('d5', 'ap-2', null, 'approval.opened', NOW - 420_000, { request_id: 'ap-2', tool: 'Bash' }),
   event('d6', 'ap-1', null, 'approval.decided', NOW - 1_500_000, { request_id: 'ap-1', tool: 'Edit', decision: 'allow' }),
   event('d7', 'ap-1', null, 'approval.opened', NOW - 1_520_000, { request_id: 'ap-1', tool: 'Edit' }),
-  event('d8', 'rq-3', null, 'dispatch.proposed', NOW - 2_400_000, { request_id: 'rq-3' }),
+  event('d8', 'rq-3', null, 'approval.opened', NOW - 2_400_000, { request_id: 'rq-3' }),
 ];
 
 /** `GET /trace/turns/{id}`: the turn's events plus the decisions on its trace, in time order; null for an unknown trace. */

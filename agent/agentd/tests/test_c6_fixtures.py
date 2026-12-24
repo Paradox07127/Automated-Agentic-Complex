@@ -515,7 +515,9 @@ class C6SchemaTest(unittest.TestCase):
         server.character_agent.store.item({"run_id": "run-1", "item_id": "item-1", "seq": 1, "kind": "assistant_text",
                                            "status": "completed", "text": "周报已整理"})
         server.character_agent.workspace.create_scope([self.tmp.name])
-        server.dispatcher.propose("codex", self.tmp.name, "整理周报", "整理周报")
+        server.character_agent.job_runner.hand_over(
+            "整理周报", engine="codex", folder=self.tmp.name, instruction="整理周报", user_request="整理周报", mode=None, changes_files=False,
+            cwd_from=None, source_run_id="run-1", character_id=server.character, shown=None)
         server.trace.emit("gate.decided", self.params["trace_id"], turn_id="tr1", turn_generation=1, attrs={"decision": "speak"})
         blacklist = Blacklist(self.dir / "blacklist.json")
         attention = server.attention = AttentionStore(self.dir / "attention.sqlite", blacklist)

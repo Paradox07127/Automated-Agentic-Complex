@@ -20,7 +20,7 @@ The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a
 |---|---|---|---|---|---|
 | Claude PermissionRequest (HTTP hook for an app-owned session, or the approval hook the user installed) | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*` |
 | Codex command and file change approvals | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*`, `tool.verdict` |
-| Dispatch | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | —. Prompts bypass danger classification. | `card` | Broker card | `dispatch.*` |
+| Dispatch | `_ask` in `job_runner.py` → `broker.open(kind="dispatch")` | —. Prompts bypass danger classification. | `card` | Broker card | `approval.*` |
 | Codex `desktop_act` approval form (app-owned session) | `mcpServer/elicitation/request` in `own.py` | `POLICY.desktop_elicitation` | `native_panel`, `card` | When Companion reports Computer Control on, the form is accepted directly and Companion decides. Otherwise the broker presents a card. | `tool.verdict` |
 | Character `desktop_*` | Native handler in `integration.py` → `tools.desktop.call` | — | `none`, `native_panel` | Companion executor | `desktop.lease_*`. `desktop_act` writes to the ledger; an act that cannot be taken back opens a card first. |
 | Character `app_config_change` (plug-in switches, speaking on her own, muted line kinds, Do Not Disturb and its hours, her voice, the voice engine, reply language; never keys, passwords or any other setting) | `ProductGuideTurn._change` in `product_guide.py` | —. Only in the user's own turn. Applied at once, without a card; an Undo button appears under the reply (`POST /settings/undo`). | `none` | — | — |

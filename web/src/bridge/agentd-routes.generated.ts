@@ -918,7 +918,6 @@ export interface StackResponse {
         kind: 'done' | 'waiting' | 'error' | 'brief' | 'reminder';
         text: string;
         session_id: string | null;
-        trace_id: string | null;
         task_id?: string;
       };
     };

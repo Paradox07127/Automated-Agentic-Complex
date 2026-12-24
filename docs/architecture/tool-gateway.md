@@ -20,7 +20,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|---|---|---|---|
 | Claude PermissionRequest（own 会话的 http hook，或用户装的审批 hook） | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*` |
 | Codex 命令 / 文件改动审批 | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*`、`tool.verdict` |
-| 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | 无；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
+| 派活（dispatch） | `job_runner.py` `_ask` → `broker.open(kind="dispatch")` | 无；提示词不判危险 | `card` | broker 卡片 | `approval.*` |
 | Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
 | 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | — | `none`, `native_panel` | Companion 执行端 | `desktop.lease_*`；`desktop_act` 进账本，收不回来的动作先发卡 |
 | 角色的 `app_config_change`（插件开关、主动发言、静音的主动类型、免打扰和时段、她的声音开关、语音引擎、回复语言；密钥、密码和其他设置不在其中） | `product_guide.py` `ProductGuideTurn._change` | 无；只在用户自己的一轮里能用，直接生效，不发卡，回复下面给一个「撤销」（`POST /settings/undo`） | `none` | 无 | 无 |

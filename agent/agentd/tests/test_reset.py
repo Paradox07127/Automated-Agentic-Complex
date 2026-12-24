@@ -65,7 +65,7 @@ class ResetTest(unittest.TestCase):
         server.character_agent = KernelLines(server)
         server.broker.window = 5.0
         server.rituals = Rituals(open_store(self.db), memory=server.memory, character=lambda: server.character)
-        server.sessions = server.dispatcher.sessions = SessionManager(
+        server.sessions = SessionManager(
             server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK,
             argv=fake_argv, store=open_store(self.db))
         server.attention = AttentionStore(state / "attention.sqlite", Blacklist(state / "blacklist.json"))

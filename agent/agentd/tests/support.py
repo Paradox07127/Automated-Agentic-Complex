@@ -76,6 +76,14 @@ def give_stores(case, server, root=None):
     return db
 
 
+def old_task(db, task_id, title, state="succeeded", at=None):
+    """The row an earlier version kept of a chat's work."""
+    with db.lock:
+        db.execute("INSERT INTO tasks(task_id,target,cwd,title,mode,state,created_at,updated_at) VALUES(?,'character','/tmp/x',?,'',?,1,?)",
+                   (task_id, title, state, at or time.time()))
+        db.commit()
+
+
 def old_delivery(db, run_id, work_id, title="", summary="", artifacts=(), *, conversation_id=None, scope_id=None, redacted=False):
     """The row an earlier version wrote when a run handed its work in, and the one that says it was told."""
     ident = "delivery-" + hashlib.sha256(run_id.encode()).hexdigest()[:32]

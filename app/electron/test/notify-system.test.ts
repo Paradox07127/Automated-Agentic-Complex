@@ -46,20 +46,19 @@ class Harness {
 }
 
 const note = (o: Partial<SystemNote> = {}): SystemNote => ({
-  id: 'announce-1', kind: 'done', text: '周报整理好了', sound: false, sessionId: null, traceId: null, ...o,
+  id: 'announce-1', kind: 'done', text: '周报整理好了', sound: false, sessionId: null, ...o,
 });
 
 test('click: its 最近消息 entry first, marked read, selecting its session; one without a session or gone falls through', async () => {
   const h = new Harness();
   const row = (seq: number, session: string | null) => ({ id: `announce-${seq}`, text: `第 ${seq} 条`, at: 0, session_id: session, unread: true });
   h.recent.receive({ event: 'inbox', id: '1', data: JSON.stringify({ seq: 1, unread: null, recent: [row(2, null), row(1, 's 1')] }) });
-  await h.notifier.post(note({ id: 'announce-1', sessionId: 'other', traceId: 't-1' }));
-  await h.notifier.post(note({ id: 'announce-2', traceId: 't-2' }));
+  await h.notifier.post(note({ id: 'announce-1', sessionId: 'other' }));
+  await h.notifier.post(note({ id: 'announce-2' }));
   await h.notifier.post(note({ id: 'announce-3', sessionId: 's-3' }));
   h.paths.set('announce-1', '/home');
   for (const n of h.notes) n.emit('click', {});
-  assert.deepEqual(h.opened, ['/tasks?sel=s%201&focus=task-s%201', '/diag?tab=turns&turn=t-2',
-    '/tasks?sel=s-3&focus=task-s-3']);
+  assert.deepEqual(h.opened, ['/tasks?sel=s%201&focus=task-s%201', '/home', '/tasks?sel=s-3&focus=task-s-3']);
   assert.deepEqual(h.reads, [{ id: 'announce-1' }, { id: 'announce-2' }, { id: 'announce-3' }]);
 });
 

@@ -1,6 +1,6 @@
-"""Her work as one list, whichever store keeps it: background jobs, the chat turns that wrote a file or used the desktop, what Claude
-Code and Codex do for her, the coding sessions the user began here, and the tasks and deliveries an earlier version wrote. The words and
-the stop a piece takes, and the `work` event that tells it changed.
+"""Her work as one list: background jobs, what Claude Code and Codex do for her among them, the chat turns that wrote a file or used the
+desktop, the coding sessions the user began here, and the tasks and deliveries of chats an earlier version wrote. The words and the stop
+a piece takes, and the `work` event that tells it changed.
 
 Each store is read under its own lock alone, one after the other: some callers hold SessionManager's or the run store's."""
 import base64
@@ -12,14 +12,13 @@ from brain.egress import redact
 from brain.markers import unmarked
 from character_agent.runtime import undone
 from character_agent.services.interactions import asked_text, said_before
-from character_agent.services.jobs import adopter, job_record
+from character_agent.services.jobs import DONE_BEFORE, adopter, job_record
 from infra import plugins
-from sessions.tasks import DONE_BEFORE, SELECT, _row
 
 OPEN = ('waiting', 'running', 'queued')
-STATES = {'proposed': 'waiting', 'waiting_user': 'waiting', 'approved': 'running', 'running': 'running', 'queued': 'queued',
+STATES = {'waiting_user': 'waiting', 'running': 'running', 'queued': 'queued',
           **dict.fromkeys(('succeeded', 'completed', *DONE_BEFORE), 'done'), 'failed': 'failed',
-          **dict.fromkeys(('cancelled', 'interrupted', 'denied', 'expired', 'returned', 'verifying'), 'stopped')}
+          **dict.fromkeys(('cancelled', 'interrupted'), 'stopped')}
 SESSION_STATES = {**dict.fromkeys(('accepted', 'thinking', 'running', 'running_tool'), 'running'),
                   **dict.fromkeys(('awaiting_approval', 'awaiting_input'), 'waiting'), **dict.fromkeys(('done', 'idle'), 'done'), 'error': 'failed'}
 CLOSED = 'state NOT IN (' + ','.join(repr(state) for state, shown in STATES.items() if shown in OPEN) + ')'
@@ -30,9 +29,8 @@ AMONG = ' IN (SELECT value FROM json_each(?))'
 ROWS = f"""SELECT closed,-(CASE WHEN closed THEN updated_at ELSE created_at END) AS place,id,kind FROM (
     SELECT 'job' AS kind,job_id AS id,{CLOSED} AS closed,created_at,updated_at,conversation_id AS conversation FROM personal_jobs
     UNION ALL
-    SELECT CASE target WHEN 'character' THEN 'task' ELSE 'session' END,task_id,{CLOSED},created_at,updated_at,
-           CASE target WHEN 'character' THEN NULL ELSE json_extract(requested_by,'$.conversation_id') END FROM tasks
-    WHERE target!='character' OR substr(task_id,11) NOT IN (SELECT run_id FROM personal_job_runs))"""
+    SELECT 'task',task_id,{CLOSED},created_at,updated_at,NULL FROM tasks
+    WHERE substr(task_id,11) NOT IN (SELECT run_id FROM personal_job_runs))"""
 OF_CHATS = "run_id NOT GLOB 'bg-*'"
 # In the run store: the turns of one piece have its id as their task_id, and the last of them tells its state.
 CHATS = f"""SELECT closed,-(CASE WHEN closed THEN ended_at ELSE began END) AS place,id,'chat' AS kind FROM (
@@ -81,12 +79,13 @@ def rows(server, *, after=None, ids=None, conversation_id=None, sessions=True, h
     own = sorted(_own_sessions(server, ids), key=lambda row: row['key']) if sessions and conversation_id is None else []
     while True:
         found = []
-        for store, select, (where, args) in ((server.tasks, ROWS, of_store), (server.runs, CHATS, of_chat)) if hers else ():
+        for store, select, (where, args) in ((server.memory, ROWS, of_store), (server.runs, CHATS, of_chat)) if hers else ():
             page = of_ids[0] + where + (['(closed,place,id)>(?,?,?)'] if after else [])
             found += map(tuple, _read(store, select + (' WHERE ' + ' AND '.join(page) if page else '') + ' ORDER BY closed,place,id LIMIT ?',
                                       *of_ids[1], *args, *(after or ()), size))
-        found = sorted(found)[:size]
-        end = found[-1][:3] if len(found) == size else None
+        found.sort()
+        end = found[size - 1][:3] if len(found) >= size else None
+        if end: found = [row for row in found if row[:3] <= end]  # a task and its chat turn, of one key, stay together
         yield from sorted(_pieces(server, found) + [row for row in own if (not after or row['key'] > tuple(after)) and (not end or row['key'] <= end)],
                           key=lambda row: row['key'])
         if end is None: return
@@ -94,9 +93,9 @@ def rows(server, *, after=None, ids=None, conversation_id=None, sessions=True, h
 
 
 def _own_sessions(server, ids):
-    """Those without a task."""
+    """Those without a job."""
     if server.sessions is None: return []
-    idents = _read(server.tasks, 'SELECT session_id FROM own_sessions WHERE (origin IS NULL OR origin NOT IN (SELECT task_id FROM tasks))'
+    idents = _read(server.memory, 'SELECT session_id FROM own_sessions WHERE (origin IS NULL OR origin NOT IN (SELECT job_id FROM personal_jobs))'
                    + (' AND session_id' + AMONG if ids is not None else ''), *([ids] if ids is not None else []))
     found = []
     for session in filter(None, (server.sessions.sessions.get(row[0]) for row in idents)):
@@ -116,19 +115,23 @@ def _piece(key, kind, **values):
 
 def _pieces(server, keys):
     """What the stores hold of these keys of ROWS and CHATS, without the chat turns a job goes on with."""
-    store, runs, made = server.tasks, {}, []
-    by_kind = {kind: [key[2] for key in keys if key[3] == kind] for kind in ('job', 'task', 'session', 'chat')}
+    store, runs, made = server.memory, {}, []
+    by_kind = {kind: [key[2] for key in keys if key[3] == kind] for kind in ('job', 'task', 'chat')}
     chats = by_kind['task'] + by_kind['chat']
     jobs = {job['job_id']: job for job in (job_record(row, private=True) for row in _read(
         store, 'SELECT * FROM personal_jobs WHERE job_id' + AMONG, by_kind['job']))}
-    tasks = {task['task_id']: task for task in map(_row, _read(store, SELECT + ' WHERE task_id' + AMONG, chats + by_kind['session']))}
-    attempts, of_task, goals, begun, taken = {}, {}, {}, {}, set()
+    tasks = {row[0]: dict(zip(('title', 'stored', 'created_at', 'at', 'result'), (*row[1:5], json.loads(row[5] or '{}')))) for row in _read(
+        store, 'SELECT task_id,title,state,created_at,updated_at,result_json FROM tasks WHERE task_id' + AMONG, chats)}
+    attempts, of_task, goals, begun, sessions, taken = {}, {}, {}, {}, {}, set()
     for job_id, run_id in _read(store, 'SELECT job_id,run_id FROM personal_job_runs WHERE job_id' + AMONG + ' ORDER BY generation DESC', by_kind['job']):
         attempts.setdefault(job_id, []).append(run_id)
     columns = 'SELECT run_id,task_id,conversation_id,character_id,scope_id,state,result,started_at,ended_at FROM character_runs WHERE '
     if jobs:
         runs = {row['run_id']: row for row in _read(server.runs, columns + 'run_id' + AMONG, [
             run_id for job in jobs.values() for run_id in (job['run_id'], (job['payload'] or {}).get('resume_run_id')) if run_id])}
+        begun = dict(_read(store, "SELECT job_id,MAX(at) FROM personal_job_events WHERE state='running' AND job_id" + AMONG + ' GROUP BY job_id',
+                           list(jobs)))
+        sessions = dict(_read(store, 'SELECT origin,session_id FROM own_sessions WHERE origin' + AMONG, list(jobs)))
     if chats:
         for row in _read(server.runs, columns + OF_CHATS + ' AND task_id' + AMONG + ' ORDER BY rowid', chats):
             of_task.setdefault(row['task_id'], []).append(row)
@@ -139,34 +142,26 @@ def _pieces(server, keys):
         if tasks.keys() & set(chats):  # an earlier version named the turn a job goes on with in its payload alone
             taken |= {value for row in _read(store, "SELECT json_extract(payload,'$.resume_run_id'),json_extract(result,'$.task_id') "
                                              "FROM personal_jobs WHERE instr(payload,'\"resume_run_id\"')") for value in row}
-    if by_kind['session']:
-        begun = dict(_read(store, "SELECT task_id,MAX(at) FROM task_events WHERE kind='running' AND task_id" + AMONG + ' GROUP BY task_id',
-                           by_kind['session']))
     for *key, kind in keys:
         key = tuple(key)
         if kind == 'job':
             if (job := jobs.get(key[2])) is None: continue  # deleted meanwhile
             payload, run, result = job['payload'] or {}, runs.get(job['run_id']), job['result'] or {}
-            made.append(_piece(key, kind, title=job['title'], stored=job['state'], state=STATES[job['state']], created_at=job['created_at'],
+            engine = payload.get('engine')
+            tried = attempts.get(job['job_id'], [job['run_id']]) + [run_id for run_id in (payload.get('resume_run_id'),) if run_id in runs]
+            made.append(_piece(key, kind, engine=engine, session_id=sessions.get(job['job_id']), cwd=payload.get('folder'), once=payload.get('once'),
+                               title=job['title'], stored=job['state'], state=STATES[job['state']], created_at=job['created_at'],
                                at=job['updated_at'], conversation_id=job['conversation_id'], character_id=payload.get('character_id'),
-                               scope_id=payload.get('scope_id'), result=result, runs=[job['run_id']],
-                               attempts=attempts.get(job['job_id'], [job['run_id']]) + [run_id for run_id in (payload.get('resume_run_id'),) if run_id in runs],
-                               run=run, started_at=run and run['started_at']))
+                               scope_id=payload.get('scope_id'), result=result, runs=[job['run_id']], attempts=[] if engine else tried, run=run,
+                               started_at=begun.get(job['job_id']) if engine else run and run['started_at']))
             continue
         task = tasks.get(key[2])
-        shared = task and dict(title=task['title'], stored=task['state'], state=STATES[task['state']], created_at=task['created_at'],
-                               at=task['updated_at'], result=task['result'] or {})
-        if kind == 'session':
-            if task is None: continue
-            asked = task['requested_by'] or {}
-            made.append(_piece(key, kind, engine=task['target'], session_id=task['session_id'], cwd=task['cwd'], started_at=begun.get(key[2]),
-                               conversation_id=asked.get('conversation_id'), character_id=asked.get('character_id'), **shared))
-            continue
+        shared = task and {**task, 'state': STATES[task['stored']]}
         own = of_task.get(key[2], [])
         idents, last = [run['run_id'] for run in own], own[-1] if own else None
         if taken & {key[2], key[2].removeprefix('character-'), *idents}: continue
         # An earlier version's row tells how its work ended, and nothing once a turn went on with it.
-        old = task and shared['state'] not in OPEN and (last is None or last['started_at'] <= task['updated_at'])
+        old = task and shared['state'] not in OPEN and (last is None or last['started_at'] <= task['at'])
         if not (last or old) or bool(old) != (kind == 'task'): continue
         if not old:
             result = json.loads(last['result'] or 'null') or {}
@@ -209,7 +204,7 @@ def run_files(server, run_ids, of_jobs=()):
     an earlier version's delivery tells that, or its job (of_jobs: the runs whose job tells it was not)."""
     workspace = getattr(server.character_agent, 'workspace', None)
     if workspace is None or not run_ids: return {}
-    delivered = dict(_read(server.tasks, 'SELECT run_id,redacted FROM personal_deliveries WHERE run_id' + AMONG, list(run_ids)))
+    delivered = dict(_read(server.memory, 'SELECT run_id,redacted FROM personal_deliveries WHERE run_id' + AMONG, list(run_ids)))
     known = {row[0] for row in _read(server.runs, 'SELECT run_id FROM character_runs WHERE run_id' + AMONG, list(run_ids))}
     with server.runs.lock:
         kept = [run_id for run_id in run_ids if run_id not in server.runs._redacted_runs and not 
@@ -229,7 +224,7 @@ def _items(server, found):
     if not found: return []
     attempts = [run_id for row in found for run_id in row['attempts']]
     delivered = {row[0]: (row[1], json.loads(row[2])) for row in _read(
-        server.tasks, 'SELECT run_id,redacted,payload FROM personal_deliveries WHERE run_id' + AMONG, attempts)}
+        server.memory, 'SELECT run_id,redacted,payload FROM personal_deliveries WHERE run_id' + AMONG, attempts)}
     opened = {file.get('artifact_id') for _, payload in delivered.values() for file in payload.get('artifacts', ()) if file.get('opened_at')}
     opened.update(row[0] for row in _read(server.runs, "SELECT value FROM character_runs,json_each(NULLIF(result,'null'),'$.opened') WHERE run_id" + AMONG, attempts))
     written = run_files(server, attempts, {run_id for row in found if row['kind'] == 'job' and row['title'] for run_id in row['attempts']})
@@ -243,7 +238,7 @@ def _items(server, found):
                 not server.runs._redacted_runs.isdisjoint(row['attempts']) and server.runs.continues_taken_back(last)
         withdrawn = bool(taken_back or redacted or row['scope_id'] in revoked or _folder_revoked(server, row, revoked))
         secret, summary = False, ''
-        if row['kind'] == 'session':
+        if row['engine']:
             session = server.sessions and server.sessions.sessions.get(row['session_id'])
             secret = hidden({'source': row['engine'], 'cwd': row['cwd'], 'session_id': session and session.native_id or row['session_id'] or ''})
         if ended and not withdrawn and not secret:
@@ -258,14 +253,13 @@ def _items(server, found):
 
 
 def _reason(row):
-    if row['stored'] in ('denied', 'expired'): return row['stored']
     if row['state'] not in ('stopped', 'failed'): return None
-    return row['result'].get('reason') or ('restart' if row['stored'] in ('interrupted', 'returned', 'verifying') else None)
+    return row['result'].get('reason') or ('restart' if row['stored'] == 'interrupted' else None)
 
 
 def _handed_in(server, row, payload):
     if row['kind'] == 'session':
-        said = _read(server.tasks, "SELECT text FROM own_session_lines WHERE session_id=? AND role IN ('agent','error') ORDER BY seq DESC LIMIT 1",
+        said = _read(server.memory, "SELECT text FROM own_session_lines WHERE session_id=? AND role IN ('agent','error') ORDER BY seq DESC LIMIT 1",
                      row['session_id'])
         return said[0][0][:SUMMARY] if said else ''
     said = row['result'].get('reply') if row['kind'] == 'job' else payload.get('summary') or row['run'] and '\n\n'.join(filter(None, (
@@ -281,8 +275,8 @@ def item(server, ident):
 def ended_since(server, at):
     """What she did herself and brought to an end from then on, for the desktop's cards."""
     ended = [row for row in takewhile(lambda row: row['at'] >= at, rows(server, after=(1, float('-inf'), ''), sessions=False))
-             if row['kind'] != 'session' and row['state'] in ('done', 'failed') and row['run']]
-    return [{**work, 'kind': row['kind']} for row, work in zip(ended, _items(server, ended))]
+             if row['state'] in ('done', 'failed') and (row['run'] or row['engine'])]
+    return [{**work, 'kind': row['kind'], 'run_id': row['runs'][-1]} for row, work in zip(ended, _items(server, ended))]
 
 
 def steps(controller, work):
@@ -310,9 +304,9 @@ def _revoked_scopes(server):
 
 def _folder_revoked(server, row, revoked):
     """Whether a coding engine worked by the user's yes to its folder, which they took back; a yes to the work alone stays."""
-    if row['kind'] != 'session' or row['id'] == row['session_id']: return False
-    return any(Path(row['cwd']).is_relative_to(root) for roots in revoked.values() for root in roots) \
-        and not server.tasks.once(row['id']) and server.character_agent.workspace.folder_scope(row['cwd'], moded=True) is None
+    return row['kind'] == 'job' and row['engine'] and not row['once'] \
+        and any(Path(row['cwd']).is_relative_to(root) for roots in revoked.values() for root in roots) \
+        and server.character_agent.workspace.folder_scope(row['cwd'], moded=True) is None
 
 
 def works(controller, work_id=None, *, everyone=False):
@@ -340,7 +334,7 @@ def works(controller, work_id=None, *, everyone=False):
 
 
 def stop(controller, work):
-    """Ends open work: a job, a chat turn, a coding session, or one still waiting for its card. Whether that ended it."""
+    """Ends open work: a job, a chat turn or a coding session. Whether that ended it."""
     c = controller
     if work['kind'] == 'job':
         return c.jobs.cancel(work['id'])
@@ -348,8 +342,6 @@ def stop(controller, work):
         return c.cancel_task(work['id'])
     if work['kind'] == 'question':
         return c.cancel_run(work['id'], c.store.get(work['id'])['generation'])[0] == 202
-    if not work['session_id']:
-        return c.server.dispatcher.withdraw(work['id'])
     return c.server.sessions.interrupt(work['session_id']) == 'interrupted'
 
 
@@ -361,14 +353,11 @@ def send(controller, work, said, meant='', *, said_in=None, shown=None, use_curr
     if work['kind'] == 'job':
         return c.job_runner.send(work['id'], said, meant, said_in=said_in, shown=shown, use_current_backend=use_current_backend), work['id']
     if work['kind'] == 'session':
-        if not work['session_id']:
-            raise ValueError('not_started')
         with server._announce_lock:  # before the turn starts, so its own end is not forgotten
             server._ended.pop(work['session_id'], None)
-        sent = server.sessions.pass_on(work['session_id'], server.egress.without_keys('\n'.join(filter(None, (said, meant)))), said_in)
-        if sent not in ('started', 'noted'):
-            raise ValueError(sent if sent in ('plugin_off', 'scope_revoked', 'archived') else 'session_' + sent)
-        return 'resumed' if sent == 'started' else 'later', work['id']
+        sent = server.sessions.message(work['session_id'], server.egress.without_keys('\n'.join(filter(None, (said, meant)))))
+        if sent != 'started': raise ValueError(sent if sent == 'archived' else 'session_' + sent)
+        return 'resumed', work['id']
     asked = work['question']
     if not asked and work['stored'] == 'running':
         return c.job_runner.join_chat(work['runs'], '\n'.join(filter(None, (said, meant)))), work['id']
@@ -410,8 +399,9 @@ def changed(server, ident):
 
 
 def session_changed(server, session):
-    """What a coding session waits for changed, or the state of one without a task."""
-    changed(server, session.origin if session.origin and server.tasks.get(session.origin) else session.session_id)
+    """What a coding session waits for changed, or the state of one without a job."""
+    [has_job] = _read(server.memory, 'SELECT EXISTS (SELECT 1 FROM personal_jobs WHERE job_id=?)', session.origin)
+    changed(server, session.origin if has_job[0] else session.session_id)
 
 
 def many_changed(server):

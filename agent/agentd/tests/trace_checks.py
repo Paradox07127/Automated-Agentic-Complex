@@ -78,8 +78,7 @@ KINDS = frozenset({
     "behavior.refused", "behavior.refused_repeats", "behavior.cancelled", "behavior.unit_state",
     "signal.changed", "stage.changed", "director.level", "glance", "quiet.changed",
     "cardtable.room", "motion.chosen", "motion.state", "motion.panel", "motion.returned",
-    "window.decided", "proactive.feedback", "dispatch.proposed", "dispatch.decided", "dispatch.failed",
-    "dispatch.finished", "approval.opened", "approval.decided", "approval.retired", "desktop.lease_opened",
+    "window.decided", "proactive.feedback", "approval.opened", "approval.decided", "approval.retired", "desktop.lease_opened",
     "tool.verdict", "desktop.lease_released", "desktop.task_member", "motion.published", "motion.fallback",
     "motion.matched", "face.expression", "gaze.target", "table.cards", "live.step",
 })

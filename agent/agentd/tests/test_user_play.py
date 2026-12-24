@@ -81,7 +81,7 @@ class DanceLineTest(FeedServerCase):
         self.server.gate.set_interaction(True, PRESETS["balanced"])
         self.server.voice = unittest.mock.Mock(voiced=lambda: True)
         start_play(self.server.spatial, DANCE)
-        self.server.announce({"ts": 1.0, "level": "P1", "kind": "dispatch_done", "headline": "任务完成了",
+        self.server.announce({"ts": 1.0, "level": "P1", "kind": "session_failed", "headline": "任务完成了",
                               "project": "/repo", "session_id": None, "detail": None})
         self.assertEqual(self.server.speech.calls, [])
         self.assertTrue(self.server._announce_slots)

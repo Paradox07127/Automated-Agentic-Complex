@@ -98,8 +98,8 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 | --- | --- |
 | She is hidden | Tasks go on, and scheduled tasks start as usual. When work is done she leaves a line in the chat, without a sound |
 | The screen is locked | Tasks go on. When work is done she waits and tells you once you unlock. The sound follows your setting in “Notifications”. Cards and messages still arrive, and you see them after you unlock |
-| You turn off “Tasks & Schedules” | At once, running tasks pause. They go on when you turn it on again, with any note they had not read yet. Cards that still ask you to start work are dropped: ask for that work again |
-| The app quits | Running tasks are marked “Interrupted”. She tells you in the chat the next time you open the app, and goes on when you say so. Tasks in line continue the next time you open the app |
+| You turn off “Tasks & Schedules” | At once, running tasks pause. They go on when you turn it on again, with any note they had not read yet. Cards that still ask you to start work go away and come back then |
+| The app quits | Running tasks are marked “Interrupted”. She tells you in the chat the next time you open the app, and goes on when you say so. Tasks in line continue the next time you open the app, and cards that still ask you to start work come back |
 | The app is not open, or the computer is asleep, when a scheduled task is due | If you open it within 6 hours, the task runs once to catch up. After more than 6 hours, this run is skipped, and the list shows “Last Run Not Done” with the reason |
 | “Tasks & Schedules” is off when a scheduled task is due | This run is skipped and is not done later when you turn it on again |
 

@@ -82,7 +82,7 @@ export interface Approval extends PendingBase {
   scope_ok?: boolean;
 }
 
-/** Dispatch card payload (sessions/dispatch.py). */
+/** Dispatch card payload (character_agent/job_runner.py). */
 export interface ApprovalDispatch {
   target: string;
   cwd: string;

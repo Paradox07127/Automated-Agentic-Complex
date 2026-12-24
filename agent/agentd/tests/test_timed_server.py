@@ -85,14 +85,14 @@ class TimedServerTest(unittest.TestCase):
                 self.assertEqual([c["state"] for c in self.server.timed.list() if c["id"] == item["id"]], ["done"])
         self.assertEqual(self.server.speech.calls, [])
 
-    def test_a_task_done_and_a_task_failed_are_told_alike(self):
+    def test_work_cut_off_and_a_session_that_failed_are_told_alike(self):
         self.server.character_agent = None  # the headline alone
         for doing, full, dnd, on, said in (("idle", False, False, True, True), ("idle", False, False, False, True),
                                            ("meeting", False, False, True, False), ("watching", True, False, True, False),
                                            ("idle", False, True, True, False)):
             self.server.gate.user = lambda doing=doing, full=full: user(doing, fullscreen=full)
             self.server.gate.enabled, self.server.gate.dnd = on, dnd
-            for kind in ("dispatch_done", "dispatch_failed"):
+            for kind in ("task_interrupted", "session_failed"):
                 with self.subTest(kind, doing=doing, dnd=dnd, on=on):
                     before = len(self.server.speech.calls)
                     self.server.announce({"ts": self.now, "level": "P1", "kind": kind, "headline": "x", "project": None,
@@ -100,14 +100,14 @@ class TimedServerTest(unittest.TestCase):
                     self.assertEqual(len(self.server.speech.calls) - before, int(said))
                     self.server.stack_view.announce(self.feed("announce")[-1])
                     card = self.server.stack_view.view()["cards"][-1]
-                    self.assertEqual(card["kind"], "notice" if kind == "dispatch_done" else "error")
-                    if doing != "idle" or dnd:  # by default a card of a finished task does not ring
+                    self.assertEqual(card["kind"], "error")
+                    if doing != "idle" or dnd:
                         self.assertEqual(card["presentation"]["mode"], "card" if dnd else "sound")
 
     def test_a_result_that_ends_while_the_user_speaks_is_said_after(self):
         self.server.character_agent = None
         self.server.gate.user = lambda: user(user_speaking=True)
-        self.server.announce({"ts": self.now, "level": "P1", "kind": "dispatch_failed", "headline": "出错了", "project": None,
+        self.server.announce({"ts": self.now, "level": "P1", "kind": "session_failed", "headline": "出错了", "project": None,
                               "session_id": None, "detail": None, "origin": None})
         self.now += 20
         self.server._announce_due()
@@ -120,7 +120,7 @@ class TimedServerTest(unittest.TestCase):
     def test_a_result_that_waits_when_she_is_muted_is_not_said_once_she_is_unmuted(self):
         self.server.character_agent = None
         self.server.gate.user = lambda: user(user_speaking=True)
-        self.server.announce({"ts": self.now, "level": "P1", "kind": "dispatch_failed", "headline": "出错了", "project": None,
+        self.server.announce({"ts": self.now, "level": "P1", "kind": "session_failed", "headline": "出错了", "project": None,
                               "session_id": None, "detail": None, "origin": None})
         self.server.muted = True
         self.server._announce_due()

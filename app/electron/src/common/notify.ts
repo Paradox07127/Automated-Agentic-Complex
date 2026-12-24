@@ -1,10 +1,10 @@
 import { i18n } from './i18n.ts';
-import { mainRoute, sessionsRoute } from './stack-cards.ts';
+import { sessionsRoute } from './stack-cards.ts';
 
 export type AnnounceKind = 'done' | 'waiting' | 'error' | 'brief' | 'reminder';
 
 export interface SystemNote {
-  id: string; kind: AnnounceKind; text: string; sound: boolean; sessionId: string | null; traceId: string | null;
+  id: string; kind: AnnounceKind; text: string; sound: boolean; sessionId: string | null;
 }
 
 const SETTING_KEYS: Record<AnnounceKind, string> = {
@@ -19,7 +19,6 @@ export function noteContent(note: SystemNote): NoteContent {
 
 export function clickRoute(note: SystemNote, path: string | null): string {
   if (path !== null) return path;
-  if (note.traceId !== null) return mainRoute('/diag', [['tab', 'turns'], ['turn', note.traceId]]);
   if (note.sessionId !== null) return sessionsRoute(note.sessionId);
   return '/home';
 }

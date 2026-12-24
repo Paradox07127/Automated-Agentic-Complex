@@ -1,6 +1,5 @@
 import asyncio
 import concurrent.futures
-import contextlib
 import hashlib
 import json
 import logging
@@ -44,18 +43,14 @@ LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")
 TEXT = {
     "zh-Hans": {"turn_failed": "Codex 没能开始处理（{error}）", "start_failed": "{target} 启动失败（{error}）",
                 "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
-                "dispatch_failed": "{target} 的任务失败了", "session_failed": "{target} 的会话出错了",
-                "exited": "{target} 意外退出了（代码 {code}）", "dispatch_done": "{target} 做完了"},
+                "session_failed": "{target} 的会话出错了", "exited": "{target} 意外退出了（代码 {code}）"},
     "en": {"turn_failed": "Codex could not start working on it ({error})", "start_failed": "{target} failed to start ({error})",
            "missing": "{target} was not found on this computer. Install its command line program, then try again",
-           "dispatch_failed": "{target}'s task failed", "session_failed": "{target}'s session hit an error",
-           "exited": "{target} exited unexpectedly (code {code})",
-           "dispatch_done": "{target} finished the task"},
+           "session_failed": "{target}'s session hit an error", "exited": "{target} exited unexpectedly (code {code})"},
     "ja": {"turn_failed": "Codex が処理を開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
            "missing": "このコンピューターに {target} が見つかりません。コマンドラインプログラムをインストールしてから、もう一度お試しください",
-           "dispatch_failed": "{target} のタスクが失敗しました", "session_failed": "{target} のセッションでエラーが起きました",
-           "exited": "{target} が予期せず終了しました（コード {code}）",
-           "dispatch_done": "{target} の作業が終わりました"}}
+           "session_failed": "{target} のセッションでエラーが起きました",
+           "exited": "{target} が予期せず終了しました（コード {code}）"}}
 
 log = logging.getLogger(__name__)
 
@@ -80,11 +75,13 @@ def title_of(prompt):
 
 
 class SessionRun:
-    """SessionManager's lock protects phase and backend; cancellation stays latched: no late sender revives the turn."""
+    """SessionManager's lock protects phase and backend; cancellation stays latched: no late sender revives the turn.
+    job: the run of her work the turn is for, whose stop sets cancelled; on_sent(): its words are with the engine."""
 
-    def __init__(self):
+    def __init__(self, job=None, cancelled=None, on_sent=lambda: None):
+        self.job, self.on_sent = job, on_sent
         self.phase = "starting"
-        self.cancelled = threading.Event()
+        self.cancelled = cancelled or threading.Event()
         self.asked = set()  # the calls its engine's own check refused and the user was asked about
         self.started = threading.Event()
         self.backend = None
@@ -108,9 +105,9 @@ class OwnSession:
         self.started_at = self.updated_at = time.time()
         self.busy, self.backend, self.native_id = False, None, None
         self.idle_since = time.monotonic()
-        self.origin = None
-        self.dispatch_turn = False
+        self.origin = None  # the id of her job it does; None for one the user began
         self.run = None
+        self.following = None  # (words, its run) of the turn that begins once the one being stopped is over
         self.pinned, self.archived, self.revision = False, False, 1
 
     def to_dict(self):
@@ -441,10 +438,9 @@ class SessionManager:
         self.reply_language, self.computer_control = reply_language, computer_control
         self.egress, self.approval_mode = egress or EgressPolicy(), approval_mode
         self.sessions, self.lock, self.store = {}, threading.RLock(), store
-        self.tasks = None  # TaskLedger the dispatched sessions' tasks are in; None keeps no task rows
         self.on_change = lambda event: None
+        self.on_job_turn = lambda session, run_id, status, text, reason: None  # a turn for a run of her work is over
         self.on_codex_done = lambda session_id, cwd: None
-        self.folder_mode = lambda folder: "workspace_write"  # what the user lets dispatched work do there now; None: nothing
         self.closed = False
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
@@ -553,61 +549,38 @@ class SessionManager:
         if backend is not None: backend.stop()
         return 200, {"deleted": True}
 
-    def create(self, target, cwd, prompt, origin=None, mode="read_only"):
+    def create(self, target, cwd, prompt, origin=None, mode="read_only", run=None):
         session = OwnSession(target, cwd, prompt, mode)
         session.origin = origin
         with self.lock:
-            refused = self._begin(session, prompt)
-            if refused is None:
-                self.sessions[session.session_id] = session
-                self.save(session)
-        if refused is None:
-            self._turn(session, prompt)
-        elif origin is not None:
-            self.move_task(origin, "cancelled", result={"reason": "not_started"})
-            raise RuntimeError(f"dispatched session not started: {refused}")
+            if self.closed:
+                return session
+            self.sessions[session.session_id] = session
+            self.save(session)
+        self.message(session.session_id, prompt, run)
         return session
 
-    def pass_on(self, session_id, text, run_id=None):
-        """As message(), and "noted" for a session at work: it goes on with the words when this turn is done.
-        run_id: the turn that said them."""
-        return self.message(session_id, text, run_id, note=True)
-
-    def message(self, session_id, text=None, run_id=None, *, note=False):
-        """text None: only what was passed on meanwhile."""
+    def message(self, session_id, text, run=None):
+        """Begins the session's next turn. run: as SessionRun, of her work: "later" when a turn is still being stopped."""
         with self.lock:
             if self.closed:
                 return "closed"
             session = self.sessions.get(session_id)
             if session is None: return "unknown"
             if session.archived: return "archived"
-            if session.busy and not (note and self._tasked(session)):
-                return "busy"
-            if (refused := self._begin(session, text, run_id)) is not None:
-                return refused
+            if session.busy:
+                if run is None: return "busy"
+                session.following = text, run
+                return "later"
+            session.busy, session.run = True, run or SessionRun()
+            if session.backend is not None and not session.backend.alive():
+                # A delayed reader-exit callback belongs to the old process, not this new turn.
+                session.backend = None
         return self._turn(session, text)
 
-    def _tasked(self, session):
-        return session.origin is not None and self.tasks is not None
-
-    def _begin(self, session, text, run_id=None):
-        """Under lock: None with the session's next turn begun, else why it was not. A dispatched session's words wait in its task
-        until a turn sends them: none is lost with a turn that is stopped first."""
-        if self.closed: return "closed"
-        if self._tasked(session):
-            if not self.tasks.open: return "plugin_off"
-            if self.folder_mode(session.cwd) not in (session.mode, "workspace_write") and not self.tasks.once(session.origin):
-                return "scope_revoked"
-            if text is not None: self.tasks.add(session.origin, text, run_id)
-            if session.busy: return "noted"
-            if not self.tasks.words(session.origin): return "idle"
-            if not session.dispatch_turn:
-                session.dispatch_turn = self.move_task(session.origin, "running", session_id=session.session_id, result=None)
-        session.busy, session.run = True, SessionRun()
-        if session.backend is not None and not session.backend.alive():
-            # A delayed reader-exit callback belongs to the old process, not this new turn.
-            session.backend = None
-        return None
+    def of_job(self, job_id):
+        """The session that does this work of hers, None without one. It takes no lock: a job's event asks under the jobs' own."""
+        return next((session for session in self.sessions.copy().values() if session.origin == job_id), None)
 
     def _turn(self, session, text):
         run, backend, created = session.run, session.backend, False
@@ -623,8 +596,6 @@ class SessionManager:
             with self.lock:
                 if not self.run_current(session, run):
                     raise SessionCancelled()
-                if self._tasked(session) and not (text := "\n".join(self.tasks.words(session.origin))):
-                    raise SessionCancelled()  # the user took them back meanwhile
                 if not backend.alive():
                     raise RunnerFailure(backend.client.closed)  # exited() may have run while no session held it
                 session.backend = run.backend = backend
@@ -632,7 +603,7 @@ class SessionManager:
                 self.add_line(session, "user", text)
                 self.progress(session, "thinking", None)
                 backend.send(text)
-                if self._tasked(session): self.tasks.sent(session.origin)
+                run.on_sent()
             return "started"
         except SessionCancelled:
             if created:
@@ -663,7 +634,7 @@ class SessionManager:
                 missing = isinstance(cause, FileNotFoundError) and Path(session.cwd).is_dir()
                 line = self.text("missing" if missing else "start_failed", target=session.target, error=type(cause).__name__)
                 self.error_line(session, line)
-                self.turn_ended(session, "failed", tail or line, run=run, result={"reason": "start_failed"})
+                self.turn_ended(session, "failed", tail or line, run=run, reason="start_failed")
                 return "failed"
         finally:
             run.started.set()
@@ -681,6 +652,8 @@ class SessionManager:
         with self.lock:
             if not session.busy:
                 return "idle"
+            if session.following is not None:
+                session.following[1].cancel()
             run = session.run
             starting = run.phase == "starting"
             run.cancel()
@@ -768,7 +741,7 @@ class SessionManager:
                 session.native_id = native_id
                 self.save(session)
 
-    def turn_ended(self, session, status, text, backend=None, run=None, result=None):
+    def turn_ended(self, session, status, text, backend=None, run=None, reason=None):
         with self.lock:
             if self.closed:
                 return
@@ -779,9 +752,10 @@ class SessionManager:
             session.busy = False
             if backend is not None:
                 backend.client.stderr.clear()
-            dispatched, session.dispatch_turn = session.dispatch_turn, False
+            following, session.following = session.following, None
+            job = None
             if session.run is not None:
-                session.run.phase = "idle"
+                session.run.phase, job = "idle", session.run.job
             session.idle_since = time.monotonic()
             try:
                 if not self.progress(session, {"completed": "done", "interrupted": "idle"}.get(status, "error"), text,
@@ -790,61 +764,20 @@ class SessionManager:
             except sqlite3.Error:
                 log.exception("own session %s: end of turn not stored", session.session_id)
         self.cancel_computer(session, "own_turn_end")
-        if (dispatched and status == "completed" or self._switched_off(session)) and self.tasks.words(session.origin):
-            session.dispatch_turn = dispatched  # the task runs on
+        if job is not None:
+            self.on_job_turn(session, job, status, text, reason)
+        if following is not None and not following[1].cancelled.is_set():
             # Apart from the reader thread this runs on, which the next turn's start waits for.
-            threading.Thread(target=self.message, args=(session.session_id,), daemon=True).start()
-            return
-        if dispatched and status == "interrupted":
-            self.move_task(session.origin, "cancelled", result={"reason": "interrupted"})
-        if status == "interrupted":
-            return
-        if status == "completed":
-            if dispatched and self.move_task(session.origin, "succeeded"):
-                self._tell(session, "P1", "dispatch_done", "dispatch_done", text)
-            if session.target == "codex":  # a Claude turn's end arrives through its hooks
-                self.on_codex_done(session.session_id, session.cwd)
-            return
-        if dispatched:
-            self.move_task(session.origin, "failed", result=result)
-            kind = "dispatch_failed"
-        else:
-            kind = "session_failed"
-        self._tell(session, "P1", kind, kind, text)
-
-    def _tell(self, session, level, kind, key, text):
-        self.announce({"ts": time.time(), "level": level, "kind": kind,
-                       "headline": self.text(key, target=session.target), "project": session.cwd,
-                       "session_id": session.session_id, "detail": text[:DETAIL_MAX] if text else None})
+            threading.Thread(target=self.message, args=(session.session_id, *following), daemon=True).start()
+        if status == "completed" and session.target == "codex":  # a Claude turn's end arrives through its hooks
+            self.on_codex_done(session.session_id, session.cwd)
+        if status not in ("completed", "interrupted") and job is None:
+            self.announce({"ts": time.time(), "level": "P1", "kind": "session_failed",
+                           "headline": self.text("session_failed", target=session.target), "project": session.cwd,
+                           "session_id": session.session_id, "detail": text[:DETAIL_MAX] if text else None, "origin": None})
 
     def text(self, key, target=None, **fields):
         return localized(TEXT, self.reply_language())[key].format(target=APPS.get(target), **fields)
-
-    def move_task(self, task_id, state, **attrs):
-        if self.tasks is None:
-            return False
-        try:
-            self.tasks.transition(task_id, state, **attrs)
-        except ValueError:
-            return False
-        return True
-
-    def _switched_off(self, session):
-        """Whether its task paused with the plug-in, to go on with it."""
-        task = self.tasks.get(session.origin) if self._tasked(session) else None
-        return task is not None and (task["result"] or {}).get("reason") == "plugin_off"
-
-    def pause_tasks(self, reason, folders=None):
-        """End the dispatched turns, with folders only those in one of them."""
-        with self.lock:
-            paused = [s for s in self.sessions.values() if (s.busy or s.dispatch_turn)
-                      and (folders is None or any(map(Path(s.cwd).is_relative_to, folders)))
-                      and self.move_task(s.origin, "interrupted", result={"reason": reason})]
-            for session in paused:
-                session.dispatch_turn = False
-        for session in paused:
-            with contextlib.suppress(OSError, ValueError):  # its process is gone, which ends the turn
-                self.interrupt(session.session_id)
 
     def exited(self, session, backend):
         rc = backend.client.proc.returncode

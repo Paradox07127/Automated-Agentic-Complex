@@ -7,9 +7,7 @@ import sys
 import tempfile
 import threading
 import time
-from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 import unittest.mock
 
 from support import enable_plugins, exists, kill, serve_in_thread, until
@@ -17,12 +15,10 @@ from support import enable_plugins, exists, kill, serve_in_thread, until
 from character_agent.harness.transport import without_own_env
 from character_agent.services.store import RunStore
 from sessions.approvals import ApprovalBroker
-from daemon import start_sessions
 from daemon.agentd_server import AgentdServer
-from personal.timed import Timed
+from personal.memory import Memory
 from sessions.own import IDLE_AFTER, OwnSession, SessionManager
 from infra.store import open_store
-from sessions.tasks import TaskLedger
 
 HOOK, UI = "hook-token", "ui-token"
 FAKES = Path(__file__).resolve().parent / "fakes"
@@ -151,8 +147,7 @@ class SessionsTest(unittest.TestCase):
             self.server.broker, self.server.announce, Path(self.tmp.name),
             f"http://127.0.0.1:{self.server.server_port}", HOOK, argv=fake_argv,
             store=open_store(Path(self.tmp.name) / "own.sqlite"))
-        self.server.dispatcher.sessions = self.server.sessions
-        self.server.tasks = TaskLedger(self.server.sessions.store, lock=self.server.sessions.store.lock)
+        self.server.memory = Memory(self.server.sessions.store, lock=self.server.sessions.store.lock)
         self.server.runs = RunStore(Path(self.tmp.name) / "runs.sqlite")
         self.thread = serve_in_thread(self.server)
         self.stored = []  # managers with a store, made by stored_manager
@@ -197,13 +192,6 @@ class SessionsTest(unittest.TestCase):
                                  store=open_store(path))
         self.stored.append(manager)
         return manager
-
-    def ledger(self):
-        """One TaskLedger for the server, its dispatcher and its sessions, as main() shares it."""
-        db = open_store(Path(self.tmp.name) / "tasks.sqlite")
-        self.addCleanup(db.close)
-        tasks = self.server.tasks = self.server.dispatcher.tasks = self.server.sessions.tasks = TaskLedger(db)
-        return tasks
 
     def create(self, target, prompt):
         status, body = self.request("POST", "/sessions", {"target": target, "cwd": self.tmp.name, "prompt": prompt})
@@ -253,76 +241,8 @@ class SessionsTest(unittest.TestCase):
                 roles = [l["role"] for l in self.request("GET", f"/sessions/{sid}/lines")[1]["lines"]]
                 self.assertIn("tool", roles)
 
-    def test_dispatch_card_allow_creates_an_own_session(self):
-        enable_plugins(self, "personal_agent")  # a dispatch command
-        tasks = self.ledger()
-        self.request("POST", "/hook/claude", {"hook_event_name": "UserPromptSubmit", "session_id": "ext",
-                                              "cwd": self.tmp.name, "prompt": "hi"}, token=HOOK)
-        self.server.dispatcher.propose("codex", self.tmp.name, "看看测试", "看看测试")
-        card = self.request("GET", "/approvals")[1]["approvals"][0]
-        self.request("POST", f"/approvals/{card['request_id']}/decision",
-                     {"decision": "allow", "generation": card["generation"]})
-        own = self.wait(lambda: [s for s in self.request("GET", "/sessions")[1]["sessions"] if s["own"]])
-        self.assertEqual(own[0]["target"], "codex")
-        self.idle(own[0]["session_id"])
-        [done] = self.wait(lambda: self.announcements())
-        self.assertEqual((done["kind"], done["detail"]), ("dispatch_done", "答：看看测试"))
-        task = tasks.get(card["request_id"])
-        self.assertEqual((task["state"], task["session_id"]), ("succeeded", own[0]["session_id"]))
-        self.assertEqual(own[0]["task_id"], card["request_id"])
-        say = lambda text: self.server.sessions.message(own[0]["session_id"], text)
-        self.assertEqual(say("标题改成蓝色"), "started")
-        self.wait(lambda: len(self.announcements()) == 2)
-        done = self.announcements()[-1]
-        self.assertEqual((done["kind"], done["detail"]), ("dispatch_done", "答：标题改成蓝色"))
-        self.assertEqual(say("写文件"), "started")
-        self.wait(self.server.broker.pending)
-        self.assertEqual(tasks.get(card["request_id"])["state"], "running")
-        kill(self.server.sessions.sessions[own[0]["session_id"]].backend.client.proc.pid)
-        self.wait(lambda: len(self.announcements()) == 3)
-        self.assertEqual(self.announcements()[-1]["kind"], "dispatch_failed")
-        self.assertEqual(tasks.get(card["request_id"])["state"], "failed")
-
-    def test_a_word_to_a_session_at_work_is_its_next_turn_and_the_task_ends_once(self):
-        enable_plugins(self, "personal_agent")
-        tasks, manager = self.ledger(), self.server.sessions
-        for index, target in enumerate(("claude", "codex"), 1):
-            with self.subTest(target):
-                task_id = self.server.dispatcher.propose(target, self.tmp.name, "写文件", "写文件", mode="read_only")
-                [card] = self.wait(self.server.broker.pending)
-                session_id = tasks.get(task_id)["session_id"]
-                self.assertEqual(manager.pass_on(session_id, "标题改成蓝色"), "noted")
-                self.server.broker.decide(card["request_id"], card["generation"], "deny")
-                self.wait(lambda: tasks.get(task_id)["state"] == "succeeded")
-                self.wait(lambda: len(self.announcements()) == index)
-                self.assertEqual(self.announcements()[-1]["detail"], "答：标题改成蓝色")
-
     def told_work(self):
         return [(item["data"]["id"], item["data"]["state"]) for item in self.server.feed.since(0) if item["event"] == "work"]
-
-    def test_a_reminder_for_codex_comes_due_when_her_own_codex_is_done(self):
-        enable_plugins(self, "personal_agent")
-        db = open_store(Path(self.tmp.name) / "started.sqlite")
-        self.addCleanup(db.close)
-        self.server.sessions, engine = None, SimpleNamespace(program=lambda target: None)
-        self.server.tasks = TaskLedger(db, lock=db.lock)
-        with patch.object(self.server, "character_agent", SimpleNamespace(engine=engine)):
-            start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), db, HOOK)
-        manager = self.server.sessions
-        self.addCleanup(manager.close)
-        manager.argv = fake_argv
-        reminders = self.server.timed = Timed(db)
-        waiting = reminders.add("看看结果", event={"kind": "session_done", "agent": "codex"})
-        # The stored time, not due(): the server's own tick may take the reminder first.
-        due_at = lambda: reminders.get(waiting["id"])["at"]  # noqa: E731
-        for target in ("claude", "codex"):
-            self.assertIsNone(due_at())
-            session = manager.create(target, self.tmp.name, "看看测试")
-            self.wait(lambda: not session.busy)
-        self.wait(due_at)
-        told = self.told_work()
-        for sid in manager.sessions:
-            self.assertEqual([state for ident, state in told if ident == sid], ["running", "done"])
 
     def scripted(self, mode):
         tmp = Path(self.tmp.name)

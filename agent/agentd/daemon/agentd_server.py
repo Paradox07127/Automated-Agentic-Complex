@@ -36,7 +36,6 @@ from character.routine import Routine
 from observation.desktop_presence import PresenceFeed
 from observation.privacy import ConsentPolicy, saved_switch, saved_value
 from sessions.registry import Registry
-from sessions.dispatch import Dispatcher
 from observation.spatial import Spatial
 from observation.user_now import UserNow
 from observation.user_state import BeforeAway
@@ -221,7 +220,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.worklog = None
         self.avatar ={"visible": True, "reason": None, "since": wall(self.clock())}
         self.avatar_reported = threading.Event()
-        self.dispatcher = Dispatcher(self.broker)
         self._decision_traces = OrderedDict()
         self._decision_lock = threading.Lock()
         self.gate.on_decision, self.broker.on_decision = self._decision, self._broker_decided
@@ -275,7 +273,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._gift_pending = None
         self._last_scripted = {}
         self.history = None
-        self.tasks = None
         self.timed = None
         self.memory = None
         self._turn_facts = None

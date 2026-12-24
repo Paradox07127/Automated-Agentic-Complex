@@ -207,7 +207,7 @@ def main(secret_store=None):
     start_voice.start(server, args, secret_store)
     enter("recovery")
     if plugins.on("personal_agent"):
-        start_optional(server, "recover_tasks", server.recover_tasks)  # once the voice is set up, so its announcements can be spoken
+        start_optional(server, "tell_cut_off", server.tell_cut_off)  # once the voice is set up, so its announcements can be spoken
     # Only now may a tick see it: what it tells can be spoken.
     server.timed = Timed(store_db, changed=lambda: server.feed.publish("timed", {}))
     enter("memory")

@@ -7,7 +7,6 @@ from infra.loop_failures import LoopFailures
 from character.moment import RESULT, TIMED
 from daemon.tracing import trace_error
 from personal.timed import repeats
-from sessions.registry import APPS
 
 FAILURES = LoopFailures(logging.getLogger(__name__))
 
@@ -140,13 +139,3 @@ class TimedMixin:
                                    "headline": self._headlines()["work_failed"].format(title=self.egress.without_keys(item["text"])), "project": None,
                                    "session_id": item["id"], "detail": None, "origin": None})
             raise
-
-    def _timed_session_done(self, announcement):
-        if self.timed is None:
-            return
-        session_id = announcement.get('session_id')
-        session = self.sessions.sessions.get(session_id) if self.sessions is not None else None
-        task = self.tasks.get(self._origin(announcement)) if self._origin(announcement) else None
-        target = getattr(session, 'target', None) or (task or {}).get('target')
-        if target in APPS:
-            self.timed.happened("session_done", agent=target, session_id=session_id, project=announcement.get("project"), dispatched=True)

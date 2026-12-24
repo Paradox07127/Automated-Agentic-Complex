@@ -48,24 +48,27 @@ class HiddenSessionReaders(test_server.FeedServerCase):
                 "context": self.server.context(),
                 "desktop presence": json.dumps(_session_rows(self.server))}
         db = sqlite3.connect(":memory:"); self.addCleanup(db.close)
-        db.execute("CREATE TABLE own_sessions(cwd)"); db.execute("CREATE TABLE tasks(cwd,target)")
-        ledger, self.server.tasks = self.server.tasks, types.SimpleNamespace(lock=threading.Lock(), db=db)
+        db.execute("CREATE TABLE own_sessions(cwd)"); db.execute("CREATE TABLE personal_jobs(payload)")
+        folders = {name: str(self.state / "x" / name) for name in ("orchardproj", "gardenproj")}
+        store = types.SimpleNamespace(get=lambda ident, private: {
+            "result": {"reply": "did " + ident}, "run_id": "bg-" + ident, "payload": {"mode": "read_only"}})
+        memory, self.server.memory = self.server.memory, types.SimpleNamespace(lock=threading.Lock(), db=db)
         controller = types.SimpleNamespace(server=self.server, settings=types.SimpleNamespace(workspace=lambda: self.state),
-                                           workspace=types.SimpleNamespace(folders=list))
+                                           workspace=types.SimpleNamespace(folders=list, run_artifacts=lambda run_id: []),
+                                           jobs=types.SimpleNamespace(store=store))
         turn = WorkTurn(controller, "x", {}, "aster", None, "run")
         text["work by folder name"] = json.dumps(turn._folder("gardenproj"))
         text["work by focus"] = json.dumps(turn._folder(None))
-        folders = {name: str(self.state / "x" / name) for name in ("orchardproj", "gardenproj")}
-        self.server.tasks = types.SimpleNamespace(get=lambda ident: {"cwd": folders[ident], "mode": "read_only", "result": None})
         manager = self.server.sessions
         self.server.sessions = types.SimpleNamespace(
             sessions={name: types.SimpleNamespace(session_id=name, native_id=name.replace("proj", "session"), cwd=cwd, last_line="in " + name)
                       for name, cwd in folders.items()},
-            lines=lambda ident, after: ([{"role": "agent", "text": "did " + ident}], 1))
-        works = [dict(id=name, kind="session", title="x", state="running", engine="claude", session_id=name, card=None, question=None, runs=[]) for name in folders]
+            last_text=lambda ident: "does " + ident)
+        works = [dict(id=name, kind="job", title="x", state=state, engine="claude", session_id=name, cwd=cwd, card=None, question=None, runs=["bg-" + name])
+                 for name, cwd in folders.items() for state in ("running", "done")]
         text["her running work"] = json.dumps([latest_step(controller, work) for work in works])
         text["her work read back"] = json.dumps([{**turn._read(work), "work_id": None} for work in works])
-        self.server.tasks, self.server.sessions = ledger, manager
+        self.server.memory, self.server.sessions = memory, manager
         return text
 
     def shown(self):

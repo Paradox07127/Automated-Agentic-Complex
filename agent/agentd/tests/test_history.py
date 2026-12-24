@@ -10,7 +10,7 @@ from unittest import mock
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import support  # noqa: E402,F401  (builds the dev library's package files)
+import support  # noqa: E402
 
 from personal.history import MODEL_REPLY, PAGE_MAX, History, terms  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
@@ -108,8 +108,7 @@ class HistoryTest(unittest.TestCase):
     def test_clear_keeps_the_task_of_a_tasks_page_job_still_open_and_deletes_a_conversations_ended_one(self):
         from character_agent.services.jobs import JobStore
         from personal.memory import Memory
-        from sessions.tasks import TaskLedger
-        jobs, tasks = JobStore(Memory(self.db)), TaskLedger(self.db)
+        jobs = JobStore(Memory(self.db))
         task_of = {}
         for name, conversation, state in (("talked", self.history.conversations.active, "needs_review"),
                                           ("review", None, "needs_review"), ("checked", None, "succeeded"),
@@ -117,10 +116,11 @@ class HistoryTest(unittest.TestCase):
             job = jobs.submit(name, {}, conversation_id=conversation)
             self.assertEqual(jobs.claim()["job_id"], job["job_id"])
             task_of[name] = "character-" + job["run_id"]
-            tasks.create(task_of[name], "character", self.tmp.name, name, "workspace_write")
+            support.old_task(self.db, task_of[name], name)
             jobs.settle(job["job_id"], state, {})
         self.history.clear()
-        self.assertEqual({name for name, task_id in task_of.items() if tasks.get(task_id)}, {"review", "checked", "asking"})
+        kept = {row[0] for row in self.db.execute("SELECT task_id FROM tasks")}
+        self.assertEqual({name for name, task_id in task_of.items() if task_id in kept}, {"review", "checked", "asking"})
 
     def begin(self, turn_id, user_text):
         """A turn's row begun as agentd begins it; its event_id."""

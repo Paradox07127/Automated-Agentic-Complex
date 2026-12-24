@@ -193,33 +193,33 @@ class CharacterAgentController:
         enter("character_agent.job_recover")
         self.job_runner.recover()
 
+    @property
+    def takes_work(self):
+        """Whether work the user hands over may begin."""
+        return self.jobs is not None and not self.jobs.stopped.is_set()
+
     def _open_jobs(self):
         server, memory = self.server, self.server.memory
         if self.workspace is None:
             self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
         self.jobs = JobCoordinator(JobStore(memory), self.job_runner._execute_job, self._cancel_job,
                                    emit=self.job_runner._job_event)
-        server.tasks.open = True
 
     def take_jobs(self, on):
         """personal_agent was switched: off, her work pauses and its cards go; on again, her jobs go on."""
         if on:
             self._open_jobs()
             self.job_runner.recover()
+            self.job_runner.go_on()
             for job in self.jobs.store.list(states=('interrupted',), limit=None):
                 if (job['result'] or {}).get('reason') == 'plugin_off':
                     try:
                         self.job_runner.resume_job(job['job_id'])
                     except ValueError as error:  # it stays interrupted, for the user to go on with
                         logging.getLogger(__name__).info('job %s not resumed: %s', job['job_id'], error)
+                        if str(error) == 'scope_revoked':  # no later switch goes on with it
+                            self.jobs.store.settle(job['job_id'], 'interrupted', {'reason': 'scope_revoked'}, from_states=('interrupted',))
         else:
-            server = self.server
-            server.tasks.open = False
-            for card in server.broker.pending():
-                if card["kind"] == "dispatch":
-                    server.broker.cancel_session(card["source"], card["session_id"])
-            if server.sessions is not None:
-                server.sessions.pause_tasks("plugin_off")
             self.jobs.close("plugin_off")
             self.jobs = None
             self.job_runner.recover()
@@ -240,8 +240,7 @@ class CharacterAgentController:
         """words_only: the job reads nothing of its conversation, which it only reports to. own_words: the user typed or said
         user_request, though no chat turn asked for the job. shown: what of it they could read, where a button of hers sent some of it. stored: see JobStore.submit."""
         jobs = self.jobs
-        if jobs is None: raise ValueError('job_store_unavailable')
-        if not self.server.tasks.open: raise ValueError('plugin_off')
+        if not self.takes_work: raise ValueError('plugin_off')
         if not isinstance(user_request, str) or not 1 <= len(user_request) <= 8000 or not isinstance(instruction, str) or not 1 <= len(instruction) <= 8000:
             raise ValueError('invalid_job_instruction')
         if scope_id: self.workspace.validate_scope(scope_id)
@@ -280,6 +279,12 @@ class CharacterAgentController:
         with self._lock:
             runtimes = [runtime for job_id, runtime in self._background_runtimes.values() if job_id == ident]
         job = self.jobs.store.get(ident, private=True)
+        if (job['payload'] or {}).get('engine'):
+            sessions = self.server.sessions
+            session = sessions and not sessions.closed and sessions.of_job(ident)
+            if session: sessions.interrupt(session.session_id)
+            self.server.broker.cancel_session('agentd', ident)
+            return
         interrupted = job['state'] == 'interrupted'
         reason = job['result']['reason'] if interrupted else 'user_cancelled_task'
         # Under the store's lock: its runtime can be ending the same suspended run at once (PersonalAgentRuntime.run).
@@ -916,8 +921,6 @@ class CharacterAgentController:
         return 202, {'run_id': run_id, 'cancellation_requested': True}
 
     def cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
-        if scope_id is not None and self.server.sessions is not None:
-            self.server.sessions.pause_tasks(reason, [root['path'] for root in self.workspace.get_scope(scope_id)['roots']])
         with self.server._turn_lock:
             if scope_id is not None: return self._leave_scope(scope_id, reason)
             if fact_ids is not None or context_kind is not None or since is not None:
@@ -949,8 +952,11 @@ class CharacterAgentController:
                 "SELECT run_id FROM character_runs WHERE scope_id=? AND state IN ('running','waiting_user')", (scope_id,))}
         for runtime in self._line_runtimes():
             for run_id in affected: runtime.invalidate(reason, run_id=run_id)
+        roots = [root['path'] for root in self.workspace.get_scope(scope_id)['roots']]
         for job in self.jobs.store.list(states=('queued', 'running', 'waiting_user', 'interrupted'), limit=None, private=True) if self.jobs else ():
-            if {job['run_id'], job['previous_run_id']} & affected or (job['payload'] or {}).get('scope_id') == scope_id:
+            payload = job['payload'] or {}
+            coding = payload.get('engine') and job['state'] in ('queued', 'running') and any(map(Path(payload['folder']).is_relative_to, roots))
+            if {job['run_id'], job['previous_run_id']} & affected or payload.get('scope_id') == scope_id or coding:
                 affected.add(job['run_id'])
                 self.jobs.cancel(job['job_id'], reason, run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
         self._end_runs(affected, reason)
@@ -1020,6 +1026,9 @@ class CharacterAgentController:
 
     def end_waiting(self, conversation_id):
         """The user deletes this conversation: its work that waits for their yes ends first, up to 3 s."""
+        if self.takes_work:
+            for work in work_list.page(self.server, conversation_id=conversation_id, limit=100)['work']:
+                if work['engine'] and work['state'] == 'waiting': self.jobs.cancel(work['id'])
         runs = self.approvals.waiting(conversation_id)
         for run_id in runs:
             job_id = self._job_of(run_id)

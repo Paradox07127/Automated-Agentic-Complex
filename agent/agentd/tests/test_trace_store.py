@@ -83,7 +83,7 @@ class TraceStoreTest(unittest.TestCase):
     def test_a_turn_read_drops_text_and_heads_unless_asked(self):
         self.input()
         nested = {"text": {"len": 3, "head": "秘密的"}, "inner": [{"len": 2, "head": "密码"}]}
-        self.trace.emit("dispatch.proposed", new_trace_id(), attrs={"request_id": "r1", "detail": nested})
+        self.trace.emit("approval.opened", new_trace_id(), attrs={"request_id": "r1", "detail": nested})
         self.trace.flush()
         ids = [i for i, in self.trace.db.execute("SELECT trace_id FROM trace_events ORDER BY id")]
         read = lambda with_text: [e for i in ids for e in self.trace.turn(i, with_text)["events"]]  # noqa: E731

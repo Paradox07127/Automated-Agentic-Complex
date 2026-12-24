@@ -62,14 +62,14 @@ class JobTests(unittest.TestCase):
     def test_worker_rolls_back_sqlite_error_and_runs_next_job(self):
         job = self.job(); failed = threading.Event(); ran = threading.Event()
         claim = self.store.claim
-        def flaky_claim():
+        def flaky_claim(coding):
             if not failed.is_set():
                 with self.store.lock:
                     self.db.execute('BEGIN IMMEDIATE')
                     self.db.execute("UPDATE personal_jobs SET state='running' WHERE job_id=?", (job['job_id'],))
                 failed.set()
                 raise sqlite3.OperationalError('injected claim failure')
-            return claim()
+            return claim(coding)
         self.store.claim = flaky_claim
         c = self.coordinator = JobCoordinator(self.store, lambda *_: ran.set() or {'job_state': 'succeeded'}, lambda _: None, concurrency=1)
         with mock.patch('threading.excepthook'):

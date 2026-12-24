@@ -6,23 +6,23 @@ from pathlib import Path
 import sys
 import threading
 import time
-from types import SimpleNamespace
 import unittest
-import uuid
 from unittest.mock import patch
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.services.memory_pipeline import MemoryPipeline
+from daemon.announce import told_id
 from daemon.line import Message
+from daemon.start_storage import make_coding_tasks_jobs
 from infra import plugins
 from infra.schema import load, problems
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.brief_day import brief_day
 from sessions.own import OwnSession
-from support import HANG, old_delivery, until
+from support import HANG, old_delivery, old_task, until
 from test_character_agent_runtime import chat
 from test_plugin_routes import request
 import test_route_registry
@@ -37,8 +37,8 @@ OPEN = ('queued', 'running', 'waiting')
 
 class WorkListCase(unittest.TestCase):
     setUp, factory, settled = (getattr(test_work_tools.WorkToolTests, name) for name in ('setUp', 'factory', 'settled'))
-    tool, start, manage, working, delete_topic = (getattr(test_work_tools.WorkToolTests, name) for name in (
-        'tool', 'start', 'manage', 'working', 'delete_topic'))
+    tool, start, manage, working, delete_topic, worker = (getattr(test_work_tools.WorkToolTests, name) for name in (
+        'tool', 'start', 'manage', 'working', 'delete_topic', 'worker'))
 
     def call(self, method, path, body=None, *, status=None, reply=None):
         """The answer, which fits the schema reply names."""
@@ -86,38 +86,30 @@ class WorkListCase(unittest.TestCase):
         return [path.name for path in self.root.rglob('*.sqlite*') if word.encode() in path.read_bytes()]
 
     def session(self, **values):
-        """A coding session as SessionManager keeps one, and what is sent to it."""
-        session = OwnSession('codex', str(self.project), '修断线')
+        """A coding session the user began, that said something."""
+        manager, session = self.server.sessions, OwnSession('codex', str(self.project), '修断线')
         vars(session).update(values)
-        sent = []
-        with self.db.lock:
-            self.db.execute('INSERT INTO own_sessions(session_id,origin,target,cwd,title,state,started_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
-                            (session.session_id, session.origin, 'codex', session.cwd, session.title, session.state, session.started_at,
-                             session.updated_at))
-            self.db.execute("INSERT INTO own_session_lines VALUES(?,1,'agent','改好了，测试通过。',1)", (session.session_id,)); self.db.commit()
-        self.server.sessions = SimpleNamespace(
-            sessions={session.session_id: session}, pass_on=lambda ident, text, run_id=None: sent.append(text) or self.answer,
-            interrupt=lambda ident: sent.append('stop') or 'interrupted', pause_tasks=lambda reason, folders=None: None)
-        self.answer = 'started'
-        self.addCleanup(setattr, self.server, 'sessions', None)
-        return session, sent
+        manager.sessions[session.session_id] = session
+        manager.add_line(session, 'agent', '改好了，测试通过。')
+        return session
 
-    def dispatched(self, state='succeeded', *, once=False, **values):
-        """A task of Codex in the state, and its session."""
-        tasks, ident = self.server.tasks, 'card-' + uuid.uuid4().hex[:8]
-        session, sent = self.session(origin=ident, state='done', **values)
-        tasks.create(ident, 'codex', str(self.project), '修断线', 'read_only', requested_by={'kind': 'agent', 'run_id': 'chat-run',
-                     'character_id': self.server.character, 'conversation_id': self.server.history.conversations.active})
-        tasks.transition(ident, 'approved', mode='read_only', once=once)
-        tasks.transition(ident, 'running', session_id=session.session_id, result=None)
-        if state != 'running': tasks.transition(ident, state)
-        return ident, session, sent
+    def coding(self, *, once=False):
+        """Work of Codex that runs, and its session."""
+        ident = self.start(engine='codex', folder=str(self.project))['work_id']
+        for card in self.server.broker.pending():
+            self.server.broker.decide(card['request_id'], card['generation'], 'allow', mode=None if once else 'read_only')
+        return ident, self.worker(ident)
+
+    def ends(self, session, text='改好了，测试通过。'):
+        self.server.sessions.add_line(session, 'agent', text)
+        self.server.sessions.turn_ended(session, 'completed', text, run=session.run)
 
 
 class OldRowsTest(WorkListCase):
     """A store with rows of every kind and state that any version left."""
 
     def fill(self):
+        """The id of a conversation beside the active one, once agentd started with the rows."""
         db, runs, character = self.db, self.controller.store, self.server.character
         topic, other = self.server.history.conversations.active, 'f' * 32
         self.expected = {}
@@ -149,7 +141,8 @@ class OldRowsTest(WorkListCase):
                     task(ident, target, state, at)  # three rows of one moment
                     if target == 'character' and state != 'rejected':  # one whose run was kept no longer
                         run(state, ident, state=state if state in ('running', 'waiting_user') else 'completed')
-                    self.expected[ident] = shown, at
+                    # What agentd's end cut off is stopped once it starts again.
+                    self.expected[ident] = 'stopped' if shown == 'running' or shown == 'waiting' and target != 'character' else shown, at
                 at += 10
             for state in ('queued', 'running', 'waiting_user', 'succeeded', 'failed', 'cancelled', 'interrupted', 'needs_review'):
                 ident = 'job-' + state
@@ -170,7 +163,8 @@ class OldRowsTest(WorkListCase):
             task('character-else', 'character', 'succeeded', at); run('else', 'character-else', who='another')
             self.expected['character-else'] = 'done', at
             db.commit()
-        session, _ = self.session(state='idle', started_at=at, updated_at=at + 5)
+        make_coding_tasks_jobs(db)
+        session = self.session(state='idle', started_at=at, updated_at=at + 5)
         self.expected[session.session_id] = 'done', at
         return other
 
@@ -195,7 +189,7 @@ class OldRowsTest(WorkListCase):
         rows = {row['id']: row for row in self.works('?limit=100')}
         self.assertEqual({ident: rows[ident]['reason'] for ident in ('codex-denied', 'claude-expired', 'codex-interrupted', 'claude-verifying',
                                                                      'job-interrupted', 'codex-succeeded', 'character-cancelled')},
-                         {'codex-denied': 'denied', 'claude-expired': 'expired', 'codex-interrupted': 'restart', 'claude-verifying': 'restart',
+                         {'codex-denied': 'denied', 'claude-expired': 'expired', 'codex-interrupted': 'process_restarted', 'claude-verifying': 'process_restarted',
                           'job-interrupted': 'shutdown', 'codex-succeeded': None, 'character-cancelled': None})
         gone = rows['job-taken-back']
         self.assertEqual((gone['withdrawn'], gone['title'], gone['summary'], gone['files']), (True, '', '', []))
@@ -203,14 +197,38 @@ class OldRowsTest(WorkListCase):
         self.assertEqual((rows['codex-running']['engine'], rows['character-running']['engine'], rows['character-running']['run_id']),
                          ('codex', None, 'running'))
 
+    def test_what_a_coding_engine_did_before_goes_on_in_its_session_and_is_not_told_again(self):
+        self.controller.workspace.allow_folder(str(self.project), 'read_only')
+        topic, at = self.server.history.conversations.active, time.time()
+        asked = {'kind': 'agent', 'run_id': 'chat-run', 'character_id': self.server.character, 'conversation_id': topic,
+                 'added': [{'run_id': 'said', 'text': '标题改成蓝色'}]}
+        for ident in ('told', 'untold'):
+            session = self.session(origin=ident)
+            self.server.sessions.add_line(session, 'user', '修断线'); self.server.sessions.add_line(session, 'agent', '改好了。')
+            with self.db.lock:
+                self.db.execute("INSERT INTO tasks(task_id,target,cwd,title,mode,state,created_at,updated_at,requested_by) "
+                                "VALUES(?,'codex',?,'修断线','read_only','succeeded',?,?,?)", (ident, str(self.project), at, at, json.dumps(asked)))
+                for seq, kind in enumerate(('proposed', 'approved', 'running', 'succeeded'), 1):
+                    self.db.execute('INSERT INTO task_events VALUES(?,?,?,?,?)', (ident, seq, kind, at, '{"once": false}' if kind == 'approved' else None))
+                if ident == 'told': self.db.execute("INSERT INTO personal_delivery_events VALUES(?,0,'told',1,'role')", (told_id(f'told-{round(at * 1000)}'),))
+                self.db.commit()
+        for _ in range(2): make_coding_tasks_jobs(self.db)  # at every start
+        self.assertEqual([self.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0] for table in ('tasks', 'task_events', 'personal_jobs')], [0, 0, 2])
+        self.assertEqual([(row['id'], row['state'], row['engine'], row['session_id'], row['summary'], row['conversation_id'], row['started_at'])
+                          for row in self.works()], [(ident, 'done', 'codex', self.server.sessions.of_job(ident).session_id, '改好了。', topic, at)
+                                                     for ident in ('told', 'untold')])
+        self.assertEqual([work['job_id'] for work in self.server._ended_work()], ['untold'])
+        self.manage('send', said='再测一次', work_id='told')
+        session = self.server.sessions.of_job('told')
+        until(self, lambda: session.backend and session.backend.sent == ['标题改成蓝色\n再测一次'], HANG)
+
     def test_what_an_earlier_version_told_reads_as_before_and_is_not_told_again(self):
         job, run_id = self.report(), self.written()
         new = {row['id']: row for row in self.works()}
         runs = {'job:' + job['job_id']: job['run_id'], 'task:character-' + run_id: run_id}
         for work_id, run in runs.items():  # its task and its delivery, beside what is kept of it now
             title, [file] = new[work_id.partition(':')[2]]['title'], self.controller.workspace.run_artifacts(run)
-            self.server.tasks.create('character-' + run, 'character', '/tmp/x', title, 'workspace_write')
-            for state in ('approved', 'running', 'succeeded'): self.server.tasks.transition('character-' + run, state)
+            old_task(self.db, 'character-' + run, title)
             old_delivery(self.db, run, work_id, title, '写好了。', [{**file, 'opened_at': 1}])
         rows = {row['id']: row for row in self.works()}
         self.assertEqual({ident: (row['title'], row['state'], row['summary'], [file['opened'] for file in row['files']]) for ident, row in rows.items()},
@@ -233,14 +251,13 @@ class OldRowsTest(WorkListCase):
         self.assertFalse([ident for ident in hers if ident.startswith('own:')])
 
     def test_with_tasks_off_the_sessions_the_user_began_stay_and_take_words_and_a_stop(self):
-        self.fill()
-        session, sent = self.session(state='running')
+        session = self.session()
         with patch.dict(plugins.resolved, personal_agent=False, coding_sessions=True), patch.object(self.controller, 'jobs', None):
-            self.assertEqual([(work['id'], work['title'], work['state']) for work in self.works()], [(session.session_id, '修断线', 'running')])
+            self.assertEqual([(work['id'], work['title'], work['state']) for work in self.works()], [(session.session_id, '修断线', 'done')])
             path = f'/work/{session.session_id}'
             self.assertEqual(self.call('POST', path + '/send', {'text': '再测一次'}), {'id': session.session_id, 'sent': 'resumed'})
             self.assertEqual(self.call('POST', path + '/stop', {}), {'id': session.session_id, 'stopped': True})
-            self.assertEqual(sent, ['再测一次', 'stop'])
+            self.assertEqual((session.backend.sent, session.backend.interrupted), (['再测一次'], 1))
             self.call('POST', '/work/job-queued/stop', {}, status=404)
             self.assertEqual(self.call('POST', '/work', {'title': '周报', 'text': '写周报'}, status=409), {'error': 'plugin_off'})
         with patch.dict(plugins.resolved, personal_agent=False, coding_sessions=False):
@@ -339,8 +356,11 @@ class WorkItemTest(WorkListCase):
     def test_a_folder_taken_back_hides_what_work_in_it_made_and_keeps_its_name(self):
         scope = self.controller.workspace.allow_folder(str(self.project), 'read_only')
         job = self.report(scope_id=scope['scope_id'])
-        task, _, _ = self.dispatched()
-        alone, _, _ = self.dispatched(once=True)
+        alone = self.start(engine='codex', folder=str(self.project), changes_files=True)['work_id']
+        [card] = self.server.broker.pending()
+        self.server.broker.decide(card['request_id'], card['generation'], 'allow')
+        self.ends(self.worker(alone))
+        task, session = self.coding(); self.ends(session)
         shown = lambda ident: (self.work(ident)['title'], bool(self.work(ident)['summary']), len(self.work(ident)['files']),  # noqa: E731
                                self.work(ident)['withdrawn'])
         self.assertEqual((shown(job['job_id']), shown(alone)), (('周报', True, 1, False), ('修断线', True, 0, False)))
@@ -378,7 +398,7 @@ class WorkItemTest(WorkListCase):
         self.assertEqual(self.files_with('李四'), [])
 
     def test_a_session_the_lists_hide_shows_neither_its_folder_nor_what_it_said(self):
-        ident, _, _ = self.dispatched()
+        ident, session = self.coding(); self.ends(session)
         row = self.work(ident)
         self.assertEqual((row['folder'], row['summary'], row['engine']), (str(self.project), '改好了，测试通过。', 'codex'))
         with patch.object(self.server, '_session_rules', return_value=lambda row: True):
@@ -490,35 +510,51 @@ class WorkWordsTest(WorkListCase):
         self.assertEqual(outcome, [('cancelled', None)])
 
     def test_work_for_codex_is_stopped_while_the_coding_sessions_are_off(self):
-        ident, _, sent = self.dispatched('running', busy=True)
+        ident, session = self.coding()
         with patch.dict(plugins.resolved, coding_sessions=False):
             self.assertTrue(self.stop(ident))
-        self.assertEqual(sent, ['stop'])
+        self.assertEqual(session.backend.interrupted, 1)
 
     def test_work_for_codex_begins_only_with_the_user_s_yes_and_is_stopped_with_its_card(self):
         ident = self.start(engine='codex', folder=str(self.project))['work_id']
         self.assertEqual((self.work(ident)['state'], self.work(ident)['folder']), ('waiting', str(self.project)))
         self.assertEqual(self.send(ident, '批准', status=409, reply=None), {'error': 'not_started'})
-        self.assertEqual((len(self.server.broker.pending()), self.workers.created), (1, []))
+        self.assertEqual((len(self.server.broker.pending()), self.server.sessions.sessions), (1, {}))
         self.assertTrue(self.stop(ident))
         until(self, lambda: self.work(ident)['state'] == 'stopped', HANG)
-        self.assertEqual((self.server.broker.pending(), self.workers.created), ([], []))
+        self.assertEqual((self.server.broker.pending(), self.server.sessions.sessions), ([], {}))
+
+    def test_work_that_waits_for_its_yes_goes_with_its_conversation(self):
+        topic = self.server.history.conversations.active
+        self.start(engine='codex', folder=str(self.project))
+        self.delete_topic(topic)
+        self.assertEqual((self.server.broker.pending(), self.works()), ([], []))
 
     def test_a_coding_session_takes_words_and_the_stop(self):
-        ident, session, sent = self.dispatched('running', busy=True)
-        for answer, reply in (('noted', 'later'), ('started', 'resumed')):
-            self.answer = answer
-            self.assertEqual(self.send(ident, '再跑一次测试'), {'id': ident, 'sent': reply})
-        for answer, error in (('scope_revoked', 'scope_revoked'), ('archived', 'archived'), ('plugin_off', 'plugin_off'), ('failed', 'session_failed')):
-            self.answer = answer
-            self.assertEqual(self.send(ident, 'x', status=409, reply=None), {'error': error})
-        self.assertTrue(self.stop(ident))
-        self.assertEqual((sent[0], sent[-1]), ('再跑一次测试', 'stop'))
+        ident, session = self.coding()
         session.state = 'awaiting_approval'
         self.assertEqual(self.work(ident)['state'], 'waiting')
+        sent = session.backend.sent
+        self.assertEqual(self.send(ident, '再跑一次测试'), {'id': ident, 'sent': 'later'})
+        self.assertEqual(len(sent), 1)
+        self.ends(session)
+        until(self, lambda: sent[1:] == ['再跑一次测试'], HANG)  # the turn its end takes up
+        self.ends(session, '测试又过了。')
+        self.assertEqual((self.work(ident)['state'], self.work(ident)['summary']), ('done', '测试又过了。'))
+        self.assertEqual(self.send(ident, '标题改成蓝色'), {'id': ident, 'sent': 'resumed'})
+        until(self, lambda: sent[2:] == ['标题改成蓝色'], HANG)
+        self.assertTrue(self.stop(ident))
+        self.assertEqual((session.backend.interrupted, self.work(ident)['state']), (1, 'stopped'))
+        self.server.sessions.turn_ended(session, 'interrupted', None, run=session.run)
+        session.archived = True
+        self.assertEqual(self.send(ident, 'x', status=409, reply=None), {'error': 'archived'})
+        session.archived = False
+        self.call('POST', f"/agent/scopes/{self.controller.workspace.folder_scope(str(self.project))['scope_id']}/revoke", status=200)
+        self.assertEqual(self.send(ident, 'x', status=409, reply=None), {'error': 'scope_revoked'})
 
     def test_a_coding_session_whose_own_hook_asks_waits_for_the_user(self):
-        ident, session, _ = self.dispatched('running', busy=True, native_id='native-1')
+        ident, session = self.coding()
+        session.native_id = 'native-1'
         self.server.broker.open('codex', 'native-1', 'Bash', tool_summary='npm test')
         self.assertEqual(self.work(ident)['state'], 'waiting')
 

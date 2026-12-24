@@ -186,7 +186,7 @@ class StackViewTest(unittest.TestCase):
             self.settings["modes"].update(modes)
             self.assertEqual({k: c["presentation"]["mode"] for k, c in self.cards().items()}, shown)
         self.assertEqual({k: c["presentation"].get("note") for k, c in self.cards().items()}, {f"d-{n}": {
-            "kind": kind, "text": "周报", "session_id": None, "trace_id": None, "task_id": "job:j1"}
+            "kind": kind, "text": "周报", "session_id": None, "task_id": "job:j1"}
             for n, kind in ((1, "done"), (2, "error"))})
         self.assertTrue(self.view.presented("d-2", True))
         self.view.refresh()

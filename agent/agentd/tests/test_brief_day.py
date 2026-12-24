@@ -124,10 +124,10 @@ class BriefDayTest(unittest.TestCase):
         self.permissions['agent_sessions'] = True
         self.now = self.clock(12, day=21)
 
-        def task(ident, day, hour, session=None):
-            self.db.execute("INSERT INTO tasks (task_id,target,cwd,title,mode,state,session_id,created_at,updated_at,result_json)"
-                            " VALUES (?,'character','/w',?,'read_only','succeeded',?,0,?,?)",
-                            (ident, f'任务 {ident}', session, self.now, json.dumps({'run_id': f'run-{ident}'})))
+        def task(ident, day, hour):
+            self.db.execute("INSERT INTO tasks (task_id,target,cwd,title,mode,state,created_at,updated_at,result_json)"
+                            " VALUES (?,'character','/w',?,'read_only','succeeded',0,?,?)",
+                            (ident, f'任务 {ident}', self.now, json.dumps({'run_id': f'run-{ident}'})))
             self.db.execute("INSERT INTO task_events (task_id,seq,kind,at) VALUES (?,1,'succeeded',?)", (ident, self.clock(hour, day)))
         for n in range(6):
             task(f'old{n}', 0, 8 + n)
@@ -136,10 +136,10 @@ class BriefDayTest(unittest.TestCase):
         self.db.execute("INSERT INTO personal_deliveries (delivery_id,canonical_task_id,run_id,character_id,generation,state,outcome,"
                         "verification_source,title,payload,produced_at) VALUES ('d','job:j','run-old0','aster',1,'produced','succeeded',"
                         "'automatic_checks','周报',?,0)", (json.dumps({'artifacts': [{'path': 'out/周报.xlsx'}]}),))
-        def job(ident, *runs):
+        def job(ident, *runs, payload='{}'):
             """runs: the hour of each run's end."""
-            self.db.execute("INSERT INTO personal_jobs (job_id,title,state,run_id,result,created_at,updated_at) VALUES (?,?,'succeeded',?,?,0,?)",
-                            (ident, f'后台 {ident}', f'run-{ident}', '{"reply":"好了"}', self.now))
+            self.db.execute("INSERT INTO personal_jobs (job_id,title,state,run_id,payload,result,created_at,updated_at) VALUES (?,?,'succeeded',?,?,?,0,?)",
+                            (ident, f'后台 {ident}', f'run-{ident}', payload, '{"reply":"好了"}', self.now))
             for seq, hour in enumerate(runs, 1):
                 self.db.execute("INSERT INTO personal_job_events (event_id,job_id,seq,state,at) VALUES (?,?,?,'succeeded',?)",
                                 (f'{ident}-{seq}', ident, seq, self.clock(hour)))
@@ -147,10 +147,10 @@ class BriefDayTest(unittest.TestCase):
         job('filed', 16)
         task('character-bg-filed', 0, 16)  # an earlier version kept a task of a job's run too
         self.db.execute("INSERT INTO personal_job_runs (job_id,run_id,generation,created_at) VALUES ('filed','bg-filed',0,0)")
-        task('coded', 0, 20, session='own:1')
-        for ident in ('own:1', 'own:2'):
-            self.db.execute("INSERT INTO own_sessions (session_id, target, cwd, title, state, started_at, updated_at)"
-                            " VALUES (?, 'codex', '/w', '修测试', 'done', ?, ?)", (ident, self.clock(18), self.clock(19)))
+        job('coded', 20, payload='{"engine":"codex"}')
+        for ident, origin in (('own:1', 'coded'), ('own:2', None)):
+            self.db.execute("INSERT INTO own_sessions (session_id, origin, target, cwd, title, state, started_at, updated_at)"
+                            " VALUES (?, ?, 'codex', '/w', '修测试', 'done', ?, ?)", (ident, origin, self.clock(18), self.clock(19)))
         body = self.brief()
         self.assertEqual((body['items']['done']['today'], len(body['done'])), (10, 10))
         self.assertEqual(body['done'][0], {'id': 'old0', 'title': '任务 old0', 'at': self.clock(8), 'files': ['周报.xlsx']})

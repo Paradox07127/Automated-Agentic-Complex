@@ -26,10 +26,10 @@ def works(controller, work_id=None):
     return [{**work, 'state': WAITING if work['state'] == 'waiting' else work['state']} for work in work_list.works(controller, work_id)]
 
 
-def coding_session(server, work, cwd=None):
+def coding_session(server, work):
     """(the coding session that does the work, None when what it says must not reach her model; whether the user hides it)."""
     session = server.sessions and server.sessions.sessions.get(work['session_id'])
-    hidden = server._session_hidden({'source': work['engine'], 'cwd': session.cwd if session else cwd,
+    hidden = server._session_hidden({'source': work['engine'], 'cwd': work['cwd'],
                                      'session_id': session and session.native_id or work['session_id'] or ''})
     return session if not hidden and server.consent.snapshot()[0]['agent_sessions'] else None, hidden
 
@@ -39,7 +39,7 @@ def latest_step(controller, work):
     server = controller.server
     if work['state'] != 'running':
         return None
-    if work['kind'] == 'session':
+    if work['engine']:
         session, _ = coding_session(server, work)
         step = session and session.last_line
     else:
@@ -92,7 +92,7 @@ class WorkTurn:
         try:
             if not self.current():
                 raise ValueError('run_cancelled')
-            if not self.controller.server.tasks.open:
+            if not self.controller.takes_work:
                 raise ValueError('plugin_off')
             return self._start(args) if name == 'work_start' else self._manage(args)
         except ValueError as exc:
@@ -104,18 +104,16 @@ class WorkTurn:
         if found and 'error' in found:
             return found
         if engine:
-            run, writes = c.store.get(self.run_id), args.get('changes_files', False)
+            writes = args.get('changes_files', False)
             granted = c.workspace.folder_scope(found['cwd'], moded=True)
             mode = granted and granted['mode']
             if writes and mode == 'read_only': mode = None
             mask = server.egress.without_keys
-            work_id = server.dispatcher.propose(
-                engine, found['cwd'], mask(args['instruction']), mask(args['title']), utterance=mask(self.text)[:500],
-                cwd_from={'source': 'agent', 'project': args.get('folder'), 'matched': found['matched']},
-                requested_by={'kind': 'agent', 'run_id': self.run_id, 'character_id': self.character_id,
-                              'conversation_id': run['conversation_id'] if run else None},
-                mode=mode, changes_files=writes, allowed=lambda mode: c.workspace.allow_folder(found['cwd'], mode))
-            return {'work_id': work_id, 'state': 'running' if mode else WAITING, 'folder': found['cwd'],
+            job = c.job_runner.hand_over(
+                mask(args['title']), engine=engine, folder=found['cwd'], instruction=mask(args['instruction']), user_request=self.text,
+                mode=mode, changes_files=writes, cwd_from={'source': 'agent', 'project': args.get('folder'), 'matched': found['matched']},
+                source_run_id=self.run_id, character_id=self.character_id, shown=self.shown)
+            return {'work_id': job['job_id'], 'state': 'running' if mode else WAITING, 'folder': found['cwd'],
                     **({'mode': mode} if mode else {})}
         scope_id = self.scope_id
         # What the user attached to this chat is given already.
@@ -125,9 +123,9 @@ class WorkTurn:
             if granted is None:
                 outcome, reason = c.approvals.ask(
                     self.run_id, 'work_start', found['cwd'], title=localized(FOLDER_CARD, server.word_language()).format(found['cwd']),
-                    valid=lambda: self.current() and server.tasks.open)
+                    valid=lambda: self.current() and c.takes_work)
                 if outcome != 'allowed':
-                    return refusal(outcome, reason) if server.tasks.open else {'error': {'code': 'plugin_off'}}
+                    return refusal(outcome, reason) if c.takes_work else {'error': {'code': 'plugin_off'}}
                 granted = c.workspace.allow_folder(found['cwd'])
             scope_id = granted['scope_id']
         job = c.submit_job(args['title'], self.text, args['instruction'], scope_id, config=self.config,
@@ -160,9 +158,10 @@ class WorkTurn:
         # A session the lists hide lends no folder: neither by its project name nor as the focus.
         shown = [s for s in snapshot['sessions'] if not server._session_hidden(s)]
         paths = [s['cwd'] for s in shown if s.get('cwd')] + c.workspace.folders()
-        with server.tasks.lock:
-            paths += [row[0] for row in server.tasks.db.execute(
-                "SELECT cwd FROM own_sessions UNION SELECT cwd FROM tasks WHERE target!='character'").fetchall()]
+        with server.memory.lock:
+            paths += [row[0] for row in server.memory.db.execute(
+                "SELECT cwd FROM own_sessions UNION SELECT json_extract(payload,'$.folder') FROM personal_jobs"
+                " WHERE json_extract(payload,'$.folder') IS NOT NULL").fetchall()]
         front = snapshot['focus']['display_session']
         focused = next((s.get('cwd') for s in shown if s['display_session'] == front), None)
 
@@ -204,7 +203,7 @@ class WorkTurn:
             return {**self._public(work), 'stopped': work_list.stop(c, work)}
         sent, ident = work_list.send(c, work, self.text, args.get('text') or '', said_in=self.run_id, shown=self.shown, config=self.config,
                                      character_id=self.character_id, valid=self.current)
-        if work['kind'] != 'session' and sent != 'here': self.spawned.append(ident)
+        if not work['engine'] and sent != 'here': self.spawned.append(ident)
         if sent == 'here':
             return {'work_id': work['id'], 'title': work['title'], 'message': SENT[sent]}
         if sent in ('answered', 'resumed'):
@@ -219,18 +218,14 @@ class WorkTurn:
 
     def _read(self, work):
         c, server = self.controller, self.controller.server
-        if work['kind'] == 'session':
-            task = server.tasks.get(work['id'])
-            session, hidden = coding_session(server, work, task['cwd'])
-            said = server.sessions.lines(session.session_id, 0)[0] if session else ()
-            reply = next((line['text'] for line in reversed(said) if line['role'] in ('agent', 'error')), None)
-            files = []
-            detail = {'folder': None if hidden else task['cwd'], 'mode': task['mode'], 'reason': (task['result'] or {}).get('reason')}
-        else:
-            files = [file for run_id in work['runs'] for file in c.workspace.run_artifacts(run_id)]
-            job = c.jobs.store.get(work['id'], private=True) if work['kind'] == 'job' else None
-            result = (job['result'] if job else work['result']) or {}
-            reply, detail = result.get('reply') or c.store.answer(work['runs'][-1]), {'reason': result.get('error') or result.get('reason')}
-            if job and job['run_id'] in (job['payload'] or {}).get('unsaid', ()): reply = None  # it may repeat words since taken back
+        files = [file for run_id in work['runs'] for file in c.workspace.run_artifacts(run_id)]
+        job = c.jobs.store.get(work['id'], private=True) if work['kind'] == 'job' else None
+        result = (job['result'] if job else work['result']) or {}
+        reply, detail = result.get('reply') or c.store.answer(work['runs'][-1]), {'reason': result.get('error') or result.get('reason')}
+        if work['engine']:
+            session, hidden = coding_session(server, work)
+            detail.update(folder=None if hidden else work['cwd'], mode=job['payload']['mode'])
+            reply = None if session is None else server.sessions.last_text(session.session_id) if work['state'] in OPEN else reply
+        if job and job['run_id'] in (job['payload'] or {}).get('unsaid', ()): reply = None  # it may repeat words since taken back
         return {**self._public(work), **{key: value for key, value in detail.items() if value},
                 **({'result': reply[:4000]} if reply else {}), 'files': [file['absolute_path'] for file in files[:12]]}

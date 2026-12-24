@@ -112,13 +112,13 @@ def _failed_runs(agent, rows, since, stop):
 
 
 def _agent_work(server, rows, since, stop, failing, finished, errors):
-    """Her background jobs, and the tasks that Claude Code and Codex or an earlier version's chats have. failing: the work whose run tells
-    its error."""
+    """Her jobs, and the tasks an earlier version's chats have. failing: the work whose run tells its error."""
     from character_agent.services.work_list import run_files
-    jobs = rows("SELECT e.at,e.state,job_id,j.title,j.run_id,COALESCE(json_extract(j.result,'$.error'),json_extract(j.result,'$.reason'))"
+    jobs = rows("SELECT e.at,e.state,job_id,j.title,CASE WHEN json_extract(j.payload,'$.engine') IS NULL THEN j.run_id END,"
+                "COALESCE(json_extract(j.result,'$.error'),json_extract(j.result,'$.reason'))"
                 " FROM personal_job_events e JOIN personal_jobs j USING(job_id)"
                 " WHERE e.state IN ('succeeded','needs_review','failed') AND e.at>=? AND e.at<?", (since, stop))
-    files = run_files(server, [run_id for *_, run_id, _ in jobs])
+    files = run_files(server, [run_id for *_, run_id, _ in jobs if run_id])
     for at, state, job_id, title, run_id, reason in jobs:
         if state != 'failed':
             finished(job_id, title, at, [_name(file['path']) for file in files.get(run_id, ())])
@@ -179,7 +179,7 @@ def _coding_sessions(server, rows, since, stop, finished, errors):
         errors.append(_error('session', f'{source}:{ident}', at, session_id=f'{source}:{ident}'))
     for source, ident, title, at, state, session_id, task_id in rows(
             "SELECT target,COALESCE(native_id,session_id),title,updated_at,state,session_id,"
-            "(SELECT task_id FROM tasks t WHERE t.session_id=own_sessions.session_id ORDER BY t.updated_at DESC LIMIT 1) FROM own_sessions"
+            "(SELECT job_id FROM personal_jobs WHERE job_id=origin) FROM own_sessions"
             " WHERE state IN ('done','error') AND updated_at>=? AND updated_at<? AND started_at<?", (since, stop, stop)):
         if state == 'done':
             finished(task_id or session_id, title, at)

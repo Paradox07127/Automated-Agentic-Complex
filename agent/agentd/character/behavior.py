@@ -6,7 +6,7 @@ POINTS = ("_state_pointfront_start", "_state_point3_start", "_state_pointsword_s
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
 MOOD_FOR = 20 * 60.0  # seconds the last result holds her mood
-HAPPY = {"dispatch_done", "session_done", "job_done"}
+HAPPY = {"session_done", "job_done"}
 # (category, macOS bundle ids and the ids under them, Windows exe or AUMID package names); only it reaches the model
 APPS = (
     ("coding", ("com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"), ("code.exe", "code - insiders.exe")),

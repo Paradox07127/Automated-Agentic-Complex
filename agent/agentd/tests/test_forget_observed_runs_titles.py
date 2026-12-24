@@ -1,7 +1,7 @@
 """Clearing what was seen, with the character agent on or off, leaves no copy of the words in her work memory, the rows an
 earlier version kept of it, the job rows, or a run that went on from one by its checkpoint, and leaves the others alone."""
 import json
-from support import old_delivery
+from support import old_delivery, old_task
 import test_character_agent_integration as base
 
 
@@ -22,16 +22,16 @@ class LifecycleForgetTests(base.IntegrationFixture):
     def leaves_nothing_of_what_was_seen(self, forget):
         store, active = self.controller.store, self.server.history.conversations.active
         seen = [{'source': 'observations'}]
+        titles = {}
         def task(task_id, title):
-            self.server.tasks.create(task_id, 'character', str(self.root), title, 'workspace_write')
-            for state in ('approved', 'running', 'succeeded'): self.server.tasks.transition(task_id, state)
+            old_task(self.db, task_id, title); titles[task_id] = title
         def run(ident, task_id, dependencies=(), source=None):
             store.begin(ident, active, self.server.character, 0, delivery_eligible=True)
             store.item({'run_id': ident, 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
                         'summary': 'SAID ' + ident, 'text': 'SAID ' + ident})
             if source or not dependencies: store.checkpoint(ident, task_id, {'source_run_id': source})
             store.finish(ident, 'completed', task_id=task_id, dependencies=dependencies)
-            old_delivery(self.db, ident, 'task:' + task_id, self.server.tasks.get(task_id)['title'],
+            old_delivery(self.db, ident, 'task:' + task_id, titles[task_id],
                          'SUMMARY ' + ident if ident == 'r-kept' else 'PRIVATE SUMMARY ' + ident)
         task('t-seen', 'PRIVATE SEEN TITLE')
         run('r-seen', 't-seen', seen)

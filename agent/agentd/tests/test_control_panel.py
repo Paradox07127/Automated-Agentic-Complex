@@ -12,11 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.error_record import failure
 from personal.history import History
 from personal.memory import Memory
-from sessions.tasks import TaskLedger
 from sessions.own import OwnSession, SessionManager
 from infra.store import open_store
 from character_agent.services.store import RunStore
-from support import give_stores, old_delivery
+from support import give_stores, old_delivery, old_task
 import test_server
 
 
@@ -128,13 +127,8 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.addCleanup(runs.close)
         memory = Memory(self.history.db, lock=self.history.lock)
         jobs = JobStore(memory)
-        task_db = open_store(self.path)
-        self.addCleanup(task_db.close)
-        tasks = TaskLedger(task_db)
-        for ident, target in (('chat', 'character'), ('coding', 'codex')):
-            tasks.create(ident, target, self.tmp.name, ident.upper(), 'workspace_write')
-            for state in ('approved', 'running', 'succeeded'):
-                tasks.transition(ident, state)
+        old_task(self.history.db, 'chat', 'CHAT')
+        self.history.db.execute("INSERT INTO task_events(task_id,seq,kind,at) VALUES('chat',1,'succeeded',1)")
         runs.begin('run-chat', conversation['id'], 'aster', 1, delivery_eligible=True)
         runs.finish('run-chat', 'completed', task_id='chat', result={'artifacts': []})
         old_delivery(self.history.db, 'run-chat', 'task:chat', 'CHAT', conversation_id=conversation['id'])
@@ -146,9 +140,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         count = lambda table: self.history.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
         self.assertEqual((count('personal_deliveries'), count('personal_delivery_events')), (0, 0))
         self.assertEqual([r[0] for r in self.history.db.execute('SELECT run_id FROM personal_job_runs')], [live['run_id']])
-        self.assertIsNone(tasks.get('chat'))
-        self.assertEqual(task_db.execute("SELECT COUNT(*) FROM task_events WHERE task_id='chat'").fetchone()[0], 0)
-        self.assertIsNotNone(tasks.get('coding'))
+        self.assertEqual((count('tasks'), count('task_events')), (0, 0))
 
     def test_owned_session_management_persists_and_prevents_resurrection(self):
         session = OwnSession('claude', self.tmp.name, 'original')
@@ -184,7 +176,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         body = {'expected_version': item['revision']}
         runs = self.server.runs
         runs.begin('turn-original', item['id'], self.server.character, 1)
-        TaskLedger(self.history.db, lock=self.history.lock).create('task-original', 'character', self.tmp.name, 'TITLE', 'workspace_write')
+        old_task(self.history.db, 'task-original', 'TITLE')
         runs.finish('turn-original', 'completed', task_id='task-original')
         self.server.character_agent = SimpleNamespace(store=runs, jobs=None, busy=lambda: False, _lock=threading.RLock(),
             runtime=None, _runtime_config=None, on_configured=None, close=lambda: None, end_waiting=lambda ident: None)
@@ -208,7 +200,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(self.request('DELETE', path, body), (200, {'deleted': True}))
         self.assertEqual(self.history.search('original', self.server.character, 5), [])
         self.assertNotIn(item['id'], [c['id'] for c in self.conversations()])
-        self.assertIsNone(TaskLedger(self.history.db, lock=self.history.lock).get('task-original'))
+        self.assertEqual(self.history.db.execute('SELECT * FROM tasks').fetchall(), [])
         self.assertNotIn('deleted trace', str(self.server.trace.turn(trace['trace_id'], with_text=True)))
         self.assertNotIn('deleted trace', str(self.server.diag.since(0)))
         self.assertNotIn('deleted item', str(self.server.feed.since(0)))

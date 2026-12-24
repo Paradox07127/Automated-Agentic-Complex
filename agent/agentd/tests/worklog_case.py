@@ -16,7 +16,6 @@ from models.usage import UsageMeter
 from personal.episodes import Episodes
 from personal.memory import Memory
 from personal.worklog import WorkLog
-from sessions.tasks import TaskLedger
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 
@@ -88,7 +87,7 @@ class WorkLogCase(unittest.TestCase):
         self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "screenshots",
                                           "background_screenshots"), True)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, tasks=TaskLedger(self.db, lock=self.lock), runs=self.runs, timeline=None, episodes=Episodes(self.db, self.lock),
+                         models=None, attention=None, runs=self.runs, timeline=None, episodes=Episodes(self.db, self.lock),
                          spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
                          consent=NS(snapshot=lambda: (self.permissions, 0)),
                          kept_allowed=lambda requires: all(self.permissions.get(kind) for kind in requires),

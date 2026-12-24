@@ -406,7 +406,7 @@ class WorkLogService:
     def _own_tasks(self, begin, end):
         """The work of this character that moved between begin and end, newest first; one whose words were taken back has no title."""
         recent = takewhile(lambda work: work["state"] in work_list.OPEN or work["at"] >= begin, work_list.rows(self.server, sessions=False))
-        return sorted((work for work in recent if work["kind"] != "session" and work["title"] and begin <= work["at"] < end
+        return sorted((work for work in recent if not work["engine"] and work["title"] and begin <= work["at"] < end
                        and work["character_id"] == self.server.character), key=lambda work: -work["at"])[:OWN_TASKS]
 
     def _week_material(self, monday):

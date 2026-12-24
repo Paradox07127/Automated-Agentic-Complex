@@ -47,7 +47,7 @@ class MomentTest(unittest.TestCase):
                 for ts in range(701):
                     now.coarse({"ts": float(ts), "idle_s": 10.0, **beat})
                 moment = gate.moment()
-                self.assertEqual([self.answer(gate, "reminder_due", "P0"), self.answer(gate, "dispatch_done", "P1"),
+                self.assertEqual([self.answer(gate, "reminder_due", "P0"), self.answer(gate, "task_interrupted", "P1"),
                                   self.answer(gate, "comment", "P2"), moment.ring, moment.look], expected)
 
     def test_only_her_own_lines_stop_with_speaking_first_switched_off(self):

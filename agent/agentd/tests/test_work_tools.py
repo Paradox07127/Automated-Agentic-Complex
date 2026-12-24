@@ -20,10 +20,11 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
+from sessions.own import SessionManager
 from support import enable_plugins, give_stores, HANG, dev_character, link_dir, model_services, until
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
-from test_dispatch import FakeSessions
+from test_server import FakeProcess
 
 
 class WorkToolTests(unittest.TestCase):
@@ -48,9 +49,10 @@ class WorkToolTests(unittest.TestCase):
         self.addCleanup(self.controller.close)
         self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
-        self.server.dispatcher.tasks = self.server.tasks
-        self.workers = FakeSessions()
-        self.server.dispatcher.sessions = self.workers
+        for backend in ('ClaudeBackend', 'CodexBackend'): self.enterContext(patch('sessions.own.' + backend, FakeProcess))
+        workers = self.server.sessions = SessionManager(self.server.broker, self.server.announce, self.root, 'http://127.0.0.1:48810', 'hook', store=self.db)
+        workers.on_job_turn = self.controller.job_runner.coding_turn_ended
+        self.addCleanup(workers.close, 0)
         self.addCleanup(self.server.broker.cancel_all)
         self.project = self.root / 'Endfield'
         self.project.mkdir()
@@ -76,6 +78,13 @@ class WorkToolTests(unittest.TestCase):
 
     def manage(self, action, said='', **args):
         return self.tool('work_manage', said, action=action, **args)
+
+    def worker(self, ident):
+        """The session that does the work, once it was sent it."""
+        def begun():
+            session = self.server.sessions.of_job(ident)
+            return session and session.backend and session.backend.sent and session
+        return until(self, begun, HANG)
 
     def test_on_windows_a_folder_named_as_a_stream_or_with_a_trailing_dot_of_a_secret_one_is_rejected(self):
         from character_agent.services.work import WorkTurn
@@ -111,18 +120,17 @@ class WorkToolTests(unittest.TestCase):
 
     def test_a_folder_asks_once_and_again_after_the_user_took_it_back(self):
         first = self.start(engine='codex', folder=str(self.project))
-        self.assertEqual((first['state'], self.workers.created), ('waiting for the user', []))
+        self.assertEqual((first['state'], self.server.sessions.sessions), ('waiting for the user', {}))
         [card] = self.server.broker.pending()
         self.server.broker.decide(card['request_id'], card['generation'], 'allow', mode='workspace_write')
-        self.assertTrue(self.workers.done.wait(HANG))
-        scope = until(self, lambda: self.controller.workspace.folder_scope(str(self.project)))
-        self.workers.done.clear()
+        began = [self.worker(first['work_id'])]
+        scope = self.controller.workspace.folder_scope(str(self.project))
         inside = self.project / 'web'; inside.mkdir()
         second = self.start(engine='claude', folder=str(inside), title='登录 密码：hunter22secret', instruction='用 密码：hunter22secret 登录')
-        self.assertTrue(self.workers.done.wait(HANG))
-        self.assertEqual(self.server.tasks.get(second['work_id'])['title'], '登录 密码：[已遮蔽:密钥]')
-        self.assertEqual(self.workers.created[-1][-1], '用 密码：[已遮蔽:密钥] 登录')
-        self.assertEqual((second['state'], second['mode'], self.workers.modes), ('running', 'workspace_write', ['workspace_write'] * 2))
+        began.append(self.worker(second['work_id']))
+        self.assertEqual(self.controller.jobs.store.get(second['work_id'])['title'], '登录 密码：[已遮蔽:密钥]')
+        self.assertEqual(began[-1].backend.sent, ['用 密码：[已遮蔽:密钥] 登录'])
+        self.assertEqual((second['state'], second['mode'], [session.mode for session in began]), ('running', 'workspace_write', ['workspace_write'] * 2))
         self.assertEqual(self.server.broker.pending(), [])
         self.controller.workspace.revoke_scope(scope['scope_id'])
         self.assertEqual(self.start(engine='codex', folder='Endfield')['state'], 'waiting for the user')
@@ -140,24 +148,20 @@ class WorkToolTests(unittest.TestCase):
 
     def allow(self, **mode):
         [card] = self.server.broker.pending()
-        self.workers.done.clear()
         self.server.broker.decide(card['request_id'], card['generation'], 'allow', **mode)
-        self.assertTrue(self.workers.done.wait(HANG))
-        return card['dispatch']['mode']
+        return card['dispatch']['mode'], self.worker(card['request_id']).mode
 
     def test_a_yes_that_chose_no_mode_covers_that_work_alone_and_only_reads(self):
         self.start(engine='codex', folder=str(self.project), changes_files=True)
-        self.allow()
-        self.assertEqual(self.workers.modes, ['read_only'])
+        self.assertEqual(self.allow(), ('workspace_write', 'read_only'))
         self.assertEqual(self.start(engine='codex', folder=str(self.project))['state'], WAITING)
 
     def test_work_that_must_change_files_asks_again_in_a_folder_the_user_lets_it_only_read(self):
         self.start(engine='codex', folder=str(self.project))
-        self.assertEqual(self.allow(mode='read_only'), 'read_only')
+        self.assertEqual(self.allow(mode='read_only'), ('read_only', 'read_only'))
         self.assertEqual(self.start(engine='codex', folder=str(self.project))['mode'], 'read_only')
-        until(self, lambda: len(self.workers.created) == 2, HANG)  # else its start is taken for that of the next
         self.assertEqual(self.start(engine='codex', folder=str(self.project), changes_files=True)['state'], WAITING)
-        self.assertEqual(self.allow(mode='workspace_write'), 'workspace_write')
+        self.assertEqual(self.allow(mode='workspace_write'), ('workspace_write', 'workspace_write'))
         self.assertEqual(self.start(engine='codex', folder=str(self.project), changes_files=True)['mode'], 'workspace_write')
 
     def test_what_the_user_chose_for_a_folder_is_not_changed_by_a_later_choice_for_the_one_around_it(self):
@@ -614,23 +618,21 @@ class WorkToolTests(unittest.TestCase):
         ident = self.start(engine='codex', folder=str(self.project))['work_id']
         self.assertTrue(self.manage('stop')['stopped'])
         self.assertEqual(self.server.broker.pending(), [])
-        until(self, lambda: self.server.tasks.get(ident)['state'] == 'cancelled', HANG)
-        self.assertEqual(self.workers.created, [])
+        self.assertEqual((self.controller.jobs.store.get(ident)['state'], self.server.sessions.sessions), ('cancelled', {}))
 
     def test_a_coding_session_that_waits_for_a_card_of_its_own_is_stopped(self):
         ident = self.start(engine='codex', folder=str(self.project))['work_id']
-        self.server.tasks.transition(ident, 'approved')
-        self.server.tasks.transition(ident, 'running', session_id='own:1')
-        stopped, told = [], []
-        self.server.sessions = SimpleNamespace(sessions={'own:1': SimpleNamespace(state='awaiting_approval', last_line=None)},
-                                               interrupt=lambda ident: stopped.append(ident) or 'interrupted',
-                                               pass_on=lambda ident, text, run_id: told.append(text) or 'noted')
-        self.addCleanup(setattr, self.server, 'sessions', None)
+        self.allow(mode='read_only')
+        session = self.worker(ident)
+        session.state = 'awaiting_approval'
         self.assertEqual(self.manage('read')['works'][0]['state'], WAITING)
         self.manage('send', said='登录用 密码：hunter22secret')
-        self.assertEqual(told, ['登录用 密码：[已遮蔽:密钥]'])
         self.assertTrue(self.manage('stop')['stopped'])
-        self.assertEqual(stopped, ['own:1'])
+        self.assertEqual(session.backend.interrupted, 1)
+        self.server.sessions.turn_ended(session, 'interrupted', None, run=session.run)
+        self.manage('send', said='接着做', work_id=ident)
+        until(self, lambda: len(session.backend.sent) == 2, HANG)
+        self.assertEqual(session.backend.sent[1], '登录用 密码：[已遮蔽:密钥]\n接着做')
 
     def test_a_line_she_starts_herself_starts_and_stops_no_work(self):
         with patch.object(self.controller.jobs, 'start'):

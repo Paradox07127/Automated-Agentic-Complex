@@ -357,15 +357,16 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 前台一轮、两个后台执行槽和一个安静语义槽分开管理；用户正等着的小模型问题不占这个槽，也不排队。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
 - 原用户要求作为用户输入，模型生成的分工作为观察资料。后台不能递归扇出，不能扩大原范围。
 - 对话用两个工具管她手上的活（`services/work.py`）：`work_start` 交出一件，由她自己在后台做，或由用户的 Claude Code、Codex 做（`engine`）；`work_manage` 读、送一句话、停。每轮的材料里列出最近的活和 `work_id`；没给 `work_id` 时，只有一件可能才动，否则返回候选让她问用户。
-- 每件活只存一处：后台任务是 `agentd.sqlite` 的一行 `personal_jobs`，结果、说过的时间（`told_at`）和打开过的文件（`opened`）都在它的 `result` 里；对话里写文件或动桌面的一轮只存在 `runs.sqlite`，标题取自检查点的 `goal`，状态和打开过的文件取自运行的结果，同一件的几轮 `task_id` 相同；Claude Code 和 Codex 的任务是 `tasks` 的一行，说过的记号在 `personal_delivery_events`。`tasks` 里她自己的行和 `personal_deliveries` 是旧版本留下的，只读、清理，不再新增。由后台任务接着做的一轮，任务的 `job_id` 由那一轮的 `run_id` 算出，列表据此只列任务。
-- 任务页的接口是 `/work`，和这两个工具共用 `services/work_list.py`。`GET /work` 把后台任务、对话里写文件或动桌面的一轮、Claude Code 和 Codex 的任务、没有派活卡的旧会话排成一个列表，只有六种状态：`queued`、`running`、`waiting`、`done`、`failed`、`stopped`；没结束的在前，每页只为这一页的行读运行和文件。`GET /work/:id/steps` 给步骤和失败原因；`POST /work` 新建后台任务；`POST /work/:id/send` 送一句话，对话里的任务会由一件新的后台任务接着做，回答里的 `id` 就是它；`POST /work/:id/stop` 停止任何一种；`POST /work/:id/opened` 记下打开过的文件。只开「智能体会话」时，它只有用户自己开的会话，不能新建。
+- 每件活只存一处：后台任务是 `agentd.sqlite` 的一行 `personal_jobs`，结果、说过的时间（`told_at`）和打开过的文件（`opened`）都在它的 `result` 里；对话里写文件或动桌面的一轮只存在 `runs.sqlite`，标题取自检查点的 `goal`，状态和打开过的文件取自运行的结果，同一件的几轮 `task_id` 相同；Claude Code 和 Codex 做的也是后台任务，`payload` 里多 `engine`、`folder` 和用户允许的 `mode`；做它的会话在 `own_sessions`，`origin` 是 `job_id`。`tasks` 和 `personal_deliveries` 是旧版本留下的对话里的活，只读、清理，不再新增；旧版本记在 `tasks` 里的 Claude Code、Codex 任务在启动时改成后台任务（`make_coding_tasks_jobs`）。由后台任务接着做的一轮，任务的 `job_id` 由那一轮的 `run_id` 算出，列表据此只列任务。
+- 任务页的接口是 `/work`，和这两个工具共用 `services/work_list.py`。`GET /work` 把后台任务（Claude Code 和 Codex 做的也在内）、对话里写文件或动桌面的一轮、用户自己开的会话排成一个列表，只有六种状态：`queued`、`running`、`waiting`、`done`、`failed`、`stopped`；没结束的在前，每页只为这一页的行读运行和文件。`GET /work/:id/steps` 给步骤和失败原因；`POST /work` 新建后台任务；`POST /work/:id/send` 送一句话，对话里的任务会由一件新的后台任务接着做，回答里的 `id` 就是它；`POST /work/:id/stop` 停止任何一种；`POST /work/:id/opened` 记下打开过的文件。只开「智能体会话」时，它只有用户自己开的会话，不能新建。
 - 收回原话后，列表不再给标题、结果和文件（`withdrawn`）；撤销文件夹后不再给结果和文件，标题留着。用户隐藏的会话不给文件夹和它说的话。
 - `work` 事件（`id`、`state`、`run_id`、`conversation_id`）在状态变化或删除时发，删除后 `state` 为 null；一次可能动到很多件时（收回原话、删对话、清空历史、撤销文件夹）只发一个，四项都是 null，听的人重读列表；结束那一次在结果存好之后才发。桌面的完成卡（`daemon/stack_view.py`）也听它，从同一个列表取刚结束的活。
 - `GET /conversations/:id/turns` 的一轮写过文件时带 `files`；汇报后台任务的那一轮带那件任务写的文件。Claude Code 和 Codex 的任务没有文件清单。
-- 送话：正在做的由 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话总是在当前这一轮之后接着做；没送出的话存在它的任务里，和说它的那一轮一起删。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
+- 送话：正在做的由 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话总是在当前这一轮之后接着做。没送出的话都存在它的任务里，和说它的那一轮一起删。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
 - 文件夹第一次用时出一张卡，允许后记在工作区授权里（`WorkspaceService.allow_folder`），连同「只看」还是「可以改」；之后同一文件夹和它里面的文件夹直接开始，直到用户在功能页撤销。撤销时中断在里面做的 Claude Code、Codex 会话；会话每一轮开始前都再查一次授权，没有就不送（`scope_revoked`）。只批准那一件活的，那件活可以做完。
-- 关掉 `personal_agent` 时先关 `TaskLedger.open`，再撤派活卡、停会话和后台任务；开始一件活的每个入口都读它，关着就回 `plugin_off`。再打开时，因此暂停的接着做。
-- 她交出去的活（后台任务、定时任务、Claude Code 和 Codex 的任务）完成、失败或被应用重启打断后，由 `daemon/announce.py` 的 `_tell_work` 告诉用户：每次结束只说一次（后台任务记在 `JobStore.told`），用她自己的话写进那件活所在的对话。静音、免打扰、开会和隐藏只决定出不出声；免打扰、开会和隐藏时 `line` 事件带 `quiet`，桌面不出气泡。她或用户在说话时先等着；用户离开、锁屏、电脑睡眠，或全屏看视频、玩游戏时，等他回来或看完再写、再说（`Moment.waits`）。没有模型可用、或没允许把会话内容给模型、或用户隐藏了那个会话时，写一句固定的话。那个角色已经换下时，这句只写进她的对话，不由现在的角色说。
+- Claude Code、Codex 的任务由 `JobRunner.hand_over` 建立：文件夹还没允许时停在 `waiting_user`，出一张派活卡，用户允许才排队；卡片没点时，应用重启或功能再打开后重新出。它由单独的一个执行线程开工，只负责把话送进会话，不占她自己的两个执行槽；会话这一轮结束时 `coding_turn_ended` 写下结果。
+- 关掉 `personal_agent` 时先停任务的协调器，再停会话和后台任务、撤派活卡；开始一件活的每个入口都读 `takes_work`，关着就回 `plugin_off`。再打开时，因此暂停的接着做。
+- 她交出去的活（后台任务、定时任务、Claude Code 和 Codex 的任务）完成、失败或被应用重启打断后，由 `daemon/announce.py` 的 `_tell_work` 告诉用户：每次结束只说一次（记在 `JobStore.told`），用她自己的话写进那件活所在的对话。静音、免打扰、开会和隐藏只决定出不出声；免打扰、开会和隐藏时 `line` 事件带 `quiet`，桌面不出气泡。她或用户在说话时先等着；用户离开、锁屏、电脑睡眠，或全屏看视频、玩游戏时，等他回来或看完再写、再说（`Moment.waits`）。没有模型可用、或没允许把会话内容给模型、或用户隐藏了那个会话时，写一句固定的话。那个角色已经换下时，这句只写进她的对话，不由现在的角色说。
 - 屏幕协作交出去的活挂在当前话题上，做完在那里汇报。
 
 ### 日报和周报

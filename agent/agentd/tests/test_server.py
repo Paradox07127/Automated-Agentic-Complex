@@ -390,20 +390,20 @@ class FeedServerCase(unittest.TestCase):
 
 
 class FeedTest(FeedServerCase):
-    def announce_dispatch(self, kind):
+    def announce_end(self, kind):
         self.server.announce({"ts": 1.0, "level": "P1", "kind": kind, "headline": "h",
                               "project": "-Users-me-repo", "session_id": "S1", "detail": None})
 
     def test_feed_resumes_after_last_event_id(self):
         conn, response = self.open_feed()
-        self.announce_dispatch("dispatch_failed")
+        self.announce_end("task_interrupted")
         first = self.next_event(response)
         conn.close()
-        self.announce_dispatch("dispatch_done")
+        self.announce_end("session_failed")
         conn, response = self.open_feed({"Last-Event-ID": first["id"]})
         second = self.next_event(response)
         conn.close()
-        self.assertEqual(json.loads(second["data"])["kind"], "dispatch_done")
+        self.assertEqual(json.loads(second["data"])["kind"], "session_failed")
         epoch, _, seq = first["id"].rpartition("-")
         self.assertEqual(second["id"], f"{epoch}-{int(seq) + 1}")
 

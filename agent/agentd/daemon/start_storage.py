@@ -1,10 +1,12 @@
+import json
 import shutil
+import uuid
 
 from character.desk_log import DeskLog
 from character.focus import Focus
 from character.proactive_log import ProactiveLog
 from character_agent.services.store import RunStore
-from character_agent.services.work_list import changed
+from daemon.announce import told_id
 from daemon.error_record import RESTARTED
 from infra import paths, plugins
 from infra.store import open_activity
@@ -17,7 +19,6 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.worklog import WorkLog
 from sessions.coding_log import CodingLog
-from sessions.tasks import TaskLedger
 from traces.trace_store import TraceStore
 
 
@@ -53,6 +54,50 @@ def follow_work_records(memory):
                               f"day_summaries.sources) s WHERE d.id = s.value AND d.{typed})")):
             memory.db.execute(f"UPDATE {table} SET {without} WHERE {typed} AND {where}")
         memory.db.commit()
+
+
+def make_coding_tasks_jobs(db):
+    """What Claude Code and Codex did for her, which an earlier version kept as tasks, becomes jobs, each once and under its own id. Of
+    the tasks of its chats, which stay, one its end cut off is told as that."""
+    never = {"proposed": "expired", "approved": "expired", "expired": "expired", "denied": "denied"}
+    with db.lock, db:
+        db.execute("UPDATE tasks SET state='interrupted' WHERE target='character'"
+                   " AND state IN ('proposed','approved','running','returned','verifying','denied','expired')")
+        told = {row[0] for row in db.execute("SELECT delivery_id FROM personal_delivery_events WHERE state='told'")}
+        for ident, engine, folder, title, mode, state, created, updated, result, asked in db.execute(
+                "SELECT task_id,target,cwd,title,mode,state,created_at,updated_at,result_json,requested_by FROM tasks"
+                " WHERE target!='character'").fetchall():
+            result, asked = json.loads(result or "null") or {}, json.loads(asked or "null") or {}
+            lines = "SELECT text FROM own_session_lines JOIN own_sessions USING(session_id) WHERE origin=? AND role IN "
+            first = db.execute(lines + "('user') ORDER BY own_session_lines.seq LIMIT 1", (ident,)).fetchone()
+            last = db.execute(lines + "('agent','error') ORDER BY own_session_lines.seq DESC LIMIT 1", (ident,)).fetchone()
+            allowed = db.execute("SELECT json_extract(attrs_json,'$.once') FROM task_events WHERE task_id=? AND kind='approved'", (ident,)).fetchone()
+            conversation = db.execute("SELECT id FROM conversations WHERE id=?", (asked.get("conversation_id"),)).fetchone()
+            if state in never:
+                state, result = "cancelled", {"reason": never[state]}
+            elif state in ("running", "waiting_user", "returned", "verifying") or state == "interrupted" and not result:
+                state, result = "interrupted", {"reason": "process_restarted"}
+            if last:
+                result["reply"] = last[0]
+            if told_id(f"{ident}-{round(updated * 1000)}") in told:
+                result["told_at"] = updated
+            payload = {"engine": engine, "folder": folder, "mode": mode if allowed else None, "once": bool(allowed and allowed[0] != 0),
+                       "instruction": first[0] if first else title, "user_request": first[0] if first else title, "shown": "",
+                       "changes_files": mode == "workspace_write", "cwd_from": None, "begun": first is not None,
+                       "source_run_id": asked.get("run_id"), "character_id": asked.get("character_id"),
+                       "added": [{"id": uuid.uuid4().hex, "run_id": word["run_id"], "said": word["text"], "meant": "", "unread": True}
+                                 for word in asked.get("added", ())]}
+            run_id = "bg-" + uuid.uuid4().hex
+            db.execute("INSERT INTO personal_jobs(job_id,title,state,run_id,payload,result,created_at,updated_at,conversation_id,source_turn_id)"
+                       " VALUES(?,?,?,?,?,?,?,?,?,?)", (ident, title, state, run_id, json.dumps(payload, ensure_ascii=False),
+                                                        json.dumps(result, ensure_ascii=False), created, updated,
+                                                        conversation and conversation[0], asked.get("run_id")))
+            db.execute("INSERT INTO personal_job_runs VALUES(?,?,0,?,?,?,?,0)", (
+                ident, run_id, conversation and conversation[0], asked.get("character_id"), asked.get("run_id"), created))
+            db.execute("INSERT INTO personal_job_events(event_id,job_id,seq,state,at,delivered)"
+                       " SELECT task_id||'-'||seq,task_id,seq,kind,at,1 FROM task_events WHERE task_id=?", (ident,))
+            db.execute("DELETE FROM task_events WHERE task_id=?", (ident,))
+            db.execute("DELETE FROM tasks WHERE task_id=?", (ident,))
 
 
 def merge_text_consents(memory, activity, path):
@@ -101,9 +146,6 @@ def open_stores(server, store_db, memory, lists):
     server.episodes = Episodes(store_db, lock=lock, blacklist=lists)
     server.worklog = WorkLog(store_db, lambda: server.character, lock=lock, blacklist=lists)
     server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
-    server.tasks = TaskLedger(store_db, lock=lock)
-    server.tasks.open = plugins.on("personal_agent")
-    server.tasks.on_change = lambda task: changed(server, task["task_id"])
 
 
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
@@ -133,6 +175,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     remember_goals(memory)
     remember_candidates(memory)
     follow_work_records(memory)
+    make_coding_tasks_jobs(store_db)
     if not args.settings_unread and not memory.setting("text_consents_merged"):
         merge_text_consents(memory, server.activity_db, args.privacy_config)
     if server.character is not None:

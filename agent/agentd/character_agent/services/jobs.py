@@ -10,7 +10,6 @@ import traceback
 import uuid
 
 from brain.egress import redact
-from sessions.tasks import DONE_BEFORE
 
 
 def encode(value):
@@ -20,6 +19,7 @@ def encode(value):
 LOG = logging.getLogger(__name__)
 WORD = '\nThe user adds this time: '  # before each word added to a request
 PAUSES = ('shutdown', 'plugin_off')  # reasons that stop only what runs, for it to go on
+DONE_BEFORE = ('needs_review', 'accepted', 'rejected')  # how earlier versions stored finished work
 PUBLISH_RETRY = 5  # seconds before a job event nobody took is sent again
 JOB_COLUMNS = ('job_id', 'goal_id', 'title', 'state', 'run_id', 'previous_run_id',
                'payload', 'result', 'created_at', 'updated_at', 'conversation_id', 'source_turn_id', 'generation')
@@ -89,8 +89,9 @@ class JobStore:
                         (uuid.uuid4().hex, ident, seq, state, self.clock()))
         self.notify()  # a waiting worker reads after this transaction, since it needs self.lock
 
-    def submit(self, title, payload, *, conversation_id=None, source_turn_id=None, require_conversation=False, stored=lambda job_id: None):
-        """stored(job_id) writes in the job's transaction; what it raises takes the job back."""
+    def submit(self, title, payload, *, conversation_id=None, source_turn_id=None, require_conversation=False, stored=lambda job_id: None,
+               state='queued'):
+        """stored(job_id) writes in the job's transaction; what it raises takes the job back. state: 'waiting_user' for one the user has yet to allow()."""
         if not 1 <= len(title.strip()) <= 200:
             raise ValueError('invalid_job')
         resumed = payload.get('resume_run_id')
@@ -105,12 +106,29 @@ class JobStore:
                     "json_extract(payload,'$.resume_run_id')=?", (resumed,)).fetchone():
                 raise ValueError('job_not_resumable')  # another job goes on with it
             self.db.execute("INSERT INTO personal_jobs(job_id,title,state,run_id,payload,created_at,updated_at,conversation_id,source_turn_id) "
-                            "VALUES(?,?,'queued',?,?,?,?,?,?)",
-                            (ident, title, run, encode(payload), now, now, conversation_id, source_turn_id))
+                            "VALUES(?,?,?,?,?,?,?,?,?)",
+                            (ident, title, state, run, encode(payload), now, now, conversation_id, source_turn_id))
             self._remember_run(ident, run, 0, conversation_id, payload, now)
-            self._event(ident, 'queued')
+            self._event(ident, state)
             stored(ident)
         return self.get(ident)
+
+    def allow(self, ident, **chosen):
+        """The user lets a job that was submitted waiting begin; chosen: what they chose for it. False once it no longer waits."""
+        with self.lock, self.db:
+            found = self.db.execute("UPDATE personal_jobs SET state='queued',payload=json_patch(payload,?),updated_at=? "
+                                    "WHERE job_id=? AND state='waiting_user'", (encode(chosen), self.clock(), ident)).rowcount
+            if found: self._event(ident, 'queued')
+        return bool(found)
+
+    def sent(self, ident, word_ids):
+        """A coding session has the assignment of its job and these of the words added to it."""
+        with self.lock:
+            payload = json.loads(self.db.execute('SELECT payload FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()[0])
+            payload['begun'] = True
+            for word in payload.get('added', ()):
+                if word['id'] in word_ids: word['sent'] = True
+            self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident)); self.db.commit()
 
     def get(self, ident, private=False):
         with self.lock:
@@ -149,8 +167,10 @@ class JobStore:
                 (cutoff, *states, limit)).fetchall()
         return [job_record(row, private=True) for row in rows]
 
-    def claim(self):
-        queued = "SELECT job_id FROM personal_jobs WHERE state='queued' ORDER BY created_at,rowid LIMIT 1"
+    def claim(self, coding=False):
+        """The next in line; coding: of those the user's own Claude Code or Codex does, else of the others."""
+        queued = "SELECT job_id FROM personal_jobs WHERE state='queued' AND json_extract(payload,'$.engine') IS " \
+            + ('NOT ' if coding else '') + "NULL ORDER BY created_at,rowid LIMIT 1"
         with self.lock:
             if self.db.execute(queued).fetchone() is None:
                 return None
@@ -209,7 +229,7 @@ class JobStore:
             self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), row[0])); self.db.commit()
 
     def take_back(self, run_ids, runs=None):
-        """Forget the words these turns added, for a coding session too, and what the job's runs in the run store `runs` keep of them;
+        """Forget the words these turns added and what the job's runs in the run store `runs` keep of them;
         of a task that goes on from one of these turns, also what it was to do. Of each job that held some: (the job, the tasks of an
         earlier version renamed for that, whether the run under way has read one)."""
         found = []
@@ -236,11 +256,6 @@ class JobStore:
                 # A run names its task by the whole request, the taken-back words with it.
                 self._rename('task', tasks, job['title'])
                 found.append((job, tasks, read and state in ('running', 'waiting_user')))
-            for ident, raw in self.db.execute("SELECT task_id,requested_by FROM tasks "
-                                              "WHERE json_extract(requested_by,'$.added') IS NOT NULL").fetchall():
-                asked = json.loads(raw)
-                asked['added'] = [word for word in asked['added'] if word['run_id'] not in run_ids]
-                self.db.execute('UPDATE tasks SET requested_by=? WHERE task_id=?', (encode(asked), ident))
             self.db.commit()
         return found
 
@@ -323,7 +338,9 @@ class JobCoordinator:
     def start(self):
         with self.lock:
             if not self.workers and not self.stopped.is_set():  # stopped, a job in line goes on at the next start
-                self.workers = [threading.Thread(target=self._work, name='personal-job-' + str(i), daemon=True) for i in range(self.concurrency)]
+                # Coding work only begins on its worker, so it neither takes one of the others nor waits for it.
+                self.workers = [threading.Thread(target=self._work, args=(coding,), name='personal-job-' + str(i), daemon=True)
+                                for i, coding in enumerate((*[False] * self.concurrency, True))]
                 for worker in self.workers: worker.start()
             self.store.notify()
 
@@ -336,7 +353,14 @@ class JobCoordinator:
                 self.store.acknowledged(event['event_id'])
         return True
 
-    def _work(self):
+    def ended(self, job_id, run_id, state, value):
+        """How a run that execute() left under way came out."""
+        with self.lock:
+            changed = self.store.settle(job_id, state, value, expected_run_id=run_id)
+        self.publish()
+        return changed
+
+    def _work(self, coding):
         unsettled = None  # a claimed job whose end is not written yet
         while not self.stopped.is_set():
             try:
@@ -347,7 +371,7 @@ class JobCoordinator:
                 seen = self.store.revision
                 published = self.publish()
                 with self.lock:
-                    job = self.store.claim() if not self.stopped.is_set() else None
+                    job = self.store.claim(coding) if not self.stopped.is_set() else None
                     if job:
                         cancel = threading.Event(); self.cancels[job['run_id']] = (job['job_id'], cancel)
                 if job is None:
@@ -358,8 +382,8 @@ class JobCoordinator:
                 unsettled = job
                 try:
                     try:
-                        value = self.execute(job, cancel)
-                        state = value.pop('job_state')
+                        value = self.execute(job, cancel)  # None: it goes on, and ended() tells its end
+                        state = value and value.pop('job_state')
                     except Exception as exc:
                         # Exception messages can contain user material or credentials.
                         state, value = 'failed', {'error': type(exc).__name__, 'reason': None}
@@ -367,8 +391,9 @@ class JobCoordinator:
                             f'{Path(f.filename).name}:{f.lineno} {f.name}' for f in reversed(traceback.extract_tb(exc.__traceback__))))
                         with self.store.lock: self.store.db.rollback()
                         self.stopped.wait(.25)
-                    with self.lock:
-                        self.store.settle(job['job_id'], state, value, expected_run_id=job['run_id'])
+                    if state:
+                        with self.lock:
+                            self.store.settle(job['job_id'], state, value, expected_run_id=job['run_id'])
                     unsettled = None
                 finally:
                     with self.lock: self.cancels.pop(job['run_id'], None)
