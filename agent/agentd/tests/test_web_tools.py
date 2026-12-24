@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlparse
@@ -100,12 +101,14 @@ class FetchTests(unittest.TestCase):
 
     def test_a_page_the_search_returned_or_the_user_linked_opens_without_a_card(self):
         approvals, fetch, server = Approvals(), FakeFetch(), SearchServer()
-        session = turn(approve=approvals, fetch=fetch, transport=server.transport,
-                       said='看看这个（https://Lake.example/a?id=1）。还有 https://hill.example.帮我读https://moor.example/b这个页面，'
-                            '和 https://wiki.example/Foo_(bar)、(https://wiki.example/Baz_(qux))、https://wiki.example/雪山')
+        egress = EgressPolicy()
+        session = turn(approve=approvals, fetch=fetch, transport=server.transport, observed=egress.observed,
+                       said='写给 me@lake.example，看看这个（https://Lake.example/a?id=1）。还有 https://hill.example.帮我读https://moor.example/b这个页面，'
+                            '和 https://wiki.example/Foo_(bar)、(https://wiki.example/Baz_(qux))、https://wiki.example/雪山 https://key.example/a?' + KEY)
+        self.assertEqual(sum(egress.redactions.values()), 0)  # the user's own words are not masked
         session.call('web_search', {'query': 'lake'})
         for url in ('https://one.example/a', 'https://ONE.example/a#part', 'https://lake.example/a?id=1', 'https://hill.example/',
-                    'https://moor.example/b', 'https://wiki.example/Foo_(bar)', 'https://wiki.example/Baz_(qux)', 'https://wiki.example/雪山'):
+                    'https://moor.example/b', 'https://wiki.example/Foo_(bar)', 'https://wiki.example/Baz_(qux)', 'https://wiki.example/雪山', 'https://key.example/a?' + KEY):
             self.assertIn('content', session.call('web_fetch', {'url': url}), url)
         self.assertEqual(approvals.cards, [])
         # Another address on a site already read, and a site only a page linked, still ask.
@@ -113,6 +116,24 @@ class FetchTests(unittest.TestCase):
             session.call('web_fetch', {'url': url})
         self.assertEqual([url for _, url in approvals.cards],
                          ['https://one.example/a?q=notes', 'http://hill.example/', 'https://linked.example/'])
+
+    def test_pages_of_one_site_read_at_once_share_its_card(self):
+        cards, another = [], threading.Event()
+
+        def approve(title, url):
+            cards.append(url)
+            if len(cards) > 1:
+                another.set()
+            another.wait(0.3)
+            return 'allowed', None
+        session, pages = turn(approve=approve), []
+        calls = [threading.Thread(target=lambda url=url: pages.append(session.call('web_fetch', {'url': url})))
+                 for url in ('https://lake.example/a', 'https://lake.example/b')]
+        for call in calls:
+            call.start()
+        for call in calls:
+            call.join(5)
+        self.assertEqual((len(cards), ['content' in page for page in pages]), (1, [True, True]))
 
     def test_search_only_reads_no_page_it_found(self):
         session = turn('search', transport=SearchServer().transport, consented='lake.example', said='https://hill.example/')
@@ -168,6 +189,8 @@ class SearchSettingsTests(unittest.TestCase):
         with patch.object(Path, 'read_bytes', side_effect=PermissionError(13, 'in use')), self.assertLogs('tool_gateway.web', 'WARNING'):
             refused = web.WebSearchSettings(self.tmp.name, self.secrets)
             self.assertRaises(PermissionError, refused.update, {'provider': 'tavily'})
+            self.assertRaises(PermissionError, refused.public)
+        self.assertEqual(refused.public(), {'provider': 'brave', 'url': None, 'key_set': True})
         refused.update({'provider': 'brave'})
         self.assertEqual(refused.backend(), web.SearchBackend('brave', None, 'secret-brave-key'))
         path.write_bytes(b'{"provider": "br')

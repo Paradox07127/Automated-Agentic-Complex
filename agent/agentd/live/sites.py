@@ -53,11 +53,12 @@ def search_backend(controller):
     if controller is None or controller.settings.snapshot().get("web_access") not in SEARCHING:
         return None
     try:
+        provider = controller.web_search.public()["provider"]
         backend = controller.web_search.backend()
     except (ModelError, ValueError, OSError) as error:
         LOG.warning("configured web search cannot be used: %s", type(error).__name__)
         raise Refused("search_unavailable") from None
-    if backend is None and controller.web_search.public()["provider"]:
+    if backend is None and provider:
         raise Refused("search_unavailable")
     return backend
 

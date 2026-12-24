@@ -111,8 +111,16 @@ class WebSearchSettings:
         self.url = saved.get("url") if isinstance(saved.get("url"), str) else None
         self.key_ref = saved.get("key_ref") if isinstance(saved.get("key_ref"), str) else None
 
+    def _readable(self):
+        """Reads a file that could not be read again; the caller holds the lock."""
+        if self._refused:
+            self._load()
+            if self._refused:
+                raise PermissionError("web_search_settings_unreadable")
+
     def public(self):
         with self._lock:
+            self._readable()
             return {"provider": self.provider, "url": self.url, "key_set": self.key_ref is not None}
 
     def update(self, body):
@@ -125,10 +133,7 @@ class WebSearchSettings:
         if "key" in body and len(key) > MAX_KEY:
             raise ValueError("invalid_search_key")
         with self._lock:
-            if self._refused:
-                self._load()
-                if self._refused:
-                    raise PermissionError("web_search_settings_unreadable")
+            self._readable()
             saved = {"provider": body.get("provider", self.provider), "url": body.get("url", self.url)}
             if key is None and saved["provider"] != self.provider:
                 key = ""  # a key is for the provider that issued it
@@ -251,8 +256,9 @@ class WebTurn(ToolSource):
         self.transport, self.fetch = transport, fetch
         self.names = offered(web_access, backend is not None, native)
         self.allowed, self._lock = set(), threading.Lock()
-        # Pages web_search returned or the user linked.
-        self.known = {_page(link) for link in _links(observed(said))}
+        self._cards = {}  # host -> the card that is open for it
+        # Pages web_search returned or the user linked, as the model reads them.
+        self.known = {_page(link) for link in _links(said)}
         self.ask = web_access == "search_and_fetch"
         if consented and web_access != "off":
             self.allowed.add(consented)
@@ -290,16 +296,23 @@ class WebTurn(ToolSource):
             host = net_guard.host(url)
         except net_guard.NetGuardError as error:
             raise WebError(error.code) from error
+        page = _page(args["url"])
         with self._lock:
-            allowed = host in self.allowed or self.ask and _page(url) in self.known
-        if not allowed and not self.ask:
-            raise WebError("site_not_allowed")
-        if not allowed:
-            outcome, reason = self.approve(localized(FETCH_CARD, self.language).format(host=host), url)
+            allowed = host in self.allowed or self.ask and page is not None and page in self.known
+            if not allowed and not self.ask:
+                raise WebError("site_not_allowed")
+            card = None if allowed else self._cards.setdefault(host, {"lock": threading.Lock(), "answer": None})
+        if card:
+            with card["lock"]:  # the pages of one site read at once share its card
+                if card["answer"] is None:
+                    card["answer"] = self.approve(localized(FETCH_CARD, self.language).format(host=host), url)
+                    with self._lock:
+                        del self._cards[host]
+                        if card["answer"][0] == "allowed":
+                            self.allowed.add(host)
+            outcome, reason = card["answer"]
             if outcome != "allowed":
                 return refusal(outcome, reason)
-            with self._lock:
-                self.allowed.add(host)
         try:
             final, ctype, title, text, truncated = fetch_page(url, fetch=self.fetch)
         except WebError as error:
