@@ -26,6 +26,15 @@ class GateGuardTest(unittest.TestCase):
                 self.assertIn('npm ci', result.stderr)
 
 
+    def test_a_command_that_queues_needs_the_background(self):
+        for command in ('gate_daemon.py night', 'gate_daemon.py pack', 'land.py'):
+            for background, code in ((False, 2), (True, 0)):
+                with self.subTest(command=command, background=background):
+                    result = subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, text=True, input=json.dumps(dict(
+                        tool_input=dict(command=f'python3 -I tools/qa/{command}', run_in_background=background))))
+                    self.assertEqual(result.returncode, code)
+
+
 class MainMovesOnlyByLandTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp(prefix='gate-guard-move.')).resolve()
