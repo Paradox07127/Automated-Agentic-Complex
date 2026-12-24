@@ -95,6 +95,12 @@
   animation: chip-tip 120ms var(--ef-ease-g-fade) both;
 }
 
+/* Her face's: a line for each state. */
+.tip[data-lines] {
+  display: block;
+  white-space: pre-line;
+}
+
 .root[data-tip='right'] .tip {
   left: calc(100% + 6px);
 }

@@ -62,7 +62,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|
 | `native_panel` | `run_end`, `turn_cancelled`, `user_cancelled_task`, `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed`, `shutdown`, `own_delete`, `own_interrupt`, `own_idle`, `own_stop`, `own_turn_end`, `conversation_idle`, `conversation_switch` |
 | `exact_call` | `call_returned`, `expired`, `run_invalidated`, `shutdown` |
-| `card` | `expired`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown`, `reset` |
+| `card` | `expired`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown` |
 
 ### 释放与取消
 

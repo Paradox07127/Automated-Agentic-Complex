@@ -7,7 +7,7 @@ import uuid
 from brain import persona
 from character_library import PackageError, package_failure
 from daemon.error_record import exception_detail
-from character.binding import effective, motion_service_available
+from character.binding import bound, effective, motion_service_available
 from motion.chooser import MotionChooser, SEEDS
 from infra import plugins
 from infra.localtime import wall
@@ -35,7 +35,7 @@ class CharacterSwitchMixin:
 
     def user_title(self):
         title = None if self.memory is None else self.memory.title()
-        card = persona.localized(self.characters.load_card(self.character), self.word_language())
+        card = persona.localized(bound(self.characters.load_card(self.character), effective(self))[0], self.word_language())
         return persona.prompt_user(persona.called(card, title))
 
     def history_retention(self):
@@ -152,7 +152,7 @@ class CharacterSwitchMixin:
             committed[switch_id] = (now, done)
         with self._write_lock:
             state = self.state
-            if plugins.chats():
+            if plugins.on("light_ai"):
                 # history and character state share the store: commit the new topic with the outgoing state
                 def ensure_topic():
                     self.history.conversations._active(cid)

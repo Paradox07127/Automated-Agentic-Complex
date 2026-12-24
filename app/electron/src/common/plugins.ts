@@ -1,6 +1,7 @@
 // The plug-ins config.json's `plugins` turns on and off (protocol/plugins/plugins.json), and the subsystems this shell
 // starts for them.
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import { isObject } from './json.ts';
 
 export type { PluginId };
 
@@ -14,6 +15,14 @@ export const PLUGIN_IDS: readonly PluginId[] = PLUGINS.map((p) => p.id);
 export const DEFAULT_PLUGINS: Plugins = Object.fromEntries(PLUGINS.map((p) => [p.id, p.default])) as Record<PluginId, boolean>;
 
 export const isPluginId = (id: string): id is PluginId => Object.hasOwn(DEFAULT_PLUGINS, id);
+
+/** config.json from when another engine than Pi had a switch of its own (`harness_bridge`) with it folded into 「AI 对话」's; null without it. */
+export function oneChatSwitch(config: Readonly<Record<string, unknown>>): Record<string, unknown> | null {
+  const { plugins } = config;
+  if (!isObject(plugins) || !('harness_bridge' in plugins)) return null;
+  const { harness_bridge, ...rest } = plugins;
+  return { ...config, plugins: harness_bridge === true ? { ...rest, light_ai: true } : rest };
+}
 
 /**
  * What this shell starts, the registry's `shell.subsystems` of the plug-ins that run:

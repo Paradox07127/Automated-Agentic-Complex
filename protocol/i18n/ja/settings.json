@@ -56,8 +56,7 @@
       "apiKey": "API 認証情報を使用",
       "modelAccount": "モデルサービスのアカウント",
       "localNoAuth": "ローカル・キー不要",
-      "cliLogin": "このPCの CLI ログインを使用",
-      "productLogin": "アプリ内でログイン"
+      "chatgpt": "ChatGPT アカウント（自動）"
     },
     "defaultAccount": "デフォルトのアカウント",
     "archive": {
@@ -185,7 +184,6 @@
     "unreadTip": "{{label}}：バックグラウンドの設定をまだ読み取っていません",
     "unread": "未読み取り",
     "pluginOff": "「{{plugin}}」はオフです。「{{group}}」でオンにしてください",
-    "turnOnAbove": "「機能」で「{{plugin}}」をオンにしてください",
     "voiceNeedsMacos": "音声入力には macOS 26 以降が必要です"
   },
   "overlays": {
@@ -193,6 +191,7 @@
   },
   "page": {
     "nativeRo": "設定を読み込めなかったため、このグループは変更できません",
+    "configBroke": "設定ファイルを読み込めませんでした。破損している可能性があります。バックグラウンドサービスとオペレーターは元の設定のまま動作しています。ファイルを直すと自動で復帰します",
     "attention": {
       "voice": "音声合成が未接続",
       "group": "確認が必要な設定があります（{{list}}）"
@@ -202,7 +201,6 @@
     "configCannotOpen": "この環境では設定ファイルを直接開けません。データフォルダ内の config.json をテキストエディタで開いてください",
     "configOpenFailed": "システムが設定ファイルを開けませんでした。データフォルダ内の config.json をテキストエディタで開いてください",
     "agentdTitle": "バックグラウンドサービス",
-    "agentdOff": "バックグラウンドサービスが停止しているため、AIエンジンの設定は読み取り専用です",
     "openConfig": "設定ファイルを開く"
   },
   "deleteConfirm": {
@@ -294,8 +292,6 @@
   },
   "fold": {
     "service": "{{name}}：「{{group}}」で「{{plugin}}」をONにすると設定できます",
-    "llm": "{{name}}：AIエンジンが Pi でモデルプロバイダーが「互換API」のときにここで設定します",
-    "changeKernel": "AIエンジンを変更",
     "notify_other": "ほか {{count}} 種類は対応する機能をONにすると設定できます"
   },
   "lists": {
@@ -493,7 +489,7 @@
     "brief_weekly": "週報を有効にする",
     "briefHour": "レポートの作成時刻",
     "exclude": "除外リストと許可リスト",
-    "kcur": "現在のAIエンジン │ 再検出",
+    "kcur": "現在のAIエンジン",
     "kernel": "AIエンジン",
     "acpAgent": "ACP エージェント",
     "svc": "モデルプロバイダー",
@@ -510,15 +506,13 @@
     "reasoning": "思考",
     "mainModel": "メインセッションのモデル",
     "mainEffort": "メインセッションの強度",
-    "routes": "用途別のAIエンジン",
+    "background": "バックグラウンド用のモデル",
     "piApproval": "ファイル書き込みやコマンド実行の前に承認を求める",
     "maxCost": "1回の実行の費用上限",
     "runsrc": "実行元",
     "piTools": "Pi 内蔵ツール",
     "capUsd": "1日の利用上限額",
     "capTokens": "1日の Token 上限",
-    "unpricedIn": "価格未設定モデルの入力単価",
-    "unpricedOut": "価格未設定モデルの出力単価",
     "workspace": "ワークスペース",
     "exe": "実行ファイル",
     "svc_motion": "モーション生成サービス",
@@ -613,7 +607,7 @@
     "capHide": "画面収録 画面共有 非表示",
     "switchTitle": "オペレーター切り替え 名前 タイトル 表示",
     "kcur": "ランタイム codex claude ログイン エンジン pi 機能 再検出",
-    "kernel": "codex claude pi acp エンジン AIエンジンの選択",
+    "kernel": "codex claude pi acp エンジン AIエンジンの選択 再チェック 機能",
     "acpAgent": "acp claude gemini npx uvx agent 起動方法 local launcher",
     "svc": "pi anthropic deepseek grok xai openai 互換 chatgpt サブスクリプション サービスプロバイダー モデルサービス openrouter groq mistral moonshot qwen zai カタログのプロバイダー catalog",
     "apiBase": "pi url アドレス",
@@ -629,15 +623,13 @@
     "reasoning": "pi 互換 推論 reasoning",
     "mainModel": "モデル デフォルトのモデル",
     "mainEffort": "強度 推論 思考 effort",
-    "routes": "用途 会話 バックグラウンド 判断 理解 記憶 PC操作 モデル",
+    "background": "用途 バックグラウンド タスク 判断 画面 記憶 日誌 ブリーフ モデル エンジン",
     "piApproval": "ツールの承認 承認 確認 承認カード bash powershell write edit pi_tool_approval",
     "maxCost": "予算 上限 費用 max_budget_usd",
     "runsrc": "cli 内蔵",
     "piTools": "read bash edit write grep find ls shell powershell rg fd",
     "capUsd": "予算 上限 費用 利用量 ドル daily_budget_usd",
     "capTokens": "上限 利用量 token daily_token_cap",
-    "unpricedIn": "見積もり 単価 価格 利用量 unpriced_usd_per_mtok",
-    "unpricedOut": "見積もり 単価 価格 利用量 unpriced_usd_per_mtok",
     "workspace": "workspace 作業フォルダ フォルダ AgenticComplex",
     "exe": "パス",
     "voiceProvider": "音声サービス TTS GPT-SoVITS API OpenAI 互換API アプリ内蔵 エンジン ローカルエンジン プロバイダー 実行方法 ボイスモデル ベースモデル",
@@ -655,7 +647,6 @@
     "svc_mocap": "動画 モーションキャプチャ URL ローカル コマンド 詳細設定 ログ 内蔵 インストール ダウンロード 削除",
     "mocapToken": "動画 モーションキャプチャ トークン token",
     "svc_llm": "Ollama vLLM 互換API openai モデルサービス URL ローカル コマンド 詳細設定 ログ key キー",
-    "svc_llm_presets": "Ollama LM Studio ローカルモデル このパソコン プリセット 自動入力 キー不要 互換API",
     "hk_ptt": "ボイス ショートカット",
     "hk_talk": "ボイス ショートカット 話す",
     "micDevice": "マイク 入力デバイス 録音 ヘッドセット 長押し 音声入力",
@@ -792,7 +783,7 @@
       "tip": "ONのとき、このPCの Claude Code と Codex のセッションログを読み取って進み具合を同期します。あなたがそれらに入力した内容も含まれ、セッションの記録や日報に使われます。「入力中テキストの読み取りを許可」の設定とは関係ありません。ターミナルで承認連携を一度インストールすると Claude Code の権限リクエストをデスクトップで承認でき、Codex は引き続き自身の画面で承認します。この承認連携は Claude Code 自身の設定ファイル（~/.claude/settings.json）に書き込まれ、Codex の設定は変更しません。「Claude Code のデスクトップ承認」でアンインストールするか、この機能をOFFにしてバックグラウンドサービスを再起動すると、そのファイルから取り除かれます。セッションの詳細はこのPCに48時間保存し、OFFにしてバックグラウンドサービスを再起動すると保存内容を消去します。変更はバックグラウンドサービスの再起動後に反映されます。"
     },
     "daily_brief": {
-      "desc": "設定時刻に日報と週報を作成し、オペレーターの一日も集計します。「日報」ページで確認できます。",
+      "desc": "設定時刻に日報と週報を作成し、オペレーターがデスクトップにいた時間、姿勢、動作を記録します。OFFのときも「日報」ページの統計は確認できます。",
       "tip": "毎日・毎週の設定時刻になると、会話、エージェントセッション、画面認識の活動要約をまとめて「日報」ページに要約を作ります。作成ごとにモデルを使い、失敗して再試行するときは何回か多く使います。画面認識がOFFのときは会話とエージェントセッションのことだけを書き、PCとアプリの使用時間は空欄になります。記憶の記録を一時停止している間の会話は日報に入りません。変更はバックグラウンドサービスの再起動後に反映されます。"
     },
     "computer_use": {
@@ -826,10 +817,6 @@
     "motion_capture": {
       "desc": "「オペレーター › ダンス › 動画モーションキャプチャ」や右クリックから動画を取り込み、体・指・表情の動きを適用します。",
       "tip": "動画の体の姿勢、3D の指、顔の視線を解析し、アニメ調のリターゲットを経て今のオペレーターを直接動かします。モーションキャプチャサービスを呼び出すのは、自分で動画から取り出すときとリアルタイム追従を始めたときだけです。リアルタイム追従は選んだウィンドウや画面を読み取り、除外リストのアプリやプライベートウィンドウも対象になります。リモートのサービスに接続している場合、その画面はそのコンピュータに送られます。「機能 › 動画モーションキャプチャ」でローカルの高速版（Windows では NVIDIA のグラフィックカードが必要）またはリモートの高精度 GPU 版に接続できます。変更はバックグラウンドサービスの再起動後に反映されます。"
-    },
-    "harness_bridge": {
-      "desc": "「設定 › AIエンジン」で、このPCの Claude Code・Codex・ACP エージェントに切り替えて会話とタスクを実行します。",
-      "tip": "ONにすると、AIエンジンをこのPCの Codex、Claude Code、ACP エージェントに切り替えられます。先にこのPCで該当の CLI をインストールしてログインする必要があり、それぞれのアカウントと利用枠を使います。OFFのときは内蔵の Pi エンジンのみを使います。変更はバックグラウンドサービスの再起動後に反映されます。"
     }
   },
   "webSearch": {
@@ -844,8 +831,6 @@
     "provider": "モデルをどのサービス経由で呼び出すか",
     "capUsd": "当日のモデル費用が上限に達すると、記憶の整理、自発的な声かけ、レポート作成などのバックグラウンド処理を止めます。会話と依頼したタスクは続きます",
     "capTokens": "当日のトークン使用量が上限に達すると、記憶の整理、自発的な声かけ、レポート作成などのバックグラウンド処理を止めます。会話と依頼したタスクは続きます",
-    "unpricedIn": "価格が公開されていないモデルの入力費用をこの単価で見積もります",
-    "unpricedOut": "価格が公開されていないモデルの出力費用をこの単価で見積もります",
     "mainModel": "このAIエンジンが標準で使うモデル",
     "svc": "Pi がどこのモデルを使うか",
     "apiBase": "このプロバイダーの API アドレス",
@@ -950,7 +935,6 @@
       "join": "いずれかがオンでよい"
     },
     "plugin": "プラグイン",
-    "capabilitiesFailed": "機能のオン・オフを確認できません：{{reason}}",
     "effect": {
       "light_ai": "会話し、話した内容を覚える",
       "voice": "声で返答し、長押しやクリックで話す",
@@ -959,7 +943,6 @@
       "daily_brief": "毎日・毎週の記録を自動作成",
       "coding_sessions": "コーディングエージェントの作業を追う",
       "personal_agent": "長い作業を裏で実行、定時も対応",
-      "harness_bridge": "PC内のエージェントをエンジンに",
       "computer_use": "アプリでクリック・入力（ブラウザー以外）",
       "external_access": "他のエージェントがオペレーターと会話",
       "motion_generation": "一文からオペレーターの新しいモーションを生成",
@@ -994,7 +977,8 @@
         "profile": "「プロファイル」タブ",
         "keys": "「会話」と「プロファイル」キー",
         "ring": "「会話を開く」",
-        "palette": "「AIチャットを開く」"
+        "palette": "「AIチャットを開く」",
+        "kernel": "「設定 › AIエンジン」のエンジン選択"
       },
       "voice": {
         "mic": "入力欄のマイクボタン",
@@ -1018,8 +1002,7 @@
         "hotkey": "画面読み取り、選択テキストの読み取り"
       },
       "daily_brief": {
-        "page": "ページ全体（日報・週報・タイムライン）",
-        "keys": "「日報」「今日」「時間」キー",
+        "reports": "「日報」ページの日報と週報",
         "projects": "「プロジェクト」タブ"
       },
       "coding_sessions": {
@@ -1031,10 +1014,6 @@
         "attach": "入力欄の「＋」でファイル追加、またはドロップ",
         "home": "「定時」キー",
         "palette": "「タスクを任せる」{{key}}"
-      },
-      "harness_bridge": {
-        "kernel": "「設定 › AIエンジン」のエンジン選択",
-        "palette": "「AIエンジンを再検出」"
       },
       "computer_use": {
         "banner": "オペレーターが操作中は「PC操作中」バナーが出る",
@@ -1076,9 +1055,13 @@
     "stops": "オフにすると{{names}}も止まります。",
     "turnOn": "オンにする",
     "turnOff": "オフにする",
-    "cliPath": "コマンドラインプログラムのパス",
+    "mcp": {
+      "json": "Claude Code、Gemini CLI、Cursor などの設定",
+      "jsonFile": "そのツールの MCP 設定ファイル（~/.claude.json、~/.gemini/settings.json、~/.cursor/mcp.json など）に貼り付けます。すでに mcpServers がある場合は、agentic-complex の項目だけを加えてください",
+      "codex": "Codex の設定",
+      "codexFile": "~/.codex/config.toml の末尾に貼り付けます"
+    },
     "turnOnWith": "{{names}}と一緒にオンにする",
-    "pickKernel": "AIエンジンでエンジンを選ぶ",
     "nodeLabel": "{{name}}、{{state}}",
     "jump": {
       "keys": "{{name}}のショートカット",
@@ -1100,7 +1083,8 @@
     "permWhy": "オンですが動いていません：このアプリに{{perms}}の許可がありません。下の「権限と費用」の「システム権限」欄で未許可の項目を押して許可すると動きます。",
     "awarenessPermWhy": "一部だけ動いています：このアプリに{{perms}}の許可がないため、それが必要な記録はできません。使っているアプリ名と使用時間は記録され、会話と一緒にモデルへ送られます。下の「権限と費用」の「システム権限」欄で未許可の項目を押して許可すると、すべて動きます。",
     "customEmpty": "「プラグインを読み込む…」で、ほかの人が作ったプラグインを追加できます。インストール前に、必要な権限が表示されます",
-    "listOr": " または "
+    "listOr": " または ",
+    "reads": "各機能の状態"
   },
   "load": {
     "gpu": "GPU 負荷",

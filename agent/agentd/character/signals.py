@@ -96,21 +96,12 @@ class Signals:
         self._repeat_checked = None  # clock time
         self._repeat_told = None  # the day one was told
         self._repeat_running = False
-        self._generation = 0
         self._seed()
 
     def _seed(self):
         for trigger, _, _, at in self.thoughts.log.thoughts_from('signal.'):
             if trigger == 'signal.repeat':
                 self._repeat_told = datetime.date.fromtimestamp(at)
-
-    def reset(self):
-        with self._lock:
-            self._generation += 1
-            self._turns.clear()
-            self._seen.clear()
-            self._day, self._count = None, 0
-            self._repeat_told = None
 
     def _own(self, sid):
         return sid.startswith('own:') or self.sessions is not None and self.sessions.own_id(sid) != sid
@@ -223,10 +214,10 @@ class Signals:
                     turn['sent'].update(RECHECKED)
         self.gate.wake('user_returns')
 
-    def _back(self, generation, turn, reason, row, *said):
+    def _back(self, turn, reason, row, *said):
         """Tells what ended while the user was away, unless the session began another turn or the welcome line told it."""
         with self._lock:
-            if generation == self._generation and row['display_session'] not in self._told \
+            if row['display_session'] not in self._told \
                     and self._turns.setdefault((row['source'], row['session_id']), turn) is turn:
                 self._emit(reason, row, *said)
 
@@ -285,7 +276,7 @@ class Signals:
             return
         if self._refused('repeat', 'repeat', None) is not None:
             return
-        version, generation = self._version(), self._generation
+        version = self._version()
         summaries = [s for n in range(7)
                      for s in self.worklog.sessions_on((moment.date() - datetime.timedelta(days=n)).isoformat())
                      if s['state'] == 'completed' and self._summary_allowed(s)]
@@ -294,11 +285,11 @@ class Signals:
             return
         self._repeat_day, self._repeat_checked = moment.date(), None
         self._repeat_running = True
-        self.spawn(lambda: self._find_repeat(summaries, version, generation))
+        self.spawn(lambda: self._find_repeat(summaries, version))
 
-    def _find_repeat(self, summaries, version, generation):
+    def _find_repeat(self, summaries, version):
         def valid():
-            return generation == self._generation and version == self._version() \
+            return version == self._version() \
                 and all(self._summary_allowed(s) for s in summaries)
         try:
             language = self.semantic.reply()
@@ -321,8 +312,7 @@ class Signals:
                 if found['cadence'] == 'daily' else (None, None)
             text = localized(REPEAT, language).format(days=days, what=what)
             with self._lock:
-                if generation == self._generation:
-                    self._emit('repeat', row, text, offer, reply, now=now)
+                self._emit('repeat', row, text, offer, reply, now=now)
         finally:
             with self._lock:
                 self._repeat_running = False
@@ -343,10 +333,9 @@ class Signals:
         moment = datetime.datetime.fromtimestamp(now)
         refused = self._refused(category, reason, candidate)
         if refused == 'offstage' and self.presence() in ABSENT and category == 'session' and reason not in RECHECKED:
-            generation = self._generation
             # one subject for all: she tells the newest one when the user is back
             self.gate.refuse(category, 'P2', 'away', subject='return',
-                             retry=lambda: self._back(generation, turn, reason, row, text, offer, reply, subject))
+                             retry=lambda: self._back(turn, reason, row, text, offer, reply, subject))
             return True
         if refused is not None:
             self.gate.refuse(category, 'P2', refused, subject=candidate)

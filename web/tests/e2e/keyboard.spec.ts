@@ -16,7 +16,7 @@ test.describe('a choice keeps the focus after it is saved', () => {
   for (const [title, hash, name] of [
     ['主动交互', 'features?plugins=all&perms=granted:all', '均衡'],
     ['排除名单', 'features?plugins=all&perms=granted:all&item=plugins.screen_awareness', '仅允许名单'],
-    ['实时桌面协作', 'features?plugins=all&perms=granted:all&item=plugins.screen_live', '融入页面'],
+    ['实时桌面协作', 'features?plugins=all&perms=granted:all&item=plugins.screen_live', '游戏风格'],
   ] as const)
     test(title, async ({ page }) => {
       await open(page, hash);

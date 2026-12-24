@@ -58,8 +58,8 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   const result = await savedModel();
-  await act(async () => void (await result.current.set('capHide', false)));
-  expect(result.current.ok).toBe('capHide');
+  await act(async () => void (await result.current.set('switchTitle', false)));
+  expect(result.current.ok).toBe('switchTitle');
   expect(result.current.toast).toBeNull();
   await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
   const save = vi.spyOn(bridge.settings, 'save');

@@ -92,7 +92,6 @@ class TraceStore:
         self.dropped, self.dropped_since, self.dropped_day = 0, None, None
         self.purged_at = None
         self.hold_rows, self.held = HOLD_ROWS, {}
-        self.paused = False
         self.cleared = 0
         self.capped = {}
 
@@ -176,8 +175,6 @@ class TraceStore:
             self._report_dropped()
 
     def _write(self, event, now):
-        if self.paused:
-            return False
         day = local(now).date().isoformat()
         if self.purged_at is None or now - self.purged_at >= PURGE_EVERY:
             old = now - (self.retention() or HOT)

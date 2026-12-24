@@ -64,7 +64,7 @@
   },
   "region": {
     "failed": "Couldn't read {{what}}: {{reason}}",
-    "slow": "Still loading │ waited <num>{{seconds}}</num> s",
+    "slow": "Still loading {{what}} │ waited <num>{{seconds}}</num> s",
     "empty": "No {{what}} yet",
     "refreshing": "Refreshing",
     "dataAt": "Data from <num>{{time}}</num>",

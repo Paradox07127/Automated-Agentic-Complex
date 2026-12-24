@@ -10,7 +10,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, ErrBar, InfoTip, Menu, Pill, SearchField } from '../../ui';
+import { Btn, InfoTip, Menu, Pill, ReadIssue, SearchField } from '../../ui';
 import { FootBar, GameSeg, LoadBar, type GameTab } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
@@ -76,7 +76,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const rosterQ = useRoster();
   const noCatalog = bridgeFailure(rosterQ.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : rosterQ.data;
-  const rosterError = !noCatalog && rosterQ.isError;
   const roles = roster?.filter((c) => !c.damaged);
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roles?.some((c) => c.active);
   const ch = inactive ? undefined : currentOf(roles, host.current);
@@ -84,7 +83,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: dance && roster != null && host.shown != null });
   const offline = host.avatar?.state != null && RUNTIME_DOWN.has(host.avatar.state);
   const switching = host.switching || shell.sw.phase === 'running';
-  const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: dance });
+  const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: async () => { const r = await getBridge().mmd.list(); if (!r.ok) throw new Error(motionImportReason(r.reason, r.detail)); return r.entries; }, enabled: dance });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
     // 换音源 keeps the id, so the inspector's music and loudness lane come only from a new read.
@@ -167,8 +166,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const blocked = noCharacter ?? (!ch ? t('page.loadingOperator') : offline ? t('page.processDown') : switching ? t('page.switching') : null);
   const editOff = blocked ?? (library.busy ? t('page.editBusy') : null);
   const playOff = blocked ?? (mmdImport.running || importing.running ? t('page.importing') : null);
-  // A failed refetch keeps the old data; the library shows the failure, so nothing here acts on those entries. Off, the cache of a read before stays unused.
-  const entries = dance && ch && list.data?.ok && !list.isError ? list.data.entries : [];
+  // Off, the cache of a read before stays unused.
+  const entries = dance && ch ? (list.data ?? []) : [];
   const visible = filtered(entries, current, filter, query);
   const picked = visible.rows.find((e) => e.id === sel) ?? visible.rows[0];
   const why = picked ? notBaked(stateOf(picked, current)) : null;
@@ -202,20 +201,17 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const anyBaked = picked?.characters.some((c) => c.state === 'baked') ?? false;
   const detailQ = useQuery({
     queryKey: ['mmd', 'detail', picked?.id ?? '', current, anyBaked, baked],
-    queryFn: () => getBridge().mmd.detail(picked!.id),
+    queryFn: async () => {
+      const r = await getBridge().mmd.detail(picked!.id);
+      if (r.ok) return r.detail;
+      // The dance is not synced yet.
+      if (r.reason === 'not_baked') return null;
+      throw new Error(motionImportReason(r.reason, r.detail));
+    },
     enabled: dance && picked != null,
     // Each read runs motion_tool over the whole music file; refresh() reads it again after a change.
     staleTime: Infinity,
   });
-  const detail = detailQ.data?.ok ? detailQ.data.detail : null;
-  // `not_baked` is the dance not synced yet, not a failed read.
-  const detailMiss = detailQ.data?.ok === false && detailQ.data.reason !== 'not_baked' ? detailQ.data : null;
-  const detailError = detailQ.isError
-    ? t('inspector.readFailed', { reason: shellReason(detailQ.error) })
-    : detailMiss
-      ? t('inspector.readFailed', { reason: motionImportReason(detailMiss.reason, detailMiss.detail) })
-      : null;
-
   const pick = (e: MmdEntry) => {
     setSel(e.id);
     setSeen(mmdImport.note);
@@ -262,12 +258,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     return { id, title: e?.title ?? a?.label ?? id, durationS: e?.durationS ?? a?.durationS ?? null };
   });
 
-  const bar = rosterError && (
-    <div className={styles.bars}>
-      <ErrBar message={t(roster ? 'page.rosterFailedCached' : 'page.rosterFailed')} onRetry={() => void rosterQ.refetch()} />
-    </div>
-  );
-
   const importLabel = t(mmdImport.running ? 'page.importBusy' : 'page.importMmd');
   // An empty library has nothing to play: importing is then the screen's one primary action, in the library's middle.
   const importKey = (primary: boolean) =>
@@ -299,12 +289,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
 
   return (
     <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={(lib && entries.length > 0) || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
+      <ReadIssue shell q={list} what={t('reads.library')} />
+      <ReadIssue shell q={detailQ} what={t('reads.detail')} />
       <PageHeaderSlot
         tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} onImport={shell.onImport} />}
       />
-      {bar}
       <SettingsOverlays model={settings} />
-      {(roster || !rosterError) && (
+      {(roster || !rosterQ.isError) && (
         <>
           <div className={styles.left}>
             <Stage
@@ -321,7 +312,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               <div className={styles.tlAt} data-theme="dark">
                 <DeskTimeline
                   entry={picked}
-                  detail={detail}
+                  detail={detailQ.data ?? null}
                   previewing={baked && !desk}
                   onPreview={controlStage}
                 />
@@ -375,8 +366,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       action={importKey(false)}
                       empty={importKey(true)}
                       data={ch ? list.data : undefined}
-                      error={list.error}
-                      onRetry={() => void list.refetch()}
+                      failed={list.isError}
                       current={current}
                       sel={picked?.id}
                       onPick={pick}
@@ -400,9 +390,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       open={(e) => (
                         <Inspector
                           entry={e}
-                          detail={detail}
-                          readError={detailError}
-                          onRetry={() => void detailQ.refetch()}
+                          detail={detailQ.data ?? null}
                           editOff={editOff}
                           onMedia={() => setMedia(e)}
                           onRename={() => setEdit({ kind: 'rename', id: e.id, title: e.title })}

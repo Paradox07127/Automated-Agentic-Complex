@@ -260,7 +260,7 @@ class IntegrationTests(IntegrationFixture):
     def read_fact(self):
         """(a stored fact, the dependencies of a run that read it)"""
         fact = self.server.memory.add('旧资料', 'asserted_by_user')
-        return fact, [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        return fact, [{'source': 'memory', 'id': fact, 'version': 1}]
 
     def take_back(self, fact):
         self.server.memory.delete(fact)
@@ -452,17 +452,15 @@ class IntegrationTests(IntegrationFixture):
         def script(session, prompt, options):
             answers.append(options['tool_handler']('background_start', {'title': '整理', 'instruction': '整理资料'}))
             yield from chat(session, prompt, options)
-        self.script, answers, route = script, [], self.controller.engine.route
-        def refused(config, purpose):
-            if purpose != 'background': return route(config, purpose)
-            raise ValueError('acp_agent_unlockable')
-        with patch.object(self.controller.engine, 'route', refused):
+        self.script, answers = script, []
+        refused = Mock(side_effect=ValueError('acp_agent_unlockable'))
+        with patch.object(self.controller.engine, 'background', refused):
             self.line('在后台整理资料')
             self.assertEqual(answers, [{'error': {'code': 'acp_agent_unlockable'}}])
         self.assertEqual(self.controller.jobs.store.list(), [])
         with patch.object(self.controller.jobs, 'start'):
             job = self.controller.submit_job('整理', '整理资料', '整理资料')
-        with patch.object(self.controller.engine, 'route', refused):
+        with patch.object(self.controller.engine, 'background', refused):
             self.controller.jobs.start()
             until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'failed', 3)
             self.assertRaisesRegex(ValueError, 'acp_agent_unlockable', self.controller.job_runner.resume_job, job['job_id'])
@@ -564,6 +562,19 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.sessions[1].calls[0]['history'][0][0]['content'], '第一轮')
         self.assertEqual(len(history_rows(self.server.history)), 2)
 
+    def test_a_line_is_booked_on_the_account_that_answered_though_its_sign_in_ends_meanwhile(self):
+        first = self.controller.engine.config()
+        moved = {**first, 'backend': 'codex', 'auth_source': 'product_login'}
+        ensure = self.controller._ensure_runtime
+        def then_signed_out(*args):
+            runtime = ensure(*args)
+            self.controller.engine.effective = lambda *_, **__: moved
+            return runtime
+        with patch.object(self.controller, '_ensure_runtime', then_signed_out), patch.object(self.server.usage, 'record') as record:
+            self.line('你好')
+        self.assertEqual([call.kwargs['channel'] for call in record.call_args_list if call.args[1] == 'character_agent'],
+                         [first['backend'] + '_' + first['auth_source']])
+
     def test_a_chinese_message_after_a_japanese_one_starts_breeze_before_she_answers(self):
         self.server.speech = test_server.FakeRelay()
         self.server.speech.engine = SimpleNamespace(provider='breeze_cpp', wire_provider='local-breeze')
@@ -609,14 +620,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('<main_session>', system)
         self.assertNotIn('task_plan', system)
         self.assertNotIn('app_', system)  # no tool of the app guide is offered here
-
-    def test_forget_clears_private_runs_and_scopes_but_preserves_user_files(self):
-        self.line()
-        self.controller.workspace.create_scope([str(self.inputs)], str(self.root/'out'))
-        self.controller.forget()
-        self.assertEqual(self.controller.store.list(), [])
-        self.assertEqual(self.controller.workspace.list_scopes(), [])
-        self.assertTrue((self.inputs/'info.md').is_file())
 
     def test_product_question_is_answered_through_authenticated_http(self):
         def script(session, prompt, options):
@@ -730,7 +733,7 @@ class IntegrationTests(IntegrationFixture):
         put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
         runtime = self.controller.runtime
         for change in ({'daily_budget_usd': 5}, {'daily_token_cap': 1000000}, {'max_budget_usd': 2.5},
-                       {'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': 'small', 'effort': None}}},
+                       {'background': {'backend': 'pi', 'acp_agent': None, 'model': 'small'}},
                        {'model': 'another-model'}, {'web_access': 'search_and_fetch'}, {'pi_tool_approval': False}):
             with self.subTest(change=change):
                 put(change)
@@ -907,7 +910,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_saved_or_unreadable_configuration_is_never_replaced(self):
         found = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/codex', 'version': 'test',
-                 'entry_supported': True, 'authenticated': True}
+                 'entry_supported': True, 'authenticated': True, 'auth_method': 'chatgpt'}
         self.controller.engine.discovery = SimpleNamespace(
             scan=lambda refresh=False, *, wait=True: {'runtimes': [found], 'scanned_at': 0})
         self.controller.engine.session_factory_override = None  # with one, nothing is chosen by itself
@@ -917,7 +920,7 @@ class IntegrationTests(IntegrationFixture):
             status = self.controller.engine.public()
             self.assertEqual((status['backend'], status['auth_source'], status['auto_selected']), ('codex', 'api_key', False))
             (self.root / 'character-runtime.json').write_text('{broken', encoding='utf-8')
-            self.controller.engine.settings = RuntimeSettings(self.root)
+            self.controller.engine.settings = RuntimeSettings(self.root, lambda provider: None)
             status = self.controller.engine.public()
         self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']), ('pi', 'bundled', False))
 

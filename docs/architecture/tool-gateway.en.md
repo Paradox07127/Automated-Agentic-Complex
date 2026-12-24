@@ -62,7 +62,7 @@ Callers read `policy.WINDOWS` directly. `native_snapshot_ttl` is a constant in [
 |---|---|
 | `native_panel` | `run_end`, `turn_cancelled`, `user_cancelled_task`, `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed`, `shutdown`, `own_delete`, `own_interrupt`, `own_idle`, `own_stop`, `own_turn_end`, `conversation_idle`, `conversation_switch` |
 | `exact_call` | `call_returned`, `expired`, `run_invalidated`, `shutdown` |
-| `card` | `expired`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown`, `reset` |
+| `card` | `expired`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown` |
 
 ### Release and cancellation
 

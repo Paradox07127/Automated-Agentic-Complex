@@ -8,7 +8,7 @@ import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { useDeskConversations } from '../data/conversations';
 import { useMemory } from '../data/memory';
-import { refreshRuntime, useRuntimePublic } from '../data/runtime';
+import { refreshRuntime } from '../data/runtime';
 import { TASKS_KEY, tasksPage } from '../data/tasksBase';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
@@ -61,7 +61,7 @@ async function recheck(qc: QueryClient) {
     if (!rt) toast(i18next.t('shell:palette.recheck.noEngine'), { severity: 'danger' });
     else if (rt.authenticated === false) toast(i18next.t('shell:palette.recheck.notSignedIn', { name: rt.name }), { severity: 'warning' });
     else if (!view.ready) {
-      const why = view.error ? runtimeProblem(view.error, view.selected, (await qc.fetchQuery(SAVED_QUERY)).saved).label : null;
+      const why = view.error ? runtimeProblem(view.error, (await qc.fetchQuery(SAVED_QUERY)).saved).label : null;
       toast(why ? i18next.t('shell:palette.recheck.notReadyWhy', { name: rt.name, why }) : i18next.t('shell:palette.recheck.notReady', { name: rt.name }), { severity: 'warning' });
     } else toast(i18next.t('shell:palette.recheck.ready', { name: rt.name }), { severity: 'success' });
   } catch (e) {
@@ -144,8 +144,6 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   const plugins = usePlugins();
   const saved = useSavedSettings().data;
   const dev = useDevMode();
-  const runtimeKernel = useRuntimePublic({ select: (r) => r.backend }).data;
-  const kernel = saved?.kernel ?? runtimeKernel;
   const qc = useQueryClient();
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);
@@ -161,8 +159,8 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   const topics = useDeskConversations({ enabled: searching && chatOn, staleTime: 30_000 });
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
-    () => paletteItems(query, routes, { tasks: tasks.data?.tasks.filter((x) => x.source !== 'ext') ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [] }, keys, plugins, { dev, saved: saved ?? null, pi: kernel == null ? null : String(kernel) === 'pi', quietOn }, pluginActions(table.data), manual),
-    [query, routes, tasks.data, memory.data, chatOn, topics.data, keys, plugins, dev, saved, kernel, quietOn, table.data, manual],
+    () => paletteItems(query, routes, { tasks: tasks.data?.tasks.filter((x) => x.source !== 'ext') ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [] }, keys, plugins, { dev, saved: saved ?? null, quietOn }, pluginActions(table.data), manual),
+    [query, routes, tasks.data, memory.data, chatOn, topics.data, keys, plugins, dev, saved, quietOn, table.data, manual],
   );
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));

@@ -8,7 +8,7 @@ import { voiceShort } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { navigate as go, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { chatRuns, switchRoute } from '../../shell/switches';
+import { switchRoute } from '../../shell/switches';
 import { StatusLamp, StatusRow } from '../../ui/game';
 import { useKernelRead } from '../../data/runtime';
 import type { Box } from './geometry';
@@ -94,7 +94,7 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
   useEffect(() => getBridge().desktop.onState(setDesk), []);
   // The read is off with chat, but the shared entry another page read stays: plugin_off there is no fault.
   const chat = useKernelRead((r) => r.routes.chat).data;
-  const engine = chatRuns(plugins) ? kernel(chat) : undefined;
+  const engine = plugins.light_ai ? kernel(chat) : undefined;
   const rows: Array<[string, [Lamp, string], NavTarget]> = [];
   // First: a row too long for one line wraps its last tabs onto a line over it.
   if (engine) rows.push([i18next.t('home:status.kernel.label'), engine, { page: 'settings', group: 'kernel' }]);

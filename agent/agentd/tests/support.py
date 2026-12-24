@@ -491,6 +491,13 @@ def add_session(log, title, requires=(), *, start=None, generation=None, agent=N
     return ident
 
 
+def lock_fact(memory, fact_id):
+    """The lock an earlier version's memory page set."""
+    memory.set_quiet(fact_id, False)
+    memory.db.execute("UPDATE fact_marks SET locked = 1 WHERE fact_id = ?", (fact_id,))
+    memory.db.commit()
+
+
 def add_episode(episodes, start, end, title, description="", projects=(), requires=(), apps=(), hosts=(), titles=(),
                 run_id=None):
     """An episode row as the memory pipeline commits one (version 3); its id. projects: {"subject", ...} each, a thread

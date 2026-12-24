@@ -18,7 +18,7 @@ def route(h, method, path):
         return True
     document = _graph(h, package)
     if document is not None:
-        h.json(200, dict(document, package_key=package.key_text, chains_edited=bool(package.chain_edits())))
+        h.json(200, dict(document, package_key=package.key_text, chain_edits=package.chain_edits()))
     return True
 
 

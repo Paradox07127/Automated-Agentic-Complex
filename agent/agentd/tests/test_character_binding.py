@@ -12,6 +12,8 @@ from brain import persona
 from api.handler import Handler
 from character.binding import Bindings, bound, effective
 from daemon.agentd_server import AgentdServer
+from infra.store import open_store
+from personal.memory import Memory
 import test_server as helpers
 
 
@@ -124,7 +126,7 @@ class BindingRoutesTest(BindingCase):
         overrides = {"identity": "你是阿斯特，测试用的画师。", "tone_rules": ["短句"]}
         status, reply = self.request("PUT", path,
                                      {"motion": {"driver": "generated"}, "persona": {"overrides": overrides}})
-        self.assertEqual((reply["revision"], reply["motion"], {k: v for k, v in reply["persona"].items() if k != "defaults"}),
+        self.assertEqual((reply["revision"], reply["motion"], {k: reply["persona"][k] for k in ("overrides", "source")}),
                          (1, {"driver": "generated", "source": "user"}, {"overrides": overrides, "source": "user"}))
         self.assertIn("你是阿斯特，测试用的画师。", bound_prompt(self.server))
         loaded = self.load()
@@ -133,3 +135,17 @@ class BindingRoutesTest(BindingCase):
         self.assertEqual((status, reply["persona"]["overrides"], reply["persona"]["source"], reply["motion"]["source"]),
                          (200, {}, "package", "user"))
         self.assertEqual(bound_prompt(self.server), persona.render_persona(self.server.characters.load_card("aster"), "game"))
+
+    def test_the_name_in_memory_wins_and_one_only_the_persona_holds_is_still_used(self):
+        memory = self.server.memory = Memory(open_store(self.state_dir / "agentd.sqlite"))
+        self.addCleanup(memory.db.close)
+        path = "/characters/aster/binding"
+
+        def title():
+            return self.request("GET", path)[1]["persona"]["user_title"], self.server.user_title()
+        packaged = self.server.characters.load_card("aster")["user_title"]
+        self.assertEqual(title(), ({"text": packaged, "fact_id": None}, packaged))
+        self.request("PUT", path, {"persona": {"overrides": {"user_title": "前辈"}}})
+        self.assertEqual(title(), ({"text": "前辈", "fact_id": None}, "前辈"))
+        fact = memory.add("小林", "confirmed_by_user", kind="name", manual=True)
+        self.assertEqual(title(), ({"text": "小林", "fact_id": fact}, "小林"))

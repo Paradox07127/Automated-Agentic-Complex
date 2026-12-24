@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { shellReason } from '../../domain/errorText';
 import { useQuery } from '@tanstack/react-query';
-import { getBridge, type ImportedMotionEntry, type MotionEditFailure, type MotionRemoveResult, type MotionRenameResult } from '../../bridge';
+import { getBridge, type ImportedMotionEntry, type MotionRemoveResult, type MotionRenameResult } from '../../bridge';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
+import type { RegionSource } from '../../ui';
 import { motionImportReason } from './labels';
 
 export interface MotionLibrary {
@@ -13,8 +14,7 @@ export interface MotionLibrary {
   rename: (id: string, title: string) => void;
   remove: (id: string) => void;
   busy: boolean;
-  /** Why the last list read failed; null when it did not. */
-  error: string | null;
+  list: RegionSource<ImportedMotionEntry[]>;
   refetch: () => void;
 }
 
@@ -23,7 +23,7 @@ export function useMotionLibrary({ character, onChanged }: { character: string; 
     queryKey: ['character', 'importedMotions', character],
     queryFn: async () => {
       const r = await getBridge().character.listImportedMotions(character);
-      if (!r.ok) throw r;
+      if (!r.ok) throw new Error(motionImportReason(r.reason, r.detail));
       return r.motions;
     },
     enabled: character !== '',
@@ -32,8 +32,6 @@ export function useMotionLibrary({ character, onChanged }: { character: string; 
   const data = list.data;
   const byId = useMemo(() => Object.fromEntries((data ?? []).map((m) => [m.id, m])), [data]);
   const refetch = () => void list.refetch();
-  const failure = list.error as Partial<MotionEditFailure> | null;
-  const error = failure && (failure.reason != null ? motionImportReason(failure.reason, failure.detail) : shellReason(failure));
 
   const edit = (what: 'rename' | 'remove', call: Promise<MotionRenameResult | MotionRemoveResult>) => {
     const failed = (reason: string) => i18next.t(`features:character.motionLibrary.${what}Failed`, { reason });
@@ -55,7 +53,7 @@ export function useMotionLibrary({ character, onChanged }: { character: string; 
     rename: (id, title) => edit('rename', getBridge().character.renameMotion(character, id, title)),
     remove: (id) => edit('remove', getBridge().character.removeMotion(character, id)),
     busy,
-    error,
+    list,
     refetch,
   };
 }

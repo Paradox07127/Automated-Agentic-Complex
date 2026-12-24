@@ -98,8 +98,8 @@ def _runnable(path):
 
 
 class DiscoveryService:
-    def __init__(self, *, path, on_change=lambda: None, picked=lambda: None):
-        """picked() -> (backend, path) of the executable chosen in the settings, or None."""
+    def __init__(self, *, path, on_change=lambda: None, picked=lambda: ()):
+        """picked() -> (backend, path) of the executables chosen in the settings."""
         self.path = path
         self.on_change = on_change
         self.picked = picked
@@ -140,7 +140,15 @@ class DiscoveryService:
         supported = entry_supported(path, backend)
         return {"backend": backend, "runtime_source": source, "path": str(path.absolute()),
                 "version": runtime_version(path, backend) or "unknown", "entry_supported": supported,
-                "reason": None if supported else "runtime_protocol_unavailable", **native_status(path, backend)}
+                "reason": None if supported else "runtime_protocol_unavailable", **self._login(str(path.absolute()), backend)}
+
+    def _login(self, path, backend):
+        """native_status, or its last answer while it gives none."""
+        login, known = native_status(path, backend), self._cached
+        if "auth_error" in login and known is not None:
+            row = next((row for row in known["runtimes"] if (row["backend"], row["path"]) == (backend, path)), login)
+            return {key: row[key] for key in AUTH_KEYS if key in row}
+        return login
 
     def _local_candidates(self):
         home = Path.home()
@@ -158,15 +166,14 @@ class DiscoveryService:
             result.append(("codex", "app_cli", directory / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"))
         # The Store Codex app has no `codex` alias; its CLI sits in a package folder renamed on every update.
         result.extend(("codex", "app_cli", Path(root) / "app/resources/codex.exe") for root in store_app_folders("OpenAI.Codex_"))
-        if picked := self.picked():
-            result.append((picked[0], "local_cli", Path(picked[1])))
+        result.extend((backend, "local_cli", Path(path)) for backend, path in self.picked())
         return result
 
     def _picked_unscanned(self):
-        """Whether the picked executable can run and no scan has looked at it."""
-        backend, path = self.picked() or (None, None)
-        return path is not None and _runnable(Path(path)) and not any(
+        """Whether a picked executable can run and no scan has looked at it."""
+        return any(_runnable(Path(path)) and not any(
             row["backend"] == backend and Path(row["path"]).resolve() == Path(path).resolve() for row in self._cached["runtimes"])
+            for backend, path in self.picked())
 
     def scan(self, refresh=False, *, wait=True):
         """Answers from any cache at once; only refresh, no cache at all or a newly picked executable waits for the
@@ -255,7 +262,7 @@ class DiscoveryService:
                     return
                 rows = self._cached["runtimes"]
             now = time.time()
-            logins = _parallel(lambda row: native_status(row["path"], row["backend"]), rows)
+            logins = _parallel(lambda row: self._login(row["path"], row["backend"]), rows)
             with self._lock:
                 self._cached = {**self._cached, "runtimes": [
                     {**{k: v for k, v in row.items() if k not in AUTH_KEYS}, **login}

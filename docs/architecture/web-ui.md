@@ -45,7 +45,7 @@
 
 ## 检查
 
-- `npm run check` 核对三语资源的键、占位符和生成类型，再运行 TypeScript 检查，再运行 `scripts/check-shared-parts.mjs`：页面样式自己画了共享件（按键、行、对话框、页签、标题、标签、卡片）时以 1 退出，例外写在 `scripts/check-shared-parts.exceptions.json`。最后用 knip 查没人用的导出，用 jscpd 查重复代码。
+- `npm run check` 核对三语资源的键、占位符和生成类型，再运行 TypeScript 检查，最后用 knip 查没人用的导出，用 jscpd 查重复代码。
 - `npm run e2e:smoke` 逐个打开含 `route.ts` 的页面，检查主内容可见、非空且无页面错误。
 - 单测使用 `tests/unit/dom.ts` 的 `isDisabled` 判断控件是否禁用，覆盖原生 `disabled` 与 `aria-disabled`。
 
@@ -71,7 +71,7 @@ src/
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）
-scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
+scripts/    i18n.mjs  route-contract.ts
 ```
 
 ## 模块速查
@@ -80,9 +80,9 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 ### `scripts/`
 
-- 作用：网页的检查脚本。`i18n.mjs` 核对三语资源，加 `--write` 时生成 `resources.d.ts`。`check-shared-parts.mjs` 查页面样式自己画的共享件。`route-contract.ts` 查网页发给 agentd 的路由。
+- 作用：网页的检查脚本。`i18n.mjs` 核对三语资源，加 `--write` 时生成 `resources.d.ts`。`route-contract.ts` 查网页发给 agentd 的路由。
 - 入口：`web/package.json` 的 `check`、`check:unused`、`check:dup`、`check:routes`、`i18n:types`。
-- 数据：读 `src/**`、`protocol/i18n/`、`protocol/errors/errors.json`（`i18n.mjs` 用它核对 `errors` 命名空间）、`protocol/ui-bridge/routes.json` 和 `check-shared-parts.exceptions.json`。
+- 数据：读 `src/**`、`protocol/i18n/`、`protocol/errors/errors.json`（`i18n.mjs` 用它核对 `errors` 命名空间）和 `protocol/ui-bridge/routes.json`。
 - 测试：无。
 
 ### `bridge/`
@@ -162,10 +162,10 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 - 数据：agentd `/say`（`ManualTab.tsx`）；桥 `logs.errors`、`open.url`；`data/releaseMail`。
 - 测试：单测 `help-panel`；e2e `help-panel`。
 
-### `features/kernel/`
+### `features/kernel.ts`
 
-- 作用：`KernelChain`，显示内核链；另有 `kernelNodes`、`kernelBreak`、`kernelFix`，算出链上的节点、断点和修复命令。
-- 入口：库，从 `features/kernel/index.ts` 导入。设置页的 `groups/Kernel.tsx`、`groups/KernelCard.tsx`、`groups/KernelSteps.tsx`、`useKernelActions.ts` 和对话页的 `useChatData.ts` 使用它。
+- 作用：`kernelBreak` 和 `kernelFix`，算出内核停在哪一步和修复命令。
+- 入口：库。设置页的 `groups/Kernel.tsx`、`groups/KernelModels.tsx`、`groups/KernelSteps.tsx`、`useKernelActions.ts` 和对话页的 `useChatData.ts` 使用它。
 - 数据：不调 agentd，也不调桥。
 - 测试：单测 `settings-model`。
 
@@ -242,7 +242,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 ### `pages/chat/`（对话）
 
 - 作用：对话列表、消息流、输入框和旁支回复。
-- 入口：`main.html#/chat`；`order` 20，快捷键 `⌘2`。`pluginsAny` 是 `light_ai`、`harness_bridge`，经 `Gate.tsx` 的 `ChatGate` 打开。
+- 入口：`main.html#/chat`；`order` 20，快捷键 `⌘2`。`pluginsAny` 是 `light_ai`，经 `Gate.tsx` 的 `ChatGate` 打开。
 - 数据：agentd `/state`、`/chat/prewarm`、`/agent/jobs`、`/conversations`、`/agent/scopes`、`/agent/tasks`、`/agent/runs`、`/agent/interactions`、`/tasks`、`/trace/turns?turn_id=…`（`useTurnData.ts`，只查没有文字的回答是否真的结束）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
 - 测试：单测 `chat-*`（`chat-messages-rich` 除外，它测 `features/message`）；e2e `chat`、`fix-card`、`guide`；`e2e:smoke`。
 
@@ -298,9 +298,9 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 ### `pages/overview/`（每日简报）
 
 - 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入日报和片段时间线。
-- 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。`plugin` 是 `daily_brief`，经 `Gate.tsx` 的 `OverviewGate` 打开。
-- 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/observation/briefs`、`GET`/`DELETE /observation/briefs/:id`（`useBriefs.ts`）、`GET /episodes/:id/evidence`；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
-- 测试：单测 `overview-page`、`overview-wiring`、`observe-briefs-feed`、`briefs`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`；`e2e:smoke`。
+- 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。不属于任何插件；`daily_brief` 只管日报那一块，关着时那里是开启它的键。
+- 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/observation/briefs`、`DELETE /observation/briefs/:id`（`useBriefs.ts`）、`GET /episodes/:id/evidence`；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
+- 测试：单测 `overview-page`、`overview-wiring`、`briefs`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`；`e2e:smoke`。
 
 ### `pages/settings/`（设置）
 
@@ -364,9 +364,9 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 #### `chip`
 
-- 作用：她身边的状态列。它标出她在做什么：免打扰、已静音、录音、思考或执行、观察桌面、专注、后台任务、显卡负载高、完成。断开时显示插头，点它重启 agentd。旁边是 `TaskTrack`。
+- 作用：她身边的状态列。最上面是她的脸，悬停提示写免打扰、静音、专注、后台任务和显卡负载；下面是等用户处理的图标，和录音、看屏、协作三种一直显示的标记。断开时显示插头，点它重启 agentd。旁边是 `TaskTrack`。
 - 入口：`stack.html#/chip`，`ChipRoot.tsx`。
-- 数据：桥 `window.onPointer`、`window.setContentSize`、`window.openMain`、`desktop.action`、`desktop.notice`、`desktop.onState`（`useDesktopState`）、`supervisor.restart`；`watchStack`（`bridge/stackWatch.ts`）读 agentd `/stack` 和桥 `stack.onCards`、`feed.subscribe`，给出待审批数、录音和看屏标记；`useComm`、`useRitual`、`TaskTrack` 也用 `feed.subscribe`；共用钩子 `usePresence` 收桥 `desktop.onPresence`；插件开关来自 `shell/plugins` 的 `usePlugins`。
+- 数据：桥 `window.onPointer`、`window.setContentSize`、`window.openMain`、`desktop.action`、`desktop.notice`、`desktop.onState`（`useDesktopState`）、`supervisor.restart`；`watchStack`（`bridge/stackWatch.ts`）读 agentd `/stack` 和桥 `stack.onCards`、`feed.subscribe`，给出录音和看屏标记；`useComm`、`useRitual`、`TaskTrack` 也用 `feed.subscribe`；共用钩子 `usePresence` 收桥 `desktop.onPresence`；插件开关来自 `shell/plugins` 的 `usePlugins`。
 - 测试：单测 `status-chip`、`task-track`；e2e `desktop-panels`。
 
 #### `cmd`
@@ -380,7 +380,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 - 作用：菜单栏图标下的「控制台」，自己是一个面板，由原生命令打开和关闭。内容在 `cmd/console`（`ConsoleSlot`、`Tiles`、`Parts`、`model`），最近消息来自 `data/messages.ts`。
 - 入口：`stack.html#/console`，`ConsoleRoot.tsx`。
-- 数据：agentd `/desktop/inbox/read`、`/desktop/inbox`；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `feed.subscribe`、`character.list`、`desktop.action`、`window.close`、`window.onVisibility`、`window.openMain`；`data/runtimeSnapshot`。
+- 数据：agentd `/desktop/inbox/read`、`/desktop/inbox`、`/stack`、`/sessions`（在自己的应用里等待的会话的名字）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `feed.subscribe`、`character.list`、`desktop.action`、`window.close`、`window.onVisibility`、`window.openMain`；`data/runtimeSnapshot`。
 - 测试：单测 `console-nav`。
 
 #### `dock`

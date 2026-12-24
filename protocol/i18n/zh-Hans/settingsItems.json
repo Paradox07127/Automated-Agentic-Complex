@@ -114,6 +114,10 @@
     "bust_cover_taskbar": "盖住任务栏"
   },
   "options": {
+    "hide_on_screen_capture": {
+      "always": "一直",
+      "never": "不隐藏"
+    },
     "live_appearance": {
       "game": "游戏风格",
       "page": "融入页面"

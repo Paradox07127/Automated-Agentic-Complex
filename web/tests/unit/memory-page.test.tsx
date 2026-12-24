@@ -7,6 +7,7 @@ import type { StreamEvent } from '../../src/bridge/protocol';
 import { followSettings } from '../../src/data/accessReset';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
+import { PageReads } from '../../src/features/fix';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { setDevMode } from '../../src/shell/devMode';
@@ -56,7 +57,7 @@ function mount(query = '', view = 'about') {
   const root = createRootRoute({
     component: () => (
       <>
-        <MemoryPage />
+        <PageReads><MemoryPage /></PageReads>
         <ToastHost />
       </>
     ),
@@ -208,24 +209,19 @@ describe('what is private', () => {
   it('自动记录 that could not be read shows neither 开 nor 关 and cannot be pressed', async () => {
     answer = (_m, path) => (path === '/memory' ? { status: 500, body: null, error: { code: 'internal' } } : undefined);
     mount();
-    await screen.findByText(/^未能读取记忆：/, {}, T);
+    await screen.findByText(/^读取记忆失败：/, {}, T);
     const options = within(screen.getByRole('radiogroup', { name: '自动记录' })).getAllByRole('radio');
     expect(options.map((o) => o.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     options.forEach((o) => fireEvent.click(o));
     expect(writes()).toEqual([]);
   });
 
-  it('锁定 and 不再提及 each turn on their own mark', async () => {
+  it('不再提及 marks the memory open in the detail', async () => {
     const id = v31Id('g1');
     mount(`&sel=${id}`);
-    const pick = async (name: string) => {
-      fireEvent.click(within(await detail()).getByRole('button', { name: '更多' }));
-      fireEvent.click(await screen.findByRole('menuitem', { name }));
-    };
-    await pick('锁定');
-    await waitFor(() => expect(writes()).toEqual([['PUT', `/memory/facts/${id}/locked`, { locked: true }]]));
-    await pick('不再提及');
-    await waitFor(() => expect(writes().at(-1)).toEqual(['PUT', `/memory/facts/${id}/quiet`, { quiet: true }]));
+    fireEvent.click(within(await detail()).getByRole('button', { name: '更多' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '不再提及' }));
+    await waitFor(() => expect(writes()).toEqual([['PUT', `/memory/facts/${id}/quiet`, { quiet: true }]]));
   });
 
   it('with AI 对话 off no chat run is read for the line a memory came from', async () => {

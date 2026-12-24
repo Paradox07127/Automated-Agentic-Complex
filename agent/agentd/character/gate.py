@@ -192,11 +192,6 @@ class Gate:
             self._said.clear()
         self.wake("user_turn")
 
-    def reset(self):
-        with self._settings_lock:
-            self._said.clear()
-            self._lines.clear()
-
     def feedback(self, key, value):
         with self._settings_lock:
             line = self._lines.get(key)

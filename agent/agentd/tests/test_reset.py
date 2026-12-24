@@ -1,4 +1,4 @@
-"""Unified reset from the control panel: POST /reset stops the writers, clears every user-data store and checks it."""
+"""`--reset-local-data`, which the control panel runs while agentd is stopped: every user-data store is cleared and checked."""
 from contextlib import closing
 import http.client
 import json
@@ -7,7 +7,6 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -17,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 import support  # noqa: E402
-from support import deny_blacklist, HANG, NO_LOG  # noqa: E402
+from support import deny_blacklist, lock_fact, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
@@ -26,26 +25,22 @@ from character.judge import Judge  # noqa: E402
 from personal.rituals import Rituals
 from character.proactive import Proactive  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon import lifecycle  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
 from daemon.split_store import move_out  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
+from character_agent.services.settings import RuntimeSettings  # noqa: E402
+from character_agent.services.workspace import WorkspaceService  # noqa: E402
 from infra import paths  # noqa: E402
-from infra.store import checkpoint, open_store  # noqa: E402
+from infra.store import open_store  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
 from test_server import KernelLines  # noqa: E402
 from support import serve_in_thread  # noqa: E402
-from infra.secrets import MemorySecrets  # noqa: E402
-from mocap.service import MocapService  # noqa: E402
-from mocap.settings import MocapSettings  # noqa: E402
-from motion.performer import TRIED_DIR, Performer  # noqa: E402
-from motion.settings import MotionSettings  # noqa: E402
-import test_motion_performer as motion_base  # noqa: E402
+from motion.performer import TRIED_DIR  # noqa: E402
 import test_user_store_migrations as migrations  # noqa: E402
-from test_motion_library import seed  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
-CONFIRM = {"confirm": "delete all local data"}
 KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"}
 ATTENTION = {"events", "context", "events_raw"}
 LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
@@ -58,32 +53,6 @@ def reset_local_data(state):
                           capture_output=True, text=True, encoding="utf-8", timeout=120)
     lines = done.stdout.splitlines()
     return done.returncode, json.loads(lines[-1]) if lines else done.stderr
-
-
-class ScheduleResetTest(unittest.TestCase):
-    def test_reset_retires_dispatch_cards_before_it_stops_sessions(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as root:
-            with patch.object(AgentdServer, 'server_bind'), patch.object(AgentdServer, 'server_activate'):
-                server = AgentdServer(('127.0.0.1', 48810), HOOK, UI)
-                support.give_stores(self, server, root)
-            self.addCleanup(server.server_close)
-            server._stopped.set(); server._ticker.join(2)
-            card = server.broker.open("agentd", "d-1", "codex", tool_summary="x", kind="dispatch",
-                                      dispatch={"target": "codex", "cwd": root, "prompt": "x"}, window=600.0)
-            seen = []
-
-            class Sessions:
-                store = None
-
-                def stop_all(self, timeout):
-                    seen.append(card.status)  # an allow on a card still pending here would start a session
-
-                def clear(self):
-                    pass
-            server.sessions = Sessions()
-            status, body = server.reset()
-            self.assertEqual(status, 200, body)
-            self.assertEqual(seen, ["cancelled"])
 
 
 class ResetTest(unittest.TestCase):
@@ -116,11 +85,18 @@ class ResetTest(unittest.TestCase):
         self.thread = serve_in_thread(server)
 
     def tearDown(self):
+        self.stop()
+        self.tmp.cleanup()
+
+    def stop(self):
+        """agentd's end, as before the shell deletes."""
         self.server.sessions.close()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
-        self.tmp.cleanup()
+        for db in (*(owner.db for owner in (self.server.memory, self.server.rituals, self.server.state, self.server.attention,
+                                            self.server.capture.budget)), self.server.activity_db, self.server.runs):
+            db.close()
 
     def request(self, method, path, body=None, token=UI):
         return support.request(self, method, path, body, token, timeout=10)
@@ -144,7 +120,7 @@ class ResetTest(unittest.TestCase):
         server._open_trace("line-1", 1, "text", "你好")
         fact=server.memory.add("管理员喜欢猫", "asserted_by_user")
         server.memory.record_uses([(fact,1)],"seed-memory-line","injected")
-        server.memory.set_mark(fact, "locked", True)
+        lock_fact(server.memory, fact)
         with server.memory.lock:
             server.memory.db.execute("INSERT INTO fact_sightings VALUES(?,'seed','2026-01-01',0.9)", (fact,)); server.memory.db.commit()
         server.rituals.begin("morning","seed-ritual")
@@ -155,7 +131,6 @@ class ResetTest(unittest.TestCase):
                                          "text": "正文"})
         server.attention.ingest_events([{"ts": now, "kind": "value", "app": "Xcode", "value": "写一半"}])
         server.capture.budget.reserve("budget-1")
-        server._proactive_lines.append("old-line")
         server.state.on_event("dispatch_done")
         server.state.flush()
         conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
@@ -165,88 +140,32 @@ class ResetTest(unittest.TestCase):
         conn.getresponse().read()
         conn.close()
 
-    def test_reset_empties_every_store_and_keeps_settings(self):
+    def test_every_store_is_emptied_and_the_settings_are_kept(self):
         self.seed()
         self.server.trace.flush()
         tables, activity = support.fill_tables(self.state / "agentd.sqlite"), support.fill_tables(self.state / "activity.sqlite")
         for table in ATTENTION:
             self.assertGreater(self.count("attention.sqlite", table), 0, table)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertFalse(self.server.feedback("old-line", "useful"))
-        self.assertEqual(body["rows"], dict.fromkeys((tables | activity | ATTENTION) - KEPT, 0))
-        self.assertEqual(set(body["deleted"]), set(body["rows"]))
-        self.assertTrue(all(n > 0 for n in body["deleted"].values()), body["deleted"])
-        self.server.trace.flush()
+        workspace = WorkspaceService(paths.character_files(self.state))
+        scope = workspace.create_scope([self.tmp.name])["scope_id"]
+        workspace.close()
+        settings = RuntimeSettings(self.state, lambda provider: None)
+        settings.save({**settings.snapshot(), "scope_id": scope})
+        clips, tried = self.state / "mocap-cache" / "clips", self.state / TRIED_DIR
+        for directory in (clips, tried):
+            directory.mkdir(parents=True)
+            (directory / "keys.bin").write_bytes(b"keys")
+        self.stop()
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        self.assertEqual(line["rows"], dict.fromkeys((tables | activity | ATTENTION) - KEPT, 0))
+        self.assertTrue(all(n > 0 for n in line["deleted"].values()), line["deleted"])
         self.assertEqual({table for table in tables if self.count("agentd.sqlite", table)}, KEPT)
         self.assertEqual({table for table in activity if self.count("activity.sqlite", table)}, set())
         for table in ATTENTION:
             self.assertEqual(self.count("attention.sqlite", table), 0, table)
-        self.assertEqual(self.server.sessions.sessions, {})
-        self.assertFalse(self.server.sessions.closed)
-        self.assertEqual(self.server.rituals.today(),[])
-        items = self.server.feed.since(0)
-        # the empty stack goes out before the reset, on which a client reads /stack again
-        self.assertEqual([i["event"] for i in items], ["reset", "inbox"])
-        self.assertIn("at", items[0]["data"])
-
-    def test_reset_deletes_the_inbox_and_focus_files_set_aside_as_unreadable_and_says_when_one_stays(self):
-        from character.focus import Focus
-        server, inbox, focus = self.server, self.state / "inbox.json", paths.focus(self.state)
-        settings = self.state / "voice-tuning.json.unreadable"  # a setting's, which a reset keeps
-        settings.write_text("kept", encoding="utf-8")
-        for path in (inbox, focus):
-            path.write_text('{"unread": [{"text": "私密想法"', encoding="utf-8")
-        server.inbox.keep(inbox, "launch-1")
-        server.focus = Focus(focus)
-        self.assertFalse(server.focus.running())
-        (self.state / "inbox.json.unreadable-2").write_text("私密想法", encoding="utf-8")
-        aside = [self.state / name for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable")]
-        others = [self.state / name for name in ("inbox.json.unreadable-notes", "inbox.json.unreadable.bak", "focus.json.unreadable.bak")]
-        for path in others:  # names neither file is set aside under
-            path.write_text("kept", encoding="utf-8")
-        self.assertTrue(all(path.is_file() for path in aside))
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertEqual([path for path in aside if path.exists()], [])
-        self.assertTrue(settings.is_file())
-        self.assertTrue(all(path.is_file() for path in others))
-        held = self.state / "inbox.json.unreadable-3"  # a name unlink cannot take
-        (held / "copy").mkdir(parents=True)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual((status, body.get("error")), (500, "reset_incomplete"), body)
-
-    def test_reset_deletes_the_mocap_clips_and_her_motion_library(self):
-        self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
-                                         self.state / "mocap-cache", self.state / "motion-cache")
-        clip = "mc-0000000000000000"
-        self.server.mocap.store.put(clip, b"{}", b"keys", generation=self.server.mocap.store.generation)
-        performer = self.server.motion = Performer(
-            MotionSettings(self.state, MemorySecrets()), self.server.registry.publish_event,
-            lambda: motion_base.fixture_package(self.state / "pkg"), self.state / "motion-cache",
-            offer=self.server.spatial.offer, client=motion_base.FakeClient(motion_base.Clock()),
-            retarget=motion_base.FakeRetarget, service_url=motion_base.SERVICE_URL)
-        seed(performer.tried, "A person waves.")
-        performer._recent.append("A person waves.")
-        self.assertEqual(len(performer.library()), 1)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertIsNone(self.server.mocap.store.files(clip))
-        self.assertFalse((self.server.mocap.store.root / clip).exists())
-        self.assertEqual((performer.library(), performer.recent_prompts()), ([], []))
-        self.assertEqual([path for path in (self.state / TRIED_DIR).rglob("*") if path.is_file()], [])
-
-    def test_reset_deletes_the_mocap_clips_left_while_the_plug_in_is_off(self):
-        from character_agent.integration import CharacterAgentController
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        self.server.state_dir = self.state
-        clip = self.state / "mocap-cache" / "clips" / "mc-0000000000000000"
-        clip.mkdir(parents=True)
-        (clip / "keys.bin").write_bytes(b"keys")
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertFalse((self.state / "mocap-cache").exists())
+        self.assertIsNone(RuntimeSettings(self.state, lambda provider: None).snapshot()["scope_id"])
+        self.assertEqual((clips.exists(), tried.exists()), (False, False))
 
     def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
         from character_agent.integration import CharacterAgentController
@@ -268,167 +187,23 @@ class ResetTest(unittest.TestCase):
         self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (0, {job['run_id']}))
         runs.begin('again', conversation, 'aster', 0)  # the kept job may start another run
 
-    def test_unknown_shared_table_cannot_be_silently_skipped(self):
-        self.seed()
-        db=open_store(self.db)
-        try:
-            db.execute("CREATE TABLE future_user_data (text TEXT)")
-            db.execute("INSERT INTO future_user_data VALUES ('synthetic')");db.commit()
-            status,body=self.request("POST","/reset",CONFIRM)
-            self.assertEqual((status,body),(500,{"error":"reset_schema_unclassified"}))
-            self.assertGreater(self.count("agentd.sqlite","facts"),0)
-            self.assertEqual(self.count("agentd.sqlite","future_user_data"),1)
-        finally: db.close()
-
-    def test_writes_are_refused_while_reset_runs_and_work_after(self):
-        inside, release = threading.Event(), threading.Event()
-        clear = self.server.history.clear
-
-        def held():
-            inside.set()
-            release.wait(5)
-            return clear()
-
-        self.server.history.clear = held
-        epoch = self.server.feed.stream_epoch
-        result = {}
-        resetter = threading.Thread(target=lambda: result.update(
-            zip(("status", "body"), self.request("POST", "/reset", CONFIRM))))
-        resetter.start()
-        try:
-            self.assertTrue(inside.wait(5))
-            refused = (503, {"error": "resetting"})
-            beat = {"ts": time.time(), "idle_s": 0, "window": {"front": {"app": "Xcode", "window_id": 7}}}
-            self.assertEqual(self.request("POST", "/say", {"text": "你好"}), refused)
-            self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"},
-                                          token=HOOK), refused)
-            self.assertEqual(self.request("POST", "/user/coarse", beat), refused)
-            self.assertEqual(self.request("DELETE", "/memory?scope=all"), refused)
-            self.assertEqual(self.request("PUT", "/memory/paused", {"paused": True}), refused)
-            switches = {"stay_in_place": True, "sit_window_top": True, "hold_window_edge": True}
-            self.assertEqual(self.request("PUT", "/behavior/switches", switches), refused)
-            self.assertEqual(self.request("POST", "/character/prepare", {"id": "birch"}), refused)
-            self.assertEqual(self.request("GET", "/state")[0], 200)
-            self.assertEqual(self.request("POST", "/reset", CONFIRM), (409, {"error": "resetting"}))
-        finally:
-            release.set()
-            resetter.join(10)
-        self.assertEqual(result["status"], 200, result.get("body"))
-        self.assertNotEqual(self.server.feed.stream_epoch, epoch)
-        beat = {"ts": time.time(), "idle_s": 0, "window": {"front": {"app": "Xcode", "window_id": 7}}}
-        self.assertEqual(self.request("POST", "/user/coarse", beat)[0], 200)
-        self.assertEqual(self.request("DELETE", "/memory?scope=facts"),
-                         (200, {"facts_deleted": 0}))
-        status, body = self.request("POST", "/sessions", {"target": "claude", "cwd": self.tmp.name, "prompt": "再来"})
-        self.assertEqual((status, body["state"]), (201, "accepted"))
-
-    def test_a_line_that_outlives_the_reset_deadline_writes_nothing_after_it(self):
-        entered, release = threading.Event(), threading.Event()
-
-        class SlowMouth:
-            max_turns = 8
-
-            def pick_facts(self, *_args, **_kwargs):
-                return {"trusted": [], "low_trust": []}
-
-            def stream(self, text, context):
-                entered.set()
-                release.wait(5)  # the model call does not yield before reset gives up waiting
-                yield "晚到的回复。"
-
-        self.server.mouth = SlowMouth()
-        self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
-        self.assertTrue(entered.wait(5))
-        status, body = self.server.reset(timeout=0.2)
-        self.assertEqual((status, body["rows"]["history_turns"], body["rows"]["trace_events"]), (200, 0, 0))
-        release.set()
-        deadline = time.monotonic() + HANG
-        while self.server._live_lines and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertFalse(self.server._live_lines)
-        self.assertEqual((self.count("agentd.sqlite", "history_turns"), self.count("activity.sqlite", "trace_events")),
-                         (0, 0))
-
-    def test_a_model_run_that_ends_once_the_rows_are_gone_leaves_none_behind(self):
-        from character_agent.integration import CharacterAgentController
-        started, emptied = threading.Event(), threading.Event()
-
-        class Session:
-            def stream(self, *_, cancelled, **__):
-                started.set()
-                while not cancelled():
-                    time.sleep(0.01)
-                yield from ()
-
-            def interrupt(self):
-                pass
-
-            def close(self):
-                emptied.wait(HANG)
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state,
-                                                                            session_factory=lambda _: Session())
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        controller.settings.save({"backend": "codex", "runtime_source": "local"})
-        controller.semantic.on_usage = self.server._decision
-
-        def summarize():
-            with self.assertRaises(ValueError):
-                controller.semantic.run("worklog_deep", "Return JSON", {})
-        worker = threading.Thread(target=summarize, daemon=True)
-        worker.start()
-        self.assertTrue(started.wait(HANG))
-        forget = self.server.forget_user_state
-
-        def late():
-            forget()
-            emptied.set()
-            worker.join(HANG)
-        with patch.object(self.server, "forget_user_state", late):
-            status, body = self.server.reset()
-        self.assertEqual((status, {table: n for table, n in body["rows"].items() if n}), (200, {}))
-
-    def test_reset_needs_the_exact_confirmation_and_the_ui_token(self):
-        self.turn("留着")
-        self.assertEqual(self.request("POST", "/reset", {"confirm": "yes"}),
-                         (400, {"error": "invalid_payload", "path": "confirm"}))
-        self.assertEqual(self.request("POST", "/reset", {**CONFIRM, "also": 1}),
-                         (400, {"error": "invalid_payload", "path": "also"}))
-        self.assertEqual(self.request("POST", "/reset", CONFIRM, token=None)[0], 401)
-        self.assertEqual(self.request("POST", "/reset", CONFIRM, token=HOOK)[0], 401)
-        self.assertEqual(self.count("agentd.sqlite", "history_turns"), 1)
-
-    def test_a_reset_a_reader_keeps_from_emptying_the_wal_is_incomplete_and_the_next_one_clears_it(self):
-        marker = "reset-marker-" + "7a1d4b" * 8
-        for _ in range(20):
-            self.turn(marker)
-        wal = Path(f"{self.db}-wal")
-        # The reader never lets go, so a longer wait for it changes nothing.
-        connect = sqlite3.connect
-        self.enterContext(patch.object(sqlite3, "connect", lambda *args, **options: connect(*args, **{**options, "timeout": 0.2})))
-        for store in (self.server.history, self.server.memory):
-            store.db.execute("PRAGMA busy_timeout=200")
-        reader = sqlite3.connect(self.db)
-        self.addCleanup(reader.close)
-        reader.execute("BEGIN")
-        reader.execute("SELECT COUNT(*) FROM history_turns").fetchone()  # its snapshot still has the marker rows
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual((status, body.get("error")), (500, "reset_incomplete"), body)
-        self.assertIn(marker.encode(), wal.read_bytes())
-        self.assertFalse(checkpoint(self.server.history))
-        reader.rollback()
-        self.assertTrue(checkpoint(self.server.history))
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertNotIn(marker.encode(), wal.read_bytes() if wal.exists() else b"")
-        self.assertNotIn(marker.encode(), self.db.read_bytes())
-
 
 class ResetLocalDataTest(unittest.TestCase):
-    """`--reset-local-data`: POST /reset's deletion with no agentd running, also when a store will not open."""
+    """Also when a store will not open."""
     def setUp(self):
         self.state = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")))
 
     count = ResetTest.count
+
+    def test_runtime_settings_that_cannot_be_saved_leave_no_user_data_behind(self):
+        db = open_store(self.state / "agentd.sqlite")
+        Commitments(db).add("喝水", time.time() + 600)
+        db.close()
+        settings = RuntimeSettings(self.state, lambda provider: None)
+        settings.save({**settings.snapshot(), "scope_id": "s"})
+        with patch("character_agent.services.settings.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
+            lifecycle.reset_local_data(self.state)
+        self.assertEqual(self.count("agentd.sqlite", "commitments"), 0)
 
     def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
         attention = AttentionStore(self.state / "attention.sqlite", Blacklist(deny_blacklist(self.state / "blacklist.json")))
@@ -477,6 +252,46 @@ class ResetLocalDataTest(unittest.TestCase):
             for word in (migrations.MARKER, "叫我小林", "修复导出分页"):
                 self.assertNotIn(word.encode(), path.read_bytes(), path.name)
         open_store(self.state / "agentd.sqlite", move_out).close()
+
+    def test_the_inbox_and_focus_files_set_aside_as_unreadable_go_too_and_one_that_stays_is_said(self):
+        settings = self.state / "voice-tuning.json.unreadable"  # a setting's, which stays
+        aside = [self.state / name for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable")]
+        others = [self.state / name for name in ("inbox.json.unreadable-notes", "inbox.json.unreadable.bak", "focus.json.unreadable.bak")]
+        for path in (settings, *aside, *others):
+            path.write_text("私密想法", encoding="utf-8")
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        self.assertEqual([path.name for path in (settings, *aside, *others) if path.exists()],
+                         [path.name for path in (settings, *others)])
+        (self.state / "inbox.json.unreadable-3" / "copy").mkdir(parents=True)  # a name unlink cannot take
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line["error"]), (1, "reset_incomplete"))
+
+    def test_a_table_it_does_not_know_stops_it_before_anything_is_deleted(self):
+        db = open_store(self.state / "agentd.sqlite")
+        Commitments(db).add("喝水", time.time() + 600)
+        db.execute("CREATE TABLE future_user_data (text TEXT)")
+        db.commit()
+        db.close()
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line), (1, {"error": "reset_schema_unclassified"}))
+        self.assertEqual(self.count("agentd.sqlite", "commitments"), 1)
+
+    def test_a_reader_that_keeps_the_deleted_words_in_the_wal_makes_it_incomplete(self):
+        marker = "reset-marker-" + "7a1d4b" * 8
+        db = open_store(self.state / "agentd.sqlite")
+        self.addCleanup(db.close)
+        for _ in range(20):
+            Commitments(db).add(marker, time.time() + 600)
+        db.execute("BEGIN")
+        db.execute("SELECT COUNT(*) FROM commitments").fetchone()  # its snapshot still has the marker rows
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line.get("error")), (1, "reset_incomplete"), line)
+        db.rollback()
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        for path in (self.state / "agentd.sqlite", self.state / "agentd.sqlite-wal"):
+            self.assertNotIn(marker.encode(), path.read_bytes() if path.exists() else b"")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
-import { bridgeFailure, settingsReadFail } from '../../../domain/errorText';
+import { bridgeFailure } from '../../../domain/errorText';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
 import i18next from '../../../i18n';
 import { toast } from '../../../shell/toast';
-import { ErrBar, Skel, SRow } from '../../../ui';
+import { Skel, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
 import type { CharTab } from '../sections';
 import { isChanged, SettingRows, tabRows } from '../SettingRows';
@@ -85,8 +85,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     return () => setPageReset(null);
   }, [setPageReset, changedN]);
 
-  if (q.isError) return <ErrBar message={t('character.readFailed', { error: settingsReadFail(q.error) })} onRetry={() => void q.refetch()} />;
-  if (!n) return <Skel rows={8} />;
+  if (!n) return <Skel rows={8} still={q.isError} />;
   if (tabRows(n, tab).length === 0) return <div className={styles.none}>{t('character.none')}</div>;
 
   const restart = () =>

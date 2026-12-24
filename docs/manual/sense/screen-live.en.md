@@ -90,7 +90,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 | --- | --- |
 | [Collaboration Scope](app:features/liveScope) | “Whole screen” (default); “Current window” sees only the front window. Takes effect the next time you start |
 | [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less |
-| [Desktop Annotation Style](app:features/liveAppearance) | “Game” (default); “Match page” makes the font and colors close to the content around them. Choose before you start |
+| [Desktop Annotation Style](app:features/liveAppearance) | “Match page” (default) makes the font and colors close to the content around them; “Game” uses the look of the game. Choose before you start |
 
 ## Privacy and cost
 

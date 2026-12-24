@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   getBridge,
@@ -19,10 +20,9 @@ import { usePlugins } from '../../shell/plugins';
 import { testMocap } from '../settings/api';
 import { noMocapVersion } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
-import { Btn, SecHead, SRow, Switch } from '../../ui';
+import { Btn, ReadIssue, SecHead, Skel, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
 import rowStyles from '../../ui/PaneRow.module.css';
-import { ReadError } from './Library';
 import styles from './MocapTry.module.css';
 
 interface MocapTryProps {
@@ -86,12 +86,10 @@ const failed = (key: 'pickFailed' | 'playFailed') => (e: unknown) => {
   toast(i18next.t(`mmd:mocap.${key}`, { reason: shellReason(e) }), { severity: 'danger' });
 };
 
+const SERVICES_KEY = ['mmd', 'services'];
+
 export function MocapTry(p: MocapTryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
-  const [off, setOff] = useState<boolean | null>(null);
-  // 应用内置 has no version for this computer, so 前往连接 cannot lead to an install.
-  const [unpublished, setUnpublished] = useState(false);
-  const [unread, setUnread] = useState(false);
   // Why the set-up service did not answer 设置 › 测试's call on entering; null while it did or is not asked yet.
   const [down, setDown] = useState<string | null>(null);
   const [sourceMode, setSourceMode] = useState<'live' | 'file'>('live');
@@ -136,36 +134,22 @@ export function MocapTry(p: MocapTryProps) {
         });
   };
 
-  const checkService = () =>
-    void testMocap().then(
-      (r) => setDown(r.ok ? null : mocapReason(r.reason ?? '', 'unreachable')),
-      (e: unknown) => setDown(errorReason(e, 'unreachable')),
-    );
-
-  const readServices = () => {
-    setUnread(false);
-    setDown(null);
-    getBridge()
-      .services.read()
-      .then(({ mocap }) =>
-        mocap.mode === 'app'
-          ? get<WireComponents>('/components').then((b) => ({ none: !b.store.installed.some((c) => c.id === MOCAP_SERVICE), unpublished: noMocapVersion(b) }))
-          : { none: mocap.mode === 'off', unpublished: false },
-      )
-      .then(
-        ({ none, unpublished }) => {
-          setOff(none);
-          setUnpublished(unpublished);
-          if (!none) checkService();
-        },
-        () => setUnread(true),
-      );
-  };
-
+  const qc = useQueryClient();
   // With the plug-in off its controls show disabled beside 去开启: nothing is read.
+  const services = useQuery({
+    queryKey: SERVICES_KEY,
+    enabled: enabled && !p.hidden,
+    gcTime: 0,
+    queryFn: async () => {
+      const { mocap } = await getBridge().services.read();
+      if (mocap.mode !== 'app') return { off: mocap.mode === 'off', unpublished: false };
+      const b = await get<WireComponents>('/components');
+      // 应用内置 may have no version for this computer: 前往连接 cannot lead to an install.
+      return { off: !b.store.installed.some((c) => c.id === MOCAP_SERVICE), unpublished: noMocapVersion(b) };
+    },
+  });
   useEffect(() => {
     if (!enabled || p.hidden) return;
-    readServices();
     getBridge()
       .avatar.details()
       .then(
@@ -173,6 +157,16 @@ export function MocapTry(p: MocapTryProps) {
         () => setLivePose(null),
       );
   }, [enabled, p.hidden]);
+  const off = services.data?.off ?? null;
+  const noService = () => qc.setQueryData<{ off: boolean; unpublished: boolean }>(SERVICES_KEY, (s) => s && { ...s, off: true });
+  useEffect(() => {
+    setDown(null);
+    if (off !== false) return;
+    void testMocap().then(
+      (r) => setDown(r.ok ? null : mocapReason(r.reason ?? '', 'unreachable')),
+      (e: unknown) => setDown(errorReason(e, 'unreachable')),
+    );
+  }, [off, services.dataUpdatedAt]);
 
   useEffect(() => () => stopLiveStream(), [p.character]);
 
@@ -239,7 +233,7 @@ export function MocapTry(p: MocapTryProps) {
         const result = await getBridge().mocap.pushFrame({ streamId, ...liveOptsRef.current });
         if (!mine()) return;
         if (!result.ok) {
-          if (result.reason === 'no_service') setOff(true);
+          if (result.reason === 'no_service') noService();
           setLiveError(mocapReason(result.reason));
           return stopLiveStream();
         }
@@ -298,7 +292,7 @@ export function MocapTry(p: MocapTryProps) {
       .then(
         (r) => {
           if (!mine()) return;
-          if (!r.ok && r.reason === 'no_service') setOff(true);
+          if (!r.ok && r.reason === 'no_service') noService();
           setRun({ character, inputs, run: r.ok ? { phase: 'done', clip: r } : { phase: 'failed', reason: mocapReason(r.reason) } });
         },
         (e: unknown) => mine() && setRun({ character, inputs, run: { phase: 'failed', reason: errorReason(e) } }),
@@ -312,18 +306,17 @@ export function MocapTry(p: MocapTryProps) {
 
   const pluginOff = enabled ? null : offReason('motion_capture');
   if (!pluginOff) {
-    if (unread) {
+    if (off === null)
       return (
-        <div data-mocap="unread">
-          <ReadError message={t('mocap.unread')} onRetry={readServices} />
-        </div>
+        <>
+          <ReadIssue q={services} what={t('reads.mocap')} />
+          {services.isError && <Skel rows={4} still />}
+        </>
       );
-    }
-    if (off === null) return null;
     if (off) {
       return (
         <div className={styles.connect} data-mocap="off">
-          <p className={styles.why}>{t(unpublished ? 'mocap.noServiceUnpublished' : 'mocap.noService')}</p>
+          <p className={styles.why}>{t(services.data?.unpublished ? 'mocap.noServiceUnpublished' : 'mocap.noService')}</p>
           <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'features', item: 'svc_mocap' })}>
             {t('mocap.connect')}
           </Btn>

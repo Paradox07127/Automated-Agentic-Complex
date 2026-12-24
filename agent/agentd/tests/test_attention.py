@@ -243,14 +243,15 @@ class AttentionTest(unittest.TestCase):
                 on_disk = b"".join(f.read_bytes() for f in (self.path, wal) if f.exists())
                 self.assertFalse(marker.encode() in on_disk, "left in the -wal or the main file")
 
-    def test_nothing_is_tallied_while_the_daily_brief_is_off(self):
+    def test_with_the_daily_brief_off_the_users_time_is_tallied_and_hers_is_not(self):
         with patch.dict(plugins.resolved, daily_brief=False):
             self.feed(T0, 10, CODE)
             self.store.her(T0, "sit")
             self.store.her(T0 + 10, "sit")
             self.store.clip(T0, "wave", 1.0)
             day = datetime.fromtimestamp(T0).date().isoformat()
-            self.assertEqual(self.store.rollup(day, day), ({}, {}))
+            hours, clips = self.store.rollup(day, day)
+            self.assertEqual(({key.split(":")[0] for _, _, key in hours}, clips), ({"active", "app"}, {}))
 
 
 MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what test_clear_properties.marker makes

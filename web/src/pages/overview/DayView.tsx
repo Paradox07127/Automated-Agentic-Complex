@@ -1,8 +1,10 @@
 import { DAY } from '../../domain/units';
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { dayKey } from '../../domain';
 import { useDiagState } from '../../data/diag';
+import { writeSettings } from '../../data/settings';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
@@ -16,6 +18,9 @@ import { useBriefs } from './useBriefs';
 import { Tally, HourChart, type LaneMark, type Span } from './Charts';
 import { itemLanding, LANE_KINDS, type DayEvent } from './events';
 import type { Go } from '../../shell/nav';
+import { pluginKey, usePlugins } from '../../shell/plugins';
+import { toast } from '../../shell/toast';
+import { saveRefused } from '../../domain/errorText';
 import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
 import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, shift, stanceBand, stanceStack, sum } from './stats';
 import s from './Stats.module.css';
@@ -31,9 +36,6 @@ export interface DayViewProps {
   go: Go;
   onErrors: () => void;
   onCost?: (() => void) | undefined;
-  unavailable?: boolean;
-  onReread?: () => void;
-  rereading?: boolean;
 }
 
 const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:stats.${key}`, opts);
@@ -186,7 +188,7 @@ function whyNote(why: BriefDay['her']['why']): string {
 
 function HerRows({ day }: { day: BriefDay }) {
   const her = day.her;
-  const touches = (['drag', 'wheel', 'pat', 'pinch'] as const).filter((k) => her.touch[k] > 0);
+  const touches = (['drag', 'pat', 'pinch'] as const).filter((k) => her.touch[k] > 0);
   const voice = day.items.voice;
   return (
     <>
@@ -194,7 +196,7 @@ function HerRows({ day }: { day: BriefDay }) {
       <Tally name={t('her.self')} note={whyNote(her.why)} value={t('lines', { count: her.said.self })} />
       <Tally name={t('her.reply')} note="" value={t('lines', { count: her.said.total - her.said.self })} />
       {voice.enabled && <Tally name={t('her.spoken')} note="" value={ms(voice.today)} />}
-      <Tally name={t('her.touch')} note={touches.map((k) => `${t(`touch.${k}`)} ${her.touch[k]}`).join(' · ')} value={t('times', { count: sum(Object.values(her.touch)) })} />
+      <Tally name={t('her.touch')} note={touches.map((k) => `${t(`touch.${k}`)} ${her.touch[k]}`).join(' · ')} value={touches.length === 0 && her.on_desk_min == null ? t('kpi.none') : t('times', { count: sum(Object.values(her.touch)) })} />
       <Tally name={t('her.giveWay')} note={t('her.giveWayNote')} value={t('times', { count: her.give_way })} />
     </>
   );
@@ -222,6 +224,32 @@ function EventRow({ e, go, day0 }: { e: DayEvent; go: Go; day0: number }) {
   );
   // A pending row lands as itself; the first one also as the list's 待处理.
   return own && e.land ? <div data-nav-target={e.land}>{row}</div> : row;
+}
+
+/** In the report's place while 每日简报 is off: what it does, and the key that turns it on. */
+function ObsOff() {
+  const client = useQueryClient();
+  // Pressed, it stays busy until the backend has restarted with it, which draws the report instead.
+  const [busy, setBusy] = useState(false);
+  const turnOn = async () => {
+    setBusy(true);
+    const refused = await writeSettings(client, { [pluginKey('daily_brief')]: true }).then((r) => r.error && saveRefused(r), () => i18next.t('settings:api.noNative'));
+    if (!refused) return;
+    setBusy(false);
+    toast(refused, { severity: 'danger' });
+  };
+  return (
+    <StatPanel title={tKey('overview:obs.what')} nav="obs">
+      <div className={s.list}>
+        <div className={s.off} role="note">
+          <span>{tKey('overview:obs.off')}</span>
+          <Btn size="sm" variant="ghost" loading={busy} onClick={() => void turnOn()}>
+            {tKey('overview:obs.turnOn')}
+          </Btn>
+        </div>
+      </div>
+    </StatPanel>
+  );
 }
 
 /** The report of the shown day, or of yesterday on today, which agentd writes the next day at the brief time. */
@@ -291,6 +319,7 @@ export function DayView(p: DayViewProps) {
   const { day, isToday, events, side, onSide, go } = p;
   const f = day.focus;
   const half = Math.ceil(events.length / 2);
+  const writes = usePlugins().daily_brief;
   const day0 = dayStart(day.date);
   const shots = useDiagState({ enabled: isToday && side === 'apps' && f.enabled, select: (d) => d.budget.screenshots }).data;
   const appsNote = !day.switches.read ? t('apps.noRead') : !day.switches.sites ? t('apps.noSites') : undefined;
@@ -316,18 +345,8 @@ export function DayView(p: DayViewProps) {
         }
       />
       <StatPanel title={t('events.title')} nav="timeline" right={<span className={s.note}>{t('events.note')}</span>}>
-        {p.unavailable && (
-          <div className={s.off} role="note">
-            <span>{t('events.unavailable')}</span>
-            {p.onReread && (
-              <Btn size="sm" variant="ghost" icon="refresh" loading={p.rereading} onClick={p.onReread}>
-                {tKey('overview:page.reread')}
-              </Btn>
-            )}
-          </div>
-        )}
         {events.length === 0 ? (
-          !p.unavailable && <p className={s.empty}>{t(isToday ? 'events.emptyToday' : 'events.emptyDay')}</p>
+          <p className={s.empty}>{t(isToday ? 'events.emptyToday' : 'events.emptyDay')}</p>
         ) : (
           <div className={s.events}>
             {[events.slice(0, half), events.slice(half)].map((col, i) => (
@@ -340,7 +359,7 @@ export function DayView(p: DayViewProps) {
           </div>
         )}
       </StatPanel>
-      <ObsBrief date={day.date} isToday={isToday} />
+      {writes ? <ObsBrief date={day.date} isToday={isToday} /> : <ObsOff />}
     </div>
   );
 }

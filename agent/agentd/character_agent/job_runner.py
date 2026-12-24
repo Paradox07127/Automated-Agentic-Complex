@@ -146,10 +146,10 @@ class JobRunner:
         s, p = self.server, job['payload']
         config, cid = p['config'], p['character_id']
         try:
-            config = self.engine.route(config, 'background')
+            config = self.engine.background(self.settings.of_job(config))
         except ValueError as refused:  # the engine or its connection changed while the job was queued
             return {'job_state': 'failed', 'run_id': job['run_id'], 'error': str(refused), 'reason': None}
-        current = lambda: not cancel.is_set() and not s.resetting and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
+        current = lambda: not cancel.is_set() and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
             and self.controller.jobs.store.get(job['job_id']) is not None
         card, motion = bound(s.characters.load_card(cid), effective(s, cid),
                              service_available=motion_service_available(s))
@@ -194,7 +194,7 @@ class JobRunner:
                                                                  private_workspace=private),
             self.workspace, tasks=s.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
-            run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=s.egress)
+            run_store=self.store, tools=self.tools, effort=config['effort'], egress=s.egress)
         offer = runtime.offer('background', knowledge,
             QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
                          job["job_id"]),
@@ -245,7 +245,7 @@ class JobRunner:
         if job['payload']['scope_id']: self.workspace.validate_scope(job['payload']['scope_id'])
         if use_current_backend: self.engine._auto_select()
         config = self.settings.snapshot() if use_current_backend else None
-        self.engine.route(config or job['payload']['config'], 'background')  # raises when nothing may run it
+        self.engine.background(self.settings.of_job(config or job['payload']['config']))  # raises when nothing may run it
         _, epoch = self.server.sync_privacy()
         value = jobs.store.resume(ident, text=text, config=config, consent_epoch=epoch, start_fresh=start_fresh)
         # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.

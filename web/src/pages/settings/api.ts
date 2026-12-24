@@ -151,10 +151,11 @@ export const clearAttention = () => del<AttentionDeleteResponse>('/attention');
 
 export const disconnectHooks = (target: 'claude') => post<HooksDisconnectResponse>('/integrations/hooks/disconnect', { target });
 
-/** Codex, Claude Code and DeepSeek Harness as this machine has them, with harness_bridge off too; agentd runs their CLIs for seconds. */
+/** Codex, Claude Code and DeepSeek Harness as this machine has them; agentd runs their CLIs for seconds. */
 export const readLocalKernels = () => get<{ kernels: LocalKernel[] }>('/character/local-kernels');
 
-export const readScopes = () => get<AgentScopesResponse>('/agent/scopes');
+/** The one cache entry for `GET /agent/scopes`. */
+export const SCOPES_QUERY = { queryKey: ['settings', 'scopes'], queryFn: async () => (await get<AgentScopesResponse>('/agent/scopes')).scopes };
 /** Asks for a folder she may read and one for her output, then grants both; null when that did not happen, said through `say`. */
 export async function addFolder(say: (message: string, opts?: Pick<ToastOptions, 'severity'>) => void): Promise<WireScope | null> {
   const pick = async (purpose: 'scope_root' | 'scope_output', none: string) => {

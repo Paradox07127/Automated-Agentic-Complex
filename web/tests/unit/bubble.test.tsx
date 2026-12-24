@@ -5,7 +5,7 @@ import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
 import i18n from '../../src/i18n';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
-import { WIRE_APPROVALS } from '../../src/mock/fixtures/wire/work';
+import { WIRE_APPROVALS, WIRE_INTERACTIONS } from '../../src/mock/fixtures/wire/work';
 import { desktopHarness, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 // Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
@@ -118,13 +118,62 @@ describe('an approval', () => {
     expect(within(asking()!).queryByRole('alert')).toBeNull();
   });
 
-  it('waits while the user writes to her, and shows once that closes', async () => {
+  it('shows at once beside the open input, takes neither its focus nor its text, and no Enter there decides it', async () => {
     const h = mount();
     await h.push.command({ kind: 'open', mode: 'input' });
+    const field = box();
+    field.focus();
+    fireEvent.change(field, { target: { value: '写到一半' } });
     await h.push.cards(approval());
-    expect(asking()).toBeNull();
-    fireEvent.keyDown(box(), { key: 'Escape' });
     expect(asking()).not.toBeNull();
+    expect(box()).toBe(field);
+    expect(document.activeElement).toBe(field);
+    expect((field as HTMLTextAreaElement).value).toBe('写到一半');
+    await act(async () => pressKey(field, 'Enter'));
+    expect(h.posted(DECISION)).toEqual([]);
+    // A press on the card leaves the keyboard with the input.
+    expect(fireEvent.mouseDown(within(asking()!).getByRole('button', { name: '批准' }))).toBe(false);
+    await click('批准', asking()!);
+    expect(h.posted(DECISION)).toHaveLength(1);
+  });
+});
+
+describe('a question of hers', () => {
+  const ID = WIRE_INTERACTIONS[0]!.request_id;
+  const ANSWER = `/agent/interactions/${ID}/answer`;
+  const stack = { cards: [{ id: ID, kind: 'question', at: 1, request: WIRE_INTERACTIONS[0] }] };
+  const question = () => screen.queryByRole('form', { name: '周报里要不要包含外部会话的提交？' });
+
+  it.each([true, false])('shows with its answers, the input open: %s, and a picked one is sent', async (open) => {
+    const h = mount();
+    if (open) await h.push.command({ kind: 'open', mode: 'input' });
+    await h.push.cards();
+    await h.push.event('stack', stack);
+    await act(async () => void fireEvent.click(within(question()!).getByRole('radio', { name: '不包含' })));
+    expect(h.posted(ANSWER)).toEqual([{ expected_version: 1, answers: { scope: ['不包含'] } }]);
+    expect(question()).toBeNull();
+  });
+
+  it('takes a written answer: its field gets the keyboard without opening the input, and gives it back', async () => {
+    const h = mount();
+    const keyed = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue(null as never);
+    const released = vi.spyOn(h.bridge.window, 'releaseKey');
+    await h.push.cards();
+    await h.push.event('stack', stack);
+    const field = within(question()!).getByRole('textbox');
+    field.focus();
+    // Pressed again after another app took the keyboard, it asks again.
+    for (const times of [1, 2]) {
+      await act(async () => void fireEvent.mouseDown(field));
+      expect(keyed.mock.calls).toEqual(Array(times).fill(['quickInput']));
+      await h.push.command({ kind: 'open', mode: 'input' });
+    }
+    expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
+    expect(document.activeElement).toBe(field);
+    await act(async () => void fireEvent.change(field, { target: { value: '只要标题' } }));
+    await act(async () => void fireEvent.keyDown(field, { key: 'Enter' }));
+    expect(h.posted(ANSWER)).toEqual([{ expected_version: 1, answers: { scope: ['只要标题'] } }]);
+    expect(released).toHaveBeenCalledTimes(1);
   });
 });
 

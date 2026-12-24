@@ -1,5 +1,4 @@
-import type { ChainEdit } from '../../../bridge';
-import { poseGap, proposedSegs } from './chainEdit';
+import { poseGap } from './chainEdit';
 import { chainPath, type ChainPath, type GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
 
@@ -20,27 +19,18 @@ export interface Junction {
 const SIT = new Set(['sit', 'floor', 'lie']);
 const posture = (s: string | undefined) => (s == null ? null : SIT.has(s) ? 'sit' : 'stand');
 
-export function chainJoints(g: MotionGraph, ix: GraphIndex, key: string, edits: ChainEdit[]): { path: ChainPath; back: ChainPath['back'][number] | undefined; junctions: Junction[] } {
-  const segs = proposedSegs(g, ix, key, edits);
-  const path = chainPath(g, ix, segs);
-  const own = chainPath(g, ix, g.chains[key]!);
+export function chainJoints(g: MotionGraph, ix: GraphIndex, key: string): { path: ChainPath; back: ChainPath['back'][number] | undefined; junctions: Junction[] } {
+  const path = chainPath(g, ix, g.chains[key]!);
   const first = path.segs[0]!.seg.clip;
   const last = path.segs[path.segs.length - 1]!.seg.clip;
   const pairs: Array<Omit<Junction, 'fault'>> = [];
-  const entry = path.entry[0] ?? own.entry[0];
-  if (entry) {
-    const kept = path.entry[0] === entry;
-    pairs.push({ from: entry.base.clip, to: first, gap: kept ? entry.joint.gap : poseGap(g, ix, entry.base.clip, first), blend: kept ? entry.joint.blend : null, where: 'entry' });
-  }
+  const entry = path.entry[0];
+  if (entry) pairs.push({ from: entry.base.clip, to: first, ...entry.joint, where: 'entry' });
   path.segs.forEach((s, i) => {
-    if (i > 0) pairs.push({ from: path.segs[i - 1]!.seg.clip, to: s.seg.clip, gap: s.joint!.gap, blend: s.joint!.blend, where: 'inner' });
+    if (i > 0) pairs.push({ from: path.segs[i - 1]!.seg.clip, to: s.seg.clip, ...s.joint!, where: 'inner' });
   });
-  const back = path.back[0] ?? own.back[0];
-  if (back) {
-    const to = back.via ?? back.base.clip;
-    const kept = path.back[0] === back;
-    pairs.push({ from: last, to, gap: kept ? back.joint.gap : poseGap(g, ix, last, to), blend: kept ? back.joint.blend : null, where: 'exit' });
-  }
+  const back = path.back[0];
+  if (back) pairs.push({ from: last, to: back.via ?? back.base.clip, ...back.joint, where: 'exit' });
   const joints = pairs.map((j) => {
     const a = posture(ix.clips.get(j.from)?.stance?.end);
     const b = posture(ix.clips.get(j.to)?.stance?.start);

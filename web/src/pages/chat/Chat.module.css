@@ -56,10 +56,6 @@
   filter: brightness(1.06) drop-shadow(0 2px 3px var(--ef-k-b25));
 }
 
-.banner {
-  padding: var(--ef-sp-8) var(--ef-sp-16) 0;
-}
-
 .msgs {
   flex: 1;
   min-height: 0;

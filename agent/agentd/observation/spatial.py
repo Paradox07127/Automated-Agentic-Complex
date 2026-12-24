@@ -1156,13 +1156,12 @@ class Spatial:
             else:
                 self.chooser.report_playhead(clip, self.chooser.pack.lengths[clip])
 
-    def body_report(self, state, traced=True):
+    def body_report(self, state):
         with self._lock:
             before, taken = self.body_state.holder, self._taken_from_chooser()
             if not self.body_state.update(state):
                 return
-            if traced:
-                self.lane.write("body.state", self.trace_id(), None, dict(state), input=True)
+            self.lane.write("body.state", self.trace_id(), None, dict(state), input=True)
             if self.chooser is not None:
                 self.chooser.set_framing(self._framing())
                 self._publish_reactions()

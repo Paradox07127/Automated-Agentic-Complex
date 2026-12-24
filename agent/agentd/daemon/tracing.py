@@ -82,7 +82,7 @@ class TracingMixin:
                     voice_timing=None, gift=None, detached=False):
         trace = {"trace_id": trace_id or new_trace_id(), "turn_id": line_id, "generation": generation,
                  "span": new_span_id(), "observation": new_span_id(), "last": causation, "cancel": None,
-                 "done": False, "source": source, "marks": [], "reset": self.reset_generation,
+                 "done": False, "source": source, "marks": [],
                  "character_id": self.character, "history": self.history_generation, "trace_generation": self.trace_generation, "remember": remember}
         if not detached:
             self._turn_trace = trace
@@ -93,7 +93,7 @@ class TracingMixin:
         return trace
 
     def _current(self, trace):
-        if trace["reset"] != self.reset_generation or trace["history"] != self.history_generation:
+        if trace["history"] != self.history_generation:
             return False
         topic = trace.get("conversation_id")
         return not topic or self.history.conversations.exists(topic)
@@ -102,7 +102,7 @@ class TracingMixin:
         return self._current(trace) and trace["trace_generation"] == self.trace_generation
 
     def _trace_epoch(self):
-        return self.reset_generation, self.history_generation, self.trace_generation
+        return self.history_generation, self.trace_generation
 
     def _step(self, trace, kind, span, **fields):
         with self._write_lock:

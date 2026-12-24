@@ -56,8 +56,7 @@
       "apiKey": "Use API Credentials",
       "modelAccount": "Model Service Account",
       "localNoAuth": "Local, No Key Needed",
-      "cliLogin": "Reuse Local CLI Sign-In",
-      "productLogin": "Sign In Within the App"
+      "chatgpt": "ChatGPT Account (Automatic)"
     },
     "defaultAccount": "Default Account",
     "archive": {
@@ -187,7 +186,6 @@
     "unreadTip": "{{label}}: not read from the background service yet",
     "unread": "Not Read",
     "pluginOff": "{{plugin}} is off. Turn it on in {{group}}",
-    "turnOnAbove": "Turn on {{plugin}} in Features",
     "voiceNeedsMacos": "Voice input needs macOS 26 or later"
   },
   "overlays": {
@@ -195,6 +193,7 @@
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
+    "configBroke": "Couldn’t read the settings file; it may be damaged. The background service and Operator keep running on the earlier settings, and this clears by itself once the file is fixed",
     "attention": {
       "voice": "Voice synthesis not connected",
       "group": "Settings need attention ({{list}})"
@@ -204,7 +203,6 @@
     "configCannotOpen": "The config file can’t be opened directly here. Find config.json in the data folder and open it in a text editor",
     "configOpenFailed": "The system couldn’t open the config file. Find config.json in the data folder and open it in a text editor",
     "agentdTitle": "Background Service",
-    "agentdOff": "The background service isn’t running, so AI Engine settings are read-only for now",
     "openConfig": "Open Config File"
   },
   "deleteConfirm": {
@@ -298,8 +296,6 @@
   },
   "fold": {
     "service": "{{name}}: turn on {{plugin}} in {{group}} to set this up",
-    "llm": "{{name}}: set up here when the AI engine is Pi and the model provider is Compatible API",
-    "changeKernel": "Change AI Engine",
     "notify_one": "{{count}} more type can be set once its feature is on",
     "notify_other": "{{count}} more types can be set once their features are on"
   },
@@ -500,7 +496,7 @@
     "brief_weekly": "Enable Weekly Report",
     "briefHour": "Report Time",
     "exclude": "Exclude List & Allow List",
-    "kcur": "Current AI Engine │ Check Again",
+    "kcur": "Current AI Engine",
     "kernel": "AI Engine",
     "acpAgent": "ACP Agent",
     "svc": "Model Provider",
@@ -517,15 +513,13 @@
     "reasoning": "Thinking",
     "mainModel": "Main Session Model",
     "mainEffort": "Main Session Effort",
-    "routes": "AI Engine by Purpose",
+    "background": "Model for Background Work",
     "piApproval": "Ask Before Writing Files or Running Commands",
     "maxCost": "Spending Limit per Run",
     "runsrc": "Runtime Source",
     "piTools": "Pi Built-in Tools",
     "capUsd": "Daily Spending Limit",
     "capTokens": "Daily Token Limit",
-    "unpricedIn": "Input Price for Unpriced Models",
-    "unpricedOut": "Output Price for Unpriced Models",
     "workspace": "Workspace",
     "exe": "Executable",
     "svc_motion": "Motion Generation Service",
@@ -620,7 +614,7 @@
     "capHide": "screen recording screen sharing hide",
     "switchTitle": "switch operator name title show",
     "kcur": "runtime codex claude sign in engine pi abilities check again",
-    "kernel": "codex claude pi acp engine choose engine",
+    "kernel": "codex claude pi acp engine choose engine check again abilities",
     "acpAgent": "acp claude gemini npx uvx agent launch method local launcher",
     "svc": "pi anthropic deepseek grok xai openai compatible chatgpt subscription service provider model service openrouter groq mistral moonshot qwen zai catalog provider catalog",
     "apiBase": "pi url address",
@@ -636,15 +630,13 @@
     "reasoning": "pi compatible reasoning",
     "mainModel": "model default model",
     "mainEffort": "effort reasoning thinking",
-    "routes": "purpose chat background judge understand memory computer control model",
+    "background": "purpose background tasks judge screen memory journal brief model engine",
     "piApproval": "tool approval approve confirm approval card bash powershell write edit pi_tool_approval",
     "maxCost": "budget limit cost max_budget_usd",
     "runsrc": "cli built-in",
     "piTools": "read bash edit write grep find ls shell powershell rg fd",
     "capUsd": "budget limit cost usage dollars daily_budget_usd",
     "capTokens": "limit usage token daily_token_cap",
-    "unpricedIn": "estimate unit price price usage unpriced_usd_per_mtok",
-    "unpricedOut": "estimate unit price price usage unpriced_usd_per_mtok",
     "workspace": "workspace working folder folder AgenticComplex",
     "exe": "path",
     "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible built-in engine local engine provider run mode voice model base model",
@@ -662,7 +654,6 @@
     "svc_mocap": "video motion capture URL local command advanced log built in install download remove",
     "mocapToken": "video motion capture token",
     "svc_llm": "Ollama vLLM compatible API openai model service URL local command advanced log key",
-    "svc_llm_presets": "Ollama LM Studio local model this computer preset fill in no key compatible API",
     "hk_ptt": "voice shortcut",
     "hk_talk": "voice shortcut talk",
     "micDevice": "microphone mic input device recording headset hold to talk",
@@ -799,7 +790,7 @@
       "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress. This includes what you type to them, which is used for session records and reports whether or not Allow Reading Text Being Typed is on. After installing the approval integration once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. That integration is written into Claude Code’s own settings file (~/.claude/settings.json); Codex’s settings aren’t changed. Uninstall it from Claude Code Desktop Approvals, or turn this feature off, and it is removed from that file once the background service restarts. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
     },
     "daily_brief": {
-      "desc": "Writes daily and weekly reports on schedule and tallies the Operator’s day; view them on the Daily Report page.",
+      "desc": "Writes daily and weekly reports on schedule and records the Operator’s desktop time, stances and motions. While it is off, the statistics on the Daily Report page still show.",
       "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
     },
     "computer_use": {
@@ -833,10 +824,6 @@
     "motion_capture": {
       "desc": "Import a video in Operator › Dance › Video Motion Capture or from the right-click wheel to apply its body, hand, and face motion.",
       "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (on Windows, needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
-    },
-    "harness_bridge": {
-      "desc": "Switch in Settings › AI Engine to run chats and tasks with Claude Code, Codex, or an ACP agent installed on this computer.",
-      "tip": "When on, the AI engine can be switched to the Codex, Claude Code or ACP agent on this computer; install and sign in to that CLI first, and it uses its own account and quota. When off, only the built-in Pi engine is used. Takes effect after the background service restarts."
     }
   },
   "webSearch": {
@@ -851,8 +838,6 @@
     "provider": "Which service the models are called through",
     "capUsd": "Once today’s model spending reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
     "capTokens": "Once today’s token use reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
-    "unpricedIn": "Estimates input cost for models without a published price",
-    "unpricedOut": "Estimates output cost for models without a published price",
     "mainModel": "The model this AI engine uses by default",
     "svc": "Whose models Pi uses",
     "apiBase": "This provider’s API address",
@@ -957,7 +942,6 @@
       "join": "Any one on is enough"
     },
     "plugin": "Plug-in",
-    "capabilitiesFailed": "Couldn't confirm which features are on: {{reason}}",
     "effect": {
       "light_ai": "Talks with you, remembers what you say",
       "voice": "Speaks replies; hold or click to talk",
@@ -966,7 +950,6 @@
       "daily_brief": "Writes daily and weekly summaries",
       "coding_sessions": "Follows the tasks of your coding agents",
       "personal_agent": "Runs longer jobs & schedules in background",
-      "harness_bridge": "Uses an installed local agent as engine",
       "computer_use": "Clicks and types in apps; no browsers",
       "external_access": "Lets other agents here talk to the Operator",
       "motion_generation": "Makes the Operator a new motion from one sentence",
@@ -1001,7 +984,8 @@
         "profile": "The Profile tab",
         "keys": "The Chat and Profile keys",
         "ring": "Open Chat",
-        "palette": "Open AI Chat"
+        "palette": "Open AI Chat",
+        "kernel": "Engine picker in Settings › AI Engine"
       },
       "voice": {
         "mic": "Mic button beside the input",
@@ -1025,8 +1009,7 @@
         "hotkey": "Read the screen, read the selection"
       },
       "daily_brief": {
-        "page": "Full page (daily, weekly & timeline)",
-        "keys": "The Daily Report, Today and Time keys",
+        "reports": "Daily and weekly reports on the Daily Report page",
         "projects": "The Projects tab"
       },
       "coding_sessions": {
@@ -1038,10 +1021,6 @@
         "attach": "Input + to add files, or drop files on the Operator",
         "home": "The Scheduled key",
         "palette": "Assign Task {{key}}"
-      },
-      "harness_bridge": {
-        "kernel": "Engine picker in Settings › AI Engine",
-        "palette": "Recheck AI Engine"
       },
       "computer_use": {
         "banner": "The “Computer Control in Progress” banner shows while the Operator acts",
@@ -1083,9 +1062,13 @@
     "stops": "Turning it off stops {{names}} too.",
     "turnOn": "Turn On",
     "turnOff": "Turn Off",
-    "cliPath": "Command-Line Program Path",
+    "mcp": {
+      "json": "Config for Claude Code, Gemini CLI, Cursor and others",
+      "jsonFile": "Paste it into that tool’s MCP config file, such as ~/.claude.json, ~/.gemini/settings.json or ~/.cursor/mcp.json; if the file already has mcpServers, add only the agentic-complex entry to it",
+      "codex": "Config for Codex",
+      "codexFile": "Paste it at the end of ~/.codex/config.toml"
+    },
     "turnOnWith": "Turn on with {{names}}",
-    "pickKernel": "Pick an engine on AI Engine",
     "nodeLabel": "{{name}}: {{state}}",
     "jump": {
       "keys": "{{name}} Shortcuts",
@@ -1107,7 +1090,8 @@
     "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run.",
     "awarenessPermWhy": "Running in part: {{perms}} is not allowed for this app, so what needs it is not recorded. The apps you use and for how long are still recorded and sent to the model with your chats. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run in full.",
     "customEmpty": "Use “Import plug-in…” to add plug-ins made by others; before installing, you see the permissions each one needs",
-    "listOr": " or "
+    "listOr": " or ",
+    "reads": "the features’ state"
   },
   "load": {
     "gpu": "GPU Load",

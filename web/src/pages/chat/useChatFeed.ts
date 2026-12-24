@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type StreamEvent } from '../../bridge';
+import { secToMs } from '../../domain';
 import type { WireGuideAction } from '../../domain/wire/context';
+import type { RunningTurn } from './useChatData';
 import type { SendOptions } from './Composer';
 
-/** A line sent from here, from its send until its turn shows up in `/turns`; until its 202 `line_id` is a local id. */
+/** A line the user said, until its turn shows up in `/turns`: sent from here (until its 202 `line_id` is a local id), or in `/turns`' `running`. */
 export interface LiveReply {
   line_id: string;
   /** The local id it showed under before its 202; kept as its React key. */
@@ -48,17 +50,20 @@ interface RunEnd {
 }
 
 interface FeedHandlers {
-  /** A line of this conversation ended: re-read its turns and the list. */
+  /** A line of this conversation began or ended: re-read its turns and the list. */
   turns: () => void;
   /** A run, request or delivery changed: re-read the task reads. */
   tasks: () => void;
-  /** A topic became free or was deleted, or a job that keeps one busy changed: re-read the list. */
+  /** A line began in another topic, a topic became free or was deleted, or a job that keeps one busy changed: re-read the list. */
   list: () => void;
   /** A memory was taken from a talk, changed or deleted: re-read the turns that name it. */
   memory: () => void;
-  /** The feed lost events: re-read everything. */
+  /** The feed lost events: re-read everything; `running` then has the whole of each open line. */
   reload: () => void;
 }
+
+/** What a line's events so far say together. */
+const joined = (parts: LineUpdate[]): LineUpdate => ({ ...(Object.assign({}, ...parts) as LineUpdate), text: parts.map((p) => p.text).join('') });
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
 /** The feed events this page reads: replies, run items and ends, interactions, deliveries, memories and topics. */
@@ -67,7 +72,7 @@ const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-type LineUpdate = Pick<LiveReply, 'text' | 'final' | 'error' | 'detail' | 'cancelled' | 'guide_actions'>;
+type LineUpdate = Pick<LiveReply, 'text'> & Partial<Pick<LiveReply, 'final' | 'error' | 'detail' | 'cancelled' | 'guide_actions'>>;
 /** The error of a line that was open when agentd restarted; the desktop bubble's `LOST`. */
 const LOST = 'feed_lost';
 /** The error of a line that was open when the shell found agentd stopped (backoff or failed). */
@@ -76,33 +81,51 @@ const STOPPED = 'backend_stopped';
 /** Ends an open line as failed with `code`, which 重试 may send again. */
 const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: code, failure: { code, detail: null } });
 
-/** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. `down`: agentd is not
- *  running, so no open line will end on its own. */
-export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = false) {
+/** `/feed` for one conversation: live replies and the latest run end. `running`: its lines agentd was answering when `/turns`
+ *  was read. `down`: agentd is not running, so no open line will end on its own. */
+export function useChatFeed(conv: string | null, running: readonly RunningTurn[], handlers: FeedHandlers, down = false) {
   const [replies, setReplies] = useState<LiveReply[]>([]);
   const [runEnd, setRunEnd] = useState<RunEnd | null>(null);
-  /** The replies still streaming when the feed last lost events, by `key ?? line_id` (a 202 changes `line_id`, not that). */
-  const [gapped, setGapped] = useState<ReadonlySet<string>>(new Set());
   const convRef = useRef(conv);
   const on = useRef(handlers);
-  const live = useRef(replies);
-  /** Lines agentd began before the 202 that names them. */
-  const early = useRef(new Map<string, LineUpdate>());
+  /** The events of each open line by feed number: a 202 or `running` that names the line may come after them. */
+  const heard = useRef(new Map<string, [seq: number, part: LineUpdate][]>());
+  const latest = useRef(running);
   const pendingSends = useRef(new Set<string>());
   useEffect(() => {
     on.current = handlers;
-    live.current = replies;
   });
+
+  /** Puts the text agentd had for its running lines, and what came after it, in place of what this page has of them. */
+  const adopt = () => {
+    // One of them may be the line whose 202 is still to come.
+    if (pendingSends.current.size > 0) return;
+    for (const w of latest.current) {
+      const rest = joined((heard.current.get(w.turn_id) ?? []).flatMap(([seq, part]) => (seq > w.seq ? [part] : [])));
+      const text = w.reply + rest.text;
+      setReplies((rs) => (rs.some((r) => r.line_id === w.turn_id)
+        ? rs.map((r) => (r.line_id === w.turn_id && !r.final ? { ...r, text } : r))
+        : [...rs, { line_id: w.turn_id, conversation_id: convRef.current, run_id: w.turn_id, generation: w.generation, said: w.user_text, options: { look: false }, at: secToMs(w.started_at), side: w.side, items: '', final: false, error: null, cancelled: false, ...rest, text }]));
+    }
+  };
 
   useEffect(() => {
     convRef.current = conv;
     setRunEnd(null);
-    setGapped(new Set());
   }, [conv]);
 
   useEffect(() => {
+    latest.current = running;
+    adopt();
+  }, [running]);
+
+  useEffect(() => {
     const onEvent = (e: StreamEvent) => {
-      if (e.event === 'reset') ended();
+      if (e.event === 'reset') {
+        // After a reset no open line ever ends.
+        heard.current.clear();
+        setReplies((rs) => rs.map(endWith(LOST)));
+      }
       if (e.event === 'reset' || e.event === 'gap') return lost();
       if (!EVENTS.has(e.event)) return;
       let d: Data;
@@ -115,10 +138,10 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           const delta = str(d.text_delta) ?? '';
           const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), cancelled: d.cancelled === true, guide_actions: d.guide_actions as WireGuideAction[] | undefined } : {};
           if (id) {
-            if (pendingSends.current.size > 0) {
-              const previous = early.current.get(id) ?? { text: '', final: false, error: null, cancelled: false };
-              early.current.set(id, { ...previous, text: previous.text + delta, ...finish });
-            }
+            const parts = heard.current.get(id) ?? [];
+            parts.push([Number(d.seq), { text: delta, ...finish }]);
+            if (d.final === true && pendingSends.current.size === 0) heard.current.delete(id);
+            else heard.current.set(id, parts);
             setReplies((rs) => (rs.some((r) => r.line_id === id) ? rs.map((r) => r.line_id === id ? { ...r, text: r.text + delta, ...finish } : r) : rs));
           }
           if (d.final === true && (mine || d.conversation_id == null)) on.current.turns();
@@ -154,8 +177,12 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
         }
         case 'agent_interaction':
         case 'delivery':
+          on.current.tasks();
+          return;
         case 'turn_accepted':
           on.current.tasks();
+          if (mine) on.current.turns();
+          else on.current.list();
           return;
         case 'background_job':
           on.current.tasks();
@@ -163,22 +190,12 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           return;
       }
     };
-    const lost = () => {
-      setGapped(new Set(live.current.filter((r) => !r.final).map((r) => r.key ?? r.line_id)));
-      on.current.reload();
-    };
-    // After a reset no open line ever ends; live.current is set at once so that lost() sees none still coming.
-    const ended = () => {
-      live.current = live.current.map(endWith(LOST));
-      setReplies((rs) => rs.map(endWith(LOST)));
-    };
+    const lost = () => on.current.reload();
     return getBridge().feed.subscribe(onEvent, lost);
   }, []);
 
   useEffect(() => {
-    if (!down) return;
-    live.current = live.current.map(endWith(STOPPED));
-    setReplies((rs) => rs.map(endWith(STOPPED)));
+    if (down) setReplies((rs) => rs.map(endWith(STOPPED)));
   }, [down]);
 
   const add = useCallback((r: Omit<LiveReply, 'text' | 'items' | 'final' | 'error' | 'cancelled'>) => {
@@ -190,13 +207,13 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
   /** Puts `r` on the entry added under the local `id`, in place; `null` takes the entry back out. */
   const settle = useCallback((id: string, r: Partial<LiveReply> | null) => {
     if (r == null || r.line_id || r.note != null) pendingSends.current.delete(id);
-    const beforeAck = r?.line_id ? early.current.get(r.line_id) : undefined;
-    if (pendingSends.current.size === 0) early.current.clear();
+    const beforeAck = r?.line_id ? joined((heard.current.get(r.line_id) ?? []).map(([, part]) => part)) : undefined;
+    if (pendingSends.current.size === 0) for (const [line, parts] of heard.current) if (parts.at(-1)![1].final) heard.current.delete(line);
     setReplies((rs) => (r ? rs.map((x) => (x.line_id === id ? { ...x, ...r, ...beforeAck, key: id, final: x.final || r.note != null || beforeAck?.final === true } : x)) : rs.filter((x) => x.line_id !== id)));
+    adopt();
   }, []);
 
   const drop = useCallback((ids: ReadonlySet<string>) => setReplies((rs) => rs.filter((r) => !ids.has(r.line_id))), []);
 
-  const incomplete = replies.some((r) => !r.final && gapped.has(r.key ?? r.line_id));
-  return { replies, runEnd, incomplete, add, settle, drop };
+  return { replies, runEnd, add, settle, drop };
 }

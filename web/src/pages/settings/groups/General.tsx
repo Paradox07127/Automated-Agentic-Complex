@@ -36,7 +36,7 @@ export function GeneralGroup() {
   const { model, ro, native, perms, recheckPerms, item, hl, caps } = useSettings();
   const c = useControls();
   const shown = useRowShown();
-  const { plugins } = usePluginsOn();
+  const plugins = usePluginsOn();
   const breezeSpeaks = plugins.voice && model.value('mute') !== true && String(model.value('voiceProvider')).startsWith('breeze');
   const replyLang = model.value('replyLang');
   // 跟随对话: the language changes with what the user writes.
@@ -128,7 +128,7 @@ export function GeneralGroup() {
       </SetSection>
 
       <SetSection title={t('general.desktop')}>
-        <SetRow id="capHide" title={labelOf('capHide')} subtitle={t('general.capHide.subtitle')} desc={t('general.capHide.desc')} info={capHideText(hkHide)} control={c.toggle('capHide')} />
+        <SetRow id="capHide" title={labelOf('capHide')} subtitle={t('general.capHide.subtitle')} desc={t('general.capHide.desc')} info={capHideText(hkHide)} control={c.choice('capHide')} />
         <SetRow id="switchTitle" title={labelOf('switchTitle')} desc={t('general.switchTitleDesc')} info={t('general.switchTitleInfo')} control={c.toggle('switchTitle')} />
       </SetSection>
 

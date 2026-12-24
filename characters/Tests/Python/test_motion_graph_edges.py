@@ -28,6 +28,7 @@ class ChainProposalTest(unittest.TestCase):
             "animation/actions.json": {"actions": []},
             "interaction/actions.json": {"actions": []},
         }
+        self.shipped = documents
         for name, document in documents.items():
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).write_text(json.dumps(document), encoding="utf-8")
@@ -36,7 +37,7 @@ class ChainProposalTest(unittest.TestCase):
 
     def chain(self, *edits):
         from agentic_complex_build.motion_import import chain_edit
-        package = SimpleNamespace(id="demo", key_text="k", root=self.root, version=1, native_entry={
+        package = SimpleNamespace(id="demo", key_text="k", root=self.root, version=1, shipped=self.shipped.get, native_entry={
             "presentation": {"file": "presentation.json"}, "actor_archive": {"file": "actor/manifest.json"}})
         stage = self.root / "stage"
         proposal = dict(schema=chain_edit.SCHEMA, character="demo", package_key="k", edits=list(edits))
@@ -78,8 +79,23 @@ class ChainProposalTest(unittest.TestCase):
         stage = self.chain(*edits)
         if isinstance(stage, list):
             return stage
-        self.addCleanup(shutil.rmtree, stage, ignore_errors=True)
-        return json.loads((stage / "animation/intent-motion-map.json").read_text(encoding="utf-8"))["clips"]
+        rows = json.loads((stage / "animation/intent-motion-map.json").read_text(encoding="utf-8"))["clips"]
+        shutil.rmtree(stage)
+        return rows
+
+    def test_chains_reached_edit_by_edit_are_put_back_together(self):
+        stances = {"b": ("stand", "sit"), "game_loop": ("sit", "sit"), "own_loop": ("sit", "sit"), "c": ("sit", "stand")}
+        metadata = {"clips": {n: {"stance_start": start, "stance_end": end} for n, (start, end) in stances.items()}}
+        (self.root / "interaction/motion-metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+        shipped = {"a": {"next": "b"}, "b": {"next": "c"}}
+        rows = shipped
+        for op, clip in (("insert", "game_loop"), ("replace", "own_loop")):
+            rows = self.edited(rows, {"op": op, "chain": "a", "index": 2, "clip": clip})
+        # game_loop, which nothing leads to now, still sits down on c: its chain alone does not come back to where it starts.
+        self.assertEqual(rows["game_loop"], {"next": "c"})
+        state = [{"op": "set", "clip": clip, "next": row["next"]} for clip, row in rows.items() if row != shipped.get(clip)]
+        self.assertEqual(self.edited(shipped, *state), ["no_return:game_loop"])
+        self.assertEqual(self.edited(shipped, {"op": "restore"}, *state), rows)
 
     def test_a_change_the_renderer_refuses_to_load_is_refused(self):
         """The rules of the renderer's motion_graph.cpp read: a package that breaks one does not load."""

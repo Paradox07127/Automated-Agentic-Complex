@@ -4,15 +4,7 @@
     "nextDay": "后一日",
     "backLimit_other": "最多可回溯 {{count}} 天",
     "latestDay": "已是最新日期",
-    "refreshFailed": "刷新失败",
-    "lostUnauthorized": "后台服务拒绝访问",
-    "lostNoResponse": "后台服务未响应",
-    "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
-    "reread": "重新读取",
-    "refreshed": "已刷新数据",
-    "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，后台服务恢复后会自动更新",
-    "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
-    "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{ta}}的互动与任务动态。"
+    "lostUnauthorized": "后台服务拒绝访问"
   },
   "obs": {
     "title": "日报 │ {{date}}",
@@ -22,7 +14,9 @@
     "empty": "当日无日报",
     "pending": "将于 {{time}} 生成",
     "open": "还没做完",
-    "suggestions": "下一步建议"
+    "suggestions": "下一步建议",
+    "off": "日报还没开启。开启后，{{ta}}每天写一份日报、每周写一份周报，并把你的智能体会话整理成项目，这些都会把记录发给你选的模型；同时开始记录{{ta}}在桌面的时长、姿态、动作和触碰。",
+    "turnOn": "开启日报"
   },
   "errors": {
     "title": "异常记录",
@@ -205,8 +199,7 @@
       "note": "按时间排序，直接取自记录，不经模型概括",
       "open": "{{who}}：{{title}}，{{note}}",
       "emptyToday": "今日尚无事件记录。",
-      "emptyDay": "当日无事件记录。",
-      "unavailable": "未能读取待处理请求，部分事件可能未显示。"
+      "emptyDay": "当日无事件记录。"
     },
     "weekday": {
       "0": "日",
@@ -254,7 +247,6 @@
     },
     "touch": {
       "drag": "拖",
-      "wheel": "快捷轮盘",
       "pat": "摸头",
       "pinch": "捏脸"
     }

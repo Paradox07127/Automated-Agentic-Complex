@@ -166,7 +166,7 @@ class AttentionStore:
         with self.lock:
             if ts <= self.raw_floor or ts < self._beat_ts:
                 return False
-            if not self._beat_afk and 0 < ts - self._beat_ts <= PULSE and plugins.on("daily_brief"):
+            if not self._beat_afk and 0 < ts - self._beat_ts <= PULSE:
                 # The seconds since the last beat are its app's and active only up to PULSE after the latest input.
                 until = ts if last_input is None else min(ts, last_input + PULSE)
                 self._spread(self._beat_ts, until,

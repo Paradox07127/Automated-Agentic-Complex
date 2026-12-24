@@ -31,8 +31,6 @@ export interface ModelTest {
 /** The guide's kernel value: `pi`, `codex`, `claude` or `acp:<agent>`. */
 export const kernelId = (k: { backend: string; acp_agent: string | null }) => (k.backend === 'acp' ? `acp:${k.acp_agent}` : k.backend);
 
-const BRIDGE = pluginKey('harness_bridge');
-
 /** A kernel that can run, with or without a character yet. */
 const USABLE: ReadonlySet<string | null> = new Set([null, 'character_context_unavailable']);
 /** Readiness codes that settle by themselves within seconds. */
@@ -85,7 +83,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   /** What the next test tries changed: it runs by itself as soon as the kernel can. */
   const touched = useCallback(() => setChange((n) => n + 1), []);
   const [tested, setTested] = useState<{ change: number; kernel: string; test: ModelTest } | null>(null);
-  /** A pick is saving, its bridge switch too: the next waits, as each decides the bridge from the switch it read. */
+  /** A pick is saving: the next waits. */
   const [picking, setPicking] = useState(false);
   /** Why the service's model list could not be read, the last time 模型 asked. */
   const [modelsFailed, listFailed] = useState<string | null>(null);
@@ -97,7 +95,6 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const savedQ = useQuery(SAVED_QUERY);
   const native = useMemo<Native | null>(() => savedQ.data ? { rows: {}, ...savedQ.data } : null, [savedQ.data]);
   const talks = native?.saved[pluginKey('light_ai')] === true;
-  const bridgeOn = native?.saved[BRIDGE] === true;
   // Off while agentd is away, so each comes again from the one that starts.
   const enabled = talks && reachable;
   const modelsQ = useKeptError(useQuery({
@@ -110,7 +107,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   // Discovery and a sign-in settle on their own: read again until they do.
   const runtimeQ = useQuery({
     ...RUNTIME_QUERY, enabled, staleTime: 0, refetchOnWindowFocus: false,
-    refetchInterval: ({ state: { data } }) => (bridgeOn && data && data.backend !== 'pi' && (SETTLING.has(data.error) || data.product_login.pending) ? PENDING_POLL_MS : false), refetchIntervalInBackground: true,
+    refetchInterval: ({ state: { data } }) => (data && data.backend !== 'pi' && (SETTLING.has(data.error) || data.product_login.pending) ? PENDING_POLL_MS : false), refetchIntervalInBackground: true,
   });
   const runtime = runtimeQ.data ?? null;
   const kernelsQ = useQuery({ queryKey: ['settings', 'local-kernels'], queryFn: readLocalKernels, enabled, ...ONCE });
@@ -179,8 +176,8 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
 
   const svc = String(model.value('svc') ?? models?.provider ?? '');
   const gpt = models?.chatgpt;
-  /** The kernel that runs (`kernelId`): the saved one with harness_bridge on, else Pi. */
-  const kernel = bridgeOn && runtime ? kernelId(runtime) : 'pi';
+  /** The saved kernel (`kernelId`), Pi until agentd answers. */
+  const kernel = runtime ? kernelId(runtime) : 'pi';
   const local = kernel !== 'pi';
   // 无需密钥 of the compatible API, left for another kernel: Pi gets it back.
   const piAuth = useRef<'existing_login' | 'local_no_auth'>('existing_login');
@@ -207,36 +204,29 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     (id: string) => {
       const was = kernel;
       const k = kernels?.find((x) => kernelId(x) === id);
-      const pi: Partial<WireRuntimeSettings> = { backend: 'pi', auth_source: piAuth.current };
       const body: Partial<WireRuntimeSettings> = k
         ? {
             backend: k.backend,
-            auth_source: k.state === 'signed_out' && k.backend !== 'acp' ? 'product_login' : 'existing_login',
+            auth_source: 'existing_login',
             ...(k.acp_agent && { acp_agent: k.acp_agent }),
           }
-        : pi;
-      const failed = (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger' });
+        : { backend: 'pi', auth_source: piAuth.current };
       setPicking(true);
       void saveRuntime(body)
         .then(
-          async (r) => {
+          (r) => {
             merge('runtime', r);
-            if (bridgeOn !== !!k && !(await set(BRIDGE, !!k))) {
-              // The bridge stays off, so the guide shows Pi: agentd goes back to Pi too.
-              if (k) await saveRuntime(pi).then((r) => merge('runtime', r), failed);
-              return;
-            }
             touched();
             notify({
               message: i18next.t('onboarding:kernel.switched', { name: k ? k.name : i18next.t('onboarding:kernel.pi') }),
               action: { label: i18next.t('common:actions.undo'), onClick: () => pickAgain.current(was) },
             });
           },
-          failed,
+          (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger' }),
         )
         .finally(() => setPicking(false));
     },
-    [kernel, kernels, bridgeOn, merge, set, touched, notify],
+    [kernel, kernels, merge, touched, notify],
   );
   pickAgain.current = pickKernel;
 
@@ -314,8 +304,6 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     if (what === 'models' || what === 'runtime') reread(what);
     if (what === 'diag') refresh();
   }, [reread, refresh]);
-  /** Moves the kernel on screen from this machine's own login, found signed out, to one kept by the app. */
-  const useAppLogin = runtime?.error === 'native_login_required' ? () => saveRuntime({ auth_source: 'product_login' }).then((r) => merge('runtime', r)) : undefined;
   /** The model service's address was saved: the shell restarts the backend with it. */
   const serviceSaved = useCallback(() => {
     restarts();
@@ -357,5 +345,5 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     ? (localName ?? agentName ?? KERNEL_LABEL[runtime!.backend]!)
     : svc === 'pi_catalog' ? (providers.find((p) => p.id === catalogId)?.name ?? catalogId ?? null)
       : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, providers, piFileError, service, retryAgentd, serviceSaved };
+  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, providers, piFileError, service, retryAgentd, serviceSaved };
 }

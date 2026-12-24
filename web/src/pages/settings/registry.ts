@@ -1,6 +1,6 @@
 import { useCallback, useContext, useMemo } from 'react';
 import { SettingsCtx } from './ctx';
-import { ROUTES, routeIds, type Vals } from './fields';
+import type { Vals } from './fields';
 import { getBridge } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import { windowsOnly } from '../../bridge/platformText';
@@ -34,7 +34,7 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'provider', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'svc_llm_presets']);
+const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'provider', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'svc_llm']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
@@ -136,15 +136,13 @@ const RAW: (string | Raw)[] = [
   ['reasoning', 'kernel', 'model'],
   ['mainModel', 'kernel', 'model'],
   ['mainEffort', 'kernel', 'model'],
-  ['routes', 'kernel', 'model'],
+  ['background', 'kernel', 'model'],
   ['piApproval', 'kernel', 'run'],
   ['maxCost', 'kernel', 'run'],
   ['runsrc', 'kernel', 'run'],
   ['piTools', 'kernel', 'run'],
   ['capUsd', 'kernel', 'usageLimit'],
   ['capTokens', 'kernel', 'usageLimit'],
-  ['unpricedIn', 'kernel', 'usageLimit'],
-  ['unpricedOut', 'kernel', 'usageLimit'],
   ['workspace', 'kernel', 'run'],
   ['exe', 'kernel', 'run'],
   'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds',
@@ -159,7 +157,6 @@ const RAW: (string | Raw)[] = [
   ['svc_mocap', 'features', 'create'],
   ['mocapToken', 'features', 'create'],
   ['svc_llm', 'kernel', 'account'],
-  ['svc_llm_presets', 'kernel', 'account', 'settingsGroups:engineSteps.localPreset.title'],
   'hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel', 'hk_sel',
   ['hk_cmdk', 'keys', 'inWindow', 'common:nav.quickSearch'],
   ['archive', 'privacy', 'retention'],
@@ -198,19 +195,14 @@ const TABLE: ReadonlyMap<string, Raw> = new Map(SETTINGS.flatMap((s): [string, R
 
 const DELETES = new Set([...SETTINGS.filter((s) => s.revoke).map((s) => s.id), 'delrecent', 'delact', 'delall']);
 
-/** The other kernels' rows, which protocol/plugins/plugins.json names by their group alone. */
-const KERNEL_BRIDGE_ROWS: Readonly<Record<string, PluginId>> = Object.fromEntries(
-  ['acpAgent', 'acct', 'kernelLogin', 'mainModel', 'mainEffort', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))].map((id) => [id, 'harness_bridge' as const]),
-);
-
-/** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and the kernel rows above. */
+/** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and the engine's own rows. */
 const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
-  ...KERNEL_BRIDGE_ROWS,
+  ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'provider', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
   ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
 };
 
 /** Troubleshooting tools and how the AI engine is wired up. A row whose effect the user sees, hears or pays for is not one of them. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir']);
+export const DEV_ROWS: ReadonlySet<string> = new Set(['piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'logdir']);
 
 export const REGISTRY: RegEntry[] = [...new Set([...RAW, ...TABLE.keys()])].map((r) => (typeof r === 'string' ? TABLE.get(r)! : r)).map(([id, group, section, label = `settings:rows.${id}`]) => ({
   id,
@@ -256,8 +248,8 @@ const OTHER_LABEL: Readonly<Record<string, string>> = {
   get piProvider() {
     return i18next.t('settings:rows.svc');
   },
-  get 'plugins.harness_bridge'() {
-    return i18next.t('plugins:harness_bridge');
+  get backgroundModel() {
+    return i18next.t('settings:rows.background');
   },
   get proactive() {
     return i18next.t('settingsItems:items.interaction_preset');
@@ -285,8 +277,7 @@ const OTHER_LABEL: Readonly<Record<string, string>> = {
 
 export function labelOf(id: string): string {
   const r = BY_ID.get(id);
-  // A route cell reads as its table.
-  return r ? onShell(r).label : (OTHER_LABEL[id] ?? (id.startsWith('route_') ? labelOf('routes') : id));
+  return r ? onShell(r).label : (OTHER_LABEL[id] ?? id);
 }
 
 /** Setting keys with no row of their own, by the row whose control writes them: a link, a highlight or a group lookup lands there. */
@@ -295,7 +286,7 @@ const WRITTEN_BY: Readonly<Record<string, string>> = {
   grain: 'wintext',
   proactive: 'speakWhen',
   speakUp: 'speakWhen',
-  'plugins.harness_bridge': 'plugins.light_ai',
+  backgroundModel: 'background',
   'beh.pat': 'beh.touch',
   'rnd.lightPitch': 'rnd.lightYaw',
 };
@@ -356,7 +347,7 @@ export function searchSettings(q: string, vals: Vals, plugins: PluginState, dev:
   if (!needle) return [];
   const pi = vals.kernel === 'pi';
   return REGISTRY.map(onShell).filter((r) => `${r.label} ${r.section} ${r.keywords}`.toLowerCase().includes(needle)
-    && SHOWN_WHEN[r.id]?.(vals) !== false && DRAWN_WHEN[r.id]?.((id) => vals[id]) !== false && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && rowShown(r.id, plugins, dev(r.id), pi)
+    && SHOWN_WHEN[r.id]?.(vals) !== false && DRAWN_WHEN[r.id]?.((id) => vals[id]) !== false && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && rowShown(r.id, plugins, dev(r.id))
     && (perms || r.id === 'perms' || r.section !== i18next.t('settings:sections.permissions')));
 }
 
@@ -366,11 +357,6 @@ export const entryTarget = ({ id, group }: RegEntry): NavTarget =>
     : group === '@mmd' ? { page: 'character', pane: 'mmd' }
       : group === 'features' ? { page: 'features', item: id } : { page: 'settings', group, item: id };
 
-/** Rows Pi has too: under Pi, which runs on light_ai alone, light_ai owns them in place of harness_bridge. */
-const KERNEL_ROWS: ReadonlySet<string> = new Set(['provider', 'mainModel', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
-
-const rowPlugin = (id: string, pi: boolean): PluginId | undefined => (pi && KERNEL_ROWS.has(id) ? 'light_ai' : ROW_PLUGIN[id]);
-
 /** Rows another plug-in reads too: its card holds them as well, and either plug-in on is enough. */
 const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_use' };
 
@@ -378,8 +364,8 @@ const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_
 export const OFF_ROWS: ReadonlySet<string> = new Set(['delrecent', 'delact']);
 
 /** Whether a row shows: its plug-in is on (or it is one of OFF_ROWS), and a developer row only in 开发者模式. Ids outside the registry count too. */
-export function rowShown(id: string, plugins: PluginState, devMode: boolean, pi = false): boolean {
-  const p = rowPlugin(id, pi);
+export function rowShown(id: string, plugins: PluginState, devMode: boolean): boolean {
+  const p = ROW_PLUGIN[id];
   const also = ROW_ALSO[id];
   return (!p || OFF_ROWS.has(id) || plugins[p] || (!!also && plugins[also])) && (devMode || !DEV_ROWS.has(id));
 }
@@ -389,13 +375,10 @@ export const pluginsSavedOn = (running: PluginState, vals: Readonly<Record<strin
   Object.fromEntries(PLUGINS.map((p) => [p.id, running[p.id] || vals[pluginKey(p.id)] === true])) as PluginState;
 
 /** The plug-ins on: inside the settings page a switch saved on counts too; outside it, the running switches alone. */
-export function usePluginsOn(): { plugins: PluginState; pi: boolean } {
+export function usePluginsOn(): PluginState {
   const running = usePlugins();
-  const model = useContext(SettingsCtx)?.model;
-  const vals = model?.vals;
-  const pi = model?.value('kernel') === 'pi';
-  const plugins = useMemo(() => (vals ? pluginsSavedOn(running, vals) : running), [running, vals]);
-  return { plugins, pi };
+  const vals = useContext(SettingsCtx)?.model.vals;
+  return useMemo(() => (vals ? pluginsSavedOn(running, vals) : running), [running, vals]);
 }
 
 /** Whether developer rows show: in 开发者模式, and the one a link or fix button led to (`?item=`) outside it too. */
@@ -407,23 +390,22 @@ function useDevRow(): (id: string) => boolean {
 
 export function useRowShown(): (id: string) => boolean {
   const dev = useDevRow();
-  const { plugins, pi } = usePluginsOn();
-  return useCallback((id: string) => rowShown(id, plugins, dev(id), pi), [plugins, dev, pi]);
+  const plugins = usePluginsOn();
+  return useCallback((id: string) => rowShown(id, plugins, dev(id)), [plugins, dev]);
 }
 
 /** The plug-in that is off and owns the row, or null; null too for a developer row that does not show. */
 export function useRowOff(): (id: string) => PluginId | null {
   const dev = useDevRow();
-  const { plugins, pi } = usePluginsOn();
+  const plugins = usePluginsOn();
   return useCallback((id: string) => {
-    const p = rowPlugin(id, pi);
-    return p && !rowShown(id, plugins, true, pi) && (dev(id) || !DEV_ROWS.has(id)) ? p : null;
-  }, [plugins, dev, pi]);
+    const p = ROW_PLUGIN[id];
+    return p && !rowShown(id, plugins, true) && (dev(id) || !DEV_ROWS.has(id)) ? p : null;
+  }, [plugins, dev]);
 }
 
-/** 「<plug-in>」已关闭, and the group its switch is in. harness_bridge has no switch of its own: 「AI 对话」 above its rows turns it on. */
+/** 「<plug-in>」已关闭, and the group its switch is in. */
 export function pluginOffText(p: PluginId): string {
-  if (p === 'harness_bridge') return i18next.t('settings:controls.turnOnAbove', { plugin: labelOf(pluginKey('light_ai')) });
   const sw = pluginKey(p);
   return i18next.t('settings:controls.pluginOff', { plugin: labelOf(sw), group: i18next.t('common:nav.features') });
 }

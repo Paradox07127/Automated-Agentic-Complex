@@ -29,7 +29,7 @@ def history_rows(history):
 
 class AgentItemStreamTests(unittest.TestCase):
     def setUp(self):
-        enable_plugins(self, "personal_agent", "harness_bridge")
+        enable_plugins(self, "personal_agent", "light_ai")
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)

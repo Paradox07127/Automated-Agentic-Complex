@@ -4,7 +4,7 @@ import { getBridge } from '../../bridge';
 import { useBlacklist } from '../../data/blacklist';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
-import { MODELS_QUERY, readScopes } from './api';
+import { MODELS_QUERY, SCOPES_QUERY } from './api';
 import { diagView } from './diag';
 import type { WireDiagSlice } from './wire';
 import type { WireDiagState } from '../../domain/wire';
@@ -32,7 +32,7 @@ export function useSettingsData() {
     refetchInterval: (q) => (q.state.data?.chatgpt.pending ? PENDING_POLL_MS : false) });
   const diag = useDiagState({ ...once, select: slice });
   const blacklist = useBlacklist(once);
-  const scopes = useQuery({ queryKey: ['settings', 'scopes'], queryFn: async () => (await readScopes()).scopes, enabled: plugins.personal_agent, ...once });
+  const scopes = useQuery({ ...SCOPES_QUERY, enabled: plugins.personal_agent, ...once });
   useEffect(
     () =>
       bridge.diag.subscribe(

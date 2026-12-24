@@ -157,7 +157,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 - 插件包是一个文件夹，或把这个文件夹打包的 `.acplugin`（或 `.zip`）文件，里面有 `plugin.json` 和可选的图标；解开后最多 64 个文件、16 MiB。`plugin.json` 有 `id`（`作者.名字`，符合 `^[a-z0-9-]{1,32}\.[a-z0-9-]{1,48}$`；中间的点让它不会和任何内置 id 相同）、`name`、可选的 `description`、`author`、`version`（只显示，从不比较）、`icon`（包内的 `.png` 或 `.svg`，最大 256 KiB）、`requires`（内置 id，`a|b` 表示任一）、`settings` 和 `actions`。文本字段是字符串，或语言代码到字符串的对象。不认识的字段忽略；没有兼容字段，也不查哈希或签名。
 - `settings[]`：`key`（`^[a-z0-9_]{1,32}$`，不重复）、`kind`、`title`、可选 `description`、`default`。`switch` 取布尔；`select` 有 `options` `[{value, label}]`，默认值是其中之一；`slider` 有 `min`、`max`、`step`，默认值在范围内；`text` 取最多 200 字的字符串。
 - `actions[]`（1 到 16 个）：`id`（`^[a-z0-9-]{1,32}$`，不重复）、`title`、`inputs`（取自 `screenshot`、`selection`、`typed`）、`prompt`（每种语言最多 4000 字）。prompt 里的 `{key}` 换成那个设置项的当前值。
-- 插件不能自己声明的由 agentd 推出：`requires` 加上 `light_ai|harness_bridge`，有动作要截图或选中文字时再加 `screen_reading`；`outbound` 是 `kernel`，要截图时加 `shot`，要选中文字时加 `wintext`；`cost` 是 `model`；有动作要截图时 `permissions` 是 `screenRecording`。
+- 插件不能自己声明的由 agentd 推出：`requires` 加上 `light_ai`，有动作要截图或选中文字时再加 `screen_reading`；`outbound` 是 `kernel`，要截图时加 `shot`，要选中文字时加 `wintext`；`cost` 是 `model`；有动作要截图时 `permissions` 是 `screenRecording`。
 - 插件包在 `<state-dir>/plugins/<id>/`；`<state-dir>/plugins/state.json` 存 `{id: {on, settings}}`，宽容读取（缺的或不对的值取默认）。导入时先解开到 `plugins/.staging/<token>/` 检查，启动时清空它。每个包在安装和启动扫描时检查；启动时没通过的列为 `broken` 并带 `reason`，只停用它自己。开关开着、`requires` 每项都有一个在运行时，插件才运行。
 - `GET /plugins` 返回 `{"builtin", "user"}`：`builtin` 是每个内置 id 的状态 `{on, runs, unmet, state, account, services}`（`on` 是开关，`runs` 是开着且 `requires` 都满足；固定的信息在 `plugins.json`），`user` 是按名字排的用户插件（`kind: "user"`、`section: "custom"`、`icon` 是 `data:` URL 或 null、`name`、`description`、`author`、`version`、`prompt`（应用里新建的插件的问法，导入的是 null）、带每项当前 `value` 的 `settings`、`actions` `{id, title, inputs}`、`state` 取 `off`、`missing_prerequisite`、`missing_account`、`usable` 或 `broken`、`reason`、`unmet`）。
 - `POST /plugins` `{name, prompt, reads, plugin_id?}` 在应用里新建一个只有一个动作的插件（`reads` 取 `none`、`selection`、`screenshot`；id 是 `mine.<8 位十六进制>`，新建后开着），带 `plugin_id` 时改写那一个，开关不变；返回它的条目，`plugin_id` 不是应用里新建的时 404 `unknown_plugin`。
@@ -292,7 +292,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - `observation.privacy.ConsentPolicy` 是采集缓存和出站共用的实时权限版本。`--privacy-config` 指定的配置可以收窄启动能力；文件缺失、损坏或替换中一律拒绝分享。关闭某项分享或收窄范围时，清掉旧缓存、待处理观察和相关生成，拒收迟到的结果；重新开启不恢复旧缓存。外壳经 `POST /context/privacy/sync` 同步权限。
 - 角色对话在真正打开模型流前再查一次代际；取消时先断开底层连接。已经发给模型的请求撤不回，但之后的分句、迟到的输出和取消后的历史追加都会被拦下。
-- `sessions.own.SessionRun` 覆盖 CLI 握手前的启动阶段。停止、退出和重置都会锁存取消；迟到建好的进程会被关掉。
+- `sessions.own.SessionRun` 覆盖 CLI 握手前的启动阶段。停止和退出都会锁存取消；迟到建好的进程会被关掉。
 - `infra.store.DataLifecycle` 给共享 SQLite 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
 
 ## 角色内核
@@ -342,7 +342,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 后台任务
 
 - 稳定的 `job_id` 标识工作，每次续接建新的 `run_id`。异步结果按 `expected_run_id` 比较后提交，旧执行不能覆盖新执行。
-- 前台一轮、两个后台执行槽和一个安静语义槽分开管理。普通聊天取消不取消其他工作；撤权、重置和关闭走统一的失效处理。
+- 前台一轮、两个后台执行槽和一个安静语义槽分开管理。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
 - 原用户要求作为用户输入，模型生成的分工作为观察资料。后台不能递归扇出，不能扩大原范围。
 
 ### 日报和周报
@@ -357,12 +357,11 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 主会话用 `memory_propose`；明确请求、逐字证据和当前版本由产品核验。自动提炼、十分钟小结、图片理解和主动沟通判断都经 `SemanticService` 跑在所选内核上，不回退到独立模型 API。每种工作给出它答案的 JSON Schema：Claude Code（`--json-schema`）和 Codex（`outputSchema`）自己按它输出，其他内核把它写进提示；格式不对时只重来一次。限制它们用量的只有用户设的每日上限和每种后台工作每天的份额。
 - 整条用户原话或明确记忆请求里的原文可以成为用户断言，她推断的标为推断；两种都直接生效。白天逐批的一遍只写事项，不写记忆。称呼由 `memory_propose` 的 `name` 记下，引文必须是当前这句话里含有称呼的原文。
 - 每天 04:00 后，`MemoryPipeline.run_day` 把前一个自然日的十分钟小结和与当前角色的文字、语音对话连同已有记忆交给模型，一次提炼值得记住的用户信息，并从小结里挑出一两件写成事项：只说过或看到一次也可以记，记下的直接生效。每条记忆记下它所依据的事项、权限和窗口，遗忘该事项、撤回权限或排除窗口时一并删除。每天只读一次，只补最近一天。
-- `MemoryTurn.commit_extraction` 在调用方持有记忆锁的同一事务里提交事项、事实、来源游标与日志回执；记录已清除或失效时全部回滚。
-- 生成日志记录完整的请求、可见输出、能力、工具参数与结果、候选与提交或拒绝原因；不保存隐藏思维链。详情保留 48 小时、元数据 30 天；遗忘、撤权或重置会提前清理。
+- `MemoryPipeline.commit` 在持有记忆锁的同一事务里提交事项、事实和来源游标；材料已清除或失效时全部回滚。
 
 ### 连续观察
 
-`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。后台以独立调度理解，每次 120 秒、最多 16 次工具调用，并受所选内核设置的更窄上限约束。观察自己用 `observation_read`、`observation_changes`、`observation_image`；主会话在开关允许读屏时有 `observation_changes`、`observation_image`、`observation_refresh`，正文用 `knowledge_read` 读；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。待分析队列持久化，未变的 revision 不重复推理。
+`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。十分钟小结从中读图，并更新任务（见[窗口内容与上传预算](#窗口内容与上传预算)）。主会话在开关允许读屏时有 `observation_changes`、`observation_image`、`observation_refresh`，正文用 `knowledge_read` 读；`refresh` 只申请采集，不点击、输入、滚动或激活窗口。
 
 ### 新内核适配器
 

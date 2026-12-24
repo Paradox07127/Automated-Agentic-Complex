@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { pluginKey } from '../../shell/plugins';
-import { Btn, DevMark, Receipt, SRow } from '../../ui';
+import { DevMark, Receipt, SRow } from '../../ui';
 import { useSettings } from './ctx';
 import { DEV_ROWS, pluginOffText, useRowOff, useRowShown } from './registry';
 import styles from './rows.module.css';
@@ -31,15 +30,13 @@ interface SetRowProps {
 
 /** One settings row. On the page (`foot`) the description goes to the page's foot line unless `keepDesc`; where to turn a plug-in on stays in the row. */
 export function SetRow(p: SetRowProps) {
-  const { goRow, foot } = useSettings();
+  const { foot } = useSettings();
   const { t } = useTranslation('settings');
   const shown = useRowShown();
   const off = useRowOff()(p.id);
   if (off) {
     const why = pluginOffText(off);
-    // harness_bridge's rows sit under 「AI 对话」, the switch that turns it on.
-    const desc = off === 'harness_bridge' ? <Btn variant="link" onClick={() => goRow(pluginKey('light_ai'))}>{why}</Btn> : why;
-    return <Row {...p} {...(foot ? { subtitle: desc, desc: why } : { desc })} descTone={undefined} disabled disabledReason={why} />;
+    return <Row {...p} {...(foot ? { subtitle: why, desc: why } : { desc: why })} descTone={undefined} disabled disabledReason={why} />;
   }
   if (!shown(p.id)) return null;
   if (VOICE_INPUT_ROWS.has(p.id) && !getBridge().capabilities.voiceInput) {

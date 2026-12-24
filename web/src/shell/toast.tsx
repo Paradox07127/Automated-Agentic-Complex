@@ -5,7 +5,7 @@ import { keepsPage } from './pageInUse';
 import styles from './Toast.module.css';
 
 export interface ToastOptions extends Omit<ToastProps, 'message' | 'onClose'> {
-  /** The rows whose save failed: once one of them is saved (`settled`) the notice goes. */
+  /** The rows whose save failed, or `chat` for a try there: once one of them is `settled` the notice goes. */
   about?: readonly string[];
 }
 

@@ -48,13 +48,7 @@
               "null"
             ]
           },
-          "locked": {
-            "type": "boolean"
-          },
           "quiet": {
-            "type": "boolean"
-          },
-          "stale": {
             "type": "boolean"
           },
           "score": {
@@ -72,9 +66,7 @@
           "recorded_at",
           "last_used_at",
           "owner",
-          "locked",
           "quiet",
-          "stale",
           "score"
         ],
         "additionalProperties": false
@@ -99,9 +91,7 @@
           "recorded_at": 1797803392.5,
           "last_used_at": null,
           "owner": null,
-          "locked": false,
           "quiet": false,
-          "stale": false,
           "score": 0.0
         }
       ]

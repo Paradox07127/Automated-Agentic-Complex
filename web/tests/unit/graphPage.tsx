@@ -2,6 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createQueryClient } from '../../src/data/queryClient';
+import { PageReads } from '../../src/features/fix';
 import { MotionGraph } from '../../src/pages/character/graph/MotionGraph';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 
@@ -20,12 +21,11 @@ export const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i 
 export const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
 
 export const click = (el: Element) => act(async () => void fireEvent.click(el));
-export const save = () => click(screen.getByRole('button', { name: '保存' }));
 
 export async function mount(toast: Toast = () => {}, o: { ask?: (s: ConfirmSpec) => void; offline?: boolean; switching?: boolean } = {}) {
   const view = render(
     <QueryClientProvider client={createQueryClient()}>
-      <MotionGraph character="si" name="祀" switching={!!o.switching} offline={!!o.offline} toast={toast} ask={o.ask ?? ((s) => s.onConfirm())} />
+      <PageReads><MotionGraph character="si" name="祀" switching={!!o.switching} offline={!!o.offline} toast={toast} ask={o.ask ?? ((s) => s.onConfirm())} /></PageReads>
     </QueryClientProvider>,
   );
   await screen.findByRole('group', { name: '动作图' });
@@ -42,7 +42,6 @@ export const node = (name: string) => {
 };
 export const trigger = (name: string) => nodes().find((x) => x.getAttribute('aria-label') === `触发：${name}`)!;
 export const inspector = () => screen.getByRole('complementary', { name: '检视' });
-export const unsaved = () => document.querySelector('[data-unsaved]')?.textContent ?? '';
 
 export async function toView(title: string) {
   await click(screen.getByRole('button', { name: /^动作图分组/ }));

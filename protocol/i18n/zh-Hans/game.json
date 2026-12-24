@@ -62,9 +62,5 @@
   },
   "statusRow": {
     "label": "组件状态"
-  },
-  "stepper": {
-    "decrease": "{{label}}：减少",
-    "increase": "{{label}}：增加"
   }
 }

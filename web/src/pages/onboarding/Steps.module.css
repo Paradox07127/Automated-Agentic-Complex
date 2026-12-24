@@ -456,8 +456,3 @@
   }
 }
 
-/* As wide as a server's address on this machine. */
-.url {
-  flex: none;
-  width: 212px;
-}

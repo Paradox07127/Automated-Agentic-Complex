@@ -86,15 +86,6 @@
   white-space: nowrap;
 }
 
-.bars {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  flex: none;
-  gap: var(--ef-sp-8);
-  padding: var(--ef-sp-12) var(--ef-space-page) 0;
-}
-
 .body {
   position: relative;
   z-index: 1;
@@ -114,11 +105,6 @@
   justify-content: center;
   gap: var(--ef-sp-8);
   height: 100%;
-}
-
-.body > [data-stub='Skel'],
-.body > [data-stub='ErrBar'] {
-  margin: var(--ef-sp-16) var(--ef-space-page);
 }
 
 /* The uninstall confirm's switch row. */

@@ -39,7 +39,7 @@ This holds memories from earlier that were never confirmed; new ones no longer p
 - **Confirm & Remember**: she starts using it. If the wording is wrong, you can edit it first.
 - **Don’t Keep**: it is dropped, and the same thing will not be kept again. If you clicked by mistake, you can undo within 4 seconds.
 
-## Edit, lock, delete
+## Edit, delete, don’t mention
 
 When there are many entries, use “Search memories” at the top, or sort by Newest, Most Used or Unused Longest.
 
@@ -47,15 +47,12 @@ Open a memory and click “Edit”, or choose under “More”:
 
 | Action | Afterwards |
 | --- | --- |
-| Lock | Used as usual, but she cannot change it herself |
 | Don’t Mention | She does not bring it up herself, but it can still be found when you ask. Click “Mention Again” to undo |
 | Delete | Gone for good and cannot be restored. She also will not keep the same thing again by herself |
 
-When it is open, you can also see:
+When it is open, you can also see its **Source**: which line or which screen record she learned it from. The original screen record is kept only 48 hours. After that, only the memory itself is left.
 
-- **Source**: which line or which screen record she learned it from. The original screen record is kept only 48 hours. After that, only the memory itself is left.
-- **Use Details**: which replies used it. Memories not used for 30 days in a row are marked. To keep one from coming up, set it to Don’t Mention; it can still be found when you ask.
-- **Version History**: only for memories that were changed. Click “Restore” after an older version to go back to that wording.
+A memory you locked in an earlier version stays that way: she neither changes nor deletes it, not even when you ask her to in chat. Edit or delete it here.
 
 > [!TIP]
 > You can also say in chat “Forget that I like iced Americanos.” A “Forget memory” card pops up beside her. It is deleted only when you click “Approve”. If you do not click within 3 minutes, nothing is deleted.
@@ -92,4 +89,4 @@ If you just do not want one message remembered, say “don’t remember this” 
 
 **It says “Paused by usage limit”**: today’s [daily limit](../basics/usage-cap.md) was reached. Raise it, or wait until tomorrow.
 
-**She remembered something wrong**: correct it yourself, then lock it.
+**She remembered something wrong**: correct it yourself.

@@ -24,7 +24,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, kernel_part, session_part
+from character_agent.services.settings import ACCOUNT, COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
 from character_agent.services.taken_back import blank_titles
 from personal.history import is_conversation_id
 from character_agent import turn_context
@@ -100,12 +100,12 @@ class CharacterAgentController:
         from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
         runner_root = paths.runner(self.state_dir)
         enter("character_agent.runner_files")
-        if plugins.on("harness_bridge"):
+        if plugins.on("light_ai"):
             # Before any runtime can use them.
             purge_runner_indexes(runner_root)
             from character_agent.harness.codex_runner import discard_log_db
             discard_log_db(runner_root / 'codex')
-        self.settings = RuntimeSettings(state_dir)
+        self.settings = RuntimeSettings(state_dir, lambda provider: server.models.on_this_computer(provider))
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
         self.workspace = (WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
                           if plugins.on("personal_agent") else None)
@@ -125,7 +125,7 @@ class CharacterAgentController:
         enter("character_agent.engine")
         self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,
                              harness_sites=harness_sites, session_factory=session_factory,
-                             permission=self._harness_permission, busy=self.busy)
+                             permission=self._harness_permission, busy=self.busy, configure=self.configure)
         self._runtime_config = None
         self._preparing = set()  # lines that use self.runtime, from before its run begins to after it ends
         self._configure_lock = threading.Lock()
@@ -160,7 +160,7 @@ class CharacterAgentController:
         self._runner_cleanup_stop = threading.Event()
         self._runner_cleanup = threading.Thread(target=purge_idle_runner_actors, args=(runner_root,),
             kwargs={'stopped': self._runner_cleanup_stop.is_set}, name='idle-runner-cleanup', daemon=True)
-        if plugins.on("light_ai") or plugins.on("harness_bridge"):
+        if plugins.on("light_ai"):
             self._runner_cleanup.start()
 
     def _waiting_interaction(self, run_id, job_id):
@@ -186,9 +186,9 @@ class CharacterAgentController:
             route = self.engine.public()['routes']['background']
             if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
         config = dict(config or self.settings.snapshot())
-        self.engine.route(config, 'background')  # raises when nothing may run it
+        self.engine.background(self.settings.of_job(config))  # raises when nothing may run it
         _, epoch = self.server.sync_privacy()
-        if not valid() or self.server.resetting or self.server.closing: raise ValueError('run_cancelled')
+        if not valid() or self.server.closing: raise ValueError('run_cancelled')
         require_conversation = conversation_id is not _INFER_CONVERSATION and conversation_id is not None
         if conversation_id is _INFER_CONVERSATION:
             source = self.store.get(source_run_id) if source_run_id else None
@@ -373,7 +373,14 @@ class CharacterAgentController:
                            "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}}
             if data.get("acp_agent", base["acp_agent"]) != base["acp_agent"]:
                 carried = {**(engine_defaults(backend) if backend == "acp" else {}), **carried, "acp_launcher": "local"}
-            return RuntimeSettings.validate({**base, **carried, **data})
+            merged = {**base, **carried, **data}
+            if picked := data.get("background"):
+                own = [engine for engine in (base["background"], base) if engine]
+                merged["background"] = {**engine_on(own, picked["backend"], picked["acp_agent"]), "model": picked["model"]}
+            elif (own := merged["background"]) and all(own[key] == base[key] for key in ("backend", "acp_agent", *ACCOUNT)) \
+                    and (merged["backend"], merged["acp_agent"]) == (own["backend"], own["acp_agent"]):
+                merged["background"] = {**own, **{key: merged[key] for key in ACCOUNT}}  # one account for both, as before
+            return RuntimeSettings.validate(merged)
         with self._lock:
             old = self.settings.snapshot()
             config = merged(old)
@@ -385,7 +392,7 @@ class CharacterAgentController:
                         raise
                     config = {**config, "scope_id": None}
             self.settings.save(config)
-        was, now = (session_part(RuntimeSettings.route(value, 'chat')) for value in (old, config))
+        was, now = map(session_part, (old, config))
         if WEB_ACCESS.index(now["web_access"]) < WEB_ACCESS.index(was["web_access"]) \
                 or now["pi_tool_approval"] and not was["pi_tool_approval"]:
             self.cancel("runtime_changed")
@@ -480,8 +487,6 @@ class CharacterAgentController:
         if source in ('observations','task_context') and self.observations:
             return self.observations.allowed()
         if source == "task_context": source = "behavior"
-        if server.resetting:
-            return False
         if source in ("history", "commitments"):
             return True
         if source in ('sessions', 'tasks', 'days'):
@@ -519,8 +524,8 @@ class CharacterAgentController:
     def knowledge(self, temporary=False, character_id=None):
         s = self.server
         permitted = (lambda source, row=None: source == "memory" and
-                     (row is None or row.get("source") in ("asserted_by_user", "confirmed_by_user")) and not s.resetting) if temporary else self._permitted
-        return KnowledgeService(s.memory, s.history if plugins.chats() else None, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.commitments,
+                     (row is None or row.get("source") in ("asserted_by_user", "confirmed_by_user"))) if temporary else self._permitted
+        return KnowledgeService(s.memory, s.history if plugins.on('light_ai') else None, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.commitments,
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
             tasks=self.observations.tasks if not temporary and self.observations and character_id in (None, s.character) else None,
             observations=self.observations if not temporary else None,
@@ -541,7 +546,7 @@ class CharacterAgentController:
             return self._avatar(name, args, run_id)
         if name == 'desktop_task':
             from tool_gateway.computer_toolset import run_desktop_task
-            config = RuntimeSettings.route(self.settings.snapshot(), 'computer')
+            config = self.engine.config()
             mode = args.get('mode', 'act') if isinstance(args, dict) else None
             if mode not in self.engine._can_run_desktop_task(config, self.server.computer_control):
                 return {'error': {'code': 'desktop_task_unavailable'}}
@@ -601,7 +606,7 @@ class CharacterAgentController:
         trace_id = trace['trace_id'] if trace else new_trace_id()
         asked = trace is not None and trace['source'] in ('text', 'voice')
         linkage = {'trace_turn_id': run_id,
-                   'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
+                   'trace_epoch': (trace['history'], trace['trace_generation'])} if trace else {}
         if name == 'avatar_face':
             refused = server.glance(trace, new_span_id())
             return {'accepted': False, 'reason': refused} if refused else {'accepted': True}
@@ -654,7 +659,7 @@ class CharacterAgentController:
         self._fill_side_spare()
 
     def _fill_side_spare(self):
-        config = RuntimeSettings.route(self.settings.snapshot(), 'chat')
+        config = self.engine.config()
         built = kernel_part(config)
         with self._lock:
             if self._closing or self._side_spare is not None:
@@ -668,7 +673,7 @@ class CharacterAgentController:
             return
         with self._lock:
             keep = not self._closing and self._side_spare is None \
-                and kernel_part(RuntimeSettings.route(self.settings.snapshot(), 'chat')) == built
+                and kernel_part(self.engine.config()) == built
             if keep:
                 self._side_spare = (built, runtime)
         if not keep:
@@ -695,9 +700,8 @@ class CharacterAgentController:
         with self._lock:
             if not current():
                 return None
-            snapshot = self.settings.snapshot()
-            config = RuntimeSettings.route(snapshot, "chat")
-            runtime, native = self.runtime, self._native_tools(snapshot)
+            config = self.engine.config()
+            runtime, native = self.runtime, self._native_tools(config)
             built = kernel_part(config)
             if runtime is None or built != self._runtime_config or native['native_tools'] != runtime.native_tools:
                 if runtime:
@@ -740,7 +744,7 @@ class CharacterAgentController:
         phase, outcome = event.get('phase'), event.get('outcome')
         kind = 'task_failed' if phase == 'failed' or phase == 'completed' and outcome == 'failed' else \
             'task_verified' if phase == 'completed' and outcome == 'succeeded' else None
-        if kind is None or self.server.state is None or self.server.resetting or self.server.closing or self.server.switch:
+        if kind is None or self.server.state is None or self.server.closing or self.server.switch:
             return
         with self._presentation_lock:
             if event['run_id'] in self._role_outcomes:
@@ -764,8 +768,7 @@ class CharacterAgentController:
         with self._presentation_lock:
             try:
                 def identity():
-                    return (self.server.character, self.server.turn_generation, bool(self.server.resetting),
-                            bool(self.server.closing), bool(self.server.switch))
+                    return (self.server.character, self.server.turn_generation, bool(self.server.closing), bool(self.server.switch))
                 before = identity()
                 focus = None if any(before[2:]) else project(self.store, before[0])
                 if before != identity():
@@ -1062,39 +1065,11 @@ class CharacterAgentController:
             if run_id: self.tools.desktop.release(run_id, "user_cancelled_task")
             return run_id is not None
 
-    def forget(self):
-        self.interactions.invalidate()
-        self.cancel("history_cleared")
-        self._foreground_request = ''
-        if self.deliveries: self.deliveries.forget()
-        if self.observations: self.observations.clear()
-        if self.jobs: self.jobs.store.clear()
-        self.server.worklog.forget_days(lambda source: source.startswith(("episode:", "task-")))
-        if self.runtime:
-            self.runtime.forget()
-        else:
-            self.store.forget()
-        self._drop_embodied()
-        if self.workspace: self.workspace.forget()
-        self.drop_default_scope(self.settings.snapshot()["scope_id"])
-
     def drop_default_scope(self, scope_id):
         with self._lock:
             config = self.settings.snapshot()
             if scope_id and config["scope_id"] == scope_id:
                 self.settings.save({**config, "scope_id": None})
-
-    def data_counts(self):
-        counts = {}
-        with self.store.lock:
-            for table in ("character_runs", "character_run_events", "character_effects", "character_checkpoints", "character_interactions"):
-                counts[table] = self.store.db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
-        if self.workspace is None:
-            return counts
-        with self.workspace.lock:
-            for table in ("scopes", "artifacts"):
-                counts["character_workspace_" + table] = self.workspace.db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
-        return counts
 
     def close(self):
         with self._lock:
@@ -1133,11 +1108,10 @@ class CharacterAgentController:
                                                                attrs={"accepted": accepted, "code": code})
             threading.Thread(target=foreground.steer, args=(steered, settled), name='foreground-steer', daemon=True).start()
         self.engine._auto_select()
-        snapshot = self.settings.snapshot()
-        config = RuntimeSettings.route(snapshot, 'chat')
-        if one_off and snapshot['effort'] is None and (snapshot['routes'].get('chat') or {}).get('effort') is None:
-            config['_turn_effort'] = 'low'
-        native = self._native_tools(snapshot) if one_off else {}
+        config = self.engine.config()
+        native = self._native_tools(config) if one_off else {}
+        if one_off and config['effort'] is None:
+            config['effort'] = 'low'
         conversation = self.server.history.conversations.active
         with self._lock:
             runtime = self._embodied_runtime(config, native, conversation) if one_off else None
@@ -1174,14 +1148,16 @@ class CharacterAgentController:
                 threading.Thread(target=warm_next, name='embodied-warm', daemon=True).start()
 
     def _line_runtime(self, config, actor_id, native):
-        return PersonalAgentRuntime(paths.character_agent(self.state_dir),
+        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
                 native_tools=own_tools and own_tools_in_chat(config['backend'])),
             self.workspace, tasks=self.server.tasks if plugins.on('personal_agent') else None, backend=config['backend'], model=self.engine._model(config),
-            event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'],
+            event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['effort'],
             egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
             served_window=lambda: self.engine._served_window(config), **native)
+        runtime.config = config
+        return runtime
 
     def _embodied_runtime(self, config, native, conversation):
         """Under self._lock: the runtime her own lines share; None while a line runs on it, and after shutdown."""
@@ -1215,7 +1191,7 @@ class CharacterAgentController:
         server = self.server
         _, consent_epoch = server.sync_privacy()
         consent_epoch = server._line_consent.get(cancel, consent_epoch)
-        current = lambda: not cancel.is_set() and server.turn_generation == generation and not server.resetting \
+        current = lambda: not cancel.is_set() and server.turn_generation == generation \
             and server.consent.snapshot()[1] == consent_epoch
         main = runtime is None
         resident = not main and runtime is self._embodied
@@ -1261,12 +1237,12 @@ class CharacterAgentController:
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
         product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
-        route_config = RuntimeSettings.route(snapshot, "chat")
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
         memory = MemoryTurn(server.memory, line_id, egress.user_text(text), server.character, runs=self.store, knowledge=knowledge,
             interactions=self.interactions, language=lambda: server.ui_language,
             allowed=source in ("text", "voice") and trace.get("remember", True)) if main_session else None
-        web = self._web_turn(snapshot['web_access'], native_web(route_config) if native else frozenset(), line_id,
+        config = runtime.config
+        web = self._web_turn(snapshot['web_access'], native_web(config) if native else frozenset(), line_id,
                              server.character, scope_id, current, egress, read_url=read_url,
                              said=text if source in ("text", "voice") else "") \
             if trace.get("remember", True) and (main_session or read_url) else None
@@ -1312,7 +1288,7 @@ class CharacterAgentController:
             if deleted: server._memories_changed([fact_id])
         for fact_id in memory.stored if memory else []:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
-        provider, channel = account(route_config)
+        provider, channel = account(config)
         trace["model_route"] = {"provider": provider, "account_label": channel, "model": answer.model}
         duration_ms = int((time.monotonic() - started) * 1000)
         server._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
@@ -1323,7 +1299,7 @@ class CharacterAgentController:
                 f"{answer.model or DEFAULT_MODEL} served window {cut['served_window']}: prompt {cut['context_tokens']} tokens",
                 turn_id=trace.get("turn_id"), trace_id=trace.get("trace_id"), component="provider")
         status = "completed" if not answer.error else "cancelled" if not current() else "failed"
-        server._step(trace, "model.usage", span, attrs=self._metered("character_agent", route_config, answer.model, status,
+        server._step(trace, "model.usage", span, attrs=self._metered("character_agent", config, answer.model, status,
                                                                      answer.usage, answer.cost_usd, duration_ms))
         reply = PreparedReply(answer.text, answer.model, answer.usage, answer.facts, answer.error,
                               failure=answer.failure, final_item_id=answer.final_item_id,

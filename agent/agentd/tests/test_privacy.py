@@ -237,7 +237,9 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         s=self.server
         with self.attention.lock:
             self.attention.db.execute('DELETE FROM events_raw');self.attention.db.execute('DELETE FROM context');self.attention.db.commit()
-        s.episodes.clear();self.work.clear()
+        s.episodes.clear()
+        with self.work.lock,self.work.db:
+            self.work.db.execute('DELETE FROM session_summaries')
         delete_stored(s.activity_db)
 
     @staticmethod

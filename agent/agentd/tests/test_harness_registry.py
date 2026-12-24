@@ -15,7 +15,7 @@ class SessionConfigTests(unittest.TestCase):
     """What _session_factory hands a harness: the Workspace, whether its own tools are on, the approval card."""
 
     def setUp(self):
-        enable_plugins(self, "harness_bridge")
+        enable_plugins(self, "light_ai")
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -26,7 +26,7 @@ class SessionConfigTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.approvals = []
         self.engine = SimpleNamespace(session_factory_override=None, state_dir=self.root, python=sys.executable,
-            harness_sites={"harness.pi": str(self.root / "pi-site")}, settings=RuntimeSettings(self.root), _model=lambda config: "fixture",
+            harness_sites={"harness.pi": str(self.root / "pi-site")}, settings=RuntimeSettings(self.root, lambda provider: None), _model=lambda config: "fixture",
             server=SimpleNamespace(models=SimpleNamespace(snapshot=lambda: {"backends": {"openai": {"api_key": "fixture-key"}}})),
             _selected_runtime=lambda config: {"entry_supported": True, "path": str(self.root / "fixture" / "cli")},
             _pi_connection=lambda config: {"provider": "fixture", "auth_source": "none", "base_url": "http://127.0.0.1:1/v1"},
@@ -35,7 +35,7 @@ class SessionConfigTests(unittest.TestCase):
 
     def session(self, backend, **options):
         values = {"backend": backend} if backend == "pi" else {"backend": backend, "runtime_source": "local"}
-        config = {**RuntimeSettings.validate({**self.engine.settings.snapshot(), **values}), "_turn_effort": None}
+        config = RuntimeSettings.validate({**self.engine.settings.snapshot(), **values})
         return Engine._session_factory(self.engine, [], config, **options)
 
     def test_claude_codex_and_pi_permission_requests_go_to_the_approval_card(self):

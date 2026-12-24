@@ -39,7 +39,7 @@ class RitualsTest(unittest.TestCase):
         db = open_store(self.path)
         self.addCleanup(db.close)
         memory = Memory(db)
-        memory.set_mark(memory.add("管理员的生日是 10 月 22 日", "confirmed_by_user", kind="birthday"), "quiet", True)
+        memory.set_quiet(memory.add("管理员的生日是 10 月 22 日", "confirmed_by_user", kind="birthday"), True)
         self.assertEqual(self.rituals(memory=memory).pending(), ["morning"])
 
     def test_a_birthday_another_character_keeps_to_itself_is_not_this_ones_ritual(self):

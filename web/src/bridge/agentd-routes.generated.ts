@@ -57,6 +57,7 @@ export interface CharacterBindingResponse {
       tone_rules?: string[];
       catchphrases?: Array<{ phrase: string; when: string }>;
     };
+    user_title: { text: string; fact_id: string | null };
   };
 }
 
@@ -643,14 +644,9 @@ export interface MemoryResponse {
     occurred_at: number | null;
     recorded_at: number;
     last_used_at: number | null;
-    stale: boolean;
     score: number;
-    locked: boolean;
     quiet: boolean;
-    uses_today: number;
-    use_count?: number;
-    last_injected_at: number | null;
-    last_mentioned_at: number | null;
+    use_count: number;
     recent_uses: Array<{ line_id: string; at: number; mode: 'injected' | 'mentioned' }>;
   }>;
   counts: {
@@ -705,21 +701,8 @@ export interface MemoryExportResponse {
     recorded_at: number;
     last_used_at: number | null;
     owner: string | null;
-    locked: boolean;
     quiet: boolean;
-    stale: boolean;
     score: number;
-  }>;
-}
-
-/** protocol/C6-agentd-api/schemas/memory-versions.json */
-export interface MemoryVersionsResponse {
-  versions: Array<{
-    version: number;
-    text: string;
-    source: 'asserted_by_user' | 'observed_context' | 'inferred_hypothesis' | 'confirmed_by_user';
-    by: 'user' | 'character' | 'pipeline' | 'integration' | null;
-    at: number;
   }>;
 }
 
@@ -955,7 +938,7 @@ export interface DesktopPresenceResponse {
     questions_more: number;
     approvals_more: number;
     reminders: Array<{ due_at: number; state: string }>;
-    observed_waiting: number;
+    waiting: number;
   };
   ritual: { kind: string; since: number } | null;
   agent: { state: string; since: number | null };
@@ -1068,7 +1051,6 @@ export interface StackResponse {
       };
     };
   }>;
-  pending_count: number;
   notes: string[];
   now: number;
 }
@@ -1192,7 +1174,6 @@ export interface CapabilitiesResponse {
     daily_brief: boolean;
     coding_sessions: boolean;
     personal_agent: boolean;
-    harness_bridge: boolean;
     computer_use: boolean;
     external_access: boolean;
     motion_generation: boolean;
@@ -1745,6 +1726,15 @@ export interface ConversationsTurnsResponse {
     quote?: null | { text: string; app: string | null };
   }>;
   before: number | null;
+  running: Array<{
+    turn_id: string;
+    user_text: string;
+    reply: string;
+    started_at: number;
+    generation: number;
+    side: boolean;
+    seq: number;
+  }>;
 }
 
 /** protocol/C6-agentd-api/schemas/character-runtime.json */
@@ -1764,59 +1754,36 @@ export interface CharacterRuntimeResponse {
   routes: {
     chat: {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
       ready: boolean;
       error: string | null;
+      using: {
+        backend: 'codex' | 'pi' | 'acp' | 'claude';
+        auth_source: 'existing_login' | 'product_login';
+        email: string | null;
+      } | null;
     };
     background: {
       backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
       ready: boolean;
       error: string | null;
-    };
-    judge: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
-    understand: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
-    memory: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
-    };
-    computer: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-      follows_main: boolean;
-      ready: boolean;
-      error: string | null;
+      using: {
+        backend: 'codex' | 'pi' | 'acp' | 'claude';
+        auth_source: 'existing_login' | 'product_login';
+        email: string | null;
+      } | null;
     };
   };
+  background: {
+    backend: 'codex' | 'pi' | 'acp' | 'claude';
+    acp_agent: string | null;
+    acp_launcher: 'local' | 'npx' | 'uvx';
+    runtime_source: 'bundled' | 'local';
+    executable: string | null;
+    auth_source: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
+    provider: string;
+    model: string;
+    effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  } | null;
   models_by_backend: { codex?: string; pi?: string; acp?: string; claude?: string };
   acp_agent: string | null;
   acp_launcher: 'local' | 'npx' | 'uvx';
@@ -1825,7 +1792,6 @@ export interface CharacterRuntimeResponse {
   pi_tool_approval: boolean;
   daily_budget_usd: number | null;
   daily_token_cap: number | null;
-  unpriced_usd_per_mtok: { input: number; output: number };
   ready: boolean;
   error: string | null;
   auto_selected: boolean;
@@ -2485,9 +2451,6 @@ export interface BlacklistDefaultsResponse { added: number }
 /** protocol/C6-agentd-api/schemas/blacklist-mode.json */
 export interface BlacklistModeResponse { mode: 'allow' | 'deny' }
 
-/** protocol/C6-agentd-api/schemas/reset.json */
-export interface ResetResponse { deleted: Record<string, number>; rows: Record<string, number> }
-
 /** protocol/C6-agentd-api/schemas/behavior-applied.json */
 export interface BehaviorAppliedResponse { applied: boolean; why: string | null }
 
@@ -2898,8 +2861,8 @@ export interface CharacterStateSwitchResponse { affects_behavior: boolean }
 /** protocol/C6-agentd-api/schemas/memory-paused.json */
 export interface MemoryPausedResponse { paused: boolean }
 
-/** protocol/C6-agentd-api/schemas/memory-fact-mark.json */
-export type MemoryFactMarkResponse = { locked: boolean } | { quiet: boolean };
+/** protocol/C6-agentd-api/schemas/memory-fact-quiet.json */
+export interface MemoryFactQuietResponse { quiet: boolean }
 
 /** protocol/C6-agentd-api/schemas/session.json */
 export interface SessionResponse {
@@ -2999,7 +2962,6 @@ export interface AgentdResponses {
   'GET /memory/sessions': MemorySessionsResponse;
   'GET /memory/projects': MemoryProjectsResponse;
   'GET /memory/export': MemoryExportResponse;
-  'GET /memory/facts/:fact_id/versions': MemoryVersionsResponse;
   'GET /memory/facts/:fact_id/cascade': MemoryCascadeResponse;
   'GET /diag/state': DiagStateResponse;
   'GET /blacklist': BlacklistResponse;
@@ -3132,7 +3094,6 @@ export interface AgentdResponses {
   'POST /blacklist': BlacklistAddResponse;
   'POST /blacklist/defaults': BlacklistDefaultsResponse;
   'POST /blacklist/mode': BlacklistModeResponse;
-  'POST /reset': ResetResponse;
   'POST /behavior/receipts': BehaviorAppliedResponse;
   'POST /behavior/unit_states': BehaviorAppliedResponse;
   'POST /behavior/window_scene': BehaviorWindowSceneResponse;
@@ -3200,8 +3161,7 @@ export interface AgentdResponses {
   'PUT /avatar/visibility': AvatarVisibilityResponse;
   'PUT /character/state/switch': CharacterStateSwitchResponse;
   'PUT /memory/paused': MemoryPausedResponse;
-  'PUT /memory/facts/:fact_id/locked': MemoryFactMarkResponse;
-  'PUT /memory/facts/:fact_id/quiet': MemoryFactMarkResponse;
+  'PUT /memory/facts/:fact_id/quiet': MemoryFactQuietResponse;
   'PUT /conversations/:conversation_id': ConversationResponse;
   'PUT /sessions/:session_id': SessionResponse;
   'PUT /character/runtime': CharacterRuntimeResponse;
@@ -3564,9 +3524,6 @@ export type BlacklistRequestRequest = { list: 'allow'; field: 'bundle_ids' | 'ap
 
 /** protocol/C6-agentd-api/schemas/blacklist-mode.json */
 export interface BlacklistModeRequest { mode: 'allow' | 'deny' }
-
-/** protocol/C6-agentd-api/schemas/reset-request.json */
-export interface ResetRequestRequest { confirm: 'delete all local data' }
 
 /** protocol/C6-agentd-api/schemas/behavior-receipts-request.json */
 export interface BehaviorReceiptsRequestRequest {
@@ -3934,8 +3891,8 @@ export interface CharacterStateSwitchRequest { affects_behavior: boolean }
 /** protocol/C6-agentd-api/schemas/memory-paused.json */
 export interface MemoryPausedRequest { paused: boolean }
 
-/** protocol/C6-agentd-api/schemas/memory-fact-mark-request.json */
-export type MemoryFactMarkRequestRequest = { locked: boolean } | { quiet: boolean };
+/** protocol/C6-agentd-api/schemas/memory-fact-quiet-request.json */
+export interface MemoryFactQuietRequestRequest { quiet: boolean }
 
 /** protocol/C6-agentd-api/schemas/conversation-update-request.json */
 export interface ConversationUpdateRequestRequest { expected_version: number; title?: string; pinned?: boolean; archived?: boolean }
@@ -3957,44 +3914,7 @@ export interface CharacterRuntimeRequestRequest {
   interactive_tools?: boolean;
   history_retention?: 'keep' | '7d' | '30d';
   web_access?: 'off' | 'search' | 'search_and_fetch';
-  routes?: {
-    chat?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    background?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    judge?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    understand?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    memory?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-    computer?: {
-      backend: 'codex' | 'pi' | 'acp' | 'claude';
-      acp_agent: string | null;
-      model: string | null;
-      effort: null | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    };
-  };
+  background?: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string } | null;
   acp_agent?: string | null;
   acp_launcher?: 'local' | 'npx' | 'uvx';
   workspace_dir?: string | null;
@@ -4002,7 +3922,6 @@ export interface CharacterRuntimeRequestRequest {
   pi_tool_approval?: boolean;
   daily_budget_usd?: number | null;
   daily_token_cap?: number | null;
-  unpriced_usd_per_mtok?: { input: number; output: number };
 }
 
 /** protocol/C6-agentd-api/schemas/agent-web-search-request.json */
@@ -4130,7 +4049,6 @@ export interface AgentdRequests {
   'POST /feedback': FeedbackRequestRequest;
   'POST /blacklist': BlacklistRequestRequest;
   'POST /blacklist/mode': BlacklistModeRequest;
-  'POST /reset': ResetRequestRequest;
   'POST /behavior/receipts': BehaviorReceiptsRequestRequest;
   'POST /behavior/unit_states': BehaviorUnitStatesRequestRequest;
   'POST /behavior/motion_state': BehaviorMotionStateRequestRequest;
@@ -4200,8 +4118,7 @@ export interface AgentdRequests {
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
   'PUT /character/state/switch': CharacterStateSwitchRequest;
   'PUT /memory/paused': MemoryPausedRequest;
-  'PUT /memory/facts/:fact_id/locked': MemoryFactMarkRequestRequest;
-  'PUT /memory/facts/:fact_id/quiet': MemoryFactMarkRequestRequest;
+  'PUT /memory/facts/:fact_id/quiet': MemoryFactQuietRequestRequest;
   'PUT /conversations/:conversation_id': ConversationUpdateRequestRequest;
   'PUT /sessions/:session_id': SessionUpdateRequestRequest;
   'PUT /character/runtime': CharacterRuntimeRequestRequest;

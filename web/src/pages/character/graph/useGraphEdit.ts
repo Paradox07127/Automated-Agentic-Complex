@@ -1,210 +1,205 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHAIN_SCHEMA } from '../../../../../protocol/ui-bridge/motion.mts';
-import { getBridge, type ChainEdit, type ChainProblem, type ChainProposal, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
+import { getBridge, type ChainEdit, type ChainPlacement, type ChainProposal, type ChainSet, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import i18next from '../../../i18n';
-import type { ConfirmSpec, Toast } from '../../../shell/feedback';
+import type { Toast } from '../../../shell/feedback';
 import { labelTable } from '../../../features/labelTable';
 import { chainFailure } from './chainReasons';
-import { EMPTY_DRAFT, nextOverrides, unsaved, type GraphDraft } from './draft';
+import type { MotionGraph } from './graph';
 
 type Kind = MotionOverrideAdjusted['kind'];
-const HISTORY = 100;
+/** Changes of one value closer than this, in ms, are one undo step: a slider's drag. */
+const ONE_STEP = 1000;
 const SAVE_FAILED: Record<string, string> = labelTable(['failed', 'not_stored', 'character_changed'] as const, (id) => i18next.t(`motions:settings.saveFailed.${id}`));
 const adjustedText = (a: MotionOverrideAdjusted) =>
   a.kind === 'blend_in' ? i18next.t('motions:shared.noClip') : i18next.t(`motions:settings.adjusted.${a.reason}`);
 
+/** What was before and after: the whole override set, or her pack's chain edits. `placed`: the clip a step put in, and the chain
+ *  edits it was put in on, where another clip chosen for its place goes. */
+type Change = { over: [MotionOverrides, MotionOverrides] } | { links: [ChainSet[], ChainSet[]]; placed?: { on: ChainSet[]; edit: ChainPlacement } };
+/** `key`: the value a drag changes; steps without one never join. */
+type Step = Change & { key: string | null; time: number };
 interface History {
-  past: GraphDraft[];
-  now: GraphDraft;
-  future: GraphDraft[];
+  steps: Step[];
+  /** How many of the steps are in effect. */
+  at: number;
 }
+const NO_HISTORY: History = { steps: [], at: 0 };
 
-/** The one blend key `next` changes from `now`, else null. */
-function oneKey(now: GraphDraft, next: GraphDraft): string | null {
-  const a = now.over.blend;
-  const b = next.over.blend;
-  if (next.edits !== now.edits || now.over.pools !== next.over.pools) return null;
-  const blend = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
-  return blend.length === 1 ? `blend\n${blend[0]}` : null;
+/** `o` with one value set; null gives it back to the pack. */
+export function withValue<K extends keyof MotionOverrides>(o: MotionOverrides, kind: K, key: string, value: MotionOverrides[K][string] | null): MotionOverrides {
+  const { [key]: _, ...rest } = o[kind] as Record<string, unknown>;
+  return { ...o, [kind]: value === null ? rest : { ...rest, [key]: value } };
 }
-
-/** `list` with every draft on the saved override set, consecutive equal ones once and none equal to `now`. */
-const onSaved = (list: GraphDraft[], now: GraphDraft) =>
-  list.map((x) => ({ ...EMPTY_DRAFT, edits: x.edits })).filter((x, i, all) => x.edits !== (all[i + 1] ?? now).edits);
 
 interface GraphEditDeps {
   character: string;
-  stored: MotionOverrides;
-  packageKey: string | undefined;
-  nameOf: (clip: string) => string;
+  over: MotionOverrides;
+  g: MotionGraph;
   toast: Toast;
-  ask: (spec: ConfirmSpec) => void;
-  onStored: (o: MotionOverrides) => void;
-  onApplied: () => void;
-  onRefused: () => void;
+  onOver: (o: MotionOverrides) => void;
+  /** Reads the graph again; undefined when it could not be read. */
+  reread: () => Promise<MotionGraph | null | undefined>;
 }
 
+/** Saves each change as it is made. */
 export function useGraphEdit(d: GraphEditDeps) {
-  const [h, setH] = useState<History>({ past: [], now: EMPTY_DRAFT, future: [] });
-  const [pinned, setPinned] = useState<string | undefined>();
+  const [h, setH] = useState(NO_HISTORY);
+  const [shown, setShown] = useState<MotionOverrides | null>(null);
   const [busy, setBusy] = useState(false);
   const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ pool: {}, blend_in: {} });
-  const [refused, setRefused] = useState<ChainProblem[]>([]);
   const deps = useRef(d);
   deps.current = d;
-  // The blend or note key the last change set: a slider's steps or a note's keystrokes on it make one undo step.
-  const last = useRef<string | null>(null);
-  const alive = useRef(true);
+  const hist = useRef(h);
+  const put = (next: History) => {
+    hist.current = next;
+    setH(next);
+  };
+  /** The newest override set while one is being saved. */
+  const latest = useRef<MotionOverrides | null>(null);
+  const over = shown ?? d.over;
+
+  const pack = useRef(d.g.package_key);
+  const own = useRef(new Set([pack.current]));
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const now = h.now;
+    if (busy || own.current.has(d.g.package_key)) return;
+    // Something else rewrote the pack: the steps were made on another one.
+    pack.current = d.g.package_key;
+    own.current = new Set([pack.current]);
+    put(NO_HISTORY);
+  }, [busy, d.g.package_key]);
 
-  const change = (f: (now: GraphDraft) => GraphDraft) => {
-    const next = f(now);
-    if (next === now) return;
-    if (now.edits.length === 0 && next.edits.length > 0) setPinned(d.packageKey);
-    if (next.edits !== now.edits) setRefused([]);
-    const key = oneKey(now, next);
-    const same = key != null && key === last.current && h.past.length > 0;
-    last.current = key;
-    setH({ past: same ? h.past : [...h.past, now].slice(-HISTORY), now: next, future: [] });
+  const push = (key: string | null, change: Change) => {
+    const { steps, at } = hist.current;
+    const top = steps[at - 1];
+    const time = Date.now();
+    let step: Step = { ...change, key, time };
+    const same = key !== null && top?.key === key && time - top.time < ONE_STEP;
+    if (same && 'over' in step && 'over' in top) step = { ...step, over: [top.over[0], step.over[1]] };
+    if (same && 'links' in step && 'links' in top) step = { ...step, links: [top.links[0], step.links[1]] };
+    const kept = steps.slice(0, same ? at - 1 : at);
+    put({ steps: [...kept, step], at: kept.length + 1 });
   };
 
-  // Said when the graph was read again from another pack since the first edit: its positions may no longer be the ones edited.
-  const stale = now.edits.length > 0 && pinned !== d.packageKey ? i18next.t('motions:chainEdit.stale') : null;
-  const structureBlock = !d.packageKey ? i18next.t('motions:settings.noPackageKey') : stale;
-  const proposal = (edits: ChainProposal['edits']): ChainProposal => ({ schema: CHAIN_SCHEMA, character: d.character, package_key: d.packageKey!, edits });
-
-  const refuse = (e: unknown) => {
-    const f = chainFailure(e);
-    setRefused(f.problems);
-    d.toast(f.text, { severity: 'danger' });
-    if (f.problems.length > 0) deps.current.onRefused();
-  };
-
-  const restore = () =>
-    d.ask({
-      title: i18next.t('motions:graph.restore.title'),
-      note: i18next.t('motions:graph.restore.note'),
-      danger: true,
-      confirmLabel: i18next.t('motions:graph.restore.confirm'),
-      onConfirm: () => {
-        setBusy(true);
-        void getBridge()
-          .avatar.motionChain.apply(proposal([{ op: 'restore' }]))
-          .then(() => {
-            deps.current.toast(i18next.t('motions:graph.restore.done'));
-            deps.current.onApplied();
-          }, refuse)
-          .finally(() => setBusy(false));
-      },
-    });
-
-  const apply = (edits: ChainEdit[]) => {
-    setBusy(true);
-    void getBridge()
-      .avatar.motionChain.apply(proposal(edits))
-      .then((r) => {
-        deps.current.toast(i18next.t('motions:chainEdit.applied', { version: r.version }));
-        setRefused([]);
-        last.current = null;
-        setH((x) => ({ past: [], now: { ...x.now, edits: [] }, future: [] }));
-        deps.current.onApplied();
-      }, refuse)
-      .finally(() => setBusy(false));
-  };
-
-  const saveStructure = async (edits: ChainEdit[]) => {
-    setBusy(true);
+  /** Saves the newest set until none is newer: a drag sends only what the last save did not. */
+  const saveOver = async (next: MotionOverrides) => {
+    const saving = latest.current !== null;
+    latest.current = next;
+    setShown(next);
+    if (saving) return;
+    let saved = over;
+    let savedAt = hist.current;
+    let skipped: MotionOverrideAdjusted[] = [];
+    let late = false;
     try {
-      const check = await getBridge().avatar.motionChain.check(proposal(edits)).finally(() => setBusy(false));
-      if (!alive.current) return;
-      setRefused(check.problems);
-      if (!check.ok) return deps.current.onRefused();
-      const c = check.graph_changes;
-      const chains = [...new Set([...c.chains_changed, ...c.chains_added, ...c.chains_removed])];
-      const names = new Intl.ListFormat(i18next.language, { type: 'conjunction' }).format(chains.map(deps.current.nameOf));
-      const note = [
-        i18next.t('motions:editBar.confirmRebuild', { count: edits.length }),
-        ...(chains.length > 0 ? [i18next.t('motions:graph.rebuild.changes', { count: chains.length, names })] : []),
-        i18next.t('motions:editBar.confirmWait'),
-      ].join('\n');
-      deps.current.ask({
-        title: i18next.t('motions:graph.rebuild.title'),
-        note,
-        confirmLabel: i18next.t('motions:editBar.rebuild'),
-        onConfirm: () => apply(edits),
-      });
-    } catch (e) {
-      if (alive.current) refuse(e);
-    }
-  };
-
-  const saveOverrides = async (stored: MotionOverrides, draft: GraphDraft): Promise<boolean> => {
-    const next = nextOverrides(stored, draft);
-    const landed = (skipped: MotionOverrideAdjusted[]) => {
-      deps.current.onStored(next);
-      last.current = null;
-      setH((x) => {
-        const now = { ...EMPTY_DRAFT, edits: x.now.edits };
-        return { past: onSaved(x.past, now), now, future: onSaved([...x.future].reverse(), now).reverse() };
-      });
+      while (saved !== latest.current) {
+        await null; // the caller records its step first
+        const sent = latest.current;
+        const sentAt = hist.current;
+        late = false;
+        try {
+          skipped = (await getBridge().avatar.motionOverrides.set(d.character, sent)).adjusted;
+        } catch (e) {
+          if (bridgeFailure(e).code !== 'stored_not_applied') throw e;
+          late = true;
+        }
+        saved = sent;
+        savedAt = sentAt;
+        deps.current.onOver(saved);
+      }
       const marks: Record<Kind, Record<string, string>> = { pool: {}, blend_in: {} };
       for (const a of skipped) marks[a.kind][a.key] = adjustedText(a);
       setAdjusted(marks);
-    };
-    setBusy(true);
-    try {
-      const reply = await getBridge().avatar.motionOverrides.set(d.character, next);
-      landed(reply.adjusted);
-      const n = reply.adjusted.length;
-      if (n > 0) d.toast(i18next.t('motions:settings.savedSkipped', { count: n }), { severity: 'warning' });
-      else d.toast(i18next.t('common:status.saved'));
-      return true;
+      if (late) d.toast(i18next.t('motions:settings.storedNotApplied'), { severity: 'warning' });
+      else if (skipped.length > 0 && JSON.stringify(marks) !== JSON.stringify(adjusted)) d.toast(i18next.t('motions:settings.savedSkipped', { count: skipped.length }), { severity: 'warning' });
     } catch (e) {
-      if (bridgeFailure(e).code !== 'stored_not_applied') {
-        d.toast(i18next.t('motions:settings.saveFailedToast', { reason: SAVE_FAILED[bridgeFailure(e).code ?? ''] ?? shellReason(e) }), { severity: 'danger' });
-        return false;
-      }
-      landed([]);
-      d.toast(i18next.t('motions:settings.storedNotApplied'), { severity: 'warning' });
-      return true;
+      put(savedAt);
+      d.toast(i18next.t('motions:settings.saveFailedToast', { reason: SAVE_FAILED[bridgeFailure(e).code ?? ''] ?? shellReason(e) }), { severity: 'danger' });
     } finally {
-      setBusy(false);
+      latest.current = null;
+      setShown(null);
     }
   };
 
+  /** Runs `f` once the chain saves before it are done; false when it failed, which it says. */
+  const inTurn = (f: () => Promise<void>): Promise<boolean> => {
+    setBusy(true);
+    const mine = turn.current.then(f).then(
+      () => true,
+      async (e: unknown) => {
+        deps.current.toast(i18next.t('motions:graph.refused', { reason: chainFailure(e) }), { severity: 'danger' });
+        await deps.current.reread();
+        return false;
+      },
+    );
+    turn.current = mine;
+    return mine.finally(() => {
+      if (turn.current === mine) setBusy(false);
+    });
+  };
+  /** Saves one proposal, which is taken whole or not at all. */
+  const apply = async (edits: ChainProposal['edits']) => {
+    const saved = await getBridge().avatar.motionChain.apply({ schema: CHAIN_SCHEMA, character: d.character, package_key: pack.current, edits });
+    const g = await deps.current.reread();
+    if (g) {
+      pack.current = g.package_key;
+      own.current.add(g.package_key);
+    }
+    return saved;
+  };
+  const place = async (e: ChainPlacement) => {
+    const made = hist.current.steps.slice(0, hist.current.at).filter((s) => 'links' in s);
+    const last = made.findLast((s) => s.key === null)?.placed;
+    const again = e.op === 'replace' && last?.edit.chain === e.chain && last.edit.index === e.index;
+    const edit = again ? { ...last.edit, clip: e.clip } : e;
+    // Holds set since stay.
+    const base = again && [...last.on.filter((x) => x.hold === undefined), ...made.at(-1)!.links[1].filter((x) => x.hold !== undefined)];
+    const { before, after } = await apply(base ? [{ op: 'restore' }, ...base, edit] : [edit]);
+    push(null, { links: [before, after], placed: { on: base || before, edit } });
+  };
+
+  const blocked = () => {
+    if (busy) d.toast(i18next.t('motions:settings.saving'), { severity: 'warning' });
+    return busy;
+  };
+  const move = async (by: 1 | -1) => {
+    if (blocked()) return;
+    const { steps, at } = hist.current;
+    const step = steps[by > 0 ? at : at - 1]!;
+    const side = by > 0 ? 1 : 0;
+    if ('over' in step) void saveOver(step.over[side]);
+    else if (!(await inTurn(async () => void (await apply([{ op: 'restore' }, ...step.links[side]]))))) return;
+    put({ steps, at: at + by });
+  };
+
   return {
-    now,
-    n: unsaved(now),
+    over,
     busy,
     adjusted,
-    refused,
-    canUndo: h.past.length > 0,
-    canRedo: h.future.length > 0,
-    change,
-    undo: () => {
-      setRefused([]);
-      last.current = null;
-      setH({ past: h.past.slice(0, -1), now: h.past[h.past.length - 1]!, future: [now, ...h.future] });
+    canUndo: h.at > 0,
+    canRedo: h.at < h.steps.length,
+    /** `key`: the value changed, for one a drag changes. */
+    change: (key: string | null, next: MotionOverrides) => {
+      void saveOver(next);
+      push(key, { over: [over, next] });
     },
-    redo: () => {
-      setRefused([]);
-      last.current = null;
-      setH({ past: [...h.past, now], now: h.future[0]!, future: h.future.slice(1) });
+    /** One chain edit; an index counts in the graph shown, so only a hold waits behind another edit. */
+    edit: async (e: ChainEdit): Promise<boolean> => {
+      if (e.op !== 'set' && blocked()) return false;
+      return inTurn(async () => {
+        if (e.op !== 'set') return place(e);
+        const { before, after } = await apply([e]);
+        push(`hold\n${e.clip}`, { links: [before, after] });
+      });
     },
-    restore,
-    save: async () => {
-      const edits = now.edits;
-      if (Object.values(now.over).some((x) => Object.keys(x).length > 0) && !(await saveOverrides(d.stored, now))) return;
-      if (edits.length === 0 || !alive.current) return;
-      if (structureBlock) return d.toast(structureBlock, { severity: 'warning' });
-      await saveStructure(edits);
-    },
+    restore: () =>
+      inTurn(async () => {
+        const { before, after } = await apply([{ op: 'restore' }]);
+        push(null, { links: [before, after] });
+      }),
+    undo: () => void move(-1),
+    redo: () => void move(1),
   };
 }

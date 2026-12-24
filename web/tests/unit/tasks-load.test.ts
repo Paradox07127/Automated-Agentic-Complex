@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
-import { loadPending, loadTasksList, TasksLoadError } from '../../src/data/tasksBase';
+import { loadPending, loadTasksList } from '../../src/data/tasksBase';
 import { WIRE_RUNS } from '../../src/mock/fixtures';
 import { T3, T6 } from '../../src/mock/fixtures/ids';
 import { loadTaskExtras } from '../../src/pages/tasks/useTasksData';
@@ -14,13 +15,13 @@ function install(override: (path: string) => AgentdResponse<unknown> | null = ()
   window.agenticComplex = bridge;
 }
 
-async function failure(p: Promise<unknown>): Promise<TasksLoadError> {
+async function failure(p: Promise<unknown>): Promise<AgentdCallError> {
   const e = await p.then(
     () => null,
     (err: unknown) => err,
   );
-  expect(e).toBeInstanceOf(TasksLoadError);
-  return e as TasksLoadError;
+  expect(e).toBeInstanceOf(AgentdCallError);
+  return e as AgentdCallError;
 }
 
 afterEach(() => {
@@ -31,7 +32,7 @@ afterEach(() => {
 describe('task page load errors', () => {
   it('a request agentd did not get is a disconnect, not an empty list', async () => {
     install(() => ({ status: 0, body: null, error: { code: 'offline' } }));
-    expect((await failure(loadTasksList({ sessions: true, agent: true }))).kind).toBe('disconnected');
+    expect((await failure(loadTasksList({ sessions: true, agent: true }))).code).toBe('offline');
   });
 });
 
@@ -41,7 +42,7 @@ describe('task page reads split', () => {
     const p = await loadPending({ approvals: true, interactions: true });
     expect(p.approvals.length).toBeGreaterThan(0);
     expect(p.questions).toEqual([]);
-    expect(p.failed?.message).toBe('读取待处理失败：后台服务处理出错');
+    expect(p.failed?.code).toBe('internal');
   });
 
   it("an approval's countdown starts when /approvals answers, not after the slower read", async () => {

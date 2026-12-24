@@ -8,8 +8,8 @@ import { ACP_AGENTS } from '../../src/mock/fixtures/acpAgents';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
+import { BackgroundRow } from '../../src/pages/settings/groups/KernelModels';
 import { PiSections } from '../../src/pages/settings/groups/Model';
-import { KernelRoutes } from '../../src/pages/settings/groups/KernelRoutes';
 import type { AcpAgent } from '../../src/pages/settings/api';
 import type { SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
@@ -21,20 +21,18 @@ let native: Native;
 let models: WireModelSettings;
 /** What was saved in agentd, in order. */
 let writes: Array<[string, string, unknown]>;
-let refuseRuntime = false;
 
 beforeEach(async () => {
   pluginsOn();
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   native = await demoNative();
   models = (await window.agenticComplex.agentd.request<WireModelSettings>('GET', '/model/settings')).body as WireModelSettings;
-  refuseRuntime = false;
   const { agentd } = window.agenticComplex;
   const real = agentd.request.bind(agentd);
   writes = [];
   agentd.request = (async (method, path, body, options) => {
     if (method !== 'GET' && (path === '/character/runtime' || path === '/model/settings')) writes.push([method, path, body]);
-    return refuseRuntime && path === '/character/runtime' ? { status: 409, body: { error: 'character_busy' }, error: { code: 'character_busy' } } : real(method, path, body, options);
+    return real(method, path, body, options);
   }) as typeof agentd.request;
 });
 afterEach(() => {
@@ -105,14 +103,10 @@ describe('another engine', () => {
   const OWN = { provider: 'anthropic', model: 'claude-opus-5', effort: 'high', auth_source: 'api_key', runtime_source: 'bundled' };
   const pick = async (name: string) => {
     openSteps();
-    const list = screen.queryByRole('button', { name: '更换 AI 引擎', expanded: false });
-    if (list) await click(list);
     await click(screen.getAllByRole('cell', { name })[0]!.closest('tr')!);
   };
-  const plugIn = (on: boolean) => (native = { ...native, saved: { ...native.saved, 'plugins.light_ai': true, 'plugins.harness_bridge': on } });
 
   it('is saved in one request without the provider, model and effort of the one before, which 撤销 puts back', async () => {
-    plugIn(true);
     draw(<KernelGroup />, { ...PI, ...OWN } as WireRuntimePublic);
     await pick('Codex');
     expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'codex' }]]);
@@ -121,21 +115,7 @@ describe('another engine', () => {
     expect(writes[1]![2]).toMatchObject({ backend: 'pi', ...OWN });
   });
 
-  it('turns its plug-in on only once agentd took it, and goes back when the plug-in is refused', async () => {
-    plugIn(false);
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', values: {}, notApplied: [], error: 'disk_full' });
-    draw(<KernelGroup />, { ...PI, ...OWN } as WireRuntimePublic);
-    refuseRuntime = true;
-    await pick('Codex');
-    expect(save).not.toHaveBeenCalled();
-    refuseRuntime = false;
-    await pick('Codex');
-    expect(save.mock.calls).toEqual([[{ 'plugins.harness_bridge': true }]]);
-    expect(writes.at(-1)![2]).toMatchObject({ backend: 'pi', ...OWN });
-  });
-
   it('ACP waits for its agent and is saved with it', async () => {
-    plugIn(true);
     draw(<KernelGroup />, { ...PI, available_backends: [...PI.available_backends, { id: 'acp', title: 'ACP', available: true, reason: null }] } as WireRuntimePublic);
     await pick('ACP 智能体');
     expect(writes).toEqual([]);
@@ -145,19 +125,7 @@ describe('another engine', () => {
   });
 });
 
-it('choosing ACP turns its plug-in on and then lists the agents', async () => {
-  pluginsOn('light_ai');
-  native = { ...native, saved: { ...native.saved, 'plugins.light_ai': true, 'plugins.harness_bridge': false } };
-  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  draw(<KernelGroup />, { ...PI, available_backends: [PI.available_backends.find((b) => b.id === 'pi')!, { id: 'acp', title: 'ACP', available: false, reason: 'plugin_off' }] } as WireRuntimePublic);
-  openSteps();
-  await click(screen.getByRole('button', { name: '更换 AI 引擎' }));
-  await click(screen.getAllByRole('cell', { name: 'ACP 智能体' })[0]!.closest('tr')!);
-  expect(save.mock.calls).toEqual([[{ 'plugins.harness_bridge': true }]]);
-  expect(await screen.findAllByRole('cell', { name: ACP_AGENTS.agents.find((a) => a.source === 'local')!.name })).not.toHaveLength(0);
-});
-
-it('a key replaced on the service card takes down the red answer of the model step, which tested the key before', async () => {
+it('a key replaced takes down the red answer of the model step, which tested the key before', async () => {
   models = { ...models, provider: 'compatible', backends: { ...models.backends, compatible: { ...models.backends.compatible, has_key: true } } };
   await window.agenticComplex!.services.save('llm', { mode: 'url', url: 'http://127.0.0.1:9000/v1', command: [], cwd: '' });
   const agentd = window.agenticComplex!.agentd;
@@ -165,53 +133,111 @@ it('a key replaced on the service card takes down the red answer of the model st
   vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => (path === '/model/test' ? { status: 401, body: { error: 'http_401' } } as never : real(method, path, body)));
   draw(<KernelGroup />, { ...PI, provider: '' });
   openSteps();
-  await waitFor(() => expect(document.querySelector('[data-row="svc_llm_key"]')).not.toBeNull());
+  await waitFor(() => expect(inRow('svc_llm').getByRole('textbox')).toHaveProperty('value', 'http://127.0.0.1:9000/v1'));
   await click(inRow('mtest').getByRole('button', { name: '测试' }));
   await waitFor(() => expect(document.querySelector('[data-row="mtest"]')!.textContent).toContain('未能连通'));
-  await click(inRow('svc_llm_key').getByRole('button', { name: '替换' }));
-  fireEvent.change(document.querySelector('[data-row="svc_llm_key"] input')!, { target: { value: 'right-0123456789' } });
-  await click(inRow('svc_llm_key').getByRole('button', { name: '保存' }));
+  await click(inRow('apikey').getByRole('button', { name: '替换' }));
+  fireEvent.change(document.querySelector('[data-row="apikey"] input')!, { target: { value: 'right-0123456789' } });
+  await click(inRow('apikey').getByRole('button', { name: '保存' }));
   expect(document.querySelector('[data-row="mtest"]')!.textContent).not.toContain('未能连通');
 });
 
-it('offers an agent whose own tools stay on for chat and computer control only, and says why', async () => {
-  const unlockable = { ready: false, error: 'acp_agent_unlockable' };
-  draw(<KernelRoutes agents={ACP_AGENTS.agents as AcpAgent[]} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
-    { ...PI, routes: { ...PI.routes, memory: { ...PI.routes.memory, ...unlockable } } } as WireRuntimePublic);
-  const row = (id: string) => document.querySelector<HTMLElement>(`tr[data-row-id="${id}"]`)!;
-  const offers = async (id: string) => {
-    const head = within(row(id)).getAllByRole('button')[0]!;
-    await click(head);
-    const labels = screen.getAllByRole('option').map((o) => o.textContent);
-    await click(head);
-    return labels;
-  };
-  for (const id of ['chat', 'computer']) expect(await offers(id)).toContain('Goose');
-  for (const id of ['background', 'judge', 'understand', 'memory']) expect(await offers(id)).not.toContain('Goose');
-  expect(row('memory').textContent).toContain('关不掉自带的工具');
-  expect(row('judge').textContent).not.toContain('关不掉自带的工具');
-  expect(screen.getByText('Goose 关不掉自带的工具，只能用于对话和电脑操作')).toBeTruthy();
+it('offers the background work no agent whose own tools stay on, and says why', async () => {
+  draw(<BackgroundRow agents={ACP_AGENTS.agents as AcpAgent[]} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
+    { ...PI, routes: { ...PI.routes, background: { ...PI.routes.background, ready: false, error: 'acp_agent_unlockable' } } } as WireRuntimePublic);
+  const row = document.querySelector<HTMLElement>('[data-row="background"]')!;
+  await click(within(row).getAllByRole('button')[0]!);
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).not.toContain('Goose');
+  expect(row.textContent).toContain('后台工作不会交给它');
+  expect(row.textContent).toContain('Goose 关不掉自带的工具，不能用于后台');
 });
 
-it('keeps both of two route changes made before agentd answers the first', async () => {
+it('keeps both of two changes to 后台用的模型 made before agentd answers the first', async () => {
   let m!: SettingsModel;
   const Grab = () => ((m = useSettings().model), null);
   draw(<Grab />);
-  await act(async () => void (await Promise.all([m.set('route_judge', 'codex'), m.set('route_chat', 'codex')])));
-  const entry = { backend: 'codex', acp_agent: null, model: null, effort: null };
-  expect(writes.at(-1)![2]).toEqual({ routes: { judge: entry, chat: entry } });
+  await act(async () => void (await Promise.all([m.set('background', 'codex'), m.set('backgroundModel', 'gpt-5')])));
+  expect(writes.at(-1)![2]).toEqual({ background: { backend: 'codex', acp_agent: null, model: 'gpt-5' } });
 });
 
-it('uses a local server at once, asking first when a key saved for another address goes with it', async () => {
-  models = { ...models, provider: 'compatible', backends: { ...models.backends, compatible: { ...models.backends.compatible, has_key: true } } };
+it('takes the address of a model on this computer without a key, and one elsewhere with a key again', async () => {
+  models = { ...models, provider: 'compatible' };
   const save = vi.spyOn(window.agenticComplex!.services, 'save');
   draw(<PiSections />, { ...PI, provider: '' });
-  await waitFor(() => expect(screen.getByRole('button', { name: '使用 LM Studio' }).getAttribute('aria-disabled')).toBeNull());
-  await click(screen.getByRole('button', { name: '使用 LM Studio' }));
-  expect(save).not.toHaveBeenCalled();
-  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '断开' }));
-  expect(save).toHaveBeenCalledWith('llm', expect.objectContaining({ mode: 'url', url: 'http://127.0.0.1:1234/v1' }));
-  expect(writes[0]).toEqual(['PUT', '/character/runtime', { auth_source: 'local_no_auth' }]);
+  await waitFor(() => expect(inRow('svc_llm').getByRole('textbox')).toHaveProperty('disabled', false));
+  const go = async (url: string) => {
+    fireEvent.change(inRow('svc_llm').getByRole('textbox'), { target: { value: url } });
+    await click(inRow('svc_llm').getByRole('button', { name: '保存' }));
+    expect(save).toHaveBeenLastCalledWith('llm', expect.objectContaining({ mode: 'url', url }));
+  };
+  // A key typed while the address is not saved would go to the one that runs.
+  fireEvent.change(inRow('svc_llm').getByRole('textbox'), { target: { value: 'http://10.0.0.5:8000/v1' } });
+  type('apikey', 'API Key', 'sk-0123456789');
+  await click(inRow('apikey').getByRole('button', { name: '保存' }));
+  expect(writes).toEqual([]);
+  await go('http://127.0.0.1:1234/v1');
+  expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'local_no_auth' }]]);
+  await go('http://10.0.0.5:8000/v1');
+  expect(writes.at(-1)).toEqual(['PUT', '/character/runtime', { auth_source: 'api_key' }]);
+});
+
+it('turns the model of the user off with an emptied address, one a command of this computer starts too', async () => {
+  models = { ...models, provider: 'compatible' };
+  for (const mode of ['url', 'local'] as const) {
+    await window.agenticComplex!.services.save('llm', { mode, url: 'http://127.0.0.1:9000/v1', command: mode === 'local' ? ['serve'] : [], cwd: '' });
+    draw(<PiSections />, { ...PI, provider: '', auth_source: 'local_no_auth' });
+    const field = inRow('svc_llm').getByRole('textbox');
+    await waitFor(() => expect(field).toHaveProperty('disabled', false));
+    fireEvent.change(field, { target: { value: '' } });
+    await click(inRow('svc_llm').getByRole('button', { name: '保存' }));
+    expect((await window.agenticComplex!.services.read()).llm).toEqual({ mode: 'off', url: '', command: [], cwd: '' });
+    cleanup();
+  }
+  expect(writes).toEqual([]);
+});
+
+it('puts the way without a key back when the address it was changed for is not saved', async () => {
+  models = { ...models, provider: 'compatible' };
+  vi.spyOn(window.agenticComplex!.services, 'save').mockRejectedValue({ code: 'failed', detail: '磁盘只读' });
+  draw(<PiSections />, { ...PI, provider: '' });
+  await waitFor(() => expect(inRow('svc_llm').getByRole('textbox')).toHaveProperty('disabled', false));
+  fireEvent.change(inRow('svc_llm').getByRole('textbox'), { target: { value: 'http://127.0.0.1:1234/v1' } });
+  await click(inRow('svc_llm').getByRole('button', { name: '保存' }));
+  expect(writes.map(([, , body]) => body)).toEqual([{ auth_source: 'local_no_auth' }, { auth_source: 'api_key' }]);
+});
+
+it('signs in through the app without choosing that sign-in before it came through', async () => {
+  const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+  draw(<KernelGroup />, WIRE_RUNTIME);
+  openSteps();
+  await click(inRow('kernelLogin').getByRole('button', { name: '登录' }));
+  expect(request).toHaveBeenCalledWith('POST', '/character/login/start', {}, undefined);
+  expect(writes).toEqual([]);
+});
+
+it('says on the row of 后台用的模型 which sign-in it uses now, or why it cannot run and what to do', () => {
+  const background = { backend: 'claude', acp_agent: null, acp_launcher: 'local', runtime_source: 'local', executable: null, auth_source: 'existing_login', provider: '', model: '', effort: null } as const;
+  const claude = { ...WIRE_RUNTIME.installed_runtimes[0]!, backend: 'claude' as const, path: '/opt/claude', authenticated: false, login_command: 'claude auth login' };
+  const wire = (route: Partial<WireRuntimePublic['routes']['background']>): WireRuntimePublic => ({ ...WIRE_RUNTIME, background,
+    available_backends: [...WIRE_RUNTIME.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],
+    installed_runtimes: [...WIRE_RUNTIME.installed_runtimes, claude],
+    routes: { ...WIRE_RUNTIME.routes, background: { backend: 'claude', ready: true, error: null, using: null, ...route } } });
+  const row = () => document.querySelector('[data-row="background"]')!.textContent;
+  draw(<KernelGroup />, wire({ using: { backend: 'claude', auth_source: 'product_login', email: null } }));
+  openSteps();
+  expect(row()).toContain('Claude Code 自己的登录没有登录，现在自动改用在应用内登录的 Claude Code 账号');
+  cleanup();
+  draw(<KernelGroup />, wire({ ready: false, error: 'native_login_required' }));
+  openSteps();
+  expect(row()).toContain('claude auth login');
+  expect(inRow('background').getByRole('button', { name: '重新检测' })).toBeTruthy();
+});
+
+it('says in the account step which sign-in is used in place of the signed-out one', () => {
+  draw(<KernelGroup />, { ...WIRE_RUNTIME, routes: { ...WIRE_RUNTIME.routes, chat: { ...WIRE_RUNTIME.routes.chat, using: { backend: 'codex', auth_source: 'product_login', email: 'me@example.com' } } } });
+  const step = within(screen.getByRole('list', { name: 'AI 引擎设置步骤' })).getAllByRole('listitem')[1]!.textContent;
+  expect(step).toContain('me@example.com');
+  expect(step).toContain('Codex 自己的登录没有登录，现在自动改用在应用内登录的 Codex 账号');
 });
 
 it('locks the workspace and the approval of Pi while tasks are off', () => {
@@ -235,21 +261,4 @@ it('drops a 测试 reply that comes back after another service was saved', async
   ui.rerender(page());
   await act(async () => reply());
   expect(test()).not.toContain('已连通');
-});
-
-it('says what is installed as the first-run guide does while the other engines are off', async () => {
-  pluginsOn('light_ai');
-  const agentd = window.agenticComplex!.agentd;
-  const real = agentd.request.bind(agentd);
-  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => (path === '/character/local-kernels' ? { status: 200, body: { kernels: [
-    { backend: 'codex', acp_agent: null, name: 'Codex', version: null, state: 'missing' },
-    { backend: 'claude', acp_agent: null, name: 'Claude Code', version: '2.1.0', state: 'ready' },
-  ] } } as never : real(method, path, body)));
-  const off = ['Codex', 'Claude Code'].map((title) => ({ id: title.split(' ')[0]!.toLowerCase(), title, available: false, reason: 'plugin_off' }));
-  draw(<KernelGroup />, { ...PI, available_backends: [PI.available_backends.find((b) => b.id === 'pi')!, ...off], installed_runtimes: [], selected_runtime: null } as WireRuntimePublic);
-  openSteps();
-  await click(screen.getByRole('button', { name: '更换 AI 引擎' }));
-  const row = (name: string) => screen.getAllByRole('cell', { name })[0]!.closest('tr')!.textContent;
-  await waitFor(() => expect(row('Claude Code')).toMatch(/2\.1\.0.*本机已安装.*已登录/));
-  expect(row('Codex')).toContain('未检测到');
 });

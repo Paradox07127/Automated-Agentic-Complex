@@ -20,7 +20,7 @@ The [manual](manual/README.en.md) is in English for its First Steps group and in
 
 - [Getting started](manual/start/first-steps.en.md) and [the main window](manual/start/main-window.en.md)
 
-- [Features](features.en.md): what each of the 15 features does and needs
+- [Features](features.en.md): what each of the 14 features does and needs
 - [AI chat](manual/talk/ai-chat.md) and [voice](manual/talk/voice.md)
 - [The quick wheel](manual/her/wheel.md): right-click her
 - [Reading the screen](manual/sense/screen-reading.md): she looks at your screen, then answers

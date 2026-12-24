@@ -202,7 +202,6 @@
     "stop": "Stopping the expression",
     "search": "Search Expressions",
     "searchPlaceholder": "Search by name",
-    "readFailed": "Could not read expressions: {{error}}",
     "none": "This Operator pack contains no expressions",
     "noMatch": "No expressions match “{{q}}”",
     "holding": "Expression on the preview",
@@ -239,7 +238,6 @@
   "herMotions": {
     "title": "Operator’s Motions",
     "empty": "No generated motions for this Operator yet",
-    "readFailed": "Could not read Operator’s motions: {{error}}",
     "source": {
       "chat": "Generated in chat",
       "ambient": "Generated while idle",
@@ -300,7 +298,6 @@
     "untitled": "Motion",
     "stage": "Importing Motion │ {{stage}}",
     "failed": "Import failed",
-    "readFailed": "Could not read imported motions: {{error}}",
     "rename": "Rename",
     "removeNote": "Deleted motions cannot be restored; the Operator will reload afterward"
   },
@@ -396,7 +393,6 @@
     "resetAll": "Reset All",
     "atDefault": "Already at default",
     "allSwitches": "All Switches",
-    "readFailed": "Couldn’t read the mod settings: {{error}}",
     "jump": "Jump to category",
     "value": {
       "shown": "Shown",
@@ -527,9 +523,6 @@
     "wore": "Switched the appearance to “{{name}}”",
     "wear": "Switching the appearance",
     "requesting": "Requesting the live preview",
-    "leave": {
-      "confirm": "Discard and Go"
-    },
     "tab": {
       "outfits": "Outfits",
       "show": "Layers",
@@ -538,7 +531,6 @@
       "library": "Library",
       "switches": "On / Off"
     },
-    "readFailed": "Couldn’t read the motions: {{error}}",
     "switches": "Motion switches",
     "generate": "Generate and try",
     "switching": "Switching",
@@ -563,6 +555,7 @@
     "playing": "Playing on Desktop │ {{label}}",
     "hidden": "Couldn’t play: the Operator is still hidden. Show it from the Operator menu first.",
     "unconfirmed": "Couldn’t play: the Operator didn’t respond. Make sure the Operator is shown, then try again.",
+    "playLater": "This motion was changed in the Motion Editor. The desktop plays the new one after the Operator next starts",
     "stopFailed": "Couldn’t stop: {{reason}}"
   },
   "voiceLines": {
@@ -637,17 +630,12 @@
       "dance": "Dances",
       "music": "Music"
     },
-    "listFailed": "Couldn’t read the Operator list: the Operator catalog is unavailable",
-    "listStale": "Couldn’t read the Operator list: the Operator catalog is unavailable. Showing the last cached data.",
     "empty": "No Operators available",
     "importOperator": "Import…",
     "importFolder": "Import Folder",
     "catalogChanged": "The Operator catalog changed and has been reloaded. Confirm the removal again.",
     "catalogChangedUnread": "The Operator catalog changed and couldn’t be reloaded.",
-    "stateFailed": "Couldn’t read the Operator state: {{reason}}",
-    "rereading": "Reloading…",
-    "agentdDown": "The background service isn’t running; showing the Operator’s state and settings from before{{at}}",
-    "recordedAt": " (recorded at {{time}})"
+    "rereading": "Reloading…"
   },
   "voice": {
     "param": {
@@ -673,8 +661,6 @@
       "base_not_ready": "Voice base model isn’t ready; download or import it in Features › Voice",
       "other": "Reason unknown. Click Test under Features › Voice to check the voice service; if it still fails, copy diagnostic info in Settings › About"
     },
-    "readFailed": "Could not read voice settings: {{error}}",
-    "settingsFailed": "Could not read settings: {{error}}",
     "previewFailed": "Preview failed: {{reason}}",
     "previewBroke": "This preview did not finish: the voice engine stopped. It restarts on its own; press Preview again",
     "refFailed": "Could not play reference audio: {{error}}",
@@ -766,11 +752,11 @@
     "remove": "Delete catchphrase {{n}}",
     "saved": "Persona saved",
     "saveFailed": "Could not save persona: {{reason}}",
-    "readFailed": "Could not read persona: {{reason}}",
     "restore": "Restore package text",
     "asPackage": "Already matches the package default",
     "more": "More for “{{label}}”",
-    "blank": "Nothing yet; click to write"
+    "blank": "Nothing yet; click to write",
+    "inMemory": "Change “{{label}}” in Memory"
   },
   "renderLoad": {
     "title": "Live Load",
@@ -827,7 +813,6 @@
       "unsupported_format": "Only WAV, MP3, M4A, OGG and FLAC audio files are supported."
     },
     "failed": "{{what}} failed: {{error}}",
-    "readFailed": "Could not read Breeze settings: {{error}}",
     "strength": "Emotion Strength",
     "strengthDesc": "Higher values make vocal emotion more expressive",
     "strengthTip": "Higher intensifies emotion, lower keeps delivery calmer; switching the reference audio usually has a much larger effect.",
@@ -965,5 +950,12 @@
     "lost": "“{{name}}” couldn’t be carried over and is kept for you",
     "chains_one": "{{count}} Motion editor change couldn’t be carried over; you can redo it in Operator › Motion editor",
     "chains_other": "{{count}} Motion editor changes couldn’t be carried over; you can redo them in Operator › Motion editor"
+  },
+  "reads": {
+    "list": "the Operator list",
+    "state": "the Operator’s state",
+    "motions": "the motions",
+    "imported": "imported motions",
+    "mods": "the mod settings"
   }
 }

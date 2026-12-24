@@ -54,7 +54,7 @@ it('功能 says that the switches could not be read while agentd runs, 重试 re
   refetchFailedWhenAgentdUp(client, bridge.app.onRuntime);
   mount({ '/features': FeaturesPage }, '/features?still=1', client);
   await screen.findByRole('navigation', { name: '主导航' });
-  const bar = () => screen.queryAllByRole('alert').find((a) => a.textContent?.includes('无法确认功能开关状态'));
+  const bar = () => screen.queryAllByRole('alert').find((a) => a.textContent?.includes('读取各项功能的状态失败'));
 
   await agentd('offline', 1);
   await agentd('connected', 2);

@@ -110,26 +110,16 @@
   },
   "kernel": {
     "label": "{{name}} 就绪状态",
-    "steps": {
-      "installed": "已安装",
-      "entry": "入口可用",
-      "signedIn": "已登录"
-    },
-    "builtinSdk": "内置",
-    "detected": "已检测",
     "notDetected": "未检测到",
     "noLogin": "无需登录",
     "signedIn": "已登录",
-    "notSignedIn": "未登录",
-    "unreachable": "不可达",
     "reason": {
       "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
       "noEntry": "AI 引擎入口不可用，请在终端里更新该命令行工具后点击「重新检测」",
       "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
     },
     "runLead": "在终端执行",
-    "runInTerminal": "在终端运行",
-    "switchTo": "改用 {{name}}"
+    "runInTerminal": "在终端运行"
   },
   "task": {
     "stop": {
@@ -500,12 +490,13 @@
       "open_tasks": "打开任务页"
     },
     "ask": "问{{ta}}",
-    "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？"
+    "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？",
+    "readsWhenBack": "恢复后会自动重新读取"
   },
   "guides": {
     "localModels": {
       "title": "本地模型与外部 AI 引擎快速接入",
-      "subtitle": "Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex"
+      "subtitle": "填入 Ollama、LM Studio 等自建模型的地址，或直接复用 Claude Code / Codex"
     },
     "motionImport": {
       "title": "外部动作、舞蹈工程与 MMD 导入",

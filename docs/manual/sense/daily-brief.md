@@ -8,11 +8,11 @@ target: {"page":"features","item":"plugins.daily_brief"}
 related: screen-awareness, coding-sessions, review, usage-cap
 ---
 
-每天写一份日报，每周写一份周报，告诉你前一天、上一周做了什么，下一步可以做什么。同一页还能看她和你这一天的记录。默认关着。
+每天写一份日报，每周写一份周报，告诉你前一天、上一周做了什么，下一步可以做什么。写日报默认关着。同一页还有你和她这一天的统计，不用打开它也一直能看，不花额度。
 
 ## 打开它
 
-1. 在[功能 › 每日简报](app:features/plugins.daily_brief)点「开启」，等几秒。
+1. 在[每日简报](app:overview)页右下角点「开启日报」，或在[功能 › 每日简报](app:features/plugins.daily_brief)点「开启」，等几秒。
 2. 点开卡片下方的「细项」，里面有「启用每周简报」和「简报生成时间」。把[简报生成时间](app:features/briefHour)改成你通常开着电脑的钟点。默认 09:00。
 3. 打开主窗口的[每日简报](app:overview)。右下角写着「将于 09:00 生成」这样的字，就设好了。
 
@@ -54,6 +54,8 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 ## 这一页还有什么
 
+这些统计直接取自记录，不用模型，写日报关着时也能看。她在桌面的时长、姿态、动作和触碰，只在写日报开着的那些天有记录。
+
 顶上选「日」「7 天」或「30 天」，旁边的箭头换日期。
 
 | 区域 | 显示什么 |
@@ -77,7 +79,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 ## 关掉它
 
-在[功能 › 每日简报](app:features/plugins.daily_brief)关掉开关，等几秒。这一页和[项目](review.md)都会停用。
+在[功能 › 每日简报](app:features/plugins.daily_brief)关掉开关，等几秒。她不再写日报和周报，也不再记录自己在桌面的时长、姿态、动作和触碰；[项目](review.md)会停用。统计照样能看。
 
 ## 常见问题
 

@@ -54,6 +54,13 @@
   transform: translate(-50%, -50%);
 }
 
+/* Above the clock and the status row: the ring still holds what waits for an answer. */
+.configBroke {
+  top: var(--ef-sp-4);
+  width: min(860px, 70%);
+  transform: translateX(-50%);
+}
+
 /* Only the keys, cards and the disc's controls take the pointer: the tilt puts the face's top half behind the page
    plane, where any box over it would take its clicks. */
 .stage {

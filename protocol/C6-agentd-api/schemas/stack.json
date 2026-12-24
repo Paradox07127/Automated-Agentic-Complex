@@ -108,9 +108,6 @@
         ]
       }
     },
-    "pending_count": {
-      "type": "integer"
-    },
     "notes": {
       "type": "array",
       "items": {
@@ -123,7 +120,6 @@
   },
   "required": [
     "cards",
-    "pending_count",
     "notes",
     "now"
   ],
@@ -190,7 +186,6 @@
           }
         }
       ],
-      "pending_count": 1,
       "notes": [
         "announce-40"
       ],

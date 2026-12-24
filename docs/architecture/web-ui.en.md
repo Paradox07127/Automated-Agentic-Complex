@@ -45,7 +45,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Checks
 
-- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript, then runs `scripts/check-shared-parts.mjs`: it exits 1 when a page stylesheet draws a shared part itself (a key, a row, a dialog, tabs, a title, a tag, a card). Its exceptions are in `scripts/check-shared-parts.exceptions.json`. Last, knip looks for unused exports and jscpd for copied code.
+- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript. Last, knip looks for unused exports and jscpd for copied code.
 - `npm run e2e:smoke` opens each page with a `route.ts` file, checks for visible, nonempty main content and reports page errors.
 - Unit tests use `isDisabled` from `tests/unit/dom.ts` to check both native `disabled` and `aria-disabled`.
 
@@ -71,7 +71,7 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)
-scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
+scripts/    i18n.mjs  route-contract.ts
 ```
 
 ## Block reference
@@ -80,9 +80,9 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `scripts/`
 
-- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `check-shared-parts.mjs` finds page stylesheets that draw shared parts themselves. `route-contract.ts` checks the routes that the web sends to agentd.
+- Does: the web checks. `i18n.mjs` checks the resources of the three languages; with `--write` it writes `resources.d.ts`. `route-contract.ts` checks the routes that the web sends to agentd.
 - Entry: `check`, `check:unused`, `check:dup`, `check:routes` and `i18n:types` in `web/package.json`.
-- Data: reads `src/**`, `protocol/i18n/`, `protocol/errors/errors.json` (`i18n.mjs` checks the `errors` namespace against it), `protocol/ui-bridge/routes.json` and `check-shared-parts.exceptions.json`.
+- Data: reads `src/**`, `protocol/i18n/`, `protocol/errors/errors.json` (`i18n.mjs` checks the `errors` namespace against it) and `protocol/ui-bridge/routes.json`.
 - Tests: none.
 
 ### `bridge/`
@@ -162,10 +162,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Data: agentd `/say` (`ManualTab.tsx`); bridge `logs.errors`, `open.url`; `data/releaseMail`.
 - Tests: unit `help-panel`; e2e `help-panel`.
 
-### `features/kernel/`
+### `features/kernel.ts`
 
-- Does: `KernelChain`, which shows the kernel chain; also `kernelNodes`, `kernelBreak` and `kernelFix`, which find the nodes of the chain, its break and the fix command.
-- Entry: library, imported from `features/kernel/index.ts`. The settings page uses it in `groups/Kernel.tsx`, `groups/KernelCard.tsx`, `groups/KernelSteps.tsx` and `useKernelActions.ts`, the chat page in `useChatData.ts`.
+- Does: `kernelBreak` and `kernelFix`, which find the step the kernel stops at and the fix command.
+- Entry: library. The settings page uses it in `groups/Kernel.tsx`, `groups/KernelModels.tsx`, `groups/KernelSteps.tsx` and `useKernelActions.ts`, the chat page in `useChatData.ts`.
 - Data: calls neither agentd nor the bridge.
 - Tests: unit `settings-model`.
 
@@ -242,7 +242,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/chat/` (Chat)
 
 - Does: the conversation list, the message stream, the composer and side replies.
-- Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`, `harness_bridge`; `ChatGate` in `Gate.tsx` opens it.
+- Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`; `ChatGate` in `Gate.tsx` opens it.
 - Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns?turn_id=…` (`useTurnData.ts`, only to tell whether a reply with no words really ended), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
 - Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `fix-card`, `guide`; `e2e:smoke`.
 
@@ -298,9 +298,9 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/overview/` (Daily brief)
 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows the daily report and the episode timeline.
-- Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
-- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/observation/briefs`, `GET`/`DELETE /observation/briefs/:id` (`useBriefs.ts`), `GET /episodes/:id/evidence`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
-- Tests: unit `overview-page`, `overview-wiring`, `observe-briefs-feed`, `briefs`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
+- Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. No plug-in owns it; `daily_brief` only owns the daily report's panel, which holds the key that turns it on while it is off.
+- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/observation/briefs`, `DELETE /observation/briefs/:id` (`useBriefs.ts`), `GET /episodes/:id/evidence`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
+- Tests: unit `overview-page`, `overview-wiring`, `briefs`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
 
 ### `pages/settings/` (Settings)
 
@@ -364,9 +364,9 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `chip`
 
-- Does: the status column beside her. It marks what she does: do not disturb, muted, recording, thinking or acting, watching the desktop, focus, background tasks, high GPU load, done. When agentd is not connected, it shows a plug; a click on the plug restarts agentd. `TaskTrack` is beside it.
+- Does: the status column beside her. On top is her face, whose tooltip tells do not disturb, mute, focus, background tasks and GPU load; below it are the icons that wait for the user, and the marks for recording, watching and collaboration, which always show. When agentd is not connected, it shows a plug; a click on the plug restarts agentd. `TaskTrack` is beside it.
 - Entry: `stack.html#/chip`, `ChipRoot.tsx`.
-- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack` and bridge `stack.onCards` and `feed.subscribe`, and gives the count of waiting approvals and the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
+- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack` and bridge `stack.onCards` and `feed.subscribe`, and gives the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
 - Tests: unit `status-chip`, `task-track`; e2e `desktop-panels`.
 
 #### `cmd`
@@ -380,7 +380,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: the 控制台 (console) under the menu bar item, in its own panel. Native commands open and close it. Its body is in `cmd/console` (`ConsoleSlot`, `Tiles`, `Parts`, `model`); its recent messages come from `data/messages.ts`.
 - Entry: `stack.html#/console`, `ConsoleRoot.tsx`.
-- Data: agentd `/desktop/inbox/read`, `/desktop/inbox`; native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `feed.subscribe`, `character.list`, `desktop.action`, `window.close`, `window.onVisibility`, `window.openMain`; `data/runtimeSnapshot`.
+- Data: agentd `/desktop/inbox/read`, `/desktop/inbox`, `/stack`, `/sessions` (the name of a session that waits in its own app); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `feed.subscribe`, `character.list`, `desktop.action`, `window.close`, `window.onVisibility`, `window.openMain`; `data/runtimeSnapshot`.
 - Tests: unit `console-nav`.
 
 #### `dock`

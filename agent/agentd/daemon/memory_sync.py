@@ -25,8 +25,6 @@ class MemorySyncMixin:
         facts = mouth.pick_facts(query, derived=derived, character_id=self.character)
         used = [(f["fact_id"], f["version"]) for f in facts["trusted"] + facts["low_trust"]]
         with self._write_lock:
-            if trace["reset"] != self.reset_generation:
-                return
             self._turn_facts = {"line_id": trace["turn_id"], "cancel": cancel, "facts": set(used),
                                 "texts": {}}
             if self.memory is not None and used:

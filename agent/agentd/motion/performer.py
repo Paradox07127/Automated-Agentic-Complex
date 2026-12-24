@@ -121,7 +121,6 @@ class Performer:
         self._requests = {}
         self._requesting = False
         self._warmed = None
-        self._cleared = 0
         self._lock = threading.Lock()
         self._fit_lock = threading.Lock()  # the worker and prewarm both build LiveRetargets
         self._sending = 0
@@ -302,13 +301,13 @@ class Performer:
         done(motion_id, reason, ms_between(began, self.clock()))
 
     def _library_variant(self, parts, source, wanted):
-        cleared, token, package = self._cleared, self.settings.token(), self.package()
+        token, package = self.settings.token(), self.package()
         retarget, model = self._retarget_for(package, token)
         clip, checks, _ = self._made(parts, retarget, model, lambda sent, **options: self._background_generate(
             wanted, token, sent, **options), lambda: TRY_BUDGET)
         if checks:
             raise ServiceError("quality")
-        self._put_row(cleared, package, clip, parts, source)
+        self._put_row(package, clip, parts, source)
         return clip.id
 
     def _made(self, parts, retarget, model, generate, left):
@@ -373,27 +372,9 @@ class Performer:
         return self.client.generate(self.service_url, token, parts, timeout=timeout, **options,
                                     **self.settings.parameters)
 
-    def _keep(self, cleared, clip):
-        with self._lock:
-            if self._cleared != cleared:
-                raise ServiceError("reset")
-            self.store.put(clip.id, clip.meta, clip.keys, _document(clip.tracks))
-
-    def _put_row(self, cleared, package, clip, parts, source, checks=(), trim=True):
-        with self._lock:
-            if self._cleared != cleared:
-                raise ServiceError("reset")
-            self.tried.put(package, clip.id, clip.meta, clip.keys, clip.tracks, prompt=written(parts),
-                           key=library_key(parts), source=source, length_s=clip.length_s, checks=list(checks), trim=trim)
-
-    def clear_library(self):
-        with self._lock:
-            self._cleared += 1
-            self._pending = None
-            self._owed.clear()
-            self.store.clear()
-            self._recent.clear()
-            self.tried.clear()
+    def _put_row(self, package, clip, parts, source, checks=(), trim=True):
+        self.tried.put(package, clip.id, clip.meta, clip.keys, clip.tracks, prompt=written(parts),
+                       key=library_key(parts), source=source, length_s=clip.length_s, checks=list(checks), trim=trim)
 
     def generating(self):
         with self._lock:
@@ -632,7 +613,7 @@ class Performer:
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted and stored, on the caller's thread;
         {id, package, length_s}. ServiceError with its reason, or generate_failed / retarget_failed."""
-        parts, stage, cleared = [(prompt, seconds)], "generate", self._cleared
+        parts, stage = [(prompt, seconds)], "generate"
         try:
             token = self.settings.token()
             stage = "retarget"
@@ -647,11 +628,11 @@ class Performer:
                 raise ServiceError("retarget_failed")
         except Exception as error:
             raise ServiceError(_reason(error, f"{stage}_failed")) from error
-        self._put_row(cleared, package, clip, parts, "try", checks)
+        self._put_row(package, clip, parts, "try", checks)
         return _motion(clip.id, retarget.rig_package, clip.length_s, clip.tracks is not None)
 
     def _perform(self, parts, generation, trace_id, began, texts, asked):
-        stage, cleared = "retarget", self._cleared
+        stage = "retarget"
         try:
             token = self.settings.token()
             self._this_turn(generation)
@@ -683,13 +664,13 @@ class Performer:
             offered, kept = self.clock(), "prompt" in texts
             if kept:
                 try:
-                    self._put_row(cleared, package, clip, parts, "chat", trim=False)
+                    self._put_row(package, clip, parts, "chat", trim=False)
                     spec["receipt"] = self._count(package, clip.id)
                 except OSError as error:  # she still does it: only its reuse is lost
                     LOG.warning("motion library write failed: %r", error)
                     kept = False
             if not kept:
-                self._keep(cleared, clip)
+                self.store.put(clip.id, clip.meta, clip.keys, _document(clip.tracks))
             admitted, reason = self.offer(spec)
             if kept:
                 try:
@@ -957,13 +938,6 @@ class TriedStore:
             clip = self._dir(package).absolute() / motion_id
             return {"meta": str(clip / "meta.json"), "keys": str(clip / "keys.bin")} if known else None
 
-    def clear(self):
-        with self._lock:
-            if self.root.exists():
-                shutil.rmtree(self.root)
-            self._rows.clear()
-            self._offered.clear()
-
     def rows(self, package):
         with self._lock:
             try:
@@ -1026,10 +1000,6 @@ class MotionStore:
     def get(self, motion_id):
         with self._lock:
             return self._motions.get(motion_id)
-
-    def clear(self):
-        with self._lock:
-            self._motions.clear()
 
 
 # Geometry: rig root frame, Unity left-handed, metres, +z her forward, +x her right hand, yaw degrees toward +x.

@@ -5,7 +5,7 @@ import { watchStack } from '../../../bridge/stackWatch';
 import { AgentdCallError, call, get } from '../../../bridge/agentd';
 import type { AgentScopeResponse, CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
-import { isApprovalCard } from '../../../features/approval';
+import { isApprovalCard, isAskCard } from '../../../features/approval';
 import { reasonOrOff } from '../reason';
 import { stageDrop } from '../cmd/input/selection';
 import { dropChoices, dropSayOf, type DropAct, type DropKind, type DropScope } from './drop';
@@ -65,7 +65,7 @@ function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
   return likely && { card, scope: null, ...likely, busy: null, note: null, waiting: true };
 }
 
-/** What the bubble takes from the stack: the approvals (oldest first; `folded`: put away by ✕) and the newest of each notice. `agent`: the personal agent runs. */
+/** What the bubble takes from the stack: the approvals, then her questions (oldest first; `folded`: put away by ✕) and the newest of each notice. `agent`: the personal agent runs. */
 export function useBubbleCards(agent: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
   const [offer, setOffer] = useState<DropOffer | null>(null);
@@ -124,7 +124,7 @@ export function useBubbleCards(agent: boolean) {
     else noteDrop(id, failed);
   };
 
-  const approvals = cards.filter(isApprovalCard).sort((a, b) => a.at - b.at);
+  const asks = cards.filter(isAskCard).sort((a, b) => Number(isApprovalCard(b)) - Number(isApprovalCard(a)) || a.at - b.at);
 
   return {
     reminder: newestNotice(cards, 'reminder'),
@@ -135,8 +135,8 @@ export function useBubbleCards(agent: boolean) {
     brief: newestNotice(cards, 'brief'),
     fault: newestNotice(cards, 'failed'),
     failed: newest(cards.filter((c): c is Extract<StackCard, { kind: 'error' }> => c.kind === 'error' && !c.collapsed)),
-    approvals: approvals.filter((c) => !c.collapsed),
-    folded: approvals.filter((c) => c.collapsed),
+    asks: asks.filter((c) => !c.collapsed),
+    folded: asks.filter((c) => c.collapsed),
     drop: offer && { offer, act: (a: DropAct | 'ask') => void dropAct(a), close: () => putDrop(offer.card.id) },
   };
 }

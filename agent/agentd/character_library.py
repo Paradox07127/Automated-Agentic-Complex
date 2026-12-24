@@ -62,8 +62,8 @@ def skip_file_manager_files(directory, names):
 
 MOTION_MAP = "animation/intent-motion-map.json"
 ACTIONS = "animation/actions.json"
-# The fields of a clip's row there that chain_edit rewrites.
-CHAIN_LINKS = ("next", "exit", "hold_seconds")
+# The fields of a clip's row there that chain_edit rewrites, by their name in its set edit.
+CHAIN_LINKS = dict(next="next", exit="exit", hold="hold_seconds")
 
 
 class PackageError(ValueError):
@@ -401,10 +401,10 @@ class Package:
         return read_json(PackagePath(self.root._archive, None) / name)
 
     def chain_edits(self):
-        """[(clip, field, value)] of the CHAIN_LINKS the user's edits changed; an import adds its clips without any."""
+        """The user's edits as chain_edit's set edits on the package as it ships, one per field; an import adds its clips without any."""
         if not (self.root / MOTION_MAP)._file(): return []
         rows, shipped = read_json(self.root / MOTION_MAP)["clips"], self.shipped(MOTION_MAP)["clips"]
-        return [(clip, field, row.get(field)) for clip, row in rows.items() for field in CHAIN_LINKS
+        return [{"op": "set", "clip": clip, key: row.get(field)} for clip, row in rows.items() for key, field in CHAIN_LINKS.items()
                 if row.get(field) != shipped.get(clip, {}).get(field)]
 
     def has_overlay(self): return self.overlay is not None and self.overlay.is_dir()
@@ -847,14 +847,15 @@ class Library:
     @staticmethod
     def _settle_overlay(role, entry, remove):
         """Put back an overlay a publication that stopped set aside under the user directory role: one of the package file
-        entry names, or one of no package named while entry's version has none. Returns every .import-*.tmp to leave there."""
+        entry names, or one of no package named while entry's version has none. Any other was replaced and is named so: Windows
+        may refuse to delete it while a renderer maps its files. Returns every .import-*.tmp to leave there."""
         held, waiting = role / entry["version"], []
         for aside in list(role.glob(".import-*.tmp/overlay")):
             owner = aside.parent / "package"
-            if owner.exists():
-                if owner.read_text(encoding="utf-8") != entry["package"]: continue
-                remove(held)
-            elif held.exists(): continue
+            if owner.read_text(encoding="utf-8") != entry["package"] if owner.exists() else held.exists():
+                with suppress(OSError): os.rename(aside, aside.with_name("cleared"))
+                continue
+            if owner.exists(): remove(held)
             try: os.rename(aside, held)
             except OSError: waiting.append(aside.parent); continue
             # Empty: the package had no overlay.
@@ -1078,13 +1079,11 @@ def carry(library, base, previous, chained, progress):
     return left, chains_left, settle
 
 
-def carry_chains(package, changed):
-    """Set the chain_edits changed of another version again in package's overlay. An edit the package refuses by itself (a
+def carry_chains(package, edits):
+    """Make the chain_edits of another version again in package's overlay. An edit the package refuses by itself (a
     clip it lacks) is left out; a refusal of their chains leaves them all out. Returns how many edits were left out."""
     import motion_tool
     chain_edit = motion_tool.motion_import(".chain_edit")
-    names = {field: key for key, field in chain_edit.SET_FIELDS.items()}
-    edits = [{"op": "set", "clip": clip, names[field]: value} for clip, field, value in changed]
     proposal = dict(schema=chain_edit.SCHEMA, character=package.id, package_key=package.key_text)
     carried = edits
     try: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=carried))

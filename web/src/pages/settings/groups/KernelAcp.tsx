@@ -7,7 +7,7 @@ import { failure, installAcpAgent, readAcpAgents, type AcpAgent, type AcpAgents,
 import { RUNSRC } from '../fields';
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
-import { usable } from './KernelCard';
+import { usable } from './KernelSteps';
 import styles from '../groups.module.css';
 
 const acpKey = (a: AcpAgent) => `${a.source}:${a.id}`;

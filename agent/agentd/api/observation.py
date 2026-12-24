@@ -171,6 +171,7 @@ class ObservationMixin:
         if body["delete_existing"]:
             deleted["events"], deleted["context"] = attention.delete_hidden(hides)
             self.server.forget_user_state()
+            self.server.memory.forget_prompts("observations_deleted")
             self.server.worklog.delete_matching(hides)
             self.server._forget_derived(self.server.episodes.delete_matching(hides), hides=hides)
             checkpoint(self.server.episodes)

@@ -2,20 +2,19 @@ import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { Empty } from './Empty';
-import { useBannerAt, usePageIssue } from './PageIssues';
+import { ErrBar } from './ErrBar';
+import { StillReading, useBannerAt, useInSheet } from './PageIssues';
 import { SkelShapes } from './Skel';
 import { Spinner } from './Spinner';
-import { useRegion, type RegionSource } from './useRegion';
+import { useRegion, type RegionOptions, type RegionSource } from './useRegion';
 import styles from './Region.module.css';
 
-export interface RegionProps<T> {
+export interface RegionProps<T> extends RegionOptions<T> {
   q: RegionSource<T>;
   what: string;
   reserve?: { rows: number } | { height: number };
   skel?: 'cards';
-  isEmpty?: (data: T) => boolean;
   empty?: { text: string; action?: ReactNode };
-  onRetry?: () => void;
   children: (data: T) => ReactNode;
 }
 
@@ -24,34 +23,28 @@ const HEAD_PX = 26;
 
 const reservedPx = (r: RegionProps<unknown>['reserve']) => (r == null ? undefined : 'height' in r ? r.height : HEAD_PX + r.rows * ROW_PX);
 
-function Retry({ onRetry }: { onRetry?: (() => void) | undefined }) {
-  const { t } = useTranslation();
-  if (!onRetry) return null;
-  return (
+export function Region<T>({ q, what, reserve, skel, empty, children, ...opts }: RegionProps<T>) {
+  const { t } = useTranslation(['ui', 'common']);
+  const v = useRegion(q, what, opts);
+  const { told, retry } = v;
+  const bannerAt = useBannerAt(v.state === 'offline' ? null : v.reason);
+  const minHeight = reservedPx(reserve);
+  const again = retry && (
     <>
       {' │ '}
-      <button type="button" className={styles.link} onClick={onRetry}>
-        {t('actions.retry')}
+      <button type="button" className={styles.link} onClick={retry}>
+        {t('common:actions.retry')}
       </button>
     </>
   );
-}
-
-export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, children }: RegionProps<T>) {
-  const { t } = useTranslation('ui');
-  const v = useRegion(q, isEmpty);
-  const refetch = q.refetch;
-  const retry = onRetry ?? (refetch && (() => void refetch()));
-  const atPage = usePageIssue(v.state === 'stale' ? { what, reason: v.reason, at: v.at, retry } : null);
-  const bannerAt = useBannerAt(v.state === 'offline' ? null : v.reason);
-  const minHeight = reservedPx(reserve);
   const box = (extra: ReactNode, busy = false) => (
     <div className={styles.region} data-stub="Region" data-state={v.state} aria-busy={busy || undefined} style={{ minHeight }}>
       {extra}
     </div>
   );
 
-  switch (v.state) {
+  // The page says why at its top: a section with nothing to show keeps its skeleton.
+  switch (v.data === undefined && told ? 'loading' : v.state) {
     case 'wait':
       return box(null, true);
     case 'loading':
@@ -63,25 +56,24 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
       const n = rows || (shape === 'cards' ? 2 : Math.max(2, Math.floor((px - 16) / ROW_PX)));
       return box(
         <>
-          {v.state === 'slow' && (
+          {v.state === 'slow' && !told && (
             <p role="status" className={styles.head}>
-              <Trans t={t} i18nKey="region.slow" values={{ seconds: v.waited }} components={{ num: <span className={styles.num} /> }} />
-              <Retry onRetry={retry} />
+              <StillReading what={what} since={v.since} />
             </p>
           )}
           <SkelShapes shape={shape} rows={n} />
         </>,
-        true,
+        !told || v.state === 'slow',
       );
     }
     case 'failed':
-      // Nothing to show: the failure line「没有读到X：原因 · [重试]」in place.
+      // Outside a page's bar (a sheet, a desktop panel):「没有读到X：原因 · [重试]」in place.
       return box(
         <p role="alert" className={styles.fail}>
           <span className={styles.sq} aria-hidden="true" />
           <span>
             {t('region.failed', { what, reason: v.reason })}
-            <Retry onRetry={retry} />
+            {again}
           </span>
         </p>,
       );
@@ -94,7 +86,7 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
     default: {
       const data = v.data as T;
       // The page banner already gives the time of the data below it; a section repeats it only when its own differs.
-      const sameAsBanner = (v.state === 'offline' || atPage) && v.at != null && bannerAt != null && formatClock(v.at) === formatClock(bannerAt);
+      const sameAsBanner = told && v.at != null && bannerAt != null && formatClock(v.at) === formatClock(bannerAt);
       const tag = (v.state === 'stale' || v.state === 'offline') && !sameAsBanner;
       return (
         <div className={styles.region} data-stub="Region" data-state={v.state}>
@@ -112,10 +104,10 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
                   t('region.cached')
                 )}
               </span>
-              {v.state === 'stale' && !atPage && (
+              {!told && (
                 <span className={styles.why}>
                   {t('readFailed', { reason: v.reason })}
-                  <Retry onRetry={retry} />
+                  {again}
                 </span>
               )}
             </p>
@@ -125,4 +117,12 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
       );
     }
   }
+}
+
+/** Tells the page's top of a read for a part of the page that draws the data without a Region; in a sheet a failure stands here. */
+export function ReadIssue({ q, what, ...opts }: { q: RegionSource<unknown>; what: string } & Omit<RegionOptions<unknown>, 'isEmpty'>) {
+  const { t } = useTranslation('ui');
+  const v = useRegion(q, what, opts);
+  const here = useInSheet() && (v.state === 'failed' || v.state === 'stale');
+  return here && <ErrBar message={t('pageIssues.readFailed', { what, reason: v.reason })} onRetry={v.retry} />;
 }

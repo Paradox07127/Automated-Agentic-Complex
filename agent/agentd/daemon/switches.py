@@ -44,9 +44,8 @@ class SwitchesMixin:
         if self.character_agent is not None:
             self.character_agent.configure(values)
         else:
-            from character_agent.services.settings import RuntimeSettings
-            settings = RuntimeSettings(self.state_dir)
-            settings.save({**settings.snapshot(), **values})
+            from character_agent.services.settings import change_stored
+            change_stored(self.state_dir, values)
 
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]

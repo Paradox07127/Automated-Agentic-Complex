@@ -1,17 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useCapabilitiesFailure } from '../../data/capabilities';
-import { ErrBar } from '../../ui';
+import { CAPABILITIES_QUERY } from '../../data/capabilities';
+import { ReadIssue } from '../../ui';
 import { SettingsBody } from '../settings/Page';
 import { FeatureBoard } from './Board';
 
 export function FeaturesPage() {
   const { t } = useTranslation('settings');
-  const failure = useCapabilitiesFailure();
-  const board = (
+  return (
     <>
-      {failure && <ErrBar message={t('featureBoard.capabilitiesFailed', { reason: failure.reason })} onRetry={failure.retry} />}
-      <FeatureBoard />
+      <ReadIssue q={useQuery(CAPABILITIES_QUERY)} what={t('featureBoard.reads')} />
+      <SettingsBody features board={<FeatureBoard />} />
     </>
   );
-  return <SettingsBody features board={board} />;
 }

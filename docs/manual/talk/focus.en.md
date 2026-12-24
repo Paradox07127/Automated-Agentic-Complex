@@ -11,7 +11,7 @@ related: reminders, wheel, screen-awareness
 While you concentrate, she keeps you quiet company and tells you how long you worked when the time is up.
 
 1. Tell her “Focus with me for 25 minutes”. If you do not say how long, she asks. One session is at most 8 hours.
-2. When “Focus: 25 min left” appears beside her, it has started.
+2. When she says yes, it has started. Hold the mouse over the face beside her to see the minutes left.
 3. When the time is up, she gives a short summary and asks whether you want a break.
 
 To end early, say “I’m done” or “Stop focusing”. You still get a summary. The time cannot be extended partway; end it first and start a new one.

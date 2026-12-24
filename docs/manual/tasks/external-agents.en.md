@@ -43,9 +43,9 @@ If you do not want them to see window titles, turn off [Record Action Timeline](
 
 ## Turn it on
 
-1. First turn on [AI Chat](app:features/plugins.light_ai) or [External AI Engines](app:features/plugins.harness_bridge).
+1. First turn on [AI Chat](app:features/plugins.light_ai).
 2. Turn on [Features › External Agent Access](app:features/plugins.external_access) and wait a few seconds.
-3. Connect your agent. This step runs a command in a terminal. The command is in the second half of this page on the documentation site.
+3. In its details, copy a block of configuration and paste it into your agent’s settings file. Claude Code, Gemini CLI and Cursor take the first block, Codex the second.
 4. Restart that agent and tell it: “Have my desktop character say hello to me”.
 
 When she speaks, or a card appears next to her, it is connected.
@@ -54,7 +54,7 @@ No system permissions are needed.
 
 ## Disconnect
 
-Turn off [External Agent Access](app:features/plugins.external_access). A few seconds later, no program can connect, and the entry written into the settings of Claude Code, Codex and others is removed by itself.
+Turn off [External Agent Access](app:features/plugins.external_access). A few seconds later, every program is only told that the feature is off. The block you pasted into those programs causes no error; you can delete it.
 
 > [!NOTE]
 > You cannot disconnect only one program. While it is on, any program running under your user account can connect.
@@ -75,45 +75,25 @@ Turn off [External Agent Access](app:features/plugins.external_access). A few se
 
 ## Connect an agent
 
-When you turn the feature on, the app puts a command-line program in place. When you turn the feature off, it is deleted.
+When you turn the feature on, the app puts a command-line program in place. It stays there when you turn the feature off, so that agents you connected do not report an error at each start; it then only answers that the feature is off, and gives and does nothing.
 
 | System | Location |
 | --- | --- |
 | macOS | `~/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex` |
 | Windows | `%APPDATA%\local.agenticcomplex.companion\bin\agentic-complex.cmd` |
 
-It can set up the user settings of four kinds of agents for you. Run it without `--write` first to see only what it would change.
+The feature’s details show two blocks of configuration with the path filled in. Click “Copy” to take one:
 
-macOS:
-
-```bash
-AC="$HOME/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex"
-"$AC" install-mcp --client claude
-"$AC" install-mcp --client claude --write
-```
-
-Windows (PowerShell):
-
-```powershell
-$AC = "$env:APPDATA\local.agenticcomplex.companion\bin\agentic-complex.cmd"
-& $AC install-mcp --client claude
-& $AC install-mcp --client claude --write
-```
-
-When the output of the last command contains `"written": true`, it is written.
-
-| Agent | `--client` | File it changes |
+| Agent | Which block | File to paste it into |
 | --- | --- | --- |
-| Claude Code | `claude` | `~/.claude.json`, written through `claude mcp add-json` |
-| Codex | `codex` | `~/.codex/config.toml` |
-| Gemini CLI | `gemini` | `~/.gemini/settings.json` |
-| Cursor | `cursor` | `~/.cursor/mcp.json` |
+| Claude Code | The first | `~/.claude.json` |
+| Gemini CLI | The first | `~/.gemini/settings.json` |
+| Cursor | The first | `~/.cursor/mcp.json` |
+| Codex | The second | The end of `~/.codex/config.toml` |
 
-After it is written, restart that agent.
+Then restart that agent. Other programs that support MCP servers over stdio mostly take the first block too.
 
-### Connect other agents
-
-Any program that supports MCP servers over stdio can connect. For the command, write the full path above. For the arguments, write `mcp`:
+On macOS the first block looks like this:
 
 ```json
 {
@@ -126,15 +106,14 @@ Any program that supports MCP servers over stdio can connect. For the command, w
 }
 ```
 
-On Windows, write `cmd` for `command`, and for `args` write `/c`, the full path of `agentic-complex.cmd`, and `mcp`, in that order.
-
-If you add an entry by hand, name it `agentic-complex` and write the path and arguments as above. Then turning the feature off removes it from Claude Code, Codex, Gemini CLI and Cursor by itself. In other programs, remove it yourself.
+If the file already has `mcpServers`, add only the `agentic-complex` entry to it, not a second `mcpServers`. On Windows, `command` is `cmd` and `args` are `/c`, the full path of `agentic-complex.cmd`, and `mcp`, in that order; that is what you copy there.
 
 ### Use it in scripts
 
 The same program also works as a plain command, for example to have her tell you when a build is done:
 
 ```bash
+AC="$HOME/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex"
 make && "$AC" --source build character-notify "Build finished with no errors"
 ```
 

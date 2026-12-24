@@ -39,7 +39,7 @@ class MemoryMixin:
             return self.json(200, {"facts": facts})
         facts += memory.candidates(owner=owner)
         uses = memory.uses()
-        unused = {"uses_today": 0, "use_count": 0, "last_injected_at": None, "last_mentioned_at": None, "recent_uses": []}
+        unused = {"use_count": 0, "recent_uses": []}
         facts = [{**fact, "state": fact.get("state", "active"), **uses.get(fact["fact_id"], unused)} for fact in facts]
         self.json(200, {"paused": memory.paused(), "facts": facts,
                          "counts": {source: sum(f["source"] == source for f in facts) for source in SOURCES}})
@@ -85,15 +85,6 @@ class MemoryMixin:
                 return self.json(200, {"fact_id": fact_id, "reinforced": True})
             self.json(201, {"fact_id": memory.add(text, source, kind=kind, manual=True, owner=owner)})
 
-    def _fact_versions_get(self, fact_id):
-        memory = self.server.memory
-        if memory is None:
-            return self.json(503, NO_MEMORY)
-        try:
-            return self.json(200, {"versions": memory.versions(fact_id)})
-        except KeyError:
-            return self.json(404, {"error": "unknown_fact"})
-
     def _fact_cascade_get(self, fact_id):
         memory = self.server.memory
         if memory is None:
@@ -103,18 +94,16 @@ class MemoryMixin:
         except KeyError:
             return self.json(404, {"error": "unknown_fact"})
 
-    def _fact_mark_put(self, fact_id, mark):
-        memory, on = self.server.memory, self.body().get(mark)
+    def _fact_quiet_put(self, fact_id):
+        memory, body = self.server.memory, self.body()
         if memory is None:
             return self.json(503, NO_MEMORY)
-        if not isinstance(on, bool):
-            return self.json(400, {"error": "invalid_payload"})
         try:
-            memory.set_mark(fact_id, mark, on)
+            memory.set_quiet(fact_id, body["quiet"])
         except KeyError:
             return self.json(404, {"error": "unknown_fact"})
-        self.server.feed.publish("memory", {"action": mark, "fact_id": fact_id, mark: on})
-        self.json(200, {mark: on})
+        self.server.feed.publish("memory", {"action": "quiet", "fact_id": fact_id, **body})
+        self.json(200, body)
 
     def _memory_delete(self, _fact_id=None):
         fact_match = self.route_match

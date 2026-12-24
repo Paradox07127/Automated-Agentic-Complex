@@ -47,7 +47,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
                 "/sessions": json.dumps(self.request("GET", "/sessions")[1]["sessions"]),
                 "diagnostics": json.dumps(self.server.diag_state()["sessions"]["sessions"]),
                 "context": self.server.context(),
-                "desktop presence": json.dumps(_session_rows(self.server)[0])}
+                "desktop presence": json.dumps(_session_rows(self.server))}
         db = sqlite3.connect(":memory:"); self.addCleanup(db.close)
         db.execute("CREATE TABLE own_sessions(cwd)"); db.execute("CREATE TABLE tasks(cwd)")
         ledger, self.server.tasks = self.server.tasks, types.SimpleNamespace(lock=threading.Lock(), db=db)

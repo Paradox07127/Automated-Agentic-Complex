@@ -4,15 +4,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { ExportItem, PackageCleanup } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
-import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
-import { BackendDown } from '../../features/fix';
+import { Btn, CharacterArt, Empty, ReadIssue, Spinner, Switch } from '../../ui';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
-import { failure, readRunningTasks } from './api';
+import { readRunningTasks } from './api';
 import { sizeText } from './labels';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
@@ -31,7 +29,6 @@ import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
 import { pendingHead, useSwitch } from './useSwitch';
 import styles from './Page.module.css';
-import { readAtOf } from '../../bridge/clock';
 import { useCharacterState } from '../../data/characterState';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
 import { SAVED_QUERY } from '../../data/settings';
@@ -112,7 +109,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
 type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
 
 export function CharacterPage() {
-  const { t } = useTranslation(['character', 'common', 'features', 'motions']);
+  const { t } = useTranslation(['character', 'common', 'features']);
   const fb = useFeedback();
   const params = usePageParams();
   const row = params.get('row');
@@ -125,7 +122,6 @@ export function CharacterPage() {
 
   const list = useRoster();
   const cs = useCharacterState();
-  const readAt = readAtOf(cs.dataUpdatedAt);
   const conn = useAgentdConnection();
   const toast = fb.toast;
   useEffect(() => {
@@ -138,10 +134,6 @@ export function CharacterPage() {
     });
     return () => { closed = true; };
   }, [conn, toast]);
-  // agentd can be running again before the shell is connected to it, so a state read then still failed as offline.
-  useEffect(() => {
-    if (conn === 'connected' && cs.error != null && failure(cs.error).kind === 'offline') void cs.refetch();
-  }, [conn]);
   // No catalog when the shell does not implement the op.
   const noCatalog = bridgeFailure(list.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;
@@ -197,10 +189,7 @@ export function CharacterPage() {
   const [scene, setScene] = useState<SceneReport>({ deck: false, compact: false });
   // The same report again keeps the state, so the page and the operator under it do not draw again.
   const onScene = useCallback((s: SceneReport) => setScene((o) => (o.deck === s.deck && o.compact === s.compact ? o : s)), []);
-  const disconnected = conn === 'offline' || (cs.error != null && failure(cs.error).kind === 'offline');
-  const stateError = cs.isError && !disconnected;
   const empty = !noCatalog && list.data?.length === 0;
-  const listError = !noCatalog && list.isError;
   const loading = !noCatalog && list.isPending;
   const restart = () =>
     void getBridge()
@@ -212,16 +201,11 @@ export function CharacterPage() {
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
-  // The dance page takes the place of 动作编排, whose unsaved edits would go with it.
-  const leave = (go: () => void) => {
-    if (!document.querySelector('[data-motion-graph] [data-unsaved]')) return go();
-    fb.ask({ title: t('motions:graph.leave.title'), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: go });
-  };
   const packages = usePackageImport(fb.toast, (ids) => {
     refreshCharacters();
     if (ids.includes(cur)) setReplaced((n) => n + 1);
     else if (ids.length === 0) setImported((n) => n + 1);
-  }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)), leave });
+  }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)) });
   const handed = params.get('import');
   useEffect(() => {
     if (handed) packages.take(handed);
@@ -357,14 +341,9 @@ export function CharacterPage() {
       failed(opFailure(e));
     }
   };
-  // Her actions are read once she runs; a stopped renderer would leave the list loading.
-  const motionsError = motions.isError ? shellReason(motions.error)
-    : offline && motions.data == null ? t('commit.offline') : null;
-
   let body;
-  if (loading) body = <OperatorSkel />;
   // A failed reread keeps the roster it had, and the drafts with it.
-  else if (!roster) body = <ErrBar message={t('page.listFailed')} onRetry={() => void list.refetch()} />;
+  if (!roster) body = <OperatorSkel />;
   else if (empty)
     body = (
       <section className={styles.empty} aria-label={t('page.empty')} data-character-empty="">
@@ -396,7 +375,6 @@ export function CharacterPage() {
   else if (mmd)
     body = (
       <div className={styles.sw}>
-        {listError && <ErrBar message={t('page.listStale')} onRetry={() => void list.refetch()} />}
         <MmdPage
           key={replaced}
           shell={{
@@ -414,7 +392,6 @@ export function CharacterPage() {
   else
     body = (
       <div className={styles.sw}>
-        {listError && <ErrBar message={t('page.listStale')} onRetry={() => void list.refetch()} />}
         <Operator
           key={replaced}
           roster={roster}
@@ -427,8 +404,7 @@ export function CharacterPage() {
           onRestart={restart}
           avatarFailure={!host.avatar?.code ? null : { code: host.avatar.code, detail: host.avatar.detail ?? undefined }}
           actions={motions.data ?? null}
-          motionsError={motionsError}
-          onRetryMotions={() => void motions.refetch()}
+          motionsUnread={motions.isError || offline}
           onMotionsChanged={motionsChanged}
           motionImport={motionImport}
           library={library}
@@ -477,6 +453,10 @@ export function CharacterPage() {
       ) : (
         <TrainingRoom stage={her?.stage} />
       )}
+      {!noCatalog && <ReadIssue shell q={list} what={t('reads.list')} />}
+      <ReadIssue q={cs} what={t('reads.state')} />
+      <ReadIssue shell q={motions} what={t('reads.motions')} />
+      <ReadIssue shell q={library.list} what={t('reads.imported')} />
       <EdgeDeco />
       {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). 动作编排 covers
           the page and gives its timeline's stage cell instead. */}
@@ -499,25 +479,6 @@ export function CharacterPage() {
           )
         }
       />
-      {(stateError || disconnected) && !loading && !empty && (
-        <div className={styles.bars}>
-          {stateError && (
-            <ErrBar
-              message={t('page.stateFailed', { reason: cs.error ? failure(cs.error).text : t('features:character.rendererNoResponse') })}
-              staleAt={readAt}
-              onRetry={() => {
-                fb.toast(t('page.rereading'));
-                void cs.refetch();
-              }}
-            />
-          )}
-          {disconnected && (
-            <BackendDown mode="block" reason={t('page.agentdDown', { at: readAt != null ? t('page.recordedAt', { time: formatClock(readAt) }) : '' })}>
-              {null}
-            </BackendDown>
-          )}
-        </div>
-      )}
       <div className={styles.body}>{body}</div>
     </div>
   );

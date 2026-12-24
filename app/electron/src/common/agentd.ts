@@ -229,8 +229,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   // agentd_launcher.py already watches ctx.parentPid; disable daemon/main.py's duplicate watch_parent on os.getppid().
   const args = [...ctx.pythonFlags ?? [], ctx.launcherScript, '--agentd-dir', config.agentdDir, '--parent-pid', String(ctx.parentPid), '--',
     '--no-exit-with-parent',
-    '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir,
-    '--bin-dir', `${config.supportDir}${ctx.platform === 'windows' ? '\\' : '/'}bin`];
+    '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir];
   if (ctx.character !== '' || (config.characterCatalog !== null && config.characters.length > 0)) args.push('--character', ctx.character);
   if (config.characterCatalog !== null) args.push('--character-catalog', config.characterCatalog);
   for (const id of Object.keys(config.harnessSites).sort()) args.push('--harness-site', `${id}=${config.harnessSites[id]}`);

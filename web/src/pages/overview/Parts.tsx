@@ -72,9 +72,9 @@ export function Side({ title, tab, onTab, her, clips, apps }: { title: string; t
   );
 }
 
-export function StanceRows({ states }: { states: Record<Stance, number> | null }) {
+export function StanceRows({ states }: { states: Record<Stance, number> }) {
   const { t } = useTranslation('overview');
-  if (!states) return <p className={s.sub}>{t('stats.her.noStates')}</p>;
+  if (STANCES.every((k) => states[k] === 0)) return <p className={s.sub}>{t('stats.her.noStates')}</p>;
   const top = Math.max(1, ...STANCES.map((k) => states[k]));
   return (
     <>

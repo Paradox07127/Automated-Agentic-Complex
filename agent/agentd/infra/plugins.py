@@ -25,10 +25,6 @@ def on(plugin_id: str) -> bool:
     return resolved[plugin_id]
 
 
-def chats() -> bool:
-    return on("light_ai") or on("harness_bridge")
-
-
 def unmet(requires, on=on):
     """The items of requires none of whose a|b parts is on."""
     return [item for item in requires if not any(map(on, item.split("|")))]

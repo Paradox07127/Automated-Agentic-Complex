@@ -65,6 +65,10 @@
   animation: sweep var(--ef-dur-g-loop) linear infinite;
 }
 
+.skel[data-still] {
+  animation: none;
+}
+
 @keyframes sweep {
   to {
     background-position: -200% 0;

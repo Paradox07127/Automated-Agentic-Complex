@@ -62,9 +62,5 @@
   },
   "statusRow": {
     "label": "コンポーネントの状態"
-  },
-  "stepper": {
-    "decrease": "{{label}}：減らす",
-    "increase": "{{label}}：増やす"
   }
 }

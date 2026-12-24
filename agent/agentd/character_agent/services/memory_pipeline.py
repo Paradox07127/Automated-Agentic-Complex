@@ -218,7 +218,7 @@ class MemoryPipeline:
     def _fence(self):
         s = self.server
         epoch, history = s.memory.content_epoch, s.history_generation
-        return lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting \
+        return lambda: s.memory.content_epoch == epoch and s.history_generation == history \
             and not s.closing and not self.stopped.is_set() and s.avatar['visible']
 
     def run_once(self):

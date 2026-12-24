@@ -49,7 +49,7 @@ The first two rows can only be clicked while [Screen Awareness](app:features/plu
 | Folders you gave access to; you have to give access again | Files she already finished and handed to you |
 | Run records and logs | |
 
-Tasks that are running stop.
+Tasks that are running stop, and the background service restarts by itself.
 
 > [!WARNING]
 > Deleted data cannot be brought back. To keep a copy of your memories, export them first under **Manage** on the [Memory](app:memory) page.

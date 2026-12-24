@@ -188,7 +188,7 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `disk_full` | shell | The disk is full, so this change wasn’t saved | Free up some space, then try again | — |
 | `no_state` | agentd | The background service isn’t ready yet | Try again later | — |
 | `no_library` | agentd | The background service has no Operator library | Import an Operator pack | Import Operator pack |
-| `character_changed` | agentd | The Operator’s state has changed | Refresh and try again | — |
+| `character_changed` | agentd | The Operator’s state has changed | Wait until the Operator has finished switching, then do it again | — |
 | `unknown_switch` | agentd | The background service can’t find a record of this switch | Start the switch again | — |
 | `commit_failed` | agentd | The background service couldn’t finish switching Operators | Check the log, then try again | Open log folder |
 | `internal_error` | agentd | The background service hit an error while handling this request | Check the log | Open Diagnostics, Open log folder, Copy diagnostics |

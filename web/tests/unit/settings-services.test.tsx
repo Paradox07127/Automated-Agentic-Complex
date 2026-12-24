@@ -20,7 +20,6 @@ const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
 const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const NONE: Record<ServiceId, RuntimeService | null> = { tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 const url = (at: string): ServiceRecord => ({ ...OFF, mode: 'url', url: at });
-const LLM = '自建模型接口（兼容 API）';
 const VOICE = '语音合成';
 
 let native: Native;
@@ -35,7 +34,7 @@ function draw(children: ReactNode) {
   );
 }
 const drawCards = (records: Partial<Record<ServiceId, ServiceRecord>>) =>
-  draw(<ServicesGroup ids={['tts', 'motion', 'mocap', 'llm']} records={{ ...ALL_OFF, ...records }} runtimes={NONE} onRun={vi.fn()} disabled={false} />);
+  draw(<ServicesGroup ids={['tts', 'motion', 'mocap']} records={{ ...ALL_OFF, ...records }} runtimes={NONE} onRun={vi.fn()} disabled={false} />);
 
 const card = (name: string) => screen.getByRole('region', { name });
 const inRow = (name: string, row: string) => within(within(card(name)).getByRole('group', { name: row }));
@@ -99,12 +98,11 @@ describe('service cards', () => {
   it("hold a card's token or key while its address is typed and not saved, so a secret is never saved for the address that runs", async () => {
     voice('gsv_api');
     const request = vi.spyOn(bridge().agentd, 'request');
-    drawCards({ tts_api: url('http://127.0.0.1:9880'), motion: url('http://127.0.0.1:7860'), llm: url('http://10.0.0.5:8000/v1') });
+    drawCards({ tts_api: url('http://127.0.0.1:9880'), motion: url('http://127.0.0.1:7860') });
     await act(async () => {});
     const rows = [
       [VOICE, '令牌', '令牌', 'GPT-SoVITS 接口 地址'],
       ['动作生成服务', '令牌', '动作生成服务令牌', '动作生成服务 地址'],
-      [LLM, 'API Key', '自建模型接口 API Key', `${LLM} 地址`],
     ] as const;
     request.mockClear();
     for (const [name, row, field, address] of rows) {

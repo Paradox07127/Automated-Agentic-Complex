@@ -175,8 +175,8 @@
             "additionalProperties": false
           }
         },
-        "observed_waiting": {
-          "type": "number"
+        "waiting": {
+          "type": "integer"
         }
       },
       "required": [
@@ -185,7 +185,7 @@
         "questions_more",
         "approvals_more",
         "reminders",
-        "observed_waiting"
+        "waiting"
       ],
       "additionalProperties": false
     },
@@ -331,7 +331,7 @@
             "state": "armed"
           }
         ],
-        "observed_waiting": 0
+        "waiting": 2
       },
       "ritual": {
         "kind": "report",

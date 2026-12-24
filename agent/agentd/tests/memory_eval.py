@@ -40,7 +40,7 @@ def _replay(db, cases):
     for fact in cases["facts"]:
         ident = memory.add(fact["text"], "asserted_by_user", kind=fact.get("kind", "fact"))
         if fact.get("quiet"):
-            memory.set_mark(ident, "quiet", True)
+            memory.set_quiet(ident, True)
         keys["memory", ident] = fact["key"]
     for episode in cases["episodes"]:
         start = NOW - episode["days_ago"] * 86400

@@ -112,7 +112,6 @@ class WorkResultTest(unittest.TestCase):
         self.p.followed([task], [{**task, "state": "result", "progress": "secret progress"}])
         self.assertEqual(len(self.backend.states), 1)
         self.p.reset()
-        self.gate.reset()
         self.gate.user = user
         self.gate.wake("user_speech_ends")
         self.assertEqual((self.lines, self.materials), ([], []))

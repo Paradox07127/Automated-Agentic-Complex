@@ -11,7 +11,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { ErrBar, Region, Sheet } from '../../ui';
+import { Region, Sheet, type RegionSource } from '../../ui';
 import { errorText } from '../../features/observe/data';
 import { EpisodeDetail } from './EpisodeDetail';
 import { EpisodeEvidence } from './EpisodeEvidence';
@@ -21,58 +21,56 @@ import s from './DayTimeline.module.css';
 /** The three apps used longest today, which get category colours 1–3; 其他 is agentd's own rest bucket. */
 const topApps = (apps: AppTime[]) => apps.filter((a) => a.app !== '其他').sort((a, b) => b.seconds - a.seconds).slice(0, 3).map((a) => a.app);
 
-export function SummarySheet({ row, error, onRetry, onClose }: { row: MemorySessionsResponse['sessions'][number] | null; error: string | null; onRetry: () => void; onClose: () => void }) {
+export function SummarySheet({ row, q, onClose }: { row: MemorySessionsResponse['sessions'][number] | null; q: RegionSource<unknown>; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   return (
     <Sheet open title={row?.title ?? t('timeline.origin.l1')} width={480} onClose={onClose}>
-      {error ? (
-        <ErrBar message={error} onRetry={onRetry} />
-      ) : !row ? (
-        <p className={s.cap}>{t('timeline.summaryGone')}</p>
-      ) : (
+      <Region q={q} what={t('timeline.origin.l1')} reserve={{ height: 160 }} reasonText={errorText} isEmpty={() => !row} empty={{ text: t('timeline.summaryGone') }}>
+        {() => row && (
         <div className={s.sheet}>
-          <p className={`${s.cap} num`}>
-            {formatClock(secToMs(row.start))}–{formatClock(secToMs(row.end))}
-            {row.project ? ` │ ${row.project}` : ''}
-          </p>
-          {row.goal && (
+            <p className={`${s.cap} num`}>
+              {formatClock(secToMs(row.start))}–{formatClock(secToMs(row.end))}
+              {row.project ? ` │ ${row.project}` : ''}
+            </p>
+            {row.goal && (
+              <div>
+                <div className={s.eb}>{t('timeline.goal')}</div>
+                <p data-selectable="">{row.goal}</p>
+              </div>
+            )}
             <div>
-              <div className={s.eb}>{t('timeline.goal')}</div>
-              <p data-selectable="">{row.goal}</p>
+              <div className={s.eb}>{t('timeline.did')}</div>
+              {row.did.length ? (
+                <ul className={s.items}>
+                  {row.did.map((d, i) => (
+                    <li key={i} data-selectable="">
+                      {d.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={s.cap}>{t('timeline.noRecord')}</p>
+              )}
             </div>
-          )}
-          <div>
-            <div className={s.eb}>{t('timeline.did')}</div>
-            {row.did.length ? (
-              <ul className={s.items}>
-                {row.did.map((d, i) => (
-                  <li key={i} data-selectable="">
-                    {d.text}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={s.cap}>{t('timeline.noRecord')}</p>
+            <div>
+              <div className={s.eb}>{t('timeline.outcome')}</div>
+              <p data-selectable="">{row.outcome || t('timeline.noOutcome')}</p>
+            </div>
+            {row.next_steps.length > 0 && (
+              <div>
+                <div className={s.eb}>{t('timeline.nextSteps')}</div>
+                <ul className={s.items}>
+                  {row.next_steps.map((x, i) => (
+                    <li key={i} data-selectable="">
+                      {x}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
-          <div>
-            <div className={s.eb}>{t('timeline.outcome')}</div>
-            <p data-selectable="">{row.outcome || t('timeline.noOutcome')}</p>
-          </div>
-          {row.next_steps.length > 0 && (
-            <div>
-              <div className={s.eb}>{t('timeline.nextSteps')}</div>
-              <ul className={s.items}>
-                {row.next_steps.map((x, i) => (
-                  <li key={i} data-selectable="">
-                    {x}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
+        )}
+      </Region>
     </Sheet>
   );
 }
@@ -100,7 +98,7 @@ export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void 
   return (
     <>
       <Sheet open title={t('timeline.episode')} width={480} onClose={onClose}>
-        <Region q={{ ...eps, error: eps.error && new Error(errorText(eps.error)) }} what={t('timeline.episode')} reserve={{ height: 160 }} isEmpty={() => !e} empty={{ text: t('timeline.episodeGone') }}>
+        <Region q={eps} reasonText={errorText} what={t('timeline.episode')} reserve={{ height: 160 }} isEmpty={() => !e} empty={{ text: t('timeline.episodeGone') }}>
           {() =>
             e && (
               <EpisodeDetail

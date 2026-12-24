@@ -120,7 +120,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
         { at: day0 + 11.37 * 3600, kind: 'reply', text: 'pypdfium2 是 Apache-2.0，商用没问题。我记在笔记里了。' },
         { at: day0 + 15.33 * 3600, kind: 'miss', text: '坐了一个半小时了，起来走两步？' },
       ].filter((l) => l.at <= end) as BriefDay['her']['lines'],
-      touch: { pat: 3, pinch: 1, drag: 3, wheel: 2 },
+      touch: { pat: 3, pinch: 1, drag: 3 },
       why: [
         { key: 'dispatch_done', count: 2 },
         { key: 'stuck', count: 1 },
@@ -164,7 +164,7 @@ function day(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
     her: {
       ...d.her,
       said: none(d.her.said), lines: [], touch: none(d.her.touch), why: [], give_way: 0, on_desk_min: 0, clips: [],
-      states: d.her.states && none(d.her.states), state_hours: d.her.state_hours && (Object.fromEntries(STANCE_NAMES.map((st) => [st, z(24)])) as Record<Stance, number[]>), seats: [],
+      states: none(d.her.states), state_hours: (Object.fromEntries(STANCE_NAMES.map((st) => [st, z(24)])) as Record<Stance, number[]>), seats: [],
     },
     done: [], talks: [], errors: [], masked: [], reminders: [], memories: [],
   };
@@ -195,7 +195,7 @@ function range(from: string, to: string, on: Record<BriefSwitch, boolean>): Brie
       clips.set(c.key, was ? { ...was, plays: was.plays + c.plays, seconds: was.seconds + c.seconds } : { ...c });
     }
   }
-  const states = Object.fromEntries(STANCE_NAMES.map((st) => [st, days.reduce((a, d) => a + (d.her.states?.[st] ?? 0), 0)])) as Record<Stance, number>;
+  const states = Object.fromEntries(STANCE_NAMES.map((st) => [st, days.reduce((a, d) => a + d.her.states[st], 0)])) as Record<Stance, number>;
   return {
     from,
     to,

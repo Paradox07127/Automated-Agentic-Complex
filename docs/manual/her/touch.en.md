@@ -43,7 +43,7 @@ All in [Settings › Character & Desktop](app:settings/behavior/beh.touch).
 | [Cheek Pinch Interaction](app:settings/behavior/beh.pinch) | Hold her cheek and drag | Off |
 | [Look at the Mouse Pointer](app:settings/behavior/beh.mouse) | Her eyes follow the mouse | On |
 | [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a while away, she glances at you or says hello. See [What she does on her own](behavior.md) | On |
-| [Clicking the Operator](app:settings/behavior/avatar_click) | With **Open Quick Input** chosen, clicking her also opens the input box | Operator Interaction |
+| [Clicking the Operator](app:settings/behavior/avatar_click) | With **Open Quick Input** chosen, clicking her opens the input box at once and she says nothing. A double-click still opens the chat | Operator Interaction |
 | [Shortcut Hints on Hover](app:settings/behavior/beh.hint) | Buttons appear when the mouse rests on her | On |
 
 ## Common questions

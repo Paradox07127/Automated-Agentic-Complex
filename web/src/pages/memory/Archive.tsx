@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { get, seg } from '../../bridge/agentd';
 import type { MemoryCascadeResponse } from '../../bridge/agentd-routes.generated';
 import { keyText } from '../../bridge/platformText';
@@ -8,12 +8,12 @@ import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, Empty, ErrBar, Kbd, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
+import { Btn, Empty, Kbd, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import type { Evidence } from './data';
 import { Detail } from './Detail';
 import { LeftCol, Plate } from './Index';
-import { catName, catOf, CATS, factText, isCandidate, isDormant, matches, recentText, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
+import { catName, catOf, CATS, factText, isCandidate, matches, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
 import { AddPop, DeleteCard } from './Papers';
 import { DetailCol, List, Panel, Row, SrcMark, useNarrow } from './parts';
 import { errorText } from '../../features/error/recordError';
@@ -28,11 +28,10 @@ interface FactRowProps {
   fact: Fact;
   selected: boolean;
   fresh: boolean;
-  uses: string | null;
   onActivate: (fact: Fact, edit: boolean) => void;
 }
 
-const FactRow = memo(function FactRow({ fact, selected, fresh, uses, onActivate }: FactRowProps) {
+const FactRow = memo(function FactRow({ fact, selected, fresh, onActivate }: FactRowProps) {
   const { t } = useTranslation('memory');
   return (
     <div className={styles.factRow} data-fact={fact.id}>
@@ -45,20 +44,9 @@ const FactRow = memo(function FactRow({ fact, selected, fresh, uses, onActivate 
           <>
             <span>{SRC[fact.source].full}</span>
             <span className="num">{ymd(fact.recorded_at)}</span>
-            {uses && (
-              <span>
-                <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(uses, 10)} values={{ n: uses }} components={{ num: <span className="num" /> }} />
-              </span>
-            )}
           </>
         }
-        end={
-          <>
-            {fact.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
-            {fact.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
-            {isDormant(fact) && <Pill>{t('tag.dormantRow')}</Pill>}
-          </>
-        }
+        end={fact.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
         // The row takes Enter before the page's keys do: Enter on a focused row edits it, as the legend says.
         onClick={(e) => onActivate(fact, 'key' in e && e.key === 'Enter')}
       />
@@ -71,9 +59,8 @@ interface ArchiveProps {
   facts: Fact[] | undefined;
   /** False while `facts` is still the cache from before the page opened: the read after it answers first. */
   fetched: boolean;
-  /** Why GET /memory failed; null when it did not. */
-  error: string | null;
-  onRetry: () => void;
+  /** GET /memory failed. */
+  failed: boolean;
   now: number;
   still: boolean;
   /** False while agentd is gone: 待确认's foot bar, 新增 and the keys write nothing. 新增 also waits for AI 对话. */
@@ -89,7 +76,7 @@ interface ArchiveProps {
   notice: ReactNode;
 }
 
-export function Archive({ facts, fetched, error, onRetry, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope, actions, notice }: ArchiveProps) {
+export function Archive({ facts, fetched, failed, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope, actions, notice }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const ai = usePlugins().light_ai;
@@ -113,7 +100,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
 
   const searching = q.trim() !== '';
   const auto: Pick = initialFact ? (isCandidate(initialFact) ? 'pending' : 'all') : asks.length > 0 ? 'pending' : 'all';
-  const loaded = facts != null && error == null;
+  const loaded = facts != null;
   // Settled by the first read since the page opened: candidates that arrive later wait under their cell instead of replacing what is open.
   if (loaded && fetched && (picked == null || (picked === 'pending' && asks.length === 0))) setPicked(picked == null ? auto : 'all');
   const wanted: Pick = picked ?? auto;
@@ -187,17 +174,15 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
       fact={f}
       selected={open?.id === f.id}
       fresh={fresh.has(f.id)}
-      uses={recentText(f, now)}
       onActivate={onActivate}
     />
   );
 
   let list: ReactNode;
-  if (error != null) list = <List><ErrBar message={t('archive.readFailed', { reason: error })} onRetry={onRetry} /></List>;
-  else if (facts == null)
+  if (facts == null)
     list = (
       <List>
-        <Skel rows={6} height={58} />
+        <Skel rows={6} height={58} still={failed} />
       </List>
     );
   else if (all.length === 0)
@@ -293,7 +278,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
             onEdit={setEditing}
             onSave={(text, from) => write.correct(from, text)}
             onDelete={() => askDelete(open)}
-            onMark={(mark, on) => void write.mark(open, mark, on)}
+            onQuiet={(on) => void write.quiet(open, on)}
             onJump={onJump}
             {...(narrow ? { onClose: () => (setDrawer(false), setEditing(false)) } : {})}
           />

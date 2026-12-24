@@ -21,6 +21,9 @@ export function isApprovalCard(card: StackCard | DesktopStackCard): card is Appr
   return card.kind === 'approval' || (card.kind === 'question' && card.item.interaction_kind === 'approval');
 }
 
+/** What waits for the user in her bubble: an approval, or a question of hers. */
+export const isAskCard = (card: StackCard | DesktopStackCard) => card.kind === 'approval' || card.kind === 'question';
+
 export const agentName = (agent: string): string => AGENT_NAME[agent] ?? (agent || i18next.t('features:approval.session'));
 
 /** ACP ToolKind, as the preview names the call. */

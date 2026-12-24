@@ -7,10 +7,9 @@ import type { MemoryProjectsResponse, MemorySessionsResponse } from '../../bridg
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { secToMs } from '../../domain/units';
 import { keyText } from '../../bridge/platformText';
-import { Empty, ErrBar, SearchField, Skel } from '../../ui';
+import { Empty, ReadIssue, SearchField, Skel } from '../../ui';
 import { Frame, Line, Lines, Note, Text } from './Detail';
 import detail from './Detail.module.css';
-import { errorText } from '../../features/error/recordError';
 import { ymd } from './model';
 import { Block, DetailCol, DetailHead, List, Lnk, Panel, Row, Glyph, useNarrow } from './parts';
 import styles from './Cols.module.css';
@@ -22,14 +21,13 @@ const nameOf = (t: TFunction<['memory', 'common']>, p: Project) => p.project || 
 
 interface ProjectsProps {
   projects: Project[] | undefined;
-  error: string | null;
-  onRetry: () => void;
+  failed: boolean;
   initialQ: string;
   /** Opens a session's summary on the briefing of its day; `at` is its start, epoch ms. */
   onSession: (id: string, at: number) => void;
 }
 
-export function Projects({ projects, error, onRetry, initialQ, onSession }: ProjectsProps) {
+export function Projects({ projects, failed, initialQ, onSession }: ProjectsProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const [q, setQ] = useState(initialQ);
@@ -41,11 +39,10 @@ export function Projects({ projects, error, onRetry, initialQ, onSession }: Proj
   const open = shown.find((x) => x.project === sel) ?? (narrow ? undefined : shown[0]);
 
   let list;
-  if (error != null) list = <List><ErrBar message={t('projects.readFailed', { reason: error })} onRetry={onRetry} /></List>;
-  else if (projects == null)
+  if (projects == null)
     list = (
       <List>
-        <Skel rows={6} height={58} />
+        <Skel rows={6} height={58} still={failed} />
       </List>
     );
   else if (projects.length === 0) list = <List><Empty size="compact" title={t('projects.none')} /></List>;
@@ -129,10 +126,9 @@ function ProjectDetail({ project, onSession, onClose }: { project: Project; onSe
         title={t('projects.sessionsTitle')}
         note={<Trans t={t} i18nKey="projects.sessionCount" count={project.sessions} components={{ num: <span className="num" /> }} />}
       >
-        {q.isError ? (
-          <ErrBar message={t('projects.sessionsFailed', { reason: errorText(q.error) })} onRetry={() => void q.refetch()} />
-        ) : !q.data ? (
-          <Skel rows={3} />
+        <ReadIssue q={q} what={t('projects.sessionsTitle')} />
+        {!q.data ? (
+          <Skel rows={3} still={q.isError} />
         ) : q.data.sessions.length === 0 ? (
           <Note>{t('projects.noSessions')}</Note>
         ) : (

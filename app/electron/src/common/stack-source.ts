@@ -5,7 +5,7 @@ import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 import { parseJson, utf8Bytes } from './json.ts';
 import type { AnnounceKind, SystemNote } from './notify.ts';
-import { dropItems, type HandedItem, sessionsRoute, VOICE_BASE_ID, VOICE_HINT_ID, voiceBaseCard, voiceCard } from './stack-cards.ts';
+import { dropItems, type HandedItem, mainRoute, sessionsRoute, VOICE_BASE_ID, VOICE_HINT_ID, voiceBaseCard, voiceCard } from './stack-cards.ts';
 
 type Json = Record<string, unknown>;
 
@@ -13,6 +13,8 @@ interface StackSourceOptions {
   request: AgentdApi['text'];
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
+  /** 使用系统通知. */
+  systemNotes(): boolean;
   remindersRoute(): string;
   playSound(): void;
   notifier: { post(note: SystemNote): Promise<boolean>; withdraw(ids: string[]): void };
@@ -43,15 +45,12 @@ export function segment(value: string): string | null {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-function decodeStack(body: unknown): { cards: AgentdCard[]; notes: string[]; pending_count: number } | null {
-  const o = body as { cards?: unknown; notes?: unknown; pending_count?: unknown } | null;
-  return o && typeof o === 'object' && Array.isArray(o.cards) && Array.isArray(o.notes) && Number.isInteger(o.pending_count)
-    ? o as { cards: AgentdCard[]; notes: string[]; pending_count: number } : null;
+function decodeStack(body: unknown): { cards: AgentdCard[]; notes: string[] } | null {
+  const o = body as { cards?: unknown; notes?: unknown } | null;
+  return o && typeof o === 'object' && Array.isArray(o.cards) && Array.isArray(o.notes) ? o as { cards: AgentdCard[]; notes: string[] } : null;
 }
 
 export class StackSource implements EventSource {
-  pendingCount = 0;
-  onCount: (n: number) => void = () => {};
   onPush: (ids: string[]) => void = () => {};
   onVoiceDownload: () => void = () => {};
 
@@ -120,7 +119,7 @@ export class StackSource implements EventSource {
     for (const card of view.cards) {
       if (this.known.has(card.id)) continue;
       const { presentation: p } = card;
-      if (p.system_note && p.note && (this.options.avatarHidden() || this.options.frontFullscreen())) this.post(card.id, p);
+      if (p.system_note && p.note && this.covered()) this.post(card.id, p);
       else if (p.mode === 'sound') sound = true;
     }
     this.known = new Set(view.cards.map((c) => c.id));
@@ -129,9 +128,11 @@ export class StackSource implements EventSource {
     this.notes = view.notes;
     this.agentd = view.cards;
     if (sound) this.options.playSound();
-    this.updateCount(view.pending_count);
     this.publish();
   }
+
+  /** Her panels draw no notice now. */
+  private covered(): boolean { return this.options.avatarHidden() || this.options.frontFullscreen(); }
 
   private post(id: string, p: AgentdCard['presentation']): void {
     const note = p.note!;
@@ -161,7 +162,6 @@ export class StackSource implements EventSource {
     this.notified.clear();
     this.notes = [];
     this.offline = true;
-    this.updateCount(0);
     this.publish();
   }
 
@@ -210,10 +210,20 @@ export class StackSource implements EventSource {
     this.put(id, { kind: 'notice' }, { ...extra, id, kind: 'notice', variant, title }, lifeMs);
   }
 
-  /** Replaces the last failure of `kind`. A new id each time: the page never shows again a card it put away. */
-  addFailure(kind: string, title: string, extra: Json = {}): void {
+  /** Replaces the last failure of `kind`. A new id each time: the page never shows again a card it put away. `text`, `path`: tellFailure's. */
+  addFailure(kind: string, title: string, extra: Json = {}, text = title, path?: string): void {
     for (const id of [...this.entries.keys()]) if (id.startsWith(`${kind}-`)) this.entries.delete(id);
-    this.addNotice(`${kind}-${++this.failures}`, 'failed', title, extra, FAILED_LIFE_MS);
+    this.publish();
+    this.tellFailure(text, () => this.addNotice(`${kind}-${++this.failures}`, 'failed', title, extra, FAILED_LIFE_MS), path);
+  }
+
+  /** Tells a failure by a system notification while her panels would not show it; `draw`s it otherwise, or when the system shows none. */
+  tellFailure(text: string, draw: () => void, path?: string): void {
+    if (!this.covered() || !this.options.systemNotes()) return draw();
+    const id = `failure-${++this.failures}`;
+    if (path !== undefined) this.awayPaths.set(id, path);
+    void this.options.notifier.post({ id, kind: 'error', text, sound: false, sessionId: null, traceId: null, commitmentId: null })
+      .catch(() => false).then((posted) => { if (!posted) draw(); });
   }
 
   speechFailed(data: string): void {
@@ -221,7 +231,8 @@ export class StackSource implements EventSource {
     const now = Date.now(), last = this.speechFailures.get(code);
     if (last !== undefined && now - last < SPEECH_FAILED_EVERY_MS) return;
     this.speechFailures.set(code, now);
-    this.addFailure('speech-failed', '', { code });
+    // The page has the words for `code`.
+    this.addFailure('speech-failed', '', { code }, i18n.t('appCommon:stack.speechFailed'), mainRoute('/features', [['item', 'tts']]));
   }
 
   private put(id: string, record: Record_, card: Json, lifeMs: number | null = null): void {
@@ -291,12 +302,6 @@ export class StackSource implements EventSource {
 
   presents(id: string): boolean {
     return this.agentd.some((c) => c.id === id && PRESENTS.includes(c.kind));
-  }
-
-  private updateCount(count: number): void {
-    if (count === this.pendingCount) return;
-    this.pendingCount = count;
-    this.onCount(count);
   }
 
   private event(): StreamEvent {

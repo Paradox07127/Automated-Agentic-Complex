@@ -680,6 +680,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function published(o: { installed: number; replaced: string[]; repaired: string[]; unconfirmed: boolean; hold: CharacterHold | null }): Promise<void> {
     rosterChanged();
     if (o.installed === 0) return;
+    ctx.mmdSync?.sync.replaced(o.replaced);
     for (const id of o.repaired) {
       const recovery = await ctx.library!.recoverRole(id, true, o.hold ?? undefined);
       if (recovery != null) return;

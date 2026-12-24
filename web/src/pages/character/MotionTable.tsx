@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
-import { Btn, Empty, ErrBar, Chips, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
+import { Btn, Empty, Chips, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
 import { DarkRow, FootBar, GameSeg, PickBar, PickBox } from '../../ui/game';
 import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
@@ -187,7 +187,6 @@ export function MotionTable(p: MotionTableProps) {
           </Btn>
         </div>
       )}
-      {p.library.error != null && <ErrBar message={t('importPane.readFailed', { error: p.library.error })} onRetry={p.library.refetch} />}
       <div className={styles.list} ref={listRef} role="grid" aria-label={t('motionTable.all')} aria-multiselectable={multi || undefined}>
         {shown.map(({ a, section, src }) => (
           <Line

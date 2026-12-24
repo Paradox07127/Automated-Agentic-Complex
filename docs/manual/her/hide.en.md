@@ -23,13 +23,16 @@ If you do not remember the key:
 
 ## While recording or sharing the screen
 
-[Hide While Screen Recording or Sharing](app:settings/general/capHide) is on by default. It works differently on the two systems:
+[Hide While Screen Recording or Sharing](app:settings/general/capHide) is set to Always by default. It works differently on the two systems:
 
 | Mac | Windows |
 | --- | --- |
 | She disappears as soon as recording starts, and comes back by herself when it ends | You still see her, but she is not in the recording or the shared picture |
 
-To record her too, turn this switch off. On a Mac you can also press {key:hk_hide} while recording to call her out; she then stays.
+> [!NOTE]
+> On Windows this hides only the picture; her voice is still recorded. Turn on [Do Not Disturb](../basics/notifications.md) before you record.
+
+To record her too, choose “Never”. On a Mac you can also press {key:hk_hide} while recording to call her out; she then stays.
 
 When a full-screen app is in front, she does not hide; she only goes quiet. See [Playing with windows](../look/window-play.md). If you do not want to see her, press {key:hk_hide}. On Windows, a game in exclusive full screen may cover her.
 

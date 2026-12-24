@@ -1,5 +1,6 @@
 // What the 状态签 and 任务轨 show of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, ≤3 rows per list.
 import type { DesktopPresenceResponse } from '../../../bridge/agentd-routes.generated';
+import type { StackPayload } from '../../../bridge/protocol';
 import i18next from '../../../i18n';
 import type { MoodKey } from './MoodMark';
 import type { NavTarget } from '../../../shell/nav';
@@ -67,6 +68,10 @@ type Kind = 'questions' | 'approvals';
 export const count = (p: DesktopPresence | null, kind: Kind): number =>
   p?.pending ? p.pending[kind].length + p.pending[`${kind}_more`] : 0;
 
+/** The sessions that wait on the user and have no approval in `cards`, as agentd's `waiting` counts them. */
+export const uncarded = (p: DesktopPresence | null, cards: StackPayload['cards']) =>
+  (p?.sessions ?? []).filter((s) => s.status === 'needs_you' && !cards.some((c) => c.kind === 'approval' && c.item.display_session === s.id));
+
 /** The presence after native's push: its `{offline: true}` keeps the last presence, marked offline. */
 export const nextPresence = (last: DesktopPresence | null, pushed: DesktopPresence): DesktopPresence =>
   pushed.offline ? { ...last, offline: true } : pushed;
@@ -75,7 +80,7 @@ export const nextPresence = (last: DesktopPresence | null, pushed: DesktopPresen
 const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surprised', 'sleepy', 'low']);
 
 /** What waits on the user or is unseen, in the order the column takes them; offline stands alone. */
-type PrimaryKind = 'offline' | 'review' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
+type PrimaryKind = 'offline' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
 
 /** One unseen error: what tells it apart, why in one sentence (null: nothing more to say) and the page that shows it. */
 interface UnseenError {
@@ -86,7 +91,7 @@ interface UnseenError {
 
 export interface PrimaryMark {
   kind: PrimaryKind;
-  /** waiting: approvals, questions and own-app waits; reminder: due ones; unread: her lines put away unseen; else 0. */
+  /** waiting: the shell's count of what is stuck; reminder: due ones; unread: her lines put away unseen; else 0. */
   count: number;
   /** error: the errors it stands for, which stay until seen; the first is the one it tells and opens. */
   errors: UnseenError[];
@@ -94,24 +99,15 @@ export interface PrimaryMark {
   ritual: string | null;
 }
 
-/** What she is doing, state only, in the column's order. */
-type AmbientKind = 'collaboration' | 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
-
-export interface AmbientMark {
-  kind: AmbientKind;
-  /** focus: whole minutes left; background: runs; else 0. */
-  count: number;
-}
+/** What reads the user now, which always shows: a collaboration, a recording microphone, the screen being watched. */
+type SignKind = 'collaboration' | 'listening' | 'watching';
 
 interface StatusColumn {
   /** Null while offline. */
   mood: MoodKey | null;
   /** At most `PRIMARY_MAX`. */
   primary: PrimaryMark[];
-  /** At most `AMBIENT_MAX`. */
-  ambient: AmbientMark[];
-  /** Epoch ms the column next changes by itself (done goes, a focus minute passes); null otherwise. */
-  until: number | null;
+  signs: SignKind[];
 }
 
 interface ColumnInput {
@@ -120,7 +116,9 @@ interface ColumnInput {
   seen: ReadonlySet<string>;
   /** Her lines and thoughts the bubble put away unseen. */
   unread: number;
-  /** Approval cards the bubble shows open: the waiting mark counts only the rest. */
+  /** DesktopState `waiting`. */
+  waiting: number;
+  /** Approval and question cards the bubble shows open: no mark while it shows all that waits. */
   asking: number;
   /** A voice card is listening. */
   listening: boolean;
@@ -128,28 +126,18 @@ interface ColumnInput {
   looked: boolean;
   /** The ritual a tap would claim. */
   ritual: Ritual | null;
-  /** The renderer's last `stats.gpu_load`: the GPU is under high load from other programs or from her picture settings. */
-  gpuLoad: 'background' | 'settings' | null;
-  /** 免打扰 is on: the moon shows, first, as the one state mark that ends what it tells. */
-  quiet: boolean;
 }
 
 const PRIMARY_MAX = 3;
-const AMBIENT_MAX = 4;
 /** Role states that count as her working. */
 const RUNNING: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'subagent', 'compacting', 'background']);
-/** A done session or run shows its tick this long. */
-const CHIP_DONE_MS = 8000;
 
-/** What waits on the user (`primary`) and what she is doing (`ambient`). `bar` is her main line, `now` agentd's clock in epoch ms. */
-export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, asking, listening, looked, ritual, gpuLoad, quiet }: ColumnInput): StatusColumn {
+/** Her face, what waits on the user (`primary`) and what reads the user (`signs`). `bar` is her main line, `now` agentd's clock in epoch ms. */
+export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, waiting, asking, listening, looked, ritual }: ColumnInput): StatusColumn {
   const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ritual: null, ...rest });
-  if (p?.offline) return { mood: null, primary: [mark('offline')], ambient: [], until: null };
+  if (p?.offline) return { mood: null, primary: [mark('offline')], signs: [] };
   const role = p?.role?.state ?? 'idle';
   const sessions = p?.sessions ?? [];
-  const own = p?.pending?.observed_waiting ?? 0;
-  const asks = Math.max(count(p, 'approvals') + count(p, 'questions'), sessions.filter((s) => s.status === 'needs_you' && !s.own_app).length);
-  const waiting = asks + own > 0 || role === 'awaiting_approval' || role === 'awaiting_input';
   const runId = p?.role?.run_id;
   const failures: (UnseenError | false)[] = [
     bar?.phase === 'error' && { key: `line:${bar.id}`, why: failOf(bar).reason, to: { page: 'chat', turn: bar.id } },
@@ -166,8 +154,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   // An armed one later today has not rung yet: the stack it opens lists only the ones due.
   const reminders = (p?.pending?.reminders ?? []).filter((x) => x.state === 'triggered' || x.due_at * 1000 <= now).length;
   const primary = [
-    collaboration === 'review' ? mark('review', { count: 1 }) : null,
-    waiting && (asking === 0 || asks + own > asking) ? mark('waiting', { count: Math.max(1, asks + own - asking) }) : null,
+    waiting > asking ? mark('waiting', { count: waiting }) : null,
     errors.length > 0 ? mark('error', { errors }) : null,
     reminders > 0 ? mark('reminder', { count: reminders }) : null,
     unread > 0 ? mark('unread', { count: unread }) : null,
@@ -176,39 +163,20 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
 
   const thinking = bar?.phase === 'thinking' || role === 'thinking';
   const working = thinking || RUNNING.has(role);
-  const focusLeft = p?.focus ? p.focus.until * 1000 - now : 0;
-  const background = p?.role?.background.length ?? 0;
-  const finished = [
-    ...sessions.filter((r) => r.status === 'done').map((r) => r.updated_at * 1000),
-    p?.agent?.state === 'done' && p.agent.since != null ? p.agent.since * 1000 : 0,
-  ];
-  const doneUntil = Math.max(0, ...finished) + CHIP_DONE_MS;
-  const ambient = [
+  const signs: (SignKind | false)[] = [
     collaboration === 'active' && 'collaboration',
-    quiet && 'quiet',
-    p?.voice?.muted && 'muted',
     listening && 'listening',
-    working && 'working',
     !collaboration && (p?.observation?.active || looked) && 'watching',
-    focusLeft > 0 && 'focus',
-    background > 0 && 'background',
-    gpuLoad != null && 'load',
-    now < doneUntil && 'done',
-  ]
-    .filter((k): k is AmbientKind => !!k)
-    .slice(0, AMBIENT_MAX)
-    .map((kind) => ({ kind, count: kind === 'focus' ? Math.ceil(focusLeft / 60_000) : kind === 'background' ? background : 0 }));
-  // The next whole minute of focus left goes at `focusLeft % 60 s` from now.
-  const changes = [now < doneUntil ? doneUntil : null, focusLeft > 0 ? now + (focusLeft % 60_000 || 60_000) : null].filter((t): t is number => t != null);
+  ];
 
   const bodyMood = p?.role?.body.mood ?? 'normal';
   const mood: MoodKey =
     errors.length > 0 ? 'troubled'
-    : waiting ? 'asking'
+    : waiting > 0 || role === 'awaiting_approval' || role === 'awaiting_input' ? 'asking'
     : thinking ? 'thinking'
     : working ? 'busy'
     : p?.role?.body.activity === 'sleep' ? 'asleep'
     : BODY_MOODS.has(bodyMood) ? (bodyMood as MoodKey)
     : 'normal';
-  return { mood, primary: primary.slice(0, PRIMARY_MAX), ambient, until: changes.length > 0 ? Math.min(...changes) : null };
+  return { mood, primary: primary.slice(0, PRIMARY_MAX), signs: signs.filter((k): k is SignKind => k !== false) };
 }

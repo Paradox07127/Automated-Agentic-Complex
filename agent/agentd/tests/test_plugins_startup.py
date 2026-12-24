@@ -17,7 +17,7 @@ from infra.store import open_store  # noqa: E402
 from test_user_store_migrations import V2_MOVED  # noqa: E402
 
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
-       "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture",
+       "computer_use", "external_access", "motion_generation", "motion_capture",
        "dance", "card_game", "screen_live")
 
 
@@ -30,14 +30,11 @@ def probe():
     from character_agent.harness.discovery import DiscoveryService
     from character_agent.services.jobs import JobStore
     from character_agent.services.semantic import SemanticService
-    from character_agent.services.workspace import WorkspaceService
     from daemon.main import AgentdServer, main
     from daemon.split_store import move_out
     from infra import paths, plugins
     from motion.performer import Performer
-    from observation.attention import AttentionStore
     from observation import summary
-    from observation.blacklist import Blacklist
     from personal.memory import Memory
     from test_plugin_routes import request
 
@@ -51,14 +48,6 @@ def probe():
             History(db, character_id="birch").record(
                 turn_id=os.urandom(8).hex(), source="text", character_id="birch", persona_revision="1", user_text="I drink tea at nine",
                 reply="Noted", state="completed", started_at=time.time() - 1200)
-
-    directory = state / "character-agent" / "files"
-    if os.environ.get("TEST_PLUGIN_RESET"):
-        with closing(AttentionStore(paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
-            attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (attention.clock(),))
-            attention.db.commit()
-        with closing(WorkspaceService(directory)) as workspace:
-            workspace.create_scope(files=[str(paths.__file__)])
 
     asked = []  # every model call asked for
     ask = SemanticService.run
@@ -94,19 +83,14 @@ def probe():
         code, caps = request(server, "GET", "/capabilities")
         assert code == 200
         agent = server.character_agent
-        snapshot = {"caps": caps, "degraded": server.degraded}
+        today = time.strftime("%Y-%m-%d")
+        snapshot = {"caps": caps, "degraded": server.degraded,
+                    "brief": [request(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
             assert request(server, "POST", "/user/coarse", {"ts": time.time(), "idle_s": 0})[0] == 200
             snapshot["attention_db"] = paths.attention_db(state).exists()
             snapshot["privacy_rules"] = paths.blacklist(state).exists()
             snapshot["ambient_capture"] = server.capture is not None
-        if os.environ.get("TEST_PLUGIN_RESET"):
-            status, answer = server.reset()
-            assert status == 200, answer
-            with closing(WorkspaceService(directory)) as workspace, closing(AttentionStore(
-                    paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
-                snapshot["remaining"] = [len(workspace.list_scopes()),
-                                         attention.db.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]]
         if os.environ.get("TEST_CONTEXT"):
             now = time.time()
             for i in range(121):
@@ -268,17 +252,13 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT date, headline FROM day_summaries").fetchall(), [("2026-11-04", "wrote the report")])
                 self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'observation_briefs'").fetchone())
 
-    def test_reset_clears_data_from_disabled_plugins(self):
-        state = self.snapshot("--plugin-off", "light_ai", TEST_PLUGIN_RESET="1")
-        self.assertEqual(state["remaining"], [0, 0])
-
     def test_a_start_with_chat_off_begins_no_topic_and_drops_an_earlier_version_s_trace_archive(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / "state"
             (state / "trace-archive").mkdir(parents=True)
             (state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
             for chat, topics in (("--plugin-off", 0), ("--plugin-on", 1)):
-                self.snapshot(chat, "light_ai", "--plugin-off", "harness_bridge", directory=directory,
+                self.snapshot(chat, "light_ai", directory=directory,
                               AGENTD_DEV_CATALOG=str(AGENTD / "tests/fixtures/characters/current.json"))
                 with contextlib.closing(sqlite3.connect(state / "agentd.sqlite")) as db:
                     self.assertEqual(db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0], topics)
@@ -290,6 +270,7 @@ class PluginStartupTest(unittest.TestCase):
         self.assertTrue(state["privacy_rules"])
         self.assertFalse(state["ambient_capture"])
         self.assertFalse(state["attention_db"])
+        self.assertEqual(state["brief"], [200, 200])
 
     def test_a_restart_keeps_what_the_screenshot_switches_still_allow_and_takes_what_they_no_longer_do(self):
         background, attached, text = "background_screenshots", "screenshots", "window_text"
@@ -350,29 +331,6 @@ class PluginStartupTest(unittest.TestCase):
                               CLAUDE_CONFIG_DIR=str(path.parent))
         self.assertEqual(path.read_text(encoding="utf-8"), "{bad json")
         self.assertEqual(state["degraded"], [])
-
-    def test_external_access_off_removes_only_this_installations_mcp_server(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        bin_dir = Path(directory.name) / "support" / "bin"
-        launcher = bin_dir / ("agentic-complex.cmd" if sys.platform == "win32" else "agentic-complex")
-        server = '["/c", ' + json.dumps(str(launcher)) + ', "mcp"]' if sys.platform == "win32" else '["mcp"]'
-        command = '"cmd"' if sys.platform == "win32" else json.dumps(str(launcher))
-        original = (f'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n\n'
-                    f'[mcp_servers.agentic-complex]\ncommand = {command}\nargs = {server}\n')
-        removed = 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n'
-        # The switch alone decides: on without a prerequisite that runs keeps the entry.
-        for name, flags, expected in (
-                ("on, prerequisite off", ("--plugin-on", "external_access", "--plugin-off", "harness_bridge",
-                                          "--plugin-off", "light_ai", "--bin-dir", str(bin_dir)), original),
-                ("off", ("--plugin-off", "external_access", "--bin-dir", str(bin_dir)), removed),
-                ("off without --bin-dir", ("--plugin-off", "external_access"), original)):
-            with self.subTest(name):
-                path = Path(directory.name) / "config.toml"
-                path.write_text(original, encoding="utf-8")
-                state = self.snapshot(*flags, CODEX_HOME=directory.name)
-                self.assertEqual(path.read_text(encoding="utf-8"), expected)
-                self.assertEqual(state["degraded"], [])
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ class ServerSources:
         return self.server.broker.pending()
 
     def questions(self):
-        if not any(map(plugins.on, ("light_ai", "harness_bridge"))):
+        if not plugins.on("light_ai"):
             return None
         status, body = snapshot_part(self.server, "interactions")
         if status != 200:
@@ -60,7 +60,7 @@ class ServerSources:
         if not plugins.on("personal_agent"):
             return None
         controller = self.server.character_agent
-        if controller is None or self.server.resetting or self.server.closing:
+        if controller is None or self.server.closing:
             raise Unavailable("character_runtime_unavailable")
         rows, cursor = [], None
         try:

@@ -46,6 +46,19 @@ class DesktopPresenceTests(unittest.TestCase):
         self.assertEqual([r['title'] for r in events[-1]['pending']['approvals']], ['Bash: Bash titled', 'Edit: Edit titled'])
         self.assertNotIn('titled', json.dumps(events[:-1]))
 
+    def test_what_is_stuck_until_the_user_answers_is_counted_once(self):
+        waiting = lambda: self.request('GET', '/desktop/presence')[1]['pending']['waiting']  # noqa: E731
+        self.log('UserPromptSubmit', session='c', prompt='x')
+        self.log('Stop', session='c')
+        self.assertEqual(waiting(), 0, 'a finished session holds nothing up')
+        self.log('UserPromptSubmit', session='a', prompt='x')
+        self.addCleanup(self.server.broker.cancel_all)
+        self.server.broker.open('claude', 'a', 'Edit', tool_summary='x', window=90)
+        self.assertEqual(waiting(), 1, 'an approval and the session it holds are one')
+        self.server.broker.open('agentd', 'd1', 'claude', tool_summary='x', kind='dispatch', window=90)
+        self.log('PreToolUse', session='b', tool_name='AskUserQuestion', tool_input={})
+        self.assertEqual(waiting(), 3, 'her own approval and another session that waits are one more each')
+
     def test_a_coding_session_that_goes_on_to_its_next_tool_publishes_nothing(self):
         self.codex_log('UserPromptSubmit', 'b', prompt='x')
         self.server.presence_feed.check()

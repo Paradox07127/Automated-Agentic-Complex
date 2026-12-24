@@ -63,8 +63,7 @@ class CharacterMixin:
         if applied:
             from daemon.tracing import trace_error
             with self.server._write_lock:
-                link = None if self.server.resetting \
-                    else self.server.spatial.trace_link(body["behavior_id"], self.server._trace_epoch())
+                link = self.server.spatial.trace_link(body["behavior_id"], self.server._trace_epoch())
                 if link is not None:
                     trace_id, dispatched, turn_id, behavior_type = link
                     self.server._trace("behavior.receipt", trace_id, turn_id=turn_id, causation_id=dispatched,
@@ -77,19 +76,18 @@ class CharacterMixin:
 
     def _body_state(self, body):
         with self.server._write_lock:
-            self.server.spatial.body_report(body, traced=not self.server.resetting)
+            self.server.spatial.body_report(body)
         self._no_content()
 
     def _body_action(self, body):
         from traces.trace_store import new_trace_id
         spatial = self.server.spatial
         with self.server._write_lock:
-            if not self.server.resetting:
-                with spatial._lock:
-                    link = spatial.trace_link(body["behavior_id"], self.server._trace_epoch()) \
-                        if body["behavior_id"] is not None else None
-                    trace_id, cause = link[:2] if link is not None else (new_trace_id(), None)
-                    self.server.motion_lane.write("motion.core", trace_id, cause, dict(body))
+            with spatial._lock:
+                link = spatial.trace_link(body["behavior_id"], self.server._trace_epoch()) \
+                    if body["behavior_id"] is not None else None
+                trace_id, cause = link[:2] if link is not None else (new_trace_id(), None)
+                self.server.motion_lane.write("motion.core", trace_id, cause, dict(body))
         spatial.body_action(body)
         self._no_content()
 
@@ -120,8 +118,6 @@ class CharacterMixin:
     def _motion_traced(self, kind, behavior_id, clip, duration_ms=None):
         from traces.trace_store import new_trace_id
         with self.server._write_lock:
-            if self.server.resetting:
-                return
             link = self.server.spatial.trace_link(behavior_id, self.server._trace_epoch()) \
                 if behavior_id is not None else None
             trace_id, cause = link[:2] if link is not None else (new_trace_id(), None)

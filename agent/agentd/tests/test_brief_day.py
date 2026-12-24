@@ -93,6 +93,20 @@ class BriefDayTest(unittest.TestCase):
         self.attention.blacklist.add('title_patterns', 'Bank')
         self.assertEqual(self.brief()['focus']['apps'], [{'name': 'Notes', 'minutes': 1}])
 
+    def test_a_right_click_that_opened_the_wheel_is_no_touch(self):
+        for kind in ('pat', 'wheel', 'wheel'):
+            self.db.execute('INSERT INTO desk_log (kind, at) VALUES (?, ?)', (kind, self.clock(9)))
+        self.assertEqual(self.brief()['her']['touch'], {'pat': 1, 'pinch': 0, 'drag': 0})
+
+    def test_with_the_daily_brief_off_the_day_still_shows_what_is_stored(self):
+        self.server.memory.clock = lambda: self.clock(9)
+        self.server.memory.add('喜欢乌龙茶', 'asserted_by_user')
+        self.attention.db.execute("INSERT INTO rollup VALUES (?, 8, 'her:sit', 600)", (self.day.isoformat(),))
+        body = self.brief()
+        self.assertEqual(([m['text'] for m in body['memories']], body['her']['states']['sit']), (['喜欢乌龙茶'], 10))
+        self.server.tally = None  # a start that kept no attention store
+        self.assertEqual(self.brief()['her']['states'], dict.fromkeys(('sit', 'sit_window', 'stand', 'walk'), 0))
+
     def test_do_not_disturb_is_one_span_from_its_start_to_its_end(self):
         plugins.resolved.update(screen_awareness=True)
         for hours, on, until in ((-1, True, 1), (2, True, None), (3, True, 5), (4, False, None), (6, True, None)):

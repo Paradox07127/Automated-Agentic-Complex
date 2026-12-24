@@ -56,8 +56,8 @@ const REACH = 78;
 /** The tip's widest line and its gap from what it tells. */
 const TIP_W = 240;
 const TIP_GAP = 6;
-/** The chip's column: her face, up to three primary marks and up to four state marks, top down. */
-export const CHIP_COLUMN = { width: MARK, height: 8 * MARK + 7 * GAP };
+/** The chip's column: her face, up to three marks that wait for the user and two of what reads the user, top down. */
+export const CHIP_COLUMN = { width: MARK, height: 6 * MARK + 5 * GAP };
 /** The column at the chip panel's centre, with room for the capsules and the tips on either side, for the top mark's ring above
  *  it, and for a two-line tip by the last mark. */
 export const CHIP_PANEL = { width: MARK + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 12 };

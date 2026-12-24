@@ -218,7 +218,7 @@ class Summarizer:
         if time.monotonic() - self.checked < CHECK_EVERY or self.thread is not None and self.thread.is_alive():
             return
         self.checked = time.monotonic()
-        if s.timeline is None or s.character_agent is None or s.screen_paused() or s.resetting or s.closing \
+        if s.timeline is None or s.character_agent is None or s.screen_paused() or s.closing \
                 or not self.recording():
             return
         meter = s.usage

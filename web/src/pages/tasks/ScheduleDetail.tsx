@@ -18,7 +18,6 @@ interface ScheduleDetailProps {
   /** Undefined while still reading; null when the read failed. */
   scopes: ReadonlyArray<Choice & { expires: number | null }> | null | undefined;
   /** Reads the scopes again. */
-  onRetry: () => void;
   convTitle: (id: string) => string | null;
   /** Resolves with null when the write failed. */
   onToggle: (on: boolean) => Promise<unknown>;
@@ -32,7 +31,7 @@ interface ScheduleDetailProps {
 
 const SCOPE_ERR = new Set(['scope_expired', 'scope_revoked', 'unknown_scope', 'scope_changed']);
 
-export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat, lastStatus }: ScheduleDetailProps) {
+export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat, lastStatus }: ScheduleDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const proposal = isProposal(s);
   const scope = s.scope_id ? scopes?.find((x) => x.id === s.scope_id) : null;
@@ -144,13 +143,7 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
               value: (
                 <>
                   {unread ? t('editor.unread') : s.scope_id ? (scope?.label ?? (scopes ? t('schedule.scopeGone') : '—')) : t('editor.noScope')}
-                  {unread ? (
-                    <Btn size="sm" variant="text" onClick={onRetry}>
-                      {t('common:actions.retry')}
-                    </Btn>
-                  ) : (
-                    expires && <span className="num"> │ {t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() })}</span>
-                  )}
+                  {!unread && expires && <span className="num"> │ {t('schedule.expires', { month: expires.getMonth() + 1, day: expires.getDate() })}</span>}
                 </>
               ),
             },

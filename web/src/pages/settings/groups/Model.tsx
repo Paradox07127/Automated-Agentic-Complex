@@ -5,21 +5,19 @@ import { formatTokens } from '../../../domain';
 import i18next from '../../../i18n';
 import { runtimeErrorOr } from '../../../domain/runtimeError';
 import type { VisualStateKey } from '../../../domain/states';
-import { openHelp } from '../../../features/help';
 import { Btn, Field, Fold, NumberField, StatusTag } from '../../../ui';
-import { failure, readCatalog, useServiceRecords } from '../api';
+import { failure, readCatalog } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { COMPATIBLE_THINKING, isLoopback, keyOptions, listsOwnModels, modelCaps, SVC, thinkOptions, type Opt } from '../fields';
+import { COMPATIBLE_THINKING, listsOwnModels, modelCaps, SVC, thinkOptions, type Opt } from '../fields';
 import { labelOf } from '../registry';
-import type { ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
-import { draftOf, useCredentialAsk, useSaveService } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 import type { ModelProvider, WireCatalog } from '../wire';
-import { ApiKeyControl, keyCleared, keyNote } from './ApiKey';
+import { ApiKeyControl, keyNote } from './ApiKey';
 import { StepFold } from './KernelSteps';
 import steps from './KernelSteps.module.css';
 import { ChatgptRow } from './ModelChatgpt';
+import { OwnModelRows } from './OwnModel';
 import { TestRow } from './SpeakService';
 import { useModelTest } from './useModelTest';
 
@@ -65,9 +63,9 @@ function ApiAccount({ svc, disabled }: { svc: ModelProvider; disabled: boolean }
   );
 }
 
-export function PiSections({ provider, routes, llm: llmCard }: { provider?: ReactNode; routes?: ReactNode; llm?: ReactNode }) {
+export function PiSections({ provider, background }: { provider?: ReactNode; background?: ReactNode }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, agentdOff, models, goRow, item } = useSettings();
+  const { model, ro, agentdOff, models, item } = useSettings();
   const c = useControls();
   const [catalog, setCatalog] = useState<WireCatalog | null>(null);
   const [providers, setProviders] = useState<WireCatalog['providers']>([]);
@@ -75,16 +73,11 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
   const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const { test, testing, runTest } = useModelTest();
-  // The compatible service's address is the shell's `services.llm`.
-  const llm = useServiceRecords().data?.llm;
-  const saveService = useSaveService();
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt') as ModelProvider;
   const cfg = models?.backends[svc];
   const picked = catalog?.models.find((m) => m.id === String(model.value('chatModel') ?? ''));
   const levels = svc === 'compatible' ? (model.value('reasoning') === true ? COMPATIBLE_THINKING : null) : picked?.reasoning ? picked.thinking_levels : null;
   const piProvider = String(model.value('piProvider') ?? '');
-  const keyless = svc === 'compatible' && model.value('kernel') === 'pi' && llm !== undefined && isLoopback(llm.url);
-  const noKey = keyless && model.value('acct') === 'local_no_auth';
 
   const took = (r: WireCatalog) => {
     setCatalog(r);
@@ -146,14 +139,14 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
     if (v === 'chatgpt') return gptSignedIn ? ['ok', t('engineSteps.provider.connected')] : ['idle', t('engineSteps.provider.notConnected')];
     if (v === 'pi_catalog' || providers.some((p) => p.user_key && PI + p.id === v)) return null;
     if (v.startsWith(PI)) return models.backends.pi_catalog?.pi_provider === v.slice(PI.length) ? key(models.backends.pi_catalog.has_key) : null;
-    if (v === 'compatible' && models.provider === 'compatible' && model.vals.acct === 'local_no_auth') return ['ok', t('engineSteps.provider.keyless')];
     return key(models.backends[v as ModelProvider]?.has_key);
   };
   const off = ro || agentdOff;
   const cards = (opts: Opt[], label: string) => (
     <div className={steps.providers} role="radiogroup" aria-label={label}>
       {opts.map((o) => {
-        const st = cardState(o.value);
+        // The picked one's state is the account step's above.
+        const st = o.value === svcValue ? null : cardState(o.value);
         return (
           <button key={o.value} type="button" role="radio" className={steps.provider} aria-checked={o.value === svcValue} aria-disabled={off || undefined} onClick={() => !off && pickSvc(o.value)}>
             <span>{o.label}</span>
@@ -164,24 +157,6 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
     </div>
   );
   const catalogOpts = svcOpts.filter((o) => o.value.startsWith(PI));
-
-  const ask = useCredentialAsk();
-  const usePreset = async (name: string, url: string, llm: ServiceRecord) => {
-    const what = t('engineSteps.localPreset.title');
-    const moves = url !== llm.url || llm.mode !== 'url';
-    const picked = String(model.value('chatModel') ?? '');
-    const was = { acct: model.value('acct') ?? null, chatModel: picked };
-    // agentd first: the service's save restarts it. The model picked names one on the server before; the new one's list comes after 刷新列表.
-    if (!(await model.save({ acct: 'local_no_auth', chatModel: moves ? '' : picked }, what))) return;
-    if (!(await saveService('llm', { mode: 'url', url, command: '', cwd: '' })).ok) return void (await model.save(was, what));
-    const undo = async () => void ((await model.save(was, what)) && (await saveService('llm', draftOf(llm))));
-    model.notify({
-      message: moves && picked ? t('engineSteps.localPreset.savedCleared', { name, url, model: picked }) : t('engineSteps.localPreset.saved', { name, url }),
-      action: { label: t('common:actions.undo'), onClick: () => void undo() },
-    });
-  };
-  const applyLocalPreset = (name: string, url: string) =>
-    cfg?.has_key && url !== llm!.url ? ask('llm', () => usePreset(name, url, llm!)) : void usePreset(name, url, llm!);
 
   return (
     <>
@@ -194,46 +169,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
             </Fold>
           )}
         </SetRow>
-        {svc === 'compatible' && (
-          <SetRow
-            id="svc_llm_presets"
-            title={t('engineSteps.localPreset.title')}
-            desc={t('engineSteps.localPreset.desc')}
-            info={t('engineSteps.localPreset.info')}
-            control={
-              <>
-                <Btn size="sm" variant="secondary" disabled={off || !llm} onClick={() => applyLocalPreset('Ollama', 'http://127.0.0.1:11434/v1')}>
-                  {t('engineSteps.localPreset.fillOllama')}
-                </Btn>
-                <Btn size="sm" variant="secondary" disabled={off || !llm} onClick={() => applyLocalPreset('LM Studio', 'http://127.0.0.1:1234/v1')}>
-                  {t('engineSteps.localPreset.fillLmStudio')}
-                </Btn>
-                <Btn size="sm" variant="text" onClick={() => openHelp({ guideId: 'local-models' })}>
-                  {t('engineSteps.localPreset.guide')}
-                </Btn>
-              </>
-            }
-          />
-        )}
-        {llmCard}
-        {svc === 'compatible' ? (
-          <SetRow
-            id="apikey"
-            title={labelOf('apikey')}
-            desc={noKey ? t('model.noKeyNeeded') : cfg?.has_key ? t('model.keySavedIn') : keyCleared(models, svc) ? i18next.t('settings:model.keyCleared') : t('model.fillIn')}
-            descTone={!noKey && !cfg?.has_key ? 'attention' : undefined}
-            control={
-              <>
-                {keyless && c.choice('acct', keyOptions(model.value('acct')), false, 'API Key')}
-                <Btn go onClick={() => goRow('svc_llm')}>
-                  {t('shared.goConfigure')}
-                </Btn>
-              </>
-            }
-          />
-        ) : (
-          svc !== 'chatgpt' && <ApiAccount key={svcValue} svc={svc} disabled={svc === 'pi_catalog' && !piProvider} />
-        )}
+        {svc === 'compatible' ? <OwnModelRows /> : svc !== 'chatgpt' && <ApiAccount key={svcValue} svc={svc} disabled={svc === 'pi_catalog' && !piProvider} />}
         {svc === 'chatgpt' && models && <ChatgptRow />}
         {provider}
       </StepFold>
@@ -278,7 +214,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
         {String(model.value('provider') ?? '') !== '' && (
           <SetRow id="mainModel" title={labelOf('mainModel')} desc={i18next.t('settings:rowDesc.mainModel')} control={c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))} />
         )}
-        {routes}
+        {background}
       </StepFold>
     </>
   );

@@ -5,7 +5,8 @@ import styles from './MoreKey.module.css';
 /** 行尾「···」键 */
 export interface MoreKeyProps {
   label?: string;
-  size?: 'md' | 'lg' | 'bar';
+  /** disc：标题带上的 32 px 黑色圆键 */
+  size?: 'md' | 'lg' | 'bar' | 'disc';
   /** 按下后开着菜单：aria-expanded，并带 aria-haspopup=menu；不给时不是菜单键 */
   expanded?: boolean;
   onPointerDown?: () => void;

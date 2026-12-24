@@ -283,13 +283,6 @@ class WorkLog:
                                    if self._hidden(hides, table, ident) is True] for table in TABLES))
         return self._told(gone)
 
-    def clear(self):
-        with self.lock:
-            with self.db:
-                deleted = {table: self.db.execute(f"DELETE FROM {table}").rowcount for table in TABLES}
-            self.generation += 1
-        return deleted
-
     def _delete(self, sessions, tasks, days):
         days += [ident for ident, sources in self.db.execute(
             "SELECT id, sources FROM day_summaries WHERE period = 'week'").fetchall()

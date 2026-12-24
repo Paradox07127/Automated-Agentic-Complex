@@ -188,7 +188,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `disk_full` | shell | 磁盘空间不足，这次修改没有保存 | 腾出一些空间后再试 | — |
 | `no_state` | agentd | 后台服务尚未就绪 | 稍后重试 | — |
 | `no_library` | agentd | 后台服务没有角色库 | 导入一个角色包 | 导入角色包 |
-| `character_changed` | agentd | 角色状态已变更 | 刷新后重试 | — |
+| `character_changed` | agentd | 角色状态已变更 | 等角色切换完成后，再操作一次 | — |
 | `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
 | `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | 打开日志目录 |
 | `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 打开诊断、打开日志目录、复制诊断信息 |

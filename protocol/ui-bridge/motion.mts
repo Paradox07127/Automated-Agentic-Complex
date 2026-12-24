@@ -4,6 +4,9 @@
 /** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
 export const MOTION_PROMPT_MAX = 300;
 
+/** The weight stored for a motion drawn as often as the pack's weight 1, so that others can be rarer. */
+export const WEIGHT_NORMAL = 100;
+
 /** The motion files the import panel offers. No VMD: MMD files are imported on the dance page only. */
 export const MOTION_EXTENSIONS = ['bvh', 'glb', 'gltf', 'vrma', 'fbx'];
 

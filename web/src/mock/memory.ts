@@ -16,7 +16,6 @@ import {
   memoryRunDetail,
   TODAY,
 } from './fixtures';
-import { addVersion, factVersionRoutes, versionsOf } from './factVersions';
 import { factCascadeRoutes } from './factCascade';
 import { pageAsks } from '../ui/pageQuery';
 
@@ -79,10 +78,8 @@ function revise(id: string | undefined, body: unknown, newText?: string): MockRe
   const f = facts().find((x) => x.fact_id === id);
   if (!f) return bad('unknown_fact', 404);
   if (f.version !== b.expected_version) return bad('version_conflict', 409, { current_version: f.version });
-  const kept = versionsOf(f);
   const touched = newText === undefined || f.source === 'observed_context' || f.source === 'inferred_hypothesis';
   Object.assign(f, { version: f.version + 1, state: 'active', recorded_at: NOW_S, ...(touched ? { source: 'confirmed_by_user' } : {}), ...(newText !== undefined ? { text: newText } : {}) });
-  addVersion(f, kept);
   return ok({ version: f.version });
 }
 
@@ -114,13 +111,22 @@ export const routes: MockRoute[] = [
       newIds += 1;
       const fact_id = `f0new${String(newIds).padStart(27, '0')}`;
       const source = kind === 'name' || kind === 'birthday' ? 'confirmed_by_user' : 'asserted_by_user';
-      setFacts([{ fact_id, version: 1, owner: null, kind, text: t, source, state: 'active', evidence: [], recorded_at: NOW_S, last_used_at: null, score: 0, locked: false, quiet: false, uses_today: 0, last_injected_at: null, last_mentioned_at: null, recent_uses: [], stale: false, occurred_at: null }, ...facts()]);
+      setFacts([{ fact_id, version: 1, owner: null, kind, text: t, source, state: 'active', evidence: [], recorded_at: NOW_S, last_used_at: null, score: 0, quiet: false, use_count: 0, recent_uses: [], occurred_at: null }, ...facts()]);
       return ok({ fact_id }, 201);
     },
   },
   { method: 'POST', path: '/memory/facts/:id/confirm', handler: ({ params, body }) => revise(params.id, body) },
   ...factCascadeRoutes(facts, setFacts),
-  ...factVersionRoutes(facts),
+  {
+    method: 'PUT',
+    path: '/memory/facts/:id/quiet',
+    handler: ({ params, body }) => {
+      const f = facts().find((x) => x.fact_id === params.id);
+      if (!f) return bad('unknown_fact', 404);
+      f.quiet = (body as { quiet: boolean }).quiet;
+      return ok({ quiet: f.quiet });
+    },
+  },
   {
     method: 'POST', path: '/memory/facts/:id/reject',
     handler: ({ params, body }) => {

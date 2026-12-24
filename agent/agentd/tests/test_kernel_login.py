@@ -1,9 +1,11 @@
 """In-app kernel sign-in against fake codex and claude executables."""
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from support import program, until
 from character_agent.services.kernel_login import KernelLogin
@@ -98,6 +100,16 @@ class KernelLoginTest(unittest.TestCase):
                          {"signed_in": True, "email": "c@example.com", "plan": "max"})
         self.assertEqual(self.login.logout("claude", self.cli)["accounts"], {})
         self.assertFalse(self.login.signed_in("claude", self.cli, True))
+
+    def test_a_check_without_an_answer_keeps_the_last_one_and_says_nothing_without_one(self):
+        with patch("character_agent.services.kernel_login._probe", side_effect=subprocess.TimeoutExpired("cli", 8)):
+            self.assertIsNone(self.login.signed_in("claude", self.cli, True))
+            self.assertEqual(self.login.public()["accounts"], {})
+        self.login.start("claude", self.cli); self.finished()
+        self.assertTrue(self.login.signed_in("claude", self.cli, True))
+        with patch("character_agent.services.kernel_login._probe", side_effect=subprocess.TimeoutExpired("cli", 8)):
+            self.login._refresh("claude", self.cli)
+        self.assertTrue(self.login.signed_in("claude", self.cli, True))
 
     def test_cancel_ends_the_waiting_cli_without_an_error_and_a_second_start_waits_for_the_first(self):
         self.mode("hang")

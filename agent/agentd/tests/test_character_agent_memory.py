@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from support import add_episode
+from support import add_episode, lock_fact
 from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.store import RunStore
 from personal.episodes import Episodes
@@ -40,7 +40,7 @@ class RoleMemoryTests(unittest.TestCase):
 
     def test_locked_fact_cannot_be_corrected_or_forgotten_by_her(self):
         ident = self.memory.add('报告先给结论，再给依据', 'asserted_by_user', kind='preference')
-        self.memory.set_mark(ident, 'locked', True)
+        lock_fact(self.memory, ident)
         t = self.turn('请把报告先给结论更正为：报告先给详细证据')
         self.assertEqual(t.call('memory_propose', {'operation': 'correct', 'text': '报告先给详细证据',
             'evidence_quote': '报告先给详细证据', 'fact_id': ident, 'expected_version': 1,
@@ -82,10 +82,10 @@ class RoleMemoryTests(unittest.TestCase):
         kept = self.memory.add('我养了一只橘猫', 'confirmed_by_user', evidence=[shared])
         target = self.memory.add('可能常在晚上写代码', 'inferred_hypothesis', evidence=[shared])
         forget = {'operation': 'forget', 'fact_id': target, 'expected_version': 1}
-        self.memory.set_mark(kept, 'locked', True)
+        lock_fact(self.memory, kept)
         self.assertEqual(self.turn('忘掉晚上写代码那条', 'locked').call('memory_propose', forget)['error']['code'], 'memory_locked')
         self.approve.assert_not_called()
-        self.memory.set_mark(kept, 'locked', False)
+        self.db.execute('UPDATE fact_marks SET locked=0')
         grown = lambda *a, **k: self.memory.add('周末去爬山', 'inferred_hypothesis', evidence=[shared]) and {}
         self.approve.side_effect = grown
         self.assertEqual(self.turn('忘掉晚上写代码那条', 'grown').call('memory_propose', forget)['error']['code'],

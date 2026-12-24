@@ -43,6 +43,23 @@
   line-height: var(--ef-lh-caption);
 }
 
+.more[data-size='disc'] > button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--ef-kit-round-disc);
+  color: var(--ef-hud-ink);
+  font-size: var(--ef-fs-body);
+}
+
+:global(html[data-kit]) .more[data-size='disc'] > button {
+  background: url('/game-ui/kit/btn_004_default_black.png') center / 100% 100% no-repeat;
+}
+
+.more[data-size='disc'] > button:hover {
+  filter: brightness(1.35);
+}
+
 /* The pointer finds the key anywhere in the 24 px square around it; hover lights that whole square. */
 .more > button::after {
   content: '';

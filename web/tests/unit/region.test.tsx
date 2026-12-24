@@ -13,14 +13,11 @@ const list = (d: string[]) => <p>{d.join()}</p>;
 const show = (q: RegionSource<string[]>, what = '会话') => <Region q={q} what={what}>{list}</Region>;
 const failed = (data?: string[]): RegionSource<string[]> => ({ status: 'error', data, error: new Error('后台没有响应'), dataUpdatedAt: data ? AT : 0 });
 
-it('a slow read counts the wait and offers 重试', () => {
+it('a slow read counts the wait, without a key that could not hurry it', () => {
   vi.useFakeTimers();
-  const refetch = vi.fn();
-  render(show({ status: 'pending', data: undefined, isFetching: true, refetch }));
+  render(show({ status: 'pending', data: undefined, isFetching: true, refetch: vi.fn() }));
   act(() => vi.advanceTimersByTime(12_000));
-  expect(screen.getByRole('status').textContent).toBe('仍在读取 │ 已等待 12 秒 │ 重试');
-  fireEvent.click(screen.getByRole('button', { name: '重试' }));
-  expect(refetch).toHaveBeenCalled();
+  expect(screen.getByRole('status').textContent).toBe('仍在读取会话 │ 已等待 12 秒');
 });
 
 it('a failed read keeps the old data, and the page says once why and from when it is', () => {
@@ -33,10 +30,24 @@ it('a failed read keeps the old data, and the page says once why and from when i
   expect(screen.getByText('新对话')).toBeTruthy();
 });
 
-it('a failed read without data says why in the page language and offers 重试', () => {
+it.each([
+  ['agentd refuses it', new AgentdCallError(404, 'not_found', undefined, null, 'not_found'), '', false],
+  ['agentd did not answer in time', new AgentdCallError(0, 'timeout', undefined, null, 'timeout'), '', true],
+])('a failed read says why, and offers 重试 only where it helps: %s', (_name, error, why, helps) => {
   const refetch = vi.fn();
-  render(show({ ...failed(), error: new AgentdCallError(0, 'offline', 'agentd is unreachable', null, 'agentd is unreachable'), refetch }));
-  expect(screen.getByRole('alert').textContent).toBe('无法读取会话：后台服务未运行 │ 重试');
-  fireEvent.click(screen.getByRole('button', { name: '重试' }));
-  expect(refetch).toHaveBeenCalled();
+  render(<PageIssues>{show({ ...failed(), error, refetch })}</PageIssues>);
+  const bar = screen.getByRole('alert');
+  expect(bar.textContent).toContain(`读取会话失败：${why}`);
+  const retry = screen.queryByRole('button', { name: '重试' });
+  expect(retry != null).toBe(helps);
+  if (retry) fireEvent.click(retry);
+  expect(refetch).toHaveBeenCalledTimes(helps ? 1 : 0);
+});
+
+it('while agentd is away the page says so once: a section keeps its data, and one without any is neither busy nor failed', () => {
+  render(<PageIssues offline>{show({ ...failed(), error: new AgentdCallError(0, 'offline', undefined, null, 'offline') })}{show(failed(['新对话']))}</PageIssues>);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  expect(screen.getByText('新对话')).toBeTruthy();
 });

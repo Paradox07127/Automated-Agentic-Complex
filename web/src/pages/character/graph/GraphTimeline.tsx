@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type ChainEdit } from '../../../bridge';
+import { getBridge } from '../../../bridge';
 import type { Toast } from '../../../shell/feedback';
 import { useLivePreview } from '../../../features/character/usePreview';
 import { Btn, Icon, IconBtn } from '../../../ui';
@@ -19,7 +19,6 @@ interface GraphTimelineProps {
   character: string;
   g: MotionGraph;
   ix: GraphIndex;
-  edits: ChainEdit[];
   /** Clip → the user's blend into it in seconds, which wins over the pack's. */
   blends: Record<string, number>;
   nodes: GraphNode[];
@@ -48,7 +47,7 @@ interface Block {
 const at = (t: number, span: number): CSSProperties => ({ '--f': t / span }) as CSSProperties;
 const wide = (t: number, span: number): CSSProperties => ({ '--w': t / span }) as CSSProperties;
 
-export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, picked, nameOf, blocked, toast }: GraphTimelineProps) {
+export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, nameOf, blocked, toast }: GraphTimelineProps) {
   const { t } = useTranslation(['motions', 'character']);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   // A new request shows her idle again: the shell has no pause for a sequence, so this is what stops one.
@@ -75,12 +74,12 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  // What the lanes draw: worked out again only when the chain or its edits change, not on each frame of the playhead.
+  // What the lanes draw: worked out again only when the chain changes, not on each frame of the playhead.
   const lanes = useMemo(() => {
     if (chain == null) return null;
     const segs = nodes.flatMap((n) => (n.ref.kind === 'seg' && n.ref.chain === chain ? [{ id: n.id, ref: n.ref }] : []));
     if (segs.length === 0) return null;
-    const js = chainJoints(g, ix, chain, edits).junctions;
+    const js = chainJoints(g, ix, chain).junctions;
     const entry = js.find((j) => j.where === 'entry');
     const exit = js.find((j) => j.where === 'exit');
     const inner = js.filter((j) => j.where === 'inner');
@@ -123,7 +122,7 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
     const note = t('graph.tl.note', { from: from ?? '', name: nameOf(chain), segs: segs.length <= 9 ? t(`graph.tl.count.${segs.length}` as 'graph.tl.count.1') : String(segs.length), back: rest ? baseLabel(rest.base) : '' });
     const sequence = { clips: blocks.map((b) => b.clip), blend_s: blocks.slice(1).map((b) => Math.min(BLEND_MAX, b.blend)) };
     return { blocks, total: clock, totalText, joints, span, ticks, path, note, sequence, plan: JSON.stringify([sequence, clock]) };
-  }, [g, ix, chain, edits, blends, nodes, t, nameOf]);
+  }, [g, ix, chain, blends, nodes, t, nameOf]);
   // A new chain, or an edit of this one, ends the run: the playhead and the stage play the path as it was.
   const plan = lanes?.plan;
   useEffect(() => {

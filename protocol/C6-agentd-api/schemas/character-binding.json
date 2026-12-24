@@ -153,12 +153,32 @@
             }
           },
           "additionalProperties": false
+        },
+        "user_title": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "fact_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "text",
+            "fact_id"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
         "overrides",
         "source",
-        "defaults"
+        "defaults",
+        "user_title"
       ],
       "additionalProperties": false
     }
@@ -204,6 +224,10 @@
               "when": "接下任务时。"
             }
           ]
+        },
+        "user_title": {
+          "text": "管理员",
+          "fact_id": null
         }
       }
     }

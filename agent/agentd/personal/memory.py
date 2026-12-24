@@ -9,7 +9,6 @@ import time
 import unicodedata
 import uuid
 
-from infra import localtime
 from observation.blacklist import judges
 from personal.episodes import SELECT as SELECT_EPISODE, _hidden as episode_hidden
 from personal.history import match_query, terms
@@ -19,7 +18,6 @@ TRUSTED = ("asserted_by_user", "confirmed_by_user")
 OBSERVED = ("observed_context", "inferred_hypothesis")
 COLUMNS = ("fact_id", "version", "kind", "text", "source", "evidence", "occurred_at", "recorded_at", "last_used_at",
            "reinforcement", "reinforced_at", "owner")
-STALE_AFTER = 30 * 86400  # seconds since its last use, or its recording
 # N.E.K.O. memory/evidence.py (Apache-2.0) EVIDENCE_REIN_HALF_LIFE_DAYS = 30; there is no disputation signal here.
 REINFORCE_HALF_LIFE = 30 * 86400
 RELEVANT = 0.15  # one bigram shared with a fact of up to six bigrams
@@ -364,13 +362,17 @@ class Memory:
                 learned.setdefault(source_id, []).append({"id": fact_id, "text": text})
         return learned
 
-    def title(self):
+    def name(self):
+        """(fact_id, text) of what every character calls the user, or None."""
         with self.lock:
-            row = self.db.execute(f"SELECT text FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
-                                  f" WHERE kind = 'name' AND state = 'active' AND owner IS NULL AND COALESCE(m.quiet, 0) = 0"
-                                  f" AND source IN ({', '.join('?' * len(TRUSTED))}) ORDER BY recorded_at DESC, f.id DESC",
-                                  TRUSTED).fetchone()
-        return None if row is None else row[0]
+            return self.db.execute(f"SELECT f.fact_id, text FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
+                                   f" WHERE kind = 'name' AND state = 'active' AND owner IS NULL AND COALESCE(m.quiet, 0) = 0"
+                                   f" AND source IN ({', '.join('?' * len(TRUSTED))}) ORDER BY recorded_at DESC, f.id DESC",
+                                   TRUSTED).fetchone()
+
+    def title(self):
+        name = self.name()
+        return None if name is None else name[1]
 
     def visible(self, character_id):
         return self._records('active', where=" AND (owner IS NULL OR owner=?)", args=(character_id,))
@@ -402,17 +404,16 @@ class Memory:
         if owner is not None:
             where, args = " AND owner IS ?", (_fact_owner(owner),)
         with self.lock:
-            rows = self.db.execute(f"SELECT {', '.join('f.' + c for c in COLUMNS)}, COALESCE(m.locked, 0),"
-                                   f" COALESCE(m.quiet, 0) FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
+            rows = self.db.execute(f"SELECT {', '.join('f.' + c for c in COLUMNS)}, COALESCE(m.quiet, 0)"
+                                   f" FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
                                    f" WHERE state = ?{where} ORDER BY recorded_at, id", (state,*args)).fetchall()
-            facts = [dict(zip((*COLUMNS, "locked", "quiet"), row)) for row in rows]
+            facts = [dict(zip((*COLUMNS, "quiet"), row)) for row in rows]
             hidden = self._judge([(fact["source"], fact["evidence"]) for fact in facts])
             facts = [fact for fact in facts if not hidden(fact["source"], fact["evidence"])]
         now = self.clock()
         for fact in facts:
-            fact["locked"], fact["quiet"] = bool(fact["locked"]), bool(fact["quiet"])
+            fact["quiet"] = bool(fact["quiet"])
             fact["evidence"] = [ref for ref in json.loads(fact["evidence"]) if not ref.startswith(WINDOWS)]
-            fact["stale"] = (fact["last_used_at"] or fact["recorded_at"]) < now - STALE_AFTER
             fact["score"] = fact.pop("reinforcement") * \
                 0.5 ** (max(0, now - (fact.pop("reinforced_at") or now)) / REINFORCE_HALF_LIFE)
         return facts
@@ -447,19 +448,13 @@ class Memory:
         return list(dict.fromkeys(line_id for line_id, in rows))
 
     def uses(self):
-        midnight = localtime.midnight(self.clock())
         with self.lock:
-            totals = self.db.execute(
-                "SELECT fact_id, COUNT(DISTINCT CASE WHEN used_at >= ? THEN line_id END), COUNT(DISTINCT line_id),"
-                " MAX(CASE WHEN mode = 'injected' THEN used_at END), MAX(CASE WHEN mode = 'mentioned' THEN used_at END)"
-                " FROM fact_uses GROUP BY fact_id", (midnight,)).fetchall()
+            totals = self.db.execute("SELECT fact_id, COUNT(DISTINCT line_id) FROM fact_uses GROUP BY fact_id").fetchall()
             recent = self.db.execute(
                 "SELECT fact_id, line_id, used_at, mode FROM (SELECT fact_id, line_id, used_at, mode,"
                 " ROW_NUMBER() OVER (PARTITION BY fact_id ORDER BY used_at DESC, rowid DESC) AS n FROM fact_uses)"
                 " WHERE n <= ? ORDER BY fact_id, n", (RECENT_USES,)).fetchall()
-        found = {fact_id: {"uses_today": today, "use_count": count, "last_injected_at": injected,
-                           "last_mentioned_at": mentioned, "recent_uses": []}
-                 for fact_id, today, count, injected, mentioned in totals}
+        found = {fact_id: {"use_count": count, "recent_uses": []} for fact_id, count in totals}
         for fact_id, line_id, at, mode in recent:
             found[fact_id]["recent_uses"].append({"line_id": line_id, "at": at, "mode": mode})
         return found
@@ -537,24 +532,12 @@ class Memory:
             self.revision += 1
         return deleted
 
-    def versions(self, fact_id):
+    def set_quiet(self, fact_id, on):
         with self.lock:
             if not self._live(fact_id):
                 raise KeyError(fact_id)
-            rows = self.db.execute("SELECT version, text, source, changed_by, recorded_at, evidence, state FROM facts"
-                                   " WHERE fact_id = ? AND text IS NOT NULL ORDER BY version", (fact_id,)).fetchall()
-            hidden = self._judge([(row[2], row[5]) for row in rows])
-            rows = [row for row in rows if not hidden(row[2], row[5])]
-            if not any(row[6] in ("active", "candidate") for row in rows):
-                raise KeyError(fact_id)
-        return [dict(zip(("version", "text", "source", "by", "at"), row[:5])) for row in rows]
-
-    def set_mark(self, fact_id, mark, on):
-        with self.lock:
-            if not self._live(fact_id):
-                raise KeyError(fact_id)
-            self.db.execute("INSERT OR IGNORE INTO fact_marks (fact_id) VALUES (?)", (fact_id,))
-            self.db.execute(f"UPDATE fact_marks SET {mark} = ? WHERE fact_id = ?", (int(on), fact_id))
+            self.db.execute("INSERT INTO fact_marks (fact_id, quiet) VALUES (?, ?)"
+                            " ON CONFLICT (fact_id) DO UPDATE SET quiet = excluded.quiet", (fact_id, int(on)))
             self.db.commit()
 
     def _live(self, fact_id):
@@ -562,6 +545,7 @@ class Memory:
                                (fact_id,)).fetchone() is not None
 
     def _locked(self, fact_id):
+        """The user locked it in an earlier version: only the user changes or deletes it."""
         row = self.db.execute("SELECT locked FROM fact_marks WHERE fact_id = ?", (fact_id,)).fetchone()
         return row is not None and row[0] == 1
 

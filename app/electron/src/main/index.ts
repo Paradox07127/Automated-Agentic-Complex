@@ -30,7 +30,7 @@ import { Inbox, MENU_ROUTES, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
 import { PageSession } from '../common/page.ts';
-import { PLUGIN_IDS, pluginsInUse, readsOn, shellPlan, type Subsystem } from '../common/plugins.ts';
+import { oneChatSwitch, PLUGIN_IDS, pluginsInUse, readsOn, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
@@ -38,7 +38,7 @@ import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
 import { wishFile } from './component-wishes.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
-import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
+import { captureMode, current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
@@ -57,7 +57,7 @@ import { settingsCommands } from './commands/settings.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
 import { compose, type Composition } from './components.ts';
 import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, onceConfigLoads, quitAfterFromArgs, supportDirOf, unloadedConfig,
+  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig, watchConfig,
 } from './config.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
@@ -306,6 +306,8 @@ function childCharacter(c: Config): string {
 const config = ((): Config => {
   try {
     if (bootstrapError !== null) throw bootstrapError;
+    const moved = oneChatSwitch(peekObject());
+    if (moved) configStore.update(configPath, () => moved);
     try {
       configStore.update(configPath, foldSettingRows);
     } catch (e) {
@@ -325,8 +327,19 @@ const config = ((): Config => {
 const configError = runtime.snapshot().config_error;
 /** Opens the main window, as it was open before the restart below. */
 const SHOW_MAIN = '--show-main';
-// Every part takes the config it was made with, so a config.json put right starts the app again; nothing of it runs yet.
-if (configError !== null && bootstrapError === null) onceConfigLoads(configPath, readConfig, () => {
+if (bootstrapError === null) watchConfig(configPath, readConfig, configError, (error) => {
+  if (error !== null) companionLog(`ERROR config ${error}`);
+  if (configError === null) {
+    runtime.set({ configBroke: error });
+    // The pages read what is saved again.
+    settingsChanges.send({ ids: [] });
+    return;
+  }
+  if (error !== null) {
+    runtime.set({ configError: error });
+    return;
+  }
+  // Every part takes the config it was made with, so a config.json put right starts the app again; nothing of it runs yet.
   companionLog('config.json loads again: restarting');
   const args = process.argv.slice(1).filter((arg) => arg !== SHOW_MAIN);
   app.relaunch({ args: mainWindow.window?.isVisible() ? [...args, SHOW_MAIN] : args });
@@ -387,7 +400,7 @@ const reports = rendererReports({
   withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({
-  desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
+  desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text, receipt) => desktop!.notice(text, receipt) },
   importMotion: (files) => importMotion(mainCtx!, async () => files),
   dance: (paths) => opsDance(mainCtx!, openMainAt)(paths),
 });
@@ -935,7 +948,7 @@ const helperDisplays = traits().helperSharesDisplays ? new HelperDisplays({
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
   log: companionLog,
 }) : null;
-const avatarExcluded = () => traits().rendererExcludesCapture && readObject().hide_on_screen_capture !== false;
+const avatarExcluded = () => traits().rendererExcludesCapture && captureMode(readObject()) === 'always';
 protectOverlays(avatarExcluded);
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
@@ -1479,6 +1492,7 @@ function startDesktop(): void {
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink.hidden,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
+    systemNotes: () => readObject().system_notifications !== false,
     remindersRoute: () => remindersRoute(pluginsNow()),
     covers: () => (hostLink.coveredBy ?? []).map((b) => space.rectFromC3(b)),
     reserved: () => collaborationAreas().map(area => area.frame),
@@ -1532,7 +1546,7 @@ function startDesktop(): void {
   });
   drops.desktopReady();
   desktop.start();
-  desktop.source.onCount = (n) => menus.pendingApprovalsChanged(n);
+  desktop.onWaiting = (n) => menus.waitingChanged(n);
   desktop.source.onVoiceDownload = () => void pushToTalk?.download();
   if (agentdState.kind === 'running') desktop.agentd(true);
 }

@@ -19,6 +19,16 @@ export const Tail = ({ to }: { to: TailSide }) => to && (
   </svg>
 );
 
+/** ✕ that folds the card into the status mark. */
+export function FoldKey({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation('surfaces');
+  return (
+    <span data-region="">
+      <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={onClick} />
+    </span>
+  );
+}
+
 interface ConfirmCardProps {
   card: ApprovalStackItem;
   /** The other approvals waiting behind this one. */
@@ -55,11 +65,7 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
         title={more > 0 ? `${unmasked(v.title)} │ ${t('confirm.more', { count: more })}` : unmasked(v.title)}
         aside={secondsLeft != null && <span role="timer" data-urgent={isUrgent(secondsLeft) || undefined}>{t('confirm.secondsLeft', { s: Math.ceil(secondsLeft) })}</span>}
         tail={<Tail to={tail} />}
-        close={
-          <span data-region="">
-            <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={() => act({ type: 'collapse', id: card.id })} />
-          </span>
-        }
+        close={<FoldKey onClick={() => act({ type: 'collapse', id: card.id })} />}
         actions={
           <>
             {deny && (

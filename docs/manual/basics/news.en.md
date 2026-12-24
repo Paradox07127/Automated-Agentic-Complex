@@ -34,7 +34,7 @@ First type what you're looking for in "Search the manual". A page about a featur
 | Show me how | Points things out on screen step by step. Only some pages have it |
 | Read the rest on the website | Opens a fuller version in your browser. Only some pages have it |
 
-"Let the Operator set it up" answers with your model and is billed like a normal chat. When you ask her to change a setting, she changes it at once, and an "Undo" button appears under her reply. When no chat engine is available ("AI Chat" and "External AI Engines" are both off), this button first takes you to connect a model.
+"Let the Operator set it up" answers with your model and is billed like a normal chat. When you ask her to change a setting, she changes it at once, and an "Undo" button appears under her reply. When no chat engine is available ("AI Chat" is off), this button first takes you to connect a model.
 
 The whole manual is also on the [docs website](https://paradox07127.github.io/Automated-Agentic-Complex), which you can read on your phone too.
 

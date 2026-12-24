@@ -11,7 +11,7 @@ import { hashQuery } from '../../ui/pageQuery';
 const SIZES: Record<LogSourceId, [string, number]> = {
   agentd: ['agentd.log', 1_240_000], companion: ['companion.log', 78_300], avatar: ['avatar.log', 529_400], helper: ['helper.log', 0],
   services: ['services.log', 3_100], voiceBreeze: ['breeze_cpp/logs/server.out', 466_000], voice: ['gsv_cpp/logs/server.out', 130_000], voiceText: ['gsv_cpp/logs/sidecar.out', 9_000],
-  ui: ['ui.log', 5_000], motion: ['motion.jsonl', 214_400],
+  ui: ['ui.log', 5_000],
 };
 const ORDER = Object.keys(SIZES) as LogSourceId[];
 
@@ -32,7 +32,6 @@ function seed(): Row[] {
     L('voice', ago(4116), 'info', '[gsv_server] loading default voice from voice-base/gsv-v5-9bee803 (device=gpu:0)...'),
     L('voice', ago(4114), 'info', '[gsv_server] engine ready (default, 1754 ms)'),
     L('voice', ago(4114), 'info', '[gsv_server] listening on http://127.0.0.1:56182'),
-    L('motion', ago(4090), 'dbg', 'think · relax_loop → idle · 0.72 s'),
     L('avatar', ago(3600), 'dbg', 'AAC_HOSTLINK fps=60 p95=15.6ms gpu=6.1ms'),
     L('companion', ago(3118), 'warn', 'permissions: automation not granted; browser url and run in terminal disabled'),
     L('agentd', ago(1650), 'err', 'agentd: ritual settle failed: TimeoutError'),
@@ -41,7 +40,6 @@ function seed(): Row[] {
     L('agentd', ago(1649), 'info', 'agentd: ritual will retry at 14:10'),
     L('ui', ago(1078), 'err', "#/memory · TypeError: Cannot read properties of undefined (reading 'facts')", ['at FactList (memory/FactList.tsx:58:21)',
       'at renderWithHooks (react-dom.js:15486:18)', 'at mountIndeterminateComponent (react-dom.js:20103:13)', 'at beginWork (react-dom.js:21626:16)']),
-    L('motion', ago(1020), 'dbg', 'idle · idle → sit_window_top · 1.10 s'),
     L('voice', ago(600), 'info', '[tts-stream 392ad9bf-19] voice=default segs=2 phones=40 | g2p 973 prep 0 bert 400 ar 1343 synth 762 | total 3493 ms'),
     L('voice', ago(420), 'err', '[tts-stream 392ae791-20] error: out of memory while streaming (after 812 ms)'),
     L('companion', ago(370), 'warn', 'helper: hello timed out after 5s; retrying'),
@@ -63,7 +61,6 @@ function seed(): Row[] {
       rows.push(L('avatar', end - 30, 'info', 'AAC_HOSTLINK playback interrupted reason=ptt'));
     }
     if (t.result !== 'open') rows.push(L('agentd', end, 'info', `turn ${t.turn_id.slice(0, 4)} settled state=${t.turn_state ?? t.result}`));
-    if (t.result === 'ok' && t.producers.includes('avatar')) rows.push(L('motion', end - 300, 'dbg', 'acknowledge · think → relax · 0.68 s'));
   }
   return rows.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
 }
@@ -72,7 +69,6 @@ const STREAM: Array<[LogSourceId, LogLevel, string]> = [
   ['avatar', 'dbg', 'AAC_HOSTLINK fps=60 p95=15.7ms gpu=6.0ms'],
   ['companion', 'info', 'hostlink: heartbeat ok rtt=4ms'],
   ['agentd', 'info', 'feed seq=18431 line partial lane=side'],
-  ['motion', 'dbg', 'think · think → relax · 0.68 s'],
   ['companion', 'info', 'supervisor: STATUS agentd=running'],
 ];
 

@@ -18,7 +18,6 @@ interface EditorProps {
   scopes: Choice[] | null | undefined;
   conversations: Choice[] | null | undefined;
   /** Reads the scopes and conversations again. */
-  onRetry: () => void;
   canPick: boolean;
   /** Gives her one more folder to read and picks it. */
   onAddScope: () => void;
@@ -38,17 +37,9 @@ function Row({ label, note, top, children }: { label: string; note?: string; top
   );
 }
 
-function Pick({ label, value, options, onChange, missing, onRetry }: { label: string; value: string | null; options: Choice[] | null | undefined; onChange: (v: string | null) => void; missing: string; onRetry: () => void }) {
-  const { t } = useTranslation(['tasks', 'common']);
-  if (options === null)
-    return (
-      <>
-        <span className={styles.err}>{t('editor.unread')}</span>
-        <Btn size="sm" variant="ghost" onClick={onRetry}>
-          {t('common:actions.retry')}
-        </Btn>
-      </>
-    );
+function Pick({ label, value, options, onChange, missing }: { label: string; value: string | null; options: Choice[] | null | undefined; onChange: (v: string | null) => void; missing: string }) {
+  const { t } = useTranslation('tasks');
+  if (options === null) return <span className={styles.err}>{t('editor.unread')}</span>;
   return (
     <span className={styles.dd}>
       <select aria-label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
@@ -65,7 +56,7 @@ function Pick({ label, value, options, onChange, missing, onRetry }: { label: st
   );
 }
 
-export function Editor({ draft: d, dirty, onChange, scopes, conversations, onRetry, canPick, onAddScope, problem, now }: EditorProps) {
+export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPick, onAddScope, problem, now }: EditorProps) {
   const { t } = useTranslation(['tasks', 'settings']);
   const set = (patch: Partial<EditDraft>) => onChange({ ...d, ...patch });
   const title = d.scheduleId ? t('editor.title.edit') : t('editor.title.new');
@@ -134,13 +125,13 @@ export function Editor({ draft: d, dirty, onChange, scopes, conversations, onRet
             </Row>
           )}
           <Row label={t('editor.scope')} note={t('editor.scopeNote.repeat')}>
-            <Pick label={t('editor.scope')} value={d.scopeId} options={scopes} missing={t('editor.noScope')} onChange={(v) => set({ scopeId: v })} onRetry={onRetry} />
+            <Pick label={t('editor.scope')} value={d.scopeId} options={scopes} missing={t('editor.noScope')} onChange={(v) => set({ scopeId: v })} />
             <Btn size="sm" variant="ghost" icon="folder" disabled={!canPick} disabledReason={t('create.noPicker')} onClick={onAddScope}>
               {t('settings:scope.add')}
             </Btn>
           </Row>
           <Row label={t('editor.conv')}>
-            <Pick label={t('editor.conv')} value={d.conversationId} options={conversations} missing={t('editor.noConv')} onChange={(v) => set({ conversationId: v })} onRetry={onRetry} />
+            <Pick label={t('editor.conv')} value={d.conversationId} options={conversations} missing={t('editor.noConv')} onChange={(v) => set({ conversationId: v })} />
           </Row>
         </div>
         <div className={styles.preview}>

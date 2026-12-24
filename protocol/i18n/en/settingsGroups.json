@@ -70,7 +70,6 @@
     "cancelLogin": "Cancel Sign-In",
     "logoutFailed": "Couldn’t sign out: {{error}}",
     "signedIn": "Signed in",
-    "notSignedIn": "Not signed in",
     "token": "Token",
     "notReadBackend": "The background service’s settings haven’t been read yet",
     "readBackendFailed": "Couldn’t read the background service’s settings: {{error}}. Leave this page and come back to try again",
@@ -197,7 +196,6 @@
     "scaleUnsupported": "Couldn’t change the Operator’s size: this version doesn’t support it yet",
     "scaleNoReply": "Couldn’t change the Operator’s size: the Operator isn’t responding. In the tray menu, click “Restart Background Service and Operator”, then try again",
     "size": "Operator Size",
-    "readFailed": "Couldn’t read the settings: {{error}}",
     "none": "No settings available right now",
     "restarting": "Restarting the Operator view…",
     "restartFailed": "Couldn’t restart the Operator view: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
@@ -327,7 +325,7 @@
       "memory": "Memories, chat history, captured and generated motions",
       "tasks": "Task history, activity and observation records",
       "logs": "Chat turn steps and background logs",
-      "note": "Settings and API Keys are kept.",
+      "note": "Settings and API Keys are kept. The background service restarts by itself, which stops any task, shared screen, spoken line or card game under way.",
       "confirm": "Delete All",
       "done": "All local data deleted",
       "failed": "Couldn’t delete all local data: {{reason}}. Close anything else using the app’s data and try again; if it keeps failing, copy the diagnostic info in About"
@@ -395,7 +393,7 @@
     },
     "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
     "capHide": {
-      "windows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer); saving restarts the Operator once to apply it",
+      "windows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. Changing this restarts the Operator once",
       "mac": "Hides once automatically when screen recording or sharing is detected",
       "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
       "subtitle": "The Operator and bubbles stay out of recordings and shares",
@@ -479,10 +477,7 @@
   "kernel": {
     "offHint": "Turn this on to set the AI engine, account and model",
     "readingState": "Reading AI engine status…",
-    "loginHead": "Sign-In",
     "status": {
-      "restartToUse": "Usable after restarting the background service",
-      "offWillEnable": "Off; picking it turns it on",
       "unavailable": "Unavailable",
       "ready": "Ready",
       "notReady": "Not ready"
@@ -490,20 +485,17 @@
     "notDetected": "Not found",
     "install": "{{name}} wasn’t found on this computer, so it can’t be picked yet. Install it by running the command below in a terminal (Node.js must be installed first), then click “Check Again”.",
     "noLogin": "No sign-in needed",
-    "piNoConnection": "No service provider or key set",
     "acct": {
       "dshKey": "Uses the DeepSeek API Key saved below",
       "dshLogin": "Uses the account signed in to the DeepSeek app",
       "api_key": "Uses the API Key saved below (billed by usage)",
-      "product_login": "Signs in separately inside the app, apart from the terminal CLI’s sign-in",
-      "own": "Uses the AI engine’s own sign-in",
-      "info": "Reuse CLI Sign-In uses the account already signed in to the terminal; Sign In in App signs in separately inside the app without touching the terminal setup; Use API Credentials uses the API Key saved below (billed by usage)."
+      "own": "Uses whichever sign-in works, and says so above",
+      "info": "A ChatGPT account can be signed in to Codex in the terminal, to Codex in this app, or to Pi; any one of them is enough. Another one is used only while the one you picked is signed out, and never a pay-per-use API key. Use API Credentials uses the key saved below (billed by usage)."
     },
     "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent, you can sign in here",
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
     "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota. App Default: your chats use the AI engine’s own setting, and lines she starts herself use Low, which is faster and cheaper.",
     "pickAcpFirst": "Pick an ACP agent first",
-    "perMillion": "per million tokens",
     "usedUsd": "Spent today",
     "usedTokens": "Tokens used today",
     "capBad": "Not saved: a limit must be more than 0. Enter a number above 0, or clear the box for no limit",
@@ -522,7 +514,6 @@
     "costTokens": "Tokens used today",
     "costSection": "Usage Limit",
     "run": "Run",
-    "llmSection": "Self-Hosted Model API",
     "state": {
       "done": "Done",
       "stop": "Action needed",
@@ -548,16 +539,11 @@
     "today": "Today {{used}} / cap {{cap}}",
     "todayNoCap": "Today {{used}} │ no cap set",
     "noUsage": "Today's use not read",
-    "agentdOff": "The background service is not running: the settings above in Who Answers, Account, Model, Usage Limit and Run can't be changed for now. The self-hosted model API is kept in this computer's config, not in the service, and stays editable.",
-    "localPreset": {
-      "title": "Local Model Presets",
-      "desc": "Use an Ollama or LM Studio server running on this computer, without typing its address and auth",
-      "fillOllama": "Use Ollama",
-      "fillLmStudio": "Use LM Studio",
-      "guide": "Setup Guide",
-      "info": "Install Ollama (ollama.com) or LM Studio first, download a model in it and keep it running on this computer. Everyday chat (7B–9B quantized) needs 16 GB unified memory or 8 GB VRAM; screen reading and tool use (14B–32B) need 32 GB unified memory or 16–24 GB VRAM. The Setup Guide has every step.",
-      "saved": "Now using the local {{name}} address ({{url}}). Refresh the model list.",
-      "savedCleared": "Now using the local {{name}} address ({{url}}). Cleared the model ID “{{model}}”, since the new address may not have that model. Refresh the model list, then pick a model."
+    "using": "{{saved}} is signed out, so {{now}} is used for now",
+    "way": {
+      "pi": "the app’s ChatGPT account ({{name}})",
+      "cli": "{{name}}’s own sign-in",
+      "app": "the {{name}} account signed in within the app"
     }
   },
   "kernelAcp": {
@@ -600,10 +586,8 @@
       "native_resume": "Native session resume",
       "native_computer_use": "Native computer control"
     },
-    "current": "Current AI Engine",
     "notReady": "Not ready: {{reason}}",
     "autoSelected": "Auto-selected",
-    "supportsOf": "What {{name}} supports",
     "supports": "Supports",
     "noFeatures": "Save and refresh to see what this engine supports",
     "busy": "A task is running; switching engines or changing settings will interrupt it"
@@ -612,14 +596,14 @@
     "openedDeepseek": "Opened the DeepSeek app. Sign in there",
     "openedBrowser": "Opened the sign-in page in your browser. Finish signing in there",
     "pendingDeepseek": "Finish signing in in the DeepSeek app, then come back",
-    "notYet": "Not signed in yet",
     "failedUnknown": "Sign-in didn’t finish, for an unknown reason. Sign in again; if it still fails, copy diagnostic info in Settings › About",
     "relogin": "Sign In Again",
     "login": "Sign In",
     "reloginWith": "Sign In Again: {{method}}",
     "loginWith": "Sign In: {{method}}",
     "loggedOut": "Signed out",
-    "logout": "Sign Out"
+    "logout": "Sign Out",
+    "note": "Signs in within the app, apart from the sign-in in the terminal"
   },
   "kernelPi": {
     "toolMissing": {
@@ -647,26 +631,11 @@
     "notStarted": "Not started",
     "tasksOff": "Available once Tasks & Schedules is on"
   },
-  "kernelRoutes": {
-    "purpose": {
-      "chat": "Chat",
-      "background": "Background Tasks",
-      "judge": "Proactive Judgment",
-      "understand": "Screen Understanding",
-      "memory": "Memory and Logs",
-      "computer": "Computer Control"
-    },
-    "withheld": "{{names}}: their own tools can’t be turned off, so they only do chat and computer control",
-    "nameJoin": ", ",
-    "followMain": "Same as Main Engine",
-    "label": "By Purpose",
-    "purposeHead": "Purpose",
-    "effort": "Effort",
-    "sameAsMain": "Same as main engine",
-    "modelOf": "{{purpose}} model",
-    "kernelOf": "{{purpose}} AI engine",
-    "effortOf": "{{purpose}} effort",
-    "appDefault": "App default"
+  "background": {
+    "withheld": "{{names}} cannot turn off their own tools, so they take no background work",
+    "desc": "Used for background tasks, deciding when to speak, reading the screen, memory and briefs; chat and computer control use the AI engine above",
+    "followMain": "Same as AI Engine",
+    "model": "Name of the model for background work"
   },
   "keys": {
     "desc": {
@@ -700,8 +669,6 @@
     "piCatalog": "{{name}} (Pi catalog)",
     "piUserKey": "{{name}} (Pi catalog: key from your Pi config)",
     "noKeyNeeded": "Local connections need no key",
-    "keySavedIn": "The key is saved in Settings › AI Engine › Self-Hosted Model API",
-    "fillIn": "Enter the address and API Key in Settings › AI Engine › Self-Hosted Model API",
     "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens. App Default answers without extra thinking on the built-in engine.",
     "servedWindow": "This model can now read {{n}} tokens at once",
     "servedWindowSmall": "That is too few for her character notes to fit: in Ollama’s settings, raise Context length to 16384 or more"
@@ -730,7 +697,6 @@
     "keysDesc": "Counts presses only, not which keys",
     "notSaved": "Didn’t save “{{label}}”: {{error}}",
     "unreadTitle": "{{label}}: the background setting hasn’t been read yet",
-    "unreadFailed": "Couldn’t read “{{label}}”: {{error}}. Click “Retry” to read it again",
     "unread": "Not read",
     "agentdOffRo": "The background service isn’t running, so this is read-only for now",
     "wintextDesc": "Reads the text visible in the front window",
@@ -745,7 +711,7 @@
     "shotDesc": "Adds a screenshot when Read My Screen, chat or Computer Control reads a window",
     "shotInfo": "Captures the window only when you use Read My Screen, or ask in chat to look at or operate a window. When off, only text and buttons are read, so a window without readable content can’t be read or operated. Screenshots from Read My Screen count toward the daily limit; past it only text is sent. ",
     "bgshotDesc": "Captures the front window in the background when it has too little text",
-    "bgshotInfo": "When the front window has too little text, it is captured automatically and sent to the model that understands the screen (AI Engine › AI Engine by Purpose shows which one). Each one counts toward model usage and the daily screenshot limit. Screenshots stay on this computer for 2 hours. Turning this off also deletes the summaries and memories made from them. ",
+    "bgshotInfo": "When the front window has too little text, it is captured automatically and sent to the model that understands the screen (AI Engine › Model for Background Work shows which one). Each one counts toward model usage and the daily screenshot limit. Screenshots stay on this computer for 2 hours. Turning this off also deletes the summaries and memories made from them. ",
     "shotsUsed": "Sent in the last 24 hours: {{used}} / {{limit}}.",
     "briefWeekly": "Written after {{time}} each week for the week before",
     "briefHour": {
@@ -810,16 +776,12 @@
     "mocapTokenStored": "Optional; the service checks it only when one is set. The token is kept only in the background service and never shown again; save it again after changing the address",
     "mocapTokenLabel": "Motion capture service token",
     "mocapOff": "Video Motion Capture is off",
-    "mocapSaveFirst": "The test uses only the saved token. Save the token you typed, then test",
-    "llmKeyLabel": "Self-Hosted Model API Key",
-    "llmNeedPi": "To test, set the AI engine to Pi and the model provider to Compatible API",
-    "llmNotUsed": "Pi isn’t using this API right now"
+    "mocapSaveFirst": "The test uses only the saved token. Save the token you typed, then test"
   },
   "services": {
     "use": {
       "motion": "Generates the Operator’s motions",
-      "mocap": "For video motion capture",
-      "llm": "Used when Pi picks Compatible API"
+      "mocap": "For video motion capture"
     },
     "mode": {
       "off": "Off",
@@ -1046,7 +1008,7 @@
     "noSearch": "The current engine has no search of its own; set up a search service to use it",
     "searchVia": "Search: {{via}}",
     "fetchVia": "Read pages: {{via}}",
-    "readFailed": "Couldn’t read: {{error}}",
+    "codexSame": "With Codex, Search Only and Read Pages do the same: Codex’s own search already opens pages",
     "url": "Service Address",
     "key": "API Key"
   },

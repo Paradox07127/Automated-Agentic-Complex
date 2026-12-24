@@ -14,7 +14,6 @@
     "undoCorrect": "撤销更正",
     "task": "任务",
     "until": "至 {{time}}",
-    "taskUnread": "当前任务读取失败，30 秒内会自动重读",
     "deny": "否认",
     "ctx": "上下文"
   },

@@ -267,7 +267,7 @@ class ContextInputMixin:
                     and _url_host(identity[4]) and isinstance(body.get("title"), str)
                     and (body.get("bundle_id") is None or isinstance(body.get("bundle_id"), str))
                     and store.browser_capture_allowed() and not self.server.screen_paused()
-                    and not self.server.resetting and not store.blacklist.hides(body)):
+                    and not store.blacklist.hides(body)):
                 return self.json(200, {})
             links = body.get("links") if self.server.page_text_allowed() else None
             return self.json(200, self.server.live.browser_step(

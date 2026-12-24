@@ -23,7 +23,8 @@ Settings and Quit are at the top right. Quit asks you once first, because the ba
 
 | Menu item | What it does |
 | --- | --- |
-| Open Home, Chat, Recent Messages | Opens that page of the main window |
+| Open Home, Chat | Opens that page of the main window |
+| Recent Messages | Shows the latest ones; “View All” opens the inbox |
 | Show Operator, Hide Operator | Brings her back when she is hidden, or takes her off the desktop |
 | Reset Operator Position | Brings her back to the default position when she is off screen or hidden behind something |
 | Reset Desktop Panels | Use it when the [bubbles and cards](../her/bubble.md) are out of place |

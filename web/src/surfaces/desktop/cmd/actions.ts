@@ -7,7 +7,6 @@ import type { PluginId } from '../../../../../protocol/plugins/plugins.generated
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
-import { count, type DesktopPresence } from '../tags/presence';
 
 export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
@@ -58,7 +57,7 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
     // 半身 has one thing to place: back to the bottom of her screen. Her size is in 调整半身.
     s?.framing === 'bust' ? { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') }
       : { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
-    s?.plugins.some((p) => p === 'light_ai' || p === 'harness_bridge')
+    s?.plugins.includes('light_ai')
       ? { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'send', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } }
       : null,
     { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
@@ -186,7 +185,3 @@ export function poseItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** 待处理 in the console: questions and approvals in agentd's `/desktop/presence`, counting the rows past the first 3. */
-export function pendingCount(presence: DesktopPresence | null, live?: DesktopState['live']): number {
-  return (live?.on && live.pending ? 1 : 0) + count(presence, 'questions') + count(presence, 'approvals');
-}

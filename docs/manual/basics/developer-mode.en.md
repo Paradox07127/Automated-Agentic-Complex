@@ -74,11 +74,9 @@ Some rows only appear when the matching AI Engine is selected.
 | --- | --- |
 | Service Provider | Which service is used to call the model |
 | API URL | That service's API address. Only change it when you connect your own service |
-| AI Engine by Purpose | Use different models for chat, background work, judgments and so on |
 | Runtime Source | Use the Pi that comes with the app, or the Pi installed on your computer |
 | Pi Built-in Tools | Read only: whether each Pi tool can be used, and whether it needs your approval |
 | Executable | Where the AI Engine program is on your computer |
-| Input Price and Output Price for Unpriced Models | When a model has no public price, costs are estimated at these prices |
 
 ## Other extras
 

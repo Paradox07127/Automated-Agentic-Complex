@@ -110,26 +110,16 @@
   },
   "kernel": {
     "label": "{{name}} の準備状況",
-    "steps": {
-      "installed": "インストール済み",
-      "entry": "入口使用可",
-      "signedIn": "ログイン済み"
-    },
-    "builtinSdk": "内蔵",
-    "detected": "検出済み",
     "notDetected": "未検出",
     "noLogin": "ログイン不要",
     "signedIn": "ログイン済み",
-    "notSignedIn": "未ログイン",
-    "unreachable": "未到達",
     "reason": {
       "notInstalled": "実行ファイルが見つかりません。インストール後に「再検出」をクリックしてください",
       "noEntry": "AIエンジンの入口が使えません。ターミナルでこのコマンドラインツールを更新してから「再検出」をクリックしてください",
       "noLoginCommand": "自動ログインのコマンドがありません。ツールの説明に従ってログインしてから「再検出」をクリックしてください"
     },
     "runLead": "ターミナルで次を実行：",
-    "runInTerminal": "ターミナルで実行",
-    "switchTo": "{{name}} に切り替え"
+    "runInTerminal": "ターミナルで実行"
   },
   "task": {
     "stop": {
@@ -500,12 +490,13 @@
       "open_tasks": "タスクを開く"
     },
     "ask": "オペレーターに聞く",
-    "askDraft": "さっきエラーが出ました：{{reason}}（{{code}}）。何が起きていて、どう直せばいいですか？"
+    "askDraft": "さっきエラーが出ました：{{reason}}（{{code}}）。何が起きていて、どう直せばいいですか？",
+    "readsWhenBack": "復旧すると自動で読み込み直します"
   },
   "guides": {
     "localModels": {
       "title": "ローカルモデルと外部AIエンジンの接続",
-      "subtitle": "Ollama / LM Studio のワンクリックプリセット、または Claude Code / Codex をそのまま利用"
+      "subtitle": "Ollama や LM Studio などで動かすモデルのアドレスを入力するか、Claude Code / Codex をそのまま利用"
     },
     "motionImport": {
       "title": "外部モーション・ダンスプロジェクトと MMD の取り込み",

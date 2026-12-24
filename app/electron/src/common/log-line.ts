@@ -1,8 +1,6 @@
 // The log files 诊断's 日志 tab reads (`logs.*`), and their lines as time, level, text and continuation lines. The page names a
 // source by id, never by path.
-import type { LogLevel, LogLine, LogSourceId, ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
-import { asObject } from '../../../../protocol/ui-bridge/values.mts';
-import { parseJson } from './json.ts';
+import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (log.ts `webLogs`), `agentd` agentd's state dir
  *  (config.ts `agentdStateDir`), whose voice engines' stdout and stderr are `voiceBreeze`, `voice` (gsv_server) and
@@ -17,11 +15,7 @@ export const LOG_SOURCES: ReadonlyArray<{ id: LogSourceId; file: string; dir: 's
   { id: 'voice', file: 'gsv_cpp/logs/server.out', dir: 'agentd' },
   { id: 'voiceText', file: 'gsv_cpp/logs/sidecar.out', dir: 'agentd' },
   { id: 'ui', file: 'ui.log', dir: 'web' },
-  { id: 'motion', file: 'motion.jsonl', dir: 'support' },
 ];
-
-/** The Windows renderer writes no motion journal. */
-export const logSources = (platform: ShellPlatform) => LOG_SOURCES.filter((s) => s.id !== 'motion' || platform !== 'windows');
 
 export const isLogSource = (v: unknown): v is LogSourceId => LOG_SOURCES.some((s) => s.id === v);
 
@@ -81,12 +75,6 @@ function voiceLevel(text: string): LogLevel {
 
 const LEVELS: Partial<Record<LogSourceId, (text: string) => LogLevel>> = { companion: companionLevel, avatar: avatarLevel, voiceBreeze: voiceLevel, voice: voiceLevel, voiceText: voiceLevel };
 
-function motionText(raw: string): { at: number | null; text: string } {
-  const r = asObject(parseJson(raw)) ?? {};
-  const parts = [r.activity, r.from && r.to && `${r.from} → ${r.to}`, typeof r.duration === 'number' && `${r.duration.toFixed(2)} s`].filter(Boolean);
-  return { at: typeof r.at_ms === 'number' ? r.at_ms : null, text: parts.join(' · ') || raw };
-}
-
 /** `rows` of one source in file order; `fallback` is the time of a leading line that has none. */
 export function parseLog(source: LogSourceId, rows: readonly RawLine[], fallback: number | null): LogLine[] {
   const out: LogLine[] = [];
@@ -104,11 +92,6 @@ export function parseLog(source: LogSourceId, rows: readonly RawLine[], fallback
   };
   for (const { off, text: line } of rows) {
     if (line.trim() === '') continue;
-    if (source === 'motion') {
-      const m = motionText(line);
-      push(off, m.at, 'dbg', m.text);
-      continue;
-    }
     if (source === 'ui') {
       const [time = '', , page = '', message, stack = ''] = line.split('\t');
       const t = Date.parse(time);

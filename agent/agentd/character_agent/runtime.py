@@ -576,16 +576,6 @@ class PersonalAgentRuntime:
             if self._session_runs & run_ids:
                 self._session_key = None
 
-    def forget(self):
-        self.invalidate("history_cleared")
-        with self._lock:
-            session, self._session = self._session, None
-            self._previous_knowledge = None
-            self._previous_dependencies = []
-        if session is not None:
-            session.close()
-        self.store.forget()
-
     def close(self):
         with self._lock:
             self._closed = True

@@ -7,12 +7,11 @@ import { unmasked } from '../../i18n/unmask';
 import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
 import type { ObservationSourcesResponse } from '../../bridge/agentd-routes.generated';
-import { Btn, Empty, ErrBar, InfoTip, KV, Pill, SearchField, Skel, Spinner } from '../../ui';
+import { Btn, Empty, ErrBar, InfoTip, KV, Pill, ReadIssue, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { navigate as go } from '../../shell/nav';
 import { Frame, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
-import { errorText } from '../../features/error/recordError';
 import { LeftCol } from './Index';
 import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Row, useNarrow } from './parts';
 import styles from './Cols.module.css';
@@ -98,13 +97,11 @@ export function Review({ reads = true }: { reads?: boolean }) {
   const open = items.find((x) => x.id === sel) ?? (narrow ? undefined : items[0]);
   const label = t(`review.kinds.${kind}`);
 
-  const failed = list.isError && <ErrBar message={t('review.readFailed', { reason: errorText(list.error) })} onRetry={() => void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())} />;
   let body;
-  if (list.isError && items.length === 0) body = <List>{failed}</List>;
-  else if (!list.data)
+  if (!list.data)
     body = (
       <List>
-        <Skel rows={6} height={58} />
+        <Skel rows={6} height={58} still={list.isError} />
       </List>
     );
   else if (items.length === 0)
@@ -165,12 +162,12 @@ export function Review({ reads = true }: { reads?: boolean }) {
             </Btn>
           </span>
         )}
-        {failed}
       </List>
     );
 
   return (
     <div className={styles.body} data-wide={!open || undefined}>
+      {reads && <ReadIssue q={list} what={t('common:nav.recap')} onRetry={() => (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())} />}
       <LeftCol label={t('review.kindCol')}>
         <div className={styles.sep} aria-hidden="true">
           Seen / Records
@@ -241,7 +238,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
   });
   const text = read.data?.pages.map((p) => p.text).join('') ?? '';
   const summary = item.origin === 'timeline_summary';
-  const error = picture ? image.error : read.error;
+  const shown = picture ? image : read;
   const at = item.at * 1000;
   const foot = (
     <>
@@ -265,9 +262,8 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
           { key: t('review.type'), value: kindOf(item) },
         ]}
       />
-      {(picture ? image.isPending : read.isPending) && <Text><Spinner label={t('review.reading')} /> {t('review.readingText')}</Text>}
-      {error &&
-        (error instanceof Gone ? <ErrBar message={error.message} /> : <ErrBar message={errorText(error)} onRetry={() => void (picture ? image.refetch() : read.refetch())} />)}
+      {shown.isPending && <Text><Spinner label={t('review.reading')} /> {t('review.readingText')}</Text>}
+      {shown.error instanceof Gone ? <ErrBar message={shown.error.message} /> : <ReadIssue q={shown} what={t('review.detailLabel')} />}
       {(picture ? image.isError : read.isError && !read.isFetchNextPageError) ? null : picture ? (
         image.data && <img className={detail.image} src={image.data} alt={t('review.imageAlt')} />
       ) : summary ? (

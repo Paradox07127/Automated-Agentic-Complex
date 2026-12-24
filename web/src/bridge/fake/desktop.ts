@@ -1,7 +1,7 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopInboxResponse, DesktopPresenceResponse } from '../agentd-routes.generated';
 import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, RuntimeSnapshot, StreamEvent, Unsubscribe } from '../protocol';
-import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSIONS, SESSIONS_WAITING } from '../../mock/fixtures';
+import { CHARACTERS, PENDING, PRESENCE_ROLE } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { atS, NOW } from '../../mock/fixtures/clock';
 import type { MockRoute } from '../../mock/types';
@@ -87,6 +87,7 @@ export function createFakeDesktop(
       pips: { voice: 'on' },
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),
       capture: true,
+      waiting: presence().pending.waiting,
       unread: null,
     };
   };
@@ -94,7 +95,6 @@ export function createFakeDesktop(
   const presence = (): DesktopPresenceResponse => {
     // `demo=chip-run`: the status chip (`#/chip`) over her run, with nothing pending.
     const running = query().get('demo') === 'chip-run';
-    const sessions = running ? [] : SESSIONS;
     const of = <K extends PendingItem['kind']>(kind: K) =>
       (running ? [] : PENDING.filter((p): p is Extract<PendingItem, { kind: K }> => p.kind === kind)).sort((a, b) => b.since - a.since);
     const row = ({ title }: { title: string }) => ({ title });
@@ -106,12 +106,12 @@ export function createFakeDesktop(
       reminders: [],
       questions_more: Math.max(0, questions.length - 3),
       approvals_more: Math.max(0, approvals.length - 3),
-      observed_waiting: 0,
+      waiting: questions.length + approvals.length,
     };
     return {
       sampled_at: NOW / 1000,
       role: { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: [], body: { activity: 'think', mood: 'normal' } },
-      sessions: sessions.filter((s) => SESSIONS_WAITING.includes(s.id)).map((s) => ({ id: s.id, status: 'needs_you', own_app: false, updated_at: s.since / 1000 })),
+      sessions: [],
       pending,
       ritual: null,
       agent: { state: 'working', since: null },

@@ -29,7 +29,6 @@ from brain.provider import Mouth  # noqa: E402
 from brain.language import ReplyLanguage  # noqa: E402
 import codex_hook_forward  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
-from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.arguments import parse_args  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
@@ -462,12 +461,6 @@ class KernelLines:
             if abort is not None:
                 abort()
         return set()
-
-    def forget(self):
-        pass
-
-    def data_counts(self):
-        return {}
 
     def close(self):
         pass

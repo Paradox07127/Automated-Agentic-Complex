@@ -87,7 +87,7 @@ class ContextMixin:
                 "idle_s": self.attention.idle_s() if self.attention is not None else None}
         if trace is not None and not trace["done"] and self._traced(trace):
             situation["turn_trace"] = (trace["trace_id"], trace["turn_id"], self._trace_epoch())
-        situation["may_turn"] = not self.closing and not self.resetting and self.gate.moment().look \
+        situation["may_turn"] = not self.closing and self.gate.moment().look \
             and saved_value(self.privacy_config, 'render_facing_mode') == 'auto'
         return situation
 

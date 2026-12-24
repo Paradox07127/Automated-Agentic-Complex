@@ -83,7 +83,7 @@ describe('功能 canvas from GET /plugins', () => {
     });
 
     it('names an AI engine that is off on the form too, and turns it on with the save', async () => {
-      setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+      setPlugins({ 'plugins.light_ai': false });
       await mount();
       await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
       const form = await screen.findByRole('dialog', { name: '新建插件' });

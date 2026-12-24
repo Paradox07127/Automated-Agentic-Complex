@@ -1,5 +1,5 @@
-// A tool run that rewrites the current character's package: the
-// switch is held while it runs, then the renderer restarts on the new package. `avatar.motionChain.apply` and the import ops.
+// A tool run that rewrites the current character's package: the switch is held while it runs. After an import the renderer
+// restarts on the new package.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { sleep } from '../../common/sleep.ts';

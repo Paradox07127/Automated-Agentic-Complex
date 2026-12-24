@@ -25,7 +25,7 @@ const DRAG_KINDS: ReadonlySet<PermissionKind> = new Set(DRAG_GRANTS);
 export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'onboarding']);
   const { model, recheckPerms } = useSettings();
-  const { plugins } = usePluginsOn();
+  const plugins = usePluginsOn();
   const bridge = getBridge();
   /** 打开系统设置, where the drag card flies from. */
   const goBtn = useRef<HTMLButtonElement>(null);

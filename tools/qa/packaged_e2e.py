@@ -103,7 +103,7 @@ def build_config(app, support, port, character):
     parts = components(app, support)
     config = base_config(app, parts, support, port)
     config.update(character=character, mute=False, voice_provider='gsv_cpp', onboarding_done=True,
-                  plugins=dict(config['plugins'], harness_bridge=True), ui_language='zh-Hans')
+                  ui_language='zh-Hans')
     if 'voice.gsv' in parts:
         payload, entry = parts['voice.gsv']
         config.update(gsv_server=str(payload / entry['server']), gsv_sidecar_script=str(payload / entry['sidecar']))

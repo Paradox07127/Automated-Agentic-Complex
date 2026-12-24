@@ -35,22 +35,24 @@ class Harness {
   transport = new Transport();
   feed = new Feed();
   hidden = false;
+  fullscreen = false;
+  systemNotes = true;
   granted = true;
   sounds = 0;
-  plugins = { personal_agent: false, daily_brief: false };
+  plugins = { personal_agent: false };
   counts: number[] = [];
   posted: SystemNote[] = [];
   withdrawn: string[][] = [];
   pushes: Json[] = [];
   ids: string[][] = [];
   source = new StackSource({
-    request: this.transport.request, avatarHidden: () => this.hidden, frontFullscreen: () => false, remindersRoute: () => remindersRoute(this.plugins),
+    request: this.transport.request, avatarHidden: () => this.hidden, frontFullscreen: () => this.fullscreen,
+    systemNotes: () => this.systemNotes, remindersRoute: () => remindersRoute(this.plugins),
     playSound: () => { this.sounds += 1; },
     notifier: { post: async (n) => { this.posted.push(n); return this.granted; }, withdraw: (ids) => { this.withdrawn.push(ids); } },
   });
   constructor() {
     this.source.onPush = (ids) => this.ids.push(ids);
-    this.source.onCount = (n) => this.counts.push(n);
   }
   listen() {
     this.source.subscribe((e) => this.pushes.push(JSON.parse(e.data) as Json));
@@ -60,33 +62,31 @@ class Harness {
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
-const view = (cards: Json[], o: { notes?: string[]; pending?: number } = {}) => ({ cards, pending_count: o.pending ?? 0,
+const view = (cards: Json[], o: { notes?: string[] } = {}) => ({ cards,
   notes: o.notes ?? [], now: 0 });
 const approval = (id: string, mode = 'sound') => ({ id, kind: 'approval', at: 1, item: {}, presentation: { mode, system_note: false } });
 const reminder = (id: string) => ({ id, kind: 'notice', variant: 'reminder', title: '交周报', at: 1, presentation: { mode: 'card', system_note: true,
   note: { kind: 'reminder', text: '交周报', session_id: null, trace_id: null, commitment_id: 'c1' } } });
 
-test('agentd\'s stack: read at start, then each feed push; a new sounding card sounds once and the count follows', async () => {
+test('agentd\'s stack: read at start, then each feed push; a new sounding card sounds once', async () => {
   const h = new Harness();
-  h.transport.set('GET', '/stack', view([approval('a1')], { pending: 1 }));
+  h.transport.set('GET', '/stack', view([approval('a1')]));
   h.source.start(h.feed);
   await flush();
   assert.equal(h.sounds, 1);
-  assert.deepEqual(h.counts, [1]);
   assert.deepEqual(h.ids.at(-1), ['a1']);
   assert.equal(h.source.presents('a1'), true);
-  h.feed.push(view([approval('a1'), approval('a2', 'card')], { pending: 2 }));
+  h.feed.push(view([approval('a1'), approval('a2', 'card')]));
   assert.equal(h.sounds, 1, 'a1 was seen, a2 does not sound');
-  h.feed.push(view([], { pending: 0 }));
+  h.feed.push(view([]));
   assert.equal(h.source.presents('a1'), false);
-  assert.deepEqual(h.counts, [1, 2, 0]);
 });
 
 test('a finished task sounds once and she hands nothing over for it: the bubble draws no card of it', () => {
   const h = new Harness();
   h.source.start(h.feed);
-  h.feed.push(view([{ id: 'd-1', kind: 'delivery', title: '周报', task_id: 'job:j1', at: 1, presentation: { mode: 'sound', system_note: false } }], { pending: 0 }));
-  assert.deepEqual([h.sounds, h.counts, h.ids.at(-1), h.source.presents('d-1')], [1, [], [], false]);
+  h.feed.push(view([{ id: 'd-1', kind: 'delivery', title: '周报', task_id: 'job:j1', at: 1, presentation: { mode: 'sound', system_note: false } }]));
+  assert.deepEqual([h.sounds, h.ids.at(-1), h.source.presents('d-1')], [1, [], false]);
 });
 
 test('speech that failed keeps its reason, and each reason is told once in ten minutes', (t) => {
@@ -112,15 +112,15 @@ test('a stack read answered after a newer stack event or a newer read is dropped
   const answers: ((cards: Json[]) => void)[] = [];
   h.transport.request = (method, path, json) => {
     h.transport.calls.push({ method, path, json });
-    return new Promise((resolve) => { answers.push((cards) => resolve({ status: 200, body: JSON.stringify(view(cards, { pending: cards.length })) })); });
+    return new Promise((resolve) => { answers.push((cards) => resolve({ status: 200, body: JSON.stringify(view(cards)) })); });
   };
-  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, remindersRoute: () => '/home', playSound() {},
+  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, systemNotes: () => true, remindersRoute: () => '/home', playSound() {},
     notifier: { post: async () => true, withdraw() {} } });
   h.source.start(h.feed);
-  h.feed.push(view([approval('a1')], { pending: 1 }));
+  h.feed.push(view([approval('a1')]));
   answers[0]!([]);
   await flush();
-  assert.deepEqual([h.cards.map((c) => c.id), h.source.pendingCount], [['a1'], 1]);
+  assert.deepEqual(h.cards.map((c) => c.id), ['a1']);
   for (const s of h.feed.live) { s.onReload!(); s.onReload!(); }
   answers[2]!([approval('a3')]);
   answers[1]!([approval('a2')]);
@@ -129,7 +129,7 @@ test('a stack read answered after a newer stack event or a newer read is dropped
 });
 
 test("a reminder's notification opens the page that lists reminders with the plug-ins that run", async () => {
-  for (const [on, path] of [[{ personal_agent: true }, '/tasks?tab=sched'], [{ daily_brief: true }, '/overview?focus=reminders'], [{}, '/home']] as const) {
+  for (const [on, path] of [[{ personal_agent: true }, '/tasks?tab=sched'], [{}, '/overview?focus=reminders']] as const) {
     const h = new Harness();
     h.hidden = true;
     Object.assign(h.plugins, on);
@@ -147,7 +147,7 @@ test('while she is hidden a card agentd lets go to a notification is posted once
   await flush();
   assert.deepEqual(h.posted, [{ id: 'rem-c1', kind: 'reminder', text: '交周报', sound: false, sessionId: null, traceId: null, commitmentId: 'c1' }]);
   assert.deepEqual(h.transport.calls.at(-1), { method: 'POST', path: '/stack/cards/rem-c1/presented', json: { posted: true } });
-  assert.equal(h.source.notificationPath('rem-c1'), '/home');
+  assert.equal(h.source.notificationPath('rem-c1'), '/overview?focus=reminders');
   h.feed.push(view([reminder('rem-c1')]));
   h.feed.push(view([], { notes: ['rem-c1'] }));
   await flush();
@@ -177,9 +177,10 @@ test('agentd gone: its cards leave and its notifications are taken back; the she
   const h = new Harness();
   h.hidden = true;
   h.source.start(h.feed);
-  h.feed.push(view([reminder('rem-c1')], { pending: 0 }));
+  h.feed.push(view([reminder('rem-c1')]));
   await flush();
   h.listen();
+  h.hidden = false;
   h.source.addFailure('speech-failed', '语音播报失败');
   h.source.stop();
   assert.deepEqual(h.withdrawn.at(-1), ['rem-c1']);
@@ -189,6 +190,37 @@ test('agentd gone: its cards leave and its notifications are taken back; the she
   assert.equal(h.card('a9'), undefined, 'a stopped source takes no stack');
   t.mock.timers.tick(30_000);
   assert.deepEqual(h.pushes.at(-1), { error: { code: 'offline', detail: '后台服务未运行' } });
+});
+
+test('a failure her panels would hide is told once, by a notification; with 使用系统通知 off it stays a card', () => {
+  const h = new Harness();
+  const told = () => [h.posted.splice(0).map((n) => n.text), h.cards.map((c) => c.title)];
+  h.source.addFailure('switch-failed', '没切换成');
+  assert.deepEqual(told(), [[], ['没切换成']]);
+  for (const covered of ['hidden', 'fullscreen'] as const) {
+    h[covered] = true;
+    h.source.addFailure('switch-failed', '又没切换成');
+    assert.deepEqual(told(), [['又没切换成'], []], covered);
+    h[covered] = false;
+  }
+  h.hidden = true;
+  h.source.speechFailed('{"reason":"timeout"}');
+  assert.equal(h.source.notificationPath(h.posted[0]!.id), '/features?item=tts');
+  h.posted = [];
+  h.systemNotes = false;
+  h.source.addFailure('switch-failed', '还是没切换成');
+  assert.deepEqual(told(), [[], ['还是没切换成']]);
+});
+
+test('a failure whose notification the system did not show stays a card', async () => {
+  const h = new Harness();
+  h.hidden = true;
+  h.granted = false;
+  h.source.addFailure('switch-failed', '没切换成');
+  h.source.speechFailed('{"reason":"timeout"}');
+  await flush();
+  assert.deepEqual(h.cards.map((c) => c.title || c.code), ['没切换成', 'timeout']);
+  assert.equal(h.posted.length, 2);
 });
 
 test('the recognition model ask stays until 下载 or 以后再说; its result leaves by itself', (t) => {

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { useDiagState } from '../../data/diag';
 import { activityLabel, CORRECTABLE_ACTIVITIES } from '../../domain';
-import { Btn, KV, type KVProps, Menu } from '../../ui';
+import { Btn, KV, type KVProps, Menu, ReadIssue } from '../../ui';
 import { nowOf, readTask, TASK_KEY } from '../../features/observe/data';
 import { useActions } from '../../features/observe/useActions';
 
@@ -47,7 +47,6 @@ export function NowGuess() {
         </Btn>
       ),
     });
-  else if (task.isError) items.push({ key: t('now.task'), value: t('now.taskUnread') });
   if (clearable.length > 0)
     items.push({
       key: t('now.ctx'),
@@ -58,5 +57,10 @@ export function NowGuess() {
         </Btn>
       ),
     });
-  return items.length > 0 && <KV items={items} />;
+  return (
+    <>
+      <ReadIssue q={task} what={t('now.task')} />
+      {items.length > 0 && <KV items={items} />}
+    </>
+  );
 }

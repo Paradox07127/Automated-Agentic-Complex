@@ -14,7 +14,6 @@
     "undoCorrect": "Undo Correction",
     "task": "Task",
     "until": "until {{time}}",
-    "taskUnread": "Couldn’t read the current task; it reads again within 30 seconds",
     "deny": "Deny",
     "ctx": "Context"
   },

@@ -32,7 +32,7 @@ export function ChatgptRow({ list = true }: { list?: boolean }) {
     <SetRow
       id="chatgpt"
       title={t('chatgpt.title')}
-      desc={gpt?.pending ? t('shared.loginPendingBrowser') : active ? t('chatgpt.current', { name: name(active) }) : profiles.length ? t('chatgpt.pick') : t('chatgpt.notConnected')}
+      desc={gpt?.pending ? t('shared.loginPendingBrowser') : active ? (list ? undefined : t('chatgpt.current', { name: name(active) })) : profiles.length ? t('chatgpt.pick') : t('chatgpt.notConnected')}
       control={
         gpt?.pending ? (
           <Btn loading={acting === 'cancel'} disabled={ro || acting !== null} onClick={() => act('cancel', chatgptCancel, t('shared.loginCanceled'), (error) => t('shared.loginCancelFailed', { error }))}>

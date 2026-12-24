@@ -3,7 +3,7 @@ id: other-kernels
 group: tasks
 title: External AI Engines
 order: 4
-plugin: harness_bridge
+plugin: light_ai
 target: {"page":"settings","group":"kernel","item":"kernel"}
 tour: teach-kernel
 related: ai-chat, model-offline, coding-sessions, dispatch-tasks
@@ -27,20 +27,20 @@ ACP is a common way for agents to connect. Cursor, GitHub Copilot, Kimi Code, Qw
 ## Switch to it
 
 1. Install and sign in to that program on your computer. For Claude Code, run `claude auth login`; for Codex, run `codex login`.
-2. Open [Settings › AI Engine](app:settings/kernel/kernel), expand “Change AI Engine”, and select it.
+2. Open [Settings › AI Engine](app:settings/kernel/kernel), and select it under “Who Answers”.
 3. If you chose ACP, also pick one in [ACP Agent](app:settings/kernel/acpAgent).
 
-The first switch also turns on “External AI Engines”. Wait a few seconds. Then say something to her. If she answers, you are set.
+It takes a few seconds. Then say something to her. If she answers, you are set.
 
 ### It is not found
 
-The page shows which step it is stuck on:
+The steps bar at the top of the page shows where it is stuck and the command to run:
 
-| Stuck at | What to do |
+| It says | What to do |
 | --- | --- |
-| Installed | The program was not found. Install it, then click “Check Again” |
-| Entry Ready | The version is too old, or the install is broken. Update it, then click “Check Again” |
-| Signed In | Click “Run in Terminal” to sign in, then come back and click “Check Again” |
+| Executable not found | The program was not found. Install it, then click “Check Again” |
+| Connection entry unavailable | The version is too old, or the install is broken. Update it, then click “Check Again” |
+| Not signed in | Click “Run in Terminal” to sign in, then come back and click “Check Again”; or sign in right there, under “Sign In” |
 
 ### Pick an ACP agent
 
@@ -52,14 +52,32 @@ For those marked “Direct Mode”, the app can connect to them directly. Click 
 
 | Setting | How to choose |
 | --- | --- |
-| [Account Source](app:settings/kernel/acct) | “Reuse Local CLI Sign-In” uses the account signed in in the terminal. “Sign In Within the App” signs in a separate one, and the two do not affect each other. Codex can also use “Use API Credentials”, which supports only official OpenAI keys |
-| [Sign In](app:settings/kernel/kernelLogin) | With “Sign In Within the App”, sign in or out in the browser here. If you do not finish signing in within 5 minutes, start again |
+| [Account Source](app:settings/kernel/acct) | Codex only. “ChatGPT Account (Automatic)” uses whichever sign-in works, see below. “Use API Credentials” is pay as you go, and supports only official OpenAI keys |
+| [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again |
 | [Main Session Model](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”). For newly released models, click “Refresh List” |
 | [Main Session Effort](app:settings/kernel/mainEffort) | Higher means she thinks longer, and uses more quota. **App Default**: your chats use the engine's own setting, and lines she starts herself use Low, which is faster and cheaper |
+
+One ChatGPT account can be signed in at three places: Codex in the terminal, Codex in the app, and the built-in Pi. One of them is enough for her to answer:
+
+- While the one you picked is signed in, it is always used.
+- While it is signed out, the app uses another one, and the steps bar at the top says which engine and account that is.
+- The same goes for the model for background work: its own row says which one is used now, or why it cannot run and what to do.
+- It never moves to a pay-as-you-go API key by itself, and never signs in, signs out or copies a sign-in for you.
 
 The built-in Pi reads your own Pi config: a provider whose key is written directly in `~/.pi/agent/models.json` (or in the folder `PI_CODING_AGENT_DIR` names) appears under the model providers, marked “key from your Pi config”. Once you pick it, a new address or key that a tool such as CC Switch writes there takes effect from your next message. If the app has a saved key for the same provider, that key is used. The app only reads this file and never changes it, and changes in it to the app's own providers, such as Anthropic and OpenAI, have no effect.
 
 ACP agents use their own sign-in, so there is no “Account Source” here. DeepSeek Harness can use a DeepSeek account, or the DeepSeek key saved in the app.
+
+## The model for background work
+
+[Model for Background Work](app:settings/kernel/background) picks another AI engine and model for what happens in the background. By default it is the AI engine you chose.
+
+| Which one | What it does |
+| --- | --- |
+| The AI engine chosen above | Your chats with her, and what she does on your computer in a chat |
+| Model for Background Work | Tasks you assigned and scheduled tasks, deciding whether to speak up, understanding the screen, sorting memories, writing logs and briefs |
+
+A common split: a smart model for chat, and a cheap one for the background.
 
 ## How much it can do
 
@@ -87,23 +105,9 @@ First turn on “Developer Mode” in [Settings › About](app:settings/about/de
 
 | Setting | What it controls | Default |
 | --- | --- | --- |
-| [AI Engine by Purpose](app:settings/kernel/routes) | Lets different jobs use different AI engines, models and effort | Same as Main Engine |
 | [Pi Built-in Tools](app:settings/kernel/piTools) | View only: which tools Pi has, which need approval, which are missing on your computer | — |
 | [Runtime Source](app:settings/kernel/runsrc) | Use the Pi that comes with the app, or one installed separately on your computer | Bundled with the App |
 | [Executable](app:settings/kernel/exe) | Which program to use, when several versions are installed on your computer | Detect automatically |
-
-“AI Engine by Purpose” has six purposes:
-
-| Purpose | When it is used |
-| --- | --- |
-| Chat | When you chat with her |
-| Background Tasks | Tasks you assigned and scheduled tasks |
-| Proactive Judgment | Deciding whether to speak up now |
-| Screen Understanding | Making sense of what Screen Awareness reads |
-| Memory and Logs | Sorting memories and writing work logs |
-| Computer Control | Controlling a window for you, step after step |
-
-A common split: a smart model for chat, and cheap ones for “Proactive Judgment” and “Memory and Logs”.
 
 ## After you switch
 
@@ -112,13 +116,13 @@ A common split: a smart model for chat, and cheap ones for “Proactive Judgment
 - **How she goes online changes**. Claude Code and Codex have their own search. Pi needs a separate search service.
 - **The way she talks changes**. The persona is the same, but the model is not.
 
-To switch back: choose Pi in “Change AI Engine”.
+To switch back: choose Pi under “Who Answers”.
 
 ## Common questions
 
 **There is no “Test Connection”**: only Pi has it. For an external AI engine, just say something to her to see if it works.
 
-**I signed in in the terminal, but it still says not signed in here**: click “Check Again”. “Account Source” must be “Reuse Local CLI Sign-In”.
+**I signed in in the terminal, but it still says not signed in here**: click “Check Again”. “Account Source” must not be “Use API Credentials”.
 
 **It says API credentials only work with OpenAI’s official URL**: Codex cannot connect to other providers’ compatible endpoints. Use Pi’s “Compatible API”.
 

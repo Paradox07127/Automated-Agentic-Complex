@@ -145,7 +145,6 @@
     "frontWindow": "Front window"
   },
   "desktop": {
-    "nothingPending": "Nothing to handle right now",
     "notReady": "The desktop overlays aren’t ready yet",
     "tableNotOpened": "The card table couldn’t open: {{why}}",
     "tableWhy": {
@@ -206,7 +205,7 @@
   },
   "look": {
     "unanswered": "$t(plugins:screen_reading) Can’t Answer",
-    "unansweredWhy": "Click to open Features, then turn on $t(plugins:light_ai) or $t(plugins:harness_bridge)"
+    "unansweredWhy": "Click to open Features, then turn on $t(plugins:light_ai)"
   },
   "capture": {
     "saved": "Screenshot Saved"

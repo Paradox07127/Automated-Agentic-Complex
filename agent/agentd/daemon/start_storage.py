@@ -52,7 +52,7 @@ def open_stores(server, store_db, memory, lists):
     server.activity_db = open_activity(paths.activity_db(state_dir))
     server.trace = TraceStore(server.activity_db, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.memory, memory.blacklist = memory, lists
-    server.history = History(store_db, lock=lock, character_id=server.character if plugins.chats() else None)
+    server.history = History(store_db, lock=lock, character_id=server.character if plugins.on("light_ai") else None)
     server.runs = memory.runs = RunStore(paths.runs_db(state_dir), retention=server.history_retention,
                                          accepts_run=server.history.conversations.accepts_run)
     server.summaries = Summaries(store_db, lists)
@@ -98,7 +98,8 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     server.load_receipts(store_db, lock=store_lock)
     server.load_quiet()
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
-    if attention is None and plugins.on("daily_brief"):
+    # with it off, only a file that already holds her days is opened: the brief still shows them
+    if attention is None and (plugins.on("daily_brief") or paths.attention_db(state_dir).exists()):
         server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
     if server.tally is not None:
         server.tally.retention = server.history_retention

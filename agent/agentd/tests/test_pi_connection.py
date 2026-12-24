@@ -12,6 +12,7 @@ from character_agent.harness.transport import join_reapers
 from character_agent.engine import Engine
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
 from models.model_backends import ModelSettings
+from models.usage import UNPRICED_USD_PER_MTOK
 
 # Fake runner: records every frame and its environment, answers ready and result.
 FAKE_RUNNER = r'''
@@ -70,7 +71,7 @@ class PiConnectionCase(unittest.TestCase):
         c = self.engine = Engine.__new__(Engine)
         c.server = SimpleNamespace(models=self.models, runtime_notice=None)
         c.state_dir = self.root / "personal"
-        c.settings = RuntimeSettings(c.state_dir)
+        c.settings = RuntimeSettings(c.state_dir, lambda provider: None)
         c.settings.data["workspace_dir"] = str(self.root / "workspace")
         c.harness_sites = {"harness.pi": str(site)}
         c.session_factory_override = None
@@ -129,7 +130,7 @@ class SessionTests(PiConnectionCase):
         self.assertEqual(rate(), {"input": 0, "output": 0})
         self.models.llm_url = "https://gateway.example/v1"
         self.use("compatible", api_key="fake-key", model="m")
-        self.assertEqual(rate(), DEFAULTS["unpriced_usd_per_mtok"])
+        self.assertEqual(rate(), UNPRICED_USD_PER_MTOK)
 
     def test_every_query_carries_the_current_token_and_nothing_reads_pi_login(self):
         self.use("chatgpt", model="gpt-5.5")

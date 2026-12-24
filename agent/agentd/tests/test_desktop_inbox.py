@@ -51,7 +51,7 @@ class KeptTest(unittest.TestCase):
         self.run_once("launch-2").add_unread({"kind": "thought", "id": "t1", "text": "想到一件事。"})
         self.assertEqual(self.run_once(None).view(), {"unread": None, "recent": []})
 
-    def test_a_file_that_cannot_be_opened_is_not_written_over_and_reset_still_deletes_it(self):
+    def test_a_file_that_cannot_be_opened_is_not_written_over(self):
         self.run_once("launch-1").add_unread({"kind": "line", "id": "l1", "text": "第一句。"})
         saved = self.path.read_bytes()
         with patch("infra.set_aside.read_json", side_effect=PermissionError(13, "in use")):
@@ -62,8 +62,6 @@ class KeptTest(unittest.TestCase):
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
         self.assertEqual(self.run_once("launch-1").view()["unread"], {"count": 1, "text": "第一句。"})
         self.assertIs(held.forget_unread(), False)  # the file it may not write still holds them
-        held.clear(1)
-        self.assertFalse(self.path.exists())
 
 
 class RoutesTest(unittest.TestCase):

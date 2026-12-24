@@ -36,8 +36,6 @@
       "correct": "Couldn’t edit: {{reason}}",
       "ignore": "Couldn’t ignore: {{reason}}",
       "delete": "Couldn’t delete: {{reason}}",
-      "lock": "Couldn’t lock: {{reason}}",
-      "unlock": "Couldn’t unlock: {{reason}}",
       "quiet": "Couldn’t stop mentioning it: {{reason}}",
       "unquiet": "Couldn’t allow mentioning it again: {{reason}}",
       "save": "Couldn’t save: {{reason}}",
@@ -54,8 +52,6 @@
     "updated": "Memory updated; later chats use the new version",
     "ignored": "Ignored: {{text}}",
     "deleted": "Deleted: {{text}}",
-    "locked": "Locked: {{text}}",
-    "unlocked": "Unlocked: {{text}}",
     "quieted": "Won’t be mentioned: {{text}} │ The memory is kept",
     "unquieted": "Can be mentioned again: {{text}}",
     "reinforced": "This memory already exists; it’s been strengthened",
@@ -77,11 +73,6 @@
       "confirmed_by_user": "Confirmed",
       "inferred_hypothesis": "Inferred"
     }
-  },
-  "by": {
-    "user": "You",
-    "pipeline": "Background Processing",
-    "integration": "External Tool"
   },
   "how": {
     "asserted": "You said it directly in a chat",
@@ -135,10 +126,7 @@
     "noNameHint": "Mention it once in a chat to record it"
   },
   "tag": {
-    "locked": "Locked",
     "quiet": "Don’t Mention",
-    "dormantRow": "Unused 30 days",
-    "dormant": "Unused 30 days",
     "new": "New"
   },
   "keys": {
@@ -148,9 +136,6 @@
   "archive": {
     "scope": "Showing only {{who}}’s own memories",
     "deleteFailed": "Couldn’t delete: {{reason}}",
-    "uses_one": "Used <num>{{n}}</num> time in 14 days",
-    "uses_other": "Used <num>{{n}}</num> times in 14 days",
-    "readFailed": "Couldn’t read memories: {{reason}}",
     "emptyTitle": "Nothing about you is recorded yet",
     "emptyDesc": "Preferences, agreements and experiences you share in chats are recorded here; send “Remember …” to save one right away.",
     "goChat": "Go to Chat",
@@ -165,36 +150,16 @@
     "detailLabel": "Memory details"
   },
   "detail": {
-    "axisLabel_one": "Used {{count}} time in the last 14 days",
-    "axisLabel_other": "Used {{count}} times in the last 14 days",
     "editKeys": "Enter to save │ Esc to cancel",
     "edit": "Edit",
     "more": "More",
-    "lock": "Lock",
-    "unlock": "Unlock",
     "unquiet": "Mention Again",
     "updatedElsewhere": "Updated elsewhere to “{{text}}”",
     "loadLatest": "Load Latest Version",
     "editLabel": "Edit this memory",
     "source": "Source",
     "recordedAt": "Recorded",
-    "evidence": "Source Details",
-    "usage": "Usage",
-    "uses": "Use Details",
-    "history": "Use details and version history",
-    "use": {
-      "injected": "Consulted for a reply",
-      "mentioned": "Mentioned in a reply"
-    },
-    "dormantNote": "Unused for 30 days in a row. To keep it from coming up, set it to Don’t Mention (it can still be found)",
-    "neverUsed": "Not used yet",
-    "versions": "Version History",
-    "versionsFailed": "Couldn’t read the version history: {{reason}}",
-    "versionCount_one": "<num>{{count}}</num> version",
-    "versionCount_other": "<num>{{count}}</num> versions",
-    "current": "Current",
-    "restore": "Restore",
-    "restoring": "Restoring…"
+    "evidence": "Source Details"
   },
   "source": {
     "manual": "Added by hand or written by an external tool (no linked chat or observation)",
@@ -255,7 +220,6 @@
     "clearItem_other": "{{cat}}: <num>{{count}}</num>"
   },
   "projects": {
-    "readFailed": "Couldn’t read projects: {{reason}}",
     "none": "No projects yet. Work projects will appear here once the background service organizes your sessions.",
     "noMatch": "No matching projects",
     "sessions": "Sessions <num>{{n}}</num>",
@@ -266,7 +230,6 @@
     "sessionsTitle": "Sessions",
     "sessionCount_one": "<num>{{count}}</num> session",
     "sessionCount_other": "<num>{{count}}</num> sessions",
-    "sessionsFailed": "Couldn’t read sessions: {{reason}}",
     "noSessions": "No linked sessions yet",
     "viewInBrief": "View in Report ›",
     "unnamed": "Other sessions",
@@ -288,7 +251,6 @@
     },
     "untitled": "Activity Record",
     "observed": "Observation",
-    "readFailed": "Couldn’t read records: {{reason}}",
     "noMatch": "No matching screen activity",
     "noEvents": "No work segments organized yet",
     "noEventsDesc": "Keep Screen Awareness on while working in your apps; organized segments will appear here automatically.",

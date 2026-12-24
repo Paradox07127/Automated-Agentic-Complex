@@ -55,7 +55,7 @@ READS = ("/memory", "/memory/projects", "/memory/sessions", "/memory/export", "/
 CLOCK = re.compile(r'\b\d+\.\d+|\b\d{13}\b|"consent_epoch": \d+')
 # The memory runs' record of what each run read: a clear of anything a run may have read blanks every record.
 RUN_RECORDS = ("runs.sqlite:character_runs", "GET /memory/runs", "GET /agent/runs")
-# What a reset or a cleared chat starts again with: one empty conversation, under a new id.
+# What a cleared chat starts again with: one empty conversation, under a new id.
 FRESH_CONVERSATION = ("agentd.sqlite:conversations", "agentd.sqlite:conversation_settings", "GET /conversations")
 
 
@@ -321,8 +321,6 @@ class Run:
     def clear(self, kind, pick, target):
         """(status, body) of the clear's request; target: the id of the conversation, fact or summary it deletes."""
         world = self.world
-        if kind == "reset":
-            return world.request("POST", "/reset", {"confirm": "delete all local data"})
         if kind in ("history", "facts", "all"):
             return world.request("DELETE", f"/memory?scope={kind}")
         if kind == "attention":
@@ -362,8 +360,6 @@ def covered(clear, item, status, target):
     kind, pick = clear
     if status != 200:
         return False
-    if kind == "reset":
-        return True
     if item.kind == "extract":
         # the line it reads goes with these, and no memory drawn from that line is stored after them
         return kind in ("history", "all") or (kind == "conversation" and item.conversation == target) or None
@@ -406,9 +402,6 @@ def nothing_more(kind, status, body):
         return status in (200, 404)
     if status != 200:
         return False
-    if kind == "reset":
-        # the empty conversation the first reset started goes with the second
-        return not any(n for table, n in body["deleted"].items() if table not in ("conversations", "conversation_settings"))
     if kind == "blacklist":
         return body["added"] is False and not any(body["deleted"].values())
     if kind == "revoke":
@@ -439,7 +432,7 @@ def plan(rng):
         steps.append(("late_chat", {"said": mark(), "reply": mark()}))
     elif late < 0.6:
         steps.append(("late_extract", {"mark": mark()}))
-    clears = [("reset", None), ("history", None), ("facts", None), ("all", None), ("attention", None),
+    clears = [("history", None), ("facts", None), ("all", None), ("attention", None),
               ("range", rng.choice(list(RANGES))), ("blacklist", rng.choice(APPS)), ("revoke", rng.choice(PERMISSIONS)),
               ("conversation", None)]
     for name in ("fact", "episode"):
@@ -491,7 +484,7 @@ class ClearProperties(unittest.TestCase):
                     and where(before, item.marker, False) != where(after, item.marker, False):
                 failures.append(f"{item.kind} {item.marker}, which the clear does not cover, moved from "
                                 f"{where(before, item.marker, False)} to {where(after, item.marker, False)}")
-        fresh = FRESH_CONVERSATION if clear[0] in ("reset", "history", "all", "conversation") else ()
+        fresh = FRESH_CONVERSATION if clear[0] in ("history", "all", "conversation") else ()
         moved = [place for place in set(after) | set(twice)
                  if kept(place) and place not in fresh and after.get(place) != twice.get(place)
                  and not place.startswith(("GET /trace", "activity.sqlite:trace_events", "feed", "diag"))]

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconBtn } from './IconBtn';
 import { OverlayPortal, useOverlayFocus } from './Dialog';
 import { useExitFade } from './overlay';
+import { IssuesInPlace } from './PageIssues';
 import styles from './Sheet.module.css';
 
 export interface SheetProps {
@@ -45,7 +46,7 @@ export function Sheet(props: SheetProps) {
   const [host] = useState(() => document.createElement('div'));
   const take = useCallback((el: HTMLDivElement | null) => void el?.appendChild(host), [host]);
   // Keyed so it is kept across the two forms' orders.
-  const children = docked || props.open ? createPortal(props.children, host, 'body') : null;
+  const children = docked || props.open ? createPortal(<IssuesInPlace on={!docked}>{props.children}</IssuesInPlace>, host, 'body') : null;
   if (docked) {
     const { label, hidden } = named(props.title, titleId, (props.head ?? 'title') === 'title');
     return (

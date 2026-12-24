@@ -24,7 +24,7 @@ Counting clockwise from the top:
 | 3 | Display › | Upper Body, Adjust Camera, Take Photo |
 | 4 | Hide | Makes her disappear. For how to call her back, see [Show or hide her](hide.md) |
 | 5 | Spot & Size › | Resize, Reset Spot, Free Roam. In upper-body framing it is **Reset Spot** directly |
-| 6 | Open Chat | Opens the Chat page in the main window. This slot is missing when **AI Chat** and **External AI Engines** are both off |
+| 6 | Open Chat | Opens the Chat page in the main window. This slot is missing when **AI Chat** is off |
 | 7 | Give Gift | Plays her gift-receiving motion, then she says a line. Grey when the Operator has no such motion |
 | 8 | Play › | Motion Generation, Video Motion Capture, Cards and Collaborate, each only when on, then **More Features**. While you collaborate this slot is **Stop collaborating** |
 

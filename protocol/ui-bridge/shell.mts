@@ -53,7 +53,7 @@ export type RestartWait = 'reply' | 'live' | 'task' | 'coding' | 'download';
 /** The id of the 最近消息 entry that tells of a new version; it opens 关于. */
 export const UPDATE_MESSAGE = 'app-update';
 
-export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voiceBreeze' | 'voice' | 'voiceText' | 'ui' | 'motion';
+export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voiceBreeze' | 'voice' | 'voiceText' | 'ui';
 export type LogLevel = 'err' | 'warn' | 'info' | 'dbg';
 
 /** A line of a log file 诊断's 日志 tab reads. */

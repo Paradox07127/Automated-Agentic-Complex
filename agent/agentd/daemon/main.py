@@ -106,7 +106,7 @@ def main(secret_store=None):
     light = plugins.on("light_ai")
     awareness = plugins.on("screen_awareness")
     needs_runtime = light or awareness or any(plugins.on(i) for i in (
-        "screen_reading", "screen_live", "daily_brief", "personal_agent", "harness_bridge"))
+        "screen_reading", "screen_live", "daily_brief", "personal_agent"))
     interaction = preset(args.interaction_preset)
     state_dir = Path(args.state_dir)
     ensure_state_dir(state_dir)
@@ -166,8 +166,7 @@ def main(secret_store=None):
             return []
         return catalog.phrases(catalog.playable(root))
     factory = lambda cid: Mouth(lore=repository.lore_file(cid), motion_phrases=motion_phrases(cid))  # noqa: E731
-    chat = light or plugins.on("harness_bridge")
-    mouth = factory(args.character) if chat and args.character is not None else None
+    mouth = factory(args.character) if light and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
     # the shell passes <support>/tts_api-token, so its logs folder is beside it
     logs = Path(args.tts_api_token_file).parent / "logs" if args.tts_api_token_file else state_dir / "logs"
@@ -198,7 +197,7 @@ def main(secret_store=None):
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
     enter("storage")
-    start_storage.start(server, args, store_db, memory, models, factory if chat else None, secret_store)
+    start_storage.start(server, args, store_db, memory, models, factory if light else None, secret_store)
     start_motion.start(server, args, motion_settings, mocap_settings)
     start_character.start(server, args, store_db, mouth)
     server.egress, server.usage = egress, usage
@@ -236,7 +235,7 @@ def main(secret_store=None):
     signal.signal(signal.SIGINT, stop)
     if args.exit_with_parent:
         watch_parent_process(parent, lambda: threading.Thread(target=server.shutdown_cleanly).start())
-    if chat and args.character is not None and server.character_agent is not None:
+    if light and args.character is not None and server.character_agent is not None:
         start_agent.warm_chat(server.character_agent)
     enter("publishing")
     # once every route answers: tools wait for these files before their first request
@@ -244,10 +243,8 @@ def main(secret_store=None):
     base_url = f"http://127.0.0.1:{server.server_port}"
     for path, key, token in ((runtime, "ui_token", ui_token), (paths.events_runtime(state_dir), "events_token", events_token),
                              (paths.integration_runtime(state_dir), "integration_token", integration_token)):
-        if token:
-            write_secret(path, json.dumps({"schema": 1, "base_url": base_url, key: token}, indent=2))
-        else:
-            path.unlink(missing_ok=True)
+        # A null integration_token tells the program outside agents run that 外部智能体接入 is off.
+        write_secret(path, json.dumps({"schema": 1, "base_url": base_url, key: token}, indent=2))
     enter("ready")
     LOG.info("STARTUP total=%d %s", round((stages[-1][1] - stages[0][1]) * 1000),
              " ".join(f"{name}={round((next(t for n, t in stages[i:] if not n.startswith(name)) - start) * 1000)}"

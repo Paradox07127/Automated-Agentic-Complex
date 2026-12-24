@@ -23,6 +23,7 @@ function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
     ...s.recent.map((a): MenuItem => ({ ...item(`announcement.${a.id}`, a.unread ? `● ${a.text}` : a.text, open && (() => open(a.id))),
       sublabel: a.time })),
     SEPARATOR, item('markAllRead', i18n.t('menus:tray.markAllRead'), ports.markAllAnnouncementsRead, { enabled: unread > 0 }),
+    item('allRecent', i18n.t('menus:tray.allRecent'), page(ports, MENU_ROUTES.inbox)),
   ];
   const setHidden = ports.setHidden;
   const e: MenuItem[] = [

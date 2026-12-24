@@ -15,7 +15,7 @@ related: look-and-motion, motions, voice, breeze-voice, memory
 | [外观](app:character/look) | 服装和模组，见[外观和外观模组](look-and-motion.md) |
 | [动作](app:character/motion) | 动作和表情，见[动作和表情](motions.md) |
 | [语音](app:character/voice) | 试听，调声线 |
-| [设定](app:character/persona) | 性格、称呼、口头禅 |
+| [设定](app:character/persona) | 性格、说话风格、口头禅 |
 | [舞蹈](app:character/mmd) | 见[舞蹈](mmd.md) |
 
 ## 总览
@@ -34,7 +34,6 @@ related: look-and-motion, motions, voice, breeze-voice, memory
 
 | 项目 | 影响什么 |
 | --- | --- |
-| 对你的称呼 | 她怎么叫你 |
 | 身份 | 她认为自己是谁 |
 | 性格 | 她的脾气 |
 | 与你的关系 | 她把你当作什么人 |
@@ -51,6 +50,8 @@ related: look-and-motion, motions, voice, breeze-voice, memory
 
 > [!NOTE]
 > 设定会和你的话一起发给你在[AI 对话](../talk/ai-chat.md)里选的模型，不要写密码之类的内容。
+
+最上面的「对你的称呼」只显示她现在怎么叫你。点一下去[记忆](app:memory)页，在那里改；还没有记下称呼时，点「新增」写一个。
 
 改设定不会动她对你的[记忆](../talk/memory.md)。
 
@@ -72,7 +73,7 @@ related: look-and-motion, motions, voice, breeze-voice, memory
 
 ## 常见问题
 
-**改了称呼，她还是叫别的**：你跟她说过「叫我小林」的话，她按[记忆](app:memory)里的称呼叫你。到记忆里改，或再说一次新的称呼。
+**想让她换个称呼**：到[记忆](app:memory)里改，或跟她说「叫我小林」。所有角色都按记忆里的称呼叫你；记忆里没有时，用你以前在设定里写过的，再没有就用角色包里的。
 
 **写着「不能为空」**：每一项都要有内容。不想要自己写的，用「恢复角色包原文」。
 

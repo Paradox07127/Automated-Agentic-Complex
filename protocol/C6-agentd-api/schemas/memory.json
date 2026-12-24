@@ -62,35 +62,14 @@
               "null"
             ]
           },
-          "stale": {
-            "type": "boolean"
-          },
           "score": {
             "type": "number"
-          },
-          "locked": {
-            "type": "boolean"
           },
           "quiet": {
             "type": "boolean"
           },
-          "uses_today": {
-            "type": "number"
-          },
           "use_count": {
             "type": "number"
-          },
-          "last_injected_at": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "last_mentioned_at": {
-            "type": [
-              "number",
-              "null"
-            ]
           },
           "recent_uses": {
             "type": "array",
@@ -131,13 +110,9 @@
           "occurred_at",
           "recorded_at",
           "last_used_at",
-          "stale",
           "score",
-          "locked",
           "quiet",
-          "uses_today",
-          "last_injected_at",
-          "last_mentioned_at",
+          "use_count",
           "recent_uses"
         ],
         "additionalProperties": false
@@ -192,14 +167,9 @@
           "occurred_at": 1793500000.5,
           "recorded_at": 1793500000.5,
           "last_used_at": 1793503662.4,
-          "stale": false,
           "score": 0.0,
-          "locked": false,
           "quiet": false,
-          "uses_today": 1,
           "use_count": 1,
-          "last_injected_at": 1793503662.4,
-          "last_mentioned_at": 1793503600.2,
           "recent_uses": [
             {
               "line_id": "line-1",

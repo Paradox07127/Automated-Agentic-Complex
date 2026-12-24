@@ -10,7 +10,7 @@ import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { ErrBar, Skel } from '../../ui';
+import { Skel } from '../../ui';
 import { KitGlyph, PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
@@ -58,10 +58,9 @@ export interface OperatorProps {
   backoff: number | null;
   onRestart: () => void;
   avatarFailure?: Failure | null;
-  /** `avatar.actions()`; null while loading or when it failed (`motionsError`). */
+  /** `avatar.actions()`; null while loading and while none can come (`motionsUnread`). */
   actions: AvatarAction[] | null;
-  motionsError: string | null;
-  onRetryMotions: () => void;
+  motionsUnread: boolean;
   onMotionsChanged: () => void;
   motionImport: MotionImport;
   library: MotionLibrary;
@@ -281,11 +280,7 @@ export function Operator(p: OperatorProps) {
   const wake = hidden
     ? { label: t('name.show'), onClick: () => void getBridge().avatar.setVisible(true).catch(failed(t('name.show'), p.toast)) }
     : { label: t('name.restart'), onClick: p.onRestart };
-  const unread = p.motionsError ? (
-    <ErrBar message={t('operator.readFailed', { error: p.motionsError })} onRetry={p.onRetryMotions} />
-  ) : (
-    p.actions == null && <Skel rows={8} />
-  );
+  const unread = p.actions == null && <Skel rows={8} still={p.motionsUnread} />;
   const table = unread || (
     <MotionTable
       groups={groups}

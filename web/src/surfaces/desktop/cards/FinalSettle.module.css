@@ -214,24 +214,15 @@
   height: calc(var(--u) * 34);
 }
 
-/* jscpd:ignore-start: the dark key of another card */
 .lobby button {
   width: calc(var(--u) * 138);
   flex-direction: column;
   justify-content: center;
   gap: calc(var(--u) * 6);
-  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
-  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
-  color: var(--ef-hud-ink);
 }
-/* jscpd:ignore-end */
 
 .lobby img {
   height: calc(var(--u) * 26);
-}
-
-.lobby button:hover:not([aria-disabled='true']) {
-  background: var(--ef-g-btn-dark-hover);
 }
 
 .again button {

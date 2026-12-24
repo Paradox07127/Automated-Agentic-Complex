@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
+import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -109,6 +110,22 @@ describe('schedules', () => {
     expect(await run(read(NOW / 1000 + 60))).toBeNull();
     expect(await run(read(NOW / 1000 - 60))).toBe('true');
     expect(await run({ status: 500, body: null, error: { code: 'internal' } })).toBe('true');
+  });
+  it('folders and conversations that could not be read while agentd was away are read when it is back, and the task can run', async () => {
+    const scoped = { schedule_id: 'schedule-9', title: '周报汇总', instruction: '汇总', trigger: { kind: 'session_done', target: null, project: null }, enabled: false, created_from: 'user', conversation_id: null, scope_id: SCOPE, next_run_at: null, last_run_at: null, last_job_id: null, last_error: null, created_at: 1, updated_at: 1, accepted_at: 1 };
+    const scope = { scope_id: SCOPE, revision: 1, kind: 'directory', roots: [{ path: '~/a' }], files: [], output: { path: '~/out' }, created_at: 1, expires_at: null, revoked: false };
+    let up = false;
+    const { bridge } = installBridge((m, p) => (m !== 'GET' ? null : p === '/schedules' ? { status: 200, body: { schedules: [scoped] } }
+      : p !== '/agent/scopes' ? null : up ? { status: 200, body: { scopes: [scope] } } : { status: 0, body: null, error: { code: 'offline' } }));
+    const snap = await bridge.app.runtime();
+    const followers: Array<(s: typeof snap) => void> = [];
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((f) => (followers.push(f), () => {}));
+    const { client } = mountTasksPage('&tab=sched&sel=schedule-9');
+    refetchFailedWhenAgentdUp(client, (f) => bridge.app.onRuntime(f));
+    await waitFor(async () => expect((await button('立即运行')).getAttribute('aria-disabled')).toBe('true'));
+    up = true;
+    for (const agentd_connection of ['offline', 'connected'] as const) await act(async () => followers.forEach((f) => f({ ...snap, agentd_connection })));
+    await waitFor(async () => expect((await button('立即运行')).getAttribute('aria-disabled')).toBeNull());
   });
 });
 

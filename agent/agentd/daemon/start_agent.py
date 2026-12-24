@@ -51,7 +51,7 @@ def start(server, args, store_db, secret_store, enter):
         server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)
         server.models.auth.on_change = server.character_agent.engine.mended
     enter("character_agent.discovery")
-    if plugins.on("harness_bridge"):
+    if plugins.on("light_ai") and server.character_agent.settings.snapshot()["backend"] != "pi":
         server.character_agent.engine.discovery.warm()  # the runtime probes take seconds; the main window reads them first
     if server.capture is not None and server.capture.vision is not None:
         server.capture.vision.service = server.character_agent.semantic

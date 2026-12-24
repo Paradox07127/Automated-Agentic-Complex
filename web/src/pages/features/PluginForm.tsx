@@ -20,7 +20,7 @@ export function PluginForm({ plugin, on, onSaved, onClose }: { plugin?: UserPlug
   const [prompt, setPrompt] = useState(plugin?.prompt ?? '');
   const [reads, setReads] = useState<string>(plugin?.actions[0]?.inputs[0] ?? 'none');
   const [busy, setBusy] = useState(false);
-  const off = unmetOf(['light_ai|harness_bridge', ...(reads === 'none' ? [] : ['screen_reading'])], on);
+  const off = unmetOf(['light_ai', ...(reads === 'none' ? [] : ['screen_reading'])], on);
   const save = async () => {
     setBusy(true);
     try {

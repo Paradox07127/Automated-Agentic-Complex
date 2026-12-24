@@ -41,7 +41,7 @@ class SaidNameTest(unittest.TestCase):
 
     def test_a_name_marked_not_to_mention_again_is_not_used(self):
         fact_id = self.memory.add(TITLE, "confirmed_by_user", kind="name", manual=True)
-        self.memory.set_mark(fact_id, "quiet", True)
+        self.memory.set_quiet(fact_id, True)
         self.assertNotIn(TITLE, self.turn("在吗"))
         self.assertNotIn(TITLE, self.chats[-1].calls[-1]["system_prompt"])
 

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { AgentdResponse } from '../bridge';
-import { request } from '../bridge/agentd';
+import { AgentdCallError, request } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import {
   fromApproval,
@@ -23,8 +23,6 @@ import {
   type WireSession,
   type WireTaskRow,
 } from '../domain';
-import { failureText } from '../domain/errorText';
-import i18next from '../i18n';
 import { usePlugins } from '../shell/plugins';
 
 /** Everything the task page lists, as domain objects. `roleMissing` = `/agent/tasks` answered 404. */
@@ -37,29 +35,6 @@ export interface TasksBase {
   questions: Question[];
   activeRuns: Record<string, ActiveRun>;
   roleMissing: boolean;
-}
-
-export type LoadFail = 'not_found' | 'disconnected' | 'other';
-
-/** Why a read failed: code `offline` = disconnected; 404 = endpoint missing; else other (bridge refusals included). */
-function classify(res: { status: number; code?: string | null }): LoadFail | null {
-  if (res.status === 200) return null;
-  if (res.code === 'offline') return 'disconnected';
-  return res.status === 404 ? 'not_found' : 'other';
-}
-
-export class TasksLoadError extends Error {
-  readonly kind: LoadFail;
-  /** The raw code when the message is a generic sentence; the page keeps it in a tooltip. */
-  readonly code: string | null;
-  /** The cause alone, without what was being read. */
-  readonly reason: string;
-  constructor(kind: LoadFail, message: string, code: string | null = null, reason: string = message) {
-    super(message);
-    this.kind = kind;
-    this.code = code;
-    this.reason = reason;
-  }
 }
 
 const get = <T>(path: string) => request<T>('GET', path);
@@ -81,18 +56,15 @@ async function pages<K extends string, T>(
   }
 }
 
-/** A reply's failure (`what` names the read); null when it answered or the endpoint is missing (404). */
-function loadFail(res: AgentdResponse<unknown>, what: 'tasks' | 'pending'): TasksLoadError | null {
-  const kind = classify({ status: res.status, code: res.error?.code });
-  if (kind === 'disconnected') return new TasksLoadError('disconnected', i18next.t('shell:agentdOffline'));
-  if (kind !== 'other') return null;
-  const f = failureText({ status: res.status, code: res.error?.code, detail: res.error?.detail });
-  return new TasksLoadError('other', i18next.t(`shell:readFailed.${what}`, { reason: f.text }), f.code, f.text);
-}
+/** A reply's failure; null when it answered or the endpoint is missing (404). */
+const loadFail = ({ status, error, body }: AgentdResponse<unknown>): AgentdCallError | null =>
+  status === 200 || (status === 404 && error?.code !== 'offline') ? null : new AgentdCallError(status, error?.code ?? `http_${status}`, error?.detail, body, error?.code ?? `HTTP ${status}`);
+
+/** The failure that says most: that agentd is away, else the first. */
+const worst = (fails: Array<AgentdCallError | null>) => fails.find((f) => f?.code === 'offline') ?? fails.find((f) => f !== null);
 
 function check(all: Array<AgentdResponse<unknown>>): void {
-  const fails = all.map((r) => loadFail(r, 'tasks'));
-  const fatal = fails.find((f) => f?.kind === 'disconnected') ?? fails.find(Boolean);
+  const fatal = worst(all.map(loadFail));
   if (fatal) throw fatal;
 }
 
@@ -101,7 +73,7 @@ export interface PendingBase {
   approvals: Approval[];
   questions: Question[];
   /** One of the two reads failed; its part is empty, the other's is kept. */
-  failed?: TasksLoadError;
+  failed?: AgentdCallError;
 }
 
 /** One pending read, mapped when it answers: an approval's seconds left count from then. */
@@ -122,10 +94,9 @@ export async function loadPending(on: PendingReads): Promise<PendingBase> {
     on.approvals ? part<{ approvals: WireApproval[] }, Approval>('/approvals', (b, now) => b.approvals.map((a) => fromApproval(a, now))) : null,
     on.interactions ? part<{ requests: WireInteraction[] }, Question>('/agent/interactions', (b, now) => b.requests.map((q) => fromInteraction(q, now))) : null,
   ]);
-  const fails = [approvals, questions].flatMap((p) => (p ? [loadFail(p.res, 'pending')] : []));
-  const fatal = fails.find((f) => f?.kind === 'disconnected') ?? (fails.every(Boolean) ? fails[0] : undefined);
-  if (fatal) throw fatal;
-  const failed = fails.find(Boolean);
+  const fails = [approvals, questions].flatMap((p) => (p ? [loadFail(p.res)] : []));
+  const failed = worst(fails);
+  if (failed && (failed.code === 'offline' || fails.every(Boolean))) throw failed;
   return { approvals: approvals?.rows ?? [], questions: questions?.rows ?? [], ...(failed ? { failed } : {}) };
 }
 
@@ -136,7 +107,7 @@ export function usePending() {
   const plugins = usePlugins();
   const on: PendingReads = {
     approvals: plugins.personal_agent || plugins.coding_sessions || plugins.external_access,
-    interactions: plugins.light_ai || plugins.harness_bridge,
+    interactions: plugins.light_ai,
   };
   return useQuery({
     queryKey: [...PENDING_KEY, on.approvals, on.interactions],
@@ -228,7 +199,7 @@ export async function loadTasksList(on: ListReads): Promise<TasksListPage> {
     sessions: sessions.body?.sessions ?? [],
     runs: await withLiveRuns(rows, runs.body?.runs ?? []),
   };
-  return buildList(wire, classify({ status: role.status, code: role.error?.code }) === 'not_found', { tasks: role.next, deliveries: versions.next });
+  return buildList(wire, role.status === 404, { tasks: role.next, deliveries: versions.next });
 }
 
 /** Every cached read of the task list. */

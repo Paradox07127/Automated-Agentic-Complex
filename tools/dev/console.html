@@ -176,6 +176,12 @@
   <section>
     <h2>组件</h2>
     <div id="rows"></div>
+    <div class="row" id="review">
+      <span class="stripe"></span><span class="name">界面圈改</span>
+      <div class="where"><a target="_blank" rel="noopener"></a></div>
+      <div class="status"><span class="pill"></span><span class="detail"></span></div>
+      <div class="actions"><button data-start>圈改界面</button><button data-stop>停止</button></div>
+    </div>
   </section>
   <section class="logs">
     <h2>日志</h2>
@@ -218,7 +224,7 @@
 <div id="toast" role="alert"></div>
 <script>
 // web and shell are processes; agentd and renderer run inside the shell, so choosing their checkout restarts it.
-const PARTS = ['agentd', 'renderer'], LOGS = ['shell', 'companion', 'agentd', 'renderer', 'helper', 'web'];
+const PARTS = ['agentd', 'renderer'], LOGS = ['shell', 'companion', 'agentd', 'renderer', 'helper', 'web', 'review'];
 const PHASES = { running: ['运行中', 'ok'], preparing: ['构建中', 'wait'], gpuHold: ['等 GPU 锁', 'wait'], stopped: ['已停止', 'off'] };
 const ERROR = /\b(ERROR|FATAL|CRITICAL)\b|Traceback|Exception\b|\berror(\[\w+\])?:|\bfailed\b|Uncaught/;
 const WARN = /\bWARN(ING)?\b|\bwarning:|\bdegraded\b/i;
@@ -278,6 +284,20 @@ function row(name) {
   return div;
 }
 const rows = Object.fromEntries(['web', 'shell', ...PARTS].map((n) => [n, row(n)]));
+
+// The page to circle a place of the app on and say what to change; opened in the click, or the browser blocks the tab.
+$('review').querySelector('[data-start]').onclick = async () => {
+  const tab = window.open('about:blank'), url = reviewUrl();
+  if (state.components.review.phase !== 'running') await post('/api/start', { component: 'review', checkout: state.components.web.checkout });
+  for (let i = 0; i < 40; i++) {
+    if (await fetch(url, { mode: 'no-cors' }).then(() => true, () => false)) { tab.location = url; return; }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  tab.close();
+  toast('界面圈改没有启动，看 review 日志');
+};
+$('review').querySelector('[data-stop]').onclick = () => post('/api/stop', { component: 'review' });
+const reviewUrl = () => `http://127.0.0.1:${state.ports.review}`;
 
 for (const name of [...LOGS, ...RECORDS]) {
   const b = document.createElement('button');
@@ -356,6 +376,14 @@ function paint() {
     start.classList.toggle('primary', changed || (c ? c.phase === 'stopped' || c.phase.startsWith('failed') : false));
   }
   trees = s.worktrees.map((t) => t.path + t.head).join('|');
+
+  const review = $('review'), [label, tone, detail] = describe('review', s), link = review.querySelector('a');
+  review.className = `row ${tone}`;
+  review.querySelector('.pill').textContent = label;
+  review.querySelector('.detail').textContent = detail;
+  link.textContent = reviewUrl();
+  if (tone === 'ok') link.href = reviewUrl(); else link.removeAttribute('href');
+  review.querySelector('[data-stop]').disabled = tone !== 'ok';
 
   const catalog = s.catalog ?? '';
   const facts = [

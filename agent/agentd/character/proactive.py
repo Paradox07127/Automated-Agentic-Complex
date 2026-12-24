@@ -130,10 +130,6 @@ class Proactive:
                 else:
                     self._missed()
 
-    def reset_feedback(self):
-        with self._lock:
-            self._open = None
-
     def reset(self):
         with self._lock:
             self._resets += 1

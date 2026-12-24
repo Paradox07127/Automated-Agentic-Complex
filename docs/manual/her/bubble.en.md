@@ -7,7 +7,7 @@ target: {"page":"settings","group":"behavior","item":"beh.bubble"}
 related: quick-input, notifications, reminders, dispatch-tasks, hide
 ---
 
-What the Operator says, reminders and things waiting for your approval all appear in a bubble beside her. A column of small icons next to it tells you what she is doing and what is waiting for you. Both are on by default.
+What the Operator says, reminders and things waiting for your approval all appear in a bubble beside her. Next to it are her face, which tells what she is doing, and a column of small icons for what is waiting for you. Both are on by default.
 
 ## Bubbles
 
@@ -56,40 +56,35 @@ Click ✕ to close it at once. While the input box is open and you are not typin
 
 ## The icons beside her
 
-At the top is her mood. Below it come the things waiting for you, then the things she is doing. Hold the mouse over an icon to read what it means.
+At the top is her face: her mood, or what she is doing. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the background tasks and the GPU load. The icons below it are of two kinds: what waits for you, and what she is listening to or watching.
 
 ### Waiting for you
 
 | Icon | Meaning | Click it to |
 | --- | --- | --- |
 | Plug | Offline: the connection to the background service is lost | Wait for it to come back by itself. If it doesn't, click to open Diagnostics |
-| Diamond with an exclamation mark | Some items are awaiting approval | Open the cards |
+| Diamond with an exclamation mark | Some items wait for you; the menu bar shows the same number | Open the cards |
 | Diamond with an exclamation mark (collaboration) | A collaboration step waits for you to confirm | Open the collaboration bar |
 | Triangle with an exclamation mark | A task or action failed | See it and mark it as seen |
 | Bell | A reminder is due | Open the reminders |
 | Speech box | There are lines she said that you did not see | Show them again |
 | Report, sun, gift box | Today's Report, Good Morning, Birthday | Hear her say it |
 
-### What she is doing
+### Listening or watching
+
+These always stay visible.
 
 | Icon | Meaning | Click it to |
 | --- | --- | --- |
-| Moon | Do Not Disturb is on | End it |
-| Crossed-out speaker | Muted | Turn the sound on |
 | Microphone | Recording what you say | |
-| Spinner | Thinking or working | Open the Tasks page |
 | Eye | Observing the desktop. It flashes once right after she reads the screen | |
-| Timer | Minutes left in the focus session | |
-| Stack | How many tasks run in the background | |
 | Spinner, microphone or eye (while collaborating) | [Live Desktop Collaboration](../sense/screen-live.md) is on: a spinner while she answers, a microphone while she listens to you, an eye while she watches your screen | Open the collaboration bar |
-| Gauge | GPU load is high. The tooltip says whether another program uses it or the graphics quality is too high | |
-| Check mark | She just finished something. It disappears after 8 seconds | Open the Tasks page |
 
 When Tasks & Schedules is on, the icons also show **The Operator is on it** with the step the task has reached. Click it to see the details.
 
 ## Buttons on hover
 
-Hold the mouse over her for a moment and three buttons appear. The icons move aside for a while:
+Hold the mouse over her for a moment and three buttons appear. Her face moves aside for a while; the icons stay:
 
 | Button | What it does |
 | --- | --- |

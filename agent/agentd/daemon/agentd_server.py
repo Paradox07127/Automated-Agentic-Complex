@@ -378,12 +378,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.closing = False
         self._closing_lock = threading.Lock()
         self._shut = threading.Event()
-        self.resetting = False
-        self._reset_lock = threading.Lock()
-        self.reset_generation = 0  # +1 per POST /reset: an older turn stores nothing
-        self.history_generation = 0  # +1 per chat clear: likewise
+        self.history_generation = 0  # +1 per chat clear: an older turn stores nothing
         self.trace_generation = 0  # +1 per DELETE /attention: an older trace stores nothing
-        self._write_lock = threading.Lock()  # a turn's reset_generation check and its write are one step
+        self._write_lock = threading.Lock()  # a turn's history_generation check and its write are one step
         self._connections = threading.BoundedSemaphore(self.max_connections)
         self._ticker = None
         self._served = False

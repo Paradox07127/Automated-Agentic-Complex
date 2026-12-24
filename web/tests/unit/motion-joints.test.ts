@@ -1,6 +1,5 @@
-// The motion editor's joints as plain data: a proposal's joints with their problems.
+// The motion editor's joints as plain data: a chain's joints with their problems.
 import { describe, expect, it } from 'vitest';
-import type { ChainEdit } from '../../src/bridge';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
 import type { MotionGraph } from '../../src/pages/character/graph/graph';
@@ -19,14 +18,13 @@ describe('衔接', () => {
       clips: [...G0.clips, { name: SIT, group: 'session.thinking', loop: true, length_s: 2, stance: { start: 'sit', end: 'sit' }, uses: [] }],
     };
     const ix = indexGraph(g);
-    const sit: ChainEdit[] = [{ op: 'replace', chain: PONDER, index: 1, clip: SIT }];
-    expect(chainJoints(g, ix, PONDER, sit).junctions.map((j) => [j.where, j.from, j.to, j.gap, j.fault])).toEqual([
+    const played = (clips: string[]) => chainJoints({ ...g, chains: { [PONDER]: clips.map((clip) => ({ clip })) } }, ix, PONDER).junctions;
+    expect(played([PONDER, SIT, PONDER_END]).map((j) => [j.where, j.from, j.to, j.gap, j.fault])).toEqual([
       ['entry', IDLE, PONDER, 12, null],
       ['inner', PONDER, SIT, 1, 'gap'],
       ['inner', SIT, PONDER_END, 1, 'gap'],
       ['exit', PONDER_END, IDLE, 30, null],
     ]);
-    const far = chainJoints(g, ix, PONDER, [{ op: 'replace', chain: PONDER, index: 2, clip: WAVE }]).junctions;
-    expect(far.find((j) => j.to === WAVE)).toMatchObject({ gap: 54, fault: 'hard' });
+    expect(played([PONDER, PONDER_LOOP, WAVE]).find((j) => j.to === WAVE)).toMatchObject({ gap: 54, fault: 'hard' });
   });
 });

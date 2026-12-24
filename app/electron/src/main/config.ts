@@ -1,5 +1,5 @@
 // Finds and reads config.json and the character library it names; the decoding is src/common/config.ts.
-import { existsSync, readFileSync, unwatchFile, watchFile } from 'node:fs';
+import { existsSync, readFileSync, watchFile } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import {
@@ -9,6 +9,7 @@ import { configStore } from './config-store.ts';
 import { readCatalogDocument, readCatalogEntry } from './catalog.ts';
 import { appendLog } from './log.ts';
 import { defaultDirs, shellPlatform, traits } from './platform/index.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 export const DEFAULT_SUPPORT_DIR = defaultDirs().supportDir;
@@ -82,16 +83,17 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
   return config;
 }
 
-/** Calls `healed` once, after the first change to the file at `path` with which `load` no longer throws. */
-export function onceConfigLoads(path: string, load: () => unknown, healed: () => void, interval = 1000): void {
-  watchFile(path, { interval }, function check() {
+/** Calls `changed` with why `load` throws after a change to the file at `path`, null once it no longer does, each time that
+ *  differs from the last; `error`: the first. */
+export function watchConfig(path: string, load: () => unknown, error: string | null, changed: (error: string | null) => void, interval = 1000): void {
+  watchFile(path, { interval }, () => {
+    let now: string | null = null;
     try {
       load();
-    } catch {
-      return; // Still damaged, or half written: the next change is read again.
+    } catch (e) {
+      now = errorText(e);
     }
-    unwatchFile(path, check);
-    healed();
+    if (now !== error) changed(error = now);
   });
 }
 

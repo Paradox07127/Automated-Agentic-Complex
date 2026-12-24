@@ -80,7 +80,7 @@ it('复制 JSON keeps no text: every {len, head} head is blank and error_message
   ];
   const onCopy = vi.fn();
   render(
-    <TurnDetail row={ROW} no={1} turn={buildTurn({ row: ROW, events })} st="ok" emptyText="" convTitle={null} related={[]} onRetry={() => {}} onOpenChat={null} onLogs={() => {}} onCopy={onCopy} />,
+    <TurnDetail row={ROW} no={1} turn={buildTurn({ row: ROW, events })} st="ok" emptyText="" convTitle={null} related={[]} onOpenChat={null} onLogs={() => {}} onCopy={onCopy} />,
   );
   fireEvent.click(screen.getByRole('button', { name: '复制 JSON' }));
   const json = onCopy.mock.calls[0]![0] as string;
@@ -134,20 +134,9 @@ it('查看日志 lists a line written after the turns page read the logs', async
   expect(await screen.findByText('written later', {}, { timeout: 3000 })).toBeTruthy();
 });
 
-it('日志: Windows lists no 动作 source, which nothing writes there', async () => {
-  for (const platform of ['mac', 'windows'] as const) {
-    window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), platform };
-    mount('&tab=logs');
-    const rail = await screen.findByRole('complementary', { name: '来源' });
-    await waitFor(() => expect(rail.textContent).toContain('avatar.log'));
-    expect(rail.textContent!.includes('motion.jsonl')).toBe(platform === 'mac');
-    cleanup();
-  }
-});
-
 it('日志 picks every line a folded row holds, so a copy leaves none out', () => {
   const line = (seq: number, text: string): Seq => ({ source: 'agentd', off: seq, at: Date.UTC(2026, 10, 23, 4, 0, seq), level: 'info', text, more: [], turn: null, seq, key: `k${seq}` });
-  const logs = { status: 'ok' as const, error: null, sources: [{ id: 'agentd' as const, file: 'agentd.log', bytes: 100, mtime: null, exists: true }], dirs: null, lines: [line(1, 'boom'), line(2, 'same'), line(3, 'same')],
+  const logs = { status: 'success' as const, error: null, sources: [{ id: 'agentd' as const, file: 'agentd.log', bytes: 100, mtime: null, exists: true }], dirs: null, lines: [line(1, 'boom'), line(2, 'same'), line(3, 'same')],
     last: 3, truncated: new Set<never>(), retry: () => {} };
   const onSelect = vi.fn();
   render(<LogView logs={logs} f={{ on: null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 }} sel={new Set()} now={0} searchRef={createRef()} turnNo={() => null} onF={() => {}} onSelect={onSelect} onTurn={() => {}} onCopy={() => {}} />);

@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
 import type { CharacterBindingResponse } from '../../bridge/agentd-routes.generated';
 import type { Toast } from '../../shell/feedback';
-import { ErrBar, Skel, type MenuItem } from '../../ui';
+import { navigate } from '../../shell/nav';
+import { Icon, ReadIssue, Skel, type MenuItem } from '../../ui';
 import { KitGlyph, MoreMenu, PanelHead } from '../../ui/game';
 import { failure } from './api';
 import { Panel } from './Panel';
@@ -25,12 +26,14 @@ interface Persona {
   catchphrases: Catchphrase[];
 }
 type Key = keyof Persona;
-const TEXT_KEYS = ['user_title', 'identity', 'personality', 'relationship', 'tone_rules'] as const;
+const TEXT_KEYS = ['identity', 'personality', 'relationship', 'tone_rules'] as const;
 type TextKey = (typeof TEXT_KEYS)[number];
 
 interface WirePersona {
   overrides: Partial<Persona>;
   defaults: Partial<Persona>;
+  /** What she calls the user now; `fact_id` the memory that says so, null while only her persona does. */
+  user_title: { text: string; fact_id: string | null };
 }
 const BLANK: Persona = { user_title: '', identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
@@ -42,7 +45,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const paragraph = (rules: string[]) => rules.map((r, i) => (i === rules.length - 1 || /[。！？]$/.test(r) ? r : `${r} `)).join('');
 
 export function PersonaPane({ character, toast, open: linked }: { character: string; toast: Toast; open?: string | null | undefined }) {
-  const { t } = useTranslation(['character', 'common']);
+  const { t } = useTranslation(['character', 'common', 'memory']);
   const qc = useQueryClient();
   const key = ['character', 'persona', character];
   const q = useQuery({ queryKey: key, queryFn: () => get<CharacterBindingResponse>(`/characters/${seg(character)}/binding`).then((b) => b.persona), enabled: character !== '' });
@@ -73,13 +76,14 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
 
   const panel = (body: ReactNode) => (
     <Panel label={t('persona.title')} pane="persona">
+      <ReadIssue q={q} what={t('persona.title')} />
       {body}
     </Panel>
   );
-  if (q.isError) return panel(<ErrBar message={t('persona.readFailed', { reason: failure(q.error).text })} onRetry={() => void q.refetch()} />);
   const p = q.data;
-  if (!p) return panel(<Skel rows={6} />);
+  if (!p) return panel(<Skel rows={6} still={q.isError} />);
   const defaults = { ...BLANK, ...p.defaults };
+  const name = p.user_title;
   /** `value` for `k`: an override equal to her package's text is dropped. */
   const set = (k: Key, value: Persona[Key]) => {
     if (same(value, p.overrides[k] ?? defaults[k])) return Promise.resolve(true);
@@ -105,6 +109,17 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   return panel(
     <section className={styles.doc} data-stub="DocCard" aria-label={t('persona.title')} key={character}>
       <PanelHead title={t('persona.title')} icon={<KitGlyph name="icon_profile_record_2" size={16} />} />
+      <div className={styles.field} data-row="persona.user_title">
+        <DocRow
+          label={t('persona.fields.user_title')}
+          value={
+            <button type="button" className={`${styles.v} ${styles.go}`} data-value="line" aria-label={t('persona.inMemory', { label: t('persona.fields.user_title') })} onClick={() => navigate(name.fact_id ? { page: 'memory', sel: name.fact_id } : { page: 'memory', view: 'about' })}>
+              {name.text || <span className={styles.blank}>{t('memory:plate.noName')}</span>}
+              <Icon name="chev" size={12} />
+            </button>
+          }
+        />
+      </div>
       {TEXT_KEYS.map((k) => {
         const title = t(`persona.fields.${k}`);
         const rules = k === 'tone_rules';
@@ -123,7 +138,6 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
                   <TextEdit
                     label={title}
                     value={value}
-                    single={k === 'user_title'}
                     onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
                     onDone={() => setOpen((o) => (o === k ? null : o))}
                   />
@@ -142,7 +156,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   );
 }
 
-function TextEdit({ label, value, single, onSave, onDone }: { label: string; value: string; single?: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
+function TextEdit({ label, value, onSave, onDone }: { label: string; value: string; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -166,11 +180,7 @@ function TextEdit({ label, value, single, onSave, onDone }: { label: string; val
   const common = { 'aria-label': label, 'aria-invalid': empty || undefined, 'aria-busy': saving || undefined, disabled: saving, value: draft, autoFocus: true, onBlur: leave, onKeyDown };
   return (
     <>
-      {single ? (
-        <input {...common} className={styles.input} spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
-      ) : (
-        <textarea {...common} className={styles.input} rows={1} onChange={(e) => setDraft(e.target.value)} />
-      )}
+      <textarea {...common} className={styles.input} rows={1} onChange={(e) => setDraft(e.target.value)} />
       {empty && <span className={styles.err}>{t('persona.empty')}</span>}
     </>
   );

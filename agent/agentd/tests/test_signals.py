@@ -184,10 +184,10 @@ class WorkSignalsTest(unittest.TestCase):
                                agent='claude', session_key=ident)
                           for ident, day in (('a', '2026-10-31'), ('b', '2026-11-01'), ('c', '2026-11-02'))]
 
-    def test_repeat_summaries_are_not_sent_once_consent_or_reset_changes_while_queued(self):
+    def test_repeat_summaries_are_not_sent_once_consent_changes_while_queued(self):
         def revoke():
             self.allowed = False
-        for change, sent in ((lambda: None, 1), (revoke, 0), (lambda: self.signals.reset(), 0)):
+        for change, sent in ((lambda: None, 1), (revoke, 0)):
             with self.subTest(change=change):
                 self.setUp()
                 self.repeat_data()

@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
-import { shellPlatform } from '../../bridge/platformText';
 import type { LogSourceInfo } from '../../bridge/logs';
-import { bridgeFailure } from '../../domain/errorText';
 import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import i18next from '../../i18n';
 
-const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voiceBreeze', 'voice', 'voiceText', 'ui', 'motion'];
-/** The sources this system has: the Windows renderer writes no motion journal. */
-export const logIds = () => LOG_IDS.filter((id) => id !== 'motion' || shellPlatform() !== 'windows');
+export const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voiceBreeze', 'voice', 'voiceText', 'ui'];
 export const logName = (id: LogSourceId) => i18next.t(`trace:logs.source.${id}`);
 export const levelName = (l: LogLevel) => i18next.t(`trace:logs.level.${l}`);
 
@@ -20,8 +16,9 @@ const FAILS_SHOWN = 3;
 export type Seq = LogLine & { seq: number; key: string };
 
 export interface Logs {
-  status: 'loading' | 'ok' | 'error';
-  error: string | null;
+  status: 'pending' | 'success' | 'error';
+  /** Why the last read failed. */
+  error: unknown;
   sources: LogSourceInfo[];
   dirs: { support: string; web: string } | null;
   lines: Seq[];
@@ -33,7 +30,7 @@ export interface Logs {
 
 /** `at`: while not polling, the new lines are read once each time it changes. */
 export function useLogs(enabled: boolean, poll: boolean, at: string | null = null): Logs {
-  const [state, setState] = useState<Omit<Logs, 'retry'>>({ status: 'loading', error: null, sources: [], dirs: null, lines: [], last: 0, truncated: new Set() });
+  const [state, setState] = useState<Omit<Logs, 'retry'>>({ status: 'pending', error: null, sources: [], dirs: null, lines: [], last: 0, truncated: new Set() });
   const cursor = useRef<Partial<Record<LogSourceId, number>> | null>(null);
   const seq = useRef(0);
   const [round, setRound] = useState(0);
@@ -58,16 +55,15 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
     let live = true;
     const bridge = getBridge();
     cursor.current = null;
-    // Only a `failed` detail is a sentence the shell wrote for the user; anything else falls back to the view's own words.
-    const fail = (e: unknown) => live && setState((s) => ({ ...s, status: 'error', error: (e as { code?: string } | null)?.code === 'failed' ? bridgeFailure(e).detail : null }));
-    void Promise.all([bridge.logs.sources(), ...logIds().map((id) => bridge.logs.read({ sources: [id] }))])
+    const fail = (error: unknown) => live && setState((s) => ({ ...s, status: 'error', error }));
+    void Promise.all([bridge.logs.sources(), ...LOG_IDS.map((id) => bridge.logs.read({ sources: [id] }))])
       .then(([info, ...reads]) => {
         if (!live) return;
         loadedRound.current = round;
         cursor.current = Object.assign({}, ...reads.map((r) => r.cursor));
         const lines = reads.flatMap((r) => r.lines).sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
         const tagged = add(lines).slice(-KEEP);
-        setState({ status: 'ok', error: null, sources: info.sources, dirs: info.dirs, lines: tagged, last: seq.current, truncated: new Set(reads.flatMap((r) => r.truncated)) });
+        setState({ status: 'success', error: null, sources: info.sources, dirs: info.dirs, lines: tagged, last: seq.current, truncated: new Set(reads.flatMap((r) => r.truncated)) });
       })
       .catch(fail);
     return () => {
@@ -76,7 +72,7 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
   }, [active, round, add]);
 
   useEffect(() => {
-    if (!active || state.status !== 'ok') return;
+    if (!active || state.status !== 'success') return;
     let live = true;
     let pending = false;
     const bridge = getBridge();
@@ -85,7 +81,7 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
       if (pending || !cursor.current) return;
       pending = true;
       try {
-        const r = await bridge.logs.read({ sources: logIds(), after: cursor.current, includeSources: true });
+        const r = await bridge.logs.read({ sources: LOG_IDS, after: cursor.current, includeSources: true });
         if (!live) return;
         cursor.current = { ...cursor.current, ...r.cursor };
         const fresh = add(r.lines);
@@ -97,10 +93,10 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
             truncated: r.truncated.length ? new Set([...s.truncated, ...r.truncated]) : s.truncated };
         });
         failures.current = 0;
-      } catch {
-        // One miss is asked again at the next tick; repeated misses show as a host that does not answer, with its retry.
+      } catch (error) {
+        // One miss is asked again at the next tick; repeated misses show on the page's bar, with its retry.
         failures.current += 1;
-        if (live && failures.current >= FAILS_SHOWN) setState((s) => ({ ...s, status: 'error', error: null }));
+        if (live && failures.current >= FAILS_SHOWN) setState((s) => ({ ...s, status: 'error', error }));
       } finally {
         pending = false;
       }
@@ -114,9 +110,6 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
     };
   }, [active, poll, at, state.status, add]);
 
-  const retry = useCallback(() => {
-    setState((s) => ({ ...s, status: 'loading' }));
-    setRound((n) => n + 1);
-  }, []);
+  const retry = useCallback(() => setRound((n) => n + 1), []);
   return { ...state, retry };
 }

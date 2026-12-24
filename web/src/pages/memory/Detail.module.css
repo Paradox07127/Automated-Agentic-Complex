@@ -1,4 +1,4 @@
-/* 右侧详情的正文、14 天刻度尺和底栏；标题条、键值行、引文在 Side.module.css。项目和回顾的详情共用这里的骨架。 */
+/* 右侧详情的正文和底栏；标题条、键值行、引文在 Side.module.css。项目和回顾的详情共用这里的骨架。 */
 .det {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -56,68 +56,6 @@
   display: block;
   font: 12px / 18px var(--ef-font-num);
   color: var(--ef-text-2);
-}
-
-.ax {
-  position: relative;
-  height: 46px;
-}
-
-.trk {
-  position: absolute;
-  top: 4px;
-  right: 0;
-  left: 0;
-  height: 22px;
-  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-text-1) 4%, transparent) 0 calc(100% / 14 - 1px), transparent calc(100% / 14 - 1px) calc(100% / 14));
-}
-
-.tick {
-  position: absolute;
-  top: 4px;
-  width: 3px;
-  height: 22px;
-  background: var(--ef-text-1);
-  transform: translateX(-50%);
-}
-
-.tick b {
-  position: absolute;
-  top: -2px;
-  left: 5px;
-  font: 600 11px var(--ef-font-num);
-  color: var(--ef-text-1);
-}
-
-.now {
-  position: absolute;
-  top: 0;
-  width: 2px;
-  height: 30px;
-  background: var(--ef-accent);
-  transform: translateX(-50%);
-}
-
-.rl {
-  position: absolute;
-  top: 30px;
-  right: 0;
-  left: 0;
-  height: 16px;
-  border-top: 1px solid var(--ef-rule);
-  font: 500 12px var(--ef-font-num);
-  color: var(--ef-text-2);
-}
-
-.rl span {
-  position: absolute;
-  top: 1px;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
-.rl span:last-child {
-  transform: translateX(-80%);
 }
 
 .uses {

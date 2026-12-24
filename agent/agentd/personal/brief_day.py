@@ -217,7 +217,7 @@ def _traces(rows, switches, spatial, since, start, stop, now):
 
 def _desk_log(rows, running, start, stop, end):
     """(her touches by kind, the minutes she was on the desktop: None without a record)"""
-    touch, visible = dict.fromkeys(('pat', 'pinch', 'drag', 'wheel'), 0), []
+    touch, visible = dict.fromkeys(('pat', 'pinch', 'drag'), 0), []
     for row, kind, at, until in rows("SELECT id,kind,at,until FROM desk_log WHERE at<? AND (kind='visible' OR at>=?)", (stop, start)):
         if kind in touch:
             touch[kind] += 1
@@ -279,9 +279,7 @@ def _outcomes(server, rows, switches, since, start, stop):
 
 
 def _rollup(server, first, last):
-    if server.tally is None or not plugins.on('daily_brief'):
-        return None
-    return server.tally.rollup(first.isoformat(), last.isoformat())
+    return ({}, {}) if server.tally is None else server.tally.rollup(first.isoformat(), last.isoformat())
 
 
 def _rolled(rollup, names):
@@ -348,12 +346,12 @@ def brief_day(server, day: date, now: float):
         "SELECT c.id,c.title,MIN(h.started_at),COUNT(*) FROM history_turns h JOIN conversation_turns t USING(event_id)"
         " JOIN conversations c ON c.id=t.conversation_id WHERE c.character_id=? AND NOT c.archived AND h.started_at>=? AND h.started_at<?"
         " AND NOT EXISTS (SELECT 1 FROM conversation_settings s WHERE s.key=?||h.event_id) GROUP BY c.id ORDER BY MIN(h.started_at)",
-        (server.character, start, stop, RUNNING))] if plugins.on('light_ai') or plugins.on('harness_bridge') else []
+        (server.character, start, stop, RUNNING))] if plugins.on('light_ai') else []
     focus, fg_hours = _focus(server, switches['scr'], switches['sites'], start, end)
     seen = _traces(_rows(server.trace), switches, server.spatial, since, start, stop, now)
     rollup = _rollup(server, day, day)
-    categories, stances, stance_hours, clips = _rolled(rollup, _motion_names(server)) if rollup is not None else ([], None, None, [])
-    if rollup is not None and focus['enabled'] and start < now - RETENTION:
+    categories, stances, stance_hours, clips = _rolled(rollup, _motion_names(server))
+    if focus['enabled'] and start < now - RETENTION:
         # afk_runs no longer covers the whole day; the rollup's active seconds do.
         fg_hours = [0] * 24
         for (_, hour, key), seconds in rollup[0].items():
@@ -410,13 +408,13 @@ def brief_range(server, first: date, last: date, now: float):
         for item in items:
             add(key, item['at'])
     rollup = _rollup(server, first, last)
-    _, stances, _, clips = _rolled(rollup, _motion_names(server)) if rollup is not None else (None, None, None, [])
-    for (stored, hour, key), seconds in (rollup[0] if rollup is not None and switches['scr'] else {}).items():
+    _, stances, _, clips = _rolled(rollup, _motion_names(server))
+    for (stored, hour, key), seconds in (rollup[0] if switches['scr'] else {}).items():
         row = days.get(date.fromisoformat(stored))
         if key == 'active' and row is not None:
             row['active_min'][hour] += seconds / 60
             row['total']['active_min'] += seconds / 60
-    ran = {date.fromisoformat(key[0]) for part in rollup for key in part} if rollup is not None else set()
+    ran = {date.fromisoformat(key[0]) for part in rollup for key in part}
     for at, until in rows('SELECT at,COALESCE(until,at) FROM desk_log WHERE at<? AND COALESCE(until,at)>=?',
                           (stop, start)):
         day, to = max(first, date.fromtimestamp(at)), min(last, date.fromtimestamp(until))

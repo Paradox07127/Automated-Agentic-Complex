@@ -164,7 +164,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     {
       method: 'GET',
       path: '/conversations/:id/turns',
-      handler: ({ params }) => (find(params.id) ? ok({ turns: (turns[params.id ?? ''] ?? []).map(asTurn), before: null }) : bad('unknown_conversation', 404)),
+      handler: ({ params }) => (find(params.id) ? ok({ turns: (turns[params.id ?? ''] ?? []).map(asTurn), before: null, running: [] }) : bad('unknown_conversation', 404)),
     },
     {
       method: 'POST',

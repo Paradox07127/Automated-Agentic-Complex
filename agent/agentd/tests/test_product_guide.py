@@ -160,7 +160,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.addCleanup(setattr, self.server, "character_agent", self.controller)
         self.assertEqual(self.request("POST", "/settings/undo", {"changes": {"muted": ["comment"], "reply_language": "ja"}}), (204, None))
         self.assertEqual(self.server.gate.muted, {"comment"})
-        self.assertEqual(RuntimeSettings(self.root).snapshot()["reply_language"], "ja")
+        self.assertEqual(RuntimeSettings(self.root, lambda provider: None).snapshot()["reply_language"], "ja")
 
     def test_a_synced_notice_is_read_back_over_http(self):
         bundle = {"version": "1", "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "date": "2026-12-20"}]}

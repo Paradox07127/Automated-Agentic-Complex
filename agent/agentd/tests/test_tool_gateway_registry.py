@@ -25,7 +25,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.line('整理资料', scope_id=scope)
         self.assertLessEqual({*DESKTOP, *EMBODIED, *ORCHESTRATION}, names())
         self.controller.prepare('side-1', 'hello', threading.Event(), self.server.turn_generation, 'text',
-                                {'remember': True, 'reset': None, 'history': None}, side=True)
+                                {'remember': True, 'history': None}, side=True)
         self.assertEqual(acting & names(), set())
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', scope)
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), 3)

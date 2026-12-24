@@ -1,4 +1,4 @@
-import type { ChainEdit, MotionPoolEntry } from '../../../bridge';
+import type { MotionPoolEntry } from '../../../bridge';
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import type { CanvasPort, CanvasTone, CanvasWireState } from '../../../ui/canvas';
@@ -158,7 +158,6 @@ export function layoutView(
   ix: GraphIndex,
   pools: Pool[],
   view: string,
-  edits: ChainEdit[],
   entriesOf: (p: Pool) => MotionPoolEntry[],
 ): GraphLayout {
   const triggers = pools.filter((p) => p.group === view);
@@ -172,7 +171,7 @@ export function layoutView(
 
   chains.forEach((key, r) => {
     const y = TOP + r * ROW;
-    const { path, back, junctions: js } = chainJoints(g, ix, key, edits);
+    const { path, back, junctions: js } = chainJoints(g, ix, key);
     const entry = js.find((j) => j.where === 'entry');
     const inner = js.filter((j) => j.where === 'inner');
     const exit = js.find((j) => j.where === 'exit');
