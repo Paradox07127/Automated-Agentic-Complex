@@ -177,7 +177,7 @@ class WorkspaceService:
             for table in ("scopes", "artifacts"):
                 self.db.execute("DELETE FROM " + table)
             self.db.commit()
-            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.db.truncate_wal()
 
     def close(self):
         with self.lock:
@@ -395,15 +395,17 @@ class WorkspaceService:
 
     def note_files(self, scope_id, run_id, files):
         """Whether it noted any of these files, which an engine's own tools wrote wherever the user has them. One outside the
-        run's folder has its absolute path as its path, and no previous version."""
+        run's folder, or of a name record_files leaves out, has its absolute path as its path, and no previous version."""
+        def noted(file):
+            try: return _relative(Path(file).relative_to(folder).as_posix())
+            except ValueError: return file
         with self.lock:
             folder = scope_id and self.output_folder(scope_id, run_id)
-            noted = [Path(file).relative_to(folder).as_posix() if folder and Path(file).is_relative_to(folder) else file
-                     for file in map(os.path.normpath, files) if not _is_env_file(file)]
+            found = [noted(file) if folder else file for file in map(os.path.normpath, files) if not _is_env_file(file)]
             self.db.executemany('INSERT INTO artifacts(id,run_id,scope_id,path,version) VALUES (?,?,?,?,1) ON CONFLICT DO NOTHING',
-                                [(secrets.token_hex(16), run_id, scope_id, path) for path in noted])
+                                [(secrets.token_hex(16), run_id, scope_id, path) for path in found])
             self.db.commit()
-            return bool(noted)
+            return bool(found)
 
     def missing(self, run_id, expected, earlier=()):
         """What the user named and neither this run nor the earlier runs of its task (oldest first) wrote: a file, or a section of one."""

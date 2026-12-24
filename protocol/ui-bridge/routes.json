@@ -199,7 +199,7 @@
   {"method": "POST", "path": "^/conversations/([a-f0-9]{32})/cancel$", "surfaces": ["main"], "plugin": "light_ai", "templates": ["/conversations/:conversation_id/cancel"]},
   {"method": "POST", "path": "/agent/scopes", "surfaces": ["main", "stack"], "plugin": "personal_agent", "response": "agent-scope.json"},
   {"method": "POST", "path": "^/agent/scopes/([^/]{1,128})/revoke$", "surfaces": ["main", "stack"], "plugin": "personal_agent", "templates": ["/agent/scopes/:scope_id/revoke"], "response": "agent-scope-revoked.json"},
-  {"method": "POST", "path": "/agent/artifacts/revert", "surfaces": ["main"], "plugin": "personal_agent"},
+  {"method": "POST", "path": "/agent/artifacts/revert", "surfaces": ["main"]},
   {"method": "POST", "path": "/character/login/start", "surfaces": ["main", "onboarding"], "response": "character-login.json"},
   {"method": "POST", "path": "/character/login/cancel", "surfaces": ["main", "onboarding"], "response": "character-login.json"},
   {"method": "POST", "path": "/character/login/logout", "surfaces": ["main", "onboarding"], "response": "character-login.json"},

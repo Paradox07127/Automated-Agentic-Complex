@@ -147,7 +147,7 @@ class CharacterAgentController:
             discard_log_db(runner_root / 'codex')
         self.settings = RuntimeSettings(state_dir, lambda provider: server.models.on_this_computer(provider))
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
-        self.workspace = None  # opened with the first jobs, then kept
+        self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
         self.runtime = None
         self._closing = False
         self.store = server.runs
@@ -199,10 +199,7 @@ class CharacterAgentController:
         return self.jobs is not None and not self.jobs.stopped.is_set()
 
     def _open_jobs(self):
-        server, memory = self.server, self.server.memory
-        if self.workspace is None:
-            self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
-        self.jobs = JobCoordinator(JobStore(memory), self.job_runner._execute_job, self._cancel_job,
+        self.jobs = JobCoordinator(JobStore(self.server.memory), self.job_runner._execute_job, self._cancel_job,
                                    emit=self.job_runner._job_event)
 
     def take_jobs(self, on):
@@ -378,7 +375,7 @@ class CharacterAgentController:
         if run is None or allow is None:
             return None
         locations = request.get("locations")
-        if source == "claude" and request.get("title") == "Read" and run["scope_id"] and self.workspace is not None and \
+        if source == "claude" and request.get("title") == "Read" and run["scope_id"] and \
                 isinstance(locations, list) and len(locations) == 1 and isinstance(locations[0], str) and \
                 os.path.isabs(locations[0]):
             try:
@@ -504,7 +501,7 @@ class CharacterAgentController:
         with self._lock:
             old = self.settings.snapshot()
             config = merged(old)
-            if config["scope_id"] and self.workspace is not None:
+            if config["scope_id"]:
                 try:
                     self.workspace.validate_scope(config["scope_id"])
                 except WorkspaceError as error:
@@ -1141,7 +1138,7 @@ class CharacterAgentController:
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
                 native_tools=own_tools and (config['backend'] != 'pi' or plugins.on('personal_agent'))),
-            self.workspace if self.jobs else None, backend=config['backend'], model=self.engine._model(config),
+            self.workspace, tasks=self.jobs is not None, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
             served_window=lambda: self.engine._served_window(config), **native)

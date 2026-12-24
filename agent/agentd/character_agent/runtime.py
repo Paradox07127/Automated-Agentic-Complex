@@ -398,7 +398,7 @@ class _Run:
         with self.lock:
             if not self():
                 raise ValueError("cancelled")
-            if self.task_id is None and self.runtime.workspace is not None:
+            if self.task_id is None and self.runtime.tasks:
                 self.task_id = "character-" + self.run_id
                 self.save_checkpoint()
                 self.emit("task_started", task_id=self.task_id)
@@ -487,7 +487,7 @@ class _Run:
                     source.open(self)
             if previous:
                 self.unconfirmed = [*self.unconfirmed, *self.runtime.tools.ledger.acknowledge(self.resume_run_id)]
-                if previous.get("task_id") and workspace is not None:
+                if previous.get("task_id") and self.runtime.tasks:
                     self.task_id = previous["task_id"]
                     self.save_checkpoint()
                     self.emit("task_started", task_id=self.task_id)
@@ -565,7 +565,7 @@ class _Run:
         if spawned and not workspace.written([self.run_id]) and not ledger.effects(self.run_id):
             self.emit('background_pending', task_id=self.task_id)
             return text, {'background_jobs': spawned}, 'background_pending'
-        if self.task_id is None and (self.expected_outputs is None or workspace is None):
+        if self.task_id is None and (self.expected_outputs is None or not self.runtime.tasks):
             return text, None, 'answered'
         if self.task_id is None:
             self.begin_task()
@@ -647,14 +647,14 @@ class _Run:
 
 
 class PersonalAgentRuntime:
-    def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress,
+    def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress, tasks=True,
                  backend="", model="", event_sink=None, native_tools=(), native_handler=None,
                  fresh_turns=False, served_window=lambda: None):
         self.state_dir = Path(state_dir)
         self.fresh_turns = fresh_turns
         self.served_window = served_window
         self._kept = SessionKeeper(session_factory)
-        self.workspace = workspace
+        self.workspace, self.tasks = workspace, tasks and workspace is not None
         self.backend, self.model, self.event_sink = backend, model, event_sink
         self.egress = egress
         self.native_tools, self.native_handler = list(native_tools), native_handler
@@ -784,7 +784,7 @@ class PersonalAgentRuntime:
     def offer(self, mode, knowledge, *sources):
         """The tools of a run, in the order the model is given them."""
         return Offer(mode, [knowledge, NativeTools(self.native_tools, self.native_handler, self.tools.ledger),
-                            TaskTools(self.workspace), *filter(None, sources)])
+                            TaskTools(self.workspace if self.tasks else None), *filter(None, sources)])
 
     def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge, offer,
             scope_id=None, context="", quoted="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,

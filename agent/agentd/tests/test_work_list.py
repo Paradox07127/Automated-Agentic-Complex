@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character_agent.integration import CharacterAgentController
 from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.announce import told_id
 from daemon.line import Message
@@ -78,6 +79,16 @@ class WorkListCase(unittest.TestCase):
             yield from script(session, prompt, options)
         self.script = replied
         _, value = self.server.say(Message(text))
+        self.settled()
+        return value['run_id']
+
+    def wrote_with_its_own_tool(self, file):
+        """A chat turn whose engine tells that it wrote file: its run id."""
+        def script(session, prompt, options):
+            yield {'type': 'files', 'files': [str(file)]}
+            yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
+        self.script = script
+        _, value = self.server.say(Message('写三种水果'))
         self.settled()
         return value['run_id']
 
@@ -719,10 +730,12 @@ class TurnFilesTest(WorkListCase):
     def test_a_reply_carries_the_files_an_engine_s_own_tools_wrote_while_the_user_lets_them_be_known(self):
         made, scope = self.project / 'list.md', self.controller.workspace.allow_folder(str(self.project), 'read_only')['scope_id']
         gone = paths.runner(self.root) / 'pi' / 'jobs' / 'x' / 'workspace' / 'gone.md'
+        odd = lambda ident: str(Path(self.controller.workspace.output_folder(scope, ident)) / '.versions' / 'a.md')  # noqa: E731
 
         def script(session, prompt, options):
             yield {'type': 'files', 'files': [str(made), str(self.project / '.env'), str(gone)]}
             yield {'type': 'files', 'files': [str(made)]}
+            if (run := self.controller.runtime.active).scope_id: yield {'type': 'files', 'files': [odd(run.run_id)]}
             if 'stop' in prompt: self.controller.runtime.cancel('user_cancelled')
             yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
         self.script = script
@@ -731,15 +744,32 @@ class TurnFilesTest(WorkListCase):
             said[text] = self.server.say(Message(text, **more))[1]['run_id']
             self.settled()
         files = lambda: {ident: turn.get('files') for turn in self.turns() for ident in [turn['turn_id']]}  # noqa: E731
-        of = lambda ident: [{'run_id': ident, 'path': str(made), 'absolute_path': str(made), 'version': 1}]  # noqa: E731
+        of = lambda ident, *paths: [{'run_id': ident, 'path': path, 'absolute_path': path, 'version': 1} for path in sorted(paths or [str(made)])]  # noqa: E731
         first, stopped, once, scoped = said.values()
-        self.assertEqual(files(), {ident: of(ident) for ident in (first, stopped, scoped)})
+        self.assertEqual(files(), {first: of(first), stopped: of(stopped), scoped: of(scoped, str(made), odd(scoped))})
         self.assertEqual(self.controller.workspace.written([once]), {})
         self.assertEqual([file['path'] for file in self.work('character-' + first)['files']], [str(made)])
         self.assertEqual(self.call('POST', '/agent/artifacts/revert', {'run_id': first, 'path': str(made)}, status=400)['error'], 'invalid_path')
         self.call('POST', f'/agent/scopes/{scope}/revoke', status=200)
         self.controller.store.redact_items({first})
         self.assertEqual(files(), {first: None, stopped: of(stopped), scoped: None})
+
+    def test_with_tasks_off_a_reply_still_carries_its_files_and_one_goes_back_to_its_version_before(self):
+        twice = self.written()
+        [report] = self.controller.workspace.written([twice])[twice]
+        self.controller.workspace.write_artifact(report['scope_id'], twice, 'report.md', '第二版')
+        self.controller.close()
+        with patch.dict(plugins.resolved, personal_agent=False):
+            self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root, session_factory=self.factory)
+            self.addCleanup(self.controller.close)
+            made = str(self.project / 'list.md')
+            ident = self.wrote_with_its_own_tool(made)
+            told = [event['run_id'] for event in self.events()]
+            files = {turn['turn_id']: [(file['absolute_path'], file['version']) for file in turn['files']] for turn in self.turns()}
+            self.assertEqual(files, {twice: [(report['absolute_path'], 2)], ident: [(made, 1)]})
+            self.call('POST', '/agent/artifacts/revert', {'run_id': twice, 'path': 'report.md'}, status=200)
+            self.assertEqual(Path(report['absolute_path']).read_text(encoding='utf-8'), '周报')
+            self.assertEqual((self.controller.store.get(ident)['task_id'], ident in told), (None, False))
 
 
 if __name__ == '__main__':
