@@ -1996,6 +1996,42 @@ class ScopedCancelTests(unittest.TestCase):
                     self.wait(lambda: session.busy and len(session.backend.sent) > before)
                     self.assertNotIn('SECRET', str(session.backend.sent))
 
+    def test_finished_work_stays_finished_when_the_word_it_was_to_go_on_with_is_taken_back_before_its_engine_has_it(self):
+        starting, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+        class Slow(test_server.FakeProcess):
+            def __init__(self, manager, session): starting.set(); go.wait(5); super().__init__(manager, session)
+        folder, _ = self.coding_work()
+        jobs, topics = self.c.jobs, self.server.history.conversations
+        for taken in ('in line', 'as its engine starts'):
+            with self.subTest(taken):
+                starting.clear(); go.clear()
+                ident, session = self.coding_session(folder)
+                topic = topics.create()['id']
+                self.server.history.record(turn_id='adds', source='text', character_id=self.server.character, persona_revision=None, user_text='x',
+                                           reply='y', state='completed', started_at=1, conversation_id=topic)
+                self.tool('work_manage', 'SECRET', run='adds', action='send', work_id=ident)
+                run_id, first, claim = self.stored(ident)['run_id'], session.backend, jobs.store.claim
+                with patch('sessions.own.ClaudeBackend', Slow), \
+                        patch.object(jobs.store, 'claim', lambda coding=False: None if taken == 'in line' else claim(coding)):
+                    first.alive = lambda: False
+                    self.server.sessions.turn_ended(session, 'completed', 'tidied', run=session.run)
+                    self.wait(lambda: self.stored(ident)['run_id'] != run_id)
+                    if taken != 'in line': self.assertTrue(starting.wait(5))
+                    self.assertEqual(self.request('/conversations/' + topic, {'expected_version': topics.get(topic)['revision']}, 'DELETE')[0], 200)
+                    go.set()
+                    self.wait(lambda: not session.busy)
+                self.c.jobs.store.notify()
+                stored = self.stored(ident)
+                self.assertEqual((stored['state'], stored['run_id'], stored['result']['reply']), ('succeeded', run_id, 'tidied'))
+                self.assertEqual([(work['run_id'], work['reply']) for work in self.server._ended_work() if work['job_id'] == ident], [(run_id, 'tidied')])
+                self.assertEqual((first.sent, getattr(session.backend, 'sent', [])), (['tidy up'], first.sent if taken == 'in line' else []))
+                self.assertNotIn('SECRET', str(self.server.sessions.lines(session.session_id, 0)))
+                again = self.tool('work_manage', 'go on', action='send', work_id=ident)
+                self.wait(lambda: session.backend and session.backend.sent[-1:] == ['go on'])
+                self.assertEqual(again['state'], 'running')
+                jobs.cancel(ident)
+
     def test_a_job_that_ends_as_another_pauses_does_not_keep_that_one_from_going_on(self):
         jobs, cancel = [self.job(self.a), self.job(self.a)], self.c.jobs.cancel
         stored = lambda job: JobStore(self.server.memory).get(job['job_id'])  # noqa: E731

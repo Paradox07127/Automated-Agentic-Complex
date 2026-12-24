@@ -48,7 +48,7 @@ class TimedWorkTests(unittest.TestCase):
         self.timed = self.server.timed = Timed(self.db, clock=lambda: self.now)
         self.server.gate.enabled = True
         self.controller =self.server.character_agent = SimpleNamespace(
-            jobs=SimpleNamespace(store=SimpleNamespace(get=Mock(return_value=None), results_since=Mock(return_value=[]))),
+            jobs=SimpleNamespace(store=SimpleNamespace(get=Mock(return_value=None), results_since=Mock(return_value=[])), pause=Mock()),
             submit_job=Mock(side_effect=self.submit), close=lambda: None,
             settings=SimpleNamespace(snapshot=lambda: {'reply_language': 'zh-Hans'}), reply_language=ReplyLanguage())
 

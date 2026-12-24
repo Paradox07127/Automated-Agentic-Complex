@@ -76,10 +76,11 @@ def title_of(prompt):
 
 class SessionRun:
     """SessionManager's lock protects phase and backend; cancellation stays latched: no late sender revives the turn.
-    job: the run of her work the turn is for, whose stop sets cancelled; on_sent(): its words are with the engine."""
+    job: the run of her work the turn is for, whose stop sets cancelled; sends(): its words go to the engine now, False when they no
+    longer may."""
 
-    def __init__(self, job=None, cancelled=None, on_sent=lambda: None):
-        self.job, self.on_sent = job, on_sent
+    def __init__(self, job=None, cancelled=None, sends=lambda: True):
+        self.job, self.sends = job, sends
         self.phase = "starting"
         self.cancelled = cancelled or threading.Event()
         self.asked = set()  # the calls its engine's own check refused and the user was asked about
@@ -611,12 +612,13 @@ class SessionManager:
                     raise SessionCancelled()
                 if not backend.alive():
                     raise RunnerFailure(backend.client.closed)  # exited() may have run while no session held it
+                if not run.sends():
+                    raise SessionCancelled()
                 session.backend = run.backend = backend
                 run.phase = "running"
                 self.add_line(session, "user", text)
                 self.progress(session, "thinking", None)
                 backend.send(text)
-                run.on_sent()
             return "started"
         except SessionCancelled:
             if created:

@@ -32,7 +32,8 @@ def job_record(row, private=False):
     result = dict(zip(JOB_COLUMNS, row))
     if result['state'] in DONE_BEFORE: result['state'] = 'succeeded'
     del result['goal_id']
-    result['result'] = json.loads(result['result']) if result['result'] else None
+    # A finished job that goes on keeps its result until its engine has the new words: _unresume() gives it back.
+    result['result'] = json.loads(result['result']) if result['result'] and result['state'] not in ('queued', 'running') else None
     if private:
         payload = result['payload'] = json.loads(result['payload']) if result['payload'] else None
         if payload: payload['users_words'] = users_words(payload)
@@ -120,14 +121,17 @@ class JobStore:
             if found: self._event(ident, 'queued')
         return bool(found)
 
-    def sent(self, ident, word_ids):
-        """A coding session has the assignment of its job and these of the words added to it."""
+    def sends(self, ident, run_id, word_ids):
+        """A coding session is about to have the assignment of its job and these of the words added to it; False once the run is over."""
         with self.lock:
-            payload = json.loads(self.db.execute('SELECT payload FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()[0])
+            row = self.db.execute("SELECT payload FROM personal_jobs WHERE job_id=? AND run_id=? AND state='running'", (ident, run_id)).fetchone()
+            if row is None: return False
+            payload = json.loads(row[0])
             payload['begun'] = True
             for word in payload.get('added', ()):
                 if word['id'] in word_ids: word['sent'] = True
-            self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident)); self.db.commit()
+            self.db.execute('UPDATE personal_jobs SET payload=?,result=NULL WHERE job_id=?', (encode(payload), ident)); self.db.commit()
+        return True
 
     def get(self, ident, private=False):
         with self.lock:
@@ -181,7 +185,8 @@ class JobStore:
                 self.db.commit(); return None
             payload = json.loads(self.db.execute('SELECT payload FROM personal_jobs WHERE job_id=?', row).fetchone()[0])
             for word in payload.get('added', ()): word['unread'] = False
-            self.db.execute("UPDATE personal_jobs SET state='running',payload=?,updated_at=? WHERE job_id=?", (encode(payload), self.clock(), row[0]))
+            self.db.execute("UPDATE personal_jobs SET state='running',payload=?,result=IIF(?,result,NULL),updated_at=? WHERE job_id=?",
+                            (encode(payload), coding, self.clock(), row[0]))
             self._event(row[0], 'running')
             claimed = self.db.execute('SELECT * FROM personal_jobs WHERE job_id=?', (row[0],)).fetchone()
             self.db.commit()
@@ -231,21 +236,24 @@ class JobStore:
 
     def take_back(self, run_ids, runs=None):
         """Forget the words these turns added and what the job's runs in the run store `runs` keep of them;
-        of a task that goes on from one of these turns, also what it was to do. Of each job that held some: (the job, the tasks of an
+        of a task that goes on from one of these turns, also what it was to do. A finished job that was to go on with these words alone,
+        and whose engine has none of them, is finished again. Of each job that held some: (the job, the tasks of an
         earlier version renamed for that, whether the run under way has read one)."""
         found = []
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             went_on = runs.continuations(run_ids) if runs is not None else set()
             if went_on: self._rename('task', runs.unsay(went_on, goal=True), '')
             went_on |= set(run_ids)
-            for ident, title, state, run_id, raw in self.db.execute(
-                    "SELECT job_id,title,state,run_id,payload FROM personal_jobs WHERE payload IS NOT NULL").fetchall():
+            for ident, title, state, run_id, raw, result in self.db.execute(
+                    "SELECT job_id,title,state,run_id,payload,result FROM personal_jobs WHERE payload IS NOT NULL").fetchall():
                 payload = json.loads(raw)
                 took_over = payload.get('resume_run_id') in went_on
                 gone = [word for word in payload.get('added', ()) if word['run_id'] in run_ids]
                 if not gone and not took_over: continue
                 payload['added'] = [word for word in payload.get('added', ()) if word not in gone]
-                read, tasks = took_over or not all(word['unread'] for word in gone), set()
+                finished = result and state in ('queued', 'running') and not took_over and \
+                    not any(not word.get('sent') if payload.get('engine') else word['unread'] for word in payload['added'])
+                read, tasks = took_over or not finished and not all(word['unread'] for word in gone), set()
                 if took_over:  # what is left of it is the user's answer
                     payload['instruction'] = payload['user_request']
                     self._rename('job', [ident], title and redact(payload['user_request'], contacts=False)[0][:200])
@@ -253,12 +261,20 @@ class JobStore:
                     unsaid = self._unsay(payload, ident, state, run_id)
                     if runs is not None: tasks = runs.unsay(unsaid)
                 self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident))
+                if finished: self._unresume(ident, run_id)
                 job = self.get(ident)
                 # A run names its task by the whole request, the taken-back words with it.
                 self._rename('task', tasks, job['title'])
                 found.append((job, tasks, read and state in ('running', 'waiting_user')))
             self.db.commit()
         return found
+
+    def _unresume(self, ident, run_id):
+        """Takes resume() of a finished job back."""
+        self.db.execute("UPDATE personal_jobs SET state='succeeded',run_id=previous_run_id,previous_run_id=NULL,generation=generation-1,updated_at="
+                        "COALESCE((SELECT MAX(at) FROM personal_job_events WHERE job_id=?1 AND state='succeeded'),updated_at) WHERE job_id=?1", (ident,))
+        self.db.execute('DELETE FROM personal_job_runs WHERE run_id=?', (run_id,))
+        self._event(ident, 'succeeded')
 
     def _unsay(self, payload, ident, state, run_id):
         """What the job's runs said, one that waits in line aside, may repeat what is gone: no model reads it again. Those runs."""
@@ -301,8 +317,8 @@ class JobStore:
             if config is not None: payload['config'] = config
             if consent_epoch is not None: payload['consent_epoch'] = consent_epoch
             payload['start_fresh'] = start_fresh
-            self.db.execute("UPDATE personal_jobs SET state='queued',previous_run_id=run_id,run_id=?,generation=generation+1,result=NULL,updated_at=? WHERE job_id=?",
-                            ('bg-' + uuid.uuid4().hex, self.clock(), ident))
+            self.db.execute("UPDATE personal_jobs SET state='queued',previous_run_id=run_id,run_id=?,generation=generation+1,result=IIF(?,result,NULL),updated_at=? WHERE job_id=?",
+                            ('bg-' + uuid.uuid4().hex, row[0] in ('succeeded', *DONE_BEFORE), self.clock(), ident))
             self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident))
             current = self.db.execute('SELECT run_id,generation,conversation_id FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
             self._remember_run(ident, current[0], current[1], current[2], payload, self.clock())

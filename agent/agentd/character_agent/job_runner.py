@@ -163,7 +163,7 @@ class JobRunner:
         words = '\n'.join(filter(None, (part for word in added for part in (word['said'], word['meant']))))
         if session is None or not p.get('begun'): words = p['instruction']  # with the words added to it
         words = self.server.egress.without_keys(words or language.localized(GO_ON, self.server.word_language()))
-        run = SessionRun(job['run_id'], cancel, lambda: self.controller.jobs.store.sent(ident, {word['id'] for word in added}))
+        run = SessionRun(job['run_id'], cancel, lambda: self.controller.jobs.store.sends(ident, job['run_id'], {word['id'] for word in added}))
         if session is None:
             sessions.create(p['engine'], p['folder'], words, title=job['title'], origin=ident, mode=p['mode'], run=run)
         elif (refused := sessions.message(session.session_id, words, run)) in ('unknown', 'archived'):
