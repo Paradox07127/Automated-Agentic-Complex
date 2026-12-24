@@ -106,6 +106,17 @@ it.each([
   expect(said()).toContain(text);
 });
 
+it('ended work of a coding engine shows what it said last, once', () => {
+  installBridge();
+  const task = { ...pick(TASKS, T1), engine: 'codex' as const, session_id: S_C07A, state: 'done' as const, summary: '已写入 x.txt' };
+  mountTaskDetail(task, { sessions: [{ ...OWN, state: 'idle' }] });
+  expect(screen.getByRole('region', { name: '任务结果' }).textContent).toBe('已写入 x.txt');
+  cleanup();
+  // The user's own session shows its last lines instead.
+  mountTaskDetail({ ...task, id: S_C07A }, { sessions: [{ ...OWN, state: 'idle' }] });
+  expect(screen.queryByRole('region', { name: '任务结果' })).toBeNull();
+});
+
 it('a dispatch stopped before its card was answered is not said to go on', () => {
   installBridge();
   mountTaskDetail({ ...pick(TASKS, T2), session_id: null, state: 'stopped', ended_at: NOW });

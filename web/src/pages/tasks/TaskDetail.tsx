@@ -191,7 +191,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
             <span>{t('detail.queued')}</span>
           </div>
         )}
-        {!code && task.summary && (
+        {!liveSession && task.summary && (
           <section className={styles.res} aria-label={t('detail.result')}>
             <MessageText text={task.summary} />
           </section>
