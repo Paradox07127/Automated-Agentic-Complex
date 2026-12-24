@@ -59,7 +59,13 @@ def _why(state, detail):
 class DiagnosticsMixin:
     def _diag_gate(self):
         midnight = datetime.datetime.combine(datetime.datetime.fromtimestamp(self.clock()), datetime.time()).timestamp()
-        return {**self.gate.diag(), "today": self.proactive_log.count_since(midnight)}
+        gate = self.gate.diag()
+        for purpose, spent in (("thought", "thoughts_spent"), ("proactive_decide", "comments_spent")) if self.usage else ():
+            cap = self.usage.refusal(purpose)
+            why = spent if cap == "day_cap" else cap
+            if why is not None and why not in gate["why"]:
+                gate["why"].append(why)
+        return {**gate, "today": self.proactive_log.count_since(midnight)}
 
     def diag_state(self, with_text=False, block=None):
         """Every block, or only the one named `block`; KeyError when there is none of that name."""

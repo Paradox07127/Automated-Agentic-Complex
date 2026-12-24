@@ -4,11 +4,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from support import give_stores, NO_LOG
+from support import budget_store, give_stores, NO_LOG
 
 from brain.egress import EgressPolicy
 from character.proactive_log import ProactiveLog
 from infra.store import open_store
+from models.usage import PURPOSES, UsageMeter
 from personal.memory import Memory
 from daemon.agentd_server import AgentdServer
 from character.gate import Gate
@@ -63,6 +64,18 @@ class ProactiveLoggingTest(unittest.TestCase):
                                                    "session_id": None, "offer": None, "reply": None,
                                                    "at": datetime.datetime.fromtimestamp(self.server.clock()).isoformat()})
         self.assertEqual(self.server.diag_state()["gate"]["today"], before + 1)
+
+    def test_the_state_page_says_which_of_her_own_lines_ran_out_for_the_day(self):
+        self.server.server_port = 0
+        why = lambda: [w for w in self.server.diag_state()["gate"]["why"] if w.endswith(("_spent", "_cap"))]  # noqa: E731
+        limits = {"daily_budget_usd": None, "daily_token_cap": None}
+        self.server.usage = UsageMeter(budget_store(self), limits=lambda: limits)
+        for purpose, spent in (("proactive_decide", ["comments_spent"]), ("thought", ["thoughts_spent", "comments_spent"])):
+            for _ in range(PURPOSES[purpose].day):
+                self.server.usage.record("m", purpose, None)
+            self.assertEqual(why(), spent)
+        limits["daily_token_cap"] = 0
+        self.assertEqual(why(), ["usage_cap"], "the user's own limit holds both and is named once")
 
 
 class ThoughtVoiceTest(unittest.TestCase):

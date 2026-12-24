@@ -194,7 +194,10 @@
               "quiet",
               "focus",
               "user_speaking",
-              "fullscreen"
+              "fullscreen",
+              "usage_cap",
+              "thoughts_spent",
+              "comments_spent"
             ]
           }
         },

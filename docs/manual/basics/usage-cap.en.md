@@ -34,6 +34,8 @@ It takes effect at once. "Spent today" at the top of this page shows how much yo
 
 At 80%, she shows a card to remind you, once a day. Its "Adjust Limit" takes you to this setting. There is no second reminder when the limit is reached: background work simply pauses and resumes the next day.
 
+Even without a limit, each kind of background work has a fixed number of runs a day. When they are used, that kind goes on the next day, and the others are not affected.
+
 ## How accurate the numbers are
 
 The amounts here are estimates. Your provider's bill is what counts.

@@ -770,7 +770,7 @@ export interface DiagStateResponse {
   gate: {
     enabled: boolean;
     quiet_hours: Array<number[]>;
-    why: Array<'dnd' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen'>;
+    why: Array<'dnd' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen' | 'usage_cap' | 'thoughts_spent' | 'comments_spent'>;
     threshold: number;
     waiting: Record<string, string[]>;
     today: number;

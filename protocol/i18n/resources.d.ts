@@ -2118,7 +2118,10 @@ export interface Resources {
         "focus": "专注模式中，仅播报重要提醒",
         "user_speaking": "用户正在语音输入",
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
-        "dnd": "免打扰中"
+        "dnd": "免打扰中",
+        "usage_cap": "今天的用量已到你设的上限，明天继续",
+        "thoughts_spent": "今天的想法次数已用完，明天继续",
+        "comments_spent": "今天的评论次数已用完，明天继续"
       },
       "waitsFor": "等待{{what}}",
       "today": "今天主动发言",
