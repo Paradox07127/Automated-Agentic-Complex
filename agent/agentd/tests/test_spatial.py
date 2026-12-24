@@ -476,6 +476,16 @@ class ChooserTest(SpatialCase):
         self.assertTrue(self.unity)
         self.assertValid()
 
+    def test_a_clip_no_renderer_answers_makes_way_for_the_next_once_it_lapses(self):
+        self.spatial.poll()
+        self.spatial.motion_step()
+        self.now += spatial.REST_TTL + 1
+        self.spatial._motion_wake.clear()
+        self.spatial.poll()
+        self.assertTrue(self.spatial._motion_wake.is_set())
+        self.spatial.motion_step()
+        self.assertEqual(len([m for m in self.registry.intents_since(0) if m.get("type") == "perform"]), 2)
+
     def test_a_motion_that_walks_her_is_drawn_only_where_it_fits_and_plays_from_her_library(self):
         chooser, room, played = self.spatial.chooser, [False], []
         pool = [c for c, _ in chooser.pack.base_pool("idle.t1")]

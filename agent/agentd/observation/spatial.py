@@ -1352,6 +1352,7 @@ class Spatial:
     def _came_free(self):
         self._frees += 1
         self._retry_at = -math.inf
+        self._motion_wake.set()
 
     def posture(self):
         if self._sit() is not None:
