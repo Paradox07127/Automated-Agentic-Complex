@@ -1,5 +1,5 @@
 {
- "name": "重连后的 snapshot 的 consumed 里有 occ-claude-b-41；100 ms 时到来的同一编号的 session_reaction 不演，300 ms 的 perform 是第一条回报",
+ "name": "重连后的 snapshot 的 consumed 里有 occ-claude-b-41；100 ms 时到来的同一编号的 intent 不演，300 ms 的 perform 是第一条回报",
  "character": null,
  "steps": [
   {
@@ -18,9 +18,10 @@
   {
    "t_ms": 100,
    "c1": {
-    "event": "session_reaction",
+    "event": "intent",
+    "epoch": 1,
     "seq": 8,
-    "display_session": "claude:B",
+    "intent": "celebrate",
     "state": "done",
     "turn_generation": 5,
     "occurrence_id": "occ-claude-b-41"

@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import type { Display, Rectangle } from 'electron';
 import type { C3Message } from '../src/common/c3.ts';
 import type { A2cMessage } from '../src/common/c3.generated.ts';
+import { AnchorTracker } from '../src/common/desktop-anchor.ts';
+import { avatarHovered } from '../src/common/desktop-hover.ts';
 import { defaultAnchor, type ScreenInfo } from '../src/common/placement.ts';
 import { PageSession } from '../src/common/page.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
@@ -98,6 +100,31 @@ test('地面高度: saved per character on 完成, told to every new renderer an
       s.link.message({ type: 'character_changed', id: character });
       assert.deepEqual(grounds(), [ground]);
     }
+  } finally {
+    s.done();
+  }
+});
+
+test('an outline that does not change stays good while her renderer is heard, for her buttons and her bubbles', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now * 1000);
+  const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
+    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main] });
+  const anchor = new AnchorTracker(() => 1);
+  const seen = () => [avatarHovered({ ...s.p.hoverSample({ x: 100, y: 150 }, 0), hidden: false, clickThroughAll: false, switching: false,
+    buttonsDown: false, lastCursorHit: false }),
+  anchor.update({ ...s.p.anchorSample(), placement: null, hidden: false, frontFullscreen: false, screens: [main], figure: 'aster' }).stalled];
+  try {
+    s.link.hello();
+    s.link.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [100, 100], b: [100, 200], r: 40 }] });
+    for (now = 0.9; now < 6; now += 1) {
+      s.link.message({ type: 'heartbeat', frames: 1, render: 'idle' });
+      now += 0.9;
+      assert.deepEqual(seen(), [true, false], `at ${now} s`);
+      now -= 0.9;
+    }
+    now += 3;
+    assert.deepEqual(seen(), [false, true], 'no heartbeat any more');
   } finally {
     s.done();
   }

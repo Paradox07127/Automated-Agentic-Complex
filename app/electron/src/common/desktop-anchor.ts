@@ -1,7 +1,9 @@
+import { UNHEARD } from './c3.ts';
 import { contains, maxX, maxY, midX, midY, offset, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 
 export interface AnchorInput {
   body: Rect | null;
+  /** When her renderer was last heard with `body` in place. */
   bodyAt: number | null;
   hidden: boolean;
   frontFullscreen: boolean;
@@ -36,7 +38,6 @@ const SETTLE = 0.3;
 const DEAD_ZONE = 1.5;
 const SWAY_SETTLE = 1;
 const FOLLOW_STEP = 24;
-const FRESH = 0.5;
 const STALE = 3;
 const STALE_DOCK = 10;
 const DRAG_GRACE = 0.15;
@@ -114,12 +115,12 @@ export class AnchorTracker {
 
   update(input: AnchorInput): AnchorSnapshot {
     const now = input.now;
-    const sample = input.body && input.bodyAt !== null && now - input.bodyAt <= FRESH ? input.body : null;
+    const sample = input.body && input.bodyAt !== null && now - input.bodyAt <= UNHEARD ? input.body : null;
     const feet = input.placement ?? input.body;
     const under = (feet && input.screens.find((s) => contains(s.frame, midX(feet), feet.y))) ?? input.screens[0];
     this.unit = under ? this.pixelsPerDip(under) : 1;
     if (sample) {
-      this.lastFreshAt = now;
+      this.lastFreshAt = input.bodyAt;
       this.liveHead = input.head ?? null;
     }
 

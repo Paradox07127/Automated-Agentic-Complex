@@ -7,7 +7,7 @@ import { i18n } from '../../common/i18n.ts';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
   type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type CompanionBuild,
-  companionHello, CURSOR,
+  companionHello, CURSOR, UNHEARD,
   CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback,
   type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
@@ -165,7 +165,6 @@ export interface LinkOptions {
   onUserPlay?(playing: boolean): void;
   onMotionRequest?(request: Body<A2c['motion_request']>): void;
   onClick?(e: ClickEvent): void;
-  onPresentationState?(state: Body<A2c['presentation_state']>): void;
   /** `reason` is agentd's `/speech/cancel` one. */
   onSpeechCancelled?(speechId: string, reason: string): void;
   /** At a drop, `interrupted` `connection_lost` for each speech still open. */
@@ -556,8 +555,6 @@ export class HostLink {
           o.onClick?.(m.button === 'right' ? { kind: 'right', at } : { kind: 'left', at, region: m.region ?? null });
         }
         break;
-      // One of the character before a switch is late.
-      case 'presentation_state': if (m.character === this.currentCharacter) o.onPresentationState?.(body(m)); break;
       case 'speech_cancelled': o.onSpeechCancelled?.(m.speech_id, SPEECH_CANCEL_REASONS[m.reason]!); break;
       case 'playback':
         if (m.state === 'ended' || m.state === 'interrupted' || m.state === 'failed') c.openSpeech.delete(m.speech_id);
@@ -881,7 +878,7 @@ export class HostLink {
     // While a button is held the hit only stays on, and a press held since a hit goes past the pass-through rects.
     const last = c.lastCursor, held = this.options.buttonsDown?.() ?? false, heldOnHer = held && last?.hit === true;
     const inRect = (b: Box) => boxContains(b, g);
-    const onCapsules = onBody && c.watchdog !== null && c.watchdog.silence(t) <= CURSOR.silent && !c.above.some(inRect) && (held ? heldOnHer : !c.passThrough.some(inRect));
+    const onCapsules = onBody && c.watchdog !== null && c.watchdog.silence(t) <= UNHEARD && !c.above.some(inRect) && (held ? heldOnHer : !c.passThrough.some(inRect));
     const x = g.x - f.x, y = g.y - f.y, inside = x >= 0 && x < f.w && y >= 0 && y < f.h;
     // A drag holds it true, a character switch false.
     const hit = this.characterRequest === null && (c.dragging || c.rightHeld || (!this.clickThroughAll && !this.actingThrough && onCapsules));
@@ -1299,11 +1296,6 @@ export class HostLink {
     onResult?: (r: CommandResult, ack: A2c['ack'] | null) => void): boolean {
     const c = this.listing('room_switch');
     return c !== null && this.command(c, { v: 1, type: 'room', ...r }, onResult as OpenRequest['done'], LINK_TIMING.room);
-  }
-
-  /** The answer comes as onPresentationState. */
-  sendSetPresentation(req: number, character: string, input: Omit<C2a['set_presentation'], 'v' | 'type' | 'req' | 'character'>): boolean {
-    return this.send({ ...input, v: 1, type: 'set_presentation', req, character });
   }
 
   /** The chain edits and blends she plays `character`'s motions by, and her switches. */

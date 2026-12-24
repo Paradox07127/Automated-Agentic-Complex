@@ -14,7 +14,7 @@ export const supervisor = (over: Partial<OpsContext['supervisor']> = {}): OpsCon
 
 /** What a saved setting does to the running shell: nothing but `over`. */
 export const saved = (over: Partial<OpsContext['saved']> = {}): OpsContext['saved'] => ({ fps: () => {}, hotkey: () => {}, touch: () => {}, renderLive: () => {},
-  appearance: () => {}, weather: () => {}, language: () => {}, soundOutput: () => {}, ...over });
+  appearance: () => {}, language: () => {}, soundOutput: () => {}, ...over });
 
 /** The main window on macOS over `dir`/config.json: agentd answers 200 with nothing in it, no renderer is linked, no service runs and
  *  there is no library; confirms say yes, pickers and saves cancel, everything else takes what it is given. */

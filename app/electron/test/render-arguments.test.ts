@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { liveRenderPayload } from '../src/common/camera-model.ts';
 import { planSave } from '../src/common/settings.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
 
@@ -22,4 +23,11 @@ test('presets reach both the desktop and preview, preserving independent frame a
     }
     assert.equal(scales.size, 2, 'the quality change must reach both renders');
   }
+});
+
+test('the saved weather reaches her at a start and at a save', () => {
+  const saved = { render_weather: 'snow' }, args = renderArguments(saved, '/p');
+  assert.equal(args[args.indexOf('--agentic-complex-weather') + 1], 'snow');
+  assert.ok(planSave({}, null, saved, 'mac').effects.some((e) => e.kind === 'renderLive'));
+  assert.equal(liveRenderPayload(saved, 'mac').weather, 'snow');
 });

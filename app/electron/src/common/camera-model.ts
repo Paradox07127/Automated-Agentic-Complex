@@ -192,5 +192,6 @@ export function liveRenderPayload(s: Record<string, unknown>, platform: ShellPla
     grounding: { mode: v.render_ground_shadow },
     steps: { gain: v.step_sounds ? Number(v.step_sounds_volume) : 0, ground: v.step_sounds_ground },
     cloth: { enhanced: v.render_imported_physics, lightness: Number(v.render_cloth_lightness) },
+    weather: v.render_weather,
   };
 }

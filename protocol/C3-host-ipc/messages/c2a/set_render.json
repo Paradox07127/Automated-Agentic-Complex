@@ -191,6 +191,13 @@
       },
       "additionalProperties": false
     },
+    "weather": {
+      "enum": [
+        "clear",
+        "rain",
+        "snow"
+      ]
+    },
     "hide_on_capture": {
       "type": "boolean"
     }
@@ -234,6 +241,11 @@
     {
       "required": [
         "cloth"
+      ]
+    },
+    {
+      "required": [
+        "weather"
       ]
     },
     {

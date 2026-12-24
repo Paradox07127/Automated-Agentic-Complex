@@ -7,23 +7,11 @@
     "type": {
       "const": "hit_capsules"
     },
-    "frame": {
-      "type": "integer",
-      "minimum": 0
-    },
     "space": {
       "enum": [
         "window",
         "global"
       ]
-    },
-    "pose_revision": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "submitted_frame": {
-      "type": "integer",
-      "minimum": 0
     },
     "capsules": {
       "type": "array",
@@ -144,17 +132,13 @@
   "required": [
     "v",
     "type",
-    "frame",
     "capsules"
   ],
   "examples": [
     {
       "v": 1,
       "type": "hit_capsules",
-      "frame": 120,
       "space": "global",
-      "pose_revision": 118,
-      "submitted_frame": 120,
       "capsules": [
         {
           "a": [

@@ -109,7 +109,6 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
         break;
       }
       case 'appearance': ctx.saved.appearance(); break;
-      case 'weather': ctx.saved.weather(); break;
       case 'soundOutput': ctx.saved.soundOutput(); break;
       case 'language': ctx.saved.language();
     }

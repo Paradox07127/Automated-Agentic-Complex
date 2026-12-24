@@ -172,10 +172,7 @@ export interface A2c {
   hit_capsules: {
     v: 1;
     type: 'hit_capsules';
-    frame: number;
     space?: 'window' | 'global';
-    pose_revision?: number;
-    submitted_frame?: number;
     capsules: Array<{ a: number[]; b: number[]; r: number }>;
     visual?: [number, number, number, number];
     head?: [number, number, number];
@@ -282,21 +279,6 @@ export interface A2c {
     spoken_text_revision?: number;
   };
   pose_state: { v: 1; type: 'pose_state'; character: string; id: string | null; locked: boolean };
-  presentation_state: {
-    v: 1;
-    type: 'presentation_state';
-    req: number;
-    character: string;
-    phase: 'state' | 'applied' | 'rejected';
-    frame?: number;
-    reason?: string;
-    expressions: string[];
-    expression?: string | null;
-    weather_supported: boolean;
-    face_effect_supported: boolean;
-    coverage: { drops: number; wetness: number; snow: number };
-    facial_animation?: { id: string | null; time: number; completed: boolean };
-  };
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
   reaction: { v: 1; type: 'reaction'; trigger: 'pat' | 'pinch' | 'greet' };
   right_drag: { v: 1; type: 'right_drag'; phase: 'down' | 'move' | 'up'; x: number; y: number };
@@ -374,13 +356,11 @@ export interface C2a {
     v: 1;
     type: 'fps_tier';
     tier: 'interactive' | 'paused';
-    fps: number;
     user_fps?: 30 | 45 | 60 | 120;
     battery_low?: boolean;
     req?: number;
   };
   get_actions: { v: 1; type: 'get_actions' };
-  get_presentation: { v: 1; type: 'get_presentation'; req: number; character: string };
   hello: {
     v: 1;
     type: 'hello';
@@ -466,20 +446,8 @@ export interface C2a {
     links: Record<string, { next?: string; exit?: string; hold_seconds?: number }>;
     blend_in: Record<string, number>;
   };
-  set_opacity: { v: 1; type: 'set_opacity'; opacity: number; duration_ms: number };
   set_placement: { v: 1; type: 'set_placement'; x?: number; y?: number; scale?: number; ground?: number; req?: number };
   set_pose: { v: 1; type: 'set_pose'; req: number; character: string; id: string | null; lock: boolean };
-  set_presentation: {
-    v: 1;
-    type: 'set_presentation';
-    req: number;
-    character: string;
-    weather?: { condition: 'clear' | 'rain' | 'snow'; intensity: number; wetness?: number | null; snow?: number | null };
-    expression?: { pose: string | null; weight?: number };
-    face_effect?: { index: number; blend: number };
-    facial_animation?: { id: string | null; rate?: number; weight?: number };
-    valid_for_seconds?: number;
-  };
   set_render: {
     v: 1;
     type: 'set_render';
@@ -507,6 +475,7 @@ export interface C2a {
     grounding?: { mode?: 'off' | 'contact' | 'cast' };
     steps?: { gain?: number; ground?: 'wood' | 'concrete' };
     cloth?: { enhanced?: boolean; lightness?: number };
+    weather?: 'clear' | 'rain' | 'snow';
     hide_on_capture?: boolean;
   };
   set_visible: { v: 1; type: 'set_visible'; visible: boolean; req?: number };
@@ -577,7 +546,7 @@ const A2C: Record<string, Shape> = {
   'drop': {"type":"object","required":["v","type","x","y","items"],"properties":{"v":{"const":1},"type":{"const":"drop"},"x":{"type":"number"},"y":{"type":"number"},"truncated":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","required":["kind"],"properties":{"kind":{"enum":["file","url","text"]},"path":{"type":"string"},"url":{"type":"string"},"text":{"type":"string"}},"anyOf":[{"type":"object","required":["kind","path"],"properties":{"kind":{"const":"file"},"path":{}}},{"type":"object","required":["kind","url"],"properties":{"kind":{"const":"url"},"url":{}}},{"type":"object","required":["kind","text"],"properties":{"kind":{"const":"text"},"text":{}}}]}}}},
   'heartbeat': {"type":"object","required":["v","type","frames","render"],"properties":{"v":{"const":1},"type":{"const":"heartbeat"},"frames":{"type":"integer"},"render":{"enum":["active","idle"]}}},
   'hello': {"type":"object","required":["v","type","role","pid","protocol","capabilities"],"properties":{"v":{"const":1},"type":{"const":"hello"},"pid":{"type":"integer"},"protocol":{"const":1},"build":{"type":"object","required":["git"],"properties":{"git":{"type":"string"},"version":{"type":"string"},"plugin":{"type":"string"},"renderer":{"type":"string"}}},"capabilities":{"type":"array","items":{"type":"string"}},"role":{"const":"avatar"},"character":{"type":"string"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}},"fallback":{"type":"object","required":["requested","code"],"properties":{"requested":{"type":"string"},"code":{"type":"string"},"detail":{"type":"string"}}}}},
-  'hit_capsules': {"type":"object","required":["v","type","frame","capsules"],"properties":{"v":{"const":1},"type":{"const":"hit_capsules"},"frame":{"type":"integer"},"space":{"enum":["window","global"]},"pose_revision":{"type":"integer"},"submitted_frame":{"type":"integer"},"capsules":{"type":"array","items":{"type":"object","required":["a","b","r"],"properties":{"a":{"type":"array","items":{"type":"number"}},"b":{"type":"array","items":{"type":"number"}},"r":{"type":"number"}}}},"visual":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]},"head":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"}]},"stand":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]}}},
+  'hit_capsules': {"type":"object","required":["v","type","capsules"],"properties":{"v":{"const":1},"type":{"const":"hit_capsules"},"space":{"enum":["window","global"]},"capsules":{"type":"array","items":{"type":"object","required":["a","b","r"],"properties":{"a":{"type":"array","items":{"type":"number"}},"b":{"type":"array","items":{"type":"number"}},"r":{"type":"number"}}}},"visual":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]},"head":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"}]},"stand":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]}}},
   'layers_change_failed': {"type":"object","required":["v","type","hidden","reason"],"properties":{"v":{"const":1},"type":{"const":"layers_change_failed"},"hidden":{"type":"array","items":{"type":"string"}},"reason":{"enum":["superseded","switching","unknown_layer","load_failed"]}}},
   'layers_changed': {"type":"object","required":["v","type","hidden"],"properties":{"v":{"const":1},"type":{"const":"layers_changed"},"hidden":{"type":"array","items":{"type":"string"}}}},
   'mod_settings': {"type":"object","required":["v","type","req","character","appearance","values"],"properties":{"v":{"const":1},"type":{"const":"mod_settings"},"req":{"type":["integer","null"]},"character":{"type":"string"},"appearance":{"type":"string"},"values":{"type":"object","additionalProperties":{"type":"integer"}},"adjusted":{"type":"array","items":{"type":"object","required":["id","reason"],"properties":{"id":{"type":"string"},"reason":{"enum":["defaulted","unsupported"]}}}}}},
@@ -589,7 +558,6 @@ const A2C: Record<string, Shape> = {
   'placement': {"type":"object","required":["v","type","x","y","scale","display_id","reason"],"properties":{"v":{"const":1},"type":{"const":"placement"},"x":{"type":"number"},"y":{"type":"number"},"scale":{"type":"number"},"display_id":{"type":"integer"},"reason":{"enum":["start","drag","behavior","set_placement"]}}},
   'playback': {"type":"object","required":["v","type","speech_id","clause_id","state","sample","rate"],"properties":{"v":{"const":1},"type":{"const":"playback"},"speech_id":{"type":"string"},"clause_id":{"type":["string","null"]},"state":{"enum":["started","buffering","resumed","ended","interrupted","failed","degraded"]},"sample":{"type":"integer"},"rate":{"type":"integer"},"reason":{"type":"string"},"utterance_id":{"type":"string"},"spoken_text_revision":{"type":"integer"}},"anyOf":[{"properties":{"state":{"enum":["started","buffering","resumed","ended"]}}},{"required":["reason"]}]},
   'pose_state': {"type":"object","required":["v","type","character","id","locked"],"properties":{"v":{"const":1},"type":{"const":"pose_state"},"character":{"type":"string"},"id":{"type":["string","null"]},"locked":{"type":"boolean"}}},
-  'presentation_state': {"type":"object","required":["v","type","req","character","phase","expressions","weather_supported","face_effect_supported","coverage"],"properties":{"v":{"const":1},"type":{"const":"presentation_state"},"req":{"type":"integer"},"character":{"type":"string"},"phase":{"enum":["state","applied","rejected"]},"frame":{"type":"integer"},"reason":{"type":"string"},"expressions":{"type":"array","items":{"type":"string"}},"expression":{"type":["string","null"]},"weather_supported":{"type":"boolean"},"face_effect_supported":{"type":"boolean"},"coverage":{"type":"object","required":["drops","wetness","snow"],"properties":{"drops":{"type":"number"},"wetness":{"type":"number"},"snow":{"type":"number"}}},"facial_animation":{"type":"object","required":["id","time","completed"],"properties":{"id":{"type":["string","null"]},"time":{"type":"number"},"completed":{"type":"boolean"}}}},"anyOf":[{"properties":{"phase":{"const":"state"}}},{"required":["frame"],"properties":{"phase":{"const":"applied"}}},{"required":["reason"],"properties":{"phase":{"const":"rejected"}}}]},
   'preview': {"type":"object","required":["v","type","message"],"properties":{"v":{"const":1},"type":{"const":"preview"},"message":{"type":"object"}}},
   'reaction': {"type":"object","required":["v","type","trigger"],"properties":{"v":{"const":1},"type":{"const":"reaction"},"trigger":{"enum":["pat","pinch","greet"]}}},
   'right_drag': {"type":"object","required":["v","type","phase","x","y"],"properties":{"v":{"const":1},"type":{"const":"right_drag"},"phase":{"enum":["down","move","up"]},"x":{"type":"number"},"y":{"type":"number"}}},

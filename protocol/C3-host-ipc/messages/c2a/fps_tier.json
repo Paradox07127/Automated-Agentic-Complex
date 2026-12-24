@@ -13,9 +13,6 @@
         "paused"
       ]
     },
-    "fps": {
-      "type": "integer"
-    },
     "user_fps": {
       "enum": [
         30,
@@ -34,8 +31,7 @@
   "required": [
     "v",
     "type",
-    "tier",
-    "fps"
+    "tier"
   ],
   "dependentRequired": {
     "user_fps": [
@@ -45,34 +41,11 @@
       "user_fps"
     ]
   },
-  "anyOf": [
-    {
-      "properties": {
-        "tier": {
-          "const": "interactive"
-        },
-        "fps": {
-          "const": 60
-        }
-      }
-    },
-    {
-      "properties": {
-        "tier": {
-          "const": "paused"
-        },
-        "fps": {
-          "const": 0
-        }
-      }
-    }
-  ],
   "examples": [
     {
       "v": 1,
       "type": "fps_tier",
       "tier": "interactive",
-      "fps": 60,
       "user_fps": 60,
       "battery_low": true
     }

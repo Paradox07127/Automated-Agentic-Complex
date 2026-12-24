@@ -124,7 +124,6 @@ import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.
 import { rendererReports } from './renderer/reports.ts';
 import { CaptureExclusion } from './renderer/captures.ts';
 import { sendLiveRender } from './renderer/saved.ts';
-import { WeatherDriver } from './renderer/weather.ts';
 import { lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
 import { Roster } from './roster.ts';
@@ -420,7 +419,6 @@ const hostLink = new HostLink({
       mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }, at, excludedPids);
   },
   onPoseState: (s) => camera.poses.state(s), onCameraGesture: (g) => camera.camera.gesture(g),
-  onPresentationState: (s) => weather.state(s),
   fps: () => {
     const s = settingsNow();
     return { userFps: Number(s.render_fps) as UserFps, batteryLow: s.battery_low_fps as boolean };
@@ -436,9 +434,6 @@ const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
 looks.start();
 const lookThumbs = new LookThumbs({ dir: join(supportDir, 'look-thumbs'), link: hostLink,
   log: companionLog });
-const weather = new WeatherDriver({ link: hostLink,
-  settings: readObject,
-  log: hostlinkLog });
 const camera = shellCamera({ link: hostLink, configPath, avatarPid: () => renderer.pid,
   save: (values) => saveSettings(configPath, values), settingsChanged: (keys) => settingsChanges.changed(keys),
   restartAvatar: () => { void renderer.restart(); },
@@ -1282,7 +1277,6 @@ function opsContext(surface: Surface): OpsContext {
       },
       appearance: applyAppearanceNow,
       language: applyLanguageNow,
-      weather: () => weather.saved(),
       touch: () => { hostLink.touchSettingsChanged(); },
       soundOutput: () => { hostLink.soundOutputChanged(); },
       renderLive: (keys) => {
@@ -1653,7 +1647,7 @@ app.on('will-quit', (e) => {
   };
   flushErrors();
   hotkeyRecorder.cancel();
-  for (const part of [updater, store, forwarding, diagStream, desktop, hotkeys, camera, weather, overlays, titleOverlay, placer, watchers, recorders, context]) part?.stop();
+  for (const part of [updater, store, forwarding, diagStream, desktop, hotkeys, camera, overlays, titleOverlay, placer, watchers, recorders, context]) part?.stop();
   live?.agentd(false);
   endLiveFollows();
   media.dispose();

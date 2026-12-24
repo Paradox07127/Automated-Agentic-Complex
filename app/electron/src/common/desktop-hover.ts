@@ -1,11 +1,9 @@
+import { UNHEARD } from './c3.ts';
 import { maxX, maxY, type Point, type Rect } from './placement.ts';
-
-/** Seconds. */
-const CAPSULE_FRESH = 0.5;
 
 export function avatarHovered(s: { hit: boolean; age: number | null; hidden: boolean; dragging: boolean; clickThroughAll: boolean;
   switching: boolean; buttonsDown: boolean; lastCursorHit: boolean }): boolean {
-  return s.hit && s.age !== null && s.age <= CAPSULE_FRESH && !s.hidden && !s.dragging && !s.clickThroughAll && !s.switching
+  return s.hit && s.age !== null && s.age <= UNHEARD && !s.hidden && !s.dragging && !s.clickThroughAll && !s.switching
     && (!s.buttonsDown || s.lastCursorHit);
 }
 

@@ -254,6 +254,7 @@ export class AvatarPlacer {
         }
         break;
       }
+      case 'heartbeat': if (this.bodyAt !== null) this.bodyAt = seconds(); break;
       case 'hit_capsules': {
         const segments = capsulesOf(m), box = capsulesBox(segments), global = m.space === 'global';
         const origin = global ? { x: 0, y: 0 } : this.c3Frame;

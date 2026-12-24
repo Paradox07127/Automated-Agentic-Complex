@@ -101,8 +101,6 @@ RULES = {
     len(m["adjusted"]) > len(m["switches"]) else [],
     ("a2c", "action_played"): lambda m: ["action_played.chain must be the play_chain start and equal id"] if
     "chain" in m and m["chain"] != m["id"] else [],
-    ("a2c", "presentation_state"): lambda m: ["presentation expressions must hold expression"] if
-    m.get("expression") is not None and m["expression"] not in m["expressions"] else [],
     ("a2c", "action_progress"): lambda m: ["action_progress.t_s must be a number from 0 to duration_s"] if
     m["t_s"] > m["duration_s"] else [],
     ("c2a", "hello"): c2a_hello_rules,

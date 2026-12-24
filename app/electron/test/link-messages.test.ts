@@ -264,13 +264,14 @@ test('a renderer whose heartbeats stop no longer takes the pointer, until they c
     const beat = () => a.send({ type: 'heartbeat', frames: 1, render: 'idle' });
     a.send(FRAME);
     a.send(CAPSULES);
-    let beats = setInterval(beat, 50);
+    let beats = setInterval(beat, 1000);
     try {
-      await sleep(700);
-      assert.equal(a.last('cursor')?.hit, true, 'capsules sent once, heartbeats going on');
+      assert.ok(await until(2, () => a.last('cursor')?.hit === true));
+      const missed = await until(1.5, () => a.last('cursor')?.hit === false);
+      assert.equal(missed, false, 'capsules sent once, a heartbeat every second');
       clearInterval(beats);
-      assert.ok(await until(2, () => a.last('cursor')?.hit === false), 'silent');
-      beats = setInterval(beat, 50);
+      assert.ok(await until(5, () => a.last('cursor')?.hit === false), 'silent');
+      beats = setInterval(beat, 1000);
       assert.ok(await until(2, () => a.last('cursor')?.hit === true), 'heard again');
     } finally {
       clearInterval(beats);

@@ -58,7 +58,7 @@ export function lookArguments(s: Record<string, unknown>): string[] {
 }
 
 /** From config.json's settings: lookArguments, then what only the desktop window takes (its frame rate, where her camera
- *  looks and she faces, speech, captures). */
+ *  looks and she faces, the weather, speech, captures). */
 export function renderArguments(s: Record<string, unknown>, captureDir: string): string[] {
   const { flag, option } = settingReaders(s);
   // 半身 has its own camera: a distance and a field of view in place of 全身's zoom.
@@ -75,6 +75,7 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
     ...(bust ? [] : ['--agentic-complex-camera-zoom', String(camera.zoom)]),
     '--agentic-complex-camera-sway', flag('render_camera_sway') ? '1' : '0',
     '--agentic-complex-camera-track', option('render_camera_track'),
+    '--agentic-complex-weather', option('render_weather'),
     '--agentic-complex-capture-dir', captureDir,
     ...(bust ? ['--agentic-complex-camera-framing', 'bust', '--agentic-complex-camera-distance', String(camera.distance),
       '--agentic-complex-camera-fov', String(camera.fov)] : []),

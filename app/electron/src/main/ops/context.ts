@@ -147,10 +147,10 @@ export interface OpsContext {
   loginItem: { enabled(): boolean | null; set(on: boolean): void };
   desktopShortcut?: (enabled?: boolean) => boolean;
   /** A saved setting the running shell takes at once (`fpsSettingsSaved`, `hotkeySaved`, `touchSettingsSaved`,
-   *  `renderLiveSaved`: renderer/saved.ts; `appearance`: the 外观 rows onto the main window; `weather`: renderer/weather.ts;
+   *  `renderLiveSaved`: renderer/saved.ts; `appearance`: the 外观 rows onto the main window;
    *  `language`: 界面语言 onto the menus and every page). */
   saved: { fps(): void; hotkey(key: string, name: string): void; touch(): void; renderLive(keys: string[]): void; appearance(): void;
-    weather(): void; language(): void; soundOutput(): void };
+    language(): void; soundOutput(): void };
   /** The display language config.json's `ui_language` resolves to now. */
   uiLanguage(): UiLanguage;
   /** Native changes to saved settings (`settings.onChange`). */

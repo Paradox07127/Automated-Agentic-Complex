@@ -348,8 +348,6 @@ type SaveEffect =
   | { kind: 'touch' }
   /** A row with `live: 'appearance'` changed. */
   | { kind: 'appearance' }
-  /** `render_weather` changed. */
-  | { kind: 'weather' }
   /** `sound_output_device` changed. */
   | { kind: 'soundOutput' };
 
@@ -421,7 +419,6 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (['touch_regions', 'cheek_pinch', 'greet_on_resume'].some((k) => changed.includes(k))) effects.push({ kind: 'touch' });
   if (changedLive('appearance').length > 0) effects.push({ kind: 'appearance' });
   if (changed.includes('ui_language')) effects.push({ kind: 'language' });
-  if (changed.includes('render_weather')) effects.push({ kind: 'weather' });
   if (changed.includes('sound_output_device')) effects.push({ kind: 'soundOutput' });
   const backend = changed.some((k) => rowByKey(k)?.restart === 'backend');
   return { write, values, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };

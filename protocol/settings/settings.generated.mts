@@ -1075,7 +1075,8 @@ const TABLE = [
     ],
     "default": "clear",
     "restart": "none",
-    "keep": true
+    "keep": true,
+    "live": "renderer"
   },
   {
     "key": "render_camera_zoom",

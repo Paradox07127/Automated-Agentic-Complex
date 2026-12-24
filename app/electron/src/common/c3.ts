@@ -49,7 +49,7 @@ export type ActionPlayed = A2c['action_played'];
 
 /** What this shell takes and sends, as its `hello` lists it. */
 const COMPANION_CAPABILITIES = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings', 'trace',
-  'behavior_receipt', 'pointer', 'motion_requests', 'presentation', 'drop', 'reactions', 'touch', 'poses', 'camera_gesture', 'right_drag', 'moving',
+  'behavior_receipt', 'pointer', 'motion_requests', 'drop', 'reactions', 'touch', 'poses', 'camera_gesture', 'right_drag', 'moving',
   'pass_through', 'motion_overrides', 'play_chain', 'action_transport', 'render_live', 'capture', 'camera_free', 'camera_track',
   'camera_bust', 'camera_lens', 'live_pose', 'room_switch', 'capture_looks'];
 /** Listed too while the windows around her are read. */
@@ -77,10 +77,9 @@ export type CompanionBuild = NonNullable<C2a['hello']['build']>;
 /** config.json `render_fps` as `fps_tier.user_fps`. */
 export type UserFps = NonNullable<C2a['fps_tier']['user_fps']>;
 
-/** `paused` 0 while hidden or paused, else `interactive` 60; `user_fps` and `battery_low` cap it. */
+/** `paused` (no frames) while hidden or paused, else `interactive` (60 a second); `user_fps` and `battery_low` cap it. */
 export function fpsTier(o: { paused: boolean; userFps: UserFps; batteryLow: boolean }): C2a['fps_tier'] {
-  const tier = o.paused ? { tier: 'paused' as const, fps: 0 } : { tier: 'interactive' as const, fps: 60 };
-  return { v: 1, type: 'fps_tier', ...tier, user_fps: o.userFps, battery_low: o.batteryLow };
+  return { v: 1, type: 'fps_tier', tier: o.paused ? 'paused' : 'interactive', user_fps: o.userFps, battery_low: o.batteryLow };
 }
 
 /** Touch switches in config.json; a missing key keeps its settings.ts default, and any value but a boolean is false. */
@@ -182,8 +181,11 @@ export function capsulesBox(capsules: Capsule[]): Box | null {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
+/** Seconds without a heartbeat, which comes every second, after which her outline counts for nothing. */
+export const UNHEARD = 2.5;
+
 /** Cursor timing in seconds and distance in screen points. */
-export const CURSOR = { sample: 1 / 60, keepalive: 0.1, silent: 0.5, near: 120, margin: 10, pointerInterval: 0.1, pointerSpeedStep: 50 } as const;
+export const CURSOR = { sample: 1 / 60, keepalive: 0.1, near: 120, margin: 10, pointerInterval: 0.1, pointerSpeedStep: 50 } as const;
 
 const within = (p: { x: number; y: number }, box: Box | null, distance: number) =>
   box !== null && Math.hypot(Math.max(box.x - p.x, 0, p.x - box.x - box.w), Math.max(box.y - p.y, 0, p.y - box.y - box.h)) <= distance;
