@@ -12,13 +12,11 @@ import container  # noqa: E402
 import pack_v2  # noqa: E402
 import package_format as pf  # noqa: E402
 
-C = 'runtime/characters/t/'
-
 
 def sha(data):return hashlib.sha256(data).hexdigest()
 
 
-def ref(file, data):return dict(file=file, sha256=sha(data), byte_count=len(data))
+def ref(file):return dict(file=file)
 
 
 def frame(blobs):
@@ -32,13 +30,12 @@ def frame(blobs):
 
 
 def presentation():
-    """{member: bytes} of a presentation.json whose rows name files from the character directory, and the files they name."""
-    row = lambda name: dict(file=name)
-    pack = dict(schema='endfield-character-pack/v1', id='t', render=dict(manifest=row('source/manifest.json')),
-                animation=dict(palette_contract=row('animation/palette-contract.json'), data=[row('animation/humanoid.json')]),
-                interaction=dict(data=[row('interaction/efmi-pass-table.json')]))
-    return {C+'presentation.json': json.dumps(pack, indent=2).encode(), C+'animation/palette-contract.json': b'{"clips": []}',
-            C+'animation/humanoid.json': b'{"bones": {}}'}
+    """{member: bytes} of a presentation.json and the files its rows name."""
+    pack = dict(schema='endfield-character-pack/v1', id='t', render=dict(manifest=ref('source/manifest.json')),
+                animation=dict(palette_contract=ref('animation/palette-contract.json'), data=[ref('animation/humanoid.json')]),
+                interaction=dict(data=[ref('interaction/efmi-pass-table.json')]))
+    return {'presentation.json': json.dumps(pack, indent=2).encode(), 'animation/palette-contract.json': b'{"clips": []}',
+            'animation/humanoid.json': b'{"bones": {}}'}
 
 
 def package_tree(root):
@@ -46,37 +43,37 @@ def package_tree(root):
     indices, position, material, keys = b'\1\0\2\0\3\0', b'\0'*36, b'\7'*16, b'EFKEY002'+b'\5'*8
     variant, library = b'\x09'*32, b'MTLB'+b'\3'*12
     files = {name: data for name, data in [('indices', indices), ('position', position), ('material', material), ('variant', variant)]}
-    hashed = {k: 'Files/%s.bytes' % sha(v) for k, v in files.items()}
-    draw = dict(mesh='Body:main', material='M_body', pass_name='ForwardLit', index_component_bytes=2, indices=ref(hashed['indices'], indices),
-                attributes=[dict(location=0, source_channel=0, **ref(hashed['position'], position))],
-                resources=[dict(set=1, binding=0, names=['UnityPerMaterial'], **ref(hashed['material'], material))],
-                stages=[dict(stage=0, source_spirv_sha256='ab'*32)])
-    texture_variant = dict(id='coat.1', mesh='Body:main', indices_sha256=sha(indices), resource_names=['_BaseMap'], **ref(hashed['variant'], variant),
+    hashed = {k: 'source/Files/%s.bytes' % sha(v) for k, v in files.items()}
+    draw = dict(mesh='Body:main', material='M_body', pass_name='ForwardLit', index_component_bytes=2, indices=ref(hashed['indices']),
+                attributes=[dict(location=0, source_channel=0, **ref(hashed['position']))],
+                resources=[dict(set=1, binding=0, names=['UnityPerMaterial'], **ref(hashed['material']))],
+                stages=[dict(stage=0, program='ab'*32)])
+    texture_variant = dict(id='coat.1', mesh='Body:main', indices=hashed['indices'], resource_names=['_BaseMap'], **ref(hashed['variant']),
                            texture=dict(name='_BaseMap'))
-    program = dict(source_sha256='ab'*32, stage=0, references=[{'shader': 'HGRP/Body', 'pass': 'ForwardLit', 'material': 'M_body'}],
-                   library=ref('artifacts/%s.metallib' % sha(library), library))
-    clip = lambda name: json.dumps(dict(schema='metal-actor-clip-v1', keys=ref('clips/%s.keys' % name, keys), oracle=ref('clips/%s.oracle' % name, b'x'))).encode()
+    program = dict(program='ab'*32, stage=0, references=[{'shader': 'HGRP/Body', 'pass': 'ForwardLit', 'material': 'M_body'}],
+                   library=ref('programs/artifacts/%s.metallib' % sha(library)))
+    clip = lambda name: json.dumps(dict(schema='metal-actor-clip-v1', keys=ref('actor/clips/%s.keys' % name))).encode()
     rig = b'{"nodes": []}'
     members = {
-        'character.json': json.dumps(dict(id='t', version='1.0.0', components=dict(render=dict(native_bundle=dict(file='runtime/bundle.json'))))).encode(),
-        'runtime/bundle.json': json.dumps(dict(schema='metal-native-character-bundle/v1', characters=[dict(
-            id='t', source=dict(file='characters/t/source/manifest.json'), actor_archive=dict(file='characters/t/actor/manifest.json'),
-            vulkan_frame=dict(file='characters/t/vulkan/frame.bin'), graph=dict(file='characters/t/graph/frame-graph.json'))])).encode(),
-        C+'source/manifest.json': json.dumps(dict(schema='endfield-native-character-manifest-v1', draws=[draw], texture_variants=[texture_variant]),
+        'character.json': json.dumps(dict(id='t', version='1.0.0', components=dict(render=dict(native_bundle=ref('bundle.json'))))).encode(),
+        'bundle.json': json.dumps(dict(schema='metal-native-character-bundle/v1', characters=[dict(
+            id='t', source=ref('source/manifest.json'), actor_archive=ref('actor/manifest.json'),
+            vulkan_frame=ref('vulkan/frame.bin'), graph=ref('graph/frame-graph.json'))])).encode(),
+        'source/manifest.json': json.dumps(dict(schema='endfield-native-character-manifest-v1', draws=[draw], texture_variants=[texture_variant]),
                                              indent=2).encode(),
-        C+'graph/frame-graph.json': json.dumps(dict(schema='metal-frame-graph-v1', sampler_overrides={'0:%s:1:0' % ('ab'*32): 'clamp', '0:%s:1:0' % ('ef'*32): 'clamp'},
+        'graph/frame-graph.json': json.dumps(dict(schema='metal-frame-graph-v1', sampler_overrides={'0:%s:1:0' % ('ab'*32): 'clamp'},
                                                 passes=[dict(name='Forward', sampler_overrides={'draw:3:0:%s:1:2' % ('ab'*32): 'repeat'})])).encode(),
-        C+'programs/manifest.json': json.dumps(dict(schema='metal-program-manifest-v1', programs=[program])).encode(),
-        C+'programs/artifacts/%s.metallib' % sha(library): library,
-        C+'actor/manifest.json': json.dumps(dict(schema='metal-actor-source-export-v1', rig=ref('rig.json', rig), clips=[
-            dict(name='A', **ref('clips/A.json', clip('A'))), dict(name='SourceUI_A', **ref('clips/SourceUI_A.json', clip('SourceUI_A')))])).encode(),
-        C+'actor/rig.json': rig, C+'actor/clips/A.json': clip('A'), C+'actor/clips/SourceUI_A.json': clip('SourceUI_A'),
-        C+'actor/clips/A.keys': keys, C+'actor/clips/SourceUI_A.keys': keys,
-        C+'interaction/efmi-pass-table.json': json.dumps(dict(schema='endfield-efmi-pass-table/v1', programs={
-            'Body/e1': {'pass': 'ForwardLit', 'source_spirv_sha256': ['ab'*32]}})).encode(),
-        C+'vulkan/frame.bin': frame([('source/'+hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)]),
+        'programs/manifest.json': json.dumps(dict(schema='metal-program-manifest-v1', programs=[program])).encode(),
+        'programs/artifacts/%s.metallib' % sha(library): library,
+        'actor/manifest.json': json.dumps(dict(schema='metal-actor-source-export-v1', rig=ref('actor/rig.json'), clips=[
+            dict(name='A', **ref('actor/clips/A.json')), dict(name='SourceUI_A', **ref('actor/clips/SourceUI_A.json'))])).encode(),
+        'actor/rig.json': rig, 'actor/clips/A.json': clip('A'), 'actor/clips/SourceUI_A.json': clip('SourceUI_A'),
+        'actor/clips/A.keys': keys, 'actor/clips/SourceUI_A.keys': keys,
+        'interaction/efmi-pass-table.json': json.dumps(dict(schema='endfield-efmi-pass-table/v1', programs={
+            'Body/e1': {'pass': 'ForwardLit', 'programs': ['ab'*32]}})).encode(),
+        'vulkan/frame.bin': frame([(hashed['indices'], indices), ('actor/clips/SourceUI_A.keys', keys)]),
     }
-    members.update({C+'source/'+hashed[k]: v for k, v in files.items()})
+    members.update({hashed[k]: v for k, v in files.items()})
     members.update(presentation())
     for name, data in members.items():
         (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_bytes(data)
@@ -120,6 +117,7 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(graph['sampler_overrides'], {'0:%s:1:0' % program: 'clamp'})
         self.assertEqual(graph['passes'][0]['sampler_overrides'], {'draw:3:0:%s:1:2' % program: 'repeat'})
         self.assertEqual(variant['indices'], draw['indices']['file'])
+        self.assertEqual(self.json['interaction/efmi-pass-table.json']['programs']['Body/e1']['programs'], [program])
 
 
 if __name__ == '__main__':

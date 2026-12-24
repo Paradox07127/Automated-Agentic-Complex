@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Converts built v1 character package trees into v2 package files (notes/design/character-pack-v2/format.md sections 1, 3, 4;
-naming rules in naming-design.md section 2).
+"""Packs a built character package tree into its package file (docs/architecture/characters.en.md).
 
   python3 -I characters/packaging/pack_v2.py convert <package tree>... --out <dir>
 
-A package tree is a directory holding character.json, such as a chain build out, whose renderer files sit under
-runtime/characters/<id>/. The v2 package has them at its root, names every payload after what it holds, stores each payload
-once, and every `file` reference of its JSON documents names an entry from the package root. No JSON key names a sha256.
+A package tree is a directory holding character.json laid out as the package, such as a chain build out. Its payloads under HASHED are
+named by their sha256 and its programs go by the sha256 of their SPIR-V: the package names each payload after what it holds, stores equal
+ones once and names each program after its shader, pass and stage.
 """
 import argparse
 import collections
 import hashlib
 import json
 from pathlib import Path
-import posixpath
 import re
 import sys
 
@@ -24,23 +22,23 @@ import package_format as pf  # noqa: E402
 from package_format import text  # noqa: E402
 
 EXTENSION = '.acchar'
-HASHED = re.compile(r'(source/Files|vulkan/blobs|programs/artifacts|graph/(Objects|ProductObjects|AAObjects))/[^/]+')
-# Entries no runtime reader opens.
-DROPPED = re.compile(r'lighting/environment/evidence/.*')
-# Payloads besides the hash-named ones that a reference may share with another (naming-design section 5).
+HASHED = re.compile(r'(source/Files|vulkan/blobs|programs/artifacts)/[^/]+')
+# Payloads besides the hash-named ones that a reference may share with another.
 SHARED = re.compile(r'(interaction/entities/[^/]+/)?actor/clips/[^/]+\.keys|lighting/environment/cube\.bc6h')
-PROGRAM_MANIFEST = re.compile(r'programs/manifest[^/]*\.json')
 # Files of a build chain output that are not the package's: its receipt and scratch.
 CHAIN_ONLY = re.compile(r'chain-receipt\.json|_chain/.*')
-# A frame graph's sampler override key: [draw:<n>:]<stage>:<SPIR-V sha256>:<set>:<binding>.
-SAMPLER_KEY = re.compile(r'(?P<draw>draw:\d+:)?(?P<stage>\d+):(?P<sha>[0-9a-f]{64}):(?P<slot>\d+:\d+)')
+# What names programs by the sha256 of their SPIR-V: a stage's or a program row's `program`, the `programs` of an EFMI pass table row and a
+# frame graph's sampler override key, [draw:<n>:]<stage>:<program>:<set>:<binding>.
+PROGRAM = re.compile(r'"programs?":\s*(?:"[0-9a-f]{64}"|\[\s*"[0-9a-f]{64}"[^\]]*\])|\d:[0-9a-f]{64}:\d+:\d+"')
+SHA = re.compile(r'[0-9a-f]{64}')
+STRING = re.compile(r'(?<=")[^"\\\n]+(?=")')
 ACTOR_SCHEMA = 'metal-actor-source-export-v1'
 STAGES = {0: 'vs', 1: 'ps'}
 SOLES = ['l_heel', 'l_toe', 'r_heel', 'r_toe']
 VOWELS = ['a', 'i', 'u', 'e', 'o']
 KIND = pf.ENUMS['ActorKind']
 DRAW = pf.ENUMS['DrawKind']
-# The order in which users name a payload they share (naming-design section 5); frame.bin blob records come last.
+# The order in which users name a payload they share; frame.bin blob records come last.
 SOURCE, GRAPH, PROGRAMS, ACTOR, OTHER, FRAME = range(6)
 
 
@@ -73,17 +71,6 @@ def refs(value, path=()):
         for i, v in enumerate(value): yield from refs(v, path+(i,))
 
 
-def json_format(raw, doc):
-    """(json.dumps arguments, tail) that reproduce raw from doc, else the nearest by raw's indent and separators."""
-    indent = 2 if raw.startswith((b'{\n  "', b'[\n  ')) else 1 if raw.startswith((b'{\n "', b'[\n ')) else None
-    tail = '\n' if raw.endswith(b'\n') else ''
-    for sort in (False, True):
-        for seps in [(',', ': ')] if indent else [(', ', ': '), (',', ':')]:
-            kw = dict(indent=indent, ensure_ascii=raw.isascii(), separators=seps, sort_keys=sort)
-            if (json.dumps(doc, **kw)+tail).encode() == raw: return kw, tail
-    return dict(indent=indent, ensure_ascii=raw.isascii(), separators=(',', ':') if indent is None and b'": ' not in raw[:200] else None), tail
-
-
 # String offset fields of the tables (windows_package.Package.debug); an appearance actor's first, parent and node are strings too.
 STRING_FIELDS = ('name', 'phase', 'mesh', 'semantic_name', 'entry')
 
@@ -113,122 +100,30 @@ def frame_v6(data, names, version):
     return pf.write_table(head, dict(rows, strings=strings))
 
 
-class User:
-    """One reference to a payload: `order` sorts users (section 5), `names` are its name and qualified names in ladder order
-    (None: the user cannot name a hash-named payload)."""
-    def __init__(self, order, target, names):
-        self.order, self.target, self.names = order, target, names
-
-
 class Conversion:
-    def __init__(self, path):
+    """The packing of the package tree at path; version: the package version its frame.bin takes, that of its character.json by default."""
+    def __init__(self, path, version=None):
         self.path = Path(path)
         files = {p.relative_to(self.path).as_posix(): p for p in sorted(self.path.rglob('*')) if p.is_file()}
-        v1 = {n: p.read_bytes() for n, p in files.items() if not CHAIN_ONLY.fullmatch(n)}
-        ids = {n.split('/')[2] for n in v1 if n.startswith('runtime/characters/')}
-        require(len(ids) == 1, '%s: expected one character under runtime/characters/, found %s' % (self.path.name, sorted(ids)))
-        self.cid = ids.pop(); self.C = 'runtime/characters/%s/' % self.cid
-        self.data, self.v1 = {}, {}
-        for n, data in v1.items():
-            name = self.flat(n)
-            require(name not in self.data, '%s: %s and %s both become %s' % (self.path.name, self.v1.get(name), n, name))
-            self.data[name] = data; self.v1[name] = n
-        self.flat_of = {v: k for k, v in self.v1.items()}
-        self.kept = [n for n in self.data if not DROPPED.fullmatch(n)]
-        self.content = {n: hashlib.sha256(self.data[n]).hexdigest() for n in self.data}
-        self.by_content = collections.defaultdict(list)
-        for n in sorted(self.kept): self.by_content[self.content[n]].append(n)
-        self.docs = {n: json.loads(self.data[n]) for n in self.kept if n.endswith('.json')}
-
-    def flat(self, name):
-        if name.startswith(self.C): return name[len(self.C):]
-        if name == 'runtime/bundle.json': return 'bundle.json'
-        require(not name.startswith('runtime/'), '%s: no v2 place for %s' % (self.path.name, name))
-        return name
-
-    def resolve(self, doc, path, row):
-        """The kept entry row names, read as the v1 readers do: beside the document or a folder above it (presentation rows
-        under their section), else the entry holding the bytes of the row's sha256."""
-        v = row['file']
-        if v.startswith('/') or '\\' in v: return None
-        bases = []
-        if doc == 'presentation.json' and len(path) >= 2:
-            # render.manifest names the native source manifest.
-            bases.append(self.C+('source' if path[:2] == ('render', 'manifest') else path[0])+'/')
-        folder = posixpath.dirname(self.v1[doc])
-        while True:
-            bases.append(folder+'/' if folder else '')
-            if not folder: break
-            folder = posixpath.dirname(folder)
-        # A palette contract names its particle emitters under interaction/.
-        if 'particle_palette' in path: bases.append(self.C+'interaction/')
-        for base in bases:
-            target = self.flat_of.get(posixpath.normpath(base+v))
-            if target in self.data: return target
-        sha = row.get('sha256')
-        return self.by_content[sha][0] if isinstance(sha, str) and self.by_content.get(sha) else None
-
-    def link(self):
-        """Sets self.links, {(doc, path): the entry a reference names}, self.cut, the (doc, path) of each row to delete, and
-        self.external, those of rows naming files outside the package (build provenance)."""
-        self.links, self.cut, self.external = {}, [], []
-        archive = self.docs.get('actor/manifest.json') or {}
-        clips = {r.get('name'): self.resolve('actor/manifest.json', ('clips', i), r) for i, r in enumerate(archive.get('clips') or [])}
-        # The renderer opens a program by the id a draw stage names: the programs no stage names go with their artifacts.
-        self.drawn = {(s.get('source_spirv_sha256'), s.get('stage')) for doc in self.docs if doc == 'source/manifest.json' or doc.startswith('graph/')
-                      for s in self.stages(self.docs[doc])}
-        undrawn, artifacts = set(), set()
-        for doc in (d for d in self.docs if PROGRAM_MANIFEST.fullmatch(d)):
-            for i, p in enumerate(self.docs[doc].get('programs') or []):
-                if (p.get('source_sha256'), p.get('stage')) in self.drawn: continue
-                undrawn.add((doc, i)); self.cut.append((doc, ('programs', i)))
-        for doc in sorted(self.docs):
-            for path, row in list(refs(self.docs[doc])):
-                if doc == 'bundle.json' and path[:1] == ('files',): continue
-                if len(path) > 1 and path[0] == 'programs' and (doc, path[1]) in undrawn:
-                    artifacts.add(self.resolve(doc, path, row)); continue
-                target = self.resolve(doc, path, row)
-                if target is None and path and path[-1] == 'native_clip':
-                    # A copy of the archive's clip row, taken before that clip was rebuilt: the clip of that name.
-                    target = clips.get(row.get('name'))
-                    if target is None:
-                        # A record of a clip the archive no longer holds: the row keeps its name, not the dead file.
-                        self.cut.append((doc, path+('file',))); continue
-                if target is None and path == ('oracle',) and str(self.docs[doc].get('schema')).startswith('metal-actor-clip-'):
-                    # A release package leaves the clip oracles out (native_bundle.references: optional_blob).
-                    self.cut.append((doc, path)); continue
-                if target is None and path and (doc.startswith('provenance/') or 'provenance' in path):
-                    # Build provenance naming a file outside the package (a tool, a game source): kept as `path`, not `file`.
-                    self.external.append((doc, path)); continue
-                require(target is not None, '%s: %s %s names no entry: %s' % (self.path.name, doc, list(path), row['file']))
-                if DROPPED.fullmatch(target):
-                    self.cut.append((doc, path)); continue
-                self.links[(doc, path)] = target
-        # character.json's inventory lists every entry: its rows naming a dropped artifact are dropped too.
-        inventory = {k for k in self.links if k[0] == 'character.json' and k[1][:1] == ('inventory',)}
-        orphans = artifacts - {t for k, t in self.links.items() if k not in inventory} - {None}
-        for k in sorted(inventory):
-            if self.links[k] in orphans:
-                del self.links[k]; self.cut.append(k)
-        self.kept = [n for n in self.kept if n not in orphans]
+        self.data = {n: p.read_bytes() for n, p in files.items() if not CHAIN_ONLY.fullmatch(n)}
+        self.content = {n: hashlib.sha256(data).hexdigest() for n, data in self.data.items()}
+        self.docs = {n: json.loads(data) for n, data in self.data.items() if n.endswith('.json')}
+        self.version = version or self.docs['character.json']['version']
 
     def users(self):
-        """Every User in section 5 order."""
+        """[family, entry, names] of each reference to a payload, by family; names: its name and qualified names in ladder order, None
+        where the reference cannot name a HASHED payload."""
         out = []
-        order = [0]
 
-        def add(family, target, names):
-            order[0] += 1; out.append(User((family, order[0]), target, names))
+        def add(family, target, names): out.append([family, target, names])
         source = self.docs.get('source/manifest.json')
         buffers = []  # (prefix, buffer name, (mesh, material, pass), target, order index)
         if source:
             ordinal = collections.defaultdict(list)
-            for i, d in enumerate(source['draws']):
+            for d in source['draws']:
                 mesh, material, pas = scope = segment(d['mesh']), segment(d.get('material')), segment(d.get('pass_name'))
-                for path, row in refs(d, ('draws', i)):
-                    target = self.links.get(('source/manifest.json', path))
-                    if target is None: continue
-                    rest = path[2:]
+                for rest, row in refs(d):
+                    target = row['file']
                     if rest == ('indices',):
                         known = ordinal[mesh]
                         if self.content[target] not in known: known.append(self.content[target])
@@ -243,34 +138,29 @@ class Conversion:
                     elif rest == ('cutout',):
                         add(SOURCE, target, ['source/cutouts/%s.%s.%s.tex' % (mesh, pas, material)])
                     else: add(SOURCE, target, None)
-            for j, v in enumerate(source.get('texture_variants') or []):
-                target = self.links.get(('source/manifest.json', ('texture_variants', j)))
-                if target: add(SOURCE, target, ['source/variants/%s.tex' % segment(v.get('id'))])
-            if self.links.get(('source/manifest.json', ('original_cube',))):
-                add(SOURCE, self.links[('source/manifest.json', ('original_cube',))], self.texture('source/textures', source['original_cube']))
+            for v in source.get('texture_variants') or []:
+                add(SOURCE, v['file'], ['source/variants/%s.tex' % segment(v.get('id'))])
+            if source.get('original_cube'):
+                add(SOURCE, source['original_cube']['file'], self.texture('source/textures', source['original_cube']))
         for doc in sorted(d for d in self.docs if d.startswith('graph/')):
             self.graph_users(doc, add, buffers, out)
         programs = [d for d in ('programs/manifest.json', 'programs/manifest-ssaa1.json') if d in self.docs]
         programs += sorted(d for d in self.docs if d.startswith('programs/') and d not in programs)
         main = {}
         for doc in programs:
-            for i, p in enumerate(self.docs[doc].get('programs') or []):
+            for p in self.docs[doc].get('programs') or []:
                 for artifact in ('library', 'msl', 'air', 'reflection'):
-                    target = self.links.get((doc, ('programs', i, artifact)))
-                    if target is None: continue
-                    pid = self.program_ids.get((p.get('source_sha256'), p.get('stage')))
-                    suffix = 'metallib' if artifact == 'library' else artifact
-                    if doc == 'programs/manifest.json': main[(p.get('source_sha256'), p.get('stage'), artifact)] = self.content[target]
-                    elif main.get((p.get('source_sha256'), p.get('stage'), artifact), self.content[target]) != self.content[target]: suffix = 'ssaa1.'+suffix
-                    add(PROGRAMS, target, ['programs/%s.%s' % (pid, suffix)] if pid else None)
+                    if artifact not in p: continue
+                    target, suffix = p[artifact]['file'], 'metallib' if artifact == 'library' else artifact
+                    if doc == 'programs/manifest.json': main[p['program'], artifact] = self.content[target]
+                    elif main.get((p['program'], artifact), self.content[target]) != self.content[target]: suffix = 'ssaa1.'+suffix
+                    add(PROGRAMS, target, ['programs/%s.%s' % (self.program_ids[p['program']], suffix)])
         actor = self.actor_order()
         for doc in actor:
-            for path, _ in refs(self.docs[doc]):
-                if (doc, path) in self.links: add(ACTOR, self.links[(doc, path)], None)
+            for _, row in refs(self.docs[doc]): add(ACTOR, row['file'], None)
         rest = [d for d in sorted(self.docs) if d != 'source/manifest.json' and not d.startswith(('graph/', 'programs/')) and d not in set(actor)]
         for doc in rest:
-            for path, _ in refs(self.docs[doc]):
-                if (doc, path) in self.links: add(OTHER, self.links[(doc, path)], None)
+            for _, row in refs(self.docs[doc]): add(OTHER, row['file'], None)
         self.ladder(buffers, out)
         if self.frame: self.frame_users(add)
         return out
@@ -290,18 +180,15 @@ class Conversion:
 
     def graph_users(self, doc, add, buffers, out):
         g = self.docs[doc]; source = self.docs.get('source/manifest.json') or {'draws': []}
-        for i, tx in enumerate(g.get('textures') or []):
-            target = self.links.get((doc, ('textures', i, 'resource')))
-            if target: add(GRAPH, target, ['graph/textures/%s.tex' % segment(tx.get('id'))])
+        for tx in g.get('textures') or []:
+            if 'file' in tx['resource']: add(GRAPH, tx['resource']['file'], ['graph/textures/%s.tex' % segment(tx.get('id'))])
         ordinal = collections.defaultdict(list)
         for pi, p in enumerate(g.get('passes') or []):
             pid = segment(p.get('id') or 'pass%d' % pi)
-            for gi, row in enumerate(p.get('geometry') or []):
+            for row in p.get('geometry') or []:
                 mesh = segment(row.get('mesh')); scope = mesh, segment(row.get('material')), pid
-                for path, r in refs(row, ('passes', pi, 'geometry', gi)):
-                    target = self.links.get((doc, path))
-                    if target is None: continue
-                    rest = path[4:]
+                for rest, r in refs(row):
+                    target = r['file']
                     if rest == ('indices',):
                         known = ordinal[mesh]
                         if self.content[target] not in known: known.append(self.content[target])
@@ -312,22 +199,21 @@ class Conversion:
                     elif rest[:1] == ('resources',) and len(rest) == 2:
                         buffers.append(('graph', self.buffer(r), scope, target, len(out))); add(GRAPH, target, None)
                     else: add(GRAPH, target, None)
-            for fi, f in enumerate(p.get('fullscreen') or []):
-                for path, r in refs(f, ('passes', pi, 'fullscreen', fi)):
-                    target = self.links.get((doc, path))
-                    if target is None: continue
-                    if path[4] != 'resources' or len(path) != 6: add(GRAPH, target, None); continue
+            for f in p.get('fullscreen') or []:
+                for path, r in refs(f):
+                    target = r['file']
+                    if path[0] != 'resources' or len(path) != 2: add(GRAPH, target, None); continue
                     name = segment((r.get('names') or [None])[0] or (r.get('texture') or {}).get('name') or 's%sb%s' % (r.get('set', 0), r.get('binding', 0)))
                     add(GRAPH, target, ['graph/passes/%s/%s.bin' % (pid, name), 'graph/passes/%s/%s.s%sb%s.bin' % (pid, name, r.get('set', 0), r.get('binding', 0))])
-        for oi, o in enumerate((g.get('frame_inputs') or {}).get('overrides') or []):
-            target = self.links.get((doc, ('frame_inputs', 'overrides', oi, 'resource')))
+        for o in (g.get('frame_inputs') or {}).get('overrides') or []:
+            target = o['resource'].get('file')
             if target is None: continue
             di = o.get('draw_index'); d = source['draws'][di] if isinstance(di, int) and 0 <= di < len(source['draws']) else None
             scope = (segment(d['mesh']), segment(d.get('material')), segment(d.get('pass_name'))) if d else ('draw%s' % di,)*3
             buffers.append(('graph/inputs', self.buffer(o['resource']), scope, target, len(out))); add(GRAPH, target, None)
 
     def ladder(self, buffers, out):
-        """Names each buffer user at the widest scope where every user of that buffer name has the same bytes (section 2)."""
+        """Names each buffer user at the widest scope where every user of that buffer name has the same bytes."""
         def levels(prefix, scope, name):
             """[(what the level's users share, the name there)], the widest first."""
             mesh, material, pas = scope; inputs = prefix == 'graph/inputs'
@@ -341,16 +227,14 @@ class Conversion:
             for level, (key, _) in enumerate(levels(prefix, scope, name)): same[prefix, name, level, key].add(self.content[target])
         for prefix, name, scope, target, index in buffers:
             named = levels(prefix, scope, name)
-            out[index].names = [next((n for level, (key, n) in enumerate(named) if len(same[prefix, name, level, key]) == 1), named[0][1])]
+            out[index][2] = [next((n for level, (key, n) in enumerate(named) if len(same[prefix, name, level, key]) == 1), named[0][1])]
 
     def actor_order(self):
         """Actor documents: each archive manifest, then the clips it lists in archive order."""
         out = []
         for doc in sorted(d for d in self.docs if isinstance(self.docs[d], dict) and self.docs[d].get('schema') == ACTOR_SCHEMA):
             out.append(doc)
-            for i, _ in enumerate(self.docs[doc].get('clips') or []):
-                clip = self.links.get((doc, ('clips', i)))
-                if clip and clip not in out: out.append(clip)
+            out += [c['file'] for c in self.docs[doc].get('clips') or [] if c['file'] not in out]
         return out
 
     def read_frame(self):
@@ -390,8 +274,7 @@ class Conversion:
         return segment(pas or 'draw%d' % k), False
 
     def program_names(self):
-        """{(SPIR-V sha256, stage): program id}, one id per SPIR-V a draw stage or frame.bin names (`<Shader>.<Pass>.<vs|ps>`,
-        qualified by its first material or fullscreen pass when two SPIR-V share it)."""
+        """{SPIR-V sha256: program id}, one id per SPIR-V a program row or frame.bin names (`<Shader>.<Pass>.<vs|ps>`, qualified by its first material or fullscreen pass when two SPIR-V share it)."""
         base, qualifier = {}, {}
         source = self.docs.get('source/manifest.json') or {'draws': []}
         shader_of, material_shader = {}, {}  # source draw, material -> `HGRP/<Shader>` of its frame.bin programs
@@ -406,15 +289,14 @@ class Conversion:
                         shader = (text(strings, t['programs'][d[f]]['name']) or '').rsplit('/', 1)[0]
                         shader_of.setdefault(d['source_draw'], shader); material_shader.setdefault(source['draws'][d['source_draw']].get('material'), shader)
             for i, p in enumerate(t['programs']):
-                key = (self.blob_sha[p['spirv_blob']], p['stage'])
+                key = self.blob_sha[p['spirv_blob']]
                 if key in base: continue
                 base[key] = program_base(text(strings, p['name']) or 'program', p['stage'])
                 qualifier[key] = self.frame_material(first[i])[0] if i in first else 'unused'
         for doc in ('programs/manifest.json', 'programs/manifest-ssaa1.json'):
             for p in (self.docs.get(doc) or {}).get('programs') or []:
-                key, stage = (p.get('source_sha256'), p.get('stage')), p.get('stage')
-                # A program neither a draw stage nor frame.bin names is left out (link) and takes no id.
-                if key in base or key not in self.drawn: continue
+                key, stage = p['program'], p.get('stage')
+                if key in base: continue
                 rows = [r for r in p.get('references') or [] if isinstance(r, dict)]
                 shader = next((r for r in rows if r.get('shader')), None)
                 draws = [r for r in rows if isinstance(r.get('draw'), int)]
@@ -442,18 +324,10 @@ class Conversion:
                     base[key] = program_base('program', stage); qualifier[key] = 'unmapped'
         return self.settle({k: [base[k], base[k]+'.'+qualifier[k]] for k in base}, count=lambda name, n: '%s-%d' % (name, n))
 
-    def stages(self, value):
-        """Each dict with a source_spirv_sha256 under value: the stages of draws and graph geometry."""
-        if isinstance(value, dict):
-            if 'source_spirv_sha256' in value: yield value
-            for v in value.values(): yield from self.stages(v)
-        elif isinstance(value, list):
-            for v in value: yield from self.stages(v)
-
     def frame_users(self, add):
         h, t, strings = self.frame
         uses = collections.defaultdict(list)
-        pid = {i: self.program_ids[(self.blob_sha[p['spirv_blob']], p['stage'])] for i, p in enumerate(t['programs'])}
+        pid = {i: self.program_ids[self.blob_sha[p['spirv_blob']]] for i, p in enumerate(t['programs'])}
         for i, p in enumerate(t['programs']): uses[p['spirv_blob']].append(['vulkan/shaders/%s.spv' % pid[i]])
         for a in t['dynamic_addresses']:
             if a['default_blob'] == pf.NONE: continue
@@ -482,13 +356,8 @@ class Conversion:
             if d['index_blob'] != pf.NONE: uses[d['index_blob']].append(['vulkan/meshes/%s/indices.bin' % segment(text(strings, d['mesh']))])
         for p in t['producers']:
             if p['blob'] != pf.NONE: uses[p['blob']].append(['vulkan/producers/%s.bin' % segment(text(strings, p['name']))])
-        self.frame_targets = {}
         for i, b in enumerate(t['blobs']):
-            name = text(strings, b['file'])
-            target = name if name in self.data and not DROPPED.fullmatch(name) else (self.by_content.get(self.blob_sha[i]) or [None])[0]
-            require(target is not None, '%s: vulkan/frame.bin blob %s names no entry' % (self.path.name, name))
-            self.frame_targets[name] = target
-            for names in uses.get(i) or [None]: add(FRAME, target, names)
+            for names in uses.get(i) or [None]: add(FRAME, text(strings, b['file']), names)
 
     def settle(self, candidates, fixed=(), count=counted):
         """{key: name}: each key takes its first candidate no other key also takes (case-folded), else its next; when its
@@ -518,135 +387,39 @@ class Conversion:
         return names
 
     def name_entries(self):
-        """{kept entry: v2 name}; entries holding the same shareable payload get one name."""
-        users = self.users()
-        group = {}
-        for n in self.kept:
-            group[n] = ('content', self.content[n]) if HASHED.fullmatch(n) or SHARED.fullmatch(n) else ('name', n)
-        by_group = collections.defaultdict(list)
-        for u in sorted(users, key=lambda u: u.order): by_group[group[u.target]].append(u)
-        candidates, fixed, members = {}, set(), collections.defaultdict(list)
-        for n in self.kept: members[group[n]].append(n)
+        """{entry of the tree: its name in the package}; entries holding the same shareable payload get one name."""
+        group = {n: ('content', self.content[n]) if HASHED.fullmatch(n) or SHARED.fullmatch(n) else ('name', n) for n in self.data}
+        users, members = collections.defaultdict(list), collections.defaultdict(list)
+        for u in sorted(self.users(), key=lambda u: u[0]): users[group[u[1]]].append(u)
+        for n in self.data: members[group[n]].append(n)
+        candidates, fixed = {}, set()
         for g, ns in members.items():
-            hashed = [n for n in ns if HASHED.fullmatch(n)]
-            if not hashed and len(ns) == 1:
-                candidates[g] = [ns[0]]; fixed.add(g); continue
-            us = by_group.get(g, [])
-            first = next((u for u in us if u.names or not HASHED.fullmatch(u.target)), None)
-            require(first is not None, '%s: nothing names %s (%d users)' % (self.path.name, ', '.join(sorted(ns)), len(us)))
-            candidates[g] = first.names if first.names and HASHED.fullmatch(first.target) else [first.target]
+            hashed = any(HASHED.fullmatch(n) for n in ns)
             if not hashed: fixed.add(g)
+            if not hashed and len(ns) == 1: candidates[g] = ns; continue
+            first = next(((target, names) for _, target, names in users[g] if names or not HASHED.fullmatch(target)), None)
+            require(first, '%s: nothing names %s (%d users)' % (self.path.name, ', '.join(sorted(ns)), len(users[g])))
+            candidates[g] = first[1] if HASHED.fullmatch(first[0]) else [first[0]]
         names = self.settle(candidates, fixed)
-        return {n: names[group[n]] for n in self.kept}
-
-    def rewrite(self, doc, names):
-        """The v2 bytes of document doc, or its v1 bytes when nothing in it changes."""
-        value = self.docs[doc]
-        kw, tail = json_format(self.data[doc], value)
-        changed = False
-        for path, row in list(refs(value)):
-            target = self.links.get((doc, path))
-            if target is None: continue
-            new = names[target]
-            if row['file'] != new: row['file'] = new; changed = True
-            for key in ('sha256', 'byte_count'):
-                if key in row: del row[key]; changed = True
-        for d, path in self.external:
-            if d != doc: continue
-            parent = value
-            for p in path[:-1]: parent = parent[p]
-            parent[path[-1]] = {('path' if k == 'file' else k): v for k, v in parent[path[-1]].items()}; changed = True
-        if doc == 'bundle.json' and 'files' in value:
-            del value['files']; changed = True
-        # Later list items first, so earlier indices stay valid; a list left empty goes with them.
-        for path in sorted((p for d, p in self.cut if d == doc), key=lambda p: [(isinstance(x, str), x) for x in p], reverse=True):
-            parent = value
-            for p in path[:-1]: parent = parent[p]
-            del parent[path[-1]]; changed = True
-            if isinstance(parent, list) and not parent:
-                grand = value
-                for p in path[:-2]: grand = grand[p]
-                del grand[path[-2]]
-        changed |= self.rekey(value, doc, names, ())
-        changed |= self.strip(value)
-        if not changed: return self.data[doc]
-        return (json.dumps(value, **kw)+tail).encode()
-
-    def rekey(self, value, doc, names, path):
-        """In place of each source_spirv_sha256 (and a programs manifest row's source_sha256) `program`, the id of that stage's
-        program, or, for a list of SPIR-V digests (an EFMI pass table row's vertex and fragment SPIR-V), `programs`, their ids; in
-        place of each indices_sha256 `indices`, the entry name of that index block. True when one changed."""
-        changed = False
-        if isinstance(value, dict) and path and path[-1] == 'sampler_overrides':
-            out = {}
-            for k, v in value.items():
-                m = SAMPLER_KEY.fullmatch(k)
-                if not m: out[k] = v; continue
-                program = self.program_ids.get((m['sha'], int(m['stage'])))
-                # A key no program of the package has is never looked up: it goes.
-                if program is None: continue
-                out['%s%s:%s:%s' % (m['draw'] or '', m['stage'], program, m['slot'])] = v
-            changed = out != value
-            value.clear(); value.update(out)
-            return changed
-        if isinstance(value, dict):
-            for k in value: changed |= self.rekey(value[k], doc, names, path+(k,))
-            keys = dict(source_spirv_sha256='program', indices_sha256='indices')
-            if PROGRAM_MANIFEST.fullmatch(doc) and len(path) == 2 and path[0] == 'programs': keys['source_sha256'] = 'program'
-            if isinstance(value.get('source_spirv_sha256'), list): keys['source_spirv_sha256'] = 'programs'
-            if not keys.keys() & value.keys(): return changed
-            out = {}
-            for k, v in value.items():
-                if k not in keys: out[k] = v; continue
-                where = '%s: %s %s' % (self.path.name, doc, '.'.join(map(str, path+(k,))))
-                require(keys[k] not in value, '%s: the row has %s already' % (where, keys[k]))
-                if keys[k] == 'program':
-                    out['program'] = self.program_ids.get((v, value.get('stage')))
-                    require(out['program'] is not None, '%s names no program: %s' % (where, v))
-                elif keys[k] == 'programs':
-                    ids = {s: sorted({p for (d, _), p in self.program_ids.items() if d == s}) for s in v}
-                    require(all(len(i) == 1 for i in ids.values()), '%s names no one program for each of %s' % (where, v))
-                    out['programs'] = [ids[s][0] for s in v]
-                else:
-                    block = self.by_content.get(v)
-                    require(block, '%s names no index block: %s' % (where, v))
-                    out['indices'] = names[block[0]]
-            value.clear(); value.update(out); changed = True
-        elif isinstance(value, list):
-            for i, v in enumerate(value): changed |= self.rekey(v, doc, names, path+(i,))
-        return changed
-
-    def strip(self, value):
-        """Removes every key naming sha256; True when one went."""
-        changed = False
-        if isinstance(value, dict):
-            for k in list(value):
-                if 'sha256' in k: del value[k]; changed = True
-                else: changed |= self.strip(value[k])
-        elif isinstance(value, list):
-            for v in value: changed |= self.strip(v)
-        return changed
+        return {n: names[group[n]] for n in self.data}
 
     def convert(self):
-        """{v2 entry name: bytes}."""
-        self.link()
+        """{entry name: bytes} of the package."""
         self.read_frame()
         self.program_ids = self.program_names()
         names = self.name_entries()
-        out = {}
-        for n in self.kept:
-            new = names[n]
-            if new in out: continue
-            if n.endswith('.json') and n in self.docs: out[new] = self.rewrite(n, names)
-            elif n == 'vulkan/frame.bin':
-                out[new] = frame_v6(self.data[n], {old: names[t] for old, t in self.frame_targets.items()}, self.docs['character.json']['version'])
-            else: out[new] = self.data[n]
-        self.report = dict(package=self.path.name, character=self.cid, entries=len(out), bytes=sum(len(b) for b in out.values()))
+
+        def renamed(data):
+            text = PROGRAM.sub(lambda m: SHA.sub(lambda p: self.program_ids[p[0]], m[0]), data.decode())
+            return STRING.sub(lambda m: names.get(m[0], m[0]), text).encode()
+        out = {names[n]: renamed(data) if n in self.docs else data for n, data in self.data.items()}
+        if self.frame: out['vulkan/frame.bin'] = frame_v6(self.data['vulkan/frame.bin'], names, self.version)
+        self.report = dict(package=self.path.name, entries=len(out), bytes=sum(len(b) for b in out.values()))
         return out
 
 
 def convert(path, out_dir):
-    """Writes the v2 package of the package tree at path into out_dir; returns (v2 path, report)."""
+    """Writes the package of the package tree at path into out_dir; returns (its path, report)."""
     c = Conversion(path)
     entries = c.convert()
     definition = json.loads(entries['character.json'])
