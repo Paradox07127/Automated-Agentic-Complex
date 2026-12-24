@@ -9,7 +9,7 @@ related: hide, import-pack, click-through, copy-diagnostics
 
 When you cannot see her on the desktop, try these from the top down until she appears.
 
-1. **She is hidden**: press {key:hk_hide}, or left-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and click “Show” on her card. On a Mac, she hides while you record or share the screen, and comes back by herself when you stop.
+1. **She is hidden**: press {key:hk_hide}, or left-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and click “Show” on her card. On a Mac, she hides while you record or share the screen or are in a meeting app’s call, and comes back by herself when it ends.
 2. **She is off the screen**: right-click the app icon and choose “Reset Operator Position”.
 3. **She is not running properly**: right-click the app icon and choose “Restart Background Service and Operator”.
 4. **No Operator is installed yet**: open [Operator › Manage Operators](app:character/manage) and click “Import…”.

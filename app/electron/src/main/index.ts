@@ -123,6 +123,7 @@ import { LookThumbs } from './renderer/look-thumbs.ts';
 import { HostLink, hostPipePath, hostSocketPath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererReports } from './renderer/reports.ts';
+import { CaptureExclusion } from './renderer/captures.ts';
 import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
@@ -891,7 +892,7 @@ const watchers = workspaceWatch ? shellWatchers({
   // Not posted before agentd runs: the scene heartbeat sends the latest one then.
   windowScene: async (seq, scene) => agentdState.kind === 'running'
     ? agentdPost(sceneClient)('/behavior/window_scene', { session: sceneSession, seq, scene }) : { status: 0, body: null },
-  avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
+  avatarHidden: () => hostLink.hidden, collaborating: () => collaborating, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
   log: companionLog,
   linkLog: (line) => appendLog(supportDir, 'hostlink', line),
 }) : null;
@@ -964,8 +965,10 @@ const helperDisplays = traits().helperSharesDisplays ? new HelperDisplays({
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
   log: companionLog,
 }) : null;
-const avatarExcluded = () => traits().rendererExcludesCapture && captureMode(readObject()) === 'always';
-protectOverlays(avatarExcluded);
+const leftOutAlways = () => traits().rendererExcludesCapture && captureMode(readObject(), shellPlatform()) === 'always';
+protectOverlays(leftOutAlways);
+const captures = traits().rendererExcludesCapture ? new CaptureExclusion(hostLink, leftOutAlways, () => { void renderer.restart(); }) : null;
+const avatarExcluded = () => captures?.excluded ?? false;
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
@@ -979,7 +982,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
     return { pid, windowId, bounds: { x: box.x, y: traits().helperY(box.y, box.h, screen.getPrimaryDisplay().bounds.height), width: box.w, height: box.h } };
   },
   uncaptured: ids => helperDisplays ? helperDisplays.uncaptured(ids) : avatarExcluded() ? ids.filter(id => id === hostLink.avatarWindowNumber) : [],
-  avatarExcluded,
+  avatarExcluded, sharing: on => captures?.share(on),
   ownPids,
   paused: () => !attention?.reading || hostLink.hidden, hidden: () => hostLink.hidden, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration.holdingFocus(),
@@ -1065,7 +1068,7 @@ settingsChanges.subscribe(() => {
   attention?.refresh();
   collaboration.refresh();
   desktop?.pushState();
-  protectOverlays(avatarExcluded);
+  protectOverlays(leftOutAlways);
 });
 async function servePages(request: Request): Promise<Response> {
   const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log,
@@ -1278,7 +1281,10 @@ function opsContext(surface: Surface): OpsContext {
       weather: () => weather.saved(),
       touch: () => { hostLink.touchSettingsChanged(); },
       soundOutput: () => { hostLink.soundOutputChanged(); },
-      renderLive: (keys) => sendLiveRender(hostLink, readObject(), keys, () => { void renderer.restart(); }, companionLog),
+      renderLive: (keys) => {
+        sendLiveRender(hostLink, readObject(), keys, () => { void renderer.restart(); }, companionLog);
+        captures?.saved();
+      },
     },
     settingsChanges, settingsChanged: (keys) => {
       settingsKeysChanged(keys);

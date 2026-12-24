@@ -31,12 +31,16 @@ export class CaptureHider {
   private wasCaptured = false;
   /** An unread `screenCaptured` (the mic or camera in use) does not end a capture. */
   private capturing = false;
-  /** A capture began while she was hidden for another reason: hide her when that reason shows her. */
+  /** A call app has the microphone. The screen indicator says nothing of a share while it does, so the call counts as one. */
+  private calling = false;
+  /** A capture began while she could not be hidden: hide her when she can be. */
   private captureOwed = false;
 
-  sampled(s: AttentionSample, avatarHidden: boolean, hideOnScreenCapture: () => boolean): { hide: boolean } | null {
+  /** `blocked`: she is hidden for another reason, or must stay. */
+  sampled(s: AttentionSample, blocked: boolean, hideOnScreenCapture: () => boolean): { hide: boolean } | null {
     if (s.screenCaptured !== null) this.capturing = s.screenCaptured;
-    const captured = this.capturing && hideOnScreenCapture();
+    if (s.callApp !== null) this.calling = s.callApp;
+    const captured = (this.capturing || this.calling) && hideOnScreenCapture();
     const wasCaptured = this.wasCaptured;
     this.wasCaptured = captured;
     if (this.hidden) {
@@ -46,13 +50,13 @@ export class CaptureHider {
     }
     // Owed only from its start, so a user who shows her again during a capture keeps it.
     this.captureOwed = captured && (this.captureOwed || !wasCaptured);
-    if (!this.captureOwed || avatarHidden) return null;
+    if (!this.captureOwed || blocked) return null;
     this.captureOwed = false;
     this.hidden = true;
     return { hide: true };
   }
 
   userSet(): void {
-    this.hidden = false;
+    this.hidden = this.captureOwed = false;
   }
 }

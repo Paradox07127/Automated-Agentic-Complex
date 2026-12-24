@@ -109,6 +109,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 > The text you send and the screen pictures needed are sent to OpenAI and charged by API usage. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
 
 - While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. If you ask nothing, or your question does not need the screen, no picture is uploaded.
+- She is not in the picture she sees, so nothing is hidden behind her. On Windows, your own recordings do not show her during this time either; see [Show or hide her](../her/hide.md).
 - What you say is turned into text on your computer. Sound is not uploaded.
 - Apps on the [Exclusion List](../privacy/filters.en.md) and private windows are blacked out. Capture stops while you type a password.
 - Changing or removing the key in use ends a running collaboration.

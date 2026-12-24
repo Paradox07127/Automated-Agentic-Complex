@@ -35,7 +35,7 @@ related: move, touch, sleep, window-play, focus
 | 看视频、全屏玩游戏 | 同上 |
 | 开着[专注计时](../talk/focus.md) | 不主动闲聊 |
 | 按了「免打扰」 | 不主动搭话，也不看屏幕；照样坐下、看书、走动，见[快捷轮盘](wheel.md) |
-| 录屏或共享屏幕 | 见[显示或隐藏她](hide.md) |
+| 录屏、共享屏幕，或在 Mac 上用会议软件开会 | 见[显示或隐藏她](hide.md) |
 
 她挡住你时怎么走开，见[和窗口互动](../look/window-play.md)。想改她多久主动说一次话，见[AI 对话](../talk/ai-chat.md)。
 

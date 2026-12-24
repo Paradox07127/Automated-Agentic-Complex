@@ -59,7 +59,7 @@ With **Stay in Place** or [Upper Body](camera.en.md), she does not get out of th
 | The app in front is full screen | Does not sit or wander around, and does not start conversations |
 | You watch a video, or play a game in full screen | Goes to the edge of the screen and stays there, and does not start talking to you |
 | The camera or microphone is on, for example in a meeting | The same; back to normal once both the camera and the microphone are off |
-| You record or share the screen | See [Show or hide her](../her/hide.en.md) |
+| You record or share the screen, or are in a meeting app’s call on a Mac | See [Show or hide her](../her/hide.en.md) |
 
 All of this is automatic; there is no switch. Reminders during full screen use system notifications instead. This needs [Use System Notifications](app:settings/general/sysnotify) turned on.
 

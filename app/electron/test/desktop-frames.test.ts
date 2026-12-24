@@ -20,7 +20,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
   const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, still: false, onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
     rules: parseBlacklist({ bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
-    displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false,
+    displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, bar: null as number | null,
     browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as Tab | ((windowId: unknown) => Tab | Promise<Tab>) };
@@ -50,7 +50,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: op === 'attention.sample' ? h.secure() : false, locked: h.locked } };
     } },
-    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, panelBounds, panelWindow: () => h.bar,
+    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, sharing: on => { h.shares.push(on); }, panelBounds, panelWindow: () => h.bar,
     panelFocused: () => h.panel, paused: () => h.paused, hidden: () => h.hidden,
     blacklist: () => h.rules,
     front: () => h.front,
@@ -78,6 +78,7 @@ test('two displays, a track of its own for pose and a native-scale window crop f
     h.windows.unshift({ ...privateWindow, bounds: target });
     assert.equal(await hub.control(active), null, 'a covered window cannot reuse the desktop');
     stop();
+    assert.deepEqual(h.shares, [true, false]);
     assert.equal(h.stopped, 0, 'stopping collaboration leaves the selected motion source');
     assert.equal((await hub.motionFrame('follow', WHOLE)).jpeg, MOTION);
     hub.stopMotion('follow');

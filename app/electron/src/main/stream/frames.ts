@@ -60,6 +60,8 @@ interface Ports {
   uncaptured(windowIds: number[]): number[];
   /** The system leaves her player surface out of every capture, Chromium's tracks too (Windows display affinity). */
   avatarExcluded(): boolean;
+  /** The screen begins or ends to be shared with her. */
+  sharing(on: boolean): void;
   /** Motion capture is not to read the screen: agentd's screen intake is paused. */
   paused(): boolean;
   /** She is hidden: nothing is shared. */
@@ -373,11 +375,13 @@ export class FrameHub {
   share(o: ShareOptions, send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void): Share {
     const epoch = ++this.epoch;
     this.only = o.only;
+    this.p.sharing(true);
     let timer: ReturnType<typeof setTimeout> | undefined, next: (() => void) | null = null;
     const current = () => epoch === this.epoch;
     const stop = () => {
       if (!current()) return;
       this.epoch++;
+      this.p.sharing(false);
       clearTimeout(timer);
       this.focus = this.only = this.aside = null;
       this.desktop = null;

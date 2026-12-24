@@ -12,7 +12,7 @@ import { ActivityRecorder } from '../activity/recorder.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import { GiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
-import { traits } from '../platform/index.ts';
+import { shellPlatform, traits } from '../platform/index.ts';
 import { AvatarBody } from '../renderer/body.ts';
 import type { HostLink, SurfaceTrackEvent } from '../renderer/link.ts';
 import { type SurfaceLink, type SurfacePorts, SurfaceSource } from '../surfaces/source.ts';
@@ -36,6 +36,7 @@ interface WatcherOptions {
   attention(): { readonly reflex: ReflexState | null; readonly systemPaused: boolean } | null;
   windowScene?: SurfacePorts['windowScene'];
   avatarHidden(): boolean;
+  collaborating(): boolean;
   /** setAvatarHidden with the capture rule's reason. */
   setHidden(hidden: boolean, reason: 'capture' | 'capture_end'): void;
   log(line: string): void;
@@ -99,8 +100,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
     // A fullscreen app is given way to, not hidden from.
-    hideOnScreenCapture: () => !traits().rendererExcludesCapture && captureMode(o.saved() ?? {}) === 'always',
-    avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
+    hideOnScreenCapture: () => !traits().rendererExcludesCapture && captureMode(o.saved() ?? {}, shellPlatform()) === 'always',
+    avatarHidden: o.avatarHidden, collaborating: o.collaborating, systemPaused: () => o.attention()?.systemPaused ?? false,
     setHidden: (hidden, reason) => {
       o.setHidden(hidden, reason);
       syncClock();

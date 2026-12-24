@@ -54,6 +54,15 @@ const rules = (json: Record<string, unknown>): BlacklistRules => parseBlacklist(
 
 const payload = (s: AttentionSample, bl: BlacklistRules = rules({}), redact = true) => windowPart(s, bl, OWN, redact);
 
+test('a call app that records is a call at once; voice input by another app, a call app that only plays, and no reading are not', () => {
+  const callApp = (app_id: string, running_input: boolean) =>
+    sample(reply({ mic_active: true, audio_clients: [{ pid: 8, app_id, name: '', running_input, running_output: true }] })).callApp;
+  assert.deepEqual([callApp('us.zoom.xos', true), callApp('com.example.dictation', true), callApp('us.zoom.xos', false)], [true, false, false]);
+  assert.deepEqual(['com.microsoft.teams2.modulehost', 'com.electron.lark.helper', 'com.apple.avconferenced', 'com.electron.lark-notifier'].map((id) => callApp(id, true)),
+    [true, true, true, false], 'the process of a call app that records for it');
+  assert.equal(sample(reply({ audio_clients: null })).callApp, null);
+});
+
 // ---- The front title
 
 /** TextEdit in front with the AX title of its focused window (`front.focused_window_title`). */

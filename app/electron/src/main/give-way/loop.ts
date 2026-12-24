@@ -14,6 +14,8 @@ interface GiveWayPorts {
   keepClear(rects: KeepClearRect[]): void;
   hideOnScreenCapture(): boolean;
   avatarHidden(): boolean;
+  /** Hiding her would end the collaboration. */
+  collaborating(): boolean;
   systemPaused(): boolean;
   setHidden(hidden: boolean, reason: 'capture' | 'capture_end'): void;
   log(line: string): void;
@@ -70,7 +72,7 @@ export class GiveWay {
 
   sampled(s: AttentionSample, freshWorkspace: boolean): void {
     const p = this.ports;
-    const step = this.hider.sampled(s, p.avatarHidden(), p.hideOnScreenCapture);
+    const step = this.hider.sampled(s, p.avatarHidden() || p.collaborating(), p.hideOnScreenCapture);
     if (step !== null) {
       p.setHidden(step.hide, step.hide ? 'capture' : 'capture_end');
       p.log(step.hide ? 'CAPTURE hide' : 'CAPTURE show');

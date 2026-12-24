@@ -13,7 +13,7 @@ const FIELD = { pid: 702, role: 'AXTextField', subrole: null, frame: r(100, 100,
 
 function setup(y = appKitY) {
   const requests: string[] = [], keepClear: KeepClearRect[][] = [], hides: [boolean, string][] = [];
-  let hidden = false, paused = false;
+  let hidden = false, paused = false, collaborating = false;
   const answers: Record<string, FakeAnswer> = {
     'workspace.watch': ok({ watching: true }), 'ax.focused': ok({ focus: FIELD }),
     'ax.dialog_buttons': ok({ buttons: [r(500, 400, 80, 24)] }), 'ax.overlays': ok({ banners: [], ime: [] }),
@@ -23,9 +23,9 @@ function setup(y = appKitY) {
     return answers[op]!;
   };
   const giveWay = new GiveWay({ helper: { request }, workspace: new WorkspaceWatch({ request }), ownPids: () => [4000], reflex: () => null,
-    keepClear: (rects) => keepClear.push(rects), hideOnScreenCapture: () => true, avatarHidden: () => hidden, systemPaused: () => paused,
+    keepClear: (rects) => keepClear.push(rects), hideOnScreenCapture: () => true, avatarHidden: () => hidden, collaborating: () => collaborating, systemPaused: () => paused,
     setHidden: (on, reason) => { hides.push([on, reason]); hidden = on; }, log() {}, helperY: y, mainHeight: () => 900, unitAt: () => 1 });
-  return { giveWay, requests, keepClear, hides, hide: () => { hidden = true; }, pause: () => { paused = true; },
+  return { giveWay, requests, keepClear, hides, hide: () => { hidden = true; }, pause: () => { paused = true; }, collaborate: (on: boolean) => { collaborating = on; },
     /** The field and the button as the first sample feeds them. */
     async start() {
       giveWay.helper(true);
@@ -65,6 +65,16 @@ test('a fullscreen front app hides nothing; a screen capture hides her and its e
   t.giveWay.sampled(sample({ screenCaptured: true }), true);
   t.giveWay.sampled(sample({ screenCaptured: false }), true);
   assert.deepEqual(t.hides, [[true, 'capture'], [false, 'capture_end']]);
+});
+
+test('a call does not end a collaboration by hiding her: she goes once it is over', () => {
+  const t = setup();
+  t.collaborate(true);
+  t.giveWay.sampled(sample({ callApp: true }), true);
+  assert.deepEqual(t.hides, []);
+  t.collaborate(false);
+  t.giveWay.sampled(sample({ callApp: true }), true);
+  assert.deepEqual(t.hides, [[true, 'capture']]);
 });
 
 test('while she is hidden or the system is paused, no focus and no dialog of another app is read', async () => {

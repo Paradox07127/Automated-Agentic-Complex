@@ -53,6 +53,8 @@ export interface AttentionSample {
   fullscreen: boolean | null;
   cameraActive: boolean | null;
   micActive: boolean | null;
+  /** A call app records. */
+  callApp: boolean | null;
   userSpeaking: boolean | null;
   focusWindow: FocusWindow | null;
   input: InputSnapshot | null;
@@ -805,16 +807,19 @@ export class CaptureTracker {
 
 /** Seconds others than a call app must keep the mic before it counts as a call: voice input holds it for minutes. */
 const CALL_MIC_AFTER = 300;
-/** macOS bundle ids and Windows app ids of call apps: their mic use is a call at once. */
-const CALL_APPS = new Set(['us.zoom.xos', 'com.microsoft.teams2', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.tencent.meeting',
+/** macOS bundle ids and Windows app ids of call apps: their mic use is a call at once. avconferenced has it for FaceTime. */
+const CALL_APPS = new Set(['us.zoom.xos', 'com.microsoft.teams2', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.apple.avconferenced', 'com.tencent.meeting',
   'com.bytedance.macos.feishu', 'com.electron.lark', 'Cisco-Systems.Spark',
   'zoom.exe', 'ms-teams.exe', 'teams.exe', 'msteams', 'wemeetapp.exe', 'feishu.exe', 'lark.exe', 'webex.exe']);
 
 /** A packaged app is looked up by its package name, the lower-case part of its AUMID before `_` (new Teams: package MSTeams,
  *  family MSTeams_8wekyb3d8bbwe, per Microsoft's new Teams deployment docs), as agentd's behavior._windows_id does. */
 function isCallApp(bundleId: string): boolean {
-  return CALL_APPS.has(bundleId) || (bundleId.includes('!') && CALL_APPS.has(bundleId.toLowerCase().split('!')[0].split('_')[0]));
+  return [...CALL_APPS].some((id) => bundleId === id || bundleId.startsWith(`${id}.`)) || (bundleId.includes('!') && CALL_APPS.has(bundleId.toLowerCase().split('!')[0].split('_')[0]));
 }
+
+const callAppRecords = (clients: readonly C12AudioClient[] | null): boolean | null =>
+  clients && clients.some((a) => a.running_input && a.app_id !== null && isCallApp(a.app_id));
 
 /** Whether the mic is in a call: a call app records, from whichever microphone, or others than this shell have kept the mic
  *  for CALL_MIC_AFTER. `mic_active` is null while this shell records: the clients tell of the others then. Times in Unix
@@ -828,7 +833,7 @@ export class CallMic {
     const recording = clients?.filter((a) => a.running_input) ?? [];
     const others = recording.filter((a) => !ownPids.includes(a.pid));
     this.others = others.length > 0;
-    const call = others.some((a) => a.app_id !== null && isCallApp(a.app_id));
+    const call = callAppRecords(clients) === true;
     if (!(micActive ?? this.others) || (recording.length > 0 && !this.others)) {
       this.since = null;
       return call || (micActive === null ? null : false);
@@ -979,7 +984,7 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
     mouse: m && { app: m.app_name ?? null, bundleId: m.app_id ?? null, exe: m.exe, pid: m.pid, windowId: m.window_id, title: null, urlHost: null },
     idleSeconds: raw.idle_s, locked: raw.locked, asleep: c.asleep, focusRole: raw.focus_role, secureInput: raw.secure_input !== false,
     fullscreen: fullscreen(frontBounds, raw.screen_mode, c.displays, c.screenModeDecides),
-    cameraActive: raw.camera_active, micActive: raw.mic_active, userSpeaking: c.userSpeaking,
+    cameraActive: raw.camera_active, micActive: raw.mic_active, callApp: callAppRecords(raw.audio_clients), userSpeaking: c.userSpeaking,
     focusWindow: raw.focus_window_role === null && raw.focus_window_subrole === null ? null
       : { role: raw.focus_window_role, subrole: raw.focus_window_subrole },
     input: c.input,

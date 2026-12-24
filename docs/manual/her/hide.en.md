@@ -23,16 +23,25 @@ If you do not remember the key:
 
 ## While recording or sharing the screen
 
-[Hide While Screen Recording or Sharing](app:settings/general/capHide) is set to Always by default. It works differently on the two systems:
+[Hide While Screen Recording or Sharing](app:settings/general/capHide) is set to Always by default on a Mac and to Never on Windows. With Always, it works differently on the two systems:
 
 | Mac | Windows |
 | --- | --- |
-| She disappears as soon as recording starts, and comes back by herself when it ends | You still see her, but she is not in the recording or the shared picture |
+| She disappears as soon as you record or share the screen, or a meeting app uses the microphone, and comes back by herself when it ends | You still see her, but she is not in the screenshot, the recording or the shared picture |
 
 > [!NOTE]
 > On Windows this hides only the picture; her voice is still recorded. Turn on [Do Not Disturb](../basics/notifications.en.md) before you record.
 
-To record her too, choose “Never”. On a Mac you can also press {key:hk_hide} while recording to call her out; she then stays.
+To record her too, choose “Never”. On a Mac you can also press {key:hk_hide} while recording or in a meeting to call her out; she then stays for this one.
+
+On a Mac:
+
+- Meeting apps are Zoom, Teams, FaceTime, Tencent Meeting, Feishu and Webex. She hides in a meeting even when you do not share the screen. It is then the same as when you hide her: she does not look at the screen, and Screen Awareness records nothing.
+- When you record with another app while you talk, the app cannot tell, and she does not hide. Press {key:hk_hide} before you record.
+- To recognize a recording, the app needs **Accessibility** in [System Permissions](app:settings/privacy/perms). Recognizing a meeting does not need it.
+- During a [Live Desktop Collaboration](../sense/screen-live.md) she does not hide; she hides once it is over.
+
+On Windows, while a [Live Desktop Collaboration](../sense/screen-live.md) shares the screen, she is not in recordings even with “Never”: this way she can see everything behind herself. It goes back when the collaboration ends.
 
 When a full-screen app is in front, she does not hide; she only goes quiet. See [Playing with windows](../look/window-play.en.md). If you do not want to see her, press {key:hk_hide}. On Windows, a game in exclusive full screen may cover her.
 

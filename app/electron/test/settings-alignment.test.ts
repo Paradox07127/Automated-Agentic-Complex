@@ -18,9 +18,10 @@ test('turning off a switch that deletes what was stored asks first', () => {
     ['agent_sessions', 'bgshot', 'shot', 'typing', 'web', 'wintext']);
 });
 
-test('nothing saved: what she reads is masked, and on Windows the talk key is not AltGr', () => {
+test('nothing saved: what she reads is masked; on Windows the talk key is not AltGr and captures show her', () => {
   for (const platform of ['mac', 'windows'] as const) assert.equal(current({}, null, platform).values.redact_sensitive, true);
   assert.equal(current({}, null, 'windows').values.voice_hotkey, 'right_control');
+  assert.deepEqual((['mac', 'windows'] as const).map((platform) => current({}, null, platform).values.hide_on_screen_capture), ['always', 'never']);
 });
 
 test('a hot key the system refused can be cleared for good', () => {

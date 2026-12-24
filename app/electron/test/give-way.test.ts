@@ -6,6 +6,8 @@ import { attentionSample } from './fake-helper.ts';
 
 const captured = (h: CaptureHider, screenCaptured: boolean | null, hidden: boolean) =>
   h.sampled(attentionSample({ screenCaptured }), hidden, () => true);
+const called = (h: CaptureHider, callApp: boolean | null, blocked: boolean) =>
+  h.sampled(attentionSample({ callApp, screenCaptured: null }), blocked, () => true);
 
 test('an unread capture keeps the last read one, so unmuting during a share does not show her', () => {
   const h = new CaptureHider();
@@ -21,6 +23,33 @@ test('a capture that starts while the user hid her hides her when she would come
   h.userSet();
   assert.equal(captured(h, true, false), null);
   assert.equal(captured(h, false, true), null, 'the capture ending does not undo the user\'s hide');
+});
+
+test('a call app on the microphone hides her once and its end shows her; shown by the user she stays for that call only', () => {
+  const h = new CaptureHider();
+  assert.deepEqual([called(h, true, false), called(h, null, true), called(h, false, true)], [{ hide: true }, null, { hide: false }]);
+  assert.deepEqual(called(h, true, false), { hide: true });
+  h.userSet();
+  assert.deepEqual([called(h, true, false), captured(h, true, false), called(h, false, false), captured(h, false, false)], [null, null, null, null]);
+  assert.deepEqual(called(h, true, false), { hide: true });
+});
+
+test('a call that starts while she cannot be hidden hides her as soon as she can', () => {
+  const h = new CaptureHider();
+  assert.deepEqual([called(h, true, true), called(h, true, false)], [null, { hide: true }]);
+});
+
+test('shown by the user during a call that began while they had hidden her, she stays', () => {
+  const h = new CaptureHider();
+  h.userSet();
+  assert.equal(called(h, true, true), null);
+  h.userSet();
+  assert.equal(called(h, true, false), null);
+});
+
+test('with the setting off neither a recording nor a call hides her', () => {
+  const h = new CaptureHider();
+  assert.equal(h.sampled(attentionSample({ callApp: true, screenCaptured: true }), false, () => false), null);
 });
 
 test('she does not walk off a text field while the user types in it, and does once the typing pauses', () => {

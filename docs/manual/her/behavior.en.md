@@ -35,7 +35,7 @@ When you are away for a long time, she falls asleep. See [When she sleeps](sleep
 | Watching a video, playing a full-screen game | Same as above |
 | A [focus session](../talk/focus.en.md) is running | She does not start small talk |
 | You turned on **DND** | She does not start a conversation or look at the screen; she still sits, reads and walks as usual. See [Quick Wheel](wheel.en.md) |
-| Recording or sharing the screen | See [Show or hide her](hide.en.md) |
+| Recording or sharing the screen, or in a meeting app’s call on a Mac | See [Show or hide her](hide.en.md) |
 
 For how she gets out of your way when she covers something, see [Playing with windows](../look/window-play.en.md). To change how often she starts talking, see [AI Chat](../talk/ai-chat.en.md).
 

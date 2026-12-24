@@ -11,7 +11,7 @@
   {"key": "notify_brief", "id": "n_brief", "page": "general/notifications", "kind": "choice", "options": ["sound", "card", "silent"], "default": "card", "restart": "none"},
   {"key": "notify_reminder", "id": "n_remind", "page": "general/notifications", "kind": "choice", "options": ["sound", "card", "silent"], "default": "sound", "restart": "none"},
   {"key": "system_notifications", "id": "sysnotify", "page": "general/notifications", "kind": "toggle", "default": true, "restart": "none"},
-  {"key": "hide_on_screen_capture", "id": "capHide", "page": "general/desktop", "kind": "choice", "options": ["always", "never"], "default": "always", "restart": "none"},
+  {"key": "hide_on_screen_capture", "id": "capHide", "page": "general/desktop", "kind": "choice", "options": ["always", "never"], "default": "always", "windowsDefault": "never", "restart": "none"},
   {"key": "switch_title", "id": "switchTitle", "page": "general/desktop", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "voice_hotkey", "id": "hk_ptt", "page": "features/chat", "kind": "hotkey", "default": "right_option", "windowsDefault": "right_control", "restart": "none"},
   {"key": "hotkey_talk", "id": "hk_talk", "page": "features/chat", "kind": "hotkey", "default": "", "restart": "none"},

@@ -97,6 +97,8 @@ With the default settings:
 | Do Not Disturb | Card, no sound | No | Card, no sound | No |
 | She is hidden | System notification | No | Card at the top of the screen | No |
 
+On a Mac, by default she hides while you record or share the screen or are in a meeting app’s call. Then the row for a hidden Operator applies; see [Show or hide her](../her/hide.md).
+
 ## Common problems
 
 **No system notifications at all**: check that "Use System Notifications" is on, then check in your system settings that Agentic Complex is allowed to send notifications. When she is on the desktop and no full-screen app is in front, only cards are used anyway.

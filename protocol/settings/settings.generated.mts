@@ -167,6 +167,7 @@ const TABLE = [
       "never"
     ],
     "default": "always",
+    "windowsDefault": "never",
     "restart": "none"
   },
   {
