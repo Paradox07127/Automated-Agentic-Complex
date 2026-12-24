@@ -1,6 +1,8 @@
 from contextlib import contextmanager
 import datetime
+import logging
 import secrets
+import sqlite3
 
 from brain.language import localized
 from brain import persona
@@ -10,6 +12,8 @@ from character.thoughts import THOUGHTS
 from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
 from infra import plugins
 from voice.speech import TEXT_LANGUAGES
+
+LOG = logging.getLogger(__name__)
 
 TAP_REGION_TEXT = {
     "head_top": "the top of your head",
@@ -168,8 +172,11 @@ class RitualsGlueMixin:
         subject = scene and (scene.get("subject") or scene.get("focus_id"))
         with self._write_lock:
             if self._current(line.trace) and line.line_id not in self._erased:
-                self.proactive_log.shown(line.line_id, "line", why and (why.get("kind") or why["code"]) or "line", subject,
-                                         text, None, None, self.clock())
+                try:
+                    self.proactive_log.shown(line.line_id, "line", why and (why.get("kind") or why["code"]) or "line", subject,
+                                             text, None, None, self.clock())
+                except sqlite3.Error:
+                    LOG.exception("proactive_log_write_failed")  # a full disk must not end her line
 
     def feedback(self, line_id, value):
         with self._feedback_lock:

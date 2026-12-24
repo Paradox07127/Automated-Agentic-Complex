@@ -267,6 +267,24 @@ class UnfinishedTurnTest(HistoryServerCase):
                 end = self.line("你好")[1][-1]
                 self.assertEqual((end["final"], end["error"], end["cancelled"], end.get("saved")), (True, None, False, saved))
 
+    def test_a_line_of_her_own_on_a_full_disk_ends_once(self):
+        self.server.proactive_log.db.execute(
+            "CREATE TRIGGER full BEFORE INSERT ON proactive_log BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END")
+        self.server.start_line("line-own", cue("back", "They are back.", "Greet them."), source="proactive")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        ends = [e["data"] for e in self.server.feed.since(0) if e["event"] == "line" and e["data"].get("final")]
+        self.assertEqual([(end["error"], end["cancelled"]) for end in ends], [(None, False)])
+
+    def test_a_reply_that_names_a_remembered_fact_on_a_full_disk_ends_as_any_other(self):
+        self.server.memory = memory = Memory(self.store())
+        memory.add("今天测试都过了", "asserted_by_user")
+        self.server.mouth = ScriptedMouth(self.fake, memory=memory, character="aster")
+        self.fake.chunks = self.LONG
+        memory.db.execute("CREATE TRIGGER full BEFORE INSERT ON fact_uses BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END")
+        with patch.object(self.server.history, "record", side_effect=sqlite3.OperationalError("database or disk is full")):
+            end = self.line("今天测试都过了吗")[1][-1]
+        self.assertEqual((end["final"], end["error"], end["cancelled"], end.get("saved")), (True, None, False, False))
+
     def test_a_turn_the_user_stops_mid_reply_is_listed_with_what_was_shown(self):
         line_id = self.hold_reply("你好")
         self.written("你好", "你来了，管理员。")

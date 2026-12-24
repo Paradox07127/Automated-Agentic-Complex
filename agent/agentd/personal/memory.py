@@ -2,8 +2,10 @@ from contextlib import nullcontext
 import functools
 import hashlib
 import json
+import logging
 import math
 import re
+import sqlite3
 import time
 import unicodedata
 import uuid
@@ -14,6 +16,7 @@ from personal.episodes import SELECT as SELECT_EPISODE, _hidden as episode_hidde
 from personal.history import match_query, terms
 from personal.quotes import QUOTE, unquoted
 
+LOG = logging.getLogger(__name__)
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
 TRUSTED = ("asserted_by_user", "confirmed_by_user")
 OBSERVED = ("observed_context", "inferred_hypothesis")
@@ -378,13 +381,15 @@ class Memory:
 
     def record_uses(self, uses, line_id, mode):
         at = self.clock()
-        with self.lock:
-            self.db.executemany("INSERT INTO fact_uses (fact_id, version, line_id, used_at, mode)"
-                                " SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM fact_uses"
-                                " WHERE fact_id=? AND version=? AND line_id=? AND mode=?)",
-                                [(fact_id, version, line_id, at, mode, fact_id, version, line_id, mode)
-                                 for fact_id, version in uses])
-            self.db.commit()
+        try:
+            with self.lock, self.db:
+                self.db.executemany("INSERT INTO fact_uses (fact_id, version, line_id, used_at, mode)"
+                                    " SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM fact_uses"
+                                    " WHERE fact_id=? AND version=? AND line_id=? AND mode=?)",
+                                    [(fact_id, version, line_id, at, mode, fact_id, version, line_id, mode)
+                                     for fact_id, version in uses])
+        except sqlite3.Error:
+            LOG.exception("fact_uses_write_failed")  # a full disk must not end her line
 
     def lines(self, fact_id):
         with self.lock:
