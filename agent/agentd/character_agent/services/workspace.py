@@ -7,6 +7,7 @@ from pathlib import Path, PurePath, PurePosixPath
 import secrets
 import threading
 import time
+import unicodedata
 from infra import paths
 from infra.platform import name_alias
 from infra.store import open_private_db
@@ -87,6 +88,17 @@ def _relative(value):
         raise WorkspaceError('invalid_path')
     if _is_env_file(path): raise _unsupported()
     return path.as_posix()
+
+
+def _file_name(path):
+    return unicodedata.normalize('NFC', PurePath(path).name).casefold()
+
+
+def _changed(file, since):
+    try: stat = file.stat()
+    except OSError: return False
+    # A copy can keep the time of its original as st_mtime. exFAT keeps times to 2 s.
+    return max(stat.st_mtime, stat.st_ctime) > since - 2
 
 
 def _unsupported():
@@ -415,17 +427,19 @@ class WorkspaceService:
             self.db.commit()
             return bool(found)
 
-    def missing(self, scope_id, run_id, names, earlier=()):
+    def missing(self, scope_id, run_id, names, began, earlier=()):
         """Those of the files the user asked for by name that neither this run nor the earlier runs of its task (oldest first) wrote,
-        and that are not in the folders the user gave it either."""
-        written = {PurePath(artifact['path']).name.casefold(): artifact for run in (*earlier, run_id) for artifact in self.run_artifacts(run)}
-        roots = [root['path'] for root in self.get_scope(scope_id)['roots']]
-
-        def there(name):
-            file = written.get(PurePath(name).name.casefold())
-            # The user may have moved an earlier run's file away.
-            return file and (file['run_id'] != run_id or Path(file['absolute_path']).is_file()) or any(Path(root, name).is_file() for root in roots)
-        return [name for name in names if not there(name)]
+        and that did not change in the folders the user gave it since the task began."""
+        written = {_file_name(artifact['path']): artifact for run in (*earlier, run_id) for artifact in self.run_artifacts(run)}
+        # The user may have moved an earlier run's file away.
+        left = {_file_name(name) for name in names} - {name for name, file in written.items()
+                                                       if file['run_id'] != run_id or Path(file['absolute_path']).is_file()}
+        for root in self.get_scope(scope_id)['roots']:
+            for directory, folders, files in os.walk(root['path']):
+                if not left: return []
+                folders[:] = [name for name in folders if not os.path.isjunction(Path(directory, name))]
+                left -= {_file_name(name) for name in files if _file_name(name) in left and _changed(Path(directory, name), began)}
+        return [name for name in names if _file_name(name) in left]
 
     def _row(self, run_id, path):
         row = self._artifact(run_id, _relative(path))

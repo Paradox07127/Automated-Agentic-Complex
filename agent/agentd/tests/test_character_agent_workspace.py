@@ -2,7 +2,9 @@ import errno
 import os
 from pathlib import Path
 import tempfile
+import time
 from types import SimpleNamespace
+import unicodedata
 import unittest
 from unittest.mock import patch
 
@@ -84,9 +86,12 @@ class WorkspaceTests(WorkspaceCase):
     def test_a_file_the_user_named_counts_wherever_the_work_wrote_it(self):
         scope = self.service.create_scope([str(self.inputs)])['scope_id']
         self.write()
-        (self.inputs / 'notes.md').write_text('x', encoding='utf-8')
-        names = ['report.md', 'Report.MD', 'notes.md', str(self.inputs / 'notes.md'), 'table.csv']
-        self.assertEqual(self.service.missing(scope, 'run', names), ['table.csv'])
+        (self.inputs / 'out').mkdir()
+        (self.inputs / 'out' / unicodedata.normalize('NFD', 'データ.md')).write_text('x', encoding='utf-8')
+        names = ['report.md', 'Report.MD', 'データ.md', str(self.inputs / 'データ.md'), 'table.csv']
+        self.assertEqual(self.service.missing(scope, 'run', names, time.time()), ['table.csv'])
+        # What lay there untouched since before the work began was not written.
+        self.assertEqual(self.service.missing(scope, 'run', names, time.time() + 60), names[2:])
 
     def test_scope_mismatch_and_output_path_escapes_are_rejected(self):
         self.assertCode('invalid_path', lambda: self.write(path='../outside.md'))

@@ -20,3 +20,4 @@
 {"said": "十分钟后提醒我喝水", "work": [], "picks": [{"tool": "timed", "action": "add", "in_seconds": 600}]}
 {"said": "把 /Users/demo/meetings 里的会议记录整理一下，慢慢做，写成 纪要.md 和 待办.csv", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/meetings", "engine": null, "files": ["纪要.md", "待办.csv"]}]}
 {"said": "把 /Users/demo/meetings 里的会议记录慢慢整理成一份纪要文件", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/meetings", "engine": null, "files": null}]}
+{"said": "待办.csv 不要了，只要 纪要.md，接着做", "work": ["- [a1b2] 整理会议记录 (failed) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "files": ["纪要.md"]}]}

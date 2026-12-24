@@ -136,7 +136,8 @@ class RunStore:
             if run_ids: self.forget_files(run_ids, own=False)
             for run_id in run_ids:
                 self._redacted_runs.add(run_id)
-                self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1 WHERE run_id=?", (run_id,))
+                self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1,"
+                                "result=json_remove(result,'$.missing') WHERE run_id=?", (run_id,))
                 self.db.execute("UPDATE character_run_items SET text='',summary=NULL,steps=NULL WHERE run_id=?", (run_id,))
                 if checkpoints: self.db.execute('DELETE FROM character_checkpoints WHERE run_id=?', (run_id,))
             # Of an act the user had to allow only what it did stays: what is like it still waits for their word.
@@ -383,6 +384,12 @@ class RunStore:
             rows = self.db.execute("SELECT run_id,json_extract(result,'$.guide_actions') FROM character_runs WHERE run_id IN "
                                    f"({','.join('?' * len(ids))})", ids).fetchall()
         return {run_id: json.loads(actions) for run_id, actions in rows if actions not in (None, "[]")}
+
+    def began(self, run_ids):
+        """When the first of these runs started."""
+        with self.lock:
+            return self.db.execute("SELECT COALESCE(MIN(started_at),0) FROM character_runs WHERE run_id IN (SELECT value FROM json_each(?))",
+                                   (json.dumps(run_ids),)).fetchone()[0]
 
     def results_of_runs(self, run_ids):
         """{run id: (state, result)}"""

@@ -563,15 +563,15 @@ class _Run:
         if spawned and not workspace.written([self.run_id]) and not ledger.effects(self.run_id):
             self.emit('background_pending', task_id=self.task_id)
             return text, {'background_jobs': spawned}, 'background_pending'
-        # What the user has said since may ask for other files.
-        named = [] if any(steer["state"] == "accepted" for steer in self.steers) else self.named_files
+        named = self.named_files()
         if self.task_id is None and not named:
             return text, None, 'answered'
         if self.task_id is None:
             self.begin_task()
         result = {"run_id": self.run_id, "backend": self.runtime.backend,
                   "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
-                  "missing": workspace.missing(self.scope_id, self.run_id, named, self.earlier) if named else [], "effects": ledger.effects(self.run_id)}
+                  "missing": workspace.missing(self.scope_id, self.run_id, named, self.store.began((*self.earlier, self.run_id)), self.earlier) if named else [],
+                  "effects": ledger.effects(self.run_id)}
         said = list(undone(result, language))
         result["ok"] = not said
         return "\n\n".join(filter(None, (*said, text))), result, "failed" if said else "succeeded"
@@ -787,10 +787,10 @@ class PersonalAgentRuntime:
 
     def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge, offer,
             scope_id=None, context="", quoted="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,
-            named_files=(), resume_run_id=None, allow_actions=True, memory=None, conversation_id=None, remember=True,
+            named_files=lambda: (), resume_run_id=None, allow_actions=True, memory=None, conversation_id=None, remember=True,
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True):
         """offer: from offer(), with this knowledge; quoted: text of the user's window, a web page or a quote,
-        sent whole each turn; memory: the offer's MemoryTurn, None when it has none."""
+        sent whole each turn; memory: the offer's MemoryTurn, None when it has none; named_files(): those it must have written once it ends."""
         cancel, reply, kept = cancelled or threading.Event(), None, self._kept
         if conversation_id is None:
             conversation_id = self.conversation_id
@@ -802,7 +802,7 @@ class PersonalAgentRuntime:
                 return AgentReply(model=self.model, error="cancelled")
         acquired_at = time.monotonic()
         try:
-            if not allow_actions and (named_files or resume_run_id is not None):
+            if not allow_actions and resume_run_id is not None:
                 raise ValueError("read_only_run")
             if self.store.get(run_id) is not None:
                 return AgentReply(model=self.model, error="duplicate_run")

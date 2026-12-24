@@ -86,7 +86,9 @@ class WorkTurn:
                  {'action': {'type': 'string', 'enum': ['read', 'send', 'stop']},
                   'work_id': {'type': 'string', 'minLength': 1, 'maxLength': 200},
                   'text': {'type': 'string', 'maxLength': 4000, 'description': 'send: what the user\'s words mean for this work, when they do not '
-                           'say it by themselves. Their own words always go along.'}},
+                           'say it by themselves. Their own words always go along.'},
+                  'files': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}, 'description': 'send: only when the user now asks for '
+                            'other files by name than before, or no longer wants one: all it must still write, [] for none.'}},
                  ('action',)),
         ]
 
@@ -203,8 +205,8 @@ class WorkTurn:
             if work['state'] not in OPEN:
                 return {'error': {'code': 'already_ended'}, **self._public(work)}
             return {**self._public(work), 'stopped': work_list.stop(c, work)}
-        sent, ident = work_list.send(c, work, self.text, args.get('text') or '', said_in=self.run_id, shown=self.shown, config=self.config,
-                                     character_id=self.character_id, valid=self.current)
+        sent, ident = work_list.send(c, work, self.text, args.get('text') or '', said_in=self.run_id, shown=self.shown, files=args.get('files'),
+                                     config=self.config, character_id=self.character_id, valid=self.current)
         if not work['engine'] and sent != 'here': self.spawned.append(ident)
         if sent == 'here':
             return {'work_id': work['id'], 'title': work['title'], 'message': SENT[sent]}

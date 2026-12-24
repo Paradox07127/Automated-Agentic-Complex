@@ -512,9 +512,9 @@ class IntegrationTests(IntegrationFixture):
             if title: store.checkpoint(ident, task_id, {'goal': title})
             store.finish(ident, 'completed', task_id=task_id, dependencies=dependencies)
         def job(title, source_run_id=None):
-            row = jobs.submit(title, {'user_request': title, 'source_run_id': source_run_id}, conversation_id=active,
+            row = jobs.submit(title, {'user_request': title, 'source_run_id': source_run_id, 'named_files': [title]}, conversation_id=active,
                               source_turn_id=source_run_id)
-            jobs.settle(row['job_id'], 'succeeded', {}, from_states=('queued',))
+            jobs.settle(row['job_id'], 'failed', {'validation': {'ok': False, 'missing': [title]}}, from_states=('queued',))
             return row
         run('kept', 'Visible task')
         run('dispatcher', dependencies=used)
@@ -537,6 +537,7 @@ class IntegrationTests(IntegrationFixture):
                 for private in ('PRIVATE TASK TEXT', 'PRIVATE JOB TEXT', 'PRIVATE DISPATCHED TEXT'):
                     self.assertNotIn(private, text)
                 self.assertIn('Visible task', text)
+        self.assertNotIn('PRIVATE DISPATCHED TEXT', str([tuple(row) for row in self.server.memory.db.execute('SELECT * FROM personal_jobs')]))
 
     def test_a_turn_names_each_piece_of_her_work_once_with_a_readable_state(self):
         store, active = self.controller.store, self.server.history.conversations.active

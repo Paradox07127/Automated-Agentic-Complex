@@ -52,6 +52,11 @@ def users_words(payload):
     return [words for words in (*asked, *(word.get('shown', word['said']) for word in payload.get('added', ()))) if words]
 
 
+def named_files(payload):
+    """The files the user asked for by name, by their last word about them."""
+    return next((word['files'] for word in reversed(payload.get('added', ())) if 'files' in word), payload.get('named_files', ()))
+
+
 def adopter(run_id):
     """The id of the job that goes on with a chat turn, so that the turn alone finds it."""
     return hashlib.sha256(('goes on with ' + run_id).encode()).hexdigest()[:32]
@@ -61,10 +66,11 @@ def _said(word):
     return WORD + word['said']
 
 
-def _add(payload, said, meant, run_id, shown):
+def _add(payload, said, meant, run_id, shown, files):
     """run_id: the turn that said it. Its id; unread until a run takes the job up or reads it under way."""
     word = {'id': uuid.uuid4().hex, 'run_id': run_id, 'said': said, 'meant': meant, 'unread': True}
     if shown is not None: word['shown'] = shown
+    if files is not None: word['files'] = files
     payload['added'] = [*payload.get('added', ()), word]
     if len(payload['user_request']) + sum(len(_said(word)) for word in payload['added']) > 16000: raise ValueError('job_revision_too_large')
     return word['id']
@@ -212,7 +218,7 @@ class JobStore:
             self.db.execute("UPDATE personal_jobs SET result=json_set(COALESCE(result,'{}'),'$.told_at',?) WHERE job_id=? AND run_id=?",
                             (self.clock(), ident, run_id)); self.db.commit()
 
-    def add(self, ident, run_id, said, meant, said_in=None, shown=None):
+    def add(self, ident, run_id, said, meant, said_in=None, shown=None, files=None):
         """The user's word for a job that has not ended: a running one goes on with it once run_id ends.
         (the job's state, the word's id); the state is None once it has ended."""
         with self.lock:
@@ -220,7 +226,7 @@ class JobStore:
                                   (ident, run_id)).fetchone()
             if row is None: return None, None
             payload = json.loads(row[1])
-            word_id = _add(payload, said, meant, said_in, shown)
+            word_id = _add(payload, said, meant, said_in, shown, files)
             self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident)); self.db.commit()
         return row[0], word_id
 
@@ -307,7 +313,7 @@ class JobStore:
             self.db.execute(f"UPDATE {'personal_jobs' if kind == 'job' else 'tasks'} SET title=? WHERE {kind}_id=?", (title, ident))
             self.db.execute('UPDATE personal_deliveries SET title=? WHERE canonical_task_id=?', (title, f'{kind}:{ident}'))
 
-    def resume(self, ident, *, text='', meant='', said_in=None, shown=None, config=None, consent_epoch=None, start_fresh=False):
+    def resume(self, ident, *, text='', meant='', said_in=None, shown=None, files=None, config=None, consent_epoch=None, start_fresh=False):
         if len(text) > 8000: raise ValueError('invalid_job_revision')
         with self.lock:
             row = self.db.execute('SELECT state,run_id,payload FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
@@ -316,7 +322,7 @@ class JobStore:
             payload = json.loads(row[2])
             # A taken-back turn's words were blanked from what it dispatched: only the user's new words can go on.
             if not payload.get('user_request') and not text.strip(): raise ValueError('job_not_resumable')
-            if text.strip(): _add(payload, text, meant, said_in, shown)
+            if text.strip(): _add(payload, text, meant, said_in, shown, files)
             if config is not None: payload['config'] = config
             if consent_epoch is not None: payload['consent_epoch'] = consent_epoch
             payload['start_fresh'] = start_fresh

@@ -63,9 +63,11 @@ def blank_runs(server, run_ids, reason, *, jobs=None, interrupted=False, screen=
                          from_states=('queued', 'running', 'waiting_user') + (() if interrupted else ('interrupted',)))
     with store.lock:
         for job, runs, sent in quoted:
-            store.db.execute("UPDATE personal_jobs SET title='',result=json_set(result,'$.reply','') WHERE job_id=?", (job['job_id'],))
+            store.db.execute("UPDATE personal_jobs SET title='',result=json_remove(json_set(result,'$.reply',''),'$.validation.missing') "
+                             "WHERE job_id=?", (job['job_id'],))
             if sent:
-                store.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.instruction','','$.user_request','','$.shown','','$.added',json('[]')) "
+                store.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.instruction','','$.user_request','','$.shown','','$.added',json('[]'),"
+                                 "'$.named_files',json('[]')) "
                                  "WHERE job_id=?", (job['job_id'],))
                 dispatched |= runs
         store.db.commit()

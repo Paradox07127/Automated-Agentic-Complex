@@ -11,7 +11,7 @@ from character_agent.engine import DEFAULT_MODEL, account, finished_attrs
 from character_agent.harness.registry import native_web
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.interactions import QuestionTurn, asked_text, said_before
-from character_agent.services.jobs import JobStore
+from character_agent.services.jobs import JobStore, named_files
 from character_agent.services.work_list import changed
 from infra import paths, plugins
 from infra.localtime import local_time
@@ -53,7 +53,7 @@ class JobRunner:
     def _job_event(self, event):
         job = self.controller.jobs.store.get(event['job_id'], private=True)
         payload = (job or {}).get('payload') or {}
-        # One whose engine ended well can lack only a file, and what the user has said since may tell about it.
+        # One whose engine ended well can lack only a file, and what the user has said since may ask for others.
         ended_well = job and (job['state'] == 'succeeded' or ((job['result'] or {}).get('validation') or {}).get('ok') is False)
         if ended_well and event['state'] == job['state'] and \
                 any(word['unread'] for word in payload.get('added', ())):
@@ -279,7 +279,8 @@ class JobRunner:
                 history=[], context=json.dumps(context,ensure_ascii=False),
                 before_input=self.controller.reply_language.tag(setting), language=s.word_language(),
                 character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,
-                named_files=() if p.get('added') else p.get('named_files', ()), resume_run_id=None if p.get('start_fresh') else resume_id,
+                resume_run_id=None if p.get('start_fresh') else resume_id,
+                named_files=lambda: named_files((self.controller.jobs.store.get(job['job_id'], private=True) or job)['payload']),
                 knowledge=knowledge, offer=offer,
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
@@ -308,16 +309,17 @@ class JobRunner:
         if taken != [True]: raise ValueError('character_busy')
         return 'joined'
 
-    def send(self, ident, said, meant='', *, said_in=None, shown=None, use_current_backend=False):
+    def send(self, ident, said, meant='', *, said_in=None, shown=None, files=None, use_current_backend=False):
         """The user's word into a job, whatever it does now; what became of it is a key of services.work.SENT."""
         jobs, words = self.controller.jobs, '\n'.join(filter(None, (said, meant)))
         if jobs is None: raise ValueError('plugin_off')
         run_id = jobs.store.get(ident)['run_id']
         question = next((row for row in self.interactions.list() if row['run_id'] == run_id), None)
-        state, word_id = jobs.store.add(ident, run_id, said, meant, said_in, shown)
+        state, word_id = jobs.store.add(ident, run_id, said, meant, said_in, shown, files)
         if state is None:
             if question: meant = '\n'.join(filter(None, (meant, said_before(question), asked_text(question))))
-            self.resume_job(ident, text=said, meant=meant, said_in=said_in, shown=shown, use_current_backend=use_current_backend or question is not None)
+            self.resume_job(ident, text=said, meant=meant, said_in=said_in, shown=shown, files=files,
+                            use_current_backend=use_current_backend or question is not None)
             return 'answered' if question else 'resumed'
         if state == 'queued': return 'joined'
         taken = []
@@ -329,7 +331,7 @@ class JobRunner:
         if runtime: runtime.steer(ADDED_NOTE + words, settled)
         return 'joined' if taken == [True] else 'later'
 
-    def resume_job(self, ident, *, text='', meant='', said_in=None, shown=None, use_current_backend=False):
+    def resume_job(self, ident, *, text='', meant='', said_in=None, shown=None, files=None, use_current_backend=False):
         jobs = self.controller.jobs
         if not self.controller.takes_work: raise ValueError('plugin_off')
         job = jobs.store.get(ident, private=True)
@@ -347,7 +349,8 @@ class JobRunner:
         config = self.settings.snapshot() if use_current_backend else None
         self.engine.background(self.settings.of_job(config or job['payload']['config']))  # raises when nothing may run it
         epoch = self.server.consent.snapshot()[1]  # sync_privacy would wait for the turn lock, whose holder can wait for publish()
-        value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, shown=shown, config=config, consent_epoch=epoch, start_fresh=start_fresh)
+        value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, shown=shown, files=files,
+                                  config=config, consent_epoch=epoch, start_fresh=start_fresh)
         # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.
         self.interactions.retire_questions(ident, keep_run=value['run_id'])
         jobs.start(); return value

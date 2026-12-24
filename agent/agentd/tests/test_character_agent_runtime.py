@@ -191,7 +191,7 @@ class RuntimeTests(unittest.TestCase):
     def test_main_session_directly_reads_memory_and_writes_a_real_file(self):
         ident = self.memory.add('安静优先，先给结论。', 'asserted_by_user', kind='preference')
         self.script = self.report_script()
-        reply = self.run_agent(named_files=['report.md'])
+        reply = self.run_agent(named_files=lambda: ['report.md'])
         self.assertIsNone(reply.error)
         self.assertEqual(self.task(reply.task_id)['state'], 'succeeded')
         self.assertTrue(reply.result['ok'])
@@ -249,7 +249,7 @@ class RuntimeTests(unittest.TestCase):
             put(*args); raise SystemExit('after the file was replaced')
         with patch.object(workspace, '_put', side_effect=dies):
             with self.assertRaises(SystemExit):
-                self.run_agent(named_files=['report.md'])
+                self.run_agent(named_files=lambda: ['report.md'])
         checkpoint = self.runtime.store.load_checkpoint(run_id='run-1')
         self.assertEqual(checkpoint['artifacts'], [])
         self.restart_product_runtime()
@@ -327,7 +327,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual((reply.result['ok'], self.task(reply.task_id)['state']), (True, 'succeeded'))
         written = {'report.pdf': files['report.pdf']}
         self.assertEqual(self.task(self.run_agent('run-2').task_id)['state'], 'succeeded')
-        reply = self.run_agent('run-3', named_files=['data.csv'])
+        reply = self.run_agent('run-3', named_files=lambda: ['data.csv'])
         self.assertEqual(self.task(reply.task_id)['state'], 'failed')
         self.assertIn('data.csv', reply.text)
 
@@ -342,7 +342,7 @@ class RuntimeTests(unittest.TestCase):
                                             ('run-3', 'run-2', ['sub/B.md'], 'succeeded')):
             with self.subTest(run):
                 self.script = writes(*paths)
-                reply = self.run_agent(run, resume_run_id=previous, named_files=['a.md', 'sub/B.md'])
+                reply = self.run_agent(run, resume_run_id=previous, named_files=lambda: ['a.md', 'sub/B.md'])
                 self.assertIsNone(reply.error)
                 self.assertEqual(self.task(reply.task_id)['state'], state)
                 self.assertEqual(reply.result['missing'], ['sub/B.md'] if state == 'failed' else [])
@@ -452,7 +452,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_trace_omits_prompt_tool_arguments_results_and_generated_text(self):
         self.memory.add('private-memory-value', 'asserted_by_user', kind='preference')
-        self.script = self.report_script(); self.run_agent(text='private-user-prompt', named_files=['report.md'])
+        self.script = self.report_script(); self.run_agent(text='private-user-prompt', named_files=lambda: ['report.md'])
         rows = self.runtime.store.db.execute('SELECT metadata FROM character_run_events').fetchall()
         encoded = json.dumps([r[0] for r in rows], ensure_ascii=False) + json.dumps(self.events)
         for secret in ('synthetic-event-secret', 'private-user-prompt', 'private-memory-value', 'Quiet room.'):
@@ -507,7 +507,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertNotIn('browser-complete', json.dumps(self.events))
 
     def test_required_outputs_are_checked_even_without_any_tool_call(self):
-        reply = self.run_agent(named_files=['report.md'])
+        reply = self.run_agent(named_files=lambda: ['report.md'])
         self.assertIsNone(reply.error)
         self.assertIsNotNone(reply.task_id)
         self.assertFalse(reply.result['ok'])
