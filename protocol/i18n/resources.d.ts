@@ -2033,12 +2033,6 @@ export interface Resources {
         "voice": "GPT-SoVITS 引擎",
         "voiceText": "语音文本前端"
       },
-      "child": {
-        "starting": "启动中",
-        "backoff": "重启中",
-        "portInUse": "端口被占用",
-        "failed": "启动失败"
-      },
       "withReason": "{{state}}：{{reason}}",
       "refused": "拒绝连接"
     },
@@ -2696,6 +2690,12 @@ export interface Resources {
     },
     "pending": {
       "operatorApproval": "角色 │ 请求批准"
+    },
+    "process": {
+      "starting": "启动中",
+      "backoff": "等待重启",
+      "portInUse": "端口被占用",
+      "failed": "启动失败"
     }
   };
   "errors": {
@@ -3346,16 +3346,19 @@ export interface Resources {
       "doing": {
         "sit": "坐着待机",
         "observe": "观察屏幕",
-        "idle": "待机",
+        "idle": "空闲",
         "short_walk": "短距离移动",
         "hold_window_edge": "扶靠窗沿",
         "climb_window_top": "倚坐窗顶",
         "relax": "放松",
         "think": "思考中",
         "wait": "等待中",
-        "sleep": "休眠",
+        "sleep": "睡觉",
         "fly": "空中施术",
-        "guard": "戒备"
+        "guard": "戒备",
+        "fidget": "小动作",
+        "react": "反应",
+        "yawn": "打哈欠"
       },
       "state": {
         "energy": {
@@ -3400,18 +3403,6 @@ export interface Resources {
           "name": "动作展示",
           "note": "待机时偶发展示动作"
         }
-      },
-      "behavior": {
-        "idle": "空闲",
-        "relax": "放松",
-        "fidget": "小动作",
-        "think": "思考",
-        "wait": "等待",
-        "react": "反应",
-        "yawn": "打哈欠",
-        "sleep": "睡觉",
-        "fly": "空中施术",
-        "guard": "戒备"
       },
       "motionWarning": {
         "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",
@@ -3907,10 +3898,6 @@ export interface Resources {
     "status": {
       "backend": "后台",
       "process": {
-        "starting": "启动中",
-        "backoff": "等待重启",
-        "portInUse": "端口占用",
-        "failed": "异常",
         "hidden": "已隐藏"
       },
       "conn": {
@@ -7803,14 +7790,6 @@ export interface Resources {
       },
       "advanced": "高级",
       "builtin": "应用内置",
-      "state": {
-        "stopped": "未启动",
-        "starting": "启动中",
-        "running": "运行中",
-        "backoff": "重连中",
-        "port_in_use": "端口被占用",
-        "failed": "启动失败"
-      },
       "interface": {
         "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
         "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
@@ -8623,7 +8602,7 @@ export interface Resources {
       "say": "对{{ta}}说点什么",
       "holdToTalk": "按住说话",
       "lookScreen": "让{{ta}}看屏幕",
-      "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请退出并重新打开 Agentic Complex"
+      "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请右键菜单栏或任务栏里的应用图标，选「重启后台服务与角色」"
     },
     "camera": {
       "area": "镜头",
@@ -8706,9 +8685,6 @@ export interface Resources {
       "quit": "退出",
       "keys": "常用入口",
       "process": {
-        "running": "运行中",
-        "starting": "启动中",
-        "backoff": "等待重启",
         "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",
         "reconnecting": "重连中",
         "helperFailed": "读取窗口、快捷键和跳转会话暂不可用，请重启应用"

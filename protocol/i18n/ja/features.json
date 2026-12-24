@@ -160,16 +160,19 @@
     "doing": {
       "sit": "座って待機",
       "observe": "画面を観察",
-      "idle": "待機",
+      "idle": "アイドル",
       "short_walk": "少し移動",
       "hold_window_edge": "窓辺にもたれる",
       "climb_window_top": "窓の上に座る",
       "relax": "リラックス",
       "think": "思考中",
       "wait": "待機中",
-      "sleep": "休眠",
+      "sleep": "睡眠中",
       "fly": "空中でアーツを発動",
-      "guard": "警戒中"
+      "guard": "警戒中",
+      "fidget": "小さな仕草",
+      "react": "リアクション",
+      "yawn": "あくび"
     },
     "state": {
       "energy": {
@@ -214,18 +217,6 @@
         "name": "モーション披露",
         "note": "待機中にときどき披露"
       }
-    },
-    "behavior": {
-      "idle": "アイドル",
-      "relax": "リラックス",
-      "fidget": "小さな仕草",
-      "think": "思考",
-      "wait": "待つ",
-      "react": "リアクション",
-      "yawn": "あくび",
-      "sleep": "睡眠",
-      "fly": "空中アーツ",
-      "guard": "警戒"
     },
     "motionWarning": {
       "bones_filled": "モーションファイルに一部のボーンがないため、隣のボーンから補いました",

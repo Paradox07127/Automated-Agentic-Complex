@@ -169,9 +169,12 @@
       "relax": "Relaxing",
       "think": "Thinking",
       "wait": "Waiting",
-      "sleep": "Resting",
+      "sleep": "Sleeping",
       "fly": "Casting arts mid-air",
-      "guard": "On guard"
+      "guard": "On guard",
+      "fidget": "Fidgeting",
+      "react": "Reacting",
+      "yawn": "Yawning"
     },
     "state": {
       "energy": {
@@ -216,18 +219,6 @@
         "name": "Showcase",
         "note": "Shows off a move now and then while idle"
       }
-    },
-    "behavior": {
-      "idle": "Idle",
-      "relax": "Relax",
-      "fidget": "Fidget",
-      "think": "Think",
-      "wait": "Wait",
-      "react": "React",
-      "yawn": "Yawn",
-      "sleep": "Sleep",
-      "fly": "Mid-air Arts",
-      "guard": "On Guard"
     },
     "motionWarning": {
       "bones_filled": "The motion file lacks some bones; they follow the bones next to them",

@@ -383,5 +383,11 @@
   },
   "pending": {
     "operatorApproval": "角色 │ 请求批准"
+  },
+  "process": {
+    "starting": "启动中",
+    "backoff": "等待重启",
+    "portInUse": "端口被占用",
+    "failed": "启动失败"
   }
 }

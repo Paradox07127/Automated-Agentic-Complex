@@ -386,5 +386,11 @@
   },
   "pending": {
     "operatorApproval": "Operator │ Approval Request"
+  },
+  "process": {
+    "starting": "Starting",
+    "backoff": "Waiting to Restart",
+    "portInUse": "Port in Use",
+    "failed": "Failed to Start"
   }
 }

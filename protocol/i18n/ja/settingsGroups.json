@@ -788,14 +788,6 @@
     },
     "advanced": "詳細設定",
     "builtin": "内蔵",
-    "state": {
-      "stopped": "未起動",
-      "starting": "起動中",
-      "running": "稼働中",
-      "backoff": "再接続中",
-      "port_in_use": "ポート使用中",
-      "failed": "起動失敗"
-    },
     "interface": {
       "breeze": "感情のある中国語と英語の音声。アプリ内蔵エンジン（初回はモデルをダウンロード）か、自分で用意した Breeze サーバーで動きます",
       "gsv": "元の GPT-SoVITS の音声合成 API（/tts）に対応。gsv.cpp、MLX、各高速版もこれを使います",

@@ -110,7 +110,7 @@
     "say": "Say something to the Operator",
     "holdToTalk": "Hold to talk",
     "lookScreen": "Let the Operator see the screen",
-    "agentdOff": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, quit and reopen Agentic Complex"
+    "agentdOff": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, right-click the app’s icon in the menu bar or taskbar and choose “Restart Background Service and Operator”"
   },
   "camera": {
     "area": "Camera",
@@ -194,9 +194,6 @@
     "quit": "Quit",
     "keys": "Quick Access",
     "process": {
-      "running": "Running",
-      "starting": "Starting",
-      "backoff": "Waiting to Restart",
       "portInUse": "Another program is using the port it needs. Retrying on its own; if it doesn’t recover, quit that program or restart your computer",
       "reconnecting": "Reconnecting",
       "helperFailed": "Window reading, shortcuts and session jumps are unavailable. Restart the app."

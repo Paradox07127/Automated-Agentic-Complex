@@ -68,12 +68,6 @@
       "voice": "GPT-SoVITS Engine",
       "voiceText": "Voice Text Front End"
     },
-    "child": {
-      "starting": "Starting",
-      "backoff": "Restarting",
-      "portInUse": "Port in Use",
-      "failed": "Failed to Start"
-    },
     "withReason": "{{state}}: {{reason}}",
     "refused": "Connection Refused"
   },

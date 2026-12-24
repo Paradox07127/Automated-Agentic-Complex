@@ -791,14 +791,6 @@
     },
     "advanced": "Advanced",
     "builtin": "Built-In",
-    "state": {
-      "stopped": "Not started",
-      "starting": "Starting",
-      "running": "Running",
-      "backoff": "Reconnecting",
-      "port_in_use": "Port in use",
-      "failed": "Failed to start"
-    },
     "interface": {
       "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
       "gsv": "Works with the original GPT-SoVITS speech API (/tts), also used by gsv.cpp, MLX and the accelerated versions",

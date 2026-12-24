@@ -3,6 +3,7 @@ import type { AgentdConnection, SupervisorTarget, UsagePartId } from '../../brid
 import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../domain';
 import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
+import { processState } from '../../domain/processState';
 import { VOICE_REASON_PREFIX } from '../../domain/voiceState';
 import type { Load } from '../../features/usage/load';
 import { labelTable } from '../../features/labelTable';
@@ -34,9 +35,6 @@ const KIND_TONE: Record<Kind, VisualStateKey> = {
   port_in_use: 'failed',
   failed: 'failed',
 };
-
-const kindText = (kind: Kind): string =>
-  kind === 'running' || kind === 'stopped' ? i18next.t(`common:status.${kind}`) : i18next.t(`diag:process.child.${kind === 'port_in_use' ? 'portInUse' : kind}`);
 
 export interface DiagProcess {
   key: ProcKey;
@@ -77,7 +75,7 @@ export function processesOf(rt: Pick<RuntimeSnapshot, 'processes' | 'services'>,
     const own = load?.members.filter((m) => m.id === key && m.rootPid === s.pid) ?? [];
     const cpu = own.flatMap((m) => m.cpuPercent ?? []);
     const cause = causeOf(s);
-    let [tone, text] = [KIND_TONE[s.state], kindText(s.state)];
+    let [tone, text] = [KIND_TONE[s.state], processState(s.state)[1]];
     const state = text;
     if (cause) text = i18next.t('diag:process.withReason', { state: text, reason: failureWords(cause, PART_OF[key]).reason });
     else if (s.reason) text = i18next.t('diag:process.withReason', { state: text, reason: s.reason });

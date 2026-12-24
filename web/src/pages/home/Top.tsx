@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge, type DesktopState } from '../../bridge';
-import type { RuntimeChildState, RuntimeService, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
+import type { RuntimeChildState, RuntimeService } from '../../bridge/runtimeSnapshot';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { processState, VOICE_LAMP, type Lamp } from '../../domain/processState';
 import { voiceShort } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { navigate as go, type NavTarget } from '../../shell/nav';
@@ -12,21 +13,6 @@ import { switchRoute } from '../../shell/switches';
 import { StatusLamp, StatusRow } from '../../ui/game';
 import { useKernelRead } from '../../data/runtime';
 import type { Box } from './geometry';
-
-type Lamp = 'ok' | 'paused' | 'failed' | 'idle';
-
-const PROCESS = {
-  running: ['ok', 'common:status.running'],
-  starting: ['idle', 'home:status.process.starting'],
-  backoff: ['paused', 'home:status.process.backoff'],
-  port_in_use: ['failed', 'home:status.process.portInUse'],
-  failed: ['failed', 'home:status.process.failed'],
-  stopped: ['idle', 'common:status.notRunning'],
-} as const satisfies Record<RuntimeChildState, readonly [Lamp, string]>;
-
-const processState = (state: RuntimeChildState): [Lamp, string] => [PROCESS[state][0], i18next.t(PROCESS[state][1])];
-
-const TTS_LAMP: Record<RuntimeSnapshot['tts']['state'], Lamp> = { ready: 'ok', probing: 'idle', unknown: 'idle', cold: 'paused', unreachable: 'failed', off: 'idle' };
 
 /** What the page's own reads of agentd say. */
 export type Conn = 'loading' | 'failed' | 'refused' | 'lost' | 'stale' | 'ok';
@@ -105,7 +91,7 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
       rt.visibility.hidden
         ? [i18next.t('common:nav.operator'), ['idle', i18next.t('home:status.process.hidden')], { page: 'character' }]
         : [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), { page: 'diag', item: 'avatar' }],
-      [i18next.t('plugins:voice'), rt.config_error != null ? processState('stopped') : [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
+      [i18next.t('plugins:voice'), rt.config_error != null ? processState('stopped') : [VOICE_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
     );
     // The shell does not know whether the app's own service (应用内置) is installed.
     for (const p of SERVICE_PLUGINS) if (plugins[p.id] && rt.services[p.svc].mode !== 'app') rows.push([i18next.t(`plugins:${p.id}`), service(rt.services[p.svc]), { page: 'features', item: `svc_${p.svc}` }]);

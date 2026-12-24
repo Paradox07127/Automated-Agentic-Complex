@@ -160,16 +160,19 @@
     "doing": {
       "sit": "坐着待机",
       "observe": "观察屏幕",
-      "idle": "待机",
+      "idle": "空闲",
       "short_walk": "短距离移动",
       "hold_window_edge": "扶靠窗沿",
       "climb_window_top": "倚坐窗顶",
       "relax": "放松",
       "think": "思考中",
       "wait": "等待中",
-      "sleep": "休眠",
+      "sleep": "睡觉",
       "fly": "空中施术",
-      "guard": "戒备"
+      "guard": "戒备",
+      "fidget": "小动作",
+      "react": "反应",
+      "yawn": "打哈欠"
     },
     "state": {
       "energy": {
@@ -214,18 +217,6 @@
         "name": "动作展示",
         "note": "待机时偶发展示动作"
       }
-    },
-    "behavior": {
-      "idle": "空闲",
-      "relax": "放松",
-      "fidget": "小动作",
-      "think": "思考",
-      "wait": "等待",
-      "react": "反应",
-      "yawn": "打哈欠",
-      "sleep": "睡觉",
-      "fly": "空中施术",
-      "guard": "戒备"
     },
     "motionWarning": {
       "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",

@@ -1,4 +1,5 @@
 import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runtimeSnapshot';
+import { processState, VOICE_LAMP, type Lamp } from '../../../../domain/processState';
 import { voiceText } from '../../../../domain/voiceState';
 import i18next from '../../../../i18n';
 import type { NavTarget } from '../../../../shell/nav';
@@ -26,35 +27,16 @@ export function waitingOf(presence: DesktopPresence | null): Waiting | null {
   return null;
 }
 
-/** StatusLamp's state for a cell; a failed cell draws as the panels' unplugged mark instead. */
-type Tone = 'ok' | 'paused' | 'failed' | 'idle';
-
-type CellState = readonly [Tone, ProcessKey];
-type ProcessKey =
-  | 'common:status.notResponding' | 'common:status.notRunning' | 'common:status.failed'
-  | `surfaces:console.process.${'running' | 'starting' | 'backoff' | 'portInUse' | 'reconnecting' | 'helperFailed'}`;
-
-const PROCESS: Record<RuntimeChildState, CellState> = {
-  running: ['ok', 'surfaces:console.process.running'],
-  starting: ['idle', 'surfaces:console.process.starting'],
-  backoff: ['paused', 'surfaces:console.process.backoff'],
-  port_in_use: ['failed', 'surfaces:console.process.portInUse'],
-  failed: ['failed', 'common:status.notResponding'],
-  stopped: ['idle', 'common:status.notRunning'],
-};
-
-const TTS_TONE: Record<RuntimeSnapshot['tts']['state'], Tone> = { ready: 'ok', probing: 'idle', unknown: 'idle', cold: 'paused', unreachable: 'failed', off: 'idle' };
-
 /** The helper's states that are trouble; the others leave it off the row. */
-const HELPER: Partial<Record<RuntimeChildState, CellState>> = {
+const HELPER = {
   failed: ['failed', 'surfaces:console.process.helperFailed'],
-  port_in_use: ['failed', 'surfaces:console.process.portInUse'],
   backoff: ['paused', 'surfaces:console.process.reconnecting'],
-};
+} as const satisfies Partial<Record<RuntimeChildState, readonly [Lamp, string]>>;
 
 interface StatusCell {
   name: string;
-  tone: Tone;
+  /** A failed cell draws as the panels' unplugged mark, `label` its tip. */
+  tone: Lamp;
   label: string;
   /** Where a click on it goes: the component's 诊断 row (开发者模式 only), or 语音's settings; none: not a link. */
   to?: NavTarget;
@@ -64,12 +46,13 @@ interface StatusCell {
 export function statusCells(rt: RuntimeSnapshot | null, dev: boolean): StatusCell[] {
   if (!rt) return [];
   const t = i18next.t;
-  const cell = (name: string, [tone, label]: CellState, to: NavTarget): StatusCell => ({ name, tone, label: t(label), ...(dev ? { to } : {}) });
-  const helperState = rt.processes.helper && HELPER[rt.processes.helper.state];
+  const cell = (name: string, [tone, label]: readonly [Lamp, string], to: NavTarget): StatusCell => ({ name, tone, label, ...(dev ? { to } : {}) });
+  const process = (state: RuntimeChildState): [Lamp, string] => (state === 'port_in_use' ? ['failed', t('surfaces:console.process.portInUse')] : processState(state));
+  const helper = rt.processes.helper?.state;
   return [
-    cell(t('surfaces:console.cell.agentd'), PROCESS[rt.processes.agentd.state], { page: 'diag', item: 'agentd' }),
-    cell(t('common:nav.operator'), PROCESS[rt.processes.avatar.state], { page: 'diag', item: 'avatar' }),
-    { name: t('plugins:voice'), tone: TTS_TONE[rt.tts.state], label: voiceText(rt.tts.state, rt.tts.reason), to: { page: 'features', item: 'tts' } },
-    ...(helperState ? [cell(t('surfaces:console.cell.helper'), helperState, { page: 'diag' })] : []),
+    cell(t('surfaces:console.cell.agentd'), process(rt.processes.agentd.state), { page: 'diag', item: 'agentd' }),
+    cell(t('common:nav.operator'), process(rt.processes.avatar.state), { page: 'diag', item: 'avatar' }),
+    { name: t('plugins:voice'), tone: VOICE_LAMP[rt.tts.state], label: voiceText(rt.tts.state, rt.tts.reason), to: { page: 'features', item: 'tts' } },
+    ...(helper === 'failed' || helper === 'backoff' ? [cell(t('surfaces:console.cell.helper'), [HELPER[helper][0], t(HELPER[helper][1])], { page: 'diag' })] : []),
   ];
 }

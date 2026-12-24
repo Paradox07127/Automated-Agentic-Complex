@@ -2,13 +2,13 @@ import { failureLine, parseFailure, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
 
-/** character_state.py DOING: the raw activity key in words. */
+/** The raw activity key in words: character_state.py DOING, and the short movements a behavior runs (motion/chooser.py). */
 const DOING: Record<string, string> = labelTable(
-  ['sit', 'observe', 'idle', 'short_walk', 'hold_window_edge', 'climb_window_top', 'relax', 'think', 'wait', 'sleep', 'fly', 'guard'] as const,
+  ['sit', 'observe', 'idle', 'short_walk', 'hold_window_edge', 'climb_window_top', 'relax', 'think', 'wait', 'sleep', 'fly', 'guard', 'fidget', 'react', 'yawn'] as const,
   (id) => i18next.t(`features:character.doing.${id}`),
 );
 
-export const doingWord = (key: string | null | undefined): string | null => (key == null ? null : (DOING[key] ?? BEHAVIOR[key] ?? null));
+export const doingWord = (key: string | null | undefined): string | null => (key == null ? null : (DOING[key] ?? null));
 
 export const doing = (key: string | null | undefined): string | null => doingWord(key) ?? key ?? null;
 
@@ -20,12 +20,6 @@ const STATE_WORDS: Record<'energy' | 'mood' | 'engagement', Record<string, strin
 };
 
 export const stateWord = (attr: keyof typeof STATE_WORDS, code: string): string => STATE_WORDS[attr][code] ?? code;
-
-/** behavior.ticked `chosen` (behavior.py ACTIVITIES). */
-const BEHAVIOR: Record<string, string> = labelTable(
-  ['idle', 'relax', 'fidget', 'think', 'wait', 'react', 'yawn', 'sleep', 'fly', 'guard'] as const,
-  (id) => i18next.t(`features:character.behavior.${id}`),
-);
 
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 

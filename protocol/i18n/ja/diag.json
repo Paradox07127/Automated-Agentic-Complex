@@ -67,12 +67,6 @@
       "voice": "GPT-SoVITS エンジン",
       "voiceText": "音声テキストフロントエンド"
     },
-    "child": {
-      "starting": "起動中",
-      "backoff": "再起動中",
-      "portInUse": "ポート使用中",
-      "failed": "起動失敗"
-    },
     "withReason": "{{state}}：{{reason}}",
     "refused": "接続拒否"
   },

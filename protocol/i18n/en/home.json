@@ -36,10 +36,6 @@
   "status": {
     "backend": "Service",
     "process": {
-      "starting": "Starting",
-      "backoff": "Waiting to Restart",
-      "portInUse": "Port in Use",
-      "failed": "Error",
       "hidden": "Hidden"
     },
     "conn": {

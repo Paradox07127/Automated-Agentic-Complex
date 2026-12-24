@@ -49,12 +49,6 @@
       "voice": "GPT-SoVITS 引擎",
       "voiceText": "语音文本前端"
     },
-    "child": {
-      "starting": "启动中",
-      "backoff": "重启中",
-      "portInUse": "端口被占用",
-      "failed": "启动失败"
-    },
     "withReason": "{{state}}：{{reason}}",
     "refused": "拒绝连接"
   },

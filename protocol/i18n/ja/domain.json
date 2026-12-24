@@ -383,5 +383,11 @@
   },
   "pending": {
     "operatorApproval": "オペレーター │ 承認リクエスト"
+  },
+  "process": {
+    "starting": "起動中",
+    "backoff": "再起動待ち",
+    "portInUse": "ポート使用中",
+    "failed": "起動失敗"
   }
 }

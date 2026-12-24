@@ -788,14 +788,6 @@
     },
     "advanced": "高级",
     "builtin": "应用内置",
-    "state": {
-      "stopped": "未启动",
-      "starting": "启动中",
-      "running": "运行中",
-      "backoff": "重连中",
-      "port_in_use": "端口被占用",
-      "failed": "启动失败"
-    },
     "interface": {
       "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
       "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",

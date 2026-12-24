@@ -105,7 +105,7 @@
     "say": "对{{ta}}说点什么",
     "holdToTalk": "按住说话",
     "lookScreen": "让{{ta}}看屏幕",
-    "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请退出并重新打开 Agentic Complex"
+    "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请右键菜单栏或任务栏里的应用图标，选「重启后台服务与角色」"
   },
   "camera": {
     "area": "镜头",
@@ -188,9 +188,6 @@
     "quit": "退出",
     "keys": "常用入口",
     "process": {
-      "running": "运行中",
-      "starting": "启动中",
-      "backoff": "等待重启",
       "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",
       "reconnecting": "重连中",
       "helperFailed": "读取窗口、快捷键和跳转会话暂不可用，请重启应用"

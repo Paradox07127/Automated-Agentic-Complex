@@ -7,6 +7,7 @@ import { MOCAP_SERVICE, VOICE_ENGINE } from '../../../../../protocol/ui-bridge/c
 import { SHOWCASE_ITEMS } from '../../../features/codex/showcase';
 import { openHelp } from '../../../features/help';
 import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeSnapshot';
+import { processState } from '../../../domain/processState';
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins } from '../../../shell/plugins';
 import { voiceInterface, type VoiceInterface, VOICES } from '../../../../../protocol/ui-bridge/services.mts';
@@ -244,7 +245,7 @@ function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | 
   const note = managed ? [rt?.state?.reason, rt?.detail].filter(Boolean).join(' │ ') : '';
   const controls = (
     <>
-      {managed && <StatusTag state={kind ? STATE[kind] : 'idle'} label={kind ? t(`services.state.${kind}`) : t('shared.unread')} />}
+      {managed && <StatusTag state={kind ? STATE[kind] : 'idle'} label={kind ? processState(kind)[1] : t('shared.unread')} />}
       {managed && rt?.pid != null && <span className={styles.pid}>PID {rt.pid}</span>}
       {managed &&
         (live ? (
