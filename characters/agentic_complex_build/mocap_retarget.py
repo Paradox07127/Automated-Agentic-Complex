@@ -127,8 +127,8 @@ class MocapRetarget:
         self.face_poses = {p['name']: p['weights'] for p in face['poses']}
         self.vowels = {g['label']: g['vowels'] for g in face['lipsync_groups']}['normal']
 
-        # Per side and place in the finger from the hand out: (digits, their joints, the joints after them, their flexion axes in
-        # the joints' own rest frames).
+        # Per side and place in the finger from the hand out: (digits, their joints, the start and end nodes of their
+        # segments, their flexion axes in the joints' own rest frames).
         self.finger_joints = {}
         for side in 'LR':
             chains = []
@@ -137,16 +137,18 @@ class MocapRetarget:
             for digit in range(5):
                 nodes = rig.finger(side, digit)
                 chain = []
-                for joint, after in zip(nodes, nodes[1:]):
-                    if joint is None or after is None:
+                for k, joint in enumerate(nodes[:3]):
+                    # Without a node after it, on along the finger: at rest it turns with the segment before it.
+                    start, end = (joint, nodes[k + 1]) if nodes[k + 1] is not None else (nodes[k - 1] if k else None, joint)
+                    if start is None or end is None:
                         continue
-                    along = unit(rest[after] - rest[joint])
+                    along = unit(rest[end] - rest[start])
                     hinge = np.cross(along, hand_R @ unit(palm_forward)) if digit == 0 else np.cross(hand_R @ palm[:, 2], along)
-                    chain.append((digit, joint, after, unit(rig.restR[joint].T @ unit(hinge))))
+                    chain.append((digit, joint, start, end, unit(rig.restR[joint].T @ unit(hinge))))
                 chains.append(chain)
             self.finger_joints[side] = [tuple(np.array(x) for x in zip(*(chain[k] for chain in chains if len(chain) > k)))
                                         for k in range(max(map(len, chains)))]
-        self.finger_nodes = sorted({int(joint) for rows in self.finger_joints.values() for _, joints, _, _ in rows for joint in joints})
+        self.finger_nodes = sorted({int(joint) for rows in self.finger_joints.values() for _, joints, *_ in rows for joint in joints})
 
         feet, toes = ([ids.get(bone(side, x)) for side in 'LR'] for x in ('Foot', 'Toes'))
         if None in toes:
@@ -232,7 +234,7 @@ class MocapRetarget:
             seen = include_hands & (0.02 < index) & (index < 0.25)
             node = ids[bone(side, 'Hand')]
             hand_world = rig.fk(q, t, [node])
-            for k, (digits, joints_k, after, hinge) in enumerate(self.finger_joints[side]):
+            for k, (digits, joints_k, start, end, hinge) in enumerate(self.finger_joints[side]):
                 curl = rotation.compose(rig.q0[joints_k], rotation.from_rotvec(hinge * np.radians((6.0, 12.0, 8.0)[k])))
                 q[:, joints_k] = np.where(seen[:, None, None], q[:, joints_k], curl)
                 if not seen.any():
@@ -240,8 +242,8 @@ class MocapRetarget:
                 segment = points[:, digits, k + 1] - points[:, digits, k]
                 on = seen[:, None] & (np.linalg.norm(segment, axis=-1) >= 1e-6)
                 tracked |= on.any(1)
-                w = rig.fk(q, t, [*joints_k, *after], on=(node, hand_world))
-                wanted = swings((w[:, after] - w[:, joints_k])[..., :3, 3], segment) @ rig.rotations(w[:, joints_k])
+                w = rig.fk(q, t, [*joints_k, *start, *end], on=(node, hand_world))
+                wanted = swings((w[:, end] - w[:, start])[..., :3, 3], segment) @ rig.rotations(w[:, joints_k])
                 local = rotation.from_matrix(np.swapaxes(rig.rotations(w[:, rig.parent[joints_k]]), -1, -2) @ wanted)
                 turn = rotation.as_rotvec(rotation.compose(rotation.inv(rig.q0[joints_k]), local))
                 flexion = np.sum(turn * hinge, -1, keepdims=True)

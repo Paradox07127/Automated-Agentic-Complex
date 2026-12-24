@@ -25,9 +25,9 @@ FACE = dict(schema='endfield-original-face-controls-v2', controls=[dict(name='mo
             lipsync_groups=[dict(label='normal', vowels=dict(a='A'))])
 
 
-def mocap_package(tree):
-    """motion_fixture's package on the twisted rig, with FACE as its listed original-face-controls.json."""
-    motion_fixture(tree, rig=twisted_rig())
+def mocap_package(tree, rig=None):
+    """motion_fixture's package on rig or the twisted rig, with FACE as its listed original-face-controls.json."""
+    motion_fixture(tree, rig=rig or twisted_rig())
     (tree / 'animation/original-face-controls.json').write_text(json.dumps(FACE), encoding='utf-8')
     doc = json.loads((tree / 'presentation.json').read_text(encoding='utf-8'))
     doc['animation']['data'].append(dict(file='animation/original-face-controls.json'))
@@ -168,6 +168,26 @@ class MocapRetargetTests(unittest.TestCase):
         np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.ones((len(joints), 4)))
         clips = [self.rt.retarget_npz(buffer.getvalue(), 'gm-1122334455667788', include_hands=enabled)[1] for enabled in (False, True)]
         self.assertNotEqual(*clips)
+
+    def test_the_last_finger_joints_of_a_rig_without_finger_tips_follow_the_hand(self):
+        doc = twisted_rig()
+        nodes = [n for n in doc['nodes'] if not n['path'].endswith('Nub')]
+        at = {n['index']: i for i, n in enumerate(nodes)}
+        doc['nodes'] = [dict(n, index=i, gltf_node_index=i, parent=at.get(n['parent'], -1)) for i, n in enumerate(nodes)]
+        package = mocap_package(Path(self.tmp.name) / 'tipless', doc)
+        seed_secondary(package, self.cache)
+        retarget = MocapRetarget(package, self.cache)
+        with np.load(io.BytesIO(_synthetic_mhr70())) as data:
+            joints = data['joints3d']
+        pose = {}
+        for bend in (0.0, 0.9):
+            at = np.array([0.32, 0.90, 0.12])
+            for i, node in enumerate(BODY_DIGITS['L'][1]):
+                joints[:, node] = at
+                at = at + 0.025 * np.array([-np.sin(i * bend), -np.cos(i * bend), 0.0])
+            pose[bend] = {i: q for i, *q in retarget.step_live(live_frame(joints), LiveRetargetState())['bones']}
+        moved = {doc['nodes'][i]['path'] for i in pose[0.0] if np.abs(np.subtract(pose[0.0][i], pose[0.9][i])).max() > 0.05}
+        self.assertIn('Bip001_L_Finger12', moved)
 
     def test_a_live_pose_has_a_face_only_while_the_picture_shows_one(self):
         with np.load(io.BytesIO(_synthetic_mhr70())) as data:
