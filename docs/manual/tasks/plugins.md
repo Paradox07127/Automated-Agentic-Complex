@@ -190,7 +190,9 @@ related: quick-input, screen-reading, ai-chat
 | `slider` | 滑块 | `min`、`max`、`step` |
 | `text` | 文字框 | 最多 200 字 |
 
-`select` 至少写一个选项，`default` 要是其中一个 `value`；`slider` 的 `min` 要小于 `max`，`step` 要大于 0。同一个插件里 `key` 不能重复。
+`select` 至少写一个选项，`default` 要是其中一个 `value`；`slider` 的 `min` 要小于 `max`，`step` 要大于 0。同一个插件里 `key` 不要重复，重复的只留第一个。
+
+设置或动作里有一项这个版本的 Agentic Complex 读不懂，只有这一项用不了：插件详情里它的名字后面写着「这一项要更新的 Agentic Complex 才能用」，其余照常。一个能用的动作都没有时，插件装不上。
 
 ### 包的限制
 

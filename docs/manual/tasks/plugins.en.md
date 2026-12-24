@@ -190,7 +190,9 @@ Each row must have `key` (lowercase letters, digits and `_`, at most 32 characte
 | `slider` | Slider | `min`, `max`, `step` |
 | `text` | Text box | At most 200 characters |
 
-A `select` needs at least one option, and `default` must be one of the `value`s. For a `slider`, `min` must be less than `max`, and `step` must be greater than 0. The same `key` cannot appear twice in one plug-in.
+A `select` needs at least one option, and `default` must be one of the `value`s. For a `slider`, `min` must be less than `max`, and `step` must be greater than 0. Use each `key` once in a plug-in; of two alike, only the first is kept.
+
+When this version of Agentic Complex cannot read one of the settings or actions, only that one is unusable: the plug-in’s details show “This part needs a newer Agentic Complex” beside its name, and the rest works. A plug-in with no usable action is not installed.
 
 ### Package limits
 

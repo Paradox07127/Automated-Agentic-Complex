@@ -44,6 +44,7 @@ class Manifest:
     permissions: list
     settings: list
     actions: list
+    skipped: list  # {"name", "reason"} of each setting and action this app cannot use
 
 
 def text(value, language):
@@ -99,14 +100,34 @@ def _setting(data):
     return row
 
 
-def _action(data):
+def _action(data, lost):
+    """lost: the keys of the settings that were skipped, which its prompt may not need."""
     _need(isinstance(data, dict), "invalid_manifest: actions")
     _need(isinstance(data.get("id"), str) and ACTION_ID.fullmatch(data["id"]), "invalid_manifest: actions.id")
     inputs = data.get("inputs", [])
     _need(isinstance(inputs, list) and all(i in INPUTS for i in inputs) and len(set(inputs)) == len(inputs),
           "invalid_manifest: actions.inputs")
-    return {"id": data["id"], "title": _text(data.get("title"), "actions.title"), "inputs": inputs,
-            "prompt": _text(data.get("prompt"), "actions.prompt", MAX_PROMPT)}
+    prompt = _text(data.get("prompt"), "actions.prompt", MAX_PROMPT)
+    _need(not lost & set(re.findall(r"\{(\w+)\}", json.dumps(prompt))), "invalid_manifest: settings")
+    return {"id": data["id"], "title": _text(data.get("title"), "actions.title"), "inputs": inputs, "prompt": prompt}
+
+
+def _usable(rows, read, key, skipped):
+    """The rows read takes, the first of each key; one it refuses, as an app older than the plug-in does, goes to skipped."""
+    found = {}
+    for row in rows:
+        try:
+            made = read(row)
+        except PluginError as error:
+            row = row if isinstance(row, dict) else {}
+            try:
+                name = _text(row.get("title"), "title")
+            except PluginError:
+                name = str(row.get(key, "?"))
+            skipped.append({"name": name, "reason": str(error).partition(": ")[2]})
+        else:
+            found.setdefault(made[key], made)
+    return list(found.values())
 
 
 def _requires(value):
@@ -153,12 +174,14 @@ def load(folder):
     _need(isinstance(data.get("id"), str) and ID.fullmatch(data["id"]), "invalid_manifest: id")
     rows = data.get("settings", [])
     _need(isinstance(rows, list), "invalid_manifest: settings")
-    settings = [_setting(row) for row in rows]
-    _need(len({row["key"] for row in settings}) == len(settings), "invalid_manifest: settings.key")
+    skipped = []
+    settings = _usable(rows, _setting, "key", skipped)
+    lost = {str(row.get("key")) for row in rows if isinstance(row, dict)} - {row["key"] for row in settings}
     actions = data.get("actions")
     _need(isinstance(actions, list) and 1 <= len(actions) <= MAX_ACTIONS, "invalid_manifest: actions")
-    actions = [_action(action) for action in actions]
-    _need(len({action["id"] for action in actions}) == len(actions), "invalid_manifest: actions.id")
+    actions = _usable(actions, lambda row: _action(row, lost), "id", skipped)
+    if not actions:
+        raise PluginError("invalid_manifest: " + skipped[-1]["reason"])
     inputs = {i for action in actions for i in action["inputs"]}
     requires = _requires(data.get("requires", [])) + [KERNEL] + (["screen_reading"] if inputs & {"screenshot", "selection"} else [])
     outbound = ["kernel"] + (["shot"] if "screenshot" in inputs else []) + (["wintext"] if "selection" in inputs else [])
@@ -169,4 +192,4 @@ def load(folder):
         description=_optional(data, "description", lambda v: _text(v, "description")),
         author=data.get("author"), version=data.get("version"), icon=_optional(data, "icon", lambda v: _icon(folder, v)),
         requires=list(dict.fromkeys(requires)), outbound=outbound, cost="model",
-        permissions=["screenRecording"] if "screenshot" in inputs else [], settings=settings, actions=actions)
+        permissions=["screenRecording"] if "screenshot" in inputs else [], settings=settings, actions=actions, skipped=skipped)

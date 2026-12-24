@@ -186,6 +186,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             ) : (
               p.prompt == null && <p className={styles.none}>{t('settings:featureBoard.noSettings')}</p>
             )}
+            {p.skipped.length > 0 && <KV items={p.skipped.map((s) => ({ key: localized(s.name), value: <span title={s.reason}>{t('detail.newer')}</span> }))} />}
             {entries.length > 0 && (
               <>
                 <h4 className={styles.sec}>{t(p.on ? 'settings:featureBoard.where' : 'settings:featureBoard.whereOff')}</h4>

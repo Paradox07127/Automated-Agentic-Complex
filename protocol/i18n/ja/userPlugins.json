@@ -69,6 +69,7 @@
     "saveFailed": "保存できませんでした：{{reason}}。後でもう一度お試しください",
     "broken": "プラグインパッケージを読み込めません：{{reason}}",
     "brokenTag": "読込不可",
+    "newer": "この項目を使うには新しい Agentic Complex が必要です",
     "quick": "クイック入力",
     "quickValue": "「/」で出る「{{names}}」",
     "palette": "検索",

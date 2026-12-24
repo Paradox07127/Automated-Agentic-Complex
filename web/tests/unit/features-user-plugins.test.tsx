@@ -42,6 +42,16 @@ describe('功能 canvas from GET /plugins', () => {
       await waitFor(() => expect(node(USER_PLUGIN.id)).toBeNull());
     });
 
+    it('names what only a newer app can use, and offers the rest as usual', async () => {
+      const table = { ...USER_PLUGIN, skipped: [{ name: { 'zh-Hans': '听一段', en: 'Listen', ja: '聞く' }, reason: 'actions.inputs' }] };
+      const read: MockRoute = { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, [table]) }) };
+      window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [read] });
+      await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);
+      const panel = await screen.findByRole('complementary');
+      await waitFor(() => expect(panel.textContent).toContain('听一段这一项要更新的 Agentic Complex 才能用'));
+      expect(panel.textContent).toContain('翻译截图');
+    });
+
     it('calls no permission missing while the shell has not answered', async () => {
       vi.spyOn(window.agenticComplex!.permissions, 'status').mockReturnValue(new Promise(() => {}));
       await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);

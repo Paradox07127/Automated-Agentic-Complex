@@ -1206,6 +1206,7 @@ export interface PluginsTableResponse {
       title: string | Record<string, string>;
       inputs: Array<'screenshot' | 'selection' | 'typed'>;
     }>;
+    skipped: Array<{ name: string | Record<string, string>; reason: string }>;
     state: 'off' | 'missing_prerequisite' | 'missing_account' | 'usable' | 'broken';
     reason: string | null;
     unmet: string[];
@@ -1263,6 +1264,7 @@ export interface PluginUserResponse {
     value: string;
   }>;
   actions: Array<{ id: string; title: string | Record<string, string>; inputs: Array<'screenshot' | 'selection' | 'typed'> }>;
+  skipped: Array<{ name: string | Record<string, string>; reason: string }>;
   state: 'off' | 'missing_prerequisite' | 'missing_account' | 'usable' | 'broken';
   reason: string | null;
   unmet: string[];
@@ -1325,6 +1327,7 @@ export interface PluginsInstallResponse {
       title: string | Record<string, string>;
       inputs: Array<'screenshot' | 'selection' | 'typed'>;
     }>;
+    skipped: Array<{ name: string | Record<string, string>; reason: string }>;
     state: 'off' | 'missing_prerequisite' | 'missing_account' | 'usable' | 'broken';
     reason: string | null;
     unmet: string[];
@@ -1388,6 +1391,7 @@ export type PluginsInstallDoneResponse = { cancelled: true } | {
       title: string | Record<string, string>;
       inputs: Array<'screenshot' | 'selection' | 'typed'>;
     }>;
+    skipped: Array<{ name: string | Record<string, string>; reason: string }>;
     state: 'off' | 'missing_prerequisite' | 'missing_account' | 'usable' | 'broken';
     reason: string | null;
     unmet: string[];

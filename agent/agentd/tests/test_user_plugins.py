@@ -78,6 +78,20 @@ class ManifestTest(Scratch):
         with self.assertRaisesRegex(PluginError, "^invalid_manifest: icon$"):
             load(package(self.tmp / "p", changed(icon="../icon.svg")))
 
+    def test_what_only_a_newer_app_can_use_is_left_out_and_the_rest_of_the_plug_in_works(self):
+        settings = [*EXAMPLE["settings"], {"key": "tone", "kind": "dial", "title": "Tone", "default": 1}]
+        newer = {"id": "listen", "title": "Listen", "inputs": ["microphone", "screenshot"], "prompt": "Listen."}
+        leaning = {"id": "sing", "title": {"en": "Sing"}, "prompt": "Sing it in {tone}."}
+        again = {"id": "translate", "title": "Again", "inputs": ["selection"], "prompt": "Again."}
+        for actions in ([*EXAMPLE["actions"], newer, leaning, again], [newer, *EXAMPLE["actions"], leaning, again]):
+            made = load(package(self.tmp / "p", changed(settings=settings, actions=actions)))
+            self.assertEqual(([a["title"] for a in made.actions], [s["key"] for s in made.settings]),
+                             ([{"zh-Hans": "翻译截图"}], ["target"]))
+            self.assertEqual([row["name"] for row in made.skipped], ["Tone", "Listen", {"en": "Sing"}])
+            self.assertEqual(made.outbound, ["kernel", "shot"])
+        with self.assertRaisesRegex(PluginError, "^invalid_manifest: actions.inputs$"):
+            load(package(self.tmp / "p", changed(actions=[newer])))
+
 
 class StoreTest(Scratch):
 

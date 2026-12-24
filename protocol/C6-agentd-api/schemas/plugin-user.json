@@ -334,6 +334,35 @@
         "additionalProperties": false
       }
     },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
     "state": {
       "enum": [
         "off",
@@ -374,6 +403,7 @@
     "prompt",
     "settings",
     "actions",
+    "skipped",
     "state",
     "reason",
     "unmet"

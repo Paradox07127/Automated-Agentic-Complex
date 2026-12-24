@@ -69,6 +69,7 @@
     "saveFailed": "Not saved: {{reason}}. Try again later",
     "broken": "The plug-in package cannot be read: {{reason}}",
     "brokenTag": "Unreadable",
+    "newer": "This part needs a newer Agentic Complex",
     "quick": "Quick Input",
     "quickValue": "“{{names}}” in the “/” list",
     "palette": "Search",

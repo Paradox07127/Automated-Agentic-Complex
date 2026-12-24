@@ -34,7 +34,7 @@ export const USER_PLUGIN: UserPlugin = {
     { id: 'japanese', title: { 'zh-Hans': '日语翻译', en: 'Into Japanese', ja: '日本語に翻訳' }, inputs: ['selection'] },
     { id: 'phrase', title: { 'zh-Hans': '翻一句话', en: 'Translate a line', ja: '一文を翻訳' }, inputs: ['typed'] },
   ],
-  state: 'usable', reason: null, unmet: [],
+  skipped: [], state: 'usable', reason: null, unmet: [],
 };
 
 export const PLUGIN_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTQgNGgxNmExIDEgMCAwIDEgMSAxdjExYTEgMSAwIDAgMS0xIDFoLTlsLTUgNHYtNEg0YTEgMSAwIDAgMS0xLTFWNWExIDEgMCAwIDEgMS0xem0zIDR2MmgxMFY4em0wIDR2Mmg3di0yeiIgZmlsbD0iIzAwMCIgZmlsbC1ydWxlPSJldmVub2RkIi8+PC9zdmc+';

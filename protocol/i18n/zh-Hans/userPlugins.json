@@ -69,6 +69,7 @@
     "saveFailed": "未能保存：{{reason}}。可以稍后再试",
     "broken": "插件包读不了：{{reason}}",
     "brokenTag": "读不了",
+    "newer": "这一项要更新的 Agentic Complex 才能用",
     "quick": "快速输入",
     "quickValue": "打「/」列出的「{{names}}」",
     "palette": "搜索",

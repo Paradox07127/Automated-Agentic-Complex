@@ -286,7 +286,7 @@ class UserPlugins:
         entry = {"id": plugin_id, "kind": "user", "icon": found.icon, "section": "custom", "default": True,
                  "requires": [], "permissions": [], "outbound": [], "cost": "model", "on": record["on"],
                  "name": plugin_id, "description": None, "author": None, "version": None, "prompt": None,
-                 "settings": [], "actions": [], "state": "broken", "reason": found.reason, "unmet": []}
+                 "settings": [], "actions": [], "skipped": [], "state": "broken", "reason": found.reason, "unmet": []}
         if manifest is None:
             return entry
         unmet = plugins.unmet(manifest.requires)
@@ -298,4 +298,5 @@ class UserPlugins:
                 "prompt": manifest.actions[0]["prompt"] if MADE.fullmatch(plugin_id) else None,
                 "settings": [{**row, "value": record["settings"][row["key"]]} for row in manifest.settings],
                 "actions": [{key: action[key] for key in ("id", "title", "inputs")} for action in manifest.actions],
+                "skipped": manifest.skipped,
                 "state": state, "reason": "state_unreadable" if self._unreadable else None, "unmet": unmet}
