@@ -5,6 +5,7 @@ import time
 POINTS = ("_state_pointfront_start", "_state_point3_start", "_state_pointsword_start")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
+MOOD_FOR = 20 * 60.0  # seconds the last result holds her mood
 HAPPY = {"dispatch_done", "session_done", "job_done"}
 # (category, macOS bundle ids and the ids under them, Windows exe or AUMID package names); only it reaches the model
 APPS = (
@@ -130,16 +131,18 @@ def overlay(window):
 
 
 class Behavior:
-    def __init__(self, emit, on_decision, *, state, routine, clock=time.time):
-        self.emit, self.on_decision, self.clock, self.state, self.routine = emit, on_decision, clock, state, routine
+    def __init__(self, emit, on_decision, *, routine, clock=time.time):
+        self.emit, self.on_decision, self.clock, self.routine = emit, on_decision, clock, routine
         self._events = []
+        self._last = None  # the last result's (kind, clock time)
         self._recorded, self._recorded_at = None, None
         self._lock = threading.Lock()
 
     def event(self, kind):
         with self._lock:
             now = self.clock()
-            self._events.append((kind, now))
+            self._last = (kind, now)
+            self._events.append(self._last)
             if kind == "session_done":
                 self.routine.after_celebration(now)
 
@@ -153,15 +156,14 @@ class Behavior:
             return "happy" if kind in HAPPY else "sad"
 
     def mood(self):
-        self.state.advance(self.clock())
-        return self.state.mood_label("normal")
+        if self._last is None or self.clock() - self._last[1] > MOOD_FOR:
+            return "normal"
+        return "happy" if self._last[0] in HAPPY else "low"
 
     def show(self, activity, mood, reason, cause, previous):
         with self._lock:
-            self.state.on_event("activity", activity=activity)
             self.emit(activity, mood)
-            attrs = {"chosen": activity, "mood": mood, "reason": reason, "cause": cause, "previous": previous,
-                     "state": self.state.labels()}
+            attrs = {"chosen": activity, "mood": mood, "reason": reason, "cause": cause, "previous": previous}
             now = self.clock()
             if attrs == self._recorded and now - self._recorded_at < RECORD_AGAIN:
                 return

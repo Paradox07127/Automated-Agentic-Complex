@@ -1086,7 +1086,7 @@ def _perform_spec(behavior_id, kind, payload, generation, trace_id, source="agen
     return {"behavior_id": behavior_id, "type": "perform", "target": None,
             "trigger": {"source": source, "event": None}, "display_session": None, "turn_id": None,
             "turn_generation": generation, "priority": PRIORITY,
-            "expires_at_ms": int((time.time() + payload["length_s"] + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
+            "expires_at_ms": int((time.time() + payload["length_s"] + ONE_SHOT_WAIT) * 1000),
             "channels": ["full_body"], "exit": [], "trace_id": trace_id, kind: payload, **({"asked": True} if asked else {})}
 
 
@@ -1100,7 +1100,7 @@ def move_spec(where, stage, generation, trace_id, linkage, asked):
     return {"behavior_id": "b-mv-" + secrets.token_hex(8), "type": "short_walk", "target": {"kind": "stage", **target},
             "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
             "turn_generation": generation, "priority": PRIORITY,
-            "expires_at_ms": int((time.time() + MOVE_LIFETIME) * 1000), "intensity": 0.5,
+            "expires_at_ms": int((time.time() + MOVE_LIFETIME) * 1000),
             "channels": ["full_body"], "exit": ["user_drag"], "trace_id": trace_id,
             **({"asked": True} if asked else {}), **linkage}
 

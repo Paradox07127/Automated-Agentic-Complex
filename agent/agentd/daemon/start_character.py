@@ -1,5 +1,4 @@
 from character.binding import Bindings, effective
-from character.character_state import CharacterState
 from components.index import Index as ComponentIndex, packaged_components, provided
 from daemon.optional import start_optional
 from infra import paths, plugins
@@ -17,7 +16,7 @@ def move_user_title(server):
     server.bindings.drop_user_titles()
 
 
-def start(server, args, store_db, mouth):
+def start(server, args, mouth):
     state_dir, repository = server.state_dir, args.repository
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider)
     start_optional(server, "user_title", lambda: move_user_title(server))
@@ -27,11 +26,6 @@ def start(server, args, store_db, mouth):
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
     if plugins.on("motion_generation"):
         server.on_switch["motion_generation"](True)
-    if args.character is not None:
-        server.state = CharacterState(store_db, lambda cid: repository.load_card(cid).get("state_profile"))
-        server.state.retention = server.history_retention
-        server.state.use(args.character)
-    server.spatial.director.state = server.state_view
     server.spatial.stage = lambda: server.user_now.snapshot()["stage"]
     server.spatial.avatar_visible = lambda: server.avatar["visible"]
     server.spatial.keep(paths.spatial(state_dir))

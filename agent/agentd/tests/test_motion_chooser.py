@@ -238,6 +238,43 @@ def acting_pack(root):
     return pack
 
 
+class SeatActTest(unittest.TestCase):
+    """What she does on her seat is the routine's act; the clips of her affordance-uses.json show it."""
+
+    def setUp(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.pack = families_pack(root)
+        edit(self.pack, "interaction/affordance-uses.json", lambda d: next(
+            u for u in d["uses"] if u["surface"] == "seat").update(variants=[{"id": "read", "clip": "sit_read"}, {"id": "tea", "clip": "sit_sp"}]))
+
+    def held(self, act, seconds):
+        """(clip, seconds) of each clip she shows on her seat."""
+        chooser, out = MotionChooser(self.pack), []
+        replay(chooser, 1)
+        chooser.send({"kind": "sit", "act": act})
+        for _ in range(seconds * 60):
+            chooser.tick(FRAME)
+            if chooser.seated:
+                clip = chooser.playhead()[0]
+                if not out or out[-1][0] != clip:
+                    out.append([clip, 0])
+                out[-1][1] += FRAME
+        return out
+
+    def test_a_reading_sit_shows_the_reading_clip_and_nothing_cuts_it(self):
+        clips = self.held("read", 600)
+        self.assertEqual([c for c, _ in clips[:2]], ["sit_loop", "sit_read"])
+        reads = [s for c, s in clips[:-1] if c == "sit_read"]
+        self.assertGreater(len(reads), 3)
+        self.assertTrue(all(19 <= s <= 66 for s in reads), reads)
+        self.assertGreater(sum(reads), 300)
+
+    def test_an_act_without_a_clip_of_hers_leaves_her_own_seated_clips(self):
+        self.assertNotIn("sit_sp", [c for c, _ in self.held("still", 120)])
+        self.assertIn("sit_sp", [c for c, _ in self.held("tea", 120)])
+
+
 class Sequence:
     """One seed's random inputs to a chooser, held back as Spatial holds them: an intent, the Director's activity or a
     sit goes in once no path's move blends and what plays is a loop or played out, a stand after a sit on the base the

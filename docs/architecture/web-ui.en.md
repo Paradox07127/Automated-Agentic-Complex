@@ -132,7 +132,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: character composites `ImportRun`, `MotionEditDialog`, `Transport`, `ViewCube`, and the hooks `useHostCharacter`, `useImportState`, `useMotionLibrary`, `usePreview`. The label tables are in `labels.ts`, the model conversion in `conversion.ts`.
 - Entry: library with no `index.ts`. Pages import each file directly, for example `pages/mmd` and `pages/home`.
 - Data: bridge `character.import`, `character.listImportedMotions`, `character.removeMotion`, `character.renameMotion`, `avatar.controlAction`, `avatar.onActionProgress`, `avatar.preview.*`, `mmd.onSync`, `mmd.syncState`, `capabilities.avatar`; `data/runtimeSnapshot`.
-- Tests: unit `character-labels`, `character-preview`, `model-import`, `action-transport`, `character-page`.
+- Tests: unit `character-preview`, `model-import`, `action-transport`, `character-page`.
 
 ### `features/codex/`
 
@@ -243,8 +243,8 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the character roster, looks and outfits, Operator Pack import, motions, voice, persona, settings and the MMD pane.
 - Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
-- Data: agentd `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterState`, `data/characterSwitch`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
-- Tests: unit `character-*` (except `character-labels` and `character-switch-reread`, which do not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
+- Data: agentd `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterSwitch`, `data/diag`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
+- Tests: unit `character-*` (except `character-switch-reread`, which does not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
 
 ### `pages/chat/` (Chat)
 

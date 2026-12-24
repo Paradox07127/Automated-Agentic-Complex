@@ -29,7 +29,6 @@ from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
-from character.character_state import CharacterState  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
@@ -279,16 +278,13 @@ class C6SchemaTest(unittest.TestCase):
         self.db.close()
 
     def seed(self, state):
-        """One row in each list the snapshot, conversation, agent work, state and presence routes answer, so their
+        """One row in each list the snapshot, conversation, agent work and presence routes answer, so their
         items are compared too."""
         server, self.db = self.server, give_stores(self, self.server, state)
         lock = self.db.lock
         server.history = History(self.db, lock=lock, character_id="birch")
         server.egress = EgressPolicy()
         server.mouth = Mouth(**dev_character())
-        server.state = CharacterState(self.db, lambda cid: None)
-        server.state.use(server.character)
-        server.state.on_event("dispatch_done")
         server.registry.ingest(normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": "s1",
                                                  "cwd": "/Users/demo/work/orbit"}))
         server.usage = UsageMeter(self.db, lock=lock)

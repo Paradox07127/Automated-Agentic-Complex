@@ -3,7 +3,7 @@ id: behavior
 group: her
 title: 她平时会做什么
 order: 10
-target: {"page":"settings","group":"behavior","item":"beh.mood"}
+target: {"page":"settings","group":"behavior","item":"beh.stay"}
 related: move, touch, sleep, window-play, focus
 ---
 
@@ -32,7 +32,7 @@ related: move, touch, sleep, window-play, focus
 
 | 你在做什么 | 她会怎样 |
 | --- | --- |
-| 打字 | 不走动。想到的话只出文字，不念出来 |
+| 打字 | 不从你打字的窗口前面走过，也不再坐到窗口上；已经坐上去的继续坐着。你叫她走，她照样走。想到的话只出文字，不念出来 |
 | 开着摄像头或麦克风，比如开会 | 走到屏幕边上待着，不主动搭话。她正坐着，或选了「原地停驻」时，就待在原处 |
 | 看视频、全屏玩游戏 | 同上 |
 | 开着[专注计时](../talk/focus.md) | 不主动闲聊 |
@@ -54,7 +54,6 @@ related: move, touch, sleep, window-play, focus
 | [注视鼠标指针](app:settings/behavior/beh.mouse) | 鼠标动的时候看着它，停下约 4 秒后看别处 | 开 |
 | [唤醒或解锁时问候](app:settings/behavior/beh.greet) | 你离开几分钟回来，她看你一眼；离开超过 10 分钟，她会打招呼 | 开 |
 | [语音同步表情](app:settings/behavior/beh.face) | 说话时，表情跟着这句话的情绪变 | 开 |
-| [角色状态影响行为表现](app:settings/behavior/beh.mood) | 见下一节 | 开 |
 | [头发与衣物物理模拟](app:settings/behavior/beh.physics) | 头发和衣服跟着动作飘 | 开 |
 | [舞蹈与动作复刻的增强物理](app:settings/behavior/beh.importedPhysics) | 播放导入的舞蹈、生成的动作和视频动捕时，衣服和头发不容易穿进身体。不影响她自带的动作 | 开 |
 | [衣物轻盈度](app:settings/behavior/beh.clothLightness) | 上面那些动作里，衣服多容易飘起来 | 0% |
@@ -63,9 +62,7 @@ related: move, touch, sleep, window-play, focus
 
 ## 她也会累
 
-她有自己的精力和心情。白天精神好，夜里容易困；走动会累，坐着和睡觉会恢复。任务做成了、你和她说话，她会高兴一点。
-
-开着[角色状态影响行为表现](app:settings/behavior/beh.mood)时，她累了就少走动、多坐着，也更少主动搭话，说话的语气也会受影响。关掉以后，她一直是平常的样子。
+她白天精神好，深夜会困：打哈欠，多坐着，少走动。任务做成了，她会高兴一阵；没做成，她会低落一阵，大约 20 分钟。
 
 ## 其他设置在哪
 

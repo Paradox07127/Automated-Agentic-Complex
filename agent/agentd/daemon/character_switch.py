@@ -24,44 +24,14 @@ class CharacterSwitchMixin:
     _voice_lock = threading.Lock()  # one voice rebuild at a time
     _motion_key = None
 
-    def character_state(self):
-        state = self.state.snapshot() if self.state is not None else \
-            {"character_id": None, "energy": None, "valence": None, "engagement": None, "activity": None,
-             "labels": None, "causes": []}
-        rounded = {key: None if state[key] is None else round(state[key], 2)
-                   for key in ("energy", "valence", "engagement")}
-        return {**state, **rounded, "causes": [{**c, "at": wall(c["at"])} for c in state["causes"]],
-                "affects_behavior": self.state_affects}
-
     def user_title(self):
         title = None if self.memory is None else self.memory.title()
         card = persona.localized(self.characters.load_card(self.character), self.word_language())
         return persona.prompt_user(persona.called(card, title))
 
     def history_retention(self):
-        """Seconds trace events and her state log are kept; None keeps them all."""
+        """Seconds trace events are kept; None keeps them all."""
         return None if self.character_agent is None else self.character_agent.retention()
-
-    def forget_character_state(self, cid):
-        with self._switch_lock:
-            state = self.state
-            if state is None and self.no_character and self.memory is not None:
-                from character.character_state import CharacterState
-                state = CharacterState(self.memory.db, None)
-            if state is None:
-                return 503, {"error": "no_state"}
-            return 200, {"deleted": state.forget(cid)}
-
-    def reset_character_state(self, expected):
-        """Identity check, clear and reply share the lock of the character switch."""
-        with self._switch_lock:
-            if self.state is None:
-                return 503, {"error": "no_state"}
-            current = self.state.snapshot()["character_id"]
-            if expected != current:
-                return 409, {"error": "character_changed", "character_id": current}
-            self.state.clear()
-            return 200, self.character_state()
 
     def set_character(self, cid):
         """ValueError or FileNotFoundError for a character that does not load, before anything is cancelled; whether she changed."""
@@ -160,21 +130,10 @@ class CharacterSwitchMixin:
             speaker, language = voice
             package = cid if bindings is None else bindings.package(cid)
         with self._write_lock:
-            state = self.state
             if plugins.on("light_ai"):
-                # history and character state share the store: commit the new topic with the outgoing state
-                def ensure_topic():
+                with self.history.lock, self.history.db:
                     self.history.conversations._active(cid)
-
-                with self.history.lock:
-                    if state is not None:
-                        state.use(cid, store_write=ensure_topic)
-                    else:
-                        with self.history.db:
-                            ensure_topic()
                 self.history.conversations.character_id = cid
-            elif state is not None:
-                state.use(cid)
             self.character_voice_enabled = voice is not None
             if mouth is not None:
                 self.mouth = mouth

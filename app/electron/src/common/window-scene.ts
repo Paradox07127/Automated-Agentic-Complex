@@ -1,5 +1,5 @@
 // Desktop-window play: the observation of the windows around her that goes to agentd (`POST /behavior/window_scene`),
-// and agentd's decision as the C3 `window_play` pose. agentd decides depth, peek, push, give-way and climbing; this file
+// and agentd's decision as the C3 `window_play` pose. agentd decides depth, peek, push, give-way and where she may sit; this file
 // only measures and applies.
 import { boxGrow, boxIntersection, boxUnion, type Box } from './c3.ts';
 import { fitOccluders, type SurfaceWindow } from './surfaces.ts';
@@ -8,11 +8,10 @@ export interface WindowPose {
   rects: Box[];
   peek: number;
   push: number;
-  climb: number;
   rim?: { x: number; y: number };
 }
 
-export const restWindowPose: WindowPose = { rects: [], peek: 0, push: 0, climb: 0 };
+export const restWindowPose: WindowPose = { rects: [], peek: 0, push: 0 };
 
 /** Against the previous read: not listed before, its order went down, or its frame changed. */
 export type WindowChange = 'new' | 'raised' | 'moved';
@@ -30,8 +29,8 @@ export interface WindowScene {
   attached_visible: number | null;
   /** A press that began on a nearby window's frame or title band moves that window. */
   window_drag: boolean;
-  /** The front app's frontmost listed window and the share of her body it covers. */
-  front: { window_id: number; generation: number; fraction: number } | null;
+  /** The front app's frontmost listed window, her walks' and `windows` near her or not, and the share of her body it covers. */
+  front: { window_id: number; generation: number; frame: Box; fraction: number } | null;
   windows: SceneWindow[];
   /** The listed windows her annotations are on that `windows` leaves out; only agentd's guide reads them. */
   pointed: SceneWindow[];
@@ -40,14 +39,13 @@ export interface WindowScene {
 export interface WindowDecision {
   mask: number[];
   pose: Pick<WindowPose, 'peek' | 'push' | 'rim'>;
-  drag_gesture: boolean;
   covered: { window_id: number; generation: number; frame: Box } | null;
   push: { window_id: number; generation: number; direction: number; hand_y: number } | null;
   recheck_s: number | null;
   why: string;
 }
 
-export const restDecision: WindowDecision = { mask: [], pose: { peek: 0, push: 0 }, drag_gesture: false, covered: null, push: null,
+export const restDecision: WindowDecision = { mask: [], pose: { peek: 0, push: 0 }, covered: null, push: null,
   recheck_s: null, why: 'rest' };
 
 /** `maxWindows` and `maxPointed` in a scene; seconds: `heartbeat` between posts of a scene, `gap` at least between posts
@@ -55,30 +53,6 @@ export const restDecision: WindowDecision = { mask: [], pose: { peek: 0, push: 0
  *  rests, `maskedRead` at most between reads while she is masked. */
 export const SCENE = { maxWindows: 16, maxPointed: 4, heartbeat: 2, gap: 0.1, walkGap: 0.25, answer: 1, maskedRead: 0.25,
   keyGrid: 4 } as const;
-
-/** The exposed side alongside the upper body, in desktop coordinates on either platform. */
-function sideContact(body: Box, window: SurfaceWindow) {
-  const cx = body.x + body.w / 2;
-  const candidates = window.edges.flatMap(({ side, segments }) => {
-    if (side !== 'left' && side !== 'right') return [];
-    const sign = side === 'left' ? -1 : 1;
-    const x = window.frame.x + (sign > 0 ? window.frame.w : 0);
-    const distance = Math.abs(cx - x);
-    if (distance > body.w * 0.65) return [];
-    const hand = body.y + body.h * 0.5;
-    const visible = segments.filter(([lo, hi]) => hi >= body.y + 0.28 * body.h && lo <= body.y + 0.72 * body.h);
-    return visible.map(([lo, hi]) => ({ sign, distance, handY: Math.max(lo + 0.5, Math.min(hi - 0.5, hand)) }));
-  });
-  return candidates.sort((a, b) => a.distance - b.distance)[0];
-}
-
-/** The climb gesture's phase while she is dragged along a window's side; 0 without one. */
-export function dragPhase(body: Box, windows: readonly SurfaceWindow[]): number {
-  const touched = windows.find(w => sideContact(body, w));
-  if (!touched) return 0;
-  const stride = Math.max(body.h * 0.34, 1);
-  return Math.sin((body.y - touched.frame.y) * Math.PI / stride);
-}
 
 /** Area of the union of boxes. */
 function unionArea(rects: readonly Box[]): number {
@@ -123,11 +97,11 @@ export function sceneKey(scene: WindowScene | null): string {
   const grid = (b: Box) => [b.x, b.y, b.w, b.h].map(v => Math.round(v / SCENE.keyGrid));
   return JSON.stringify({ ...scene, body: grid(scene.body), visual: grid(scene.visual),
     attached_visible: scene.attached_visible === null ? null : Math.round(scene.attached_visible * 100),
-    front: scene.front && { ...scene.front, fraction: Math.round(scene.front.fraction * 100) } });
+    front: scene.front && { ...scene.front, frame: grid(scene.front.frame), fraction: Math.round(scene.front.fraction * 100) } });
 }
 
 /** The pose for agentd's decision over this read: the frames of its mask windows near her, in front to back order. */
 export function applyDecision(d: WindowDecision, windows: readonly SurfaceWindow[], visual: Box): WindowPose {
   const rects = fitOccluders(windows.filter(w => d.mask.includes(w.window_id) && boxIntersection(visual, w.frame) !== null).map(w => w.frame));
-  return { rects, peek: d.pose.peek, push: d.pose.push, climb: 0, ...(d.pose.rim && { rim: d.pose.rim }) };
+  return { rects, peek: d.pose.peek, push: d.pose.push, ...(d.pose.rim && { rim: d.pose.rim }) };
 }

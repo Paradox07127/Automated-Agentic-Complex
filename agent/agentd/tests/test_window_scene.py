@@ -124,6 +124,21 @@ class SeatedCoverTest(WindowSceneCase):
         self.assertEqual([sent(t) for t in (8.4, 8.6)], [640, None], "no walk came within 3 s of standing")
 
 
+class PartialCoverTest(WindowSceneCase):
+    def test_a_standing_her_leaves_a_window_over_a_little_of_her_and_a_seated_one_only_one_over_most_of_her(self):
+        # (share of her under the front window, sent as covered while she stands, while she sits)
+        for share, standing, seated in ((0.1, False, False), (0.2, True, False), (0.3, True, False), (0.65, True, True)):
+            for sits in (False, True):
+                with self.subTest(share=share, sits=sits):
+                    self.setUp()
+                    if sits:
+                        self.sp._sit = lambda: {"seat_act": None}
+                    front = window(640, 250 - 100 * share, 0, 800, 800)
+                    s = {**scene([front]), "front": {"window_id": 640, "generation": 1, "fraction": share}}
+                    whys = {self.post(n * 0.1, s)["why"] for n in range(30)}
+                    self.assertEqual("partial_give_way" in whys, seated if sits else standing)
+
+
 class SeqTest(WindowSceneCase):
     def test_an_older_seq_is_stale_until_the_companion_restarts(self):
         post = self.sp.window_scene.post

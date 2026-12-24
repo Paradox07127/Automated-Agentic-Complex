@@ -16,7 +16,6 @@
    "turn_generation": 5,
    "priority": 1,
    "expires_at_ms": 4102444800000,
-   "intensity": 1.0,
    "channels": [
     "full_body"
    ],

@@ -16,9 +16,6 @@
     "hold_free_walks": {
       "type": "boolean"
     },
-    "reduce_motion": {
-      "type": "boolean"
-    },
     "window_push": {
       "type": "boolean"
     },
@@ -36,8 +33,7 @@
     {
       "stay_in_place": false,
       "sit_window_top": true,
-      "hold_window_edge": true,
-      "reduce_motion": false
+      "hold_window_edge": true
     }
   ]
 }

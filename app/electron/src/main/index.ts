@@ -1,7 +1,7 @@
 // Electron main process: serves web/dist (from the repo with `--dev-web-server`, the vite dev server's pages) at
 // agentic-complex-ui://app/, opens the main window, keeps a tray icon.
 import {
-  app, BrowserWindow, clipboard, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
+  app, BrowserWindow, clipboard, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen,
   session, shell, Tray, webContents,
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
@@ -380,7 +380,7 @@ const overlays = new Overlays({
 });
 const reports = rendererReports({
   agentd: agentdClient, agentdRunning: () => agentdState.kind === 'running', settings: readObject,
-  dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
+  dockOpen: () => desktop?.holdsWalks ?? false,
   weaponHidden: () => hostLink?.hiddenLayers.includes(WEAPON) ?? false,
   log: hostlinkLog,
   companionLog,
@@ -1221,7 +1221,7 @@ function opsContext(surface: Surface): OpsContext {
     mocapLive: mocap,
     helper,
     dropped: drops.dropped,
-    dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
+    dockOpen: () => desktop?.holdsWalks ?? false,
     library: {
       catalog: config.characterCatalog, get launched() { return launched; },
       hookCommand: configError !== null ? '' : hookCommand(config.python, config.agentdDir, supportDir,
@@ -1785,16 +1785,6 @@ void app.whenReady().then(async () => {
   // The theme before any window opens; the main window's glass again when the system's reduce transparency changes.
   applyAppearanceNow();
   nativeTheme.on('updated', applyAppearanceNow);
-  let reducedMotion = systemPreferences.getAnimationSettings().prefersReducedMotion;
-  const reducedMotionChanged = () => {
-    const now = systemPreferences.getAnimationSettings().prefersReducedMotion;
-    if (now === reducedMotion) return;
-    reducedMotion = now;
-    reports.dockChanged();
-  };
-  nativeTheme.on('updated', reducedMotionChanged);
-  // nativeTheme does not report it on macOS.
-  if (shellPlatform() === 'mac') systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', reducedMotionChanged);
   // The main window only for a config error or an empty roster; a first run gets the guide.
   const start = startupWindow({ configError: configError !== null, characters: config.characters.length,
     onboardingDone: configError === null && !guide.firstRun() });

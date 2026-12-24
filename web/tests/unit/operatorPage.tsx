@@ -1,5 +1,5 @@
 import type { CharacterEntry } from '../../src/bridge';
-import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
+import { MOTIONS } from '../../src/mock/character';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { PageReads } from '../../src/features/fix';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
@@ -28,7 +28,6 @@ export function OperatorPage(over: Partial<OperatorProps>) {
       onExportPackage={noop}
       onRebuild={noop}
       importPicking={null}
-      charState={STATE_WITH_CAUSES}
       toast={noop}
       ask={(spec) => spec.onConfirm()}
       {...over}

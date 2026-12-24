@@ -71,13 +71,6 @@ test('agentd hears that her weapon is hidden when the switch changes, and not ag
   assert.deepEqual(sent(), [true, false]);
 });
 
-test('with 状态影响行为 off agentd is told so when it starts', async () => {
-  const { reports, posted } = setup({ state_affects_behavior: false });
-  reports.agentdReady();
-  assert.ok(await until(1, () => posted('/character/state/switch').length === 1));
-  assert.deepEqual(posted('/character/state/switch'), [{ affects_behavior: false }]);
-});
-
 test('her motion edits are asked of agentd with each list and go to the renderer, her switches beside the settings; a stopped speech and one cut by a lost link reach agentd', async () => {
   const { reports, state, shown, posted } = setup({ look_at_cursor: false });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));

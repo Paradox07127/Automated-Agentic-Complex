@@ -1,6 +1,6 @@
 import type { AttentionSample, ReflexState } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { ControlTargets, type KeepClearRect } from '../../common/keepclear.ts';
+import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { Subsystem } from '../../common/plugins.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -21,7 +21,7 @@ import { MouseDowns } from './mouse-downs.ts';
 interface WatcherOptions {
   helper: HelperPort;
   workspace: WorkspaceWatch;
-  link: SurfaceLink & Pick<HostLink, 'hello' | 'lastCursorHit' | 'passThrough'>;
+  link: SurfaceLink & Pick<HostLink, 'hello' | 'lastCursorHit'>;
   saved(): Record<string, unknown> | null;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
@@ -65,8 +65,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const y = traits().helperY;
   const seconds = () => performance.now() / 1000;
   const link = o.link;
-  // The renderer link connection's: new at each hello.
-  let controls = new ControlTargets();
   /** SurfaceSource's, while a renderer is linked. */
   let surfaceTick: { ms: number; fn: () => void } | null = null;
   let clockCancel: (() => void) | null = null;
@@ -110,7 +108,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const unlisten = link.on((e) => {
     if (e.kind === 'hello') {
       avatar = new AvatarBody();
-      controls = new ControlTargets();
       pausedFlushed = false;
       syncClock();
       syncMouseDemand();
@@ -133,10 +130,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     mouse.setWanted(link.hello !== null || outsideListeners > 0);
   }
   syncMouseDemand();
-  mouse.on((at, ts) => {
-    pressAt = at;
-    if (avatar?.frame && !link.hidden && link.capabilities.includes('keep_clear')) controls.press(at, link.passThrough, ts);
-  });
+  mouse.on((at) => { pressAt = at; });
   function runSharedTick(): void {
     if (ticking) return;
     const paused = isPaused();
@@ -197,8 +191,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
       surfaces.point(ids);
       syncClock();
     },
-    // The screen targets, then the controls.
-    keepClear: (fromC3) => [...rects, ...controls.rects(seconds()).map((frame) => ({ kind: 'control' as const, frame }))].map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),
+    keepClear: (fromC3) => rects.map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),
     get captureHidden() { return giveWay.captureHidden; },
     userSetHidden: () => {
       giveWay.userSetHidden();

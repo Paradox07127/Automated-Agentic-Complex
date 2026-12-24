@@ -8,7 +8,7 @@ const SNAPSHOT = { '/agent/snapshot': { interactions: { requests: [] }, tasks: {
 const CONVERSATIONS = { '/conversations': { conversations: [], busy: false, character: '' } };
 /** By page: the reads that `?state=loading` leaves without an answer, with what `?state=empty` answers; null: as ever. */
 const PAGE_READS: Record<string, Record<string, object | null>> = {
-  home: { ...SNAPSHOT, '/memory': null, '/diag/state': null, '/character/state': null },
+  home: { ...SNAPSHOT, '/memory': null, '/diag/state': null },
   overview: { ...SNAPSHOT, ...CONVERSATIONS, '/brief/day': null, '/brief/range': null, '/memory/sessions': null },
   chat: CONVERSATIONS,
   tasks: {

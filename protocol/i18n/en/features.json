@@ -148,7 +148,7 @@
       "idle": "Idle",
       "short_walk": "Short walk",
       "hold_window_edge": "Leaning on a window",
-      "climb_window_top": "Sitting on a window",
+      "window_top": "Sitting on a window",
       "relax": "Relaxing",
       "think": "Thinking",
       "wait": "Waiting",
@@ -158,24 +158,6 @@
       "fidget": "Fidgeting",
       "react": "Reacting",
       "yawn": "Yawning"
-    },
-    "state": {
-      "energy": {
-        "lively": "Lively",
-        "okay": "Normal",
-        "sleepy": "Tired",
-        "very_sleepy": "Exhausted"
-      },
-      "mood": {
-        "good": "Good",
-        "low": "Low",
-        "steady": "Steady"
-      },
-      "engagement": {
-        "absorbed": "Focused",
-        "some": "Moderate",
-        "idle": "Idle"
-      }
     },
     "section": {
       "talk": {

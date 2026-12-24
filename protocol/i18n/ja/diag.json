@@ -291,14 +291,6 @@
     "cost": "費用",
     "calls": "呼び出し回数"
   },
-  "chart": {
-    "keys": "{{label}}；←→ で判断を切り替え",
-    "sleepy": "眠い {{value}}",
-    "stopped": "{{time}} に切断、以降はデータなし",
-    "chose": "「<b>{{behavior}}</b>」を選択",
-    "since": "（{{time}} から）",
-    "then": "当時の元気 <num>{{energy}}</num>、気分 <num>{{mood}}</num>"
-  },
   "errors": {
     "title": "エラー",
     "what": "エラー記録",

@@ -41,7 +41,7 @@ export function opsContext(dir: string, extra: Partial<OpsContext> = {}): OpsCon
     clipboard: { writeText: () => {} },
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {}, setAvatarHidden: () => {},
-    glassSupported: true, voicePids: async () => null, dockOpen: () => false, reducedMotion: () => false, saved: saved(), uiLanguage: () => 'zh-Hans',
+    glassSupported: true, voicePids: async () => null, dockOpen: () => false, saved: saved(), uiLanguage: () => 'zh-Hans',
     settingsChanged: () => {}, unregisteredHotkeys: () => ({}), hotkeyRefusalCodes: () => ({}),
     runtime: { events: silentSource } as OpsContext['runtime'], mocapLive: {} as OpsContext['mocapLive'],
     openOnboarding: () => {}, endOnboarding: () => {}, quit: () => {}, openMain: () => {},

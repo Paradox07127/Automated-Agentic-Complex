@@ -273,14 +273,6 @@
     "cost": "花费",
     "calls": "调用次数"
   },
-  "chart": {
-    "keys": "{{label}}；←→ 换一个决策",
-    "sleepy": "困倦 {{value}}",
-    "stopped": "于 {{time}} 断开连接，此后无数据",
-    "chose": "选择「<b>{{behavior}}</b>」",
-    "since": "（{{time}} 起）",
-    "then": "当时精力 <num>{{energy}}</num>，心情 <num>{{mood}}</num>"
-  },
   "errors": {
     "title": "错误",
     "what": "错误记录",

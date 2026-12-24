@@ -378,11 +378,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self.server.presence_feed.poke()
         return self.json(200, {'seen': seen})
 
-    def _character_state(self):
-        if self.server.state is None:
-            return self.json(503, {"error": "no_state"})
-        return self.json(200, self.server.character_state())
-
     def _state(self):
         return self.json(200, {"epoch": self.server.registry.epoch,
                                 "character": self.server.character,
@@ -502,13 +497,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(404, {"error": "unknown_fact"})
         self.server.feed.publish("memory", {"action": "corrected", "fact_id": fact_id})
         self.json(200, {"version": version})
-
-    def _character_state_delete(self):
-        expected = self.body()["character_id"]
-        if not expected:
-            return self.json(400, {"error": "invalid_character_id"})
-        status, reply = self.server.reset_character_state(expected)
-        return self.json(status, reply)
 
     def _attention_delete(self):
         with ExitStack() as dormant:

@@ -190,11 +190,12 @@ class MemoryMixin:
             superseded = (409, {"id": character, "intent": intent, "stage": "superseded"} if intent else None)
             if record.get("state_dir") != state_dir or (intent is not None and record.get("intent") != intent):
                 return superseded
-            stage = record["stage"]
+            # "state": an older version stopped between her memories and her state; the clear below is safe to repeat.
+            stage = "facts" if record["stage"] == "state" else record["stage"]
             result = {"id": character, "intent": record["intent"], "stage": stage}
             if stage == "complete" and intent is None:
                 return 200, None
-            if stage not in ("facts", "state", "complete"):
+            if stage not in ("facts", "complete"):
                 return 409, {**result, "stage": "superseded"} if intent else None
             pending = (503, {**result, "stage": "unknown" if stage == "complete" else stage, "error": "no_state",
                              "detail": "character catalog not confirmed"})
@@ -226,34 +227,27 @@ class MemoryMixin:
                 platform.sync_directory(library.root)
             except OSError:
                 return pending
-            if stage == "facts":
-                memory = self.server.memory
-                if memory is None:
-                    return 503, {**result, **NO_MEMORY}
+            memory = self.server.memory
+            if memory is None:
+                return 503, {**result, **NO_MEMORY}
 
-                owner = CHARACTER_OWNER_PREFIX + character
-                # Durable before the clear, so a restart still withdraws the replies and deliveries that used them.
-                while True:
-                    facts, lines = memory.references(owner=owner)
-                    recorded = set(record.get("facts", [])), set(record.get("lines", []))
-                    if not (facts <= recorded[0] and lines <= recorded[1]):
-                        recorded = facts | recorded[0], lines | recorded[1]
-                        record["facts"], record["lines"] = sorted(recorded[0]), sorted(recorded[1])
-                        write_json(path, record)
-                    if memory.clear(owner=owner, recorded=recorded) is not None:
-                        break
-                if record.get("facts"):
-                    self.server._memories_changed(record["facts"], said=record["lines"])
-                checkpoint(memory)
-                record = {key: value for key, value in record.items() if key not in ("facts", "lines")} | {"stage": "state"}
-                write_json(path, record)
-                result["stage"] = "state"
-            status, reply = self.server.forget_character_state(character)
-            if status != 200:
-                return status, {**result, **reply}
+            owner = CHARACTER_OWNER_PREFIX + character
+            # Durable before the clear, so a restart still withdraws the replies and deliveries that used them.
+            while True:
+                facts, lines = memory.references(owner=owner)
+                recorded = set(record.get("facts", [])), set(record.get("lines", []))
+                if not (facts <= recorded[0] and lines <= recorded[1]):
+                    recorded = facts | recorded[0], lines | recorded[1]
+                    record["facts"], record["lines"] = sorted(recorded[0]), sorted(recorded[1])
+                    write_json(path, record)
+                if memory.clear(owner=owner, recorded=recorded) is not None:
+                    break
+            if record.get("facts"):
+                self.server._memories_changed(record["facts"], said=record["lines"])
+            checkpoint(memory)
             tried = Path(state_dir) / TRIED_DIR / character
             if tried.exists():
                 shutil.rmtree(tried)
-            record["stage"] = result["stage"] = "complete"
-            write_json(path, record)
+            result["stage"] = "complete"
+            write_json(path, {key: value for key, value in record.items() if key not in ("facts", "lines")} | {"stage": "complete"})
             return 200, result

@@ -3,27 +3,6 @@ import type { PermissionState } from '../bridge/protocol';
 import type { RuntimeBackend } from './states';
 import type { PermissionKind } from '../../../protocol/ui-bridge/shell.mts';
 
-/** `/character/state`. valence is baseline ± 0.6 and may be negative; values are null without a state. */
-export interface CharacterState {
-  character_id: string | null;
-  affects_behavior: boolean;
-  energy: number | null;
-  valence: number | null;
-  engagement: number | null;
-  labels: { energy: string; mood: string; engagement: string };
-  /** `NOW | 坐着`; the raw activity key. */
-  activity: string | null;
-  causes: StateCause[];
-}
-
-/** Event that moved a state value; at most 8 kept. */
-interface StateCause {
-  attr: 'energy' | 'valence';
-  cause: string;
-  delta: number;
-  at: number;
-}
-
 export interface CharacterProfile {
   id: string;
   name: string;

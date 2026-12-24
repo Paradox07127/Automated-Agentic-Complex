@@ -191,7 +191,7 @@ interface LibraryChange { id: string; until: number; bytes: number; characters: 
 export interface PackageCleanup {
   id: string;
   intent: string;
-  stage: 'facts' | 'state' | 'complete' | 'superseded' | 'unknown';
+  stage: 'facts' | 'complete' | 'superseded' | 'unknown';
   detail?: string;
 }
 

@@ -8,7 +8,6 @@ from api.handler import Handler
 from api.stack import ServerSources, notify as stack_notify
 from sessions.approvals import ApprovalBroker
 from brain import characters
-from character.character_state import INTENSITY, TIRED
 from daemon.announce import AnnounceMixin
 from daemon.character_switch import CharacterSwitchMixin
 from daemon.constants import SPEECH_TRACES
@@ -46,46 +45,6 @@ from voice.voice_provider import NoVoice
 
 PROACTIVE_LINES = 64
 DIAG_ITEMS = 512
-
-
-class StateView:
-    def __init__(self, server):
-        self.server = server
-
-    def __getattr__(self, name):
-        state = self.server.state
-        return (lambda *_, **__: None) if state is None else getattr(state, name)
-
-    @property
-    def affects(self):
-        return self.server.state_affects and self.server.state is not None
-
-    def snapshot(self):
-        if self.server.state is None:
-            return {"character_id": None, "energy": TIRED, "valence": None, "engagement": 0.0, "activity": None,
-                    "labels": None, "causes": []}
-        snapshot = self.server.state.snapshot()
-        if self.server.state_affects:
-            return snapshot
-        return {**snapshot, "energy": max(snapshot["energy"], TIRED), "engagement": 0.0}
-
-    def labels(self):
-        return self.server.state.labels() if self.affects else None
-
-    def summary(self, user):
-        return self.server.state.summary(user) if self.affects else ""
-
-    def weights(self, kinds):
-        return self.server.state.weights(kinds) if self.affects else [1.0] * len(kinds)
-
-    def intensity_range(self):
-        return self.server.state.intensity_range() if self.affects else INTENSITY
-
-    def comment_scale(self):
-        return self.server.state.comment_scale() if self.affects else 1.0
-
-    def mood_label(self, default):
-        return self.server.state.mood_label(default) if self.affects else default
 
 
 _DEFAULT_CHARACTER = object()
@@ -272,14 +231,11 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._audible = deque(maxlen=SPEECH_TRACES)
         self._last_judge = None
         self.behavior = None
-        self.state = None
-        self.state_affects = True
-        self.state_view = StateView(self)
         # +1 per turn: a line, look or speech of an older generation is dropped
         self.turn_generation = 0
         self.spatial = Spatial(self.spatial_situation, self.registry.publish_event, lambda: self.turn_generation,
                                self.registry.epoch, interaction=self.interaction,
-                               trace_epoch=self._trace_epoch, routine=Routine(state=self.state_view),
+                               trace_epoch=self._trace_epoch, routine=Routine(),
                                lane=self.motion_lane)
         self.body_state = self.spatial.body_state
         self.guide.on_change(self.spatial.director.guided)

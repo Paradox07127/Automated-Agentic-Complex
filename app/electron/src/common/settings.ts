@@ -327,7 +327,6 @@ type SaveEffect =
   | { kind: 'loginItem'; on: boolean }
   /** A setting among her motions changed; `id` is its row there. */
   | { kind: 'actionSwitch'; id: string; on: boolean }
-  | { kind: 'stateAffectsBehavior'; on: boolean }
   | { kind: 'behaviorSwitches'; keys: string[] }
   /** The renderer takes these settings only at launch. */
   | { kind: 'restartAvatar' }
@@ -401,8 +400,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   for (const [id, key] of Object.entries(SETTING_ROWS)) {
     if (changed.includes(key)) effects.push({ kind: 'actionSwitch', id, on: next[key] as boolean });
   }
-  if (changed.includes('state_affects_behavior')) effects.push({ kind: 'stateAffectsBehavior', on: next.state_affects_behavior as boolean });
-  const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push', 'reduce_motion'].filter((k) => changed.includes(k));
+  const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push'].filter((k) => changed.includes(k));
   if (behavior.length > 0) effects.push({ kind: 'behaviorSwitches', keys: behavior });
   if (['render_fps', 'battery_low_fps'].some((k) => changed.includes(k))) effects.push({ kind: 'fps' });
   const hotkeysChanged = hotkeys.map((r) => r.key).filter((k) => changed.includes(k)).sort();
@@ -433,8 +431,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
 export const stayInPlace = (saved: Record<string, unknown>): boolean => saved.stay_mode === 'stay' || saved.framing === 'bust';
 
 /** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk;
- *  reducedMotion, the system asks for less motion; weaponHidden, her weapon's switch is off: she stands no guard. */
-export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPlatform, dockOpen: boolean, reducedMotion: boolean, weaponHidden: boolean): Record<string, boolean> {
+ *  weaponHidden, her weapon's switch is off: she stands no guard. */
+export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPlatform, dockOpen: boolean, weaponHidden: boolean): Record<string, boolean> {
   const values = current(settingValues(raw), null, platform).values, bust = values.framing === 'bust';
   const body: Record<string, boolean> = {
     stay_in_place: stayInPlace(values),
@@ -443,7 +441,6 @@ export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPl
   };
   if (bust) body.bust_framing = true;
   if (dockOpen) body.hold_free_walks = true;
-  if (values.reduce_motion === 'on' || reducedMotion) body.reduce_motion = true;
   if (values.allow_window_push === true) body.window_push = true;
   if (weaponHidden) body.weapon_hidden = true;
   return body;

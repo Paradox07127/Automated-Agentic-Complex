@@ -57,5 +57,5 @@ class BodyState:
         count = lambda items, usable: {"usable": sum(1 for p in items if usable(p)), "total": len(items)}  # noqa: E731
         return {"rev": state["rev"], "holder": state["holder"], "blocks": list(state["blocks"]),
                 "floor_seat": places["floor_seat"],
-                "window_tops": count(places["window_tops"], lambda p: p["sit"] or p["climb"]),
+                "window_tops": count(places["window_tops"], lambda p: p["sit"]),
                 "edges": count(places["edges"], lambda p: p["reach"])}

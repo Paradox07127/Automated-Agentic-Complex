@@ -3,7 +3,7 @@ import re
 
 from brain.language import SYSTEM_RULE, localized
 from brain.markers import unsounded
-from brain.persona import catchphrases_in, prompt_user, render_guide_examples, render_persona
+from brain.persona import catchphrases_in, render_guide_examples, render_persona
 from character_agent.services.interactions import question_text, said_before
 from character_agent.services.semantic import MARKER
 from character_agent.services.work import ENDED_FOR, OPEN, latest_step, works
@@ -267,7 +267,6 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
             "".join(f"\n- {entry['keys'][0]}" for entry in mouth.lore.entries)
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
-    mine = server.state_view.summary(prompt_user(card))
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
     on_event = [turn[0]["content"].startswith("<event ") for turn in history]
     history = _egressed(history, egress)
@@ -287,7 +286,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         (MOTION_LIBRARY_NOTE.format(json.dumps(known)) + "\n" if known else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
         ("\n" + MOTION_ASKED_NOTE if motion is True and not held else "") + \
-        ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")
+        ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "")
     missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
     unheard_text = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
         json.dumps(missed, ensure_ascii=False) if missed else None

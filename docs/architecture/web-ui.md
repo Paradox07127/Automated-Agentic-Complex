@@ -132,7 +132,7 @@ scripts/    i18n.mjs  route-contract.ts
 - 作用：角色复合件：`ImportRun`、`MotionEditDialog`、`Transport`、`ViewCube`，以及钩子 `useHostCharacter`、`useImportState`、`useMotionLibrary`、`usePreview`。文字表在 `labels.ts`，模型转换在 `conversion.ts`。
 - 入口：库，没有 `index.ts`。页面直接导入各文件，如 `pages/mmd`、`pages/home`。
 - 数据：桥 `character.import`、`character.listImportedMotions`、`character.removeMotion`、`character.renameMotion`、`avatar.controlAction`、`avatar.onActionProgress`、`avatar.preview.*`、`mmd.onSync`、`mmd.syncState`、`capabilities.avatar`；`data/runtimeSnapshot`。
-- 测试：单测 `character-labels`、`character-preview`、`model-import`、`action-transport`、`character-page`。
+- 测试：单测 `character-preview`、`model-import`、`action-transport`、`character-page`。
 
 ### `features/codex/`
 
@@ -243,8 +243,8 @@ scripts/    i18n.mjs  route-contract.ts
 
 - 作用：角色名册、外观和服装、角色包导入、动作、语音、人设、设置和 MMD 面板。
 - 入口：`main.html#/character`；`order` 15，快捷键 `⌘4`。MMD 面板挂 `pages/mmd` 的 `MmdPage`。
-- 数据：agentd `/agent/tasks`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；桥 `avatar.*`、`character.*`、`files.pickFile`、`settings.save`、`services.read`、`supervisor.restart`、`app.action`；`data/characterState`、`data/characterSwitch`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
-- 测试：单测 `character-*`（`character-labels`、`character-switch-reread` 除外，它们不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character-chain`、`nav`；`e2e:smoke`。
+- 数据：agentd `/agent/tasks`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；桥 `avatar.*`、`character.*`、`files.pickFile`、`settings.save`、`services.read`、`supervisor.restart`、`app.action`；`data/characterSwitch`、`data/diag`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
+- 测试：单测 `character-*`（`character-switch-reread` 除外，它不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character-chain`、`nav`；`e2e:smoke`。
 
 ### `pages/chat/`（对话）
 

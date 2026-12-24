@@ -25,9 +25,6 @@ These settings change the app's own windows. To set how finely she is drawn, see
 
 **Text is hard to read**: Set **Window Background** to **Opaque**, or raise **Frosted Glass Strength**.
 
-> [!NOTE]
-> Reduce Motion also makes her calmer: she no longer sits on windows by herself, hides behind windows or pushes windows. Turning on the same setting in your system has the same effect.
-
 ## Language
 
 | Setting | What it controls | Default |

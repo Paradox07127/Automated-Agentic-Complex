@@ -71,6 +71,8 @@ SETTING_ROWS = frozenset(["look_cursor", "drag_sway"])  # the settings look_at_c
 SEAT_BLEND = f32(0.25)
 SEAT_RETURN = f32(0.8)  # the least blend from a seated detour back to the seat's loop: HostSeat's offLoopReturnBlend
 SEAT_HOLD_S = f32(8)
+ACT_HOLD_S = (20.0, 60.0)  # seconds she keeps the clip of what she sat down to do
+ACT_AGAIN = 0.5  # chance at each end of the seat's loop that it is that clip again
 RESTART_AGAIN_S = 10.0  # a held request the renderer leaves again this soon after its restart is over, not restarted
 PLANNED = ("_rand", "drawn", "drawn_at", "reacted", "tier_last", "activity", "activity_start",
            "activity_mood", "last_intent_key", "last_intent_start", "departed_base", "posture_base",
@@ -326,7 +328,7 @@ class Pack:
         self.excluded = {c for c in pooled if self.start_posture(c) in ("stand", *LIFTED)
                          and self._excluded_family(c, self.rest_clip(c))}
         self.actions = [r for section in ("animation", "interaction") for r in table(section + "/actions.json")["actions"]
-                        if r["id"] not in SETTING_ROWS and r.get("command") != "camera"]
+                        if r["id"] not in SETTING_ROWS and r.get("command") not in ("camera", "scene")]
         self.missing = {r["id"] for r in self.actions if r.get("unavailable_reason") is not None
                         or not self.rules.keys() >= {*(r.get("clips") or ()), *(r.get("required_clips") or ())}}
         # The seconds of each action whose chain the user changed: one cycle of each clip.
@@ -340,6 +342,7 @@ class Pack:
         self.game_clips = {c["name"] for c in graph["clips"] if c.get("origin") == "game"}
         uses = _optional(lambda: root / "interaction/affordance-uses.json").get("uses", [])
         self.seat_use = next((u for u in uses if u.get("surface") == "seat" and u.get("enter")), None)
+        self.seat_clips = {v["id"]: v["clip"] for v in (self.seat_use or {}).get("variants", ())}
         composites = _optional(lambda: pack_rows.find(root, pack, "interaction", "composites.json"))
         self.unit = bool(_object(composites.get("unit")).get("entity"))
         # the style her annotations on other windows are drawn in, {"stroke", "color"}; None: the shell's plain lines
@@ -555,7 +558,8 @@ class Seat:
     id: str
     enter: str
     loop: str
-    rest: bool = False
+    act: str = None  # tea, read, still or rest: what she sat down to do
+    begins: bool = True  # act has not shown its clip yet
     seated: bool = False
     boundary: float = None
     detour: tuple = None
@@ -653,11 +657,11 @@ class MotionChooser:
             use = self.pack.seat_use
             if use is not None:
                 self.sits += 1
-                self._seat = Seat(use["id"], use["enter"], use["loop"], rest=item.get("variant") == "rest")
+                self._seat = Seat(use["id"], use["enter"], use["loop"], item.get("act"))
                 self._call(("seat", "enter", use["id"]), lambda: self.acquire_exact(use["enter"], SEAT_BLEND))
-        elif kind == "sit_variant":
+        elif kind == "sit_act":
             if self._seat:
-                self._seat.rest = item.get("variant") == "rest"
+                self._seat.act, self._seat.begins = item.get("act"), True
         elif kind == "stand":
             # her seat goes before the plan opens: a refused choice does not seat her or stage the seat's enter again
             if self._seat is not None and self.deferred is not None and self.deferred.clip == self._seat.enter:
@@ -1737,6 +1741,15 @@ class MotionChooser:
             return None
         return float(next_cycle_end(a.time, length) - a.time)
 
+    def _act_begins(self, s):
+        """Whether the clip of what she sat down to do plays now: first, then again now and then."""
+        clip = self.pack.seat_clips.get(s.act)
+        if clip is None or not self._drawable(clip) or not s.begins \
+                and self._range((0.0, 1.0), "activity") >= ACT_AGAIN:
+            return False
+        s.begins = False
+        return True
+
     def _seat_step(self):
         s = self._seat
         if s is None or self.preparation_pending:
@@ -1772,12 +1785,14 @@ class MotionChooser:
             return
         due, event, self.exact_event = self.exact_tier, self.exact_event, None
         pick = event and self.posture_pick(event, s.loop, taken=True)
-        key = event if pick else "rest.sleep" if s.rest else SEATED_ACTIVITIES.get(self.directed)
+        key = event if pick else "rest.sleep" if s.act == "rest" else SEATED_ACTIVITIES.get(self.directed)
         if key and not pick:
             pick = self.posture_pick(key, s.loop)
         if pick:
             pool = p.event_key(key, p.posture(s.loop))
             why = "%s seat posturePick" % pool
+        elif self._act_begins(s):
+            pick, pool, why = p.seat_clips[s.act], "seat." + s.act, "seat act " + s.act
         else:
             pick = self.tier_pick(s.loop)
             pool = "idle.t%d" % ((due + 1) if due is not None else 0)
@@ -1785,7 +1800,8 @@ class MotionChooser:
         if pick is None:
             return
         length = p.lengths[pick]
-        s.detour = (pick, f32(length * math.ceil(f32(SEAT_HOLD_S / length))) if p.loop(pick) else length)
+        hold = self._range(ACT_HOLD_S, "activity") if pick == p.seat_clips.get(s.act) else SEAT_HOLD_S
+        s.detour = (pick, f32(length * math.ceil(f32(hold / length))) if p.loop(pick) else length)
         blend = self._detour_blend(s.loop, pick)
         self._call(("seat", "pick", why, pool), lambda: self.acquire_exact(pick, blend, verbatim=True))
 

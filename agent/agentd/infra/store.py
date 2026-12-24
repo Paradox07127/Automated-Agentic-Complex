@@ -277,6 +277,8 @@ def open_store(path, split=None):
                 db.execute(statement)
         for statement in SCHEMA:
             db.execute(statement)
+        for table in ("character_state", "character_state_log"):  # her old energy and mood curves: nothing reads them
+            db.execute(f"DELETE FROM {table}")
         if 0 < version < 3:
             split(db, Path(path))
         for index in sorted(FTS):  # a deleted row's words leave the index pages too, not only the row

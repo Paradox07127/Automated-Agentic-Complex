@@ -43,7 +43,7 @@ When [Movement Mode](app:settings/behavior/beh.stay) is **Free Roam**, she gets 
 
 | She covers | What she does |
 | --- | --- |
-| The window you are using | Walks to the side of the window. If the window is too wide and there is no room, she walks to the edge of the screen |
+| The window you are using | Walks to the side of the window. If the window is too wide and there is no room, she walks to the edge of the screen. While she sits, she gets up only when most of her is behind it |
 | Buttons in a dialog, system notifications | Moves away after a second or two, even while you type |
 | Input fields, the cursor, input method candidates | Waits until you stop typing for a moment, then moves away |
 | Videos, game screens | Moves away; if there is no room, she stands at the edge of the screen |
@@ -70,7 +70,7 @@ All of this is automatic; there is no switch. Reminders during full screen use s
 
 ## Common questions
 
-**She never sits on windows or peeks out**: Check whether [Movement Mode](app:settings/behavior/beh.stay) is **Stay in Place**, and whether Framing is **Upper Body**. Then check [Reduce Motion](app:settings/general/reduceMotion): when it is on in the app or in your system, she no longer sits on windows, hides behind windows or pushes windows by herself.
+**She never sits on windows or peeks out**: Check whether [Movement Mode](app:settings/behavior/beh.stay) is **Stay in Place**, and whether Framing is **Upper Body**. She also does not get up on a window while you type.
 
 **She cannot push windows**: First check the switch and, on a Mac, **Accessibility**. Then check whether the window is maximized. When you let go, she must stand at the side of the window, not in the middle.
 

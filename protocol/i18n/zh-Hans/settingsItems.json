@@ -25,7 +25,6 @@
     "touch_regions": "触碰互动",
     "cheek_pinch": "捏脸互动",
     "greet_on_resume": "唤醒或解锁时问候",
-    "state_affects_behavior": "角色状态影响行为表现",
     "hide_on_screen_capture": "录屏或共享屏幕时把{{ta}}藏起来",
     "switch_title": "换角色时显示名字动画",
     "interaction_preset": "主动交互频率",

@@ -1,29 +1,4 @@
 import type { AvatarAction } from '../bridge/protocol';
-import { fromCharacterState, isoToMs, isoWithOffset, type CharacterState, type WireCharacterState } from '../domain';
-import type { MockRoute } from './types';
-import { bad, ok } from './respond';
-import { at, HOUR, NOW, WIRE_CHARACTER_STATE } from './fixtures';
-import { hashQuery, pageAsks } from '../ui/pageQuery';
-
-// Character page endpoints in agentd's shapes.
-
-/** A mood drop at 13:40, and dips of the days before it. */
-const EXTRA_CAUSES: WireCharacterState['causes'] = [
-  { attr: 'valence', cause: 'dispatch_failed', delta: -0.1, at: isoWithOffset(at(13, 40)) },
-  { attr: 'valence', cause: 'task_failed', delta: -0.12, at: isoWithOffset(NOW - (56 - 39) * 3 * HOUR) },
-  { attr: 'valence', cause: 'task_failed', delta: -0.12, at: isoWithOffset(NOW - (56 - 22) * 3 * HOUR) },
-];
-
-const CAUSE_LIMIT = 8;
-
-/** `GET /character/state`, newest 8 causes; `activity` is a real DOING key. */
-const WIRE_STATE_WITH_CAUSES: WireCharacterState = {
-  ...WIRE_CHARACTER_STATE,
-  activity: 'sit',
-  causes: [...WIRE_CHARACTER_STATE.causes, ...EXTRA_CAUSES].sort((a, b) => isoToMs(b.at) - isoToMs(a.at)).slice(0, CAUSE_LIMIT),
-};
-
-export const STATE_WITH_CAUSES: CharacterState = fromCharacterState(WIRE_STATE_WITH_CAUSES);
 
 const act = (section: string, id: string, label: string, enabled: boolean, extra: Partial<AvatarAction> = {}): AvatarAction => ({ id, label, enabled, section, ...extra });
 
@@ -49,16 +24,4 @@ export const MOTIONS: AvatarAction[] = [
   act('touch', 'wave', '挥手', true, meta('用户返回时', 1.8, { clips: ['wave_a'] })),
   act('touch', 'hand', '递东西', false, meta('任务交付', 2.2)),
   act('battle', 'pose', '转身亮相', true, meta('待机时偶尔亮个相', 2.4)),
-];
-
-/** `?demo=state-none`: agentd runs without a character state. */
-const noState = () => hashQuery().get('demo') === 'state-none';
-const NO_STATE = { status: 503, body: { error: 'no_state' } };
-
-export const routes: MockRoute[] = [
-  { method: 'GET', path: '/character/state', handler: () => {
-    const asked = pageAsks('character', 'state');
-    if (asked === 'error') return bad('internal_error', 500);
-    return noState() ? NO_STATE : ok(asked === 'empty' ? { ...WIRE_STATE_WITH_CAUSES, character_id: '' } : WIRE_STATE_WITH_CAUSES);
-  } },
 ];

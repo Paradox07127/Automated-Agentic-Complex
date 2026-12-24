@@ -177,7 +177,7 @@ const RAW: (string | Raw)[] = [
   ['look-scale', 'render', 'quality', 'settingsGroups:character.size'],
   ['render-load', 'render', 'quality', 'character:renderLoad.title'],
   'beh.stay', 'beh.framing', 'avatar_click', 'rnd.fps', 'beh.sit', 'beh.push', 'beh.lean', 'beh.inertia', 'beh.watch', 'beh.mouse', 'beh.touch',
-  'beh.pinch', 'beh.greet', 'beh.mood', 'beh.face', 'beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'rnd.yaw', 'rnd.pitch',
+  'beh.pinch', 'beh.greet', 'beh.face', 'beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'rnd.yaw', 'rnd.pitch',
   'rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline', 'rnd.ground', 'rnd.weather', 'rnd.batt', 'rnd.scale', 'rnd.detail',
   'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.quality', 'rnd.sharpen',
   'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'rnd.zoom', 'rnd.sway',

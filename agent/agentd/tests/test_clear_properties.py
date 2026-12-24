@@ -27,7 +27,6 @@ import support  # noqa: F401
 
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
-from character.character_state import CharacterState  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
 from character_agent.services.worklog import WorkLogService  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -78,8 +77,6 @@ class World:
         lock, lists = db.lock, server.stored_blacklist()
         server.inbox.keep(root / "inbox.json", "launch-1")
         server.load_receipts(db, lock=lock)
-        server.state = CharacterState(db, lambda cid: None)
-        server.state.use("aster")
         server.attention = AttentionStore(paths.attention_db(root), lists)
         server.timeline = Timeline(paths.timeline_db(root), lists, server.summaries)
         server.capture = build_capture(server.feed, server.attention, root, True, db)

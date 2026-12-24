@@ -25,7 +25,6 @@
     "touch_regions": "Touch Interaction",
     "cheek_pinch": "Cheek Pinch Interaction",
     "greet_on_resume": "Greet on Wake or Unlock",
-    "state_affects_behavior": "Operator State Affects Behavior",
     "hide_on_screen_capture": "Hide While Screen Recording or Sharing",
     "switch_title": "Title Animation on Operator Switch",
     "interaction_preset": "Proactive Interaction Frequency",

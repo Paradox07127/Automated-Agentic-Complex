@@ -42,9 +42,6 @@
       ],
       "additionalProperties": false
     },
-    "drag_gesture": {
-      "type": "boolean"
-    },
     "covered": {
       "anyOf": [
         {
@@ -138,7 +135,6 @@
     "seq",
     "mask",
     "pose",
-    "drag_gesture",
     "covered",
     "push",
     "recheck_s",
@@ -153,7 +149,6 @@
         "peek": 0,
         "push": 0
       },
-      "drag_gesture": false,
       "covered": null,
       "push": null,
       "recheck_s": null,

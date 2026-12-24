@@ -78,7 +78,7 @@ def snapshot(server, now=None):
     now = time.time() if now is None else now
     sessions = _session_rows(server)
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
-    character_id = server.character_state().get('character_id') or server.character
+    character_id = server.character
     role = {'state': 'idle', 'tool': None, 'run_id': None, 'since': None, 'background': [],
             'body': {'activity': server.registry.activity, 'mood': server.registry.mood}}
     controller = server.character_agent

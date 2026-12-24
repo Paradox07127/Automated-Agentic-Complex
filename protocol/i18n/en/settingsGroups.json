@@ -423,8 +423,8 @@
     },
     "reduceMotion": {
       "desc": "When on, page changes and buttons no longer slide.",
-      "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off. With it on, the Operator also stops sitting on windows, hiding behind them and pushing them.",
-      "info": "System reads the system’s Reduce motion setting; On always turns motion off. With it on, the Operator also stops sitting on windows, hiding behind them and pushing them.",
+      "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off.",
+      "info": "System reads the system’s Reduce motion setting; On always turns motion off.",
       "subtitle": "On stops page, expand and button animations"
     },
     "uiZoom": {

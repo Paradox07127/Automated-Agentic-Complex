@@ -1,5 +1,5 @@
 import {
-  applyDecision, dragPhase, type Her, pointedWindows, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows,
+  applyDecision, type Her, pointedWindows, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows,
   visibleShare, type WindowChange, type WindowDecision, type WindowPose, type WindowScene,
 } from '../../common/window-scene.ts';
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
@@ -396,7 +396,7 @@ export class SurfaceSource {
     const at = id === undefined ? null : c.coverSurfaces.presence(id);
     if (at?.kind !== 'listed') return null;
     const overlap = boxIntersection(at.window.frame, body);
-    return { window_id: at.window.window_id, generation: at.window.generation, fraction: overlap ? Math.min(1, overlap.w * overlap.h / (body.w * body.h)) : 0 };
+    return { window_id: at.window.window_id, generation: at.window.generation, frame: at.window.frame, fraction: overlap ? Math.min(1, overlap.w * overlap.h / (body.w * body.h)) : 0 };
   }
 
   private queueScene(c: Connection | null, scene: WindowScene | null, now: number, key = sceneKey(scene)): void {
@@ -457,8 +457,7 @@ export class SurfaceSource {
       const from = [d, windows, c.dragging, c.visual, body.x, body.y, body.w, body.h];
       if (c.posed !== null && sameList(c.posed.from, from)) pose = c.posed.pose;
       else {
-        pose = c.dragging ? { ...restWindowPose, climb: d.drag_gesture ? dragPhase(body, windows) : 0 }
-          : applyDecision(d, windows, c.visual ? boxUnion(body, c.visual) : body);
+        pose = c.dragging ? restWindowPose : applyDecision(d, windows, c.visual ? boxUnion(body, c.visual) : body);
         c.posed = { from, pose };
       }
       const p = c.pendingPush;

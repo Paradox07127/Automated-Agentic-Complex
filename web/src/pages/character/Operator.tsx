@@ -5,9 +5,10 @@ import { getBridge, type AvatarAction, type CharacterEntry } from '../../bridge'
 import { get, readVoiceBinding, seg } from '../../bridge/agentd';
 import { unloadable, type PackActions, type PackageProfile } from './NameBlock';
 import { bridgeFailure, type Failure } from '../../domain/errorText';
-import type { CharacterProfile, CharacterState } from '../../domain';
+import type { CharacterProfile } from '../../domain';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
+import { useDiagState } from '../../data/diag';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { Skel } from '../../ui';
@@ -16,7 +17,7 @@ import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
 import { CharKeys, HeadStrip, packBusy } from './HeadStrip';
-import { doing, motionImportReason } from '../../features/character/labels';
+import { bodyDoing, motionImportReason } from '../../features/character/labels';
 import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
@@ -74,7 +75,6 @@ export interface OperatorProps {
   personaOpen?: string | null;
   motionView?: 'generate' | 'switches';
   voiceTab?: 'cfg';
-  charState: CharacterState | null;
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
   imported?: number;
@@ -135,6 +135,7 @@ export function Operator(p: OperatorProps) {
   useRosterFollowsLook(look.id);
   const importState = useImportState();
   const plugins = usePlugins();
+  const { data: doing } = useDiagState({ select: bodyDoing });
   const pane = p.pane ?? 'motion';
   const [lookTab, setLookTab] = useState<LookTab>('look');
   const [facial, setFacial] = useState<{ character: string; id: string | null }>({ character: p.current, id: null });
@@ -443,7 +444,7 @@ export function Operator(p: OperatorProps) {
             onManage: () => go({ pane: 'manage' }),
             busy: packBusy(who, t),
           }}
-          activity={overview ? doing(p.charState?.activity ?? null) : null}
+          activity={overview ? (doing ?? null) : null}
           offline={p.offline}
           backoff={p.backoff}
           hidden={hidden}

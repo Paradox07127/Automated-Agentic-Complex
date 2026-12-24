@@ -91,9 +91,8 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     switch (effect.kind) {
       case 'revoke': return tell([effect.key], 'POST', '/context/privacy/sync', { revoke: [effect.revoke] });
       case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage() });
-      case 'stateAffectsBehavior': return tell(['state_affects_behavior'], 'PUT', '/character/state/switch', { affects_behavior: effect.on });
       case 'behaviorSwitches': return tell(effect.keys, 'PUT', '/behavior/switches',
-        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.reducedMotion(), ctx.avatar.hiddenLayers.includes(WEAPON)));
+        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.avatar.hiddenLayers.includes(WEAPON)));
       case 'loginItem':
         if (ctx.loginItem.enabled() === null) return [];
         ctx.loginItem.set(effect.on);

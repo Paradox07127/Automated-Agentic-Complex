@@ -1,6 +1,5 @@
-// Character state, runtime and diagnostics as agentd sends them.
+// Runtime and diagnostics as agentd sends them.
 import type {
-  WireCharacterState,
   WireDiagBudget,
   WireDiagConnections,
   WireDiagGate,
@@ -12,25 +11,6 @@ import type {
   WireVoice,
 } from '../../../domain/wire';
 import { isoAt } from '../clock';
-import { CHARACTER } from '../ids';
-
-/** `GET /character/state`. The task_failed cause is T6's failure at 10:15. */
-export const WIRE_CHARACTER_STATE: WireCharacterState = {
-  character_id: CHARACTER,
-  energy: 0.31,
-  valence: -0.1,
-  engagement: 0.72,
-  activity: 'sitting',
-  labels: { energy: 'sleepy', mood: 'low', engagement: 'absorbed' },
-  causes: [
-    { attr: 'valence', cause: 'task_failed', delta: -0.08, at: isoAt(10, 15) },
-    { attr: 'valence', cause: 'task_verified', delta: 0.06, at: isoAt(11, 2) },
-    { attr: 'energy', cause: 'session_done', delta: 0.05, at: isoAt(12, 40) },
-    { attr: 'energy', cause: 'climb_window_top', delta: -0.08, at: isoAt(13, 40) },
-    { attr: 'valence', cause: 'user_spoke', delta: 0.04, at: isoAt(14, 22) },
-  ],
-  affects_behavior: true,
-};
 
 const installed = (backend: 'codex', path: string, version: string) => ({
   backend,

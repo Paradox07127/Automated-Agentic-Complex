@@ -26,7 +26,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'avatar_click']),
   section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia'], 'behavior/windowInteraction'),
   section('behavior', 'behavior/touch', ['beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
-  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face', 'beh.mood'], 'behavior/expression'),
+  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face'], 'behavior/expression'),
   section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint'], 'behavior/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),

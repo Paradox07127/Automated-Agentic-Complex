@@ -146,7 +146,7 @@
       "idle": "アイドル",
       "short_walk": "少し移動",
       "hold_window_edge": "窓辺にもたれる",
-      "climb_window_top": "窓の上に座る",
+      "window_top": "窓の上に座る",
       "relax": "リラックス",
       "think": "思考中",
       "wait": "待機中",
@@ -156,24 +156,6 @@
       "fidget": "小さな仕草",
       "react": "リアクション",
       "yawn": "あくび"
-    },
-    "state": {
-      "energy": {
-        "lively": "元気",
-        "okay": "普通",
-        "sleepy": "疲れ気味",
-        "very_sleepy": "とても疲れている"
-      },
-      "mood": {
-        "good": "良好",
-        "low": "落ち込み",
-        "steady": "安定"
-      },
-      "engagement": {
-        "absorbed": "集中",
-        "some": "普通",
-        "idle": "待機"
-      }
     },
     "section": {
       "talk": {

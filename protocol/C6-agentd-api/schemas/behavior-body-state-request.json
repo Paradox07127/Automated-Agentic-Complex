@@ -65,17 +65,13 @@
               },
               "sit": {
                 "type": "boolean"
-              },
-              "climb": {
-                "type": "boolean"
               }
             },
             "required": [
               "window_id",
               "generation",
               "why",
-              "sit",
-              "climb"
+              "sit"
             ],
             "additionalProperties": false
           }
@@ -212,7 +208,6 @@
             "window_id": 7,
             "generation": 2,
             "sit": true,
-            "climb": false,
             "why": null
           }
         ],

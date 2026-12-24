@@ -1,25 +1,22 @@
 import { failureLine, parseFailure, shellReason } from '../../domain/errorText';
+import type { WireDiagState } from '../../domain/wire';
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
 
-/** The raw activity key in words: character_state.py DOING, and the short movements a behavior runs (motion/chooser.py). */
+/** What she does in words: a behavior's type, `window_top` for a seat on a window, or her activity (motion/chooser.py). */
 const DOING: Record<string, string> = labelTable(
-  ['sit', 'observe', 'idle', 'short_walk', 'hold_window_edge', 'climb_window_top', 'relax', 'think', 'wait', 'sleep', 'fly', 'guard', 'fidget', 'react', 'yawn'] as const,
+  ['sit', 'observe', 'idle', 'short_walk', 'hold_window_edge', 'window_top', 'relax', 'think', 'wait', 'sleep', 'fly', 'guard', 'fidget', 'react', 'yawn'] as const,
   (id) => i18next.t(`features:character.doing.${id}`),
 );
 
-export const doingWord = (key: string | null | undefined): string | null => (key == null ? null : (DOING[key] ?? null));
+const doingWord = (key: string | null): string | null => (key == null ? null : (DOING[key] ?? null));
 
-export const doing = (key: string | null | undefined): string | null => doingWord(key) ?? key ?? null;
-
-/** character_state.py `_labels()` codes in words, per attribute. */
-const STATE_WORDS: Record<'energy' | 'mood' | 'engagement', Record<string, string>> = {
-  energy: labelTable(['lively', 'okay', 'sleepy', 'very_sleepy'] as const, (id) => i18next.t(`features:character.state.energy.${id}`)),
-  mood: labelTable(['good', 'low', 'steady'] as const, (id) => i18next.t(`features:character.state.mood.${id}`)),
-  engagement: labelTable(['absorbed', 'some', 'idle'] as const, (id) => i18next.t(`features:character.state.engagement.${id}`)),
-};
-
-export const stateWord = (attr: keyof typeof STATE_WORDS, code: string): string => STATE_WORDS[attr][code] ?? code;
+/** What her body does now, in words; null where there is no word for it. */
+export function bodyDoing({ behavior, body }: WireDiagState): string | null {
+  const run = behavior.running[0];
+  const onWindow = run?.type === 'sit' && (run.target as { kind: string } | null)?.kind === 'window';
+  return doingWord(onWindow ? 'window_top' : run?.type ?? body.activity);
+}
 
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 

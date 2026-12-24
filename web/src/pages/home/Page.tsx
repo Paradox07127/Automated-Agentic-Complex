@@ -14,7 +14,8 @@ import { gameClips } from '../../design/gameClips.generated';
 import { localMidnight, sortPending, unhidden, versionOf, type WireDiagState } from '../../domain';
 import { DAY, isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { doingWord, stateWord } from '../../features/character/labels';
+import { bodyDoing } from '../../features/character/labels';
+import { moodWord, type MoodKey } from '../../surfaces/desktop/tags/MoodMark';
 import { noticeText, openHelp } from '../../features/help';
 import i18next, { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
@@ -103,7 +104,7 @@ const nextReminder = (rs: OverviewSnapshot['reminders'], now: number): OverviewS
   rs.filter((r) => r.due_at > now).sort((a, b) => a.due_at - b.due_at)[0] ?? null;
 
 /** The foreground app she reads, what her body does, and her mood. */
-const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, activity: s.behavior?.running[0]?.type ?? s.body?.activity, mood: s.character_state?.labels?.mood });
+const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, acting: bodyDoing(s), mood: s.body.mood });
 
 export function HomePage() {
   const { t } = useTranslation(['home', 'common', 'character', 'surfaces']);
@@ -279,10 +280,10 @@ export function HomePage() {
   }, [lookForUpdates, sync, syncNotices]);
   // agentd keeps her body's state while the shell hides her.
   const hidden = shell?.visibility.hidden === true;
-  const { app, activity, mood } = nowQ.data ?? {};
-  const acting = hidden ? t('status.process.hidden') : doingWord(activity);
+  const { app, acting: body, mood } = nowQ.data ?? {};
+  const acting = hidden ? t('status.process.hidden') : body;
   const doing = [app ? t('page.currentApp', { app: unhidden(app) }) : null, acting].filter(Boolean).join(' │ ');
-  const herNow = [acting, mood ? t('page.mood', { mood: stateWord('mood', mood) }) : null].filter(Boolean).join(' │ ') || null;
+  const herNow = [acting, mood ? t('page.mood', { mood: moodWord(mood as MoodKey) }) : null].filter(Boolean).join(' │ ') || null;
   const card = useMemo(
     () =>
       character && (

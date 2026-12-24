@@ -8,7 +8,7 @@ import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { createQueryClient } from '../../src/data/queryClient';
 import { sortPending, versionOf, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
-import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { NOW, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, Q1 } from '../../src/mock/fixtures/ids';
 import { overviewOf, readSnapshot, type OverviewSnapshot } from '../../src/data/overview';
 import { useOverview } from '../../src/data/overview';
@@ -20,7 +20,6 @@ vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeo
 
 /** The other pages' routes for these reads, answered here in agentd's shapes. */
 const WIRE_SIDE: MockRoute[] = [
-  { method: 'GET', path: '/character/state', handler: () => ({ status: 200, body: WIRE_CHARACTER_STATE }) },
   { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: WIRE_RUNTIME }) },
   { method: 'GET', path: '/diag/state', handler: () => ({ status: 200, body: { budget: WIRE_DIAG_BUDGET, gate: WIRE_DIAG_GATE, connections: WIRE_DIAG_CONNECTIONS } }) },
 ];

@@ -3,11 +3,11 @@ import math
 import random
 import time
 
-from character.character_state import TIRED, clamp, energy_target
 from observation.session_focus import ACCOMPANY, ATTEND
 
-# kind: a Director.TICKED type; activity: the chooser's, None for her default; duration: (least, most) seconds
-Act = namedtuple("Act", "kind variant activity duration need sitting")
+WINDOW_TOP = "window_top"
+# kind: a Director.TICKED type, WINDOW_TOP for a sit on the front window; seat: what the chooser shows on her seat; activity: the chooser's, None for her default; duration: (least, most) seconds
+Act = namedtuple("Act", "kind seat activity duration need sitting")
 NEED_FLOOR = 0.3
 RECENT = 6
 REPEAT_PENALTY = 0.15
@@ -16,7 +16,7 @@ END_RATE = 6.0
 ACTS = {"tea": Act("sit", "tea", None, (180.0, 480.0), "unrest", True),
         "read": Act("sit", "read", None, (180.0, 420.0), "boredom", True),
         "quiet_sit": Act("sit", "still", None, (90.0, 240.0), "unrest", True),
-        "window_top": Act("climb_window_top", None, None, (90.0, 240.0), "boredom", True),
+        WINDOW_TOP: Act(WINDOW_TOP, None, None, (90.0, 240.0), "boredom", True),
         "stretch": Act("idle", None, "relax", (90.0, 240.0), "comfort", False),
         "walk": Act("short_walk", None, None, (30.0, 120.0), "boredom", False),
         "observe": Act("observe", None, None, (90.0, 240.0), "social", False),
@@ -31,9 +31,7 @@ SHARE_GAIN = 6.0
 BASE = 0.3
 # change per minute
 BOREDOM_RATE, COMFORT_SEATED, COMFORT_STANDING, SOCIAL_RATE = 0.02, 0.05, -0.03, 0.015
-# per minute, times her tiredness, in YAWN_HOURS or while tired
-DROWSY_RATE = 0.05
-YAWN_HOURS = (23, 0, 1, 2, 3, 4)
+DROWSY_RATE = 0.05  # per minute while she is tired, times how tired
 FIDGET_AT, FIDGET_EASE = 0.3, 0.1
 NOD_RATE = 1.0  # the nod need's growth per minute the user types on; full, she nods along
 # activity -> {need: weight}; unrest is 1 - comfort, tired is 1 - energy
@@ -53,11 +51,11 @@ FOLLOW = {"tea": {"stretch": 1.5, "walk": 1.4, "read": 0.7, "quiet_sit": 0.7},
           "guard": {"tea": 1.3, "stretch": 1.3, "quiet_sit": 1.2}}
 NOVELTY = {"read": 0.3, "window_top": 0.35, "walk": 0.3, "guard": 0.3}
 SOCIAL = {"observe": 0.5, "window_edge": 0.3, "walk": 0.2, "guard": 0.1}
-NIGHT = {"quiet_sit": 2.0, "tea": 1.3, "read": 1.3, "walk": 0.3, "window_top": 0.3, "window_edge": 0.5,
-         "stretch": 0.6, "guard": 0.0}
-MORNING = {"tea": 0.5, "walk": 1.3, "stretch": 1.4, "observe": 1.2}  # 7-12
-NOON = {"quiet_sit": 1.3, "tea": 1.2}  # 12-14
-AFTERNOON = {"tea": 3.0, "read": 1.2}  # 14-17
+NIGHT = {"quiet_sit": 4.0, "tea": 2.6, "read": 2.6, "walk": 0.03, "window_top": 0.03, "window_edge": 0.5,
+         "stretch": 1.2, "guard": 0.0}
+MORNING = {"tea": 0.5, "walk": 1.7, "stretch": 1.4, "observe": 1.6}  # 7-12
+NOON = {"quiet_sit": 1.3, "tea": 1.2, "walk": 1.3, "observe": 1.3}  # 12-14
+AFTERNOON = {"tea": 3.0, "read": 1.2, "walk": 1.3, "observe": 1.3}  # 14-17
 EVENING = {"read": 1.5, "stretch": 1.3, "tea": 1.2, "guard": 0.6}  # 19-23
 MATCH = {"reading": {"read": 2.0, "quiet_sit": 1.3, "observe": 1.2},
          "watching": {"tea": 2.0, "stretch": 1.5, "observe": 1.2, "walk": 0.7},
@@ -76,9 +74,23 @@ GUARD_FOR = (30.0, 90.0)  # seconds a guard a tool run or a game raises lasts, u
 FLY_AFTER = 150.0  # seconds the focus session has been busy without a break before she flies instead of thinks
 FLY_LONGEST = 90.0  # seconds a fly lasts at most; one per busy run
 SLEEP_AFTER = 600.0  # seconds the user is away before she sleeps
-SLEEP_AFTER_TIRED = 300.0  # the same while her energy is under TIRED
+SLEEP_AFTER_TIRED = 300.0  # the same while she is tired
 NIGHT_HOURS = (23, 7)  # local hours [from, to) in which any absence is enough for her to sleep
 QUIET = 300.0  # seconds without key or mouse input that count as a quiet desk
+
+
+def clamp(value):
+    return max(0.0, min(1.0, value))
+
+
+def energy(now):
+    """0 to 1, by the local hour alone."""
+    hour = time.localtime(now).tm_hour
+    return 0.8 if 9 <= hour <= 18 else 0.6 if 19 <= hour <= 22 else 0.5 if 6 <= hour <= 8 else 0.3
+
+
+def tired(now):
+    return energy(now) < 0.5
 
 
 def draw(rng, weights):
@@ -90,9 +102,9 @@ def draw(rng, weights):
     return key
 
 
-def sleep_cause(now, away_s, energy):
+def sleep_cause(now, away_s):
     """Why she sleeps now, absence or night, or None; away_s: seconds the user has been away, None while there."""
-    if away_s is not None and away_s >= (SLEEP_AFTER_TIRED if energy < TIRED else SLEEP_AFTER):
+    if away_s is not None and away_s >= (SLEEP_AFTER_TIRED if tired(now) else SLEEP_AFTER):
         return "absence"
     hour = time.localtime(now).tm_hour
     if (hour >= NIGHT_HOURS[0] or hour < NIGHT_HOURS[1]) and away_s is not None:
@@ -108,8 +120,8 @@ def _hour_factor(name, hour):
 
 
 class Routine:
-    def __init__(self, state=None, rng=None):
-        self.state, self.rng = state, rng or random.Random()
+    def __init__(self, rng=None):
+        self.rng = rng or random.Random()
         self.needs = {"boredom": 0.3, "comfort": 0.6, "social": 0.3, "drowsy": 0.0, "nod": 0.0}
         self.share = SIT_TARGET
         # the activity she plays: {name, act, since, at, over, id: its behavior, end: clock time of the loop boundary it ends at}
@@ -130,9 +142,8 @@ class Routine:
             needs["comfort"] = clamp(needs["comfort"] + (COMFORT_SEATED if sitting else COMFORT_STANDING) * minutes)
             if not away:
                 needs["social"] = clamp(needs["social"] + SOCIAL_RATE * rate * minutes)
-            energy = self._energy(now)
-            if time.localtime(now).tm_hour in YAWN_HOURS or energy < TIRED:
-                needs["drowsy"] = clamp(needs["drowsy"] + DROWSY_RATE * (1.0 - energy) * minutes)
+            if tired(now):
+                needs["drowsy"] = clamp(needs["drowsy"] + DROWSY_RATE * (1.0 - energy(now)) * minutes)
             else:
                 needs["drowsy"] = 0.0
             needs["nod"] = clamp(needs["nod"] + NOD_RATE * minutes) if typing else 0.0
@@ -210,7 +221,7 @@ class Routine:
         if pick is None and (busy or facts.get("focus") or facts.get("own_job")):
             pick = "think", "session_busy" if busy else "focus" if facts.get("focus") else "own_job"
         if pick is None and not needs and state not in ATTEND:
-            cause = sleep_cause(now, facts["presence_s"] if facts["presence"] == "afk" else None, self._energy(now))
+            cause = sleep_cause(now, facts["presence_s"] if facts["presence"] == "afk" else None)
             pick = cause and ("sleep", cause)
         if self._held is not None and (pick is None or pick[0] != self._held["name"]):
             self._held = None
@@ -273,13 +284,9 @@ class Routine:
             self.needs["boredom"] = clamp(self.needs["boredom"] - NOVELTY.get(name, 0.0))
             self.needs["social"] = clamp(self.needs["social"] - SOCIAL.get(name, 0.0))
 
-    def _energy(self, now):
-        return energy_target(time.localtime(now).tm_hour) if self.state is None else self.state.snapshot()["energy"]
-
     def _scores(self, now, kinds, context):
         hour = time.localtime(now).tm_hour
-        energy = self._energy(now)
-        values = {**self.needs, "unrest": 1.0 - self.needs["comfort"], "energy": energy, "tired": 1.0 - energy}
+        values = {**self.needs, "unrest": 1.0 - self.needs["comfort"], "energy": energy(now), "tired": 1.0 - energy(now)}
         match = MATCH.get(context["activity"], {})
         guard = context["guard"] and context["present"] and context["activity"] != "away" and not context["seated"]
         sit_factor = max(0.15, min(3.0, 1.0 + SHARE_GAIN * (SIT_TARGET - self.share)))
@@ -298,8 +305,6 @@ class Routine:
                 score *= MUSIC.get(name, 1.0)
             if act.sitting:
                 score *= sit_factor
-            if self.state is not None:
-                score *= self.state.weights([act.kind])[0]
             score *= follow.get(name, 1.0)
             score -= REPEAT_PENALTY * self._recent.count(name)
             if score > 0:

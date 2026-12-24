@@ -57,7 +57,7 @@ const BUSY = () => i18n.t('appMain:shared.switchingOrImporting');
 const STALE_CHECK = () => i18n.t('appMain:shared.staleScan');
 const CLEANUP_PATH = '/memory?scope=uninstalled_character';
 const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const CLEANUP_STAGES: readonly unknown[] = ['facts', 'state', 'complete', 'superseded'];
+const CLEANUP_STAGES: readonly unknown[] = ['facts', 'complete', 'superseded'];
 
 const fail = (reason: string, detail = '') => new MotionFailureError({ reason, detail });
 /** A `{ok: false}` reply whose reason is a finished sentence (BridgeFailure's `failed`). */

@@ -199,10 +199,10 @@ describe('the character page', () => {
     await click(within(screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' }));
     expect(remove).toHaveBeenCalledWith(other.id, false, false);
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
-    // 同时删除…的记忆和状态 is off by default; on, the uninstall asks agentd to delete them too.
+    // 同时删除…的记忆 is off by default; on, the uninstall asks agentd to delete them too.
     await click(screen.getByRole('button', { name: `卸载 ${other.name}` }));
     const again = screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` });
-    const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）` });
+    const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆，以及你导入的外观和动作（记忆无法撤销）` });
     expect(forget.getAttribute('aria-checked')).toBe('false');
     await click(forget);
     await click(within(again).getByRole('button', { name: '卸载' }));
@@ -302,18 +302,18 @@ describe('the character page', () => {
         return { ok: true, cleanup: { id, intent, stage: 'complete' } };
       }
       await realRemove(request, forget);
-      return { ok: true, cleanup: { id, intent, stage: 'state' } };
+      return { ok: true, cleanup: { id, intent, stage: 'facts' } };
     });
     const pane = await openManage();
     await click(pane.getByRole('button', { name: `卸载 ${name}` }));
     const confirm = within(screen.getByRole('alertdialog', { name: `卸载 ${name}？` }));
     await click(confirm.getByRole('switch'));
     await click(confirm.getByRole('button', { name: '卸载' }));
-    expect(await screen.findByText(`已卸载 ${name}，记忆已清理，状态仍待清理`)).toBeTruthy();
+    expect(await screen.findByText(`已卸载 ${name}，记忆清理未完成`)).toBeTruthy();
     expect((await bridge.character.list()).some((c) => c.id === id)).toBe(false);
     await click(screen.getByRole('button', { name: '重试清理' }));
     expect(remove).toHaveBeenLastCalledWith({ id, intent });
-    expect(await screen.findByText(`${name} 的卸载清理，记忆和状态已清理`)).toBeTruthy();
+    expect(await screen.findByText(`${name} 的卸载清理，记忆已清理`)).toBeTruthy();
   });
 
   it('only the latest of two inspections shows, with its own 覆盖 choices', async () => {

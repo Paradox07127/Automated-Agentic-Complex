@@ -138,7 +138,6 @@ class LifecycleMixin:
                 # a closing turn still writes through the controller until it ends
                 ("character agent", lambda: self.character_agent and self.character_agent.close()),
                 ("requests", lambda: self._served and self.shutdown()),
-                ("her state", lambda: self.state and self.state.flush()),
                 ("session logs", lambda: self.session_logs and (self.session_logs.stop(), self.session_logs.join(2.0))),
                 # the spatial poll and the tick thread read attention: both end before attention closes
                 ("waits", lambda: (self._stopped.set(), self.spatial.wake())),

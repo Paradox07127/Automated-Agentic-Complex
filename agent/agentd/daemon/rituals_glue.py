@@ -193,8 +193,6 @@ class RitualsGlueMixin:
             if self.proactive is not None:
                 self.proactive.feedback(line_id, value, channel)
             self.proactive_log.feedback(line_id, value, self.clock())
-            if self.state is not None and value == "useful":
-                self.state.on_event("feedback_useful")
             return True
 
     def _text_only(self, source, language=True):

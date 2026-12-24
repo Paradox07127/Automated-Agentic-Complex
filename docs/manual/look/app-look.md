@@ -25,9 +25,6 @@ related: picture, reply-language, settings-search, switch-character
 
 **看不清字**：把「窗口背景」改成「不透明」，或把「磨砂强度」调大。
 
-> [!NOTE]
-> 减弱动态效果也会让她安静一些：不再自己坐到窗口上、躲到窗后，也不推窗口。在系统里打开同样的设置，效果一样。
-
 ## 语言
 
 | 设置 | 管什么 | 默认 |

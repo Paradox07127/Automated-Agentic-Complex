@@ -169,7 +169,7 @@ def main(secret_store=None):
     server = AgentdServer(("127.0.0.1", args.port), hook_token, ui_token,
                           broker=ApprovalBroker(),
                           gate=Gate(enabled=args.proactive and not silenced, interaction=interaction,
-                                    state_scale=lambda: server.state_view.comment_scale(), db=store_db,
+                                    db=store_db,
                                     db_lock=store_lock),
                           mouth=mouth, events_token=events_token, integration_token=integration_token,
                           attention=attention, share_page_text=awareness and args.share_page_text,
@@ -192,7 +192,7 @@ def main(secret_store=None):
     enter("storage")
     start_storage.start(server, args, store_db, memory, models, factory if light else None, secret_store)
     start_motion.start(server, args, motion_settings, mocap_settings)
-    start_character.start(server, args, store_db, mouth)
+    start_character.start(server, args, mouth)
     server.egress, server.usage = egress, usage
     egress.on_masked = server.egress_masked
     usage.language = server.word_language

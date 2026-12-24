@@ -731,7 +731,6 @@ export interface Resources {
         "steps": "走路、转身时播放鞋子、衣物和挂件的声音",
         "stepsVolume": "100% 为游戏里的音量",
         "stepsGround": "决定鞋子踩在什么地面上的声音",
-        "mood": "精力较低时移动速度降低",
         "touch": "点击{{ta}}不同部位或在头顶来回抚摸时，{{ta}}会作出互动反应"
       },
       "avatar_click": "角色互动：触发摸头、问候等交互；快速输入：点击{{ta}}即可输入文本",
@@ -1186,17 +1185,16 @@ export interface Resources {
       "cleanup": {
         "removed": "已卸载 {{label}}，{{status}}",
         "of": "{{label}} 的卸载清理，{{status}}",
-        "complete": "记忆和状态已清理",
+        "complete": "记忆已清理",
         "superseded": "这次清理已作废",
-        "state": "记忆已清理，状态仍待清理",
-        "facts": "记忆清理未完成，状态仍待清理",
+        "facts": "记忆清理未完成",
         "unknown": "清理进度尚未确认",
         "unconfirmed": "{{label}} 的清理进度尚未确认",
         "retry": "重试清理",
         "readFailed": "未能读取卸载清理进度：{{reason}}"
       },
-      "forget": "同时删除 {{name}} 的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）",
-      "forgetAll_other": "同时删除这 {{count}} 个角色的记忆、状态，以及你导入的外观和动作（记忆和状态无法撤销）",
+      "forget": "同时删除 {{name}} 的记忆，以及你导入的外观和动作（记忆无法撤销）",
+      "forgetAll_other": "同时删除这 {{count}} 个角色的记忆，以及你导入的外观和动作（记忆无法撤销）",
       "chosen": "要卸载的角色",
       "damaged": "损坏",
       "keep": "保留",
@@ -1555,7 +1553,6 @@ export interface Resources {
     },
     "reads": {
       "list": "角色列表",
-      "state": "角色状态",
       "motions": "动作",
       "imported": "导入的动作",
       "mods": "模组设置"
@@ -2200,14 +2197,6 @@ export interface Resources {
       "times_other": "{{count}} 次",
       "cost": "花费",
       "calls": "调用次数"
-    },
-    "chart": {
-      "keys": "{{label}}；←→ 换一个决策",
-      "sleepy": "困倦 {{value}}",
-      "stopped": "于 {{time}} 断开连接，此后无数据",
-      "chose": "选择「<b>{{behavior}}</b>」",
-      "since": "（{{time}} 起）",
-      "then": "当时精力 <num>{{energy}}</num>，心情 <num>{{mood}}</num>"
     },
     "errors": {
       "title": "错误",
@@ -3258,7 +3247,7 @@ export interface Resources {
         "idle": "空闲",
         "short_walk": "短距离移动",
         "hold_window_edge": "扶靠窗沿",
-        "climb_window_top": "倚坐窗顶",
+        "window_top": "倚坐窗顶",
         "relax": "放松",
         "think": "思考中",
         "wait": "等待中",
@@ -3268,24 +3257,6 @@ export interface Resources {
         "fidget": "小动作",
         "react": "反应",
         "yawn": "打哈欠"
-      },
-      "state": {
-        "energy": {
-          "lively": "充沛",
-          "okay": "正常",
-          "sleepy": "疲倦",
-          "very_sleepy": "极疲倦"
-        },
-        "mood": {
-          "good": "良好",
-          "low": "低落",
-          "steady": "平稳"
-        },
-        "engagement": {
-          "absorbed": "专注",
-          "some": "一般",
-          "idle": "空闲"
-        }
       },
       "section": {
         "talk": {
@@ -6404,7 +6375,6 @@ export interface Resources {
         "touch": "触摸 触碰 部位 区域 点击 反应 摸头 抚摸 触摸",
         "pinch": "捏脸 捏持 脸颊 触摸",
         "greet": "迎接 问候 锁屏 睡眠 唤醒",
-        "mood": "精力 心情 状态 联动 行为",
         "face": "表情 说话 语气 对话 联动",
         "rail": "头顶 任务 状态 图标 浮层 浮条",
         "bubble": "气泡 对话 台词 想法 头顶 浮层",
@@ -7233,7 +7203,7 @@ export interface Resources {
       },
       "reduceMotion": {
         "desc": "打开后，页面切换和按钮不再有位移动画。",
-        "info": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开」时将强制停用动效。开启后{{ta}}也不再自己坐到窗口上、躲到窗后或推窗口。",
+        "info": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开」时将强制停用动效。",
         "subtitle": "开启后将停用切页、展开与按键过渡动画"
       },
       "uiZoom": {
@@ -7860,7 +7830,6 @@ export interface Resources {
       "touch_regions": "触碰互动",
       "cheek_pinch": "捏脸互动",
       "greet_on_resume": "唤醒或解锁时问候",
-      "state_affects_behavior": "角色状态影响行为表现",
       "hide_on_screen_capture": "录屏或共享屏幕时把{{ta}}藏起来",
       "switch_title": "换角色时显示名字动画",
       "interaction_preset": "主动交互频率",
@@ -8581,7 +8550,6 @@ export interface Resources {
         "sit": "伴随待机",
         "observe": "观察周围",
         "walk": "短距移动",
-        "climb": "停靠窗口顶部",
         "lean": "倚靠窗口边缘"
       }
     },

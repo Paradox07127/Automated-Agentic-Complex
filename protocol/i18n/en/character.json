@@ -90,7 +90,6 @@
       "steps": "Plays the sounds of shoes, clothes and accessories when walking and turning",
       "stepsVolume": "100% is the volume in the game",
       "stepsGround": "The kind of floor the shoes sound on",
-      "mood": "Moves more slowly when Energy is low",
       "touch": "The Operator reacts to clicks on different parts and to a rub on the head"
     },
     "avatar_click": "Operator Interaction: head pats, greetings and more; Quick Input: click the Operator to type",
@@ -556,18 +555,17 @@
     "cleanup": {
       "removed": "Uninstalled {{label}}; {{status}}",
       "of": "Uninstall cleanup for {{label}}: {{status}}",
-      "complete": "memories and state cleared",
+      "complete": "memories cleared",
       "superseded": "this cleanup no longer applies",
-      "state": "memories cleared, state still to be cleared",
-      "facts": "memory cleanup didn’t finish, state still to be cleared",
+      "facts": "memory cleanup didn’t finish",
       "unknown": "cleanup progress isn’t confirmed yet",
       "unconfirmed": "Cleanup progress for {{label}} isn’t confirmed yet",
       "retry": "Retry Cleanup",
       "readFailed": "Couldn’t read the uninstall cleanup progress: {{reason}}"
     },
-    "forget": "Also delete {{name}}’s memories and state, and the appearances and motions you imported (memories and state cannot be undone)",
-    "forgetAll_one": "Also delete the memories and state of this {{count}} Operator, and the appearances and motions you imported (memories and state cannot be undone)",
-    "forgetAll_other": "Also delete the memories and state of these {{count}} Operators, and the appearances and motions you imported (memories and state cannot be undone)",
+    "forget": "Also delete {{name}}’s memories, and the appearances and motions you imported (memories cannot be undone)",
+    "forgetAll_one": "Also delete the memories of this {{count}} Operator, and the appearances and motions you imported (memories cannot be undone)",
+    "forgetAll_other": "Also delete the memories of these {{count}} Operators, and the appearances and motions you imported (memories cannot be undone)",
     "chosen": "Operators to uninstall",
     "damaged": "Damaged",
     "keep": "Keep",
@@ -934,7 +932,6 @@
   },
   "reads": {
     "list": "the Operator list",
-    "state": "the Operator’s state",
     "motions": "the motions",
     "imported": "imported motions",
     "mods": "the mod settings"

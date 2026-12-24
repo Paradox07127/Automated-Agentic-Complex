@@ -146,7 +146,7 @@
       "idle": "空闲",
       "short_walk": "短距离移动",
       "hold_window_edge": "扶靠窗沿",
-      "climb_window_top": "倚坐窗顶",
+      "window_top": "倚坐窗顶",
       "relax": "放松",
       "think": "思考中",
       "wait": "等待中",
@@ -156,24 +156,6 @@
       "fidget": "小动作",
       "react": "反应",
       "yawn": "打哈欠"
-    },
-    "state": {
-      "energy": {
-        "lively": "充沛",
-        "okay": "正常",
-        "sleepy": "疲倦",
-        "very_sleepy": "极疲倦"
-      },
-      "mood": {
-        "good": "良好",
-        "low": "低落",
-        "steady": "平稳"
-      },
-      "engagement": {
-        "absorbed": "专注",
-        "some": "一般",
-        "idle": "空闲"
-      }
     },
     "section": {
       "talk": {

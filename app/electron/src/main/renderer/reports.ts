@@ -16,8 +16,6 @@ interface ReportPorts {
   settings(): Record<string, unknown>;
   /** Her hover buttons are open. */
   dockOpen?(): boolean;
-  /** The system asks for less motion. */
-  reducedMotion?(): boolean;
   /** Her weapon's switch is off. */
   weaponHidden(): boolean;
   /** The hostlink log, `HOSTLINK ` in front. */
@@ -123,15 +121,13 @@ export function rendererReports(o: ReportPorts) {
 
   let toldWeaponHidden = false;
   const putSwitches = async () => {
-    const raw = o.settings();
     toldWeaponHidden = o.weaponHidden();
-    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(raw, shellPlatform(), o.dockOpen?.() ?? false, o.reducedMotion?.() ?? false, o.weaponHidden()));
+    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(o.settings(), shellPlatform(), o.dockOpen?.() ?? false, o.weaponHidden()));
     if (behavior !== 200) o.log(`behavior switches put status=${behavior}`);
-    return raw;
   };
   const switchesChanged = () => {
     if (!o.agentdRunning()) return;
-    visibilityTail = visibilityTail.then(async () => void await putSwitches());
+    visibilityTail = visibilityTail.then(putSwitches);
   };
 
   return {
@@ -169,7 +165,7 @@ export function rendererReports(o: ReportPorts) {
       }
       const table = behaviorCapabilities(e.message);
       if (table === null) return;
-      // C3's table is the renderer's sixteen keys; that it flies a unit is in its hello.
+      // C3's table is the renderer's; that it flies a unit is in its hello.
       capabilities = { character_id: e.message.character, capabilities: dispatchesUnit ? { ...table, dispatch_unit: null } : table };
       deliver();
     },
@@ -179,18 +175,13 @@ export function rendererReports(o: ReportPorts) {
     },
     agentdReady: () => {
       putVisibility();
-      // agentd keeps both in memory only.
-      visibilityTail = visibilityTail.then(async () => {
-        const raw = await putSwitches();
-        const affects = typeof raw.state_affects_behavior === 'boolean' ? raw.state_affects_behavior : true;
-        const state = await status('PUT', '/character/state/switch', { affects_behavior: affects });
-        if (state !== 200) o.log(`state switch put status=${state}`);
-      });
+      // agentd keeps it in memory only.
+      visibilityTail = visibilityTail.then(putSwitches);
       run += 1;
       deliver();
       deliverMotion();
     },
-    /** Her hover buttons opened or closed, or the system's reduce motion changed; while agentd is not running its next
+    /** Her hover buttons opened or closed; while agentd is not running its next
      *  agentdReady sends them. */
     dockChanged: switchesChanged,
   };

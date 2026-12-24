@@ -155,11 +155,11 @@ def _traces(rows, switches, spatial, since, start, stop, now):
             " AND (kind NOT IN ('speech.finished','egress.checked') OR stored_at>=?)"
             " AND stored_at>=? AND julianday(t_wall) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')"
             " AND (julianday(t_wall)<=julianday(?,'unixepoch') OR"
-            "      (kind='behavior.receipt' AND json_extract(event,'$.attrs.behavior_type') IN ('sit','climb_window_top')))"
+            "      (kind='behavior.receipt' AND json_extract(event,'$.attrs.behavior_type')='sit'))"
             " ORDER BY julianday(t_wall),id", (*kinds, start - STORED_EARLY, since - STORED_EARLY, since, now, stop)):
         at = datetime.fromisoformat(wall).timestamp()
         attrs = json.loads(raw)
-        if kind == 'behavior.dispatched' and attrs['behavior_type'] in ('sit', 'climb_window_top'):
+        if kind == 'behavior.dispatched' and attrs['behavior_type'] == 'sit':
             window_seats.add(attrs['behavior_id'])
         if kind == 'behavior.receipt' and attrs['behavior_id'] in window_seats:
             phase, ident = attrs['phase'], attrs['behavior_id']

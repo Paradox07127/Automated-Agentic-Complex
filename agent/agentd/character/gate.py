@@ -52,7 +52,7 @@ class Gate:
     dnd = _Fact("dnd_ends", _off)
     focus = _Fact("focus_ends", _off)
 
-    def __init__(self, enabled=False, state_scale=None, interaction=PRESETS["balanced"], db=None, db_lock=None,
+    def __init__(self, enabled=False, interaction=PRESETS["balanced"], db=None, db_lock=None,
                  spawn=None):
         """db None: in memory. spawn(fn) runs a woken retry, by default on a thread: its waker may hold a lock."""
         self.user = lambda: UNSEEN  # -> UserNow.snapshot()
@@ -69,7 +69,6 @@ class Gate:
         self._dismissed = collections.OrderedDict()
         self._raised = {}
         self._blocked = None, 0  # (day, lines refused on it)
-        self.state_scale = state_scale
         self.on_decision = None
         self.db = db
         self._db_lock = threading.RLock() if db_lock is None else db_lock
@@ -243,6 +242,4 @@ class Gate:
             return "dismissed"
         if (category, subject) in self._said:
             return "said"
-        if category == "comment" and self.state_scale is not None:
-            value /= max(1, self.state_scale())
         return "low_value" if value < self.bar(category) else None

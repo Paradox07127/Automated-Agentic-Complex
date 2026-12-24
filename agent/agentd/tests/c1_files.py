@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 import support  # noqa: F401  (puts agentd on sys.path)
-from c1 import (ENDED, HOLD_TRIGGERS, LAYER_CHANNELS, MOVING, PAYLOADS, PLAY_FIELDS, STROKE_TRIGGERS, TYPING_MAX,  # noqa: E402
+from c1 import (ENDED, HOLD_TRIGGERS, LAYER_CHANNELS, PAYLOADS, PLAY_FIELDS, STROKE_TRIGGERS,  # noqa: E402
                 UNIT_FIELDS, contends)
 from infra import schema  # noqa: E402
 
@@ -15,16 +15,15 @@ DEFINITIONS = {path.stem: schema.load(path)
 EXIT_RECEIPTS = {"speech_start": "cancelled", "speech_end": "completed", "session_state": "completed",
                  "focus_change": "completed", "user_typing": "cancelled", "request_end": "completed"}
 TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step", "stage"),
-           "sit": ("window", "object", None), "hold_window_edge": ("window",), "climb_window_top": ("window",),
+           "sit": ("window", "object", None), "hold_window_edge": ("window",),
            "attend_session": ("session",), "accompany": (None,), "listen": ("user", None), "think": (None,), "face": (None,),
            "perform": (None,), "dispatch_unit": ("point", "rect")}
-VARIANTS = ("still", "read", "tea", "ground", "rest")  # sit only; null or absent is the plain sit
 UNIT_HOLD_S = (0.3, 10)
 UNIT_TTL_S = (0.5, 30)
 TTL_S = (0.5, 120)
 BACK_ID = re.compile(r"u(?:[0-9]|[1-5][0-9]|6[0-3])")
 BACK_PLACES = ("deck_user", "hand_user")  # places only back cards take; hand_her takes only faces
-WITHIN = ("sit", "climb_window_top")  # behaviors a base clip perform may play within
+WITHIN = ("sit",)  # behaviors a base clip perform may play within
 
 
 def _clip(m):
@@ -100,14 +99,10 @@ def _behavior(m):
         problems.append(f"{UNIT_FIELDS} are only valid on dispatch_unit")
     elif "companion" in m["channels"]:
         problems.append("the companion channel is a dispatch_unit's only")
-    if m.get("variant") is not None and kind != "sit":
-        problems.append(f"variant is one of {VARIANTS} or null, and only on sit")
     if kind == "attend_session" and m.get("display_session") != (m["target"] or {}).get("display_session"):
         problems.append("attend_session names its session in display_session and target")
     if "request_end" in m["exit"] and kind != "perform":
         problems.append("request_end is in the exit of a perform only")
-    if m["trigger"].get("event") == "typing" and (m["intensity"] > TYPING_MAX or kind in MOVING):
-        problems.append("while the user types: intensity <= 0.3 and no walking or climbing")
     return problems
 
 
@@ -243,7 +238,7 @@ def check_file(data):
                     sent.get(message.get('replaces'),{}).get('facing_yaw') == message.get('facing_yaw'):
                 renewals.add(message.get("behavior_id"))
             for b in [b for b in running if message.get("replaces") and sent.get(b, {}).get("within") == message["replaces"]]:
-                del running[b]  # a clip within a sit or climb ends when it is replaced
+                del running[b]  # a clip within a sit ends when it is replaced
             channels = set(message.get("channels") or ())
             displaced = [b for b in running if b != message.get("replaces") and contends(sent.get(b, {}), message)
                          and channels & set(sent.get(b, {}).get("channels") or ())]
@@ -260,7 +255,7 @@ def check_file(data):
         elif message.get("event") == "behavior_cancel" and not released or message.get("phase") in ENDED:
             running.pop(message.get("behavior_id"), None)
             for b in [b for b in running if sent.get(b, {}).get("within") == message.get("behavior_id")]:
-                del running[b]  # a clip within a sit or climb ends with it
+                del running[b]  # a clip within a sit ends with it
         if message.get("event") == "behavior_cancel" and message.get("reason") == "exit":
             if message.get("condition") not in (sent.get(message.get("behavior_id")) or {}).get("exit", ()):
                 problems.append(f"#{i}: condition {message.get('condition')!r} is not in the behavior's exit")

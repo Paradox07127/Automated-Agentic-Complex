@@ -1,7 +1,7 @@
 // The fixtures live on 2026-10-29 with "now" frozen at 14:32:10 local time.
 import { isoWithOffset } from '../../domain/units';
 
-export { SECOND, MINUTE, HOUR, DAY } from '../../domain/units';
+export { SECOND, MINUTE, DAY } from '../../domain/units';
 
 export function at(h: number, m: number, s = 0): number {
   return new Date(2026, 9, 29, h, m, s).getTime();

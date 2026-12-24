@@ -71,7 +71,7 @@ export interface A2c {
     v: 1;
     type: 'body_action';
     at_ms: number;
-    kind: 'seat' | 'window_seat' | 'climb' | 'edge_hold' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
+    kind: 'seat' | 'window_seat' | 'edge_hold' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
     phase: 'started' | 'ended' | 'refused';
     behavior_id: string | null;
     window_id: number | null;
@@ -89,7 +89,7 @@ export interface A2c {
     blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
     places: {
       floor_seat: boolean;
-      window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean; climb: boolean }>;
+      window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean }>;
       edges: Array<{ window_id: number; generation: number; why: string | null; reach: boolean; side: 'left' | 'right' }>;
       walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
       stage?: {
@@ -417,7 +417,7 @@ export interface C2a {
     v: 1;
     type: 'keep_clear';
     id: string | null;
-    kind?: 'text_input' | 'caret' | 'control' | 'dialog' | 'banner' | 'ime' | 'near_clicks' | 'video' | 'game';
+    kind?: 'text_input' | 'caret' | 'control' | 'dialog' | 'banner' | 'ime' | 'video' | 'game';
     rects?: Array<{ x: number; y: number; w: number; h: number }>;
   };
   live_pose: {
@@ -570,7 +570,6 @@ export interface C2a {
     rects: Array<{ x: number; y: number; w: number; h: number }>;
     peek: number;
     push: number;
-    climb: number;
     rim?: { x: number; y: number };
   };
 }
@@ -627,8 +626,8 @@ const A2C: Record<string, Shape> = {
   'appearance_changed': {"type":"object","required":["v","type","id"],"properties":{"v":{"const":1},"type":{"const":"appearance_changed"},"id":{"type":"string"}}},
   'attach': {"type":"object","required":["v","type","track_id"],"properties":{"v":{"const":1},"type":{"const":"attach"},"track_id":{"type":["string","null"]},"window_id":{"type":"integer"}}},
   'behavior_receipt': {"type":"object","required":["v","type","behavior_id","phase","reason","at_ms","turn_generation"],"properties":{"v":{"const":1},"type":{"const":"behavior_receipt"},"behavior_id":{"type":"string"},"phase":{"enum":["prepared","rejected","running","completed","blocked","cancelled","expired"]},"reason":{"type":["string","null"]},"at_ms":{"type":"integer"},"turn_generation":{"type":"integer"},"detail":{"type":"string"}},"anyOf":[{"properties":{"phase":{"enum":["prepared","running","completed","cancelled","expired"]}}},{"properties":{"reason":{"type":"string"}}}]},
-  'body_action': {"type":"object","required":["v","type","at_ms","kind","phase","behavior_id","window_id","reason","from_x","to_x"],"properties":{"v":{"const":1},"type":{"const":"body_action"},"at_ms":{"type":"integer"},"kind":{"enum":["seat","window_seat","climb","edge_hold","walk","walk_back","give_way","give_way_stand","peek","turn","auto_facing"]},"phase":{"enum":["started","ended","refused"]},"behavior_id":{"type":["string","null"]},"window_id":{"type":["integer","null"]},"reason":{"type":["string","null"]},"from_x":{"type":["number","null"]},"to_x":{"type":["number","null"]}}},
-  'body_state': {"type":"object","required":["v","type","rev","at_ms","holder","blocks","places"],"properties":{"v":{"const":1},"type":{"const":"body_state"},"rev":{"type":"integer"},"at_ms":{"type":"integer"},"facing_yaw":{"type":"number"},"holder":{"enum":[null,"agent","local","user","drag","pose","give_way","seat","window_seat","edge","walk","turn"]},"blocks":{"type":"array","items":{"enum":["local_holds","body_locked:pose","body_locked:give_way","user_plays","framing_fixed","framing_locked","dragging"]}},"places":{"type":"object","required":["floor_seat","window_tops","edges","walk"],"properties":{"floor_seat":{"type":"boolean"},"window_tops":{"type":"array","items":{"type":"object","required":["window_id","generation","why","sit","climb"],"properties":{"window_id":{"type":"integer"},"generation":{"type":"integer"},"why":{"type":["string","null"]},"sit":{"type":"boolean"},"climb":{"type":"boolean"}}}},"edges":{"type":"array","items":{"type":"object","required":["window_id","generation","why","reach","side"],"properties":{"window_id":{"type":"integer"},"generation":{"type":"integer"},"why":{"type":["string","null"]},"reach":{"type":"boolean"},"side":{"enum":["left","right"]}}}},"walk":{"type":"object","required":["left_pt","right_pt","free_left","free_right"],"properties":{"left_pt":{"type":"number"},"right_pt":{"type":"number"},"free_left":{"type":"number"},"free_right":{"type":"number"}}},"stage":{"type":"object","required":["x_m","depth_m","near_m","far_m","width_m","z0_m","least_m"],"properties":{"x_m":{"type":"number"},"depth_m":{"type":"number"},"near_m":{"type":"number"},"far_m":{"type":"number"},"width_m":{"type":"number"},"z0_m":{"type":"number"},"least_m":{"type":"number"}}}}}}},
+  'body_action': {"type":"object","required":["v","type","at_ms","kind","phase","behavior_id","window_id","reason","from_x","to_x"],"properties":{"v":{"const":1},"type":{"const":"body_action"},"at_ms":{"type":"integer"},"kind":{"enum":["seat","window_seat","edge_hold","walk","walk_back","give_way","give_way_stand","peek","turn","auto_facing"]},"phase":{"enum":["started","ended","refused"]},"behavior_id":{"type":["string","null"]},"window_id":{"type":["integer","null"]},"reason":{"type":["string","null"]},"from_x":{"type":["number","null"]},"to_x":{"type":["number","null"]}}},
+  'body_state': {"type":"object","required":["v","type","rev","at_ms","holder","blocks","places"],"properties":{"v":{"const":1},"type":{"const":"body_state"},"rev":{"type":"integer"},"at_ms":{"type":"integer"},"facing_yaw":{"type":"number"},"holder":{"enum":[null,"agent","local","user","drag","pose","give_way","seat","window_seat","edge","walk","turn"]},"blocks":{"type":"array","items":{"enum":["local_holds","body_locked:pose","body_locked:give_way","user_plays","framing_fixed","framing_locked","dragging"]}},"places":{"type":"object","required":["floor_seat","window_tops","edges","walk"],"properties":{"floor_seat":{"type":"boolean"},"window_tops":{"type":"array","items":{"type":"object","required":["window_id","generation","why","sit"],"properties":{"window_id":{"type":"integer"},"generation":{"type":"integer"},"why":{"type":["string","null"]},"sit":{"type":"boolean"}}}},"edges":{"type":"array","items":{"type":"object","required":["window_id","generation","why","reach","side"],"properties":{"window_id":{"type":"integer"},"generation":{"type":"integer"},"why":{"type":["string","null"]},"reach":{"type":"boolean"},"side":{"enum":["left","right"]}}}},"walk":{"type":"object","required":["left_pt","right_pt","free_left","free_right"],"properties":{"left_pt":{"type":"number"},"right_pt":{"type":"number"},"free_left":{"type":"number"},"free_right":{"type":"number"}}},"stage":{"type":"object","required":["x_m","depth_m","near_m","far_m","width_m","z0_m","least_m"],"properties":{"x_m":{"type":"number"},"depth_m":{"type":"number"},"near_m":{"type":"number"},"far_m":{"type":"number"},"width_m":{"type":"number"},"z0_m":{"type":"number"},"least_m":{"type":"number"}}}}}}},
   'camera_gesture': {"type":"object","required":["v","type","phase","dx","dy","zoom"],"properties":{"v":{"const":1},"type":{"const":"camera_gesture"},"phase":{"enum":["began","changed","ended"]},"dx":{"type":"number"},"dy":{"type":"number"},"zoom":{"type":"number"}}},
   'captured': {"type":"object","required":["v","type","req","file","width","height"],"properties":{"v":{"const":1},"type":{"const":"captured"},"req":{"type":"integer"},"file":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"}}},
   'captured_looks': {"type":"object","required":["v","type","req","character","width","height","written"],"properties":{"v":{"const":1},"type":{"const":"captured_looks"},"req":{"type":"integer"},"character":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"},"written":{"type":"array","items":{"type":"string"}}}},

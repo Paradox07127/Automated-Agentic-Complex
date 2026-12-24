@@ -457,8 +457,6 @@ class AnnounceMixin:
                                               "trace_id": decided["trace_id"] if decided else None})
         if self.behavior is not None and announcement["kind"] in ("dispatch_done", "dispatch_failed", "session_failed"):
             self.behavior.event(announcement["kind"])
-        if self.state is not None and announcement["kind"] in ("dispatch_done", "dispatch_failed"):
-            self.state.on_event(announcement["kind"])
         if announcement["kind"] in ("dispatch_done", "dispatch_failed"):
             self._dispatch_finished(announcement)
         if announcement['kind'] in ('dispatch_done', 'session_failed'):

@@ -1,12 +1,9 @@
-// agentd wire shapes for character state, runtime, diagnostics and trace (see index.ts).
+// agentd wire shapes for runtime, diagnostics and trace (see index.ts).
 import type {
-  CharacterModelsResponse, CharacterRuntimeRequestRequest, CharacterRuntimeResponse, CharacterStateResponse,
+  CharacterModelsResponse, CharacterRuntimeRequestRequest, CharacterRuntimeResponse,
   CharacterVoiceBreezeResponse, CharacterVoiceRequestRequest, CharacterVoiceResponse, DiagStateResponse, StateResponse, TraceTurnsResponse,
   VoiceBaseResponse, VoiceModelsResponse, VoiceReferencesResponse, VoiceResetResponse, VoiceTestResultResponse,
 } from '../../bridge/agentd-routes.generated';
-
-export type WireCharacterState = CharacterStateResponse;
-
 
 /** A reasoning effort a kernel's model takes. */
 export type WireEffortLevel = NonNullable<CharacterRuntimeRequestRequest['effort']>;

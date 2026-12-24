@@ -17,12 +17,12 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | 包 | 内容 |
 |---|---|
 | `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin 和路由模块，例如 `hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`、`plugins`、`inbox`、`stack`、`voice_models`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
-| `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
+| `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
 | `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、动作与动捕服务的 HTTP 请求（`service_http`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断，连同用户是否在场和角色舞台（`user_now`），它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、早安与生日问候、工作记忆 |
-| `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
+| `character/` | 行为 tick 和她的心情（`behavior`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
@@ -65,7 +65,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 - hook token 给 hook，拿不到提交审批决定的权限。
 - ui token 给外壳，可以调 UI 路由。
-- events token 给角色进程，只能读 `GET /events`、`GET /state`、`GET /speech`、`GET /character/state`，以及生成动作的 `GET /motions/<id>/meta`、`/keys` 和 `/tracks`。
+- events token 给角色进程，只能读 `GET /events`、`GET /state`、`GET /speech`，以及生成动作的 `GET /motions/<id>/meta`、`/keys` 和 `/tracks`。
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 
@@ -119,7 +119,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会打开�
 - `--character <id>` 选启动时的角色，不给时用角色库的 `default_character`；她的包加载不了时启动后没有角色，`GET /state` 的 `not_loaded` 写着是谁和原因，外壳随后换下一个能加载的角色重启。`damaged` 列出库里每个打不开的角色包和原因，一时读不了的不算。运行中用 `POST /character` 换角色；外壳等新角色显示后才调用。agentd 不存角色，重启时由外壳传 `--character`。
 - 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就没有角色库，启动后没有角色，和空角色库一样。卡、设定和默认角色读时不改写。
 - 角色卡（`<id>/persona.json`，10 节）渲染成 system。每轮另加：用户说过或确认过的记忆、关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 token 预算），以及现场情况。
-- 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。她自己的状态偏离平常时（很困、很投入、心情离基线较远）加一句摘要。
+- 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。
 - 现场材料和低信任记忆标明是材料、不是指令。聊天历史存用户原话，选中后带上的文字另存为引用（`quote`），不算用户说的话。新会话开始时发给模型的是用户最近 8 句和回复，加上夹在其中的她主动说的话（不占这 8 句，合计最多 8000 字符，超出时去掉最早的）；不含戳她、打招呼和现成台词。
 - 会话、注意力时间线和记忆不分角色。
 

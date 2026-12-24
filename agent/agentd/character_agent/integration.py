@@ -1,4 +1,3 @@
-from collections import deque
 from datetime import datetime
 import json
 import logging
@@ -116,7 +115,6 @@ class CharacterAgentController:
                                  user_input=lambda: recent_input(server.user_now.snapshot()))
         self.looks = Looks(server)
         self._presentation_lock = threading.RLock()
-        self._role_outcomes = deque(maxlen=256)
         self.interactions = InteractionService(self.store, self._interaction_event, waiting=self._waiting_interaction)
         self.approvals = WorkApprovals(server.broker, self.store, lambda: server.egress, self._job_of,
                                        changed=self.refresh_presentation, asked=self._asked)
@@ -715,29 +713,12 @@ class CharacterAgentController:
                 self.server.feed.publish("agent_item" if 'item_id' in event else "agent_run", event)
         if event.get('phase') == 'failed' and event.get('code') == 'auth_expired':
             self.engine.check_login()
-        if owner and 'item_id' not in event and event['work_kind'] != 'semantic' and owner['character_id'] == self.server.character:
-            self._role_outcome(event)
         if event.get('phase') in ('completed', 'failed', 'cancelled', 'interrupted') and run_id in self.server._erased:
             self.store.redact_items({run_id})
         if 'item_id' not in event and event.get('type') != 'plan':
             self.refresh_presentation()
             if event.get('phase') == 'running':
                 self.engine._runtime_changed()
-
-    def _role_outcome(self, event):
-        phase, outcome = event.get('phase'), event.get('outcome')
-        kind = 'task_failed' if phase == 'failed' or phase == 'completed' and outcome == 'failed' else \
-            'task_verified' if phase == 'completed' and outcome == 'succeeded' else None
-        if kind is None or self.server.state is None or self.server.closing:
-            return
-        with self._presentation_lock:
-            if event['run_id'] in self._role_outcomes:
-                return
-            self._role_outcomes.append(event['run_id'])
-            try:
-                self.server.state.on_event(kind)
-            except Exception as exc:
-                logging.getLogger(__name__).warning('role_affect_unavailable: %s', type(exc).__name__)
 
     def _interaction_event(self, event):
         self.server.feed.publish('agent_interaction', event)

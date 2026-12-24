@@ -19,7 +19,6 @@ import support  # noqa: E402
 from support import lock_fact, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
-from character.character_state import CharacterState  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from character.judge import Judge  # noqa: E402
 from personal.rituals import Rituals
@@ -78,8 +77,6 @@ class ResetTest(unittest.TestCase):
                                      sessions=server.registry.snapshot, log=NO_LOG,
                                      judge=Judge(None))
         server.egress = EgressPolicy()
-        server.state = CharacterState(open_store(self.db), lambda cid: None)
-        server.state.use("aster")
         server.load_receipts(open_store(self.db), server._receipts_lock)
         self.thread = serve_in_thread(server)
 
@@ -93,7 +90,7 @@ class ResetTest(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
-        for db in (*(owner.db for owner in (self.server.memory, self.server.rituals, self.server.state, self.server.attention,
+        for db in (*(owner.db for owner in (self.server.memory, self.server.rituals, self.server.attention,
                                             self.server.capture.budget)), self.server.activity_db, self.server.runs):
             db.close()
 
@@ -126,8 +123,6 @@ class ResetTest(unittest.TestCase):
         server.memory.set_paused(False)
         server.attention.ingest({"ts": now, "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}})
         server.capture.budget.reserve("budget-1")
-        server.state.on_event("dispatch_done")
-        server.state.flush()
         conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
         conn.request("POST", "/say", body=json.dumps({"text": ""}).encode(),
                      headers={"Authorization": f"Bearer {UI}", "Content-Type": "application/json",

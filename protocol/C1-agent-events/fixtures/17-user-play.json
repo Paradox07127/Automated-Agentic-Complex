@@ -16,7 +16,6 @@
    "turn_generation": 5,
    "priority": 0,
    "expires_at_ms": 4102444800000,
-   "intensity": 0.5,
    "channels": [
     "full_body"
    ],
@@ -53,7 +52,6 @@
    "turn_generation": 5,
    "priority": 0,
    "expires_at_ms": 4102444800000,
-   "intensity": 0.5,
    "channels": [
     "head",
     "left_hand",
@@ -106,7 +104,6 @@
    "turn_generation": 5,
    "priority": 0,
    "expires_at_ms": 4102444800000,
-   "intensity": 0.5,
    "channels": [
     "full_body"
    ],

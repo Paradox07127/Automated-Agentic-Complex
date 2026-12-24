@@ -1,5 +1,5 @@
 {
- "description": "不合法（校验器要报错）：within 指的行为不是在跑的 sit 或 climb_window_top",
+ "description": "不合法（校验器要报错）：within 指的行为不是在跑的 sit",
  "messages": [
   {
    "event": "behavior",
@@ -16,7 +16,6 @@
    "turn_generation": 5,
    "priority": 0,
    "expires_at_ms": 4102444800000,
-   "intensity": 0.3,
    "channels": [
     "full_body"
    ],
@@ -39,7 +38,6 @@
    "turn_generation": 5,
    "priority": 0,
    "expires_at_ms": 4102444800000,
-   "intensity": 0.3,
    "channels": [
     "full_body"
    ],

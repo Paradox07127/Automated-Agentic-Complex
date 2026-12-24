@@ -16,21 +16,6 @@ export interface StateResponse {
   avatar: { visible: boolean; reason: string | null; since: string };
 }
 
-/** protocol/C6-agentd-api/schemas/character-state.json */
-export interface CharacterStateResponse {
-  character_id: string | null;
-  energy: number | null;
-  valence: number | null;
-  engagement: number | null;
-  activity: string | null;
-  labels: { energy: string; mood: string; engagement: string } | null;
-  causes: Array<{ attr: 'energy' | 'valence'; cause: string; delta: number; at: string }>;
-  affects_behavior: boolean;
-}
-
-/** protocol/C6-agentd-api/schemas/character-state-history.json */
-export interface CharacterStateHistoryResponse { items: Array<{ at: number; energy: number; valence: number; cause: string | null }> }
-
 /** protocol/C6-agentd-api/schemas/character-binding.json */
 export interface CharacterBindingResponse {
   character_id: string;
@@ -898,7 +883,6 @@ export interface DiagStateResponse {
       hold_window_edge: boolean;
       bust_framing?: boolean;
       hold_free_walks?: boolean;
-      reduce_motion?: boolean;
       window_push?: boolean;
     };
     last_receipt: { behavior_id: string; phase: string; reason: string | null; detail: string | null; at: string } | null;
@@ -913,17 +897,6 @@ export interface DiagStateResponse {
       window_tops: { usable: number; total: number };
       edges: { usable: number; total: number };
     } | null;
-    updated_at: string;
-  };
-  character_state: {
-    character_id: string | null;
-    energy: number | null;
-    valence: number | null;
-    engagement: number | null;
-    activity: string | null;
-    labels: { energy: string; mood: string; engagement: string } | null;
-    causes: Array<{ attr: 'energy' | 'valence'; cause: string; delta: number; at: string }>;
-    affects_behavior: boolean;
     updated_at: string;
   };
   interaction: { name: string; threshold: number; need_rate: number; focus_walk_probability: number; updated_at: string };
@@ -2449,7 +2422,6 @@ export interface BehaviorWindowSceneResponse {
   seq: number;
   mask: number[];
   pose: { peek: number; push: number; rim?: { x: number; y: number } };
-  drag_gesture: boolean;
   covered: null | { window_id: number; generation: number; frame: { x: number; y: number; w: number; h: number } };
   push: null | { window_id: number; generation: number; direction: number; hand_y: number };
   recheck_s: number | null;
@@ -2700,7 +2672,6 @@ export interface BehaviorCapabilitiesResponse {
     'short_walk@stage'?: string | null;
     sit?: string | null;
     hold_window_edge?: string | null;
-    climb_window_top?: string | null;
     attend_session?: string | null;
     accompany?: string | null;
     listen?: string | null;
@@ -2712,12 +2683,6 @@ export interface BehaviorCapabilitiesResponse {
     'attend_session@user'?: string | null;
     auto_facing?: string | null;
     fullscreen_give_way?: string | null;
-    'sit/still'?: string | null;
-    'sit/read'?: string | null;
-    'sit/tea'?: string | null;
-    'sit/ground'?: string | null;
-    'sit/rest'?: string | null;
-    'perform/chain'?: string | null;
   };
 }
 
@@ -2728,7 +2693,6 @@ export interface BehaviorSwitchesResponse {
   hold_window_edge: boolean;
   bust_framing?: boolean;
   hold_free_walks?: boolean;
-  reduce_motion?: boolean;
   window_push?: boolean;
   weapon_hidden?: boolean;
 }
@@ -2744,9 +2708,6 @@ export interface RunningResponse { running: Array<'reply' | 'live' | 'task' | 'c
 
 /** protocol/C6-agentd-api/schemas/avatar-visibility.json */
 export interface AvatarVisibilityResponse { visible: boolean; reason: string | null; since: string }
-
-/** protocol/C6-agentd-api/schemas/character-state-switch.json */
-export interface CharacterStateSwitchResponse { affects_behavior: boolean }
 
 /** protocol/C6-agentd-api/schemas/memory-paused.json */
 export interface MemoryPausedResponse { paused: boolean }
@@ -2826,8 +2787,6 @@ export interface EpisodeDeletedResponse { deleted: 1; facts: number }
 export interface AgentdResponses {
   'GET /health': HealthResponse;
   'GET /state': StateResponse;
-  'GET /character/state': CharacterStateResponse;
-  'GET /character/state/history': CharacterStateHistoryResponse;
   'GET /characters/:character_id/binding': CharacterBindingResponse;
   'GET /characters/:character_id/voice': CharacterVoiceResponse;
   'GET /characters/:character_id/voice/breeze': CharacterVoiceBreezeResponse;
@@ -3041,7 +3000,6 @@ export interface AgentdResponses {
   'POST /settings/changed': SettingsChangedResponse;
   'GET /running': RunningResponse;
   'PUT /avatar/visibility': AvatarVisibilityResponse;
-  'PUT /character/state/switch': CharacterStateSwitchResponse;
   'PUT /memory/paused': MemoryPausedResponse;
   'PUT /memory/facts/:fact_id/quiet': MemoryFactQuietResponse;
   'PUT /conversations/:conversation_id': ConversationResponse;
@@ -3056,7 +3014,6 @@ export interface AgentdResponses {
   'DELETE /memory': MemoryDeleteResponse;
   'DELETE /observation': ObservationDeleteResponse;
   'DELETE /blacklist': BlacklistRemoveResponse;
-  'DELETE /character/state': CharacterStateResponse;
   'DELETE /memory/facts/:fact_id': DeletedResponse;
   'DELETE /context/items/:type': ContextItemDeleteResponse;
   'DELETE /episodes/:episode_id': EpisodeDeletedResponse;
@@ -3423,7 +3380,7 @@ export interface BehaviorBodyStateRequestRequest {
   blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
   places: {
     floor_seat: boolean;
-    window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean; climb: boolean }>;
+    window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean }>;
     edges: Array<{ window_id: number; generation: number; why: string | null; side: 'left' | 'right'; reach: boolean }>;
     walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
     stage?: {
@@ -3442,7 +3399,7 @@ export interface BehaviorBodyStateRequestRequest {
 /** protocol/C6-agentd-api/schemas/behavior-body-action-request.json */
 export interface BehaviorBodyActionRequestRequest {
   at_ms: number;
-  kind: 'seat' | 'window_seat' | 'climb' | 'edge_hold' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
+  kind: 'seat' | 'window_seat' | 'edge_hold' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
   phase: 'started' | 'ended' | 'refused';
   behavior_id: string | null;
   window_id: number | null;
@@ -3463,7 +3420,12 @@ export interface BehaviorWindowSceneRequestRequest {
     her: 'free' | 'dragging' | 'dropped' | 'attached';
     attached_visible: number | null;
     window_drag: boolean;
-    front: null | { window_id: number; generation: number; fraction: number };
+    front: null | {
+      window_id: number;
+      generation: number;
+      frame: { x: number; y: number; w: number; h: number };
+      fraction: number;
+    };
     windows: Array<{
       window_id: number;
       generation: number;
@@ -3643,7 +3605,6 @@ export interface BehaviorCapabilitiesRequestRequest {
     'short_walk@stage'?: string | null;
     sit?: string | null;
     hold_window_edge?: string | null;
-    climb_window_top?: string | null;
     attend_session?: string | null;
     accompany?: string | null;
     listen?: string | null;
@@ -3655,12 +3616,6 @@ export interface BehaviorCapabilitiesRequestRequest {
     'attend_session@user'?: string | null;
     auto_facing?: string | null;
     fullscreen_give_way?: string | null;
-    'sit/still'?: string | null;
-    'sit/read'?: string | null;
-    'sit/tea'?: string | null;
-    'sit/ground'?: string | null;
-    'sit/rest'?: string | null;
-    'perform/chain'?: string | null;
   };
   body_state: {
     rev: number;
@@ -3669,7 +3624,7 @@ export interface BehaviorCapabilitiesRequestRequest {
     blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
     places: {
       floor_seat: boolean;
-      window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean; climb: boolean }>;
+      window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean }>;
       edges: Array<{ window_id: number; generation: number; why: string | null; side: 'left' | 'right'; reach: boolean }>;
       walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
       stage?: {
@@ -3705,7 +3660,6 @@ export interface BehaviorSwitchesRequest {
   hold_window_edge: boolean;
   bust_framing?: boolean;
   hold_free_walks?: boolean;
-  reduce_motion?: boolean;
   window_push?: boolean;
   weapon_hidden?: boolean;
 }
@@ -3724,9 +3678,6 @@ export type NetworkProxiesRequestRequest = Record<string, string>;
 
 /** protocol/C6-agentd-api/schemas/avatar-visibility-request.json */
 export interface AvatarVisibilityRequestRequest { visible: boolean; reason?: string | null }
-
-/** protocol/C6-agentd-api/schemas/character-state-switch.json */
-export interface CharacterStateSwitchRequest { affects_behavior: boolean }
 
 /** protocol/C6-agentd-api/schemas/memory-paused.json */
 export interface MemoryPausedRequest { paused: boolean }
@@ -3816,9 +3767,6 @@ export interface MemoryFactPatchRequestRequest { text: string; expected_version:
 
 /** protocol/C6-agentd-api/schemas/blacklist-remove-request.json */
 export interface BlacklistRemoveRequestRequest { field: 'bundle_ids' | 'app_names' | 'domains' | 'titles' | 'title_patterns' | 'mode'; value: string }
-
-/** protocol/C6-agentd-api/schemas/character-state-reset-request.json */
-export interface CharacterStateResetRequestRequest { character_id: string }
 
 /** The body type of each route with a request schema. */
 export interface AgentdRequests {
@@ -3945,7 +3893,6 @@ export interface AgentdRequests {
   'POST /settings/saved': SettingsSavedRequestRequest;
   'PUT /network/proxies': NetworkProxiesRequestRequest;
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
-  'PUT /character/state/switch': CharacterStateSwitchRequest;
   'PUT /memory/paused': MemoryPausedRequest;
   'PUT /memory/facts/:fact_id/quiet': MemoryFactQuietRequestRequest;
   'PUT /conversations/:conversation_id': ConversationUpdateRequestRequest;
@@ -3957,5 +3904,4 @@ export interface AgentdRequests {
   'PUT /characters/:character_id/binding': CharacterBindingRequestRequest;
   'PATCH /memory/facts/:fact_id': MemoryFactPatchRequestRequest;
   'DELETE /blacklist': BlacklistRemoveRequestRequest;
-  'DELETE /character/state': CharacterStateResetRequestRequest;
 }

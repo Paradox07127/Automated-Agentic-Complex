@@ -56,14 +56,6 @@
           "minLength": 1,
           "maxBytes": 512
         },
-        "climb_window_top": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
-        },
         "attend_session": {
           "type": [
             "string",
@@ -151,54 +143,6 @@
           ],
           "minLength": 1,
           "maxBytes": 512
-        },
-        "sit/still": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
-        },
-        "sit/read": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
-        },
-        "sit/tea": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
-        },
-        "sit/ground": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
-        },
-        "sit/rest": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
-        },
-        "perform/chain": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxBytes": 512
         }
       },
       "additionalProperties": false
@@ -220,8 +164,7 @@
     {
       "character_id": "birch",
       "capabilities": {
-        "sit": null,
-        "climb_window_top": "motion_missing"
+        "sit": null
       },
       "body_state": null
     }

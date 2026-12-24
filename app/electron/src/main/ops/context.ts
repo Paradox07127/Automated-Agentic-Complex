@@ -104,8 +104,6 @@ export interface OpsContext {
   dropped: ReadonlyMap<string, string>;
   /** Her hover buttons are open. */
   dockOpen(): boolean;
-  /** The system asks for less motion. */
-  reducedMotion(): boolean;
   /** The programs `open.runInTerminal` runs; absent runs them for real. */
   commands?: Commands;
   /** The character library and agentd's tools. */

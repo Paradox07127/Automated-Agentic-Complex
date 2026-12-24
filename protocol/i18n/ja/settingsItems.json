@@ -25,7 +25,6 @@
     "touch_regions": "タッチへの反応",
     "cheek_pinch": "ほっぺつまみ",
     "greet_on_resume": "スリープ・ロック解除時にあいさつ",
-    "state_affects_behavior": "オペレーターの状態を行動に反映",
     "hide_on_screen_capture": "画面収録・共有中は非表示",
     "switch_title": "オペレーター切り替え時のタイトル演出",
     "interaction_preset": "自発的な交流の頻度",

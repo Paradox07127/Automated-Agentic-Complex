@@ -7,6 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character import routine  # noqa: E402
+from character.behavior import Behavior  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
@@ -36,6 +37,36 @@ class GuardTest(unittest.TestCase):
                 self.assertFalse({"guard", "fly"} & set(names))
 
 
+class ClockTest(unittest.TestCase):
+    """How tired she is follows the hour, her mood the last result alone."""
+
+    def test_at_one_at_night_she_yawns_and_sleeps_after_half_the_absence(self):
+        for hour, yawns, asleep in ((1, True, True), (14, False, False)):
+            with self.subTest(hour=hour):
+                r, start = Routine(rng=random.Random(4)), support.local(19, hour)
+                urges = set()
+                for minute in range(60):
+                    r.advance(start + minute * 60, sitting=False)
+                    urges.add(r.urge(False))
+                self.assertEqual("yawn" in urges, yawns)
+                self.assertEqual(routine.sleep_cause(start, routine.SLEEP_AFTER_TIRED), "absence" if asleep else None)
+
+    def test_the_last_result_holds_her_mood_for_twenty_minutes(self):
+        for hour in (14, 1):
+            with self.subTest(hour=hour):
+                now = support.local(19, hour)
+                b = Behavior(lambda *_: None, lambda *_: None, routine=Routine(), clock=lambda: now)
+                self.assertEqual(b.mood(), "normal")
+                for kind, mood in (("session_failed", "low"), ("session_done", "happy")):
+                    b.event(kind)
+                    self.assertEqual(b.mood(), mood)
+                self.assertEqual([b.reaction(now), b.reaction(now), b.reaction(now)], ["sad", "happy", None])
+                now += 19 * 60
+                self.assertEqual(b.mood(), "happy")
+                now += 2 * 60
+                self.assertEqual(b.mood(), "normal")
+
+
 class DayTest(unittest.TestCase):
     """A day with an injected clock: Spatial plays her routine; the host is a no-op that lets behaviors run out."""
 
@@ -45,23 +76,25 @@ class DayTest(unittest.TestCase):
         return Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
                        rng=rng, routine=Routine(rng=rng))
 
-    def test_she_climbs_a_window_only_while_it_is_open_and_the_user_is_not_busy(self):
-        tops = [{"window_id": 202, "generation": 1, "sit": True, "climb": True, "why": None}]
+    def test_she_goes_up_on_a_window_only_while_it_is_open_and_the_user_is_not_busy(self):
+        tops = [{"window_id": 202, "generation": 1, "sit": True, "why": None}]
         for barrier in (None, "typing", "fullscreen", "user_speaking", "closed", "disabled"):
             with self.subTest(barrier=barrier):
                 sp = self.spatial(random.Random(3))
-                sp.capabilities = {"climb_window_top": None}
+                sp.capabilities = {"sit": None}
                 sp.body_state.update({**test_spatial.BODY, "places": {**test_spatial.BODY["places"], "window_tops": tops}})
-                sp.window_climb({"window_id": 202, "generation": 1})
+                sp.window_rim({"window_id": 202, "generation": 1})
                 self.now += 2
                 if barrier in ("typing", "fullscreen", "user_speaking"):
                     self.s[barrier] = True
                 elif barrier == "closed":
-                    sp.window_climb(None)
+                    sp.window_rim(None)
                 elif barrier == "disabled":
                     sp.set_switches({**spatial.DEFAULT_SWITCHES, "sit_window_top": False})
                 sp.poll()
-                self.assertEqual("climb_window_top" in [row["type"] for row in sp.running()], barrier is None)
+                self.assertEqual([m["target"]["window_id"] for m in self.registry.intents_since(0)
+                                  if m.get("type") == "sit" and m["target"]],
+                                 [202] if barrier is None else [])
 
 
 if __name__ == "__main__":

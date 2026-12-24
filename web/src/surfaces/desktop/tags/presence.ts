@@ -40,7 +40,6 @@ const ACTIVITY_LABEL = {
   sit: 'surfaces:presence.activity.sit',
   observe: 'surfaces:presence.activity.observe',
   short_walk: 'surfaces:presence.activity.walk',
-  climb_window_top: 'surfaces:presence.activity.climb',
   lean: 'surfaces:presence.activity.lean',
 } as const;
 

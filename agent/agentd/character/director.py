@@ -5,14 +5,12 @@ import math
 
 import c1
 from character.behavior import POINTS
-from character.character_state import INTENSITY
-from character.routine import ACTS
+from character.routine import ACTS, WINDOW_TOP
 from observation.body_state import settled
 from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
 
 LOG = logging.getLogger(__name__)
-SEATED = ("sit", "climb_window_top")
 # protocol/ids.json surfaces.dock_window_id
 DOCK_WINDOW_ID = 2147483647
 MOVES = ("attend", "quiet", "hard", "routine", "idle")
@@ -29,12 +27,11 @@ STILL = ("typing", "gaming")
 EYES = ("eyes", "head")
 TICKED = {"idle": (("full_body",), ("speech_start",)),
           "observe": (EYES, ("focus_change", "target_gone")),
-          "short_walk": (("full_body",), ("user_typing", "user_drag", "speech_start")),
+          "short_walk": (("full_body",), ("user_drag",)),
           "sit": (("full_body", "contact"), ("target_gone", "user_drag")),
-          "hold_window_edge": (("full_body", "contact"), ("target_gone", "user_drag")),
-          "climb_window_top": (("full_body", "contact"), ("user_typing", "target_gone", "user_drag"))}
-CLIMB_SETTLE = 1.5  # seconds the rim must have been near
-CLIMB_LEASE = 6.0  # the Companion only renews while the edge remains usable
+          "hold_window_edge": (("full_body", "contact"), ("target_gone", "user_drag"))}
+RIM_SETTLE = 1.5  # seconds the rim must have been near
+RIM_LEASE = 6.0  # the Companion only renews while the edge remains usable
 POSTURE = ("full_body", "contact")
 REST_EXITS = ("speech_start", "session_state", "user_typing", "user_drag")
 TYPING_GLANCE = 3.0  # seconds
@@ -47,8 +44,7 @@ STAGE_SHARE = 0.25  # share of her other short walks that go to a spot of the st
 SPOT_ACROSS = 0.8  # how far to either side a drawn spot lies, in shares of half the ground's width at its depth
 SPOT_DEPTH = 2.5  # metres behind the front line a drawn spot lies at most
 SPOT_NEAR = 0.5  # metres on the ground from her within which a drawn spot is drawn once more
-EDGE_PAUSE = 1.5  # seconds typing stays off before the edge walk starts
-PARKED = c1.MOVING + ("hold_window_edge",)
+PARKED = ("short_walk", "hold_window_edge")
 RETURN_FACE = 10.0  # seconds she faces the user on a return
 SEATED_POSTURES = ("sit", "floor", "lie")
 THINK_SPELL = (60.0, 120.0)  # seconds she thinks while a session works before a relax spell, uniform
@@ -84,20 +80,20 @@ UNIT_POINT_HOLD = 1.0  # seconds of a unit's point once it arrived, after which 
 UNIT_PRESS_HOLD = 0.3  # seconds of a press's hold, C1's least
 
 
-def _spec(kind, target, source, event, priority, channels, exits, intensity, lifetime, display_session=None,
-          turn_id=None, variant=None):
+def _spec(kind, target, source, event, priority, channels, exits, lifetime, display_session=None,
+          turn_id=None, act=None):
     spec = {"type": kind, "target": target, "trigger": {"source": source, "event": event},
             "display_session": display_session, "turn_id": turn_id, "priority": priority, "channels": list(channels),
-            "exit": list(exits), "intensity": intensity, "lifetime": lifetime}
-    if kind == "sit" and variant is not None:
-        spec["variant"] = variant
+            "exit": list(exits), "lifetime": lifetime}
+    if act is not None:
+        spec["seat_act"] = act
     return spec
 
 
 def _key(spec):
     return (spec["type"], json.dumps(spec["target"], sort_keys=True), spec["trigger"]["source"],
             spec["trigger"]["event"], spec["display_session"], spec["turn_id"], spec.get('facing_yaw'),
-            spec.get("layer"), json.dumps(spec.get("clip"), sort_keys=True), spec.get("act"))
+            spec.get("layer"), json.dumps(spec.get("clip"), sort_keys=True), spec.get("seat_act"))
 
 
 def _asked(spec):
@@ -136,7 +132,7 @@ def _window_of(target):
 
 
 def _identity(spec):
-    return spec["type"], spec["trigger"]["event"], _target_key(spec["type"], spec["target"]), spec.get("variant")
+    return spec["type"], spec["trigger"]["event"], _target_key(spec["type"], spec["target"]), spec.get("seat_act")
 
 
 def _guided(record):
@@ -181,9 +177,8 @@ def _same_place(a, b):
 
 
 class Director:
-    def __init__(self, port, rng, routine, state, interaction):
-        self.port, self.rng = port, rng
-        self.routine, self.state, self.interaction = routine, state, interaction
+    def __init__(self, port, rng, routine, interaction):
+        self.port, self.rng, self.routine, self.interaction = port, rng, routine, interaction
         self.parked = lambda on: None
         self.arrived = lambda place, on_way=False, unit=False, why=None: None
         self._rows = set()
@@ -193,11 +188,10 @@ class Director:
         # scope -> (_key or None for any, why, context): an intent in scope is held back while _lasts
         self._latched = {}
         self.level = None
-        self._window_climb = None
+        self._rim = None  # ((window_id, generation) she stands behind, clock time it was first and last near)
         self._focus = None  # {window_id, since, moved: None until it stays FOCUS_SETTLE}
         self._settled = None
         self._edge = None  # from quiet entry until it ends: {pending, walk: the edge walk's id or None, parked}
-        self._typing_off = -math.inf  # clock time typing was last seen off after being on
         self._dropped_at = -math.inf  # clock time the user's last drag of her ended
         self._steps = 0
         # kept until one runs: a target drawn at each poll would never match the one refused
@@ -246,20 +240,20 @@ class Director:
     def set_interaction(self, interaction):
         self.interaction = interaction
 
-    def window_climb(self, target, now):
+    def window_rim(self, target, now):
         if target is None:
-            self._window_climb = None
+            self._rim = None
             return
         key = (target["window_id"], target["generation"])
-        previous = self._window_climb
-        first = previous[1] if previous and previous[0] == key and now - previous[2] <= CLIMB_LEASE else now
-        self._window_climb = (key, first, now)
+        previous = self._rim
+        first = previous[1] if previous and previous[0] == key and now - previous[2] <= RIM_LEASE else now
+        self._rim = (key, first, now)
 
     def dropped(self, now):
         self._dropped_at = now
 
     def reset(self):
-        self._window_climb = None
+        self._rim = None
         self._given = self._shown = self._one_shot = None
         self._no_unit = False
 
@@ -283,14 +277,6 @@ class Director:
         return {"parked": bool(self._edge and self._edge["parked"]),
                 "edge_pending": bool(self._edge and self._edge["pending"])}
 
-    def on_sent(self, behavior_id, spec, renewal, now):
-        if self.state is not None and not spec.get("chosen"):
-            if renewal:
-                self.state.advance(now)
-            else:
-                self.state.on_event("behavior_sent", behavior_id=behavior_id, type=spec["type"],
-                                    priority=spec["priority"])
-
     def on_dropped(self, record, why):
         if why != "replaced":
             self._rows.discard(record["behavior"]["behavior_id"])
@@ -310,9 +296,6 @@ class Director:
         elif target is not None and (target["kind"] == "step" or target == self._step) and outcome != "rejected":
             self._steps += 1
             self._step = None
-        if self.state is not None and record["state_id"] is not None:
-            self.state.on_event("behavior_ended", behavior_id=record["state_id"],
-                                type=record["behavior"]["type"], outcome=outcome)
         renewed = self.port.records.get(record["behavior"]["replaces"])
         if outcome == "rejected" and renewed is not None and _key(renewed["spec"]) == _key(record["spec"]):
             self._hand_over(behavior_id, renewed["behavior"]["behavior_id"])
@@ -324,7 +307,7 @@ class Director:
             self.routine.withdraw()
         if outcome == "rejected" and record["spec"]["trigger"]["source"] == "tick" and "motion" in record["spec"]:
             self._fidget_owed = True
-        if outcome == "interrupted" and reason == "covered" and record["behavior"]["type"] in SEATED \
+        if outcome == "interrupted" and reason == "covered" and record["behavior"]["type"] == "sit" \
                 and target is not None:
             self._latch(record["spec"], "covered")
         edge = self._edge
@@ -389,13 +372,9 @@ class Director:
     def poll(self, s, now, facts=None):
         self._loop_end = None
         self._follow_guide(now)
-        sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
+        sitting = any(r["behavior"]["type"] == "sit" for r in self.port.active.values())
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
                              rate=self.interaction.need_rate, typing=s["typing"])
-        if s["typing"]:
-            self._typing_off = None
-        elif self._typing_off is None:
-            self._typing_off = now
         seated = self.port.posture() in SEATED_POSTURES
         if facts is not None:
             facts = {**facts, "needs_user": _needs_user(s), "fullscreen": s["fullscreen"]}
@@ -447,7 +426,7 @@ class Director:
             self._renew(s, now, (event,), thinking)
             self._row(event, s, now)
             self._focus_walk(s, now)
-            if not self._climb_from_cover(s, now):
+            if not self._sit_from_cover(s, now):
                 self._follow_routine(s, now, False, facts, seated, thinking)
             self._typing_nod()
             if self.routine.plan is None and not any(r["spec"]["trigger"]["source"] == "tick"
@@ -532,10 +511,10 @@ class Director:
 
     def _held(self, spec, s, now, slot=None):
         """Why spec may not be sent now, or None."""
-        kind, target, variant = spec["type"], spec["target"], spec.get("variant")
+        kind, target = spec["type"], spec["target"]
         if self.port.running_key(_key(spec)):
             return "running"
-        why = self._barred(kind, target, now, variant, _asked(spec), _key(spec))
+        why = self._barred(kind, target, now, _asked(spec), _key(spec))
         if why is not None:
             return why
         scopes = [("sent", slot)] if slot is not None else []
@@ -550,14 +529,14 @@ class Director:
             del self._latched[scope]
         return None
 
-    def _barred(self, kind, target, now, variant=None, asked=None, key=None):
-        if self.port.unsupported(kind, target, variant, asked):
+    def _barred(self, kind, target, now, asked=None, key=None):
+        if self.port.unsupported(kind, target, asked):
             return "unsupported"
-        if self.port.busy_on(kind, target, now, key):
+        if self.port.busy_on(kind, target, key):
             return "busy"
-        if kind in SEATED and now - self._dropped_at < AFTER_DROP_STAND:
+        if kind == "sit" and now - self._dropped_at < AFTER_DROP_STAND:
             return "dropped"
-        return "stood" if kind in SEATED and now < self._stand_until else None
+        return "stood" if kind == "sit" and now < self._stand_until else None
 
     def _latch(self, spec, reason):
         kind, target = spec["type"], spec["target"]
@@ -652,42 +631,37 @@ class Director:
             return False
         return self.ambient.play(lambda spec: self.port.submit(spec, s, now)[:2])
 
-    def _climb_from_cover(self, s, now):
-        hint = self._window_climb
-        kind = "climb_window_top"
-        capabilities = self.port.capabilities
-        if (hint is None or capabilities is None or kind not in capabilities
-                or now - hint[1] < CLIMB_SETTLE or now - hint[2] > CLIMB_LEASE
+    def _sit_from_cover(self, s, now):
+        """From behind a window she sits on its top."""
+        rim, capabilities = self._rim, self.port.capabilities
+        if (rim is None or capabilities is None or now - rim[1] < RIM_SETTLE or now - rim[2] > RIM_LEASE
                 or self.port.stage() != "normal" or self.port.body_taken() or self.port.performing() or _speech(s)
                 or self._meeting or s.get("activity") == "gaming"
                 or self.routine.plan is not None and self.routine.plan["name"] != "idle"
                 or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
                        and (r["behavior"]["type"] != "idle" or r["behavior"]["priority"] > 0 or r.get("exiting"))
                        for r in self.port.active.values())
-                or not self.routine.wants("window_top")):
+                or not self.routine.wants(WINDOW_TOP)):
             return False
-        target = _window(hint[0][0])
-        if not self._free(s, now, kind, target):
+        target = _window(rim[0][0])
+        if not self._free(s, now, "sit", target):
             return False
-        channels, exits = TICKED[kind]
-        admitted, _, behavior_id = self._offer(
-            _spec(kind, target, "tick", "window_rim", 0, channels, exits, 0.55, 90.0), s, now)
+        channels, exits = TICKED["sit"]
+        admitted, _, behavior_id = self._offer(_spec("sit", target, "tick", "window_rim", 0, channels, exits, 90.0), s, now)
         if admitted:
-            self.routine.take(now, "window_top", behavior_id)
+            self.routine.take(now, WINDOW_TOP, behavior_id)
         return admitted
 
     def _edge_walk(self, s, now):
         edge = self._edge
-        if edge is None or not edge["pending"] \
-                or self._typing_off is None or now - self._typing_off < EDGE_PAUSE:
+        if edge is None or not edge["pending"]:
             return
-        spec = _spec("short_walk", dict(EDGE), "decision", "stage_quiet", 0, ("full_body",), ("user_drag",), 0.5,
-                     60.0)
+        spec = _spec("short_walk", dict(EDGE), "decision", "stage_quiet", 0, ("full_body",), ("user_drag",), 60.0)
         types = {r["behavior"]["type"] for r in self.port.active.values()}
         parked = "seated" if self.port.posture() in SEATED_POSTURES \
             else "holding_edge" if "hold_window_edge" in types \
             else "unsupported" if self.port.unsupported("short_walk", EDGE) \
-            else "switch_off" if self.port.forbidden("short_walk", EDGE, False) else None
+            else "switch_off" if self.port.forbidden("short_walk", EDGE) else None
         if parked is not None:
             edge.update(pending=False, parked=True)
             self.parked(True)
@@ -776,7 +750,7 @@ class Director:
         if found is not None and _moved(scene, found[1], guiding["place"]):
             found = None
         target = _window(guiding["place"]["window_id"]) if found is None else {"kind": "point", **found[0]}
-        look = _spec("observe", target, *GUIDE, GUIDE_PRIORITY, EYES, GUIDE_EXITS, 0.3, GUIDE_LOOK)
+        look = _spec("observe", target, *GUIDE, GUIDE_PRIORITY, EYES, GUIDE_EXITS, GUIDE_LOOK)
         self._offer(look, s, now)
         return look, scene, found
 
@@ -814,11 +788,10 @@ class Director:
         mine = not guiding["walked"]
         away = abs(spot["x"] - here) > body["w"] * NEAR and abs(stand - here) > body["w"] * NEAR \
             or bool(span) and abs(spot["x"] - here) >= span * FAR
-        kept = [r["behavior"]["type"] for r in active if r["behavior"]["type"] in PARKED + SEATED
+        kept = [r["behavior"]["type"] for r in active if r["behavior"]["type"] in PARKED + ("sit",)
                 and (_guided(r) or r["behavior"]["type"] != "short_walk")]
         if not seated and kept:
-            if mine and away and any(r["behavior"]["type"] in ("hold_window_edge", "climb_window_top")
-                                     for r in active):
+            if mine and away and any(r["behavior"]["type"] == "hold_window_edge" for r in active):
                 guiding["beyond"] = True
             return None if set(kept) == {"hold_window_edge"} else False
         if not mine or scene["her"] not in ("free", "attached"):
@@ -826,7 +799,7 @@ class Director:
         target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": window["display_id"]}
         seat = self.leavable() if seated else None
         if not span or scene["her"] == "attached" or seated and seat is None \
-                or not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target, False):
+                or not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target):
             guiding["beyond"] = away
             return stays
         least = body["w"] * NEAR if guiding["first"] else span * STAY
@@ -836,15 +809,13 @@ class Director:
         if not places["walk"]["left_pt"] <= stand <= places["walk"]["right_pt"]:
             guiding["beyond"] = away
             return stays
-        if self.port.forbidden("short_walk", target, s["typing"]):
-            return False
         if seat is not None:
             self.port.cancel(seat, "expired", "_guide_walk")
             self._rose = {"sit": seat, "stood": False}
             self.arrived(guiding["place"], on_way=True)
             return False
         admitted, reason, _ = self._offer(_spec("short_walk", target, *GUIDE, GUIDE_PRIORITY, ("full_body",),
-                                                GUIDE_EXITS, 0.5, GUIDE_WALK), s, now)
+                                                GUIDE_EXITS, GUIDE_WALK), s, now)
         guiding["walked"] = admitted
         if admitted:
             self.arrived(guiding["place"], on_way=True)
@@ -855,7 +826,7 @@ class Director:
         """Her floor sit when she can stand up from it now (later: or once what plays over it ends), else None."""
         pack = self.port.chooser.pack if self.port.chooser is not None else None
         end = (pack.seat_use or {}).get("exit") if pack is not None else None
-        sit = next((r for r in self.port.active.values() if r["behavior"]["type"] in SEATED), None)
+        sit = next((r for r in self.port.active.values() if r["behavior"]["type"] == "sit"), None)
         if self._rose is not None or end not in (pack.lengths if pack is not None else ()) \
                 or pack.posture(end) != "stand" or sit is None or sit["behavior"]["target"] is not None \
                 or sit.get("exiting") or not later and (sit["phase"] != "running" or self.port.performing()):
@@ -873,7 +844,7 @@ class Director:
         place = self._guiding["place"]
         press = bool(place.get("act"))
         spec = _spec("dispatch_unit", _spot_rect(scene, window, place["rect"]), *GUIDE, GUIDE_PRIORITY, UNIT_CHANNELS,
-                     UNIT_EXITS, 0.5, UNIT_TTL)
+                     UNIT_EXITS, UNIT_TTL)
         spec.update(act="press" if press else "point", hold_s=UNIT_PRESS_HOLD if press else UNIT_POINT_HOLD,
                     returns=press, ttl_s=UNIT_TTL)
         admitted, _, behavior_id = self._offer(spec, s, now)
@@ -916,7 +887,7 @@ class Director:
         clip = {"id": start, **({"chain": chain} if chain else {}), **({"hold": hold} if hold else {}),
                 **({"hold_s": {c: round(t, 3) for c, t in timed.items()}} if timed else {})}
         lifetime = ttl_s or sum(pack.lengths[c] + timed.get(c, 0.0) for c in [start] + chain) + ONE_SHOT_WAIT
-        spec = _spec("perform", None, *GUIDE, GUIDE_PRIORITY, c1.LAYER_CHANNELS["base"], exits, 0.5, lifetime)
+        spec = _spec("perform", None, *GUIDE, GUIDE_PRIORITY, c1.LAYER_CHANNELS["base"], exits, lifetime)
         spec.update(clip=clip, layer="base", **({"ttl_s": ttl_s} if ttl_s else {}),
                     blend_s=round(min(pack.blend_in.get(start, pack.crossfade), c1.BLEND_S[1]), 3))
         return self._offer(spec, s, now)
@@ -941,16 +912,13 @@ class Director:
         return admitted
 
     def _rest(self, s, now):
-        if s["fullscreen"] or self.port.forbidden("sit", None, s["typing"]) or not self._reachable("sit", None) \
+        if s["fullscreen"] or self.port.forbidden("sit", None) or not self._reachable("sit", None) \
                 or not self.resting(s, now):
             return None
-        rest = self.port.capabilities is not None and self.port.capabilities.get("sit/rest") is None \
-            and not self.port.unsupported("sit", None, "rest")
-        return _spec("sit", None, "user", "rest", 1, POSTURE, REST_EXITS, 0.1, 600.0,
-                     variant="rest" if rest else None)
+        return _spec("sit", None, "user", "rest", 1, POSTURE, REST_EXITS, 600.0, act="rest")
 
     def _look(self, s, now, window_id, source, event, seconds, exits=("focus_change", "target_gone")):
-        return self._offer(_spec("observe", _window(window_id), source, event, 1, EYES, exits, 0.3, seconds), s, now)
+        return self._offer(_spec("observe", _window(window_id), source, event, 1, EYES, exits, seconds), s, now)
 
     def resting(self, s, now):
         return self._asleep and not _speech(s) and not s["typing"]
@@ -1004,29 +972,29 @@ class Director:
     def _event(self, s, seated):
         """The highest event row that holds now, or None."""
         if s["fullscreen"]:
-            return _spec("idle", None, "session", "fullscreen", 3, ("full_body",), ("focus_change",), 0.2, 600.0)
+            return _spec("idle", None, "session", "fullscreen", 3, ("full_body",), ("focus_change",), 600.0)
         if s["user_speaking"]:
-            return _spec("listen", {"kind": "user"}, "user", "speech_start", 2, EYES, ("speech_end",), 0.4, 120.0)
+            return _spec("listen", {"kind": "user"}, "user", "speech_start", 2, EYES, ("speech_end",), 120.0)
         if s['session'] is not None and s['session'].startswith('role:') and \
                 s['state'] in ('awaiting_input', 'awaiting_approval'):
             return _spec('listen', {'kind': 'user'}, 'agent', 'session_state:' + s['state'], 1, EYES,
-                         ('session_state',), .3, 300.0, display_session=s['session'])
+                         ('session_state',), 300.0, display_session=s['session'])
         if s["speaking"]:
             spec = _spec("think", None, "speech", "turn_start", 2, EYES, ("speech_start", "session_state"),
-                         0.4, 120.0, turn_id=s["line_id"])
+                         120.0, turn_id=s["line_id"])
             if trace := s.get("turn_trace"):
                 spec.update(zip(("trace_id", "trace_turn_id", "trace_epoch"), trace))
             return spec
         if s["typing"]:
-            return _spec("accompany", None, "user", "typing", 2, EYES, ("focus_change",), 0.2, 600.0)
+            return _spec("accompany", None, "user", "typing", 2, EYES, ("focus_change",), 600.0)
         session, state = s["session"], s["state"]
         if session is not None and state in ATTEND:
             toward = session in s["related"] and not (seated and _needs_user(s))
             target = {"kind": "session", "display_session": session, "window_id": s["window_id"] if toward else None}
             return _spec("attend_session", target, "session", f"session_state:{state}", 1, EYES, ("session_state",),
-                         0.5, 300.0, display_session=session)
+                         300.0, display_session=session)
         if session is not None and state in ACCOMPANY:
-            return _spec("accompany", None, "session", f"session_state:{state}", 1, EYES, ("session_state",), 0.2,
+            return _spec("accompany", None, "session", f"session_state:{state}", 1, EYES, ("session_state",),
                          600.0, display_session=session)
         return None
 
@@ -1039,17 +1007,19 @@ class Director:
                     or record.get("exiting"):
                 continue
             if (_key(spec) in keys or seat and behavior["type"] == "sit") \
-                    and not self.port.busy_on(behavior["type"], behavior["target"], now, _key(spec)):
+                    and not self.port.busy_on(behavior["type"], behavior["target"], _key(spec)):
                 admitted, _, renewal = self.port.submit(spec, s, now, renews=record)
                 if admitted:
                     self._hand_over(behavior["behavior_id"], renewal)
 
     def _free(self, s, now, kind, target):
-        if self._barred(kind, target, now) or self.port.forbidden(kind, target, s["typing"]) \
+        own = kind in PARKED or kind == "sit" and target is not None
+        if self._barred(kind, target, now) or self.port.forbidden(kind, target) \
+                or self.port.typing_bars(_spec(kind, target, "tick", None, 0, (), (), None), s) \
                 or self._target_held(kind, target) \
                 or kind in PARKED and self._edge is not None \
-                or self.port.switches.get("hold_free_walks") \
-                and (kind in PARKED or kind == "sit" and target is not None) \
+                or own and self.port.gave_way(now) \
+                or own and self.port.switches.get("hold_free_walks") \
                 or not self._reachable(kind, target):
             return False
         channels = set(TICKED[kind][0])
@@ -1064,37 +1034,33 @@ class Director:
 
     def _reachable(self, kind, target):
         places = self.port.body_state.places
-        if places is None or kind not in ("sit", "climb_window_top", "hold_window_edge"):
+        if places is None or kind not in ("sit", "hold_window_edge"):
             return True
         if kind == "sit" and target is None:
             return places["floor_seat"]
         if kind == "hold_window_edge":
             return any(e["window_id"] == target["window_id"] and e["side"] == target["side"] and e["reach"]
                        for e in places["edges"])
-        flag = "sit" if kind == "sit" else "climb"
-        return any(t["window_id"] == target["window_id"] and t[flag] for t in places["window_tops"])
+        return any(t["window_id"] == target["window_id"] and t["sit"] for t in places["window_tops"])
 
     def _target_held(self, kind, target):
         latch = self._latched.get(("target", _target_key(kind, target)))
         return latch is not None and self._lasts(latch[1], latch[2], None)
 
-    def _tick_spec(self, kind, target, event, lifetime, variant):
+    def _tick_spec(self, kind, target, event, lifetime, act):
         channels, exits = TICKED[kind]
         if kind == "hold_window_edge":
             channels = ("full_body", f"{target['side']}_hand", "contact")
-        intensity = INTENSITY if self.state is None else self.state.intensity_range()
-        if variant is not None and (not self.port.capable(kind, target, variant)
-                                    or self.port.unsupported(kind, target, variant)):
-            variant = None
-        return _spec(kind, target, "tick", event, 0, channels, exits, round(self.rng.uniform(*intensity), 2), lifetime,
-                     variant=variant)
+        return _spec(kind, target, "tick", event, 0, channels, exits, lifetime, act=act)
 
     def _choices(self, s, now):
         window_id = s["window_id"]
         places = self.port.body_state.places
-        roomy = [side for side in ("left", "right") if places is None or places["walk"][f"free_{side}"] > 0]
+        roomy = [side for side in ("left", "right") if (places is None or places["walk"][f"free_{side}"] > 0)
+                 and not (s["typing"] and self.port.crosses_front({"kind": "step", "side": side}))]
         stage = self._stage()
-        if not self._step or (stage is None if self._step["kind"] == "stage" else self._step["side"] not in roomy):
+        if not self._step or (stage is None or s["typing"] and self.port.crosses_front(self._step)
+                              if self._step["kind"] == "stage" else self._step["side"] not in roomy):
             returns = (self._steps + 1) % RETURN_EVERY == 0
             if stage is not None and (returns or not roomy or self.rng.random() < STAGE_SHARE):
                 self._step = self._draw_spot(stage, returns)
@@ -1104,16 +1070,16 @@ class Director:
                 self._step = roomy and {"kind": "step", "side": self.rng.choice(roomy),
                                         "strides": round(self.rng.uniform(*STRIDES), 2), "returns": returns}
         targets = {"idle": [None], "observe": [], "short_walk": [dict(self._step)] if self._step else [],
-                   "sit": [None], "hold_window_edge": [], "climb_window_top": []}
+                   "sit": [None], "hold_window_edge": []}
         if window_id is not None:
             targets["observe"].append(_window(window_id))
             targets["sit"].append(_window(window_id))
             sides = ("left", "right") if self.port.body_state.known else (self.rng.choice(("left", "right")),)
             targets["hold_window_edge"] += [_window(window_id, side) for side in sides]
-            targets["climb_window_top"].append(_window(window_id))
         if places is not None and any(t["window_id"] == DOCK_WINDOW_ID for t in places["window_tops"]):
             targets["sit"].append(_window(DOCK_WINDOW_ID))
-        return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
+        free = {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
+        return {**free, WINDOW_TOP: [t for t in free["sit"] if _window_of(t) == window_id is not None]}
 
     def _stage(self):
         """The body_state's stage while she can walk to its spots, else None."""
@@ -1135,7 +1101,7 @@ class Director:
         if plan is not None:
             record = self._playing()
             if record is not None:
-                if self.routine.doing(now) or keep_seat and record["behavior"]["type"] in SEATED:
+                if self.routine.doing(now) or keep_seat and record["behavior"]["type"] == "sit":
                     plan["end"] = None
                     return
                 if plan["end"] is None:
@@ -1151,13 +1117,11 @@ class Director:
         moment = self._moment(s, working, seated, present)
         waiting = self._waiting
         if waiting is not None and waiting[0] == moment and (waiting[1] is None or self.port.busy_on(
-                waiting[1]["type"], waiting[1]["target"], now, _key(waiting[1]))):
+                waiting[1]["type"], waiting[1]["target"], _key(waiting[1]))):
             return
         self._waiting = None
-        if self.state is not None:
-            self.state.advance(now)
         choices = self._choices(s, now)
-        picked = self.routine.choose(now, [kind for kind in TICKED if choices[kind]],
+        picked = self.routine.choose(now, [kind for kind, found in choices.items() if found],
                                      {"activity": s.get("activity"), "working": working, "seated": seated,
                                       "present": present, "failed": s["failed"], "guard": self.port.offers("guard"), "music": s.get("music")})
         if picked is None:
@@ -1165,7 +1129,8 @@ class Director:
             return
         name, act, seconds = picked
         target = self.rng.choice(choices[act.kind])
-        spec = self._tick_spec(act.kind, target, f"routine:{name}", seconds + LOOP_WAIT, act.variant)
+        spec = self._tick_spec("sit" if act.kind == WINDOW_TOP else act.kind, target, f"routine:{name}", seconds + LOOP_WAIT,
+                               act.seat)
         admitted, reason, behavior_id = self._offer(spec, s, now)
         if not admitted:
             self.routine.end(now)
@@ -1210,6 +1175,6 @@ class Director:
             channels, exits = TICKED["short_walk"]
             admitted, _, behavior_id = self._offer(
                 _spec("short_walk", target, "user", "focus_change", 0, channels, exits,
-                      round(self.rng.uniform(0.4, 0.7), 2), self.rng.uniform(60.0, 180.0)), s, now)
+                      self.rng.uniform(60.0, 180.0)), s, now)
             if admitted:
                 self.routine.take(now, "walk", behavior_id)

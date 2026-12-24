@@ -25,7 +25,6 @@
      "turn_generation": 3,
      "priority": 0,
      "expires_at_ms": 1760900061000,
-     "intensity": 0.6,
      "channels": [
       "full_body",
       "left_hand",
@@ -54,7 +53,6 @@
      "turn_generation": 3,
      "priority": 2,
      "expires_at_ms": 1760900061000,
-     "intensity": 0.3,
      "channels": [
       "eyes",
       "head",

@@ -69,8 +69,7 @@ def start(server, store_db):
                                  work_allowed=lambda row: work_row_allowed(server, row),
                                  look=lambda app: server.spatial.computer_use(
                                      app, server.attention.front_window(app) if server.attention else None))
-    server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,
-                               state=server.state_view)
+    server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine)
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
     if server.character_agent is not None:
         server.character_agent.semantic.on_usage = server._decision

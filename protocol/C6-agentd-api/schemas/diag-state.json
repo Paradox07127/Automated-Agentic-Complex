@@ -1165,9 +1165,6 @@
             "hold_free_walks": {
               "type": "boolean"
             },
-            "reduce_motion": {
-              "type": "boolean"
-            },
             "window_push": {
               "type": "boolean"
             }
@@ -1323,112 +1320,6 @@
       ],
       "additionalProperties": false
     },
-    "character_state": {
-      "type": "object",
-      "properties": {
-        "character_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "energy": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "valence": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "engagement": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "activity": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "labels": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "properties": {
-            "energy": {
-              "type": "string"
-            },
-            "mood": {
-              "type": "string"
-            },
-            "engagement": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "energy",
-            "mood",
-            "engagement"
-          ],
-          "additionalProperties": false
-        },
-        "causes": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "attr": {
-                "enum": [
-                  "energy",
-                  "valence"
-                ]
-              },
-              "cause": {
-                "type": "string"
-              },
-              "delta": {
-                "type": "number"
-              },
-              "at": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "attr",
-              "cause",
-              "delta",
-              "at"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "affects_behavior": {
-          "type": "boolean"
-        },
-        "updated_at": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "character_id",
-        "energy",
-        "valence",
-        "engagement",
-        "activity",
-        "labels",
-        "causes",
-        "affects_behavior",
-        "updated_at"
-      ],
-      "additionalProperties": false
-    },
     "interaction": {
       "type": "object",
       "properties": {
@@ -1550,7 +1441,6 @@
     "connections",
     "context",
     "behavior",
-    "character_state",
     "interaction",
     "rituals",
     "stages"
@@ -1882,12 +1772,9 @@
         },
         "capability_character": "birch",
         "capabilities": {
-          "climb_window_top": "motion_missing",
           "sit": null
         },
-        "unsupported": {
-          "climb_window_top": 1799.975487947464
-        },
+        "unsupported": {},
         "body_state": {
           "rev": 3,
           "holder": "local",
@@ -1905,28 +1792,6 @@
           }
         },
         "updated_at": "2026-11-03T04:32:36.399-05:00"
-      },
-      "character_state": {
-        "character_id": "birch",
-        "energy": 0.3,
-        "valence": 0.35,
-        "engagement": 0.0,
-        "activity": null,
-        "labels": {
-          "energy": "sleepy",
-          "mood": "steady",
-          "engagement": "idle"
-        },
-        "causes": [
-          {
-            "attr": "valence",
-            "cause": "dispatch_done",
-            "delta": 0.15,
-            "at": "2026-11-03T04:32:36.350-05:00"
-          }
-        ],
-        "affects_behavior": true,
-        "updated_at": "2026-11-03T04:32:36.371-05:00"
       },
       "interaction": {
         "name": "balanced",

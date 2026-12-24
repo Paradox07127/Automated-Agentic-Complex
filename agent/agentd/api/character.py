@@ -128,29 +128,9 @@ class CharacterMixin:
             return self.json(400, {"error": code, **({"detail": detail} if detail else {})})
         return self.json(200, {"id": cid, "changed": changed})
 
-    def _character_state_history(self):
-        query = parse_qs(urlparse(self.path).query)
-        if self.server.state is None:
-            return self.json(503, {"error": "no_state"})
-        try:
-            since = float(query["since"][0]) if "since" in query else None
-        except ValueError:
-            return self.json(400, {"error": "invalid_since"})
-        try:
-            limit = int(query.get("limit", ["1000"])[0])
-            if not 1 <= limit <= 5000:
-                raise ValueError(limit)
-        except ValueError:
-            return self.json(400, {"error": "invalid_limit"})
-        return self.json(200, {"items": self.server.state.history(since, limit)})
-
     def _avatar_put(self):
         body = self.body()
         self.json(200, self.server.set_avatar(body["visible"], body.get("reason")))
-
-    def _state_switch_put(self):
-        self.server.state_affects = self.body()["affects_behavior"]
-        self.json(200, {"affects_behavior": self.server.state_affects})
 
     def _behavior_receipt(self, body):
         phase, reason = body["phase"], body.get("reason")

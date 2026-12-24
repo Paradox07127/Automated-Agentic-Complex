@@ -16,7 +16,6 @@
         "short_walk",
         "sit",
         "hold_window_edge",
-        "climb_window_top",
         "attend_session",
         "accompany",
         "listen",
@@ -253,16 +252,6 @@
         }
       ]
     },
-    "variant": {
-      "enum": [
-        "still",
-        "read",
-        "tea",
-        "ground",
-        "rest",
-        null
-      ]
-    },
     "trigger": {
       "type": "object",
       "properties": {
@@ -314,11 +303,6 @@
     },
     "expires_at_ms": {
       "type": "integer"
-    },
-    "intensity": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1
     },
     "channels": {
       "type": "array",
@@ -527,7 +511,6 @@
     "turn_generation",
     "priority",
     "expires_at_ms",
-    "intensity",
     "channels",
     "exit",
     "trace_id"
@@ -547,7 +530,6 @@
       "turn_generation": 3,
       "priority": 0,
       "expires_at_ms": 1760900061000,
-      "intensity": 0.6,
       "channels": [
         "full_body"
       ],

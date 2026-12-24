@@ -684,15 +684,6 @@ const TABLE = [
     "keep": true
   },
   {
-    "key": "state_affects_behavior",
-    "id": "beh.mood",
-    "page": "behavior/expression",
-    "kind": "toggle",
-    "default": true,
-    "restart": "none",
-    "keep": true
-  },
-  {
     "key": "speech_expressions",
     "id": "beh.face",
     "page": "behavior/expression",

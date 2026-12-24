@@ -106,8 +106,6 @@ class TurnsMixin:
             self.proactive.said(reply_to)
         if plugins.on("light_ai"):
             self.proactive_log.said(text, reply_to, self.clock())
-        if self.state is not None:
-            self.state.on_event("user_spoke")  # that she was spoken to, never what was said
         if command is None:
             scope_warning = None
             explicit_scope = scope_id is not None or resume_run_id is not None
@@ -678,8 +676,6 @@ class TurnsMixin:
                         if on_voiced is not None:
                             trace["voiced"] = True
                             on_voiced()
-                        if self.state is not None:
-                            self.state.on_event("line")
                         relay = self.speech
                         utterance = self._begin_utterance(line_id, generation, trace["trace_id"], policy)
                         trace["utterance_id"] = utterance
@@ -856,8 +852,6 @@ class TurnsMixin:
                 if on_voiced is not None:
                     trace["voiced"] = True
                     on_voiced()
-                if self.state is not None:
-                    self.state.on_event("line")
             if source == "proactive" and utterance is not None and words:
                 self._log_proactive_line(line_id, words, reason)
             if self._stale(cancel, generation):

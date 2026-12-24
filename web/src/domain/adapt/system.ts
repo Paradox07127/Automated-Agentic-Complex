@@ -1,37 +1,18 @@
-// agentd character, runtime, trace and diagnostics rows → domain objects.
+// agentd runtime, trace and diagnostics rows → domain objects.
 import type { AgentdConnection } from '../../bridge/protocol';
 import type { RuntimeChildState } from '../../bridge/runtimeSnapshot';
 import i18next, { tKey } from '../../i18n';
 import type { Turn } from '../context';
 import type { TurnResult } from '../states';
-import type { CharacterState, HeldLines, Health, RuntimeInfo } from '../system';
+import type { HeldLines, Health, RuntimeInfo } from '../system';
 import { isoToMs } from '../units';
 import { voiceState } from '../voiceState';
 import type {
-  WireCharacterState,
   WireDiagConnections,
   WireDiagGate,
   WireRuntimePublic,
   WireTraceTurn,
 } from '../wire';
-
-export function fromCharacterState(w: WireCharacterState): CharacterState {
-  return {
-    character_id: w.character_id,
-    affects_behavior: w.affects_behavior,
-    energy: w.energy,
-    valence: w.valence,
-    engagement: w.engagement,
-    labels: w.labels ?? { energy: '', mood: '', engagement: '' },
-    activity: w.activity,
-    causes: w.causes.map((c) => ({
-      attr: c.attr,
-      cause: c.cause,
-      delta: c.delta,
-      at: isoToMs(c.at),
-    })),
-  };
-}
 
 /** Backends that run an installed CLI with its own login; Pi has neither. */
 const CLI_BACKENDS: ReadonlySet<RuntimeInfo['id']> = new Set(['codex', 'claude']);

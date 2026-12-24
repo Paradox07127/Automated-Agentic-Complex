@@ -1,5 +1,5 @@
 import { fnv1a64 } from './agentd.ts';
-import { boxContains, boxGrow, boxIntersection } from './c3.ts';
+import { boxGrow, boxIntersection } from './c3.ts';
 import type { Rect } from './placement.ts';
 
 type KeepClearKind = 'text_input' | 'caret' | 'control' | 'dialog' | 'banner' | 'ime' | 'video' | 'game';
@@ -9,8 +9,7 @@ export interface KeepClearRect { kind: KeepClearKind; frame: Rect }
 type KeepClearOutput = { send: { id: string; kind: KeepClearKind; rects: Rect[] } } | 'drop';
 
 /** Seconds and points (times `unit`, the placement units per point). */
-export const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 8, maxRects: 8, idGrid: 32, rememberedIds: 32,
-  controlKeep: 10 } as const;
+export const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 8, maxRects: 8, idGrid: 32, rememberedIds: 32 } as const;
 
 /** A half goes away from zero. */
 const round = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
@@ -67,20 +66,5 @@ export class KeepClearState {
     const sent = kind === 'video' || kind === 'game' ? [...ordered, ...others]
       : [...ordered, ...others].filter((r) => r.kind !== 'video' && r.kind !== 'game');
     return { send: { id, kind, rects: sent.slice(0, KEEP_CLEAR.maxRects).map((r) => r.frame) } };
-  }
-}
-
-/** The controls the user pressed in the last `controlKeep` seconds. */
-export class ControlTargets {
-  private controls: { frame: Rect; at: number }[] = [];
-
-  rects(now: number): Rect[] {
-    this.controls = this.controls.filter((c) => now - c.at < KEEP_CLEAR.controlKeep);
-    return this.controls.map((c) => c.frame);
-  }
-
-  press(at: { x: number; y: number }, passThrough: readonly Rect[], now: number): void {
-    const frame = passThrough.findLast((r) => boxContains(r, at));
-    if (frame) this.controls = [...this.controls.filter((c) => JSON.stringify(c.frame) !== JSON.stringify(frame)), { frame, at: now }];
   }
 }

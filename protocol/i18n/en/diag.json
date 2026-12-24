@@ -298,14 +298,6 @@
     "cost": "Cost",
     "calls": "Calls"
   },
-  "chart": {
-    "keys": "{{label}}; ←→ to step through decisions",
-    "sleepy": "Sleepy {{value}}",
-    "stopped": "Disconnected at {{time}}; no data after",
-    "chose": "Chose “<b>{{behavior}}</b>”",
-    "since": " (since {{time}})",
-    "then": "Energy then <num>{{energy}}</num>, mood <num>{{mood}}</num>"
-  },
   "errors": {
     "title": "Errors",
     "what": "error records",

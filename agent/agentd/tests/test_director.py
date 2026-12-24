@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
-from types import SimpleNamespace
 import unittest
 import unittest.mock
 
@@ -12,12 +11,11 @@ import support  # noqa: F401
 from character import director  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.guide import Guide  # noqa: E402
-from daemon.agentd_server import StateView  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
 from test_motion_chooser import families_pack  # noqa: E402
-from test_spatial import PACK, Prefer, SpatialCase, perform  # noqa: E402
+from test_spatial import BODY, PACK, Prefer, SpatialCase, perform, situation  # noqa: E402
 
 
 class DirectedCase(SpatialCase):
@@ -32,8 +30,7 @@ class DirectedCase(SpatialCase):
                  "meeting": False, "fullscreen": False, "typing": False}
         self.spatial.director.facts = lambda: dict(facts)
         self.spatial.director.behavior = Behavior(
-            self.registry.set_activity, lambda *_: None, clock=lambda: self.now, routine=self.routine,
-            state=StateView(SimpleNamespace(state=None, state_affects=True)))
+            self.registry.set_activity, lambda *_: None, clock=lambda: self.now, routine=self.routine)
 
     def run_clock(self, seconds):
         for _ in range(round(seconds / spatial.MOTION_WAKE)):
@@ -116,7 +113,7 @@ class FocusGlanceTest(DirectedCase):
                 self.setUp()
                 for seq, window_id in enumerate((100, front, front), 1):
                     self.scene({"display_id": 1, "y_down": True, "body": body, "windows": windows,
-                                "front": {"window_id": window_id, "generation": 1, "fraction": 0.0}}, seq)
+                                "front": {"window_id": window_id, "generation": 1, "frame": body, "fraction": 0.0}}, seq)
                     self.flush()
                 self.assertEqual([m["target"]["window_id"] for m in self.sent if m["type"] == "observe"], looks)
                 self.step(0.2, window_id=front)
@@ -313,3 +310,67 @@ class FullscreenTest(DirectedCase):
         self.do("walk")
         self.assertEqual(self.sent[-1]["trigger"], {"source": "tick", "event": "routine:walk"})
         self.assertValid()
+
+
+class TypingWalkTest(DirectedCase):
+    """The user types in the front window, 400 to 900 points across, and she stands at 100: free on her left only."""
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.body_report(body())
+        front = {"window_id": 101, "generation": 1, "display_id": 1, "order": 0,
+                 "frame": {"x": 400, "y": 100, "w": 500, "h": 700}, "edges": []}
+        self.scene({"display_id": 1, "y_down": True, "body": {"x": 70, "y": 600, "w": 60, "h": 160}, "windows": [front],
+                    "front": {"window_id": 101, "generation": 1, "frame": front["frame"], "fraction": 0.0}})
+
+    def test_a_walk_under_way_when_the_user_starts_to_type_goes_on(self):
+        self.do("walk")
+        [walk] = [m["behavior_id"] for m in self.sent if m["type"] == "short_walk"]
+        self.step(typing=True)
+        self.step(typing=True)
+        self.assertEqual([c for c in self.cancels() if c[0] == walk], [])
+        self.assertIn(walk, self.unity)
+
+    def test_while_the_user_types_she_walks_on_her_own_only_beside_the_window(self):
+        for side, walks in (("left", True), ("right", False)):
+            with self.subTest(side=side):
+                step = {"kind": "step", "side": side, "strides": 1.0}
+                own = director._spec("short_walk", step, "tick", "routine:walk", 0, ("full_body",), ("user_drag",), 60.0)
+                self.assertEqual(not self.spatial.typing_bars(own, situation(typing=True)), walks)
+                asked = {**own, "trigger": {"source": "agent", "event": "avatar_move"}}
+                self.assertFalse(self.spatial.typing_bars(asked, situation(typing=True)), "a walk she was asked for")
+        self.do("walk", typing=True)
+        self.assertEqual({m["target"]["side"] for m in self.sent if m["type"] == "short_walk"}, {"left"})
+
+    def test_typing_leaves_her_on_a_window_top_and_starts_no_new_seat_there(self):
+        self.spatial.body_report({**BODY, "rev": 2})
+        self.do("window_top")
+        [sit] = [m["behavior_id"] for m in self.sent if m["type"] == "sit"]
+        self.step(typing=True)
+        self.step(30, typing=True)
+        self.assertIn(sit, self.unity)
+        self.receipt(sit, "completed")
+        self.do("window_top", typing=True)
+        self.assertEqual([m["behavior_id"] for m in self.sent if m["type"] == "sit"], [sit])
+        self.do("window_top", typing=False)
+        self.assertEqual(len([m for m in self.sent if m["type"] == "sit"]), 2)
+
+
+class AfterCoverTest(DirectedCase):
+    def test_once_a_cover_is_gone_only_her_own_walks_wait(self):
+        self.do("walk", 1.0)
+        self.receipt(self.sent[-1]["behavior_id"], "completed")
+        sent = len(self.sent)
+        self.spatial.body_report(body("give_way", rev=2))
+        self.do("walk")
+        self.assertEqual(len(self.sent), sent, "covered, she starts nothing")
+        self.spatial.body_report(body(rev=3))
+        self.step(1.0)
+        self.assertEqual(self.spatial.offer({**perform(self.generation), "asked": True}), (True, None))
+        self.flush()
+        for _ in range(6):
+            self.do("walk")
+        self.assertNotIn("short_walk", [m["type"] for m in self.sent[sent:]])
+        self.step(5.0)
+        self.do("walk")
+        self.assertIn("short_walk", [m["type"] for m in self.sent[sent:]])

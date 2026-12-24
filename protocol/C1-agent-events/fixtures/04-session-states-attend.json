@@ -20,7 +20,6 @@
    "turn_generation": 3,
    "priority": 1,
    "expires_at_ms": 1760900301000,
-   "intensity": 0.6,
    "channels": [
     "eyes",
     "head"
@@ -66,7 +65,6 @@
    "turn_generation": 3,
    "priority": 1,
    "expires_at_ms": 1760900303000,
-   "intensity": 0.6,
    "channels": [
     "eyes",
     "head"
@@ -120,7 +118,6 @@
    "turn_generation": 3,
    "priority": 1,
    "expires_at_ms": 1760900309000,
-   "intensity": 0.6,
    "channels": [
     "eyes",
     "head"
@@ -174,7 +171,6 @@
    "turn_generation": 3,
    "priority": 1,
    "expires_at_ms": 1760900313000,
-   "intensity": 0.6,
    "channels": [
     "eyes",
     "head"

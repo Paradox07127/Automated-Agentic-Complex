@@ -1,5 +1,4 @@
 import contextlib
-import datetime
 import http.client
 import io
 import json
@@ -21,7 +20,6 @@ from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
-from character.character_state import CharacterState  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from brain import characters  # noqa: E402
@@ -39,13 +37,6 @@ from infra.store import open_store  # noqa: E402
 
 HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 WINDOW = 0.3
-
-
-def stored(state, character_id, db=None):
-    """The snapshot a fresh CharacterState on state's store (or db) loads for character_id."""
-    fresh = CharacterState(db or state.db, state.profiles, state.clock)
-    fresh.use(character_id)
-    return fresh.snapshot()
 
 
 class ServerTest(unittest.TestCase):
@@ -93,21 +84,6 @@ class ServerTest(unittest.TestCase):
                                    ("POST", "/say", {"text": "停下"}),
                                    ("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"})):
             self.assertEqual(self.request(method, path, body, token=EVENTS)[0], 401, path)
-
-    def test_character_reset_refuses_a_stale_card(self):
-        self.server.character = "aster"
-        state = self.server.state = SayTest.her_state(self, 12)
-        state.on_event("dispatch_done")
-        # The UI read aster, then a different character committed before its DELETE arrived.
-        self.assertEqual(self.request("GET", "/character/state")[1]["character_id"], "aster")
-        self.server.set_character("birch")
-        state.on_event("dispatch_done")
-        before = state.snapshot()
-        status, reply = self.request("DELETE", "/character/state", {"character_id": "aster"})
-        self.assertEqual((status, reply), (409, {"error": "character_changed", "character_id": "birch"}))
-        self.assertEqual(state.snapshot(), before)
-        self.server.set_character("aster")
-        self.assertEqual(state.snapshot()["causes"][-1]["cause"], "dispatch_done")
 
     def test_shutdown_refuses_new_work_retires_cards_and_keeps_reads(self):
         self.server.broker.window = 5.0
@@ -161,7 +137,6 @@ class ServerTest(unittest.TestCase):
         server.live = part("live", "stop", active=lambda: False)
         server.sessions = SimpleNamespace(close=fail, reap=lambda: None, sessions={})
         server.character_agent = part("agent", "close", refresh_presentation=lambda: None, jobs=None)
-        server.state = part("state", "flush")
         server.session_logs = part("log reader", "stop", join=lambda _: stopped.append("log thread"))
         server.spatial_thread, server.summarizer = thread("spatial"), SimpleNamespace(thread=thread("summaries"))
         server._ticker = SimpleNamespace(join=lambda s: (ticker.join(s), stopped.append("ticker")))
@@ -174,26 +149,9 @@ class ServerTest(unittest.TestCase):
             server.server_close()
             self.assertLess(time.monotonic() - began, 2)
         # attention closes after the threads that read it, the timeline after the threads that write it; sign-in can hang
-        self.assertEqual(stopped, ["live", "sessions", "agent", "state", "log reader", "log thread", "spatial", "ticker",
+        self.assertEqual(stopped, ["live", "sessions", "agent", "log reader", "log thread", "spatial", "ticker",
                                    "attention", "summaries", "timeline", "voice", "mocap", "errors", "sign-in"])
         self.assertIn("sessions failed", logged.output[0])
-
-    def test_shutdown_writes_her_state(self):
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(tmp.cleanup)
-        path = Path(tmp.name) / "agentd.sqlite"
-        db = open_store(path)
-        self.addCleanup(db.close)
-        state = self.server.state = CharacterState(db, lambda cid: None, clock=lambda: 1_800_000_000.0)
-        state.use("aster")
-        state.on_event("dispatch_done")  # the first change is written at once
-        state.on_event("session_done")  # within 60 s of it: not yet
-        reader = open_store(path)
-        self.addCleanup(reader.close)
-        valence = lambda: stored(state, "aster", reader)["valence"]  # noqa: E731
-        self.assertAlmostEqual(valence(), 0.35)
-        self.server.shutdown_cleanly()
-        self.assertAlmostEqual(valence(), 0.45)
 
     def ask_in_background(self, command, suggestions):
         self.server.broker.window = 5.0
@@ -700,17 +658,6 @@ class SayTest(FeedServerCase):
             self.assertNotIn(secret, context)
         self.assertIn("Sessions: 1", context)
         self.assertIn("Pending approvals: 1", context)
-
-    def her_state(self, hour):
-        """A CharacterState at a local hour today."""
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(tmp.cleanup)
-        db = open_store(Path(tmp.name) / "agentd.sqlite")
-        self.addCleanup(db.close)
-        now = time.mktime(datetime.datetime.now().replace(hour=hour, minute=0, second=0, microsecond=0).timetuple())
-        state = CharacterState(db, lambda cid: None, clock=lambda: now)
-        state.use("aster")
-        return state
 
     def test_barge_in_cuts_the_line_being_generated(self):
         self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)

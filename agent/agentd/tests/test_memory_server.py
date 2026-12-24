@@ -17,7 +17,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from brain.characters import Repository  # noqa: E402
-from character.character_state import CharacterState  # noqa: E402
 import character_library  # noqa: E402
 from character_library import Library  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -207,13 +206,6 @@ class UninstallCleanupTest(MemoryServerCase):
         self.source = pack(root / "shared")
         self.library.install(self.source)
         self.server.characters = Repository(self.library.root / "current.json")
-        db = open_store(self.db)
-        self.addCleanup(db.close)
-        self.server.state = self.state = CharacterState(db, lambda _: None)
-        for cid in ("shared", "aster"):
-            self.state.use(cid)
-            self.state.on_event('line')
-            self.state.flush()
         self.add_fact("private", "shared")
         self.add_fact("profile", "shared", kind="name")
         self.add_fact("aster", "aster")
@@ -270,8 +262,6 @@ class UninstallCleanupTest(MemoryServerCase):
         status, body = self.request("DELETE", path)
         self.assertEqual((status, body["stage"]), (200, "complete"))
         self.assertEqual(self.fact_ids(), {"profile", "aster", "global"})
-        for table in ("character_state", "character_state_log"):
-            self.assertEqual(self.state.db.execute(f"SELECT DISTINCT character_id FROM {table}").fetchall(), [("aster",)])
 
     def test_cleanup_deletes_the_removed_characters_tried_motions_only(self):
         tried = self.server.state_dir / TRIED_DIR
@@ -280,23 +270,26 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertEqual(self.request("DELETE", self.remove())[1]["stage"], "complete")
         self.assertEqual([p.name for p in tried.iterdir()], ["aster"])
 
-    def test_503_before_facts_or_state_keeps_precise_phase_and_can_be_retried(self):
+    def test_a_cleanup_the_version_before_left_at_her_state_ends(self):
+        tried = self.server.state_dir / TRIED_DIR / "shared"
+        tried.mkdir(parents=True)
+        path = self.remove()
+        receipt = self.library.uninstall_path("shared")
+        receipt.write_text(json.dumps({**json.loads(receipt.read_text(encoding="utf-8")), "stage": "state"}), encoding="utf-8")
+        status, body = self.request("DELETE", path)
+        self.assertEqual((status, body["stage"], tried.exists()), (200, "complete", False))
+
+    def test_503_before_the_facts_can_be_retried_in_a_later_process(self):
         path = self.remove()
         with patch.object(self.server, "memory", None):
             status, body = self.request("DELETE", path)
             self.assertEqual((status, body["stage"]), (503, "facts"))
         self.assertEqual(self.fact_ids(), {"private", "profile", "aster", "global"})
-        with patch.object(self.server, "state", None):
-            status, body = self.request("DELETE", path)
-            self.assertEqual((status, body["stage"]), (503, "state"))
-        self.assertEqual(self.fact_ids(), {"profile", "aster", "global"})
-        self.assertEqual(self.state.db.execute("SELECT character_id FROM character_state ORDER BY 1").fetchall(),
-                         [("aster",), ("shared",)])
         # A later process needs only the saved library record and the configured data directory.
         self.server.characters = Repository(self.library.root / "current.json")
         status, body = self.request("DELETE", self.scope)
         self.assertEqual((status, [r["stage"] for r in body["cleanups"]]), (200, ["complete"]))
-        self.assertEqual(self.state.db.execute("SELECT character_id FROM character_state").fetchall(), [("aster",)])
+        self.assertEqual(self.fact_ids(), {"profile", "aster", "global"})
         self.assertEqual(self.request("DELETE", path), (200, body["cleanups"][0]))
         self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
         self.assertEqual(self.request("DELETE", "/memory?scope=facts&owner=shared"),
@@ -305,7 +298,7 @@ class UninstallCleanupTest(MemoryServerCase):
 
     def test_reinstall_with_identical_bytes_and_retaining_removal_expire_the_old_intent(self):
         path = self.remove()
-        with patch.object(self.server, "state", None):
+        with patch.object(self.server, "memory", None):
             self.assertEqual(self.request("DELETE", path)[0], 503)
         self.library.install(self.source)
         self.add_fact("reinstalled", "shared")
@@ -314,7 +307,6 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertEqual(self.request("DELETE", path)[1]["stage"], "superseded")
         self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
         self.assertIn("reinstalled", self.fact_ids())
-        self.assertIsNotNone(self.state.db.execute("SELECT 1 FROM character_state WHERE character_id='shared'").fetchone())
 
     def test_other_data_directory_and_other_intent_cannot_use_the_authorization(self):
         path = self.remove()

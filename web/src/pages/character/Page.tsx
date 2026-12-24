@@ -29,7 +29,6 @@ import { useImportState } from '../../features/character/useImportState';
 import type { NewOutfit } from './useOutfitImport';
 import { pendingHead, useSwitch } from './useSwitch';
 import styles from './Page.module.css';
-import { useCharacterState } from '../../data/characterState';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
 import { SAVED_QUERY } from '../../data/settings';
 
@@ -45,8 +44,7 @@ function reportUninstallCleanup(cleanup: PackageCleanup, label: string, toast: T
   const line = (status: string) => i18next.t(removed ? 'character:page.cleanup.removed' : 'character:page.cleanup.of', { label, status });
   if (cleanup.stage === 'complete') return toast(line(i18next.t('character:page.cleanup.complete')));
   if (cleanup.stage === 'superseded') return toast(line(i18next.t('character:page.cleanup.superseded')), { severity: 'warning' });
-  const status = i18next.t(cleanup.stage === 'state' ? 'character:page.cleanup.state'
-    : cleanup.stage === 'facts' ? 'character:page.cleanup.facts' : 'character:page.cleanup.unknown');
+  const status = i18next.t(cleanup.stage === 'facts' ? 'character:page.cleanup.facts' : 'character:page.cleanup.unknown');
   const { id, intent } = cleanup;
   const unconfirmed = () => toast(i18next.t('character:page.cleanup.unconfirmed', { label }), { severity: 'danger' });
   toast(line(status), {
@@ -115,7 +113,6 @@ export function CharacterPage() {
   useMmdSync();
 
   const list = useRoster();
-  const cs = useCharacterState();
   const conn = useAgentdConnection();
   const toast = fb.toast;
   useEffect(() => {
@@ -415,8 +412,6 @@ export function CharacterPage() {
           personaOpen={params.get('edit')}
           motionView={pane === 'motion' && (view === 'generate' || view === 'switches') ? view : undefined}
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
-          // agentd's state of the character before a switch is not hers.
-          charState={cs.data?.character_id === cur ? cs.data : null}
           toast={fb.toast}
           ask={fb.ask}
           imported={imported}
@@ -452,7 +447,6 @@ export function CharacterPage() {
         <TrainingRoom silhouette={her?.silhouette} />
       )}
       {!noCatalog && <ReadIssue shell q={list} what={t('reads.list')} />}
-      <ReadIssue q={cs} what={t('reads.state')} />
       <ReadIssue shell q={motions} what={t('reads.motions')} />
       <ReadIssue shell q={library.list} what={t('reads.imported')} />
       <EdgeDeco />

@@ -142,7 +142,6 @@
    "turn_generation": 5,
    "priority": 0,
    "expires_at_ms": 4102444800000,
-   "intensity": 0.3,
    "channels": [
     "full_body",
     "contact"
@@ -177,7 +176,6 @@
    "turn_generation": 5,
    "priority": 0,
    "expires_at_ms": 4102444800000,
-   "intensity": 0.3,
    "channels": [
     "full_body"
    ],
@@ -232,7 +230,6 @@
    "turn_generation": 5,
    "priority": 0,
    "expires_at_ms": 4102444800000,
-   "intensity": 0.3,
    "channels": [
     "full_body"
    ],

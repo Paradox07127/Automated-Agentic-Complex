@@ -24,11 +24,6 @@
       "minimum": -1,
       "maximum": 1
     },
-    "climb": {
-      "type": "number",
-      "minimum": -1,
-      "maximum": 1
-    },
     "rim": {
       "type": "object",
       "properties": {
@@ -50,8 +45,7 @@
     "type",
     "rects",
     "peek",
-    "push",
-    "climb"
+    "push"
   ],
   "x-capability": "window_play",
   "examples": [
@@ -68,7 +62,6 @@
       ],
       "peek": 0.4,
       "push": 0,
-      "climb": -0.2,
       "rim": {
         "x": 0.1,
         "y": 0.8

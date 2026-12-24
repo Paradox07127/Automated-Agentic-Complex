@@ -899,7 +899,7 @@ export class HostLink {
   }
 
   /** The pass-through rects of setHitExclusions. */
-  get passThrough(): Box[] { return this.conn?.passThrough ?? []; }
+  private get passThrough(): Box[] { return this.conn?.passThrough ?? []; }
 
   /** The rects over which `cursor.hit` is false from the next sample, in global points: those in front of the window she is
    *  attached to and the current pass-through ones. For this connection; false without one. */

@@ -61,7 +61,6 @@
   {"key": "cheek_pinch", "id": "beh.pinch", "page": "behavior/touch", "kind": "toggle", "default": false, "restart": "none", "keep": true},
   {"key": "greet_on_resume", "id": "beh.greet", "page": "behavior/touch", "kind": "toggle", "default": true, "restart": "none", "keep": true},
   {"key": "drag_inertia", "id": "beh.inertia", "page": "behavior/windowInteraction", "kind": "toggle", "default": true, "restart": "none", "keep": true},
-  {"key": "state_affects_behavior", "id": "beh.mood", "page": "behavior/expression", "kind": "toggle", "default": true, "restart": "none", "keep": true},
   {"key": "speech_expressions", "id": "beh.face", "page": "behavior/expression", "kind": "toggle", "default": true, "restart": "avatar", "keep": true},
   {"key": "render_facing_mode", "id": "beh.watch", "page": "behavior/expression", "kind": "dropdown", "options": ["auto", "front", "side", "back"], "default": "auto", "restart": "none", "keep": true, "live": "renderer"},
   {"key": "desktop_presence", "id": "beh.rail", "page": "behavior/overlays", "kind": "toggle", "default": true, "restart": "none", "keep": true},

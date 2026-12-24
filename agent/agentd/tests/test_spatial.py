@@ -31,7 +31,7 @@ from test_motion_chooser import add_clips, edit, prefs_pack  # noqa: E402
 T0 = 1760900000.0
 COMPLETED_BY = ("speech_end", "session_state", "focus_change")  # these exits complete; the rest cancel
 BODY = {"rev": 1, "at_ms": 1, "holder": None, "blocks": [], "places": {  # her body free, every place within reach
-    "floor_seat": True, "window_tops": [{"window_id": 101, "generation": 1, "sit": True, "climb": True, "why": None}],
+    "floor_seat": True, "window_tops": [{"window_id": 101, "generation": 1, "sit": True, "why": None}],
     "edges": [{"window_id": 101, "generation": 1, "side": side, "reach": True, "why": None} for side in ("left", "right")],
     "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
 MOTION = {"id": "gm-0123456789abcdef", "package": "demo@1.0.0", "length_s": 4.0, "travels": True}
@@ -100,7 +100,7 @@ class SpatialCase(unittest.TestCase):
         self.rng = random.Random(1)
         self.routine = Quiet()
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
-                               clock=lambda: self.now, rng=self.rng, 
+                               clock=lambda: self.now, rng=self.rng,
                                routine=self.routine)
         self.spatial.body_report(BODY)
         self.log, self.seen, self.unity, self.sent = [], 0, {}, []
@@ -217,8 +217,8 @@ class SwitchTest(SpatialCase):
 
     def test_each_switch_rules_out_its_types(self):
         allowed = self.ticks(SWITCHES)
-        for switch, banned in (("stay_in_place", lambda m: m["type"] in c1.MOVING),
-                               ("sit_window_top", lambda m: m["type"] == "climb_window_top" or m["type"] == "sit" and m["target"]),
+        for switch, banned in (("stay_in_place", lambda m: m["type"] == "short_walk"),
+                               ("sit_window_top", lambda m: m["type"] == "sit" and m["target"]),
                                ("hold_window_edge", lambda m: m["type"] == "hold_window_edge")):
             with self.subTest(switch):
                 self.assertTrue([m for m in allowed if banned(m)])
@@ -280,7 +280,7 @@ def perform(generation):
     """A Performer's game action as it hands it to Spatial.offer."""
     return {"behavior_id": "b-ga-0123456789abcdef", "type": "perform", "target": None,
             "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
-            "turn_generation": generation, "priority": 1, "expires_at_ms": int((T0 + 60) * 1000), "intensity": 1.0,
+            "turn_generation": generation, "priority": 1, "expires_at_ms": int((T0 + 60) * 1000),
             "channels": ["full_body"], "exit": [], "trace_id": "trace-1",
             "action": {"id": "dialog_single_wave1", "length_s": 2.0}}
 
@@ -597,7 +597,7 @@ class HandoverTest(SpatialCase):
         """Her session thinking on the think pack; the perform of the chain's start."""
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        self.connect("think", {"perform": None, "perform/chain": None})
+        self.connect("think", {"perform": None})
         self.spatial.use_motion(MotionChooser(think_pack(root)))
         self.run_clock(1)
         self.registry.set_role_focus(role("thinking"), generation=self.generation)

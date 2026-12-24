@@ -68,6 +68,7 @@ V2_MOVED = (
     " producer TEXT NOT NULL, producer_epoch INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,"
     " t_wall TEXT NOT NULL, t_recv_wall TEXT, day TEXT NOT NULL, stored_at REAL NOT NULL, event TEXT NOT NULL, text TEXT)")
 MARKER = "MOVED-WORDS-" + "7d1c02" * 6
+STATE_CURVES = ("character_state", "character_state_log")
 NOON = 1793800800.0  # the start of a ten-minute segment
 
 
@@ -84,11 +85,12 @@ def version_2(state, moved=2000):
     runs with their second record. Returns the user rows."""
     path = state / "agentd.sqlite"
     open_store(path).close()
-    user = support.fill_tables(path) - {"screen_summaries"}
+    user = support.fill_tables(path) - {"screen_summaries", *STATE_CURVES}
     with closing(sqlite3.connect(path)) as db:
         for table in ("screen_summaries", "screen_summaries_fts"):
             db.execute(f"DROP TABLE {table}")
-        db.execute("DELETE FROM day_summaries")
+        for table in ("day_summaries", *STATE_CURVES):
+            db.execute(f"DELETE FROM {table}")
         for statement in V2_MOVED:
             db.execute(statement)
         for n in range(moved):

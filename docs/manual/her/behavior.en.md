@@ -3,7 +3,7 @@ id: behavior
 group: her
 title: What she does on her own
 order: 10
-target: {"page":"settings","group":"behavior","item":"beh.mood"}
+target: {"page":"settings","group":"behavior","item":"beh.stay"}
 related: move, touch, sleep, window-play, focus
 ---
 
@@ -32,7 +32,7 @@ When you are away for a long time, she falls asleep. See [When she sleeps](sleep
 
 | What you are doing | What she does |
 | --- | --- |
-| Typing | She does not walk. What she wants to say shows as text only, without her voice |
+| Typing | She does not walk across the window you type in, and does not get up on a window; if she already sits on one, she stays. When you ask her to walk, she walks. What she wants to say shows as text only, without her voice |
 | Camera or microphone on, for example in a meeting | She walks to the edge of the screen and stays there, and does not start a conversation. If she is sitting, or you chose **Stay in Place**, she stays where she is |
 | Watching a video, playing a full-screen game | Same as above |
 | A [focus session](../talk/focus.en.md) is running | She does not start small talk |
@@ -54,7 +54,6 @@ All in [Settings › Operator & Desktop](app:settings/behavior/beh.mouse). They 
 | [Look at the Mouse Pointer](app:settings/behavior/beh.mouse) | She looks at the mouse while it moves, and looks elsewhere about 4 seconds after it stops | On |
 | [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a few minutes away, she glances at you; after more than 10 minutes away, she says hello | On |
 | [Expressions Synced with Voice](app:settings/behavior/beh.face) | While she talks, her face follows the mood of what she says | On |
-| [Operator State Affects Behavior](app:settings/behavior/beh.mood) | See the next section | On |
 | [Hair and Clothing Physics](app:settings/behavior/beh.physics) | Hair and clothes swing with her movements | On |
 | [Enhanced Physics for Dances and Motion Capture](app:settings/behavior/beh.importedPhysics) | When she plays an imported dance, a generated motion or a video motion capture, her clothes and hair are less likely to pass through her body. Her own built-in motions are not affected | On |
 | [Clothing Lightness](app:settings/behavior/beh.clothLightness) | How easily her clothes lift in the motions above | 0% |
@@ -63,9 +62,7 @@ The last two rows need the row above them turned on first. When you change **Exp
 
 ## She gets tired too
 
-She has her own energy and mood. She is lively in the day and sleepy at night. Walking tires her; sitting and sleeping restore her. A finished task, or you talking to her, makes her a little happier.
-
-When [Operator State Affects Behavior](app:settings/behavior/beh.mood) is on, she walks less and sits more when she is tired, starts fewer conversations, and her tone changes too. When it is off, she always behaves as usual.
+She is lively in the day and sleepy late at night: she yawns, sits more and walks less. A finished task makes her happy for a while, and a failed one makes her sad for a while, for about 20 minutes.
 
 ## Where the other settings are
 
