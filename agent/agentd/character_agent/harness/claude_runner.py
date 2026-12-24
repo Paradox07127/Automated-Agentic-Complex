@@ -27,6 +27,8 @@ TOOL_INVENTORY_UNREPORTED = "tool_inventory_unreported"
 # The CLI's own tools that can act; one in a restricted run's list means its start arguments did not work.
 ACTING_TOOLS = {"Bash", "PowerShell", "Monitor", "REPL", "Read", "Glob", "Grep", "LSP", "Write", "Edit", "NotebookEdit",
                 "Task", "Agent", "Workflow", "RemoteTrigger", "WebFetch", "WebSearch", "Artifact", "SendUserFile"}
+# The CLI's own tools that write a file -> the argument that names it.
+WRITES = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # The CLI's own tool that takes the answer --json-schema asks for.
 OUTPUT_TOOL = "StructuredOutput"
 # settings.APPROVAL_MODES -> --permission-mode. Where auto cannot run, the CLI starts in default.
@@ -253,7 +255,11 @@ class ClaudeRunner(McpRunner):
             if kind == "result":
                 self.abandoned -= 1
             return
-        if not run or "done" not in run or message.get("parent_tool_use_id") is not None:
+        if not run or "done" not in run:
+            return
+        if kind in ("assistant", "user"):
+            self.files(run, message["message"]["content"])
+        if message.get("parent_tool_use_id") is not None:
             return
         if retry:
             if message["error_status"] is None:  # no HTTP response came
@@ -312,6 +318,16 @@ class ClaudeRunner(McpRunner):
         if text and native["id"] not in run["text_items"]:
             self.text(run, native["id"], text)
 
+    def files(self, run, content):
+        """A subagent's too."""
+        for block in content if isinstance(content, list) else ():
+            if block["type"] == "tool_use" and block["name"] in WRITES:
+                run["writes"][block["id"]] = block["input"].get(WRITES[block["name"]])
+            elif block["type"] == "tool_result":
+                file = run["writes"].pop(block["tool_use_id"], None)
+                if file and not block.get("is_error"):
+                    self.wrote(run, [file])
+
     def tool_results(self, run, content):
         for block in content if isinstance(content, list) else ():
             name = run["tools"].pop(block.get("tool_use_id"), None)
@@ -344,7 +360,7 @@ class ClaudeRunner(McpRunner):
 
     async def run(self, message):
         run = self.active
-        run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, inventory=self.native,
+        run.update(text=[], text_items=[], completed=set(), errors=[], message=None, tools={}, writes={}, inventory=self.native,
                    declined=set(), done=asyncio.get_running_loop().create_future())
         self.seen_tool_ids.clear()
         try:

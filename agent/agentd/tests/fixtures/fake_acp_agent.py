@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scripted ACP v1 agent for the ACP runner and backend tests; stdout is ACP JSON-RPC only.
 
-FAKE_ACP_SCRIPT picks the prompt turn (normal, exit, permissions, web, edit, own_tool, echo).
+FAKE_ACP_SCRIPT picks the prompt turn (normal, exit, permissions, web, edit, writes, own_tool, echo).
 FAKE_ACP_LOG names a JSON-lines file that records each session/new and each permission answer.
 FAKE_ACP_GRANDCHILD=1 starts, with session/new, a process that holds a file open in the session cwd and
 appends to <FAKE_ACP_LOG>.beat every 50 ms for 30 s.
@@ -129,6 +129,13 @@ def turn(request_id):
                                                         "options": PERMISSION_OPTIONS})
         log("permission", tool="call_edit", answer=answer)
         chunk("edited")
+    elif SCRIPT == "writes":
+        diff = lambda path: {"content": [{"type": "diff", "path": path, "oldText": None, "newText": "x"}]}
+        for call, kind, status, *paths in (("call_1", "edit", "completed", "/work/a.md", "/work/b.md"), ("call_2", "edit", "failed", "/work/c.md"),
+                                           ("call_3", "delete", "completed", "/work/d.md")):
+            update({"sessionUpdate": "tool_call", "toolCallId": call, "title": "Edit", "kind": kind, "status": "pending", **diff(paths[0])})
+            update({"sessionUpdate": "tool_call_update", "toolCallId": call, "status": status, **diff(paths[-1])})
+        chunk("done")
     elif SCRIPT == "own_tool":
         # A native request whose title is a bridge tool's.
         call = {"toolCallId": "call_own", "title": f"mcp__agentic_complex__{state['tools'][0]['name']}", "kind": "execute",

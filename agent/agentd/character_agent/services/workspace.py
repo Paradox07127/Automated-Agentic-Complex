@@ -320,8 +320,8 @@ class WorkspaceService:
     def _public(self, row):
         return {'artifact_id': row['id'], 'run_id': row['run_id'], 'scope_id': row['scope_id'], 'path': row['path'],
                 'version': row['version'],
-                'absolute_path': str(Path(self.get_scope(row['scope_id'])['output']['path']) /
-                                     self._run_path(row['run_id'], row['path']))}
+                'absolute_path': row['path'] if Path(row['path']).is_absolute() else
+                                 str(Path(self.get_scope(row['scope_id'])['output']['path']) / self._run_path(row['run_id'], row['path']))}
 
     @staticmethod
     def text_file(path, content):
@@ -393,6 +393,18 @@ class WorkspaceService:
             if left_out: LOG.warning('run_files_left_out count=%d', left_out)
             return recorded
 
+    def note_files(self, scope_id, run_id, files):
+        """Whether it noted any of these files, which an engine's own tools wrote wherever the user has them. One outside the
+        run's folder has its absolute path as its path, and no previous version."""
+        with self.lock:
+            folder = scope_id and self.output_folder(scope_id, run_id)
+            noted = [Path(file).relative_to(folder).as_posix() if folder and Path(file).is_relative_to(folder) else file
+                     for file in map(os.path.normpath, files) if not _is_env_file(file)]
+            self.db.executemany('INSERT INTO artifacts(id,run_id,scope_id,path,version) VALUES (?,?,?,?,1) ON CONFLICT DO NOTHING',
+                                [(secrets.token_hex(16), run_id, scope_id, path) for path in noted])
+            self.db.commit()
+            return bool(noted)
+
     def missing(self, run_id, expected, earlier=()):
         """What the user named and neither this run nor the earlier runs of its task (oldest first) wrote: a file, or a section of one."""
         written = {artifact['path']: artifact for run in (*earlier, run_id) for artifact in self.run_artifacts(run)}
@@ -459,8 +471,19 @@ class WorkspaceService:
                              for section in value['sections']]}
 
     def run_artifacts(self, run_id):
+        """The files in the run's folder."""
         with self.lock:
-            return [self._public(row) for row in self.db.execute('SELECT * FROM artifacts WHERE run_id=? ORDER BY path', (run_id,))]
+            return [self._public(row) for row in self.db.execute('SELECT * FROM artifacts WHERE run_id=? ORDER BY path', (run_id,))
+                    if not Path(row['path']).is_absolute()]
+
+    def written(self, run_ids):
+        """{run id: every file it wrote}, without the runs whose folder the user took back."""
+        found = {}
+        with self.lock:
+            for row in self.db.execute('SELECT artifacts.* FROM artifacts LEFT JOIN scopes ON scopes.id=scope_id WHERE (scope_id IS NULL OR NOT revoked) '
+                                       'AND run_id IN (SELECT value FROM json_each(?)) ORDER BY path', (json.dumps(run_ids),)):
+                found.setdefault(row['run_id'], []).append(self._public(row))
+        return found
 
     def tool_definitions(self):
         text = {'type': 'string'}

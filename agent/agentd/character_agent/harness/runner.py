@@ -1,6 +1,7 @@
 """The link of a session to an engine whose program agentd speaks to itself: it runs on the engines' loop."""
 import asyncio
 import json
+import os
 from pathlib import Path
 import secrets
 import shutil
@@ -146,6 +147,11 @@ class Runner:
         if run.get("offline", False) == ok:
             run["offline"] = not ok
             self.emit({"type": "network", "run_id": run["id"], "ok": ok})
+
+    def wrote(self, run, files):
+        """Tells of the files a call of the engine's own tools wrote."""
+        if files and not run["cancelled"]:
+            self.emit({"type": "files", "run_id": run["id"], "files": [os.path.join(self.config["workspace_dir"], file) for file in files]})
 
     async def permission_answer(self, run, card):
         """(None, None) after cancel_active."""

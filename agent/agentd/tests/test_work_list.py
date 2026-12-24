@@ -16,7 +16,7 @@ from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.announce import told_id
 from daemon.line import Message
 from daemon.start_storage import make_coding_tasks_jobs
-from infra import plugins
+from infra import paths, plugins
 from infra.schema import load, problems
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
@@ -715,6 +715,31 @@ class TurnFilesTest(WorkListCase):
         self.controller.store.retention = lambda: 7 * 86400
         self.controller.store.expire()
         self.assertEqual({turn['turn_id']: turn.get('files') for turn in self.turns()}, dict.fromkeys(turns))
+
+    def test_a_reply_carries_the_files_an_engine_s_own_tools_wrote_while_the_user_lets_them_be_known(self):
+        made, scope = self.project / 'list.md', self.controller.workspace.allow_folder(str(self.project), 'read_only')['scope_id']
+        gone = paths.runner(self.root) / 'pi' / 'jobs' / 'x' / 'workspace' / 'gone.md'
+
+        def script(session, prompt, options):
+            yield {'type': 'files', 'files': [str(made), str(self.project / '.env'), str(gone)]}
+            yield {'type': 'files', 'files': [str(made)]}
+            if 'stop' in prompt: self.controller.runtime.cancel('user_cancelled')
+            yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
+        self.script = script
+        said = {}
+        for text, more in (('写三种水果', {}), ('写三种水果，stop', {}), ('只做一次', {'remember': False}), ('看这个文件夹', {'scope_id': scope})):
+            said[text] = self.server.say(Message(text, **more))[1]['run_id']
+            self.settled()
+        files = lambda: {ident: turn.get('files') for turn in self.turns() for ident in [turn['turn_id']]}  # noqa: E731
+        of = lambda ident: [{'run_id': ident, 'path': str(made), 'absolute_path': str(made), 'version': 1}]  # noqa: E731
+        first, stopped, once, scoped = said.values()
+        self.assertEqual(files(), {ident: of(ident) for ident in (first, stopped, scoped)})
+        self.assertEqual(self.controller.workspace.written([once]), {})
+        self.assertEqual([file['path'] for file in self.work('character-' + first)['files']], [str(made)])
+        self.assertEqual(self.call('POST', '/agent/artifacts/revert', {'run_id': first, 'path': str(made)}, status=400)['error'], 'invalid_path')
+        self.call('POST', f'/agent/scopes/{scope}/revoke', status=200)
+        self.controller.store.redact_items({first})
+        self.assertEqual(files(), {first: None, stopped: of(stopped), scoped: None})
 
 
 if __name__ == '__main__':

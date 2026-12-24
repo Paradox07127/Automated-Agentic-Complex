@@ -211,9 +211,7 @@ def run_files(server, run_ids, of_jobs=()):
     with server.runs.lock:
         kept = [run_id for run_id in run_ids if run_id not in server.runs._redacted_runs and not 
                 delivered.get(run_id, run_id not in known and run_id not in of_jobs)]
-    written = _read(workspace, 'SELECT DISTINCT run_id FROM artifacts JOIN scopes ON scopes.id=scope_id WHERE NOT revoked AND run_id' + AMONG,
-                    kept)
-    return {run_id: workspace.run_artifacts(run_id) for run_id, in written}
+    return workspace.written(kept)
 
 
 def _files(row, written):

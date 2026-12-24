@@ -55,7 +55,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
             "result": {"reply": "did " + ident}, "run_id": "bg-" + ident, "payload": {"mode": "read_only"}})
         memory, self.server.memory = self.server.memory, types.SimpleNamespace(lock=threading.Lock(), db=db)
         controller = types.SimpleNamespace(server=self.server, settings=types.SimpleNamespace(workspace=lambda: self.state),
-                                           workspace=types.SimpleNamespace(folders=list, run_artifacts=lambda run_id: []),
+                                           workspace=types.SimpleNamespace(folders=list, written=lambda run_ids: {}),
                                            jobs=types.SimpleNamespace(store=store))
         turn = WorkTurn(controller, "x", {}, "aster", None, "run")
         text["work by folder name"] = json.dumps(turn._folder("gardenproj"))

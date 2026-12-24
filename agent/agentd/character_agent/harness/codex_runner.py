@@ -407,6 +407,9 @@ class CodexRunner(Runner):
                     items[item_id] = fields
                     if method in ("item/started", "item/completed"):
                         if method == "item/completed":
+                            if native_kind == "fileChange" and item["status"] == "completed":
+                                self.wrote(run, [change["kind"].get("move_path") or change["path"] for change in item["changes"]
+                                                 if change["kind"]["type"] != "delete"])
                             text = item.get("text", "") if fields["kind"] == "assistant_text" else \
                                 "".join(item.get("summary", [])) if fields["kind"] == "reasoning_summary" else ""
                             if text and item_id not in streamed_items:

@@ -92,7 +92,8 @@
                   "description": "The run that wrote it."
                 },
                 "path": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "In the folder of its run; the absolute path of a file elsewhere, which has no version but 1."
                 },
                 "absolute_path": {
                   "type": "string"

@@ -193,12 +193,16 @@ class AcpRunner(McpRunner):
                 return
             if kind == "tool_call" or call_id not in run["tool_names"]:
                 run["tool_names"][call_id] = update.get("kind") or "other"
+            run["diffs"].setdefault(call_id, set()).update(part["path"] for part in update.get("content") or () if part["type"] == "diff")
             status = update.get("status")
             done = status in ("completed", "failed")
             frame = {"type": "item", "run_id": run["id"], "item_id": call_id, "kind": "tool_call",
                      "name": run["tool_names"][call_id], "status": "completed" if done else "started" if kind == "tool_call" else "delta"}
             if done:
                 frame["ok"] = status == "completed"
+                files = run["diffs"].pop(call_id)
+                if frame["ok"] and run["tool_names"][call_id] != "delete":
+                    self.wrote(run, list(files))
             elif title:
                 frame["summary"] = title[:200]
             self.emit(frame)
@@ -208,7 +212,7 @@ class AcpRunner(McpRunner):
 
     async def run(self, message):
         run = self.active
-        run.update(text=[], text_items=[], bridge_calls=set(), tool_names={})
+        run.update(text=[], text_items=[], bridge_calls=set(), tool_names={}, diffs={})
         prompt = history_prompt(message["prompt"], message.get("history"))
         if self.prompt_prefix:
             prompt = ("Session instructions from the application (system level):\n"

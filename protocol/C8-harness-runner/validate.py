@@ -21,6 +21,8 @@ FROM_RUNNER = {
     "text_delta": fields(run_id=STR, text=STR, optional={"item_id": STR, "kind": STR, "status": STATUS}),
     # ok: whether a completed tool_call or tool_result succeeded.
     "item": fields(run_id=STR, item_id=STR, kind=STR, status=STATUS, optional={"ok": BOOL}),
+    # files: those a call of the engine's own tools wrote, by absolute path.
+    "files": fields(run_id=STR, files=STRINGS),
     "permission_request": fields(
         run_id=STR, request_id=ID, title=STR, kind=STR_OR_NULL, locations={"type": ["array", "null"], "items": STR},
         raw_input={"type": ["object", "null"]},

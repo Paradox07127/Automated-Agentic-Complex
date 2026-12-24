@@ -59,6 +59,10 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertEqual(self.permission_answers(runner),
                          {"call_exec": "reject-once", "call_edit": "reject-once", "call_other": "reject-once"})
 
+    def test_it_tells_the_files_whose_change_the_agent_showed_and_finished(self):
+        _, frames = self.native_runner("writes").next("result")
+        self.assertEqual([sorted(Path(file).name for file in f["files"]) for f in frames if f["type"] == "files"], [["a.md", "b.md"]])
+
     def test_bridge_tool_title_with_a_native_kind_is_asked(self):
         runner = self.native_runner("own_tool")
         request, _ = runner.next("permission_request")

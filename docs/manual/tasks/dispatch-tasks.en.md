@@ -59,7 +59,7 @@ A yellow mark on a tab means something is waiting for you. Click a task, and the
 
 ## Where the delivered files are
 
-At the bottom of the task details is a strip, “What it delivered”. Click a file to open it. Right-click to show it in Finder (File Explorer on Windows), copy its path, or restore the previous version. Restoring writes a new version, and the old version stays. For work you asked for in Chat, the files are also listed under her reply.
+At the bottom of the task details is a strip, “What it delivered”. Click a file to open it. Right-click to show it in Finder (File Explorer on Windows) or copy its path. A file in the app’s own folder that she wrote again can also go back to its previous version. Restoring writes a new version, and the old version stays. For work you asked for in Chat, the files are also listed under her reply.
 
 Material you dragged in is never changed. The files she writes are saved in the app’s own folder. Files of tasks without a chosen folder are there too. Files she redoes at your request go into a new subfolder, and the version number counts on from the last one.
 

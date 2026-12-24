@@ -489,8 +489,10 @@ async function init(message) {
       if (event.type === "tool_execution_start") {
         const subject = ["command", "path", "pattern"].map(key => event.args?.[key]).find(value => typeof value === "string");
         emit("item", { ...item, status: "started", ...(subject ? { summary: subject.slice(0, 200) } : {}) });
+        if (["write", "edit"].includes(event.toolName)) run.writes.set(event.toolCallId, resolveToolPath(event.args?.path, cwd, event.toolName));
       } else {
         emit("item", { ...item, status: "completed", ok: !event.isError });
+        if (run.writes.has(event.toolCallId) && !event.isError) emit("files", { run_id: run.id, files: [run.writes.get(event.toolCallId)] });
       }
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
@@ -560,7 +562,7 @@ function usage(run) {
 async function query(message) {
   const run = { id: message.run_id, cancelled: false, offline: false, failures: 0, turns: 0, cost: 0, text: [], textItem: null,
     streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [],
-    approvedGreps: new Set() };
+    approvedGreps: new Set(), writes: new Map() };
   active = run;
   try {
     // The connection's current key; a subscription token may have been refreshed since init.

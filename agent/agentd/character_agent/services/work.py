@@ -218,7 +218,7 @@ class WorkTurn:
 
     def _read(self, work):
         c, server = self.controller, self.controller.server
-        files = [file for run_id in work['runs'] for file in c.workspace.run_artifacts(run_id)]
+        files = [file for written in c.workspace.written(work['runs']).values() for file in written]
         job = c.jobs.store.get(work['id'], private=True) if work['kind'] == 'job' else None
         result = (job['result'] if job else work['result']) or {}
         reply, detail = result.get('reply') or c.store.answer(work['runs'][-1]), {'reason': result.get('error') or result.get('reason')}

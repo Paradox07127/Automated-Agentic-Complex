@@ -1,6 +1,7 @@
 """The Claude Code link against the scripted fake CLI."""
 import asyncio
 import json
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -126,6 +127,16 @@ class ClaudeRunnerTest(unittest.TestCase):
                           ("toolu_1", "Bash", "completed", None, True),
                           ("toolu_2", "Read", "started", "/missing", None),
                           ("toolu_2", "Read", "completed", None, False)])
+
+    def test_it_tells_the_files_its_own_tools_and_a_subagents_wrote(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        runner = Link(self, "claude", "writes", native_tools=True, workspace_dir=workspace.name)
+        runner.next("ready")
+        runner.query()
+        _, frames = runner.next("result")
+        self.assertEqual([f["files"] for f in frames if f["type"] == "files"],
+                         [[os.path.join(workspace.name, name)] for name in ("list.md", "a.ipynb", "sub.md")])
 
     def test_an_answer_held_to_a_schema_is_the_object_alone(self):
         schema = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": False}

@@ -266,6 +266,15 @@ for raw in sys.stdin:
             ended = retry("serverOverloaded") + 2 * retry({"responseStreamDisconnected": {"httpStatusCode": None}}) + \
                 line({"method": "item/completed", "params": {**scope, "item": {"id": "a", "type": "agentMessage", "text": "Hello"}}}) + \
                 line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
+        if sys.argv[1] == "files":
+            scope = {"threadId": "thread-1", "turnId": "turn-1"}
+            change = lambda path, kind, **more: {"path": path, "diff": "", "kind": {"type": kind, **more}}
+            item = lambda ident, status, *changes: line({"method": "item/completed", "params": {**scope, "item": {
+                "id": ident, "type": "fileChange", "status": status, "changes": changes}}})
+            ended = item("f1", "completed", change("/work/new.md", "add"), change("/work/gone.md", "delete"),
+                         change("/work/old.md", "update", move_path="/work/moved.md"), change("/work/kept.md", "update", move_path=None)) + \
+                item("f2", "declined", change("/work/no.md", "add")) + \
+                line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         if sys.argv[1] == "command":
             item = {"id": "cmd", "type": "commandExecution", "command": "make test"}
             scope = {"threadId": "thread-1", "turnId": "turn-1"}
@@ -285,7 +294,7 @@ for raw in sys.stdin:
 
 class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
     async def start(self, mode):
-        subject = codex_runner.CodexRunner({"auth_mode": "existing_login"}, {})
+        subject = codex_runner.CodexRunner({"auth_mode": "existing_login", "workspace_dir": "/work"}, {})
         frames = []
         subject.emit = frames.append
         directory = tempfile.TemporaryDirectory()
@@ -331,6 +340,11 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         [ended] = [f for f in frames if f.get("item_id") == "cmd" and f["status"] == "completed"]
         self.assertEqual((ended["ok"], ended["summary"]), (False, "make test"))
+
+    async def test_it_tells_the_files_a_change_that_was_made_left(self):
+        subject, frames = await self.start("files")
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
+        self.assertEqual([[Path(file).name for file in f["files"]] for f in frames if f["type"] == "files"], [["new.md", "moved.md", "kept.md"]])
 
 
 # Codex features that run a user's hooks or give the model tools of their own.

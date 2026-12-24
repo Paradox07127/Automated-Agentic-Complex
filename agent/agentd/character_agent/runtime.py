@@ -11,6 +11,7 @@ from character_agent.services.jobs import WORD
 from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
 from tool_gateway.registry import Offer
+from infra import paths
 from infra.canonical_json import digest
 
 
@@ -543,6 +544,11 @@ class _Run:
             # Neither arguments nor tool bodies enter the trace.
             self.emit(kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
                       **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
+        elif kind == "files" and self.remember and self.runtime.workspace is not None:
+            # A job without a folder of the user's works in one that goes with it.
+            runner = self.runtime.state_dir / paths.RUNNER
+            if self.runtime.workspace.note_files(self.scope_id, self.run_id, [file for file in event["files"] if not Path(file).is_relative_to(runner)]):
+                self.begin_task()
         elif kind == "result":
             self.ended = event
             self.runtime._steers_dropped(self, event.get("steers_dropped") or [])
@@ -556,7 +562,7 @@ class _Run:
         if self.scope_id and workspace.record_files(self.scope_id, self.run_id):
             self.begin_task()
         spawned = [job for source in self.offer.sources for job in source.spawned]
-        if spawned and not workspace.run_artifacts(self.run_id) and not ledger.effects(self.run_id):
+        if spawned and not workspace.written([self.run_id]) and not ledger.effects(self.run_id):
             self.emit('background_pending', task_id=self.task_id)
             return text, {'background_jobs': spawned}, 'background_pending'
         if self.task_id is None and (self.expected_outputs is None or workspace is None):

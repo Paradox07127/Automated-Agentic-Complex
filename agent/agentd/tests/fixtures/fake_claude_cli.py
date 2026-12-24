@@ -6,6 +6,7 @@ claude-fake-1, those tools, the built-in agents and plugin the real CLI lists) b
 system/init again, as the real CLI's does. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
 own_tools  runs its own Bash, then a Read that fails, and answers;
+writes  writes a file, fails to edit another, edits a notebook, and has a subagent write one;
 permission  asks about a Bash call and answers with the behavior it was given;
 refused  its own check refuses `touch a` three times in one turn; a turn whose words name the call runs it;
 unchecked  its own check does not run: auto mode refuses the same Bash call until the app sets another mode, which asks about it;
@@ -127,6 +128,18 @@ def turn(said):
             send({"type": "user", "message": {"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": ident, "content": "output", "is_error": failed}]},
                 "parent_tool_use_id": None})
+        text_message("msg_2", "Done")
+        result(result="Done")
+    elif SCRIPT == "writes":
+        for ident, name, args, failed, parent in (
+                ("toolu_1", "Write", {"file_path": "list.md", "content": "x"}, False, None),
+                ("toolu_2", "Edit", {"file_path": "missing.md", "old_string": "x", "new_string": "y"}, True, None),
+                ("toolu_3", "NotebookEdit", {"notebook_path": "a.ipynb", "new_source": "x"}, False, None),
+                ("toolu_4", "Write", {"file_path": "sub.md", "content": "x"}, False, "toolu_agent")):
+            send({"type": "assistant", "message": {"id": "msg_" + ident, "role": "assistant", "model": "claude-fake",
+                  "content": [{"type": "tool_use", "id": ident, "name": name, "input": args}]}, "parent_tool_use_id": parent})
+            send({"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": ident, "content": "output", "is_error": failed}]}, "parent_tool_use_id": parent})
         text_message("msg_2", "Done")
         result(result="Done")
     elif SCRIPT == "refused":

@@ -415,6 +415,7 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual({title for title, outside in self.outside.items() if outside},
                          {title for title, case in cases.items() if case[1] == 'read'})
         check(cases, cards, json.dumps(model.requests[-1]['messages']), lambda title: answers[title] == 'allow_once', 'answer')
+        self.assertEqual([[Path(file).name for file in e['files']] for e in events if e['type'] == 'files'], [['w-allow_once.txt'], ['e-allow_once.txt']])
         self.assertEqual(json.dumps(model.requests[-1]['messages']).count('KEEP-THE-OLD-FILE'), 6)  # each refused call hears why
 
         stopped, stopped_cards = {}, {}
