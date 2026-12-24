@@ -43,5 +43,5 @@ it('恢复默认 names the recording it would turn on before it asks', async () 
   const native = await demoNative();
   render(<SettingsHost native={{ ...native, saved: { ...native.saved, keys: false } }}><ResetRow /></SettingsHost>);
   await click(screen.getByRole('button', { name: '恢复默认' }));
-  expect(screen.getByRole('dialog').textContent).toContain('将开启：记录键鼠交互频次');
+  expect(screen.getByRole('alertdialog').textContent).toContain('将开启：记录键鼠交互频次');
 });

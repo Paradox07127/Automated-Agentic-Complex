@@ -8,7 +8,7 @@ import { CharacterPage } from '../../src/pages/character/Page';
 import { isDisabled } from './dom';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 import { setNavRouter } from '../../src/shell/nav';
-import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, save, still, toView, trigger, unsaved } from './graphPage';
+import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, still, toView, trigger } from './graphPage';
 import { mountPage } from './mountPage';
 
 const KEY = 'si@1.2.42#0';
@@ -86,15 +86,9 @@ describe('动作编排 › 改结构', () => {
 
   it('asks again what the last change to the packages is once an edit is saved, which is that change now', async () => {
     const last = vi.spyOn(bridge.character, 'lastChange');
-    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=chain'] }) });
-    setNavRouter(router);
     let asked = 0;
     await insertFidget(async () => {
-      render(
-        <QueryClientProvider client={createQueryClient()}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>,
-      );
+      setNavRouter(mountPage(CharacterPage, '/?still=1&pane=chain').router);
       await screen.findByRole('group', { name: '动作图' });
       asked = last.mock.calls.length;
     });
@@ -312,14 +306,8 @@ describe('动作编排 › 动作开关', () => {
 
   it('flips her action at once: 动作开关 shows the same, and a flip there is the one shown here', async () => {
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches');
-    const root = createRootRoute({ component: CharacterPage });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&pane=chain'] }) });
+    const { router } = mountPage(CharacterPage, '/?still=1&pane=chain');
     setNavRouter(router);
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
     const inGraph = async () => {
       await screen.findByRole('group', { name: '动作图' });
       await toView('点击与进场');
@@ -344,13 +332,7 @@ describe('动作 › 开关', () => {
     vi.spyOn(bridge.settings, 'onChange').mockImplementation((cb) => (told.push(cb as never), () => {}));
     let on = true;
     vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [{ id: 'look_cursor', label: '看向鼠标', enabled: on, section: 'touch' }]);
-    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=motion'] }) });
-    setNavRouter(router);
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    setNavRouter(mountPage(CharacterPage, '/?still=1&pane=motion').router);
     await click(await screen.findByRole('tab', { name: /开关/ }));
     const row = () => screen.getByRole('switch', { name: '看向鼠标' }).getAttribute('aria-checked');
     await waitFor(() => expect(row()).toBe('true'));

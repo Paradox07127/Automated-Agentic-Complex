@@ -7,7 +7,7 @@ import { startTour } from '../../guide/GuideLayer';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import type { CodexTab } from '../codex/types';
-import { errText } from '../error';
+import { explain } from '../../domain/errorText';
 import { openHelp } from '../help/open';
 import { Btn, type IconName } from '../../ui';
 import styles from './GuideActions.module.css';
@@ -26,7 +26,7 @@ export function GuideActions({ actions }: { actions: readonly WireGuideAction[] 
       toast(t('help.undone'));
     } catch (e) {
       setUndo('idle');
-      toast(t('help.undoFailed', { reason: errText(e) }), { severity: 'danger' });
+      toast(t('help.undoFailed', { reason: explain(e).text }), { severity: 'danger' });
     }
   };
   const run = (a: WireGuideAction) => {

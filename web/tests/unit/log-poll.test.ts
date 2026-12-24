@@ -30,11 +30,11 @@ it('keeps the lines a rotated file reads again apart, and says the logs cannot b
   read.mockRejectedValue(raw);
   await act(() => vi.advanceTimersByTimeAsync(1500 * 3));
   expect(result.current).toMatchObject({ status: 'error' });
-  expect(reasonOf(result.current.error)).toBe('操作未能完成，原因未知');
+  expect(reasonOf(result.current.error)).toBe('原因未知。请再试一次；反复出现时在「诊断」复制诊断信息');
 });
 
 it.each([
-  [raw, '操作未能完成，原因未知'],
+  [raw, '原因未知。请再试一次；反复出现时在「诊断」复制诊断信息'],
   [Object.assign(new Error('failed: 找不到应用数据目录'), { code: 'failed', detail: '找不到应用数据目录' }), '找不到应用数据目录'],
 ])('a first read that fails shows only a sentence the shell wrote', async (failure, shown) => {
   vi.spyOn(bridge.logs, 'read').mockRejectedValue(failure);

@@ -20,7 +20,7 @@ import { itemLanding, LANE_KINDS, type DayEvent } from './events';
 import type { Go } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { saveRefused } from '../../domain/errorText';
+import { explain, saveRefused } from '../../domain/errorText';
 import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
 import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, shift, stanceBand, stanceStack, sum } from './stats';
 import s from './Stats.module.css';
@@ -233,7 +233,7 @@ function ObsOff() {
   const [busy, setBusy] = useState(false);
   const turnOn = async () => {
     setBusy(true);
-    const refused = await writeSettings(client, { [pluginKey('daily_brief')]: true }).then((r) => r.error && saveRefused(r), () => i18next.t('settings:api.noNative'));
+    const refused = await writeSettings(client, { [pluginKey('daily_brief')]: true }).then((r) => r.error && saveRefused(r), (e: unknown) => explain(e).text);
     if (!refused) return;
     setBusy(false);
     toast(refused, { severity: 'danger' });
