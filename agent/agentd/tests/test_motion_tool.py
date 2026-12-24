@@ -389,7 +389,8 @@ class MotionToolTests(unittest.TestCase):
         self.old_links(library, hold_seconds=2.5, next="gone")
         index = library.import_index("fixture", "motion")
         waiting = library.read_imports("fixture", "motion")
-        write_json(index, dict(waiting, chain_edits=[["idle", "hold_seconds", 2.5], ["left", "next", "idle"]]))
+        write_json(index, dict(waiting, chain_edits=[["idle", "hold_seconds", 2.5], ["left", "next", "idle"],
+                                                     ["idle", "exit", "idle"]]))  # refused by a new version: not in the map
         links = {"idle": {"next": "gone", "hold_seconds": 2.5}, "left": {"next": "idle"}}
         edits = MotionEdits(self.root / "edits")
         for _ in range(2):

@@ -96,6 +96,21 @@ class MotionEditsTest(unittest.TestCase):
         pack = MotionChooser(self.pack, links=links).pack
         self.assertEqual((pack.chain("shrug"), pack.chain("wave")), (["shrug", "stretch"], MotionChooser(self.pack).pack.chain("wave")))
 
+    def test_a_link_that_closes_a_circle_in_a_new_package_leaves_the_other_links_in_effect(self):
+        links = {"shrug": {"next": "stretch"}, "stretch": {"next": "shrug"}, "wave": {"next": "nod"}}
+        pack = MotionChooser(self.pack, links={**links, "nod": {"hold_seconds": 2}}).pack
+        self.assertEqual((pack.chain("shrug"), pack.chain("wave")), (MotionChooser(self.pack).pack.chain("shrug"), ["wave", "nod"]))
+        self.assertEqual(pack.links, {**{c: MotionChooser(self.pack, links={c: {"next": None}}).pack.links[c] for c in ("shrug", "stretch")},
+                                      "wave": {"next": "nod"}, "nod": {"hold_seconds": 2}})
+
+    def test_what_is_malformed_in_the_config_is_left_out_and_the_rest_taken(self):
+        self.config.write_text(json.dumps({"action_switches": {"aster": {"touch_tap": False}}, "motion_overrides": {"aster": {"normal": 0,
+            "pools": {"idle.t1": [{"clip": "wave", "weight": 3}], "idle.t2": [{"clip": "wave"}], "work.nod": "wave"},
+            "blend_in": {"wave": 0.4, "nod": "long"}}}}), encoding="utf-8")
+        chooser = self.chooser()
+        self.assertEqual((chooser.switches["touch_tap"], chooser.pool_overrides["idle.t1"], chooser.pack.blend_override.keys()),
+                         (False, [("wave", 3)], {"wave"}))
+
     def test_a_config_that_does_not_read_is_read_at_the_next_start(self):
         self.config.write_text("{", encoding="utf-8")
         with self.assertLogs("motion.edits", "WARNING"):

@@ -25,11 +25,31 @@ def in_effect(links, names):
 
 
 def laid(motion_map, links, names):
-    """The intent-motion map with the links in effect over its clips."""
-    clips = dict(motion_map["clips"])
-    for clip, fields in in_effect(links, names).items():
-        clips[clip] = {f: v for f, v in {**clips.get(clip, {}), **fields}.items() if v is not None or f not in fields}
-    return {**motion_map, "clips": clips}
+    """The intent-motion map with the links in effect over its clips. Links that lead a clip back to itself, or a held loop into another,
+    in a new version of her package are left out: the renderers refuse every change of hers over one of them."""
+    own, links = motion_map["clips"], in_effect(links, names)
+    while True:
+        clips = dict(own)
+        for clip, fields in links.items():
+            clips[clip] = {f: v for f, v in {**own.get(clip, {}), **fields}.items() if v is not None or f not in fields}
+        looping = _looping(clips) & links.keys() if links else set()
+        if not looping:
+            return {**motion_map, "clips": clips}
+        links = {clip: fields for clip, fields in links.items() if clip not in looping}
+
+
+def _looping(clips):
+    """The clips of the walks that never come to rest."""
+    held = {clip for clip, row in clips.items() if row.get("hold_policy") == "while_requested"}
+    found = set()
+    for start in clips:
+        walk, at = [start], clips[start].get("exit" if start in held else "next")
+        while at is not None and at not in walk and not (start in held and at in held):
+            walk.append(at)
+            at = clips.get(at, {}).get("exit" if at in held else "next")
+        if at is not None:
+            found.update(walk)
+    return found
 
 
 def motion_graph(package, links):
@@ -154,9 +174,13 @@ class MotionEdits:
                 switches.update(dict.fromkeys([r["id"] for r in pack.actions if start in (r.get("clips") or ())] or [start], False))
             edits["switches"] = self._switches(switches, {}, pack)
         if "lists" not in saved:
-            normal = old.get("normal", 1)  # what an earlier version stored for the package's weight 1
-            pools = {key: [{**r, "weight": r["weight"] / normal} for r in rows] for key, rows in _object(old.get("pools")).items()}
-            edits.update(lists=_differs(pack, pools), blend=_object(old.get("blend_in")))
+            number = lambda value: type(value) in (int, float)  # noqa: E731
+            normal = old.get("normal")  # what an earlier version stored for the package's weight 1
+            normal = normal if number(normal) and normal > 0 else 1
+            pools = {key: [{**r, "weight": r["weight"] / normal} for r in rows] for key, rows in _object(old.get("pools")).items()
+                     if isinstance(rows, list) and all(isinstance(r, dict) and isinstance(r.get("clip"), str) and number(r.get("weight"))
+                                                       for r in rows)}
+            edits.update(lists=_differs(pack, pools), blend={c: s for c, s in _object(old.get("blend_in")).items() if number(s)})
         if any(edits.values()):
             self._put(character, **edits)
 
@@ -170,9 +194,15 @@ class MotionEdits:
 
     def _take_links(self, library, package):
         from motion_tool import drop_chains
-        links = {}
-        for clip, field, value in library.read_imports(package.id, "motion").get("chain_edits", ()):  # those that wait for a clip she lacks too
-            links.setdefault(clip, {})[field] = value
+        links, edits = {}, library.read_imports(package.id, "motion").get("chain_edits", ())
+        if edits:
+            names = {row["name"] for row in read_json(package.resolve(package.native_entry["actor_archive"]))["clips"]}
+            rows = read_json(package.root / MOTION_MAP)["clips"]
+        for clip, field, value in edits:
+            # One that waits for a clip she lacks is kept; one her map lacks though its clips are there was refused.
+            waits = clip not in names or field != "hold_seconds" and value is not None and value not in names
+            if waits or rows.get(clip, {}).get(field) == value:
+                links.setdefault(clip, {})[field] = value
         rewrote = False
         if package.root.joinpath(MOTION_MAP)._file() is not None:
             shipped = package.shipped(MOTION_MAP)["clips"]
