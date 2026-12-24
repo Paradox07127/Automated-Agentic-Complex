@@ -8,6 +8,7 @@ import type { Verdict } from './approvalView';
 import { CmdBlock } from './CmdBlock';
 import { dangerRuleText } from './dangerRule';
 import { DiffPreview } from './DiffPreview';
+import { useSessionScope } from './useSessionScope';
 import styles from './ApprovalCard.module.css';
 import bar from './DecisionBar.module.css';
 
@@ -67,15 +68,6 @@ export function useApprove(dangerous: boolean, decide: () => void) {
   return { press, onKeyDown, name: confirming ? t('approval.confirmApprove') : t('common:actions.approve'), tail: confirming ? <ConfirmLeft /> : null };
 }
 
-/** What 本对话都允许 lets through without asking again (api/hooks.py session_scope, sessions/own.py); `detail` null: no rule beside the edits. */
-function scopeLine(scope: { kind: string; detail: string | null }): string | null {
-  const { kind, detail } = scope;
-  if (kind === 'all_edits') return detail ? i18next.t('features:approval.scope.allEditsAnd', { detail }) : i18next.t('features:approval.scope.allEdits');
-  if (!detail) return null;
-  if (kind === 'same_files') return i18next.t('features:approval.scope.sameFiles', { files: detail.replaceAll('\n', i18next.t('features:shared.listSep')) });
-  return i18next.t('features:approval.scope.other', { detail });
-}
-
 /** Where a dispatch's directory came from (services/work.py _folder). */
 function cwdFrom(f: NonNullable<ApprovalDispatch['cwd_from']>): string {
   if (f.source === 'explicit') return i18next.t('features:approval.cwdFrom.explicit');
@@ -87,7 +79,6 @@ function cwdFrom(f: NonNullable<ApprovalDispatch['cwd_from']>): string {
 export function ApprovalCard({ approval, position, sessionReason, onDecide, onOpenSession, onOpenTimeline, busy = false }: ApprovalCardProps) {
   const { t } = useTranslation(['features', 'common']);
   const left = useCountdown(approval.seconds_left);
-  const [scope, setScope] = useState(false);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const detailsId = useId();
@@ -95,9 +86,8 @@ export function ApprovalCard({ approval, position, sessionReason, onDecide, onOp
   const dispatch = approval.dispatch;
   const [mode, setMode] = useState(dispatch?.mode);
   const danger = approval.dangerous;
-  const scopeOk = !danger && !!approval.scope_ok;
-  const grants = scopeOk && approval.session_scope ? scopeLine(approval.session_scope) : null;
-  const approve = useApprove(danger, () => onDecide?.(scopeOk && scope ? 'allow_session' : 'allow', mode));
+  const { allow: verdict, scope } = useSessionScope(approval);
+  const approve = useApprove(danger, () => onDecide?.(verdict, mode));
   const allow = () => {
     if (!busy) approve.press();
   };
@@ -214,13 +204,7 @@ export function ApprovalCard({ approval, position, sessionReason, onDecide, onOp
             )}
           </div>
         )}
-        {scopeOk && (
-          <label className={styles.chk}>
-            <input type="checkbox" checked={scope} onChange={(e) => setScope(e.target.checked)} />
-            {t('approval.scopeCheck')}
-          </label>
-        )}
-        {grants && <p className={styles.meta}>{grants}</p>}
+        {scope}
         {dispatch && <p className={styles.meta}>{t('approval.folderKept')}</p>}
         <div data-stub="DecisionBar" className={bar.bar} data-dangerous={danger || undefined}>
           <div className={bar.what}>

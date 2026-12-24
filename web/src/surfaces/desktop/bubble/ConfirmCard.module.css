@@ -29,6 +29,12 @@
   quotes: none;
 }
 
+/* 本会话都允许同类操作, and what it lets through. */
+.scope {
+  margin-top: var(--ef-sp-8);
+  font-size: var(--ef-fs-12h);
+}
+
 /* The danger rule the command hit. */
 .risk {
   display: block;

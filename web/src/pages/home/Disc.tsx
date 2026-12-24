@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PendingItem, Question } from '../../domain';
-import { dangerRuleText, useApprove } from '../../features/approval';
+import { dangerRuleText, useApprove, useSessionScope } from '../../features/approval';
 import type { Go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
@@ -44,10 +44,11 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
     setBusy(true);
     void decide().finally(() => setBusy(false));
   };
-  const decide = (allow: boolean) => {
-    if (item.kind === 'approval') send(() => act.onApprove(item, allow ? 'allow' : 'deny'));
+  const { allow, scope } = useSessionScope(item.kind === 'approval' ? item : null);
+  const decide = (decision: typeof allow | 'deny') => {
+    if (item.kind === 'approval') send(() => act.onApprove(item, decision));
   };
-  const approve = useApprove(dangerous, () => decide(true));
+  const approve = useApprove(dangerous, () => decide(allow));
   const approval = item.kind === 'approval';
   // Esc denies from any of its buttons, as on DecisionBar.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -55,7 +56,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
     if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!busy) decide(false);
+    if (!busy) decide('deny');
   };
   return (
     <div className={styles.focus} role="group" aria-label={t('disc.itemLabel', { kind: KIND_LABEL[item.kind], title: item.title })}>
@@ -64,11 +65,12 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
         <span>{item.source}</span>
         {danger && <em>{t('disc.dangerHit', { rule: danger })}</em>}
       </div>
+      {scope && <div className={styles.focusScope}>{scope}</div>}
       <div className={styles.focusActs} onKeyDown={approval ? onKeyDown : undefined}>
         {approval ? (
           <>
             <Btn size="sm" variant={dispatch ? 'primary' : 'secondary'} onClick={open}>{t('common:actions.details')}</Btn>
-            <Btn size="sm" variant="secondary" loading={busy} onClick={() => decide(false)}>{t('common:actions.deny')}</Btn>
+            <Btn size="sm" variant="secondary" loading={busy} onClick={() => decide('deny')}>{t('common:actions.deny')}</Btn>
             {!dispatch && (
               <Btn size="sm" variant={dangerous ? 'danger' : 'primary'} loading={busy} onClick={approve.press}>
                 {approve.name}

@@ -80,6 +80,19 @@ describe('an approval', () => {
     within(asking()!).getByRole('button', { name: '拒绝' });
   });
 
+  it('lets the same go on without asking in this session when it is offered, and says what; the next card starts without it', async () => {
+    const h = mount();
+    const offer = (id: string, at: number) => ({ ...listed(id, at), approval: { ...listed(id, at).approval, dangerous: false, options: ['allow', 'allow_session', 'deny'], session_scope: { kind: 'rule', detail: 'npm test' } } });
+    await h.push.cards();
+    await h.push.event('stack', { cards: [offer('a1', 1), offer('a2', 2)] });
+    await settled();
+    expect(asking()!.textContent).toContain('本会话后续不再询问：npm test');
+    await act(async () => fireEvent.click(within(asking()!).getByRole('checkbox', { name: '本会话都允许同类操作' })));
+    await click('批准', asking()!);
+    expect(h.posted(DECISION)).toMatchObject([{ decision: 'allow_session' }]);
+    expect(within(asking()!).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+  });
+
   it('goes once agentd took the decision, so it cannot be decided twice', async () => {
     const h = mount();
     await h.push.cards();

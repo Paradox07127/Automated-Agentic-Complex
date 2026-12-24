@@ -68,6 +68,10 @@
   gap: var(--ef-sp-6);
 }
 
+.focusScope {
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.3 var(--ef-font-ui);
+}
+
 .focusT em {
   color: var(--ef-danger-text);
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.3 var(--ef-font-ui);

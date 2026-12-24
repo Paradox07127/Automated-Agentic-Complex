@@ -15,6 +15,7 @@ import { pluginKey } from '../../src/shell/plugins';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 import { pressKey } from './pressKey';
+import { settled } from './settled';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -77,6 +78,16 @@ describe('home disc', () => {
     rerender(<Disc {...props} urgent={[b]} />);
     fireEvent.click(approve);
     expect(act.onApprove).not.toHaveBeenCalledWith(b, expect.anything());
+  });
+
+  it('lets the same go on without asking in this session when it is offered', async () => {
+    const act = { onApprove: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
+    const item = { ...pick(APPROVALS, A2), dangerous: false, scope_ok: true };
+    render(<Disc title="圆盘" her={null} urgent={[item]} act={act} go={vi.fn()} onRetry={vi.fn()} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: '本会话都允许同类操作' }));
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: '批准' }));
+    expect(act.onApprove).toHaveBeenCalledWith(item, 'allow_session');
   });
 
   it('work for Claude Code or Codex is approved on its full card, where the user says what it may do in the folder', () => {

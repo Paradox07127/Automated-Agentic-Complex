@@ -2,12 +2,14 @@ import { cleanup, fireEvent, render, screen, renderHook } from '@testing-library
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Approval } from '../../src/domain';
 import { ApprovalCard } from '../../src/features/approval';
+import i18next from '../../src/i18n';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A1, A2 } from '../../src/mock/fixtures/ids';
+import '../../src/locales/en';
 import { useCountdown } from '../../src/ui/useCountdown';
 import { settled } from './settled';
 
-afterEach(cleanup);
+afterEach(async () => { cleanup(); await i18next.changeLanguage('zh-Hans'); });
 
 it.each([
   ['offered', false, true],
@@ -24,6 +26,13 @@ it.each([
   await settled();
   fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
   expect(decide.mock.calls[0]![0]).toBe('allow_session');
+});
+
+it('names what the grant covers with a hidden secret in the display language', async () => {
+  await i18next.changeLanguage('en');
+  const approval = { ...pick(APPROVALS, A2), dangerous: false, scope_ok: true, session_scope: { kind: 'other' as const, detail: 'curl -H "[已遮蔽:密钥]"' } };
+  const { container } = render(<ApprovalCard approval={approval} />);
+  expect(container.textContent).toContain('curl -H "[hidden: key]"');
 });
 
 it('counts whole seconds down, though agentd says parts of one', () => {
