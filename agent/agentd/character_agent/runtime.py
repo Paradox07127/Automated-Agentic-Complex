@@ -22,9 +22,9 @@ def _tool_failed(value):
     return bool(error or value.get('isError')) and code not in REFUSED.values()
 
 
-MISSING = {'zh-Hans': '（你点名要的没有写出来：{}。这项任务没做完。）',
-           'en': '(You asked for this and it was not written: {}. This task is not complete.)',
-           'ja': '（ご指定のものが書けていません：{}。このタスクは完了していません。）'}
+MISSING = {'zh-Hans': ('（你点名要的没有写出来：{}。这项任务没做完。）', '、', '「{}」'),  # the text, its separator, a section
+           'en': ('(You asked for this and it was not written: {}. This task is not complete.)', ', ', ' “{}”'),
+           'ja': ('（ご指定のものが書けていません：{}。このタスクは完了していません。）', '、', '「{}」')}
 UNCONFIRMED = {'zh-Hans': '（电脑上有一步没能确认做成，这项任务不算做完。）',
                'en': '(One step on the computer could not be confirmed, so this task is not complete.)',
                'ja': '（パソコン上の操作のうち、完了を確認できなかったものがあるため、このタスクは完了していません。）'}
@@ -414,8 +414,9 @@ class _Run:
                   "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
                   "missing": missing, "effects": effects}
         if missing:
-            names = [m['path'] + (f"「{m['section']}」" if m['section'] else '') for m in missing]
-            text = "\n\n".join(filter(None, (localized(MISSING, language).format(', '.join(names)), text)))
+            words, separator, section = localized(MISSING, language)
+            names = [m['path'] + (section.format(m['section']) if m['section'] else '') for m in missing]
+            text = "\n\n".join(filter(None, (words.format(separator.join(names)), text)))
         if unsure:
             text = "\n\n".join(filter(None, (localized(UNCONFIRMED, language), text)))
         outcome = "succeeded" if result["ok"] else "failed"

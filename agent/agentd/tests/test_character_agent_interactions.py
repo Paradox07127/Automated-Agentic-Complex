@@ -59,8 +59,7 @@ class PermissionCase(InteractionCase):
         self.workspace = WorkspaceService(self.root / 'state')
         self.addCleanup(self.workspace.close)
         self.controller = SimpleNamespace(store=self.store, interactions=self.service, workspace=self.workspace,
-                                          semantic=SimpleNamespace(reply=lambda: None),
-                                          server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy()))
+                                          server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy(), word_language=lambda: 'zh-Hans'))
 
     def begin(self, run_id, scope_id=None):
         self.store.begin(run_id, 'c' * 32, 'aster', 1, scope_id)

@@ -266,7 +266,7 @@ class CharacterAgentController:
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
 
     def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None, said=""):
-        language = self.semantic.reply()
+        language = self.server.word_language()
         return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language, native=native,
                        consented=read_url and page_host(read_url), said=said,
                        approve=lambda title, raw_input: approved(self.interactions, run_id, title, raw_input, valid=current,
@@ -322,7 +322,7 @@ class CharacterAgentController:
         try:
             self.interactions.approve(run_id, preview,
                 valid=lambda: (self.store.get(run_id) or {}).get("state") == "running",
-                character_id=run["character_id"], scope_id=run["scope_id"], language=self.semantic.reply(),
+                character_id=run["character_id"], scope_id=run["scope_id"], language=self.server.word_language(),
                 dangerous=dangerous, danger_rule=rule)
             answer = {"decision": "allow", "by": "card"}
         except ValueError as error:
@@ -1263,7 +1263,7 @@ class CharacterAgentController:
             with self.tools.session(SessionKey(line_id,
                     server.history.conversations.active)):
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
-                    character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
+                    character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=server.word_language(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
                     allow_actions=native, remember=trace.get("remember", True),
                     knowledge=knowledge, offer=offer, memory=memory, harness_tools=native,

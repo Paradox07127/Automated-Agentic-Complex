@@ -19,7 +19,7 @@ ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and e
                 'items':{'type':'object','properties':{'label':{'type':'string','maxLength':200},
                     'description':{'type':'string','maxLength':500}},'required':['label'],'additionalProperties':False}}},
             'required':['id','question'],'additionalProperties':False}}},'required':['questions'],'additionalProperties':False}}
-APPROVAL_QUESTION = {'zh-Hans': '是否允许这一次操作？', 'en': 'Allow this operation this time?', 'ja': '今回のこの操作を許可しますか？'}
+APPROVAL_QUESTION = {'zh-Hans': '是否允许这项操作？', 'en': 'Allow this operation?', 'ja': 'この操作を許可しますか？'}
 APPROVAL_OPTIONS = {
     'zh-Hans': {'allow': '允许', 'deny': '拒绝'},
     'en': {'allow': 'Allow', 'deny': 'Deny'},

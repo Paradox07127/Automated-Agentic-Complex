@@ -45,7 +45,7 @@ MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, 
 MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate something or play a game with you. A motion you know "
                      "that they ask for by its name: copy the name. For anything else your marker is no listed act: write it "
                      "yourself for exactly that thing. Asked for a chicken, for example: "
-                     "[motion:flaps her bent elbows like a chicken|4].")
+                     "[motion:flaps bent elbows like a chicken|4].")
 MOTION_BUSY_NOTE = "No [motion:] marker this turn."
 MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if this message of the user's asks you to do a motion: "
                     "you will stand up first by yourself, so leave standing up out of it, and going somewhere is not an act.")
@@ -86,8 +86,8 @@ LORE_TOPICS_NOTE = ("Topics of your own past and world (a topic's note comes in 
 RELATED_FACTS = 4
 RELATED_FACTS_CHARS = 1200
 RECALLED_EPISODE_CHARS = 1500
-OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look further back with "
-                     "knowledge_search or knowledge_read, source observations, or observation_image):")
+OBSERVATIONS_NOTE = "Screen observations (inferred, not facts: never state them as fact{}):"
+OBSERVATIONS_LOOK = "; look further back with knowledge_search or knowledge_read, source observations, or observation_image"
 _LOCAL_TIME_SECONDS = re.compile(r"^(Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2}\b")
 
 
@@ -99,8 +99,8 @@ def _extract_local_time(context):
     return _LOCAL_TIME_SECONDS.sub(r"\1", first), rest if sep else ""
 
 
-def render_observations(tasks, screen):
-    """screen: what server.recent_screen() gives."""
+def render_observations(tasks, screen, offered):
+    """screen: what server.recent_screen() gives; offered: the names of the turn's tools."""
     lines = ['Tasks:'] if tasks else []
     for task in tasks:
         line = f"- {task['title']} [{task['state']}]"
@@ -111,7 +111,8 @@ def render_observations(tasks, screen):
         lines.append(line)
     if screen:
         lines.append(screen)
-    return "\n".join([OBSERVATIONS_NOTE] + lines) if lines else ""
+    note = OBSERVATIONS_NOTE.format(OBSERVATIONS_LOOK if "knowledge_search" in offered else "")
+    return "\n".join([note] + lines) if lines else ""
 
 
 def _egressed(history, egress):
@@ -221,7 +222,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if worked:
             parts.append(egress.observed(worked))
     if tasks is not None:
-        seen = render_observations(tasks, server.recent_screen())
+        seen = render_observations(tasks, server.recent_screen(), offered)
         if seen:
             parts.append(egress.observed(seen))
         used += [('observation_task', t['id']) for t in tasks]

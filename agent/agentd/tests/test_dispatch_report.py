@@ -23,7 +23,7 @@ class DispatchReportTests(unittest.TestCase):
         return self.server.tasks.get(task_id)
 
     def announcement(self, task):
-        return {'kind': 'dispatch_done', 'level': 'P2', 'headline': 'codex 做完了',
+        return {'kind': 'dispatch_done', 'level': 'P2', 'headline': 'Codex 做完了',
                 'origin': task['task_id'], 'session_id': None, 'project': task['cwd'], 'detail': '修复了重连，断线后会自动恢复。'}
 
     def ready(self):

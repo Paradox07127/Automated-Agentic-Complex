@@ -214,7 +214,7 @@ class JobRunner:
                 resume_id = p.get('resume_run_id')
             answer = runtime.run(run_id=job['run_id'], text=s.egress.user_text(p['user_request']), system_prompt=system,
                 history=[], context=json.dumps(context,ensure_ascii=False),
-                before_input=self.controller.reply_language.tag(setting), language=self.controller.semantic.reply(),
+                before_input=self.controller.reply_language.tag(setting), language=s.word_language(),
                 character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,
                 expected_outputs=p.get('expected_outputs'), resume_run_id=None if p.get('start_fresh') else resume_id,
                 knowledge=knowledge, offer=offer,

@@ -37,7 +37,7 @@ class MemoryTurn(ToolSource):
                 "scope": {"type": "string", "enum": ["shared", "character"], "description": "character: nicknames, promises, jokes between you two; shared (default): the rest."},
                 "kind": {"type": "string", "enum": ["fact", "preference", "experience", "agreement", "birthday", "name"],
                          "description": "name: what everyone calls the user (叫我小林就行, not 叫我开会, a reminder); needs scope shared and evidence_quote."},
-                "evidence_quote": {"type": "string", "maxLength": 2000, "description": "The user's own words in this message, verbatim; without them a change asks the user."},
+                "evidence_quote": {"type": "string", "maxLength": 2000, "description": "The user's own words in this message, verbatim. A forget always asks the user on a card; a correct asks unless the new text is part of these words."},
                 "fact_id": {"type": "string", "maxLength": 128},
                 "expected_version": {"type": "integer", "minimum": 1},
                 "target_quote": {"type": "string", "maxLength": 2000}},

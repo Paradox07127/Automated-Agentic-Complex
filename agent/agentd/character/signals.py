@@ -69,8 +69,8 @@ LINES = {'zh-Hans': {'check': '{agent} 的 {label} 测试没通过', 'check_offe
                 'own_approval': '承認待ち：{title}',
                 'quiet': '{agent} の {target} が {minutes} 分動いていない', 'quiet_offer': '止まっていないか見てみようか？',
                 'quiet_reply': '{project} のあのセッションが止まっていないか見て'}}
-REPEAT = {'zh-Hans': '这周你有 {days} 天都在{what}', 'en': 'This week, on {days} days, you were {what}',
-          'ja': '今週は {days} 日、「{what}」をしていたね'}
+REPEAT = {'zh-Hans': '最近 7 天里，你有 {days} 天在{what}', 'en': 'On {days} of the past 7 days, you were {what}',
+          'ja': 'この 7 日間のうち {days} 日、「{what}」という作業をしていたね'}
 MARKDOWN = re.compile(r'^#+\s*|\*+|`+|__')
 HEADING = re.compile(r'^#+\s.*$', re.M)
 STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')
@@ -79,8 +79,9 @@ STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')
 class Signals:
     def __init__(self, gate, thoughts, registry, *, sessions=None, presence=lambda: "unknown",
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
-                 semantic, report_time=REPORT_TIME, egress, spawn=_thread,
+                 semantic, language, report_time=REPORT_TIME, egress, spawn=_thread,
                  work_allowed=lambda row: True, look=lambda app: None):
+        """language() -> the code of the ready-made lines' language."""
         self.gate, self.thoughts, self.registry = gate, thoughts, registry
         self.sessions, self.presence, self.allowed, self.pending, self.clock = sessions, presence, allowed, pending, clock
         self.look = look
@@ -89,7 +90,7 @@ class Signals:
         self._seen = collections.OrderedDict()
         self._told = ()  # the sessions her latest welcome line named
         self._day, self._count, self._tick_at = None, 0, None
-        self.worklog, self.semantic, self.report_time = worklog, semantic, report_time
+        self.worklog, self.semantic, self.language, self.report_time = worklog, semantic, language, report_time
         self.egress = egress
         self.spawn, self.work_allowed = spawn, work_allowed
         self._repeat_day = None
@@ -159,7 +160,7 @@ class Signals:
                                      lines['check_reply'].format(project=self._session_name(row, event.ts), label=label),
                                      subject=(row['display_session'], label))
             if not handled and event.kind == 'stop_failure':
-                detail = localized(ERRORS, self.semantic.reply()).get(turn['error'], lines['error_default'])
+                detail = localized(ERRORS, self.language()).get(turn['error'], lines['error_default'])
                 project = self._session_name(row, event.ts)
                 handled = self._emit('session_error', row, lines['error'].format(agent=agent, project=project, detail=detail),
                                      lines['error_offer'], lines['error_reply'].format(project=project))
@@ -254,7 +255,7 @@ class Signals:
                                         minutes=max(1, int((now - row['since']) / 60)))
 
     def _lines(self):
-        return localized(LINES, self.semantic.reply())
+        return localized(LINES, self.language())
 
     def _version(self):
         worklog = self.worklog  # None at any moment: the brief's switch takes it away
@@ -291,12 +292,12 @@ class Signals:
             return version == self._version() \
                 and all(self._summary_allowed(s) for s in summaries)
         try:
-            language = self.semantic.reply()
+            reply = self.semantic.reply()
             for _ in range(2):
                 if not valid():
                     return
-                found = find_repeat(summaries, self.semantic, egress=self.egress, reply=language, valid=valid)
-                if found is None or language is None or not mismatch(language, found['what']):
+                found = find_repeat(summaries, self.semantic, egress=self.egress, reply=reply, valid=valid)
+                if found is None or reply is None or not mismatch(reply, found['what']):
                     break
             else:
                 return
@@ -307,6 +308,7 @@ class Signals:
             now = self.clock()
             row = {'category': 'repeat', 'source': 'repeat', 'session_id': what,
                    'display_session': f'repeat:{what}', 'observed_at': now, 'version': version, 'evidence': evidence}
+            language = self.language()
             offer, reply = reminder_offer(what, language) \
                 if found['cadence'] == 'daily' else (None, None)
             text = localized(REPEAT, language).format(days=days, what=what)

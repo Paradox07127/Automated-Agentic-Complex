@@ -122,7 +122,7 @@ def _base_facts(scene):
     if scene.hidden:
         scene.fact("The foreground window is blacklisted; what it shows cannot be seen")
     elif scene.own:
-        scene.fact("The foreground window is the character's own (her chat or settings)")
+        scene.fact("The foreground window is the character's own (chat or settings)")
     elif scene.secure:
         scene.fact(f"The foreground window {focus.get('app')} is in secure input (a password field, for example)")
     elif focus is not None:

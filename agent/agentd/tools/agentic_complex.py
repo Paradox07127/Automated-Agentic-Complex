@@ -23,23 +23,25 @@ TIME = {"type": "string", "description": "ISO 8601 time; without an offset it is
 
 TOOLS = {
     "character_notify": (
-        "Have the user's desktop character tell them something now, in her own words. When she cannot speak it shows "
-        "as a card. Use it for results the user should hear about.",
+        "Have the user's desktop character tell them something now, in the character's own words. When the character "
+        "cannot speak it shows as a card. Use it for results the user should hear about.",
         schema({"text": {"type": "string", "maxLength": 2000, "description": "What happened, in plain words"}},
                 ["text"]), False),
     "character_say": (
-        "Have the user's desktop character say this line word for word now. When she cannot speak it shows as a card.",
-        schema({"text": {"type": "string", "maxLength": 200, "description": "The line, as she should say it"}},
+        "Have the user's desktop character say this line word for word now. When the character cannot speak it "
+        "shows as a card.",
+        schema({"text": {"type": "string", "maxLength": 200, "description": "The line, as the character should say it"}},
                 ["text"]), False),
     "character_motions": (
         "The gesture phrases the user's desktop character can play with character_motion.",
         schema({}), True),
     "character_motion": (
         "Have the user's desktop character play one gesture, named by a phrase from character_motions. It is refused "
-        "while she is hidden or must keep still (quiet, offstage, meeting, fullscreen).",
+        "while the character is hidden or must keep still (quiet, offstage, meeting, fullscreen, a focus session, or while "
+        "the user is speaking).",
         schema({"phrase": {"type": "string", "maxLength": 160},
                  "seconds": {"type": "number", "minimum": 1, "maximum": 6,
-                             "description": "About how long; the closest of her takes plays"}}, ["phrase"]), False),
+                             "description": "About how long; the closest of the character's takes plays"}}, ["phrase"]), False),
     "reminder_propose": (
         "Propose a reminder. The user allows or declines it on a card; it is not kept before that. Returns a "
         "request_id for reminder_status.",
@@ -77,9 +79,9 @@ class Client:
             runtime = json.loads(self.runtime.read_text(encoding="utf-8"))
             url, token = urlparse(runtime["base_url"]), runtime["integration_token"]
         except FileNotFoundError:
-            raise AgentdError(f"agentd has not started: {self.runtime} is missing") from None
+            raise AgentdError(f"Agentic Complex has not started: {self.runtime} is missing") from None
         except (ValueError, KeyError):
-            raise AgentdError(f"agentd's {self.runtime} cannot be read") from None
+            raise AgentdError(f"Agentic Complex's {self.runtime} cannot be read") from None
         if token is None:
             return 403, {"error": "external_access_off", "detail": "External Agent Access is off in Agentic Complex; "
                          "the user can turn it on under Features. Nothing was read or done."}
@@ -95,13 +97,13 @@ class Client:
             response = connection.getresponse()
             status, answer = response.status, response.read()
         except (ConnectionError, TimeoutError) as error:
-            raise AgentdError(f"agentd is not answering at {runtime['base_url']}: {error}") from None
+            raise AgentdError(f"Agentic Complex is not answering at {runtime['base_url']}: {error}") from None
         finally:
             connection.close()
         try:
             return status, json.loads(answer or b"null")
         except ValueError:
-            raise AgentdError(f"agentd at {runtime['base_url']} answered without JSON") from None
+            raise AgentdError(f"Agentic Complex at {runtime['base_url']} answered without JSON") from None
 
 
 def _timestamp(value):

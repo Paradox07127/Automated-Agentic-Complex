@@ -69,7 +69,7 @@ def desktop_task_tool(modes):
             if "act" in modes else guide + " Acting is off now."}
     return {
         "name": "desktop_task",
-        "description": "Run a computer-use task on one window of the app the user named: a separate run of your kernel looks at the window and, in mode act, acts for you. "
+        "description": "Run a computer-use task on one window of the app the user named: a separate run of your AI engine looks at the window and, in mode act, acts for you. "
             "Use for dependent GUI steps. Prefer direct control tools for one step and file or CLI tools for batch work. "
             "Use the control tree first. Screenshots and pixel targeting depend on the selected model's image support. "
             "In mode guide it reads the window as a text tree, frames the control for the next step with a short instruction, waits for the user to use it, and goes on step by step; it never acts. "
@@ -229,8 +229,10 @@ def snapshot_elements(elements):
 
 # By desktop_observe's image_withheld.
 NO_PICTURE = {
-    "screenshots_off": "image none: the user has 「附带截图」 off, so only the controls can be read. When the step needs the picture, or the "
-                       "tree lists no control for it, tell the user to turn on 「附带截图」 under 功能 › 屏幕识读 or 电脑操作.",
+    "screenshots_off": "image none: the user has Attach Screenshots off, so only the controls can be read. When the step needs the picture, or the "
+                       "tree lists no control for it, tell the user to turn it on, naming it as the app shows it in their language: "
+                       "功能 › 屏幕识读 or 电脑操作 › 附带截图 / Features › Read My Screen or Computer Control › Attach Screenshots / "
+                       "機能 › 画面読み取り or PC操作 › スクリーンショットを添付.",
     "secure_input": "image none: a password control may be on screen, so there is no picture of this window now. Use element_id.",
 }
 

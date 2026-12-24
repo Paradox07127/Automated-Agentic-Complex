@@ -90,7 +90,7 @@ def _open(turn, tool, name):
         turn._launch("search" if browser else "app", search_for(turn.goal).value if browser else name)
         turn.result = None
         with turn.held():
-            hint = localized(turn.owner._language(), "正在核对查询结果…", "Checking results…", "検索結果を確認中…")
+            hint = localized(turn.owner._language(), "正在核对查询结果…", "Checking results…", "結果を確認中…")
             if not turn.readback_source:
                 raise Refused("lookup_empty")
             turn.owner._acquire_view(turn.live, source=turn.readback_source)

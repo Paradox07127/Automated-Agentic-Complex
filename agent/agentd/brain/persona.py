@@ -35,14 +35,14 @@ EVENT_RULE = ("A message that starts with <event> is something that happened aro
               "describe what {user} just did back to them, and do not ask every time what they want. Earlier events in the "
               "conversation keep only their tag.")
 MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you do|seconds] makes your whole body act, "
-               "e.g. [motion:thinks with her hand on her chin|3] (this shows the format; pick the act from this "
+               "e.g. [motion:thinks with a hand on the chin|3] (this shows the format; pick the act from this "
                "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
                "actions in plain English (letters and common punctuation only), with left, right, up, down, forward or "
                "backward where it matters. Act on the spot: turn, crouch, jump or dance as you like; only avatar_move takes you to "
                "another place. No angles or distances, "
                "single fingers, faces or speech. Seconds 1 to 6. Join up to three acts that follow each other with >, each "
-               "a verb first and its own seconds last, at most 10 seconds together: [motion:stretches her arms up|2 > "
-               "waves with her right hand|2]. At most one marker per reply, after the intent marker.")
+               "a verb first and its own seconds last, at most 10 seconds together: [motion:stretches both arms up|2 > "
+               "waves with the right hand|2]. At most one marker per reply, after the intent marker.")
 MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy it "
                   "into [motion:] exactly, whatever its language; it plays most naturally. Otherwise describe your own in English.")
 MOTION_ACTS = " These also come out well: {}."

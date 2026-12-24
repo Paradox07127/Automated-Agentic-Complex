@@ -67,7 +67,7 @@ SYSTEM = '''You carry out one task in a single app window on ''' + USER_MACHINE 
 
 <scope>
 - Work only in the authorized window. The window's controls come as a tree, one per line; the number that starts a line is its element_id.
-- Each action waits for the window to settle and returns it: its effect and the tree as a diff against the tree you acted on (~ changed, + appeared, - disappeared), which is now the latest tree. A line the diff leaves out keeps its place, but its number moves one down for each + line above it and one up for each - line above it.
+- Each action waits for the window to settle and returns it: its effect and the tree as a diff against the tree you acted on (~ changed, + appeared, - disappeared), which is now the latest tree. A line the diff leaves out is unchanged, but its number goes up by one for each + line above it and down by one for each - line above it.
 - Name a control by its element_id; use x, y (pixels of the latest screenshot) only for a spot the tree does not list.
 - You can press a control, replace, select or insert text in a text control, press keys and shortcuts, click, right click, double click, drag and scroll vertically.
 - Prefer press and type on a control of the tree. Use a key when the step is a key (return to confirm, escape, tab, a shortcut the goal needs), and a click, right click, double click or drag at a point only when no control in the tree does the step.

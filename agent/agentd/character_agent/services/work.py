@@ -15,8 +15,8 @@ STORED_OPEN = ','.join(repr(state) for state, shown in STATES.items() if shown i
 ENDED_FOR = 86400  # seconds after its end a piece of work is still at hand
 LISTED = 50
 STEP_CHARS = 120
-FOLDER_CARD = {'zh-Hans': '读取这个文件夹，以后不再问：{}', 'en': 'Read this folder, now and from now on: {}',
-               'ja': 'このフォルダーを今後も読む：{}'}
+FOLDER_CARD = {'zh-Hans': '读取这个文件夹，以后不再问：{}', 'en': 'Read this folder and don’t ask again: {}',
+               'ja': 'このフォルダーの読み取りを許可し、今後は確認しない：{}'}
 SENT = {'answered': 'It took this as the answer to its question and goes on.',
         'joined': 'It has this now and works it in.',
         'later': 'It reads this as soon as what it is doing now is done, and then goes on.',
@@ -162,7 +162,7 @@ class WorkTurn:
         if found and not any(Path(found['cwd']).is_relative_to(root['path']) for root in given):
             granted = c.workspace.folder_scope(found['cwd'])
             if granted is None:
-                language = c.semantic.reply()
+                language = server.word_language()
                 outcome = approved(c.interactions, self.run_id, localized(FOLDER_CARD, language).format(found['cwd']), {},
                                    valid=lambda: self.current() and server.tasks.open,
                                    character_id=self.character_id, scope_id=self.scope_id, language=language)

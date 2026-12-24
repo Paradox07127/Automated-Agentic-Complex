@@ -104,9 +104,9 @@ def _bought(server, relic):
         return
     user = server.user_title()
     server.claim_line(f"cardgame-{secrets.token_hex(6)}",
-                      cue("card_game", "At the card table, in the shop between two rounds of twenty-one, she just bought "
-                          "something that lets her hand go higher than before.",
-                          f"Say one short line to {user} about it, playful and sure of herself, without naming it or "
+                      cue("card_game", "At the card table, in the shop between two rounds of twenty-one, you just bought "
+                          "something that lets your hand go higher than before.",
+                          f"Say one short line to {user} about it, playful and self-assured, without naming it or "
                           "explaining the rules."),
                       recheck=lambda: _may_say(server) and server.card_table.game is not None,
                       reason={"code": "card_game"})

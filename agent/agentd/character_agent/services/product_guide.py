@@ -561,7 +561,7 @@ class ProductGuideTurn(ToolSource):
             merged = {**before, **known}
             if "plugins" in merged:
                 merged["plugins"] = {**before.get("plugins", {}), **known.get("plugins", {})}
-            self.undo = {"kind": "undo_settings", "label": localized(UNDO, self.controller.semantic.reply()),
+            self.undo = {"kind": "undo_settings", "label": localized(UNDO, self.server.word_language()),
                          "changes": merged}
             self.controller.store.keep_guide_actions(self.run_id, [self.undo])
         return result

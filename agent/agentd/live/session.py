@@ -590,8 +590,8 @@ class LiveSessions:
                     return {"error": {"code": "live_view_changed"}}
                 now.view_epoch += 1
                 title = localized(self._language(), "将以下请求交给实时桌面协作？使用 API 单独计费。",
-                                  "Send this request to live collaboration? API usage is billed separately.",
-                                  "この依頼をリアルタイム共有に送りますか？ API の利用料が別途かかります。")
+                                  "Send this request to Live Desktop Collaboration? API usage is billed separately.",
+                                  "この依頼をリアルタイムデスクトップ共同作業に送りますか？ API の利用料が別途かかります。")
                 self._notice(now, "review", token=secrets.token_hex(12), label=title + "\n" + text, transfer=text)
                 return {"status": "awaiting_user_confirmation", "effect": "not_executed"}
         return propose

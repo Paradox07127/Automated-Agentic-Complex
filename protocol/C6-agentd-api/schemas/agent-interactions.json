@@ -249,7 +249,7 @@
             "questions": [
               {
                 "id": "decision",
-                "question": "是否允许这一次操作？",
+                "question": "是否允许这项操作？",
                 "options": [
                   {
                     "label": "允许"

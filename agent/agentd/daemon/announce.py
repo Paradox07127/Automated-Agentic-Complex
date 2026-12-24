@@ -35,13 +35,13 @@ HEADLINES = {
                 'missed_wait': '未触发的提醒：{text}（等待 {awaited} 超过 24 小时）', 'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
                 'due': '日程提醒：{items}', 'separator': '；'},
     'en': {'task_expired': '"{title}" expired before it started', 'task_interrupted': '"{title}" was cut off by a restart',
-           'missed_wait': 'Missed reminder: {text} (gave up after waiting 24 hours until {awaited})',
+           'missed_wait': 'Missed reminder: {text} (gave up after waiting 24 hours for {awaited})',
            'missed_time': 'Missed reminder: {text} (was set for {time})',
            'due': 'Reminder: {items}', 'separator': '; '},
     'ja': {'task_expired': '「{title}」は始まる前に期限切れになりました', 'task_interrupted': '「{title}」は再起動で中断されました',
-           'missed_wait': 'リマインダーを逃しました：{text}（24 時間待っても{awaited}になりませんでした）',
+           'missed_wait': 'リマインダーを逃しました：{text}（24 時間待っても条件を満たしませんでした：{awaited}）',
            'missed_time': 'リマインダーを逃しました：{text}（予定 {time}）',
-           'due': 'お知らせです：{items}', 'separator': '、'}}
+           'due': 'リマインダーです：{items}', 'separator': '、'}}
 
 
 class AnnounceMixin:
@@ -414,7 +414,7 @@ class AnnounceMixin:
         if speak and announcement["kind"] == "focus_done":
             with self._switch_lock:
                 if not self._occupied() \
-                        and self.start_line(f"announce-{item['seq']}", "The focus session ended; she told its recap.",
+                        and self.start_line(f"announce-{item['seq']}", "The focus session ended; its recap was told.",
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:
                     return True
         waits = reason == "user_speaking" and level == RESULT

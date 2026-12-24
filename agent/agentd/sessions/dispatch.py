@@ -3,14 +3,15 @@ import threading
 import time
 
 from sessions.own import MODES
+from sessions.registry import APPS
 from tool_gateway.policy import WINDOWS
 from brain.language import localized
 
-HEADLINES = {"zh-Hans": {"dispatch_closed": "派给 {target} 的活过期了，没有开始", "dispatch_failed": "{target} 的任务没能开始",
+HEADLINES = {"zh-Hans": {"dispatch_closed": "派给 {target} 的任务已过期，没有开始", "dispatch_failed": "{target} 的任务没能开始",
                          "again": "没能启动它，请再交代一次"},
-             "en": {"dispatch_closed": "The job for {target} expired before it started",
+             "en": {"dispatch_closed": "The task for {target} expired before it started",
                     "dispatch_failed": "{target}'s task could not start", "again": "It could not be started. Please ask for it again"},
-             "ja": {"dispatch_closed": "{target} への依頼は始まる前に期限切れになりました",
+             "ja": {"dispatch_closed": "{target} へのタスクは開始前に期限切れになりました",
                     "dispatch_failed": "{target} のタスクを開始できませんでした",
                     "again": "起動できませんでした。もう一度依頼してください"}}
 
@@ -99,6 +100,6 @@ class Dispatcher:
     def _announce(self, kind, level, target, cwd, task_id, detail=None):
         texts = localized(HEADLINES, self.sessions.reply_language())
         self.sessions.announce({"ts": time.time(), "level": level, "kind": kind,
-                                "headline": texts[kind].format(target=target),
+                                "headline": texts[kind].format(target=APPS[target]),
                                 "project": cwd, "session_id": None, "detail": texts.get(detail),
                                 "origin": task_id})

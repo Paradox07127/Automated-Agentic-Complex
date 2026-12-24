@@ -19,6 +19,8 @@ class ReminderTurn:
                'description': 'With UTC offset: 2026-11-18T09:00:00+08:00.'}
         due_in = {'type': 'integer', 'minimum': 1, 'maximum': 366 * 86400}
         trigger = {'type': 'object', 'additionalProperties': False, 'required': ['kind'],
+                   'description': 'Instead of a time, never with repeat. session_done: when a Claude Code or Codex session finishes; agent and '
+                                  'session_id narrow it, no minutes. approval_waiting: when an approval has waited minutes (required; no other field).',
                    'properties': {'kind': {'type': 'string', 'enum': ['session_done', 'approval_waiting']},
                                   'agent': {'type': 'string', 'enum': ['claude', 'codex']},
                                   'session_id': {'type': 'string', 'minLength': 1, 'maxLength': 128},

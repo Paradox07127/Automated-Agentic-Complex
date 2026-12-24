@@ -87,9 +87,9 @@ class WindowTest(HistoryServerCase):
     def test_pokes_greetings_and_ready_made_lines_push_no_exchange_out_of_her_window(self):
         self.line("明天十点去医院")
         for source, text, scripted in (
-                ("proactive", "An outside tool (ci) had her say a line of its own word for word.", ("say", "构建失败，请立刻回滚。")),
+                ("proactive", "An outside tool (ci) had the character say a line of its own word for word.", ("say", "构建失败，请立刻回滚。")),
                 ("proactive", cue("back", "They are back.", "Greet them."), ("greeting_back", "你回来啦。")),
-                ("announce", "The focus session ended; she told its recap.", ("focus_done", "专注结束。")),
+                ("announce", "The focus session ended; its recap was told.", ("focus_done", "专注结束。")),
                 ("gift", "（送了你一份礼物）", ("gift", "谢谢。")),
                 ("tap", cue("tap", "They touched you.", "React."), ("tap", "嗯？")),
                 ("tap", cue("tap", "They touched you.", "React.", region="hair"), None),

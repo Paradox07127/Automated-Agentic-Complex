@@ -285,8 +285,8 @@ class Realtime:
                 cut, self._cut = self._cut, False
                 if interrupted:
                     if heard is not None and exchange:
-                        exchange[1] = heard[:600] + "\n(She was cut off here.)" if heard.strip() else \
-                            "(She was cut off before the user heard her answer.)"
+                        exchange[1] = heard[:600] + "\n(The answer was cut off here.)" if heard.strip() else \
+                            "(The answer was cut off before the user heard any of it.)"
                         if not any(kept is exchange for kept in self._history):
                             self._history.append(exchange)
                     exchange = None

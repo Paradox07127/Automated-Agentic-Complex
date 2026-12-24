@@ -13,6 +13,7 @@ import threading
 import time
 
 from sessions.events import command_text, tool_summary
+from sessions.registry import APPS
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
 from tool_gateway import desktop
@@ -40,16 +41,16 @@ MODES = {"read_only": {"claude": "default", "codex": "read-only"},
 CLAUDE_ASK = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
 LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")
 TEXT = {
-    "zh-Hans": {"turn_failed": "codex 回合启动失败（{error}）", "start_failed": "{target} 启动失败（{error}）",
+    "zh-Hans": {"turn_failed": "Codex 没能开始处理（{error}）", "start_failed": "{target} 启动失败（{error}）",
                 "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
                 "dispatch_failed": "{target} 的任务失败了", "session_failed": "{target} 的会话出错了",
                 "exited": "{target} 意外退出了（代码 {code}）", "dispatch_done": "{target} 做完了"},
-    "en": {"turn_failed": "codex turn failed to start ({error})", "start_failed": "{target} failed to start ({error})",
+    "en": {"turn_failed": "Codex could not start working on it ({error})", "start_failed": "{target} failed to start ({error})",
            "missing": "{target} was not found on this computer. Install its command line program, then try again",
            "dispatch_failed": "{target}'s task failed", "session_failed": "{target}'s session hit an error",
            "exited": "{target} exited unexpectedly (code {code})",
            "dispatch_done": "{target} finished the task"},
-    "ja": {"turn_failed": "codex のターンを開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
+    "ja": {"turn_failed": "Codex が処理を開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
            "missing": "このコンピューターに {target} が見つかりません。コマンドラインプログラムをインストールしてから、もう一度お試しください",
            "dispatch_failed": "{target} のタスクが失敗しました", "session_failed": "{target} のセッションでエラーが起きました",
            "exited": "{target} が予期せず終了しました（コード {code}）",
@@ -749,8 +750,8 @@ class SessionManager:
                        "headline": self.text(key, target=session.target), "project": session.cwd,
                        "session_id": session.session_id, "detail": text[:DETAIL_MAX] if text else None})
 
-    def text(self, key, **fields):
-        return localized(TEXT, self.reply_language())[key].format(**fields)
+    def text(self, key, target=None, **fields):
+        return localized(TEXT, self.reply_language())[key].format(target=APPS.get(target), **fields)
 
     def move_task(self, task_id, state, **attrs):
         if self.tasks is None:

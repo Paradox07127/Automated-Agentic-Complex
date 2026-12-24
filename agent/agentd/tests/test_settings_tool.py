@@ -40,8 +40,7 @@ class SettingsToolTests(unittest.TestCase):
             jobs=SimpleNamespace(), server=self.server, close=lambda: None,
             settings=SimpleNamespace(snapshot=lambda: dict(self.runtime)), reply_language=ReplyLanguage(),
             store=Mock(), configure=Mock(side_effect=lambda data: self.runtime.update(data)),
-            knowledge=lambda: SimpleNamespace(sanitize=lambda value, **kw: value),
-            semantic=SimpleNamespace(reply=lambda: 'zh-Hans'))
+            knowledge=lambda: SimpleNamespace(sanitize=lambda value, **kw: value))
 
     def turn(self):
         turn = ProductGuideTurn(self.controller, 'run-1')
@@ -82,12 +81,13 @@ class SettingsToolTests(unittest.TestCase):
     def test_one_undo_puts_back_everything_one_reply_changed(self):
         self.server.save_settings = lambda values, run_id=None: None
         self.server.set_quiet_until(self.now + 600)
+        self.server.ui_language = 'ja'
         before, turn = self.state(), self.turn()
         self.change({'proactive_speech': False, 'muted': [], 'quiet_minutes': 0}, turn)
-        self.change({'quiet_ranges': [[60, 120]], 'quiet_minutes': 30, 'reply_language': 'ja'}, turn)
+        self.change({'quiet_ranges': [[60, 120]], 'quiet_minutes': 30, 'reply_language': 'harness'}, turn)
         self.assertNotEqual(self.state(), before)
         [undo] = turn.guide_actions
-        self.assertEqual((undo['kind'], undo['label']), ('undo_settings', '撤销'))
+        self.assertEqual((undo['kind'], undo['label']), ('undo_settings', '元に戻す'), 'no reply language: the interface language')
         self.assertTrue(apply_config_changes(self.server, undo['changes'])['applied'])
         self.assertEqual(self.state(), before)
 

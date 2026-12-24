@@ -45,7 +45,7 @@ def start(server, store_db):
                                      claim=lambda *args, **kwargs: server.claim_line(*args, **kwargs, own=True),
                                      sessions=lambda: named_sessions(server),
                                      log=server.proactive_log, user=server.user_title,
-                                     language=server.character_agent.semantic.reply, work=work)
+                                     language=server.word_language, work=work)
 
     if light:
         server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
@@ -68,7 +68,7 @@ def start(server, store_db):
                                  allowed=lambda row: server.attention is not None and server._signals_allowed(row),
                                  pending=server.broker.pending, clock=server.clock,
                                  worklog=server.worklog if plugins.on("daily_brief") else None,
-                                 semantic=server.character_agent.semantic,
+                                 semantic=server.character_agent.semantic, language=server.word_language,
                                  egress=server.egress,
                                  work_allowed=lambda row: work_row_allowed(server, row),
                                  look=lambda app: server.spatial.computer_use(

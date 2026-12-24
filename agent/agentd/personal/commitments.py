@@ -5,6 +5,7 @@ import threading
 import time
 from brain.language import localized
 from infra.localtime import epoch, zone_offset
+from sessions.registry import APPS
 
 TRANSITIONS = {"armed": ("armed", "triggered", "fulfilled", "missed", "cancelled"),
                "triggered": ("armed", "fulfilled", "missed", "cancelled"), "fulfilled": ("armed",),
@@ -29,8 +30,8 @@ def occurrence(due_at, repeat, after):
 
 
 AWAITED = {'zh-Hans': {'approval': '审批等满 {minutes} 分钟', 'agent': '{agent} 做完', 'session': '会话做完'},
-           'en': {'approval': 'an approval has waited {minutes} min', 'agent': '{agent} finishes',
-                  'session': 'a session finishes'},
+           'en': {'approval': 'an approval to wait {minutes} min', 'agent': '{agent} to finish',
+                  'session': 'a session to finish'},
            'ja': {'approval': '承認待ち {minutes} 分', 'agent': '{agent} の完了', 'session': 'セッションの完了'}}
 
 
@@ -38,7 +39,7 @@ def awaited(trigger, language):
     words = localized(AWAITED, language)
     if trigger["kind"] == "approval_waiting":
         return words['approval'].format(minutes=trigger['minutes'])
-    return words['agent'].format(agent=trigger['agent']) if trigger.get("agent") else words['session']
+    return words['agent'].format(agent=APPS[trigger['agent']]) if trigger.get("agent") else words['session']
 
 
 def _matches(trigger, kind, attrs):

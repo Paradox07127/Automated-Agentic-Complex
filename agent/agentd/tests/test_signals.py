@@ -22,7 +22,8 @@ class SignalsTest(unittest.TestCase):
         self.gate = Gate(enabled=True, spawn=lambda fn: fn())
         self.registry = Registry(clock=lambda: self.now)
         self.signals = Signals(self.gate, NS(post=lambda data: self.posts.append(data), log=NO_LOG), self.registry,
-                               semantic=NO_SEMANTIC, egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid), presence=lambda: self.presence,
+                               semantic=NO_SEMANTIC, language=lambda: 'zh-Hans', egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid),
+                               presence=lambda: self.presence,
                                allowed=lambda row: True, pending=lambda: [],
                                clock=lambda: self.now)
 
@@ -172,7 +173,7 @@ class WorkSignalsTest(unittest.TestCase):
         self.gate = Gate(enabled=True)
         self.client = FakeSemantic()
         self.signals = Signals(self.gate, NS(post=self.posts.append, log=NO_LOG), NS(snapshot=lambda now: {'sessions': []}),
-                               worklog=self.worklog, semantic=self.client, egress=EgressPolicy(), presence=lambda: 'present',
+                               worklog=self.worklog, semantic=self.client, language=lambda: 'zh-Hans', egress=EgressPolicy(), presence=lambda: 'present',
                                allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn())
 
     def tick(self, seconds=0):

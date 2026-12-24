@@ -47,7 +47,7 @@ ASK = ("This is not a conversation: you are watching {user_title}'s desktop and 
        "they just asked a session to do.\n"
        "offer: a button on the bubble; when {user_title} clicks it, you do it. Write one only when the material holds something "
        "waiting to be handled: an error, a session waiting for their reply or approval, a next step written in work memory, a "
-       "result just finished and not yet checked; make it a short question to {user_title} (such as \"Want me to look at that "
+       "result just finished and not yet checked; make it a short question to {user_title} (such as \"Want me to check that "
        "error?\"). While they are only reading, writing or designing, or a session has just started, write null: an offer then "
        "only interrupts.\n"
        "reply: when offer has content, the line {user_title} says on accepting it, in {user_title}'s own first person (such as "

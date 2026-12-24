@@ -90,7 +90,7 @@ def _say(h, body):
     speak, reason = _speakable(server, SAY_KIND)
     if speak:
         if server.claim_line(f"integration-{secrets.token_hex(6)}",
-                             f"An outside tool ({source}) had her say a line of its own word for word.",
+                             f"An outside tool ({source}) had the character say a line of its own word for word.",
                              _recheck(server, SAY_KIND), reason={"code": SAY_KIND, "source": source},
                              scripted=(SAY_KIND, text)):
             return h.json(200, {"delivered": "spoken"})

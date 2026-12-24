@@ -98,7 +98,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     if server.character is not None:
         server.character_since = memory.character_came(server.character)
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
-                         language=lambda: server.character_agent.semantic.reply() if server.character_agent else None)
+                         language=server.word_language)
     server.gate.focus = server.focus.running()
     server.load_receipts(store_db, lock=store_lock)
     server.load_quiet()
