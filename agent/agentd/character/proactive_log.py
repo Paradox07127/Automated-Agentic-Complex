@@ -9,8 +9,8 @@ class ProactiveLog:
         self._lock = threading.RLock() if lock is None else lock
 
     def shown(self, id, channel, trigger, subject, text, offer, reply, at):
-        self.prune(at)
         with self._lock, self.db:
+            self.db.execute("DELETE FROM proactive_log WHERE shown_at < ?", (at - 30 * 86400,))
             if channel == "thought":
                 self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ?"
                                 " WHERE channel = 'thought' AND outcome IS NULL AND id != ?", (at, id))

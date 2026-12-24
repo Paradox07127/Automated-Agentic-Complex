@@ -13,11 +13,8 @@ class PreparedReply:
     def _take(self, text, error, failure, usage, facts, final_item_id, guide_actions):
         self.text, self.error, self.run_failure, self.final_item_id = text, error, failure, final_item_id
         self.result_usage = SimpleNamespace(**(usage or {}))
-        self.facts = facts or {"trusted": [], "low_trust": []}
+        self.facts = facts or []
         self.guide_actions = guide_actions or []
-
-    def pick_facts(self, *_args, **_kwargs):
-        return self.facts
 
     def stream(self, text, _context):
         if not self.dispatch_allowed():

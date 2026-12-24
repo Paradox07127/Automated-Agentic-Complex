@@ -656,7 +656,6 @@ export interface MemoryResponse {
   facts: Array<{
     fact_id: string;
     version: number;
-    state: 'active' | 'candidate';
     owner: string | null;
     kind: string;
     text: string;
@@ -726,9 +725,6 @@ export interface MemoryExportResponse {
     score: number;
   }>;
 }
-
-/** protocol/C6-agentd-api/schemas/memory-cascade.json */
-export interface MemoryCascadeResponse { fact_ids: string[] }
 
 /** protocol/C6-agentd-api/schemas/diag-state.json */
 export interface DiagStateResponse {
@@ -1957,20 +1953,6 @@ export interface MemoryRunsResponse {
   paused: 'usage_cap' | 'day_cap' | null;
 }
 
-/** protocol/C6-agentd-api/schemas/memory-run.json */
-export interface MemoryRunResponse {
-  run_id: string;
-  backend: string | null;
-  model: string | null;
-  character_id: string | null;
-  started_at: number;
-  finished_at: number | null;
-  state: string;
-  purpose: string;
-  detail: Record<string, unknown> | null;
-  redacted_reason: string | null;
-}
-
 /** protocol/C6-agentd-api/schemas/agent-tasks.json */
 export interface AgentTasksResponse {
   tasks: Array<{
@@ -2217,7 +2199,7 @@ export interface IntegrationMemoryResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/integration-memory-proposal.json */
-export type IntegrationMemoryProposalResponse = { fact_id: string; state: 'candidate' } | { paused: true };
+export type IntegrationMemoryProposalResponse = { request_id: string; state: 'pending'; expires_in_s: number } | { paused: true };
 
 /** protocol/C6-agentd-api/schemas/integration-timeline.json */
 export interface IntegrationTimelineResponse {
@@ -2480,12 +2462,6 @@ export interface ApprovalDecisionResponse { ok: true }
 
 /** protocol/C6-agentd-api/schemas/session-command.json */
 export interface SessionCommandResponse { state: 'accepted' }
-
-/** protocol/C6-agentd-api/schemas/memory-fact-version.json */
-export interface MemoryFactVersionResponse { version: number }
-
-/** protocol/C6-agentd-api/schemas/memory-fact-rejected.json */
-export interface MemoryFactRejectedResponse { rejected: true }
 
 /** protocol/C6-agentd-api/schemas/commitment.json */
 export interface CommitmentResponse {
@@ -2765,11 +2741,14 @@ export interface CharacterVoiceBreezeSavedResponse {
   };
 }
 
+/** protocol/C6-agentd-api/schemas/memory-fact-version.json */
+export interface MemoryFactVersionResponse { version: number }
+
 /** protocol/C6-agentd-api/schemas/attention-delete.json */
 export interface AttentionDeleteResponse { deleted: number; trace_deleted: number }
 
 /** protocol/C6-agentd-api/schemas/memory-delete.json */
-export type MemoryDeleteResponse = { facts_deleted: number } | { cleanups: Array<{ id: string; intent: string; stage: string }> } | { id: string; intent: string; stage: string };
+export interface MemoryDeleteResponse { facts_deleted: number }
 
 /** protocol/C6-agentd-api/schemas/observation-delete.json */
 export interface ObservationDeleteResponse { events: number; observations: number; facts: number; episodes?: number }
@@ -2812,7 +2791,6 @@ export interface AgentdResponses {
   'GET /memory/sessions': MemorySessionsResponse;
   'GET /memory/projects': MemoryProjectsResponse;
   'GET /memory/export': MemoryExportResponse;
-  'GET /memory/facts/:fact_id/cascade': MemoryCascadeResponse;
   'GET /diag/state': DiagStateResponse;
   'GET /blacklist': BlacklistResponse;
   'GET /desktop/presence': DesktopPresenceResponse;
@@ -2865,7 +2843,6 @@ export interface AgentdResponses {
   'GET /agent/runs': AgentRunsResponse;
   'GET /agent/runs/:run_id/items': AgentRunItemsResponse;
   'GET /memory/runs': MemoryRunsResponse;
-  'GET /memory/runs/:run_id': MemoryRunResponse;
   'GET /agent/tasks': AgentTasksResponse;
   'GET /agent/tasks/:task_id/detail': AgentTaskDetailResponse;
   'GET /agent/deliveries': AgentDeliveriesResponse;
@@ -2962,8 +2939,6 @@ export interface AgentdResponses {
   'POST /approvals/:request_id/decision': ApprovalDecisionResponse;
   'POST /sessions/:session_id/messages': SessionCommandResponse;
   'POST /sessions/:session_id/interrupt': SessionCommandResponse;
-  'POST /memory/facts/:fact_id/confirm': MemoryFactVersionResponse;
-  'POST /memory/facts/:fact_id/reject': MemoryFactRejectedResponse;
   'POST /commitments/:commitment_id/cancel': CommitmentResponse;
   'POST /commitments/:commitment_id/complete': CommitmentResponse;
   'POST /commitments/:commitment_id/snooze': CommitmentResponse;
@@ -3513,9 +3488,6 @@ export interface ApprovalDecisionRequestRequest {
 /** protocol/C6-agentd-api/schemas/session-message-request.json */
 export interface SessionMessageRequestRequest { text: string }
 
-/** protocol/C6-agentd-api/schemas/memory-fact-version-request.json */
-export interface MemoryFactVersionRequestRequest { expected_version: number }
-
 /** protocol/C6-agentd-api/schemas/commitment-snooze-request.json */
 export interface CommitmentSnoozeRequestRequest { minutes: number }
 
@@ -3857,8 +3829,6 @@ export interface AgentdRequests {
   'POST /model/chatgpt/logout': ModelChatgptRequestRequest;
   'POST /approvals/:request_id/decision': ApprovalDecisionRequestRequest;
   'POST /sessions/:session_id/messages': SessionMessageRequestRequest;
-  'POST /memory/facts/:fact_id/confirm': MemoryFactVersionRequestRequest;
-  'POST /memory/facts/:fact_id/reject': MemoryFactVersionRequestRequest;
   'POST /commitments/:commitment_id/snooze': CommitmentSnoozeRequestRequest;
   'POST /commitments/:commitment_id/seen': CommitmentSeenRequestRequest;
   'POST /conversations': ConversationCreateRequestRequest;

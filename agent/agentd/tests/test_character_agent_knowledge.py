@@ -8,7 +8,7 @@ import unittest
 from support import add_episode
 
 from brain.egress import EgressPolicy
-from character_agent.services.knowledge import KnowledgeService
+from character_agent.services.knowledge import KNOWN_CHARS, NOTED_NOTE, SAID_NOTE, KnowledgeService
 from character_agent.services.memory_service import MemoryTurn
 from personal.commitments import Commitments
 from personal.episodes import Episodes
@@ -65,7 +65,23 @@ class KnowledgeTests(unittest.TestCase):
         self.permissions["memory"] = True
         self.memory.delete(ident)
         self.assertFalse(self.service.valid())
-        self.assertEqual(self.service.profile(limit=12, max_chars=2000), [])
+        self.assertEqual((self.service.known(), self.service.facts()), ("", []))
+
+    def test_the_instructions_list_the_newest_facts_apart_by_who_said_them_and_none_the_user_silenced(self):
+        said, noted = self.fact("喜欢绿茶"), self.fact("可能在筹备活动", "inferred_hypothesis")
+        self.memory.set_quiet(self.fact("不想聊工作"), True)
+        for n in range(2):
+            self.now += 60
+            self.fact(f"{n}" + "长" * (KNOWN_CHARS // 2 - 20))
+        known = self.service.known()
+        first, second = known.split(NOTED_NOTE)
+        self.assertLess(first.index("\n- 1长"), first.index("\n- 0长"))
+        self.assertTrue(first.startswith(SAID_NOTE) and first.rstrip().endswith("- 喜欢绿茶"))
+        self.assertEqual(second, "\n- 可能在筹备活动")
+        self.assertLessEqual({said, noted}, self.service.fact_ids())
+        self.fact("最新的" + "长" * 30)
+        self.assertNotIn("喜欢绿茶", self.make_service().known())  # the oldest make room
+        self.assertNotIn("不想聊工作", known)
 
     def test_no_implicit_permission_for_observations_or_inferred_facts(self):
         self.episode()
@@ -167,12 +183,27 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in result["items"]], [allowed])
         self.assertEqual(service.call("knowledge_read", {"source": "memory", "id": hidden})["error"]["code"], "source_unavailable")
 
+    def test_a_question_about_an_earlier_time_brings_back_its_episode_and_no_other(self):
+        for days, title, text in ((5, "读书会场地比较", "比较了青禾书店和松间茶室两个读书会场地的价格和交通。"),
+                                  (3, "练吉他", "跟着视频练了《晴天》的前奏，扫弦还不稳。"),
+                                  (4, "Rust ownership practice", "Worked through the Rust book and wrote a small CLI."),
+                                  (2, "日本語の宿題", "木曜日の授業のために敬語の宿題をやった。")):
+            start = self.now - days * 86400
+            add_episode(self.episodes, start, start + 1800, title, text)
+        for asked, title in (("还记得上次读书会选场地的事吗", "读书会场地比较"), ("上次练吉他练到哪了", "练吉他"),
+                             ("Do you remember the Rust CLI I wrote?", "Rust ownership practice"),
+                             ("この前の敬語の宿題、どうだった？", "日本語の宿題"), ("我吉他《晴天》的前奏还是弹不好", None),
+                             ("还记得我养的猫吗", None)):
+            with self.subTest(asked):
+                found = self.service.recalled_episode(asked, max_chars=1000)
+                self.assertEqual(found and found["text"].partition("\n")[0], title)
+
     def test_a_fact_seen_again_and_expired_activity_cues_leave_a_running_turn_valid(self):
         cues = {"available": True, "observed_at": self.now, "expires_at": self.now + 120, "activity": "coding"}
         ident = self.fact()
         self.permissions["behavior"] = True
         service = self.make_service(behavior_context=lambda: cues)
-        self.assertTrue(service.profile(limit=12, max_chars=2000))
+        self.assertTrue(service.call("knowledge_read", {"source": "memory", "id": ident})["text"])
         self.assertIn("coding", service.call("knowledge_search", {"query": "在忙什么", "sources": ["behavior"]})["items"][0]["text"])
         self.db.execute("UPDATE facts SET evidence='[\"agent_run:again\"]',reinforcement=reinforcement+1 WHERE fact_id=?", (ident,))
         cues.update(observed_at=self.now + 60, expires_at=self.now + 180, activity="reading")

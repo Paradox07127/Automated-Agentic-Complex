@@ -6,11 +6,9 @@ import { followSettings } from '../../src/data/accessReset';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
-import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { setDevMode } from '../../src/shell/devMode';
-import { pluginKey } from '../../src/shell/plugins';
 import { mountPage } from './mountPage';
-import { pluginsOn, pluginsReset, setPlugins } from './plugins';
+import { pluginsOn, pluginsReset } from './plugins';
 
 type Reply = { status: number; body: unknown; error?: { code: string } };
 type Request = (method: string, path: string, body?: unknown) => Promise<Reply>;
@@ -62,9 +60,6 @@ const detail = () => screen.findByRole('complementary', { name: '记忆详情' }
 const editor = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '编辑此条记忆' });
 const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
 const factRow = (key: string) => document.querySelector<HTMLElement>(`[data-fact="${v31Id(key)}"] [role="button"]`)!;
-const asks = () => document.querySelectorAll('[data-ask]');
-const voteKey = (name: string) => within(screen.getByRole('group', { name: '待确认操作' })).getByRole('button', { name });
-const memoryEvent = (action: string, fact_id?: string) => act(() => feeds.forEach((on) => on({ event: 'memory', id: action, data: JSON.stringify({ action, fact_id }) })));
 async function openClear() {
   await waitFor(() => expect(document.querySelector('[data-fact]')).not.toBeNull(), T);
   fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
@@ -81,79 +76,23 @@ function hold(method: string) {
   };
 }
 
-describe('待确认', () => {
-  it('全部确认 leaves an edited sentence alone; key 1 keeps it as edited', async () => {
-    mount();
-    await waitFor(() => expect(asks()).toHaveLength(3), T);
-    type(screen.getByRole('textbox', { name: '修改内容' }), '周报按客户分组');
-    fireEvent.click(voteKey('全部确认'));
-    await waitFor(() => expect(writes()).toEqual(['c2', 'c3'].map((k) => ['POST', `/memory/facts/${v31Id(k)}/confirm`, { expected_version: 1 }])));
-    fireEvent.keyDown(window, { key: '1' });
-    await waitFor(() => expect(writes().at(-1)).toEqual(['PATCH', `/memory/facts/${v31Id('c1')}`, { expected_version: 1, text: '周报按客户分组' }]));
-  });
-
-  it('不记录 rejects only after the undo window; 撤销 keeps the row', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    mount();
-    await waitFor(() => expect(asks()).toHaveLength(3), T);
-    fireEvent.click(voteKey('不记录'));
-    fireEvent.click(await screen.findByRole('button', { name: '撤销' }));
-    act(() => void vi.advanceTimersByTime(UNDO_MS));
-    expect(writes()).toEqual([]);
-    expect(asks()).toHaveLength(3);
-    const c1 = document.querySelector<HTMLElement>(`[data-ask="${v31Id('c1')}"]`)!;
-    fireEvent.click(within(c1).getByRole('button'));
-    fireEvent.click(voteKey('不记录'));
-    expect(writes()).toEqual([]);
-    act(() => void vi.advanceTimersByTime(UNDO_MS));
-    await waitFor(() => expect(writes()).toEqual([['POST', `/memory/facts/${v31Id('c1')}/reject`, { expected_version: 1 }]]));
-  });
-
-  it('不记录 still counts when the page is left within the undo window', async () => {
-    mount();
-    await waitFor(() => expect(asks()).toHaveLength(3), T);
-    fireEvent.click(voteKey('不记录'));
-    expect(writes()).toEqual([]);
-    cleanup();
-    expect(writes()).toEqual([['POST', `/memory/facts/${v31Id('c1')}/reject`, { expected_version: 1 }]]);
-  });
-
-  it('不记录 is sent when the user leaves the tab; 撤销 after that says so instead of 已撤销', async () => {
-    mount();
-    await waitFor(() => expect(asks()).toHaveLength(3), T);
-    fireEvent.click(voteKey('不记录'));
-    const undo = await screen.findByRole('button', { name: '撤销' });
-    fireEvent.click(screen.getByRole('button', { name: /^全部(?!确认)/ }));
-    await waitFor(() => expect(writes().filter(([, p]) => p.endsWith('/reject'))).toHaveLength(1));
-    fireEvent.click(undo);
-    expect(await screen.findByText('操作已提交，无法撤销')).toBeTruthy();
-    expect(screen.queryByText('已撤销，条目已恢复至待处理列表')).toBeNull();
-  });
-});
-
-describe('出处', () => {
-  it('a line read from the chat goes once AI 对话 is off', async () => {
-    mount(`&sel=${v31Id('p1')}`);
-    await waitFor(async () => expect((await detail()).textContent).toContain('先说结论，细节放后面'), T);
-    act(() => setPlugins({ [pluginKey('light_ai')]: false }));
-    await waitFor(async () => expect((await detail()).textContent).toContain('AI 对话已关闭'));
-    expect((await detail()).textContent).not.toContain('先说结论，细节放后面');
-  });
+it('a memory shows the words it was taken from, without the run of that chat', async () => {
+  mount(`&sel=${v31Id('p1')}`);
+  await waitFor(async () => expect((await detail()).textContent).toContain('先说结论，细节放后面'), T);
+  expect(calls.filter(([, path]) => path.startsWith('/memory/runs/'))).toEqual([]);
 });
 
 describe('删除 and 清空', () => {
-  it('Delete asks about the focused row, not the selected one; the card lists what goes with it and the delete names those', async () => {
+  it('Delete asks about the focused row, not the selected one; the delete names that one alone', async () => {
     mount(`&sel=${v31Id('p1')}`);
     await detail();
     factRow('a3').focus();
     fireEvent.keyDown(factRow('a3'), { key: 'Delete' });
     const ask = await screen.findByRole('alertdialog', { name: '删除该条记忆？' });
-    const items = [...ask.querySelectorAll('li')].map((li) => li.textContent);
-    expect(items).toEqual(expect.arrayContaining(['写代码时减少主动发言', '构建习惯用 swift build -c release']));
+    expect(ask.textContent).toContain('在 demo-app 仓库开发角色应用');
     expect(writes()).toEqual([]);
     fireEvent.click(within(ask).getByRole('button', { name: '删除' }));
-    const gone = [v31Id('c2'), v31Id('c3')].sort().join(',');
-    await waitFor(() => expect(writes()).toEqual([['DELETE', expect.stringMatching(new RegExp(`^/memory/facts/${v31Id('a3')}\\?expected_version=\\d+&cascade=${gone}$`))]]));
+    await waitFor(() => expect(writes()).toEqual([['DELETE', expect.stringMatching(new RegExp(`^/memory/facts/${v31Id('a3')}\\?expected_version=\\d+$`))]]));
   });
 
   it.each([
@@ -183,7 +122,7 @@ describe('what is private', () => {
   it('自动记录 关 stops the recording', async () => {
     mount();
     const off = () => within(screen.getByRole('radiogroup', { name: '自动记录' })).getByRole('radio', { name: '关' });
-    await waitFor(() => expect(asks()).toHaveLength(3), T);
+    await waitFor(() => expect(factRow('p1')).not.toBeNull(), T);
     fireEvent.click(off());
     fireEvent.click(off());
     await waitFor(() => expect(off().getAttribute('aria-checked')).toBe('true'));
@@ -206,13 +145,6 @@ describe('what is private', () => {
     fireEvent.click(within(await detail()).getByRole('button', { name: '更多' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: '不再提及' }));
     await waitFor(() => expect(writes()).toEqual([['PUT', `/memory/facts/${id}/quiet`, { quiet: true }]]));
-  });
-
-  it('with AI 对话 off no chat run is read for the line a memory came from', async () => {
-    setPlugins({ [pluginKey('light_ai')]: false });
-    mount(`&sel=${v31Id('g2')}`);
-    await within(await detail()).findByText(/^AI 对话已关闭/);
-    expect(calls.filter(([, path]) => path.startsWith('/memory/runs/'))).toEqual([]);
   });
 
   it.each(['a reset', 'an access change'])('回顾: %s takes the records off the page, and the one that was open does not open again', async (how) => {
@@ -256,27 +188,19 @@ describe('what is private', () => {
       return within(await screen.findByRole('dialog', { name: '新增一条记忆' }));
     };
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: /^全部(?!确认)/ }, T));
+    fireEvent.click(await screen.findByRole('button', { name: /^全部/ }, T));
     expect((await open()).queryByText('称呼')).toBeNull();
     cleanup();
     answer = (_m, path) =>
       path === '/memory' ? read('GET', path).then((r) => ({ ...r, body: { ...(r.body as object), facts: (r.body as { facts: Array<{ kind: string }> }).facts.filter((f) => f.kind !== 'name') } })) : undefined;
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: /^全部(?!确认)/ }, T));
+    fireEvent.click(await screen.findByRole('button', { name: /^全部/ }, T));
     const pop = await open();
     expect(pop.queryByText('生日')).toBeNull();
     fireEvent.click(pop.getByText('称呼'));
     type(pop.getByPlaceholderText('小林'), '阿远');
     fireEvent.click(pop.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(writes()).toEqual([['POST', '/memory/facts', { text: '阿远', kind: 'name' }]]));
-  });
-
-  it('a deleted memory re-reads the chat line on show, which agentd redacts with it', async () => {
-    mount(`&sel=${v31Id('g2')}`);
-    await within(await detail()).findByText(/以后提交前先跑一遍 swift test。/);
-    answer = (_m, path) => (path.startsWith('/memory/runs/') ? read('GET', path).then((r) => ({ ...r, body: { ...(r.body as object), detail: null, redacted_reason: 'memory_changed' } })) : undefined);
-    memoryEvent('deleted', v31Id('p5'));
-    await waitFor(() => expect(screen.queryByText(/以后提交前先跑一遍 swift test。/)).toBeNull());
   });
 
   it('回顾: her guess of the activity and of the task and the context she keeps are put right without 开发者模式', async () => {
@@ -359,25 +283,5 @@ describe('an edit is not lost', () => {
     type(editor(), '晚上 9 点后不主动提醒');
     await answered();
     expect(editor().value).toBe('晚上 9 点后不主动提醒');
-  });
-
-  it('memories that arrive for confirmation do not take over a memory being edited', async () => {
-    let withAsks = false;
-    answer = (m, path) =>
-      m === 'GET' && path === '/memory'
-        ? read(m, path).then((r) => {
-            const body = r.body as { facts: Array<{ state: string }> };
-            return { ...r, body: { ...body, facts: body.facts.filter((f) => withAsks || f.state !== 'candidate') } };
-          })
-        : undefined;
-    mount();
-    await waitFor(() => expect(factRow('p1')).not.toBeNull(), T);
-    fireEvent.click(factRow('p1'));
-    fireEvent.click(within(await detail()).getByRole('button', { name: /^修改/ }));
-    type(editor(), '回答先给结论');
-    withAsks = true;
-    memoryEvent('extracted');
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /^等你确认/ }).length).toBeGreaterThan(0));
-    expect(editor().value).toBe('回答先给结论');
   });
 });

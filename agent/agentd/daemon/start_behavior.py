@@ -48,7 +48,8 @@ def start(server, store_db):
                                    scene=server.activity, context=server._attention_context,
                                    sessions=lambda: named_sessions(server),
                                    consent=server.page_text_allowed,
-                                   egress=server.egress, work=work, log=server.proactive_log, user=server.user_title)
+                                   egress=server.egress, work=work, log=server.proactive_log, user=server.user_title,
+                                   known=lambda: server.character_agent.knowledge().known())
         server.thoughts.on_decision = server._decision
 
     if server.proactive is not None:

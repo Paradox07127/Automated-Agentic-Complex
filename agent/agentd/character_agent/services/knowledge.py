@@ -25,18 +25,11 @@ MAX_SCAN = 1000
 MAX_LIMIT = 20
 MAX_CHARS = 16000
 MAX_DEPENDENCIES = 2048
-PROFILE_KINDS = frozenset(("name", "birthday", "preference", "agreement"))
+KNOWN_CHARS = 6000  # of the facts in the instructions; an older one is found with knowledge_search
+SAID_NOTE = "What you know about the user, as they said or confirmed it (follow the agreements):"
+NOTED_NOTE = "What you noted about the user yourself (it may be out of date; never give it as something they told you):"
 NOTED = "noted by you, not said by the user"
 QUIET = "The user asked you not to bring this up yourself; use it only when they ask about it."
-PREFERENCE_WORDS = ("偏好", "习惯", "平时", "风格", "沟通方式", "回答方式", "呈现方式", "usual", "prefer", "style", "format")
-ALIASES = (
-    ("简短", "简洁", "精简", "简要", "concise", "brief"),
-    ("安静", "清静", "quiet"),
-    ("结论", "总结", "conclusion", "summary"),
-    ("价格", "费用", "成本", "预算", "price", "cost", "budget"),
-    ("报告", "文档", "资料", "report", "document"),
-    ("表格", "比较表", "对比表", "table", "comparison"),
-)
 THREAD_FIELDS = ("subject", "goal", "constraints", "decisions", "outcome", "unresolved", "next_steps")
 MIN_WORD_CHARS = 3
 MAX_WORDS = 6  # of a query, each looked for in the captured texts
@@ -57,15 +50,6 @@ def _local(at):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(at))
 
 
-def _tokens(text):
-    tokens = set(terms(text))
-    lower = text.lower()
-    for n, group in enumerate(ALIASES):
-        if any(word in lower for word in group):
-            tokens.add(f"concept:{n}")
-    return tokens
-
-
 def _content(term):
     if term.isascii():
         return len(term) >= MIN_WORD_CHARS and term not in _LATIN_STOP
@@ -78,12 +62,8 @@ def _relevant(query, text):
 
 
 def _related(query, row):
-    query_words = _tokens(query)
-    score = len(query_words & _tokens(f"{row['text']} {row['shown'].get('window', '')}")) / max(1, len(query_words))
-    if any(word in query.lower() for word in PREFERENCE_WORDS) and row["source"] == "memory" \
-            and row["kind"] in ("preference", "agreement"):
-        score += 1.0
-    return score
+    query_words = set(terms(query))
+    return len(query_words & set(terms(f"{row['text']} {row['shown'].get('window', '')}"))) / max(1, len(query_words))
 
 
 def _definitions():
@@ -133,6 +113,7 @@ class KnowledgeService(ToolSource):
         self.lore = None
         self.observation_images = set()
         self._dependencies, self._overflow = {}, False
+        self._known = set()  # the ids of the facts in the instructions
         self._unmasked = set()  # keys of _dependencies read while the redaction was off
         self._lock = threading.RLock()
 
@@ -218,7 +199,7 @@ class KnowledgeService(ToolSource):
     def _memory_fts_scores(self, query):
         if not query.strip() or self.memory is None:
             return {}
-        return dict(self.memory.search(query, character_id=self.character_id, states=("active",), k=MAX_SCAN))
+        return dict(self.memory.search(query, character_id=self.character_id, k=MAX_SCAN))
 
     def _visible_fact(self, row):
         """The record of a Memory.visible row that may be read here; None for no row or one that may not."""
@@ -226,19 +207,17 @@ class KnowledgeService(ToolSource):
             return self._fact(row)
         return None
 
-    def _raw_rows(self, source, query="", profile=False, visible=None, fts_scores=None):
+    def _raw_rows(self, source, query="", visible=None, fts_scores=None):
         if not self._allowed(source):
             return
         if source == "memory" and self.memory is not None:
             if visible is None:
                 visible = self.memory.visible(self.character_id)
-                fts_scores = {} if profile else self._memory_fts_scores(query)
+                fts_scores = self._memory_fts_scores(query)
             candidates = []
             for row in reversed(visible):
                 item = self._visible_fact(row)
                 if item is None:
-                    continue
-                if profile and (row["kind"] not in PROFILE_KINDS or row["source"] not in TRUSTED or row["quiet"]):
                     continue
                 if query.strip() and item["id"] not in fts_scores and _related(query, item) == 0:
                     continue
@@ -476,14 +455,33 @@ class KnowledgeService(ToolSource):
         query, sources = args.get("query", ""), list(dict.fromkeys(args.get("sources", REMEMBERED)))
         return self._page(self._ranked(query, sources), args, _digest([query, sources]))
 
-    def profile(self, *, limit, max_chars):
-        """The preferences, agreements and personal facts the user stated or confirmed, newest first."""
-        return self._page(list(self._raw_rows("memory", profile=True)), {"limit": limit, "max_chars": max_chars}, "").get("items", [])
+    def known(self):
+        """The part of the instructions that lists what she knows about the user, the newest first; "" for nothing."""
+        said, noted, left = [], [], KNOWN_CHARS
+        for row in reversed(self.memory.visible(self.character_id)) if self.memory is not None and self._allowed("memory") else ():
+            if row["quiet"] or self._visible_fact(row) is None:
+                continue
+            text = self.egress.observed(row["text"])
+            left -= len(text)
+            if left < 0:
+                break
+            (said if row["source"] in TRUSTED else noted).append(text)
+            self._known.add(row["fact_id"])
+        return "\n".join("\n- ".join([note, *facts]) for note, facts in ((SAID_NOTE, said), (NOTED_NOTE, noted)) if facts)
+
+    def fact_ids(self):
+        """Of the facts it gave, in the instructions or by a tool."""
+        with self._lock:
+            return self._known | {ident for source, ident in self._dependencies if source == "memory"}
+
+    def facts(self):
+        """Those of fact_ids still stored."""
+        ids = self.fact_ids()
+        return [row for row in self.memory.visible(self.character_id) if row["fact_id"] in ids] if ids else []
 
     def _ranked(self, query, sources):
         visible = self.memory.visible(self.character_id) if "memory" in sources and self.memory is not None else None
         fts_scores = self._memory_fts_scores(query) if visible is not None else {}
-        evidence = {f["fact_id"]: f["score"] for f in visible or ()}
         ranked = []
         for source in sources:
             for row in self._raw_rows(source, query=query, visible=visible, fts_scores=fts_scores):
@@ -492,19 +490,11 @@ class KnowledgeService(ToolSource):
                     bm25 = fts_scores.get(row["id"], 0.0)
                     if bm25 > 0:
                         score += bm25 / (1.0 + bm25)
-                    score *= 1 + evidence.get(row["id"], 0.0)
                 if query.strip() and score == 0 and source not in CURRENT:
                     continue
                 ranked.append((score, row))
         ranked.sort(key=lambda item: (-item[0], -item[1]["at"], item[1]["source"], item[1]["id"]))
         return [row for _, row in ranked]
-
-    def related_facts(self, query, exclude, *, limit, max_chars):
-        if not query.strip():
-            return []
-        rows = [row for row in self._ranked(query, ["memory"]) if row["authority"] in TRUSTED and row["id"] not in exclude
-                and "quiet" not in row["shown"] and _relevant(query, row["text"])]
-        return self._page(rows, {"limit": limit, "max_chars": max_chars}, "").get("items", [])
 
     def recalled_episode(self, query, *, max_chars):
         """The episode most related to a query that recalls an earlier time, with the local date it started; else None."""

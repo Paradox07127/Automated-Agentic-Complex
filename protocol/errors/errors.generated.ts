@@ -40,7 +40,6 @@ export type FailureCode =
   | 'character_definition_too_large'
   | 'invalid_package'
   | 'nothing_to_undo'
-  | 'cleanup_unfinished'
   | 'file_in_use'
   | 'upgrade_base_changed'
   | 'runtime_symlink'

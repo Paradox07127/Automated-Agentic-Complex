@@ -188,14 +188,8 @@ export type InspectRequest = { step: 'inspect' } & ({ folder: boolean } | { drop
 
 interface LibraryChange { id: string; until: number; bytes: number; characters: { id: string; name: string; kind: 'imported' | 'updated' | 'removed' | 'edited' }[] }
 
-export interface PackageCleanup {
-  id: string;
-  intent: string;
-  stage: 'facts' | 'complete' | 'superseded' | 'unknown';
-  detail?: string;
-}
-
-type PackageRemoval = { ok: boolean; reason?: string; detail?: string; forgetFailed?: string; cleanup?: PackageCleanup; cleanups?: PackageCleanup[] };
+/** `forgotten`: her memories are deleted all the same. */
+type PackageRemoval = { ok: true } | { ok: false; reason: string; detail?: string; forgotten?: boolean };
 
 export type CharacterOps = ImportStateOps & {
   list(): Promise<CharacterEntry[]>;
@@ -220,8 +214,9 @@ export type CharacterOps = ImportStateOps & {
   import(request: { step: 'start'; task: string; indices: number[]; as: 'dance' }): Promise<{ ok: true; drop: string } | Refused>;
   /** Stops a model's conversion and answers once it is gone; false once it installs. */
   import(request: { step: 'cancel'; task: string }): Promise<{ ok: boolean }>;
-  /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. */
-  removePackage(id: string | { id: string; intent: string } | { recover: true }, forget?: boolean, more?: boolean): Promise<PackageRemoval>;
+  /** Uninstalls a package. `forget`: what she remembers and the user's imports for her go too, her memories first; rejects, with the
+   *  package kept, when they are not deleted. `more`: `undo` takes it back with the last change. */
+  removePackage(id: string, forget?: boolean, more?: boolean): Promise<PackageRemoval>;
   /** The last change to the library while `undo` can take it back: until the next one, `until` (unix seconds) at most. `bytes`: the disk space kept for it. */
   lastChange(): Promise<LibraryChange | null>;
   /** Of the change `id` alone: `nothing_to_undo` once another is the last. */

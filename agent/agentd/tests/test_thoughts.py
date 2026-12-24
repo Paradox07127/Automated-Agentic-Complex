@@ -72,12 +72,12 @@ class ThoughtsTest(unittest.TestCase):
         self.scene = {"activity": "coding"}
         self.rows = [session("claude:A", "thinking", "/work/SECRET-PROJECT")]
         self.allowed = True
-        self.contexts = []
+        self.contexts, self.known = [], ""
         self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
                           scene=lambda: self.scene, context=self.context,
                           sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
                           egress=EgressPolicy(), log=NO_LOG,
-                          clock=lambda: self.now, spawn=lambda f: f())
+                          clock=lambda: self.now, spawn=lambda f: f(), known=lambda: self.known)
 
     def context(self):
         self.contexts.append(self.now)
@@ -110,6 +110,11 @@ class ThoughtsTest(unittest.TestCase):
     def test_a_thought_shows_while_the_user_types(self):
         self.gate.user = lambda: user(typing=True)
         self.assertTrue(self.notice(0))
+
+    def test_a_thought_is_written_with_what_she_knows_about_the_user(self):
+        self.known = "你知道的事:\n- 平时用 Blender"
+        self.assertTrue(self.notice(0))
+        self.assertIn(self.known, self.client.calls[-1]["instructions"])
 
     def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_before_its_event(self):
         self.gate.user = lambda: user('meeting')

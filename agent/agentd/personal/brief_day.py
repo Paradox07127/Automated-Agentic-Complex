@@ -310,11 +310,11 @@ def brief_day(server, day: date, now: float):
 
     for at, in rows('SELECT recorded_at FROM facts WHERE version=1 AND recorded_at>=? AND recorded_at<?', (since, stop)):
         add('mem', at)
-    found = rows("SELECT recorded_at,text,state,source,evidence FROM facts WHERE version=1 AND state IN ('active','candidate')"
+    found = rows("SELECT recorded_at,text,source,evidence FROM facts WHERE version=1 AND state='active'"
                  ' AND recorded_at>=? AND recorded_at<? ORDER BY recorded_at,id', (start, stop))
     with server.memory.lock:
         hidden = server.memory._judge([(source, evidence) for *_, source, evidence in found])
-    memories = [{'at': at, 'text': text, 'pending': state == 'candidate'} for at, text, state, source, evidence in found
+    memories = [{'at': at, 'text': text} for at, text, source, evidence in found
                 if not hidden(source, evidence)]
     reminders = [{'title': title, 'due_at': at, 'state': state} for title, at, state in rows(
         "SELECT text,due_at,state FROM commitments WHERE state!='cancelled' AND due_at>=? AND due_at<?"

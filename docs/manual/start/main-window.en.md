@@ -32,7 +32,7 @@ The banner near the disc takes turns showing the next reminder and today's lates
 | --- | --- |
 | Operator | Her motions, appearance, voice and profile |
 | Chat | Typing with her, and earlier chats |
-| Memory | What she remembers. A red dot means something is waiting for your confirmation |
+| Memory | What she remembers |
 | Tasks | The tasks and schedules you gave her |
 
 A lock on a button means its feature is off. Clicking it takes you to that feature's switch; once the feature is on, the lock goes away.

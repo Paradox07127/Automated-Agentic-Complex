@@ -159,14 +159,15 @@ class StateTest(HistoryServerCase):
         self.line("下一句")
         self.assertEqual(self.past(), ["你好", "你来了，", "下一句"])
 
-    def test_deleting_a_fact_takes_the_words_of_a_reply_that_said_it_only_in_the_unheard_part(self):
+    def test_a_fact_gone_with_what_was_seen_takes_the_words_of_a_reply_that_said_it_only_in_the_unheard_part(self):
         self.server.memory = memory = Memory(self.store())
         fact_id = memory.add("今天测试都过了", "asserted_by_user")
         self.server.mouth = ScriptedMouth(self.fake, memory=memory, character="aster")
         self.interrupt("今天测试都过了吗", ["[intent:greet]你来了，管理员。", "你说今天测试都过了。"])
         self.line("今天测试都过了吗，再说一句")
-        self.assertEqual(self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")[0], 200)
-        self.assertTrue(wait_for(lambda: self.rows()[-1]["state"] == "cancelled"))
+        memory.delete(fact_id)
+        self.server._memories_changed([fact_id])
+        self.assertEqual([row["state"] for row in self.rows()], ["cancelled", "completed"])
         self.assertFalse(any("测试都过了" in (r["reply"] or "") + (r["raw_reply"] or "") for r in self.rows()))
 
 
@@ -297,10 +298,14 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.finish_reply()
         self.assertEqual([(t[0], t[2], t[4]) for t in self.turns()], [(line_id, "你来了，管理员。今天测试都过了。", "completed")])
 
-    def test_a_line_whose_fact_is_deleted_mid_reply_keeps_no_words(self):
+    def test_a_line_whose_fact_goes_mid_reply_with_what_was_seen_keeps_no_words(self):
+        self.server.memory = memory = Memory(self.store())
+        fact_id = memory.add("今天测试都过了", "observed_context")
+        self.server.mouth = ScriptedMouth(self.fake, memory=memory, character="aster")
         line_id = self.hold_reply("你好")
         self.assertTrue(wait_for(lambda: [r["reply"] for r in self.rows()] == ["你来了，管理员。"]))
-        self.server._memories_changed({"fact-1"}, said=[line_id])
+        memory.delete(fact_id)
+        self.server._memories_changed([fact_id])
         self.assertEqual(self.turns(), [])
         self.finish_reply()
         self.assertEqual(self.turns(), [(line_id, "", "", None, "cancelled")])

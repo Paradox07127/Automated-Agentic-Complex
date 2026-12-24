@@ -6,13 +6,11 @@ import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryPausedResponse, MemoryProjectsResponse } from '../../bridge/agentd-routes.generated';
-import { dropRecordReads } from '../../data/accessReset';
 import { EPISODES_KEY } from '../../data/episodes';
 import { characterMemoryOwner, FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
 import { useRoster } from '../../data/roster';
 import { dayKey } from '../../domain';
 import { bridgeFailure } from '../../domain/errorText';
-import { useDemo } from '../../shell/demo';
 import { usePageParams } from '../../shell/feedback';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -23,9 +21,9 @@ import { toast } from '../../shell/toast';
 import { Menu, ReadIssue, SearchField, useKeepFocus } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { Archive } from './Archive';
-import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
+import { RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from '../../features/error/recordError';
-import { isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
+import { profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
 import { Off } from './Power';
 import { Projects } from './Projects';
@@ -49,7 +47,6 @@ function srcQuery(v: string | null): string | null {
 }
 
 export function MemoryPage() {
-  const { still } = useDemo();
   const params = usePageParams();
   const qc = useQueryClient();
   const now = appNow();
@@ -101,8 +98,8 @@ export function MemoryPage() {
       // A usage-cap refusal changes no rows, only 上次整理.
       if (action === 'paused') return reread(RUNS_KEY);
       reread(FACTS_KEY);
-      // Any change but an add redacts every run's quotes in agentd (memory.py `_forget_prompts`).
-      if (action !== 'added') reread(...EVIDENCE_KEYS);
+      // One that went with an episode: its day is read again.
+      if (action === 'deleted') reread(EPISODES_KEY);
       if (action === 'extracted') reread(RUNS_KEY);
       if (action === 'added' && id) setFresh((s) => new Set(s).add(id));
     }, rereadAll);
@@ -145,15 +142,13 @@ export function MemoryPage() {
     void del<{ facts_deleted: number }>(owner ? `/memory?scope=character_facts&character=${encodeURIComponent(owner)}` : '/memory?scope=facts')
       .then((r) => toast(who ? t('toast.clearedOne', { who, count: r.facts_deleted }) : t('toast.clearedAll', { count: r.facts_deleted })))
       .catch((e: unknown) => toast(t('toast.failed.clear', { reason: errorText(e) }), { severity: 'danger' }))
-      // A cleared fact also retires the episodes it cites.
-      .finally(() => dropRecordReads(qc));
+      .finally(() => void qc.invalidateQueries({ queryKey: FACTS_KEY }));
   };
 
   const offline = mem.error instanceof AgentdCallError && mem.error.code === 'offline';
-  const asks = facts?.filter(isCandidate).length ?? 0;
   const lastRun = runs.pending ? undefined : runs.lastAt;
-  // GET /memory/export writes the confirmed facts only; 清空 (scope=facts) keeps the name and the birthday.
-  const exportable = facts?.some((f) => !isCandidate(f)) ?? false;
+  const exportable = (facts?.length ?? 0) > 0;
+  // 清空 (scope=facts) keeps the name and the birthday.
   const clearable = facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? [];
   const actions = (
     <Menu
@@ -172,7 +167,7 @@ export function MemoryPage() {
     />
   );
   const tabs = [
-    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, sprite: 'narrate' as const, ...(asks > 0 ? { mark: t('page.pendingMark') } : {}), dormant: profileBlock(plugins)?.reason },
+    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, sprite: 'narrate' as const, dormant: profileBlock(plugins)?.reason },
     { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, sprite: 'backpack_icon' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
     { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, sprite: 'ui_main_menu_date_btn' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
   ];
@@ -188,16 +183,14 @@ export function MemoryPage() {
     <Archive
       key={sel ?? ''}
       facts={facts}
-      fetched={mem.isFetchedAfterMount}
       failed={mem.isError}
       now={now}
-      still={still}
       interactive={!offline}
       fresh={fresh}
       initialSel={sel}
       q={q}
       write={write}
-      onJump={(ev) => go(ev.k === 'chat' ? { page: 'chat' } : { page: 'overview', tab: 'tm', date: ev.date, ep: ev.ep })}
+      onJump={(ev) => go(ev.k === 'chat' ? { page: 'chat' } : { page: 'overview', tab: 'tm', ...(ev.episode && { date: ev.episode.date, ep: ev.episode.ep }) })}
       onChat={() => go({ page: 'chat' })}
       scope={who}
       actions={actions}

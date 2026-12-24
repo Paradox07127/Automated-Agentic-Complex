@@ -109,6 +109,52 @@ class IntegrationTests(IntegrationFixture):
         self.server.history.retract(turns()[0]['turn_id'], blank=True)
         self.assertNotIn('陈默', json.dumps(self.db.execute('SELECT * FROM conversation_settings').fetchall(), ensure_ascii=False))
 
+    def test_a_memory_stays_without_the_words_it_was_taken_from_when_their_turn_is_deleted(self):
+        def script(session, prompt, options):
+            options['tool_handler']('memory_propose', {'operation': 'add', 'kind': 'name', 'scope': 'shared', 'text': said[-1], 'evidence_quote': '叫我' + said[-1]})
+            yield from chat(session, prompt, options)
+        said, history = [], self.server.history
+        for way in ('conversation', 'turn', 'history'):
+            with self.subTest(way):
+                said.append('小林' + way)
+                self.line('叫我' + said[-1])
+                until(self, lambda: not self.server._live_lines)
+                self.script = script
+                said.append('阿木' + way)
+                self.line('以后叫我' + said[-1])
+                until(self, lambda: not self.server._live_lines)
+                self.script = chat
+                kept = lambda: self.request('GET', '/memory/export')[1]['facts'][0]  # noqa: E731
+                self.assertIn('叫我' + said[-1], kept()['evidence'][1])
+                if way == 'conversation':
+                    ident = history.conversations.active
+                    self.request('POST', '/conversations', {})
+                    version = {'expected_version': history.conversations.get(ident)['revision']}
+                    self.assertEqual(self.request('DELETE', '/conversations/' + ident, version), (200, {'deleted': True}))
+                elif way == 'turn':
+                    history.retract(history_rows(history)[-1]['turn_id'], blank=True)
+                else:
+                    self.server.clear_history()
+                self.assertEqual((kept()['text'], len(kept()['evidence'][1])), (said[-1], len('quote:2026-12-24:')))
+                self.assertNotIn('叫我', json.dumps(self.db.execute('SELECT evidence FROM facts').fetchall(), ensure_ascii=False))
+
+    def test_a_question_that_waits_goes_with_a_memory_her_instructions_held(self):
+        fact, sent = self.server.memory.add('对花生过敏', 'asserted_by_user', kind='preference'), []
+        def script(session, prompt, options):
+            sent.append(prompt)
+            if len(sent) == 1:
+                self.assertIn('花生', options['system_prompt'])
+                yield from session.use(options, 'ask_user', {'questions': [{'id': 'q', 'question': '你对花生过敏，订哪家？'}]})
+            yield {'type': 'result', 'success': True, 'text': '好了'}
+        self.script = script
+        self.request('POST', '/say', {'text': '帮我订晚餐'})
+        until(self, lambda: self.controller.interactions.list() and not self.server._live_lines, HANG)
+        [card] = self.controller.interactions.list()
+        self.assertEqual(self.request('DELETE', f'/memory/facts/{fact}?expected_version=1')[0], 200)
+        self.assertEqual((self.controller.interactions.list(), self.controller.store.get(card['run_id'])['state']), ([], 'cancelled'))
+        self.line('第二家吧')
+        self.assertNotIn('花生', sent[-1])
+
     def test_text_dropped_on_her_is_answered_while_screen_reading_is_off(self):
         with patch.dict(plugins.resolved, screen_reading=False):
             self.line('解释这段文字', quote={'text': '会议改到周四', 'app': None, 'dropped': True})
@@ -175,11 +221,10 @@ class IntegrationTests(IntegrationFixture):
         store = self.controller.store
         store.begin('extract', 'semantic:extract', 'aster', 0, purpose='memory_extract', backend='pi', model='native')
         store.finish('extract', 'completed')
-        store.keep_detail('extract', {'sources': [{'user': '我住在杭州'}], 'proposals': []}, lambda: True, outcome='committed')
-        self.assertIn('我住在杭州', json.dumps(self.request('GET', '/memory/runs/extract')[1], ensure_ascii=False))
+        store.keep_detail('extract', {'sources': [{'user': '我住在杭州'}]}, lambda: True, outcome='committed')
         self.server.clear_history()
-        status, run = self.request('GET', '/memory/runs/extract')
-        self.assertEqual((status, run['detail'], run['redacted_reason'], run['state']), (200, None, 'context_changed', 'committed'))
+        run = store.detail('extract')
+        self.assertEqual((run['detail'], run['redacted_reason'], run['result']['outcome']), (None, 'context_changed', 'committed'))
 
     def test_after_history_clear_her_next_turn_starts_a_session_without_the_cleared_lines(self):
         self.line('第一句清掉的话')
@@ -272,7 +317,7 @@ class IntegrationTests(IntegrationFixture):
         self.server.memory.delete(fact)
         self.server._memories_changed([fact])
 
-    def test_correcting_a_fact_leaves_the_work_that_used_it_as_it_was(self):
+    def test_correcting_or_deleting_a_fact_leaves_the_work_that_used_it_as_it_was(self):
         fact, used = self.read_fact()
         store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active
         self.server.history.record(turn_id='read-it', source='text', character_id=self.server.character, persona_revision='v1',
@@ -289,6 +334,26 @@ class IntegrationTests(IntegrationFixture):
         status, reply = self.request('PATCH', f'/memory/facts/{fact}', {'text': '更正资料', 'expected_version': 1})
         self.assertEqual((status, reply), (200, {'version': 2}))
         self.assertEqual(read(), before)
+        self.assertEqual(self.request('DELETE', f'/memory/facts/{fact}?expected_version=2')[0], 200)
+        self.assertEqual(read(), before)
+
+    def test_deleting_a_fact_stops_the_background_work_that_read_it_and_no_other(self):
+        fact, _ = self.read_fact()
+        def script(session, prompt, options):
+            if 'background_assignment' in prompt:
+                if '先读记忆' in prompt: yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': fact})
+                yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '用在哪里'}]})
+            else:
+                yield from session.use(options, 'work_start', {'title': '核查', 'instruction': '先读记忆' if '第一件' in prompt else '直接问'})
+            yield from chat(session, prompt, options)
+        self.script = script
+        store = self.controller.jobs.store
+        for n, text in enumerate(('做第一件事', '做第二件事'), 1):
+            self.line(text)
+            until(self, lambda: len(store.list(states=('waiting_user',))) == n, 3)
+        self.assertEqual(self.request('DELETE', f'/memory/facts/{fact}?expected_version=1')[0], 200)
+        states = lambda: {job['payload']['instruction']: job['state'] for job in store.list(private=True)}  # noqa: E731
+        self.assertEqual(states(), {'先读记忆': 'interrupted', '直接问': 'waiting_user'})
 
     def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
         fact, used = self.read_fact()

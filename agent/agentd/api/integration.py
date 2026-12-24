@@ -5,6 +5,7 @@ import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
+from brain.language import localized
 from brain.persona import cue
 from observation.timeline import SEGMENT_S
 from personal.memory import RELEVANT, bigrams, overlap
@@ -16,7 +17,9 @@ KIND = "integration_notice"
 SAY_KIND = "integration_say"
 GESTURE_SECONDS = 3
 REMINDER_AHEAD = 366 * 86400
-REMINDER_WINDOW = 600  # seconds a reminder card waits for the user; agentd's hook cards wait about a minute
+CARD_WINDOW = 600  # seconds a card waits for the user; agentd's hook cards wait about a minute
+CARD_TITLES = {"zh-Hans": {"memory": "添加一条记忆", "reminder": "添加一条提醒"}, "en": {"memory": "Add a memory", "reminder": "Add a reminder"},
+                "ja": {"memory": "記憶を追加", "reminder": "リマインダーを追加"}}
 PROPOSALS = 256
 TIMELINE_SPAN = 86400  # seconds: the raw timeline keeps one day
 TIMELINE_DEFAULT = 3600
@@ -128,31 +131,41 @@ def _propose_reminder(h, body):
     server = h.server
     if server.commitments is None:
         return h.json(503, {"error": "no_commitments"})
-    summary = f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(due_at))} {text}"
-    request = server.broker.open(body.get("source", "external"), SESSION, "reminder", tool_summary=summary,
-                                 window=REMINDER_WINDOW)
     proposals = server.integration_proposals
-    with _lock:
-        proposals[request.request_id] = {"state": "pending", "commitment_id": None}
-        while len(proposals) > PROPOSALS:
-            proposals.popitem(last=False)
 
-    def settle():
-        decision = server.broker.wait(request.request_id)
+    def settled(request_id, decision):
         outcome = {"state": {"allow": "accepted", "deny": "declined"}.get(decision, "expired"), "commitment_id": None}
-        if request.status == "expired":
-            server.approval_missed(request, "missed_reminder")
         if decision == "allow":
             item = server.commitments.add(text, due_at)
             server.feed.publish("commitment", {"action": "added", "commitment": item})
             outcome["commitment_id"] = item["id"]
         with _lock:
-            if request.request_id in proposals:
-                proposals[request.request_id] = outcome
+            if request_id in proposals:
+                proposals[request_id] = outcome
+    with _lock:
+        summary = f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(due_at))} {text}"
+        proposals[_ask(h, body, "reminder", summary, settled)] = {"state": "pending", "commitment_id": None}
+        while len(proposals) > PROPOSALS:
+            proposals.popitem(last=False)
+
+
+def _ask(h, body, tool, summary, settled):
+    """Shows the user the card and answers the program; settled(request_id, decision) runs once it is decided or expired.
+    Returns its request_id."""
+    server = h.server
+    request = server.broker.open(body.get("source", "external"), SESSION, tool, title=localized(CARD_TITLES, server.ui_language)[tool],
+                                 tool_summary=summary, window=CARD_WINDOW)
+
+    def settle():
+        decision = server.broker.wait(request.request_id)
+        if request.status == "expired":
+            server.approval_missed(request, "missed_" + tool)
+        settled(request.request_id, decision)
         server.presence_feed.poke()
     threading.Thread(target=settle, daemon=True).start()
     server.presence_feed.poke()
-    h.json(202, {"request_id": request.request_id, "state": "pending", "expires_in_s": REMINDER_WINDOW})
+    h.json(202, {"request_id": request.request_id, "state": "pending", "expires_in_s": CARD_WINDOW})
+    return request.request_id
 
 
 def _reminder_state(h, request_id):
@@ -181,20 +194,22 @@ def _memory_search(h, query):
 
 
 def _propose_fact(h, body):
-    text, kind = body["text"], body.get("kind", "fact")
-    memory = h.server.memory
+    text, memory = body["text"], h.server.memory
     if memory is None:
         return h.json(503, {"error": "no_memory"})
     with memory.lock:
-        rejected = memory._suppressed(text)
+        rejected, paused = memory._suppressed(text), memory._paused()
     if rejected:
         return h.json(409, {"error": "rejected_before"})
-    fact_id = memory.add(text, "inferred_hypothesis", kind=kind, state="candidate",
-                         evidence=[f"integration:{body.get('source', 'external')}"], by="integration")
-    if fact_id is None:
+    if paused:
         return h.json(200, {"paused": True})
-    h.server.feed.publish("memory", {"action": "added", "fact_id": fact_id})
-    h.json(201, {"fact_id": fact_id, "state": "candidate"})
+
+    def settled(_request_id, decision):
+        if decision == "allow":
+            fact_id = memory.add(text, "confirmed_by_user", kind=body.get("kind", "fact"), manual=True,
+                                 evidence=[f"integration:{body.get('source', 'external')}"], by="integration")
+            h.server.feed.publish("memory", {"action": "added", "fact_id": fact_id})
+    _ask(h, body, "memory", text, settled)
 
 
 def _timeline(h, query):

@@ -106,8 +106,7 @@ function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
     note: last ? (last.title ? t('kpi.errLast', { title: last.title }) : tKey(`overview:errors.untitled.${last.kind}`)) : t('kpi.errNone'),
     open: { run: onErrors, to: t('kpi.toErr') },
   });
-  const unconfirmed = day.memories.filter((m) => m.pending).length;
-  list.push({ id: 'mem', label: t('kpi.mem'), value: it.mem.today, said: String(it.mem.today), note: unconfirmed ? t('kpi.memPending', { count: unconfirmed }) : versus(isToday, it.mem.today, null, it.mem.avg7, round1), open: { run: () => go({ page: 'memory', view: 'about' }), to: t('kpi.toMem') } });
+  list.push({ id: 'mem', label: t('kpi.mem'), value: it.mem.today, said: String(it.mem.today), note: versus(isToday, it.mem.today, null, it.mem.avg7, round1), open: { run: () => go({ page: 'memory', view: 'about' }), to: t('kpi.toMem') } });
   list.push({ id: 'cost', label: t('kpi.cost'), value: usd(it.cost.today), said: usd(it.cost.today), note: versus(isToday, it.cost.today, null, it.cost.avg7, usd), ...(onCost && { open: { run: onCost, to: t('kpi.toCost') } }) });
   return list;
 }

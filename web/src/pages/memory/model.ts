@@ -26,7 +26,7 @@ export const SRC_ORDER: MemorySource[] = ['asserted_by_user', 'observed_context'
 
 /**
  * The line under 来源 in the detail; a confirmed fact read from an episode was seen before it was confirmed. No evidence at all:
- * 新增, onboarding's name and birthday, or a rewrite that dropped its episode refs (api/memory.py, memory.py `_revise`).
+ * 新增, onboarding's name and birthday, or a rewrite of one she had not taken from the user's words (memory.py `_correct`).
  */
 export function howText(f: Fact): string {
   const bare = f.evidence.length === 0;
@@ -34,6 +34,7 @@ export function howText(f: Fact): string {
   if (f.source === 'observed_context') return i18next.t('memory:how.observed');
   if (f.source === 'inferred_hypothesis') return i18next.t('memory:how.inferred');
   if (bare) return i18next.t('memory:how.confirmedManual');
+  if (f.evidence.some((ref) => ref.startsWith('integration:'))) return i18next.t('memory:how.confirmedExternal');
   return f.episode_refs.length > 0 ? i18next.t('memory:how.confirmedObserved') : i18next.t('memory:how.confirmedInferred');
 }
 
@@ -64,8 +65,6 @@ export const factText = (f: Pick<Fact, 'kind' | 'text'>) => {
   return f.kind === 'name' ? i18next.t('memory:fact.name', { text }) : f.kind === 'birthday' ? i18next.t('memory:fact.birthday', { text }) : text;
 };
 
-export const isCandidate = (f: Fact) => f.state === 'candidate';
-
 /** What keeps 档案 (the memory page's tab and the home page's key) from use: AI 对话 itself off, whichever kernel runs the chat. */
 export const profileBlock = (plugins: PluginState): Blocked | undefined =>
   plugins.light_ai ? undefined : { reason: offReason('light_ai'), to: switchRoute('light_ai'), prerequisite: false };
@@ -76,7 +75,7 @@ const daysAgo = (then: number, now: number) => Math.round((localMidnight(now) - 
 /** 「2026.11.04」. */
 export const ymd = (t: number) => dayKey(t).replaceAll('-', '.');
 
-function dayText(t: number, now: number): string {
+export function dayText(t: number, now: number): string {
   const d = daysAgo(t, now);
   const x = new Date(t);
   return d === 0 ? i18next.t('memory:day.today') : d === 1 ? i18next.t('memory:day.yesterday') : i18next.t('memory:day.date', { month: x.getMonth() + 1, day: x.getDate() });

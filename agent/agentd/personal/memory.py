@@ -12,6 +12,7 @@ import uuid
 from observation.blacklist import judges
 from personal.episodes import SELECT as SELECT_EPISODE, _hidden as episode_hidden
 from personal.history import match_query, terms
+from personal.quotes import QUOTE, unquoted
 
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
 TRUSTED = ("asserted_by_user", "confirmed_by_user")
@@ -59,12 +60,6 @@ class VersionConflict(ValueError):
         self.current_version = current_version
 
 
-class CascadeChanged(ValueError):
-    def __init__(self, fact_ids):
-        super().__init__("cascade_changed")
-        self.fact_ids = fact_ids
-
-
 def bigrams(text):
     tokens = set()
     for run in _CJK_OR_WORD.findall(text.lower()):
@@ -96,8 +91,12 @@ def mentions(reply, text):
     return overlap(reply_tokens, text_tokens) >= MENTION_OVERLAP
 
 
+def _episodes(refs):
+    return {ref[len("episode:"):].split("@", 1)[0] for ref in refs if ref.startswith("episode:")}
+
+
 def _cited(evidence):
-    return [ref[len("episode:"):].split("@", 1)[0] for ref in json.loads(evidence) if ref.startswith("episode:")]
+    return _episodes(json.loads(evidence))
 
 
 WINDOWS = "windows:"  # evidence: the [app, bundle_id, url_host, title] of the windows a fact was read from, as JSON
@@ -132,7 +131,7 @@ class Memory:
         self.content_epoch = 0
         self.runs = None  # the run store, whose records quote what is remembered
         with self.lock:
-            missing = self.db.execute("SELECT id, text FROM facts WHERE state IN ('active', 'candidate')"
+            missing = self.db.execute("SELECT id, text FROM facts WHERE state = 'active'"
                                       " AND text IS NOT NULL AND id NOT IN (SELECT rowid FROM facts_fts)").fetchall()
             if missing:
                 self.db.executemany("INSERT INTO facts_fts (rowid, body) VALUES (?, ?)",
@@ -140,7 +139,7 @@ class Memory:
                 self.db.commit()
 
     def forgetting(self):
-        """Held around the lock by what calls _forget_prompts: the run store's lock comes before this one."""
+        """Held around the lock by what forgets a fact's words: the run store's lock comes before this one."""
         return nullcontext() if self.runs is None else self.runs.lock
 
     def forget_prompts(self, reason):
@@ -153,96 +152,49 @@ class Memory:
             self.runs.redact_details(reason)
 
     def _forget_words(self, fact_id):
-        for text,evidence in self.db.execute('SELECT text,evidence FROM facts WHERE fact_id=? AND text IS NOT NULL',(fact_id,)).fetchall():
-            self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)', (_digest(text), self.clock()))
-            sources = {'history:'+str(turn or ident) for ident,turn in self.db.execute(
-                'SELECT id,turn_id FROM history_turns WHERE instr(user_text,?)>0 OR instr(reply,?)>0'
-                ' OR instr(COALESCE(raw_reply,\'\'),?)>0',(text,text,text))}
-            cited = json.loads(evidence)
-            sources.update('history:'+ref[len('role_run:'):] for ref in cited if ref.startswith('role_run:'))
-            self.db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)',[(v,'forgotten') for v in sources])
+        """Its words are never taken up again, and what they were read from is not read again."""
+        read, runs = set(), set()
+        for row_id, text, raw in self.db.execute("SELECT id, text, evidence FROM facts WHERE fact_id = ? AND text IS NOT NULL",
+                                                 (fact_id,)).fetchall():
+            self.db.execute("INSERT OR REPLACE INTO memory_tombstones VALUES (?, ?)", (_digest(text), self.clock()))
+            read.update(f"history:{turn or ident}" for ident, turn in self.db.execute(
+                "SELECT id, turn_id FROM history_turns WHERE instr(user_text, ?) > 0 OR instr(reply, ?) > 0"
+                " OR instr(COALESCE(raw_reply, ''), ?) > 0", (text, text, text)))
+            evidence = json.loads(raw)
+            read.update("history:" + ref[len("role_run:"):] for ref in evidence if ref.startswith("role_run:"))
+            runs.update(ref[len("agent_run:"):] for ref in evidence if ref.startswith("agent_run:"))
+            for threads, in self.db.execute("SELECT threads FROM episodes WHERE id IN (SELECT value FROM json_each(?))",
+                                            (json.dumps(list(_episodes(evidence))),)):
+                read.update(source for thread in json.loads(threads) for source in thread.get("evidence", ())
+                            if isinstance(source, str))
+            self.db.execute("UPDATE facts SET evidence = ? WHERE id = ?", (json.dumps(unquoted(evidence), ensure_ascii=False), row_id))
+        read.update(source for source, in self.db.execute("SELECT source_id FROM fact_sightings WHERE fact_id = ?", (fact_id,)))
+        self.db.executemany("INSERT OR REPLACE INTO agent_memory_processed VALUES (?, 'forgotten')", [(source,) for source in read])
+        if self.runs is not None and runs:
+            self.runs.redact_details("memory_changed", runs)
 
-    def _unindex(self, fact_ids):
-        ids = [(ident,) for ident in fact_ids]
-        self.db.executemany('DELETE FROM fact_sightings WHERE fact_id=?', ids)
-        self.db.executemany("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=?)", ids)
+    def _unindex(self, fact_id):
+        self.db.execute("DELETE FROM fact_sightings WHERE fact_id = ?", (fact_id,))
+        self.db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id = ?)", (fact_id,))
 
     def _supersede(self, fact_id):
-        self._unindex([fact_id])
-        self.db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state IN ('active','candidate')",
-                        (fact_id,))
+        self._unindex(fact_id)
+        [raw] = self.db.execute("SELECT evidence FROM facts WHERE fact_id = ? AND state = 'active'", (fact_id,)).fetchone()
+        self.db.execute("UPDATE facts SET state = 'corrected', evidence = ? WHERE fact_id = ? AND state = 'active'",
+                        (json.dumps(unquoted(json.loads(raw)), ensure_ascii=False), fact_id))
 
-    def _tombstone(self, fact_ids, within=None):
-        by_episode = self._by_episode()
-        gone = () if within is None else {episode for episode, ids in by_episode.items() if not ids <= within}
-        affected, removed_episodes = self._walk(fact_ids, by_episode, gone)
-        for ident in affected: self._forget_words(ident)
-        sources = set()
-        for ident in removed_episodes:
-            row = self.db.execute('SELECT threads FROM episodes WHERE id=? AND version=3', (ident,)).fetchone()
-            sources.update(v for t in json.loads(row[0]) for v in t.get('evidence', []) if isinstance(v, str))
-        self.db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', [(v, 'forgotten') for v in sources])
-        # A retired episode retires every fact citing it, confirmed ones too: none stays without its evidence.
-        self._unindex(affected)
-        self.db.executemany("UPDATE facts SET text=NULL,state='deleted' WHERE fact_id=?",
-                            [(ident,) for ident in affected - set(fact_ids)])
-        for table,key in (('episodes_fts','rowid'),('episodes','id')):
-            self.db.executemany(f'DELETE FROM {table} WHERE {key}=?',[(v,) for v in removed_episodes])
-        return affected
+    def _retire(self, fact_id):
+        self.content_epoch += 1  # a pass that reads it could write it down again in other words
+        self._forget_words(fact_id)
+        self._unindex(fact_id)
+        self.db.execute("UPDATE facts SET state = 'deleted', text = NULL, evidence = '[]' WHERE fact_id = ?", (fact_id,))
 
-    def tombstoned(self, fact_id):
-        with self.lock:
-            if not self._live(fact_id):
-                raise KeyError(fact_id)
-            return self._cascade(fact_id)
-
-    def _cascade(self, fact_id):
-        return sorted(self._walk([fact_id], self._by_episode())[0] - {fact_id})
-
-    def _by_episode(self):
-        by_episode = {}
-        for ident, evidence in self.db.execute("SELECT fact_id,evidence FROM facts WHERE state IN ('active','candidate')"):
-            for episode in _cited(evidence): by_episode.setdefault(episode, set()).add(ident)
-        return by_episode
-
-    def _walk(self, fact_ids, by_episode, gone=()):
-        pending, affected, episodes = list(fact_ids), set(), set()
-        while pending:
-            current = pending.pop()
-            if current in affected: continue
-            affected.add(current)
-            for (evidence,) in self.db.execute('SELECT evidence FROM facts WHERE fact_id=? AND text IS NOT NULL',
-                                               (current,)).fetchall():
-                for ident in _cited(evidence):
-                    if ident not in gone and self.db.execute('SELECT 1 FROM episodes WHERE id=? AND version=3',
-                                                             (ident,)).fetchone():
-                        episodes.add(ident)
-                        pending.extend(by_episode.get(ident, set()) - affected)
-        return affected, episodes
-
-    def revoked_with(self, fact_ids):
-        with self.lock:
-            refs, live, citing = {}, set(), {}
-            for ident, state, evidence in self.db.execute('SELECT fact_id,state,evidence FROM facts'):
-                cited = _cited(evidence)
-                refs.setdefault(ident, set()).update(cited)
-                for ref in cited: citing.setdefault(ref, set()).add(ident)
-                if state in ('active', 'candidate'): live.add(ident)
-            pending, visited = list(fact_ids), set()
-            while pending:
-                ident = pending.pop()
-                if ident in visited: continue
-                visited.add(ident)
-                pending.extend(other for ref in refs.get(ident, ()) for other in citing[ref] - live - visited)
-            return (visited & refs.keys()) - live
-
-    def add(self, text, source, kind="fact", evidence=(), manual=False, state="active", by="user", owner=None):
+    def add(self, text, source, kind="fact", evidence=(), manual=False, by="user", owner=None):
         fact_id = str(uuid.uuid4())
         with self.lock:
             if self._paused() and not manual:
                 return None
-            self._insert(fact_id, 1, kind, text, source, json.dumps(list(evidence)), None, state=state, owner=owner,
-                         by=by)
+            self._insert(fact_id, 1, kind, text, source, json.dumps(list(evidence), ensure_ascii=False), None, owner=owner, by=by)
             self.db.commit()
             self.revision += 1
         return fact_id
@@ -260,44 +212,38 @@ class Memory:
             self.db.commit()
         return row[1]
 
-    def reject(self, fact_id, *, expected_version):
-        with self.forgetting(), self.lock:
-            row = self.db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='candidate'", (fact_id,)).fetchone()
-            if row is None: raise KeyError(fact_id)
-            if row[0] != expected_version: raise VersionConflict(row[0])
-            self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)', (_digest(row[1]), self.clock()))
-            self._unindex([fact_id])
-            self.db.execute("UPDATE facts SET state='rejected',text=NULL WHERE fact_id=?", (fact_id,))
-            self._forget_prompts()
-            self.db.commit()
-            self.revision += 1
-
     def _suppressed(self, text):
         return self.db.execute('SELECT 1 FROM memory_tombstones WHERE digest=?', (_digest(text),)).fetchone() is not None
 
-    def delete(self, fact_id, *, expected_version=None, cascade=None):
+    def check(self, fact_id, expected_version=None):
+        """KeyError or VersionConflict when delete() would refuse."""
+        with self.lock:
+            row = self.db.execute("SELECT version FROM facts WHERE fact_id = ? AND state = 'active'", (fact_id,)).fetchone()
+        if row is None:
+            raise KeyError(fact_id)
+        if expected_version is not None and row[0] != expected_version:
+            raise VersionConflict(row[0])
+
+    def delete(self, fact_id, *, expected_version=None):
         with self.forgetting(), self.lock:
-            row = self.db.execute("SELECT version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (fact_id,)).fetchone()
-            if row is None: raise KeyError(fact_id)
-            if expected_version is not None and row[0] != expected_version: raise VersionConflict(row[0])
-            if cascade is not None and sorted(set(cascade)) != (current := self._cascade(fact_id)):
-                raise CascadeChanged(current)
-            self._retire_all([fact_id])
+            self.check(fact_id, expected_version)
+            with self.db:
+                self._retire(fact_id)
+            self.revision += 1
 
     def delete_since(self, cutoff, sources):
         with self.forgetting(), self.lock:
             fact_ids = [row[0] for row in self.db.execute(
-                f"SELECT fact_id FROM facts WHERE state IN ('active', 'candidate') AND recorded_at >= ?"
+                f"SELECT fact_id FROM facts WHERE state = 'active' AND recorded_at >= ?"
                 f" AND source IN ({', '.join('?' * len(sources))})", (cutoff, *sources))]
             return self._retire_all(fact_ids)
 
     def _retire_all(self, fact_ids):
         if fact_ids:
             with self.db:
-                fact_ids += sorted(self._tombstone(fact_ids) - set(fact_ids))
+                for fact_id in fact_ids:
+                    self._retire(fact_id)
                 self._forget_prompts()
-                self.db.executemany("UPDATE facts SET state = 'deleted', text = NULL WHERE fact_id = ?",
-                                    [(fact_id,) for fact_id in fact_ids])
             self.revision += 1
         return fact_ids
 
@@ -309,23 +255,15 @@ class Memory:
     def _derived(self, episode_ids, revoked=(), hides=None):
         ids = None if episode_ids is None else set(map(str, episode_ids))
         marks = {f"requires:{kind}" for kind in revoked}
-        rows = self.db.execute("SELECT fact_id, evidence FROM facts WHERE state IN ('active', 'candidate')"
-                               " AND source IN (?, ?)", OBSERVED).fetchall()
+        rows = self.db.execute("SELECT fact_id, evidence FROM facts WHERE state = 'active' AND source IN (?, ?)", OBSERVED).fetchall()
         return [fact_id for fact_id, evidence in rows
                 if (any(ref.startswith(("episode:", "requires:", WINDOWS)) for ref in json.loads(evidence)) if ids is None
                     else not ids.isdisjoint(_cited(evidence)))
                 or not marks.isdisjoint(json.loads(evidence)) or hides is not None and _seen_hidden(hides, evidence)]
 
-    def gone_episodes(self, fact_ids):
-        """Ids of the episodes these facts cite that are no longer stored."""
+    def derived_count(self, episode_ids, revoked):
         with self.lock:
-            cited = {ident for evidence, in self.db.execute("SELECT evidence FROM facts WHERE fact_id IN (SELECT value FROM json_each(?))",
-                                                            (json.dumps(list(fact_ids)),)) for ident in _cited(evidence)}
-            return cited - {str(ident) for ident, in self.db.execute("SELECT id FROM episodes")}
-
-    def derived_preview(self, episode_ids, gone=(), revoked=()):
-        with self.lock:
-            return self._walk(self._derived(episode_ids, revoked), self._by_episode(), {str(ident) for ident in gone})
+            return len(self._derived(episode_ids, revoked))
 
     def _judge(self, facts):
         if self.blacklist is None:
@@ -344,14 +282,14 @@ class Memory:
                                                                 or _seen_hidden(hides, evidence))
 
     def active(self, *, owner=None):
-        return self._records('active', owner)
+        return self._records(owner)
 
     def learned(self, source_ids, character_id):
         """source id -> [{id, text}] of the facts character_id may see that were first taken from it."""
         with self.lock:
             rows = self.db.execute(
                 f"SELECT s.source_id, f.fact_id, f.text, f.source, f.evidence FROM fact_sightings s JOIN facts f USING(fact_id)"
-                f" WHERE s.source_id IN ({', '.join('?' * len(source_ids))}) AND f.state IN ('active', 'candidate')"
+                f" WHERE s.source_id IN ({', '.join('?' * len(source_ids))}) AND f.state = 'active'"
                 " AND f.changed_by = 'pipeline' AND (f.owner IS NULL OR f.owner = ?) AND NOT EXISTS (SELECT 1 FROM"
                 " fact_sightings e WHERE e.fact_id = s.fact_id AND e.rowid < s.rowid) ORDER BY f.id",
                 (*source_ids, character_id)).fetchall()
@@ -361,6 +299,17 @@ class Memory:
             if not hidden(source, evidence):
                 learned.setdefault(source_id, []).append({"id": fact_id, "text": text})
         return learned
+
+    def requires(self, evidence):
+        """The permissions what a fact was read from needs; page_text for an episode that is gone and names none."""
+        kinds, cited = {ref[len("requires:"):] for ref in evidence if ref.startswith("requires:")}, _episodes(evidence)
+        if kinds or not cited:
+            return kinds
+        with self.lock:
+            rows = self.db.execute("SELECT threads FROM episodes WHERE id IN (SELECT value FROM json_each(?))",
+                                   (json.dumps(list(cited)),)).fetchall()
+        return {kind for threads, in rows for thread in json.loads(threads) for kind in thread.get("requires", ())} \
+            | ({"page_text"} if len(rows) < len(cited) else set())
 
     def name(self):
         """(fact_id, text) of what every character calls the user, or None."""
@@ -375,22 +324,18 @@ class Memory:
         return None if name is None else name[1]
 
     def visible(self, character_id):
-        return self._records('active', where=" AND (owner IS NULL OR owner=?)", args=(character_id,))
+        return self._records(where=" AND (owner IS NULL OR owner=?)", args=(character_id,))
 
-    def candidates(self, *, owner=None):
-        return [{**row,'state':'candidate'} for row in self._records('candidate', owner)]
-
-    def search(self, query, *, character_id=None, states=("active",), k=200):
+    def search(self, query, *, character_id=None, k=200):
         fts = match_query(query)
-        if fts is None or not states:
+        if fts is None:
             return []
-        marks = ", ".join("?" * len(states))
         owner_sql = "AND f.owner IS NULL" if character_id is None else "AND (f.owner IS NULL OR f.owner = ?)"
-        args = (fts, *states, *(() if character_id is None else (character_id,)))
+        args = (fts, *(() if character_id is None else (character_id,)))
         with self.lock:
             cursor = self.db.execute(
                 f"SELECT f.fact_id, bm25(facts_fts), f.source, f.evidence FROM facts_fts JOIN facts f ON f.id = facts_fts.rowid"
-                f" WHERE facts_fts MATCH ? AND f.state IN ({marks}) {owner_sql}"
+                f" WHERE facts_fts MATCH ? AND f.state = 'active' {owner_sql}"
                 f" ORDER BY bm25(facts_fts), f.recorded_at DESC, f.id DESC", args)
             rows = []
             while len(rows) < k and (more := cursor.fetchmany(k)):
@@ -400,13 +345,13 @@ class Memory:
         # bm25() is negative and lower is better.
         return [(fact_id, max(1e-6, -float(score))) for fact_id, score in rows]
 
-    def _records(self, state, owner=None, where="", args=()):
+    def _records(self, owner=None, where="", args=()):
         if owner is not None:
             where, args = " AND owner IS ?", (_fact_owner(owner),)
         with self.lock:
             rows = self.db.execute(f"SELECT {', '.join('f.' + c for c in COLUMNS)}, COALESCE(m.quiet, 0)"
                                    f" FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
-                                   f" WHERE state = ?{where} ORDER BY recorded_at, id", (state,*args)).fetchall()
+                                   f" WHERE state = 'active'{where} ORDER BY recorded_at, id", args).fetchall()
             facts = [dict(zip((*COLUMNS, "quiet"), row)) for row in rows]
             hidden = self._judge([(fact["source"], fact["evidence"]) for fact in facts])
             facts = [fact for fact in facts if not hidden(fact["source"], fact["evidence"])]
@@ -417,13 +362,6 @@ class Memory:
             fact["score"] = fact.pop("reinforcement") * \
                 0.5 ** (max(0, now - (fact.pop("reinforced_at") or now)) / REINFORCE_HALF_LIFE)
         return facts
-
-    def touch(self, fact_ids):
-        fact_ids = list(fact_ids)
-        with self.lock:
-            self.db.execute(f"UPDATE facts SET last_used_at = ? WHERE state = 'active'"
-                            f" AND fact_id IN ({', '.join('?' * len(fact_ids))})", (self.clock(), *fact_ids))
-            self.db.commit()
 
     def text(self, fact_id):
         with self.lock:
@@ -439,6 +377,8 @@ class Memory:
                                 " WHERE fact_id=? AND version=? AND line_id=? AND mode=?)",
                                 [(fact_id, version, line_id, at, mode, fact_id, version, line_id, mode)
                                  for fact_id, version in uses])
+            self.db.executemany("UPDATE facts SET last_used_at = ? WHERE fact_id = ? AND state = 'active'",
+                                [(at, fact_id) for fact_id, _ in uses])
             self.db.commit()
 
     def lines(self, fact_id):
@@ -501,36 +441,26 @@ class Memory:
                 self.db.execute("INSERT OR REPLACE INTO memory_settings (key, value) VALUES (?, ?)", (key, value))
             self.db.commit()
 
-    def _cleared(self, where, args):
-        return {fact_id for fact_id, in self.db.execute(f"SELECT fact_id FROM facts{where}", args)}
-
-    def _said(self, where, args):
-        return {line_id for line_id, in self.db.execute("SELECT DISTINCT line_id FROM fact_uses"
-                f" WHERE mode = 'mentioned' AND fact_id IN (SELECT fact_id FROM facts{where})", args)}
-
-    def references(self, scope="facts", owner=None):
+    def ids(self, scope, owner):
+        """Of the active facts clear() takes."""
         where, args = _clears(scope, owner)
         with self.lock:
-            return self._cleared(where, args), self._said(where, args)
+            return [row[0] for row in self.db.execute(f"SELECT fact_id FROM facts{where} AND state = 'active'", args)]
 
-    def clear(self, scope="facts", owner=None, *, recorded=None):
-        """None, deleting nothing, when recorded no longer covers all."""
+    def clear(self, scope="facts", owner=None):
+        """The ids of the facts that were active."""
         where, args = _clears(scope, owner)
         with self.forgetting(), self.lock, self.db:
-            deleted = self.db.execute(f"SELECT COUNT(DISTINCT fact_id) FROM facts{where}"
-                                      " AND state IN ('active', 'candidate')", args).fetchone()[0]
-            cleared = self._cleared(where, args)
-            if not cleared and owner is not None and owner.startswith(CHARACTER_OWNER_PREFIX):
-                return 0
-            if recorded is not None and not (cleared <= recorded[0] and self._said(where, args) <= recorded[1]):
-                return None
-            self._tombstone(cleared, cleared)
-            self._forget_prompts()
+            rows = self.db.execute(f"SELECT fact_id, MAX(state = 'active') FROM facts{where} GROUP BY fact_id", args).fetchall()
+            for fact_id, _ in rows:
+                self._retire(fact_id)
+            if rows:
+                self._forget_prompts()
             self.db.execute(f"DELETE FROM fact_uses WHERE fact_id IN (SELECT fact_id FROM facts{where})", args)
             self.db.execute(f"DELETE FROM facts{where}", args)
             self.db.execute("DELETE FROM fact_marks WHERE fact_id NOT IN (SELECT fact_id FROM facts)")
             self.revision += 1
-        return deleted
+        return [fact_id for fact_id, active in rows if active]
 
     def set_quiet(self, fact_id, on):
         with self.lock:
@@ -541,7 +471,7 @@ class Memory:
             self.db.commit()
 
     def _live(self, fact_id):
-        return self.db.execute("SELECT 1 FROM facts WHERE fact_id = ? AND state IN ('active', 'candidate')",
+        return self.db.execute("SELECT 1 FROM facts WHERE fact_id = ? AND state = 'active'",
                                (fact_id,)).fetchone() is not None
 
     def _locked(self, fact_id):
@@ -553,38 +483,31 @@ class Memory:
         row = self.db.execute("SELECT value FROM memory_settings WHERE key = 'paused'").fetchone()
         return row is not None and row[0] == "1"
 
-    def _insert(self, fact_id, version, kind, text, source, evidence, occurred_at, reinforcement=0, reinforced_at=None,
-                state="active", owner=None, *, by):
+    def _insert(self, fact_id, version, kind, text, source, evidence, occurred_at, owner=None, *, by):
         row_id = self.db.execute("INSERT INTO facts (fact_id, version, kind, text, source, evidence, occurred_at, recorded_at,"
-                        " state, reinforcement, reinforced_at, owner, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (fact_id, version, kind, text, source, evidence, occurred_at, self.clock(), state,
-                         reinforcement, reinforced_at, owner, by)).lastrowid
-        if text and state in ("active", "candidate"):
+                        " state, owner, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+                        (fact_id, version, kind, text, source, evidence, occurred_at, self.clock(), owner, by)).lastrowid
+        if text:
             self.db.execute("INSERT INTO facts_fts (rowid, body) VALUES (?, ?)", (row_id, " ".join(terms(text))))
 
     def correct(self, fact_id, text, *, expected_version=None):
-        """text None confirms the words as they are."""
-        with self.forgetting(), self.lock:
-            row = self.db.execute("SELECT version, kind, text, source, evidence, occurred_at, reinforcement,"
-                                  " reinforced_at, owner FROM facts WHERE fact_id = ? AND state IN ('active','candidate')",
+        with self.forgetting(), self.lock, self.db:
+            row = self.db.execute("SELECT version, kind, source, occurred_at, owner FROM facts WHERE fact_id = ? AND state = 'active'",
                                   (fact_id,)).fetchone()
             if row is None:
                 raise KeyError(fact_id)
-            version, kind, old_text, source, evidence, occurred_at, reinforcement, reinforced_at, owner = row
+            version, kind, source, occurred_at, owner = row
             if expected_version is not None and version != expected_version:
                 raise VersionConflict(version)
-            if source in OBSERVED or text is None:
-                source = "confirmed_by_user"
-            if text is None:
-                text = old_text
-            else:
-                self._forget_words(fact_id)
-                self._forget_prompts()
-                evidence = json.dumps([ref for ref in json.loads(evidence) if not ref.startswith(("episode:", WINDOWS))])
-                reinforcement, reinforced_at = 0, None
-            self._supersede(fact_id)
-            self._insert(fact_id, version + 1, kind, text, source, evidence, occurred_at, reinforcement, reinforced_at,
-                         owner=owner, by="user")
-            self.db.commit()
+            self._correct(fact_id, version, kind, text, "confirmed_by_user" if source in OBSERVED else source, occurred_at, owner, by="user")
             self.revision += 1
         return version + 1
+
+    def _correct(self, fact_id, version, kind, text, source, occurred_at, owner, evidence=None, *, by):
+        """version: the one that goes. evidence None: of its own the dates of the words it was taken from."""
+        self._forget_words(fact_id)
+        if evidence is None:
+            [kept] = self.db.execute("SELECT evidence FROM facts WHERE fact_id = ? AND version = ?", (fact_id, version)).fetchone()
+            evidence = [ref for ref in json.loads(kept) if ref.startswith(QUOTE)]
+        self._supersede(fact_id)
+        self._insert(fact_id, version + 1, kind, text, source, json.dumps(evidence, ensure_ascii=False), occurred_at, owner=owner, by=by)

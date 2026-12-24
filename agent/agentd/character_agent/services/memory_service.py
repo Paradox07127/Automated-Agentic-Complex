@@ -5,6 +5,7 @@ import uuid
 from character_agent.services.approvals import refusal
 from character_agent.services.memory_pipeline import DENY_WRITE, current_name
 from personal.memory import normalized_text
+from personal.quotes import quoted
 from tool_gateway.registry import ToolSource, tool_error
 from brain.language import localized
 from infra.canonical_json import dump
@@ -15,16 +16,14 @@ CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'for
 
 
 class MemoryTurn(ToolSource):
-    def __init__(self, memory, run_id, text, character_id, *, runs=None, knowledge=None, approve=None, language=lambda: None,
-                 allowed=True):
-        """runs: the run store, which keeps the words behind a stored fact for a while. knowledge: the run's KnowledgeService,
-        told of what is changed here. approve(title, summary): asks the user about a change they did not say; None: asks nothing."""
-        self.memory, self.runs, self.knowledge = memory, runs, knowledge
+    def __init__(self, memory, run_id, text, character_id, *, knowledge=None, approve=None, language=lambda: None, allowed=True):
+        """knowledge: the run's KnowledgeService, told of what is changed here. approve(title, summary): asks the user about a
+        change they did not say; None: asks nothing."""
+        self.memory, self.knowledge = memory, knowledge
         self.approve, self.language = approve, language
         self.run_id, self.text, self.character_id, self.allowed = run_id, text, character_id, allowed
         self.epoch, self.current, self.opened = None, lambda: False, False
-        self.changed, self.receipts = [], {}
-        self.stored, self.proposals = [], []
+        self.changed, self.stored, self.receipts = [], [], {}
 
     @staticmethod
     def tool_definitions():
@@ -79,7 +78,7 @@ class MemoryTurn(ToolSource):
         with self.memory.forgetting(), self.memory.lock:
             if not self._valid():
                 return tool_error("memory_write_not_allowed")
-            revision, epoch, changed_count, stored_count = self.memory.revision, self.memory.content_epoch, len(self.changed), len(self.stored)
+            revision, changed_count, stored_count = self.memory.revision, len(self.changed), len(self.stored)
             db = self.memory.db
             changed = False
             try:
@@ -94,16 +93,12 @@ class MemoryTurn(ToolSource):
                     except (ValueError, KeyError) as exc:
                         db.execute("ROLLBACK TO role_memory_change")
                         result = tool_error(str(exc).strip("'"))
-                        self.memory.revision, self.memory.content_epoch = revision, epoch
-                        self.epoch = epoch
+                        self.memory.revision = revision
                     db.execute("RELEASE role_memory_change")
                 changed = not result.get("error")
-                if changed:
-                    self.proposals.append({"proposal": args, "receipt": result})
             finally:
                 if not changed:
-                    self.memory.revision, self.memory.content_epoch = revision, epoch
-                    self.epoch = epoch
+                    self.memory.revision = revision
                     del self.changed[changed_count:]
                     del self.stored[stored_count:]
             if call_id:
@@ -120,26 +115,23 @@ class MemoryTurn(ToolSource):
             and normalized_text(text) in normalized_text(args["evidence_quote"])
 
     def _card(self, args):
-        """Under lock: the texts the approval card shows (a correct: the fact, the new text; a forget: the fact and every
-        fact its episodes take with it), then for a forget the (fact_id, version) of each, which the approval is bound to.
-        None when no card is due: an add, an explicit correction, or a call the store refuses anyway."""
+        """Under lock: the texts the approval card shows (a correct: the fact, the new text; a forget: the fact). None when
+        no card is due: an add, an explicit correction, or a call the store refuses anyway."""
         op = args['operation']
         if op not in ('correct', 'forget') or self.approve is None:
             return None
-        db = self.memory.db
-        row = db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
-                         (args.get('fact_id'), self.character_id)).fetchone()
+        row = self.memory.db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
+                                     (args.get('fact_id'), self.character_id)).fetchone()
         if row is None or args.get('expected_version') != row[0] or self.memory._locked(args['fact_id']):
             return None
         if op == 'correct':
             return None if self._is_explicit_correction(args) else (row[1], args.get('text', ''))
-        cascade = self.memory._cascade(args['fact_id'])
-        if any(self.memory._locked(ident) for ident in cascade):
-            return None
-        shown = [db.execute("SELECT text,version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()
-                 for ident in cascade]
-        return ('\n'.join([row[1], *(text for text, _ in shown)]),
-                ((args['fact_id'], row[0]), *((ident, version) for ident, (_, version) in zip(cascade, shown))))
+        return (row[1],)
+
+    def _evidence(self, args):
+        """The words of the user it was taken from, or their date alone when the message does not hold the quote."""
+        words = args["evidence_quote"] if self._is_explicit_change(args) else ""
+        return ["role_run:" + self.run_id, quoted(words, self.memory.clock())]
 
     def _change(self, args, approved=None):
         op, text, kind = args["operation"], args.get("text", ""), args.get("kind", "fact")
@@ -156,11 +148,11 @@ class MemoryTurn(ToolSource):
                 raise ValueError("unknown_fact")
             if version != row[0]:
                 raise ValueError("memory_version_changed")
-            if self.memory._locked(ident) or op == "forget" and any(map(self.memory._locked, self.memory._cascade(ident))):
+            if self.memory._locked(ident):
                 raise ValueError("memory_locked")
             explicit_change = op == "correct" and self._is_explicit_correction(args)
-            # The fact only now matches expected_version, or the forget would now take other facts than the card showed.
-            if self.approve is not None and not explicit_change and (not approved or op == "forget" and self._card(args) != approved):
+            # The fact only now matches expected_version, so no card showed it.
+            if self.approve is not None and not explicit_change and not approved:
                 raise ValueError("memory_version_changed")
             kind = row[1]
         if op == "add":
@@ -179,24 +171,17 @@ class MemoryTurn(ToolSource):
             if old:
                 return {"outcome": "unchanged", "fact_id": old[0], "version": old[1]}
             ident, version = str(uuid.uuid4()), 1
-            self.memory._insert(ident, version, kind, text, source, dump(["role_run:" + self.run_id]), None, owner=owner,
+            self.memory._insert(ident, version, kind, text, source, dump(self._evidence(args)), None, owner=owner,
                                 by="character")
             outcome, authority = "stored", "current_user_message" if explicit else "model_proposed"
             self.stored.append(ident)
         elif op == "correct":
-            self.memory._forget_words(ident)
-            self.memory._supersede(ident)
+            self.memory._correct(ident, version, kind, text, "asserted_by_user", None, row[3], self._evidence(args), by="character")
             version += 1
-            self.memory._insert(ident, version, kind, text, "asserted_by_user", dump(["role_run:" + self.run_id]), None, owner=row[3],
-                                by="character")
-            self.memory._forget_prompts()
-            self.epoch = self.memory.content_epoch
             self.changed.append((ident, False))
             outcome = "corrected"
         else:
-            self.memory._tombstone([ident])
-            db.execute("UPDATE facts SET text=NULL,state='deleted' WHERE fact_id=?", (ident,))
-            self.memory._forget_prompts()
+            self.memory._retire(ident)
             self.epoch = self.memory.content_epoch
             self.changed.append((ident, True))
             outcome = "forgotten"
@@ -216,13 +201,8 @@ class MemoryTurn(ToolSource):
         if old:
             self.memory._supersede(old[0])
         ident, version = (old[0], old[1] + 1) if old else (str(uuid.uuid4()), 1)
-        self.memory._insert(ident, version, "name", title, "confirmed_by_user", dump(["role_run:" + self.run_id]),
+        self.memory._insert(ident, version, "name", title, "confirmed_by_user", dump(self._evidence(args)),
                             self.memory.clock(), by="character")
         self.stored.append(ident)
         self.memory.revision += 1
         return {"outcome": "stored", "fact_id": ident, "version": version, "source": "current_user_message"}
-
-    def finish(self):
-        if self.runs is not None and self.proposals:
-            self.runs.keep_detail(self.run_id, {"user_input": self.text, "proposals": self.proposals},
-                                  lambda: self.epoch == self.memory.content_epoch and not self.changed)

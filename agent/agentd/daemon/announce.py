@@ -44,21 +44,24 @@ HEADLINES = {
                 'missed_wait': '未触发的提醒：{text}（等待 {awaited} 超过 24 小时）', 'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
                 'due': '日程提醒：{items}', 'separator': '；',
                 'missed_approval': '没等到你的批准：{agent} 想做「{what}」。它已在自己的窗口里问你',
-                'missed_reminder': '没等到你的批准：{agent} 想加提醒「{what}」。提醒没有添加'},
+                'missed_reminder': '没等到你的批准：{agent} 想加提醒「{what}」。提醒没有添加',
+                'missed_memory': '没等到你的批准：{agent} 想让我记住「{what}」。这一条没有记下'},
     'en': {'task_expired': '"{title}" expired before it started', 'task_interrupted': '"{title}" stopped halfway when the app restarted; tell me and I go on with it',
            'work_done': '"{title}" is done; the result is on the Tasks page', 'work_failed': '"{title}" did not work out; the reason is on the Tasks page',
            'missed_wait': 'Missed reminder: {text} (gave up after waiting 24 hours for {awaited})',
            'missed_time': 'Missed reminder: {text} (was set for {time})',
            'due': 'Reminder: {items}', 'separator': '; ',
            'missed_approval': 'You did not answer in time: {agent} wants to do "{what}". It now asks in its own window',
-           'missed_reminder': 'You did not answer in time: {agent} wanted to add the reminder "{what}". It was not added'},
+           'missed_reminder': 'You did not answer in time: {agent} wanted to add the reminder "{what}". It was not added',
+           'missed_memory': 'You did not answer in time: {agent} wanted me to remember "{what}". It was not kept'},
     'ja': {'task_expired': '「{title}」は始まる前に期限切れになりました', 'task_interrupted': '「{title}」はアプリの再起動で途中で止まりました。言ってくれれば続けます',
            'work_done': '「{title}」が終わりました。結果はタスクのページにあります', 'work_failed': '「{title}」はうまくいきませんでした。理由はタスクのページにあります',
            'missed_wait': 'リマインダーを逃しました：{text}（24 時間待っても条件を満たしませんでした：{awaited}）',
            'missed_time': 'リマインダーを逃しました：{text}（予定 {time}）',
            'due': 'リマインダーです：{items}', 'separator': '、',
            'missed_approval': '承認がないまま時間切れ：{agent} の「{what}」。{agent} 自身の画面で確認しています',
-           'missed_reminder': '承認がないまま時間切れ：{agent} のリマインダー「{what}」。追加していません'}}
+           'missed_reminder': '承認がないまま時間切れ：{agent} のリマインダー「{what}」。追加していません',
+           'missed_memory': '承認がないまま時間切れ：{agent} が覚えてほしいと提案した「{what}」。覚えていません'}}
 
 
 class AnnounceMixin:

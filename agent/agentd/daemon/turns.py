@@ -461,7 +461,7 @@ class TurnsMixin:
                 if prepared is None:
                     scripted = trace["plain"]
             else:
-                prepared, worker = self._prepare_streamed(prepare, text, cancel, source, trace, reason)
+                prepared, worker = self._prepare_streamed(prepare, cancel, trace)
             try:
                 if prepared is not None:
                     trace['final_item_id'] = prepared.final_item_id
@@ -545,7 +545,7 @@ class TurnsMixin:
             return None
         return None if reply.error or not reply.text.strip() else reply
 
-    def _prepare_streamed(self, prepare, text, cancel, source, trace, reason):
+    def _prepare_streamed(self, prepare, cancel, trace):
         """(its reply, None) when prepare ends before its final answer begins, else (a StreamedReply, the thread)."""
         from character_agent.presentation import StreamedReply
         streamed = cancel.answer = StreamedReply()
@@ -554,7 +554,7 @@ class TurnsMixin:
             trace['final_item_id'] = streamed.final_item_id
             trace['guide_actions'] = list(streamed.guide_actions)
             if not streamed.memory_changed:
-                self._use_facts(trace, cancel, streamed, self._fact_query(text, source, reason), source)
+                self._use_facts(trace, cancel, streamed.facts)
         streamed.settled = settled
 
         def run():
@@ -746,7 +746,7 @@ class TurnsMixin:
                     with self._write_lock:
                         self._turn_facts = None
                 else:
-                    self._use_facts(trace, cancel, prepared, self._fact_query(text, source, reason), source)
+                    self._use_facts(trace, cancel, prepared.facts)
                 stream = prepared.stream(text, "")
             else:
                 stream = (scripted,)
@@ -799,7 +799,7 @@ class TurnsMixin:
             state = "cancelled" if self._stale(cancel, generation) else "failed" if error else "completed"
             if state == "cancelled":
                 error = None
-            turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
+            given = self._line_facts(line_id)
             if not error and not self._stale(cancel, generation):
                 voice(splitter.feed(tail[0]) + splitter.close(), last=True)
                 if self._stale(cancel, generation):
@@ -817,10 +817,8 @@ class TurnsMixin:
                 kept = relay.heard_utterance(utterance)
             if kept:
                 state = "interrupted"
-            if turn is not None and self.memory is not None and (state in ("completed", "interrupted") or user_cut):
-                self.memory.record_uses([(fact_id, version) for fact_id, version in turn["facts"]
-                                         if turn["texts"].get(fact_id)
-                                         and mentions(words, turn["texts"][fact_id])],
+            if given and (state in ("completed", "interrupted") or user_cut):
+                self.memory.record_uses([(fact_id, version) for fact_id, version, fact in given if mentions(words, fact)],
                                         line_id, "mentioned")
             self._record(trace, source, text, words, state, started_at, kept or "".join(raw))
             for dropped in markers.dropped:

@@ -27,7 +27,6 @@ import unicodedata
 import zipfile
 import fsutil
 from infra.errors_generated import DETAIL_MAX, ERRORS
-from infra.paths import agentd_db
 from infra.platform import lock_file, long_path, open_private_file, plain_path, plain_text, sync_directory
 
 # The package file format: beside agentd in a release, else the checkout's.
@@ -37,7 +36,6 @@ import container
 
 ID = re.compile(r"^[a-z0-9_]+$")
 NEW, LAST = "new", "last"  # undo: a change of its own, or one with the last
-UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 CURRENT_CATALOG = "current.json"
 STAGE, STAGE_LOCK = ".stage", ".stage.lock"
@@ -593,9 +591,13 @@ class Library:
             report("library prune deferred: library writer or import active")
             return "busy"
 
+    def _forgotten(self, character):
+        """The mark of a character removed with her outfit and motion imports, until a prune has deleted them all."""
+        return self.imports_dir(character) / "forgotten"
+
     def _prune_locked(self, report):
         """Delete what the catalog does not name in packages/ and user/, but for the outfit and motion imports of a character
-        uninstalled without her data. A file another process holds open on Windows stays until the next prune."""
+        not _forgotten. A file another process holds open on Windows stays until the next prune."""
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
@@ -645,10 +647,11 @@ class Library:
                 entry = installed.get(role.name)
                 if keep_imports and (_plain_entry(role / "imports", stat.S_ISDIR) or not os.path.lexists(role / "imports")):
                     self._revive(role.name, report)
-                    if entry is not None: waiting += self._settle_model(role, entry["package"], remove)
+                    forgotten = self._forgotten(role.name)
+                    if entry is not None: remove(forgotten); waiting += self._settle_model(role, entry["package"], remove)
                     else:
-                        for kind in IMPORT_KINDS if self._forgotten(role.name) else ("model",):
-                            if os.path.lexists(role / "imports" / kind): remove(role / "imports" / kind)
+                        for kind in IMPORT_KINDS if forgotten.exists() else ("model",): remove(role / "imports" / kind)
+                        if not any(os.path.lexists(role / "imports" / kind) for kind in IMPORT_KINDS): remove(forgotten)
                         with suppress(OSError): (role / "imports").rmdir()
                 for child in role.iterdir():
                     if keep_imports and child.name == "imports" or child in waiting: continue
@@ -762,20 +765,12 @@ class Library:
         folder = self.undo_dir / str(self.snapshot()["revision"])
         return sum(info.st_size for path in folder.rglob("*") if path.is_file() and (info := path.stat()).st_nlink == 1)
 
-    def _forgetting(self, character, state_dir):
-        """Whether the agentd of state_dir has still to delete character's memories."""
-        if not (path := self.uninstall_path(character)).exists() or not agentd_db(state_dir).is_file(): return False
-        receipt = read_json(path)
-        return receipt.get("stage") != "complete" and receipt.get("state_dir") == os.path.normcase(str(Path(state_dir).resolve()))
-
-    def undo(self, change=None, state_dir=None):
+    def undo(self, change=None):
         """Put back what the last change, which has the id change when given, started from: packages, overlays, import records
-        and the dances. state_dir: the user's agentd's, whose open deletion of her memories goes first. Returns the catalog
-        snapshot and the change."""
+        and the dances. Returns the catalog snapshot and the change."""
         with self._locked(), self._undone():
             before, state = self.snapshot(), self.last_change()
             need(state is not None and change in (None, state["id"]), "nothing_to_undo")
-            need(state_dir is None or not any(self._forgetting(c["character"], state_dir) for c in state["changes"]), "cleanup_unfinished")
             self._settle_undo()
             folder, rows, moves = self.undo_dir / str(before["revision"]), {e["id"]: e for e in before["characters"]}, []
             stage = self._undo_stage(before["revision"]); stage.mkdir()
@@ -816,8 +811,6 @@ class Library:
             snapshot = dict(before, revision=before["revision"] + 1, characters=[rows[cid] for cid in sorted(rows)],
                             **(dict(default_character=default) if default is not None else {}))
             write_json(self.root / CURRENT_CATALOG, dict(snapshot, characters=snapshot["characters"] + unread))
-            for cid in rows:
-                with suppress(OSError): self.discard_uninstall(cid)
             self._prune_locked(lambda line: None)
             return snapshot, state
 
@@ -838,26 +831,6 @@ class Library:
             if live.exists() and not new.exists() and (old.exists() or not there): fsutil.replace(live, new)
             if old.exists(): fsutil.replace(old, live)
         shutil.rmtree(stage)
-
-    @property
-    def uninstall_dir(self):
-        return self.root / ".uninstall-cleanup"
-
-    def uninstall_path(self, character):
-        need(ID.fullmatch(character) is not None, "unknown_character")
-        return self.uninstall_dir / f"character-{character}.json"
-
-    def _forgotten(self, character):
-        """Whether character was uninstalled together with her data, and nothing undid it."""
-        if not ID.fullmatch(character) or not (path := self.uninstall_path(character)).exists(): return False
-        try: return read_json(path).get("imports") is True
-        except (PackageError, AttributeError): return False
-
-    def discard_uninstall(self, character):
-        path = self.uninstall_path(character)
-        if path.exists():
-            path.unlink()
-            sync_directory(path.parent)
 
     def packages(self):
         return [self.load_entry(entry) for entry in self.snapshot()["characters"]]
@@ -1019,8 +992,6 @@ class Library:
             sync_directory(overlay.parent)
             installed = Package(destination, overlay, self.unpacked_dir(destination))  # opens, before the catalog names it
             snapshot = self.publish(others + [installed.row(self.root)], before=before)
-            # The installed entry fences off an old cleanup whose receipt stays here.
-            with suppress(OSError): self.discard_uninstall(package.id)
             try: settle()
             except OSError as error: print(f"{package.id}: import records not written: {plain_text(str(error))}", file=sys.stderr)
             self._prune_locked(lambda line: None)
@@ -1162,9 +1133,9 @@ class Library:
             os.rename(stage, target)
         finally: shutil.rmtree(stage, ignore_errors=True)
 
-    def remove(self, character, cleanup=None, *, undo=None):
+    def remove(self, character, *, forget=False, undo=None):
         """Publish the catalog without character and delete its package, damaged or not; the default moves to another character.
-        undo: as install's."""
+        forget: her outfit and motion imports go too. undo: as install's."""
         with self._locked():
             self._settle_undo()
             before = self.snapshot()
@@ -1173,14 +1144,9 @@ class Library:
             need(target is not None, 'unknown_character: ' + character)
             package, damaged = self.load_or_damage(target)
             if undo is not None: self._remember_change(before, character, character if package is None else package.name, undo, damaged is not None)
-            # The authorization to delete the character's data is on disk before the catalog lacks it; an ID still in the
-            # catalog is never cleaned up, and each removal replaces or discards the record of the one before.
-            if cleanup is None: self.discard_uninstall(character)
-            else:
-                state_dir, intent = cleanup
-                need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
-                write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts", "imports": True,
-                           "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
+            mark = self._forgotten(character)
+            if not forget: mark.unlink(missing_ok=True)
+            elif mark.parent.is_dir(): mark.touch(); sync_directory(mark.parent)
             snapshot = self.publish([entry for entry in entries if entry is not target], before=before)
             self._prune_locked(lambda line: None)
             return snapshot

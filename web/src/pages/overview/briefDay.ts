@@ -93,8 +93,8 @@ export interface BriefDay {
   /** What was masked before sending, by kind, most first. */
   masked: Array<{ key: string; count: number }>;
   reminders: WireBriefReminder[];
-  /** Memories first written that day, by time; `pending` waits for the user to confirm it. */
-  memories: Array<{ at: number; text: string; pending: boolean }>;
+  /** Memories first written that day, by time. */
+  memories: Array<{ at: number; text: string }>;
 }
 
 export interface BriefRangeDay {

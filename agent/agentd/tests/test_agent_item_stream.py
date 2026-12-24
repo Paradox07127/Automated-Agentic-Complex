@@ -88,16 +88,10 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertTrue(blocked.wait(2))
         return release, worker
 
-    def delete_fact(self, fact):
-        replies = []
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.json = lambda status, data: replies.append((status, data))
-        handler.path = '/memory/facts/' + fact + '?expected_version=1&cascade='
-        handler.route_match = SimpleNamespace(group=lambda _: fact)
-        handler._memory_delete()
-        self.assertEqual(replies.pop(), (200, {'deleted': True}))
-        return handler, replies
+    def forget(self, fact):
+        """As when it goes with what was seen."""
+        self.server.memory.delete(fact)
+        self.server._memories_changed([fact])
 
     def test_first_answer_delta_reaches_line_and_speech_before_the_run_ends(self):
         release, worker = self.held_answer('我先说第一句。', ['然后再说第二句。'], '我先说第一句。然后再说第二句。')
@@ -139,7 +133,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual(''.join(e.get('text_delta', '') for e in self.events('agent_item')), 'Private')
         self.assertEqual(self.controller.store.items('run'), [])
 
-    def test_fact_deletion_redacts_completed_run_items_and_items_route(self):
+    def test_a_fact_gone_with_what_was_seen_takes_the_items_of_the_runs_that_said_or_read_it(self):
         fact = self.server.memory.add('Private preference', 'asserted_by_user', kind='preference')
         fields = {'item_id': 'answer', 'kind': 'assistant_text', 'phase': 'final'}
         self.frames = [{'type': 'item', **fields, 'status': 'started'},
@@ -148,28 +142,30 @@ class AgentItemStreamTests(unittest.TestCase):
                        {'type': 'result', 'success': True, 'text': 'Private answer'}]
         self.deliver()
         store = self.controller.store
-        self.assertIn(fact, [d['id'] for d in store.get('run')['dependencies']])
+        self.assertEqual(self.server.memory.lines(fact), ['run'])
         store.item(item('tool', 5, kind='tool_call', status='completed', summary='Private summary'))
         store.begin('older', 'conversation', 'character', 1)
-        store.finish('older', 'completed', dependencies=store.get('run')['dependencies'])
+        store.finish('older', 'completed', dependencies=[{'source': 'memory', 'id': fact, 'version': 1}])
         store.item(item(run_id='older', summary='Private summary'))
         store.begin('other', 'conversation', 'character', 1)
         store.item(item(run_id='other', summary='Unrelated summary'))
         before = {run: store.items(run) for run in ('run', 'older', 'other')}
-        handler, replies = self.delete_fact(fact)
+        self.forget(fact)
         for run in ('run', 'older'):
             self.assertEqual(store.items(run), [{**row, 'text': '', 'summary': None} for row in before[run]])
         self.assertEqual(store.items('other'), before['other'])
-        handler._auth = lambda _: True
+        replies, handler = [], Handler.__new__(Handler)
+        handler.server, handler.path, handler._auth = self.server, '/agent/runs/run/items', lambda _: True
+        handler.json = lambda status, data: replies.append((status, data))
         self.assertTrue(route(handler, 'GET', '/agent/runs/run/items'))
         self.assertEqual(replies[-1][0], 200)
         self.assertNotIn('Private', json.dumps(replies[-1][1]))
 
-    def test_fact_deletion_during_run_prevents_final_flush_restoring_item_content(self):
+    def test_a_fact_gone_during_the_run_prevents_final_flush_restoring_item_content(self):
         fact = self.server.memory.add('Private preference', 'asserted_by_user', kind='preference')
         release, worker = self.held_answer('Private answer', [], 'Private answer', summary='Private summary')
         self.assertEqual(self.controller.store.get('run')['dependencies'], [])
-        self.delete_fact(fact)
+        self.forget(fact)
         release.set()
         worker.join(3)
         self.assertFalse(worker.is_alive())

@@ -81,7 +81,6 @@ export function fromFact(w: WireFact): Fact {
     kind: w.kind as FactKind,
     text: w.text,
     source: w.source,
-    ...(w.state === 'candidate' ? { state: 'candidate' as const } : {}),
     recorded_at: secToMs(w.recorded_at),
     how: i18next.t(`domain:fact.source.${w.source}`),
     use_count: w.use_count,

@@ -138,8 +138,8 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
     talks: TALKS.map(([h, id, title, turns]) => ({ id, title, at: day0 + h * 3600, turns })).filter((x) => x.at <= end),
     errors: errHours.flatMap((count, h) => Array.from({ length: count }, () => h)).map((h, i) => ({ ...FAILED[i % FAILED.length]!, at: day0 + h * 3600 + 17 * 60 })),
     memories: [
-      { at: day0 + 11.4 * 3600, text: '周报按项目分组，不按日期', pending: false },
-      { at: day0 + 14.2 * 3600, text: '周末想去看展', pending: true },
+      { at: day0 + 11.4 * 3600, text: '周报按项目分组，不按日期' },
+      { at: day0 + 14.2 * 3600, text: '周末想去看展' },
     ].filter((m) => m.at <= end),
     masked: maskTotal ? [{ key: 'key', count: Math.ceil(maskTotal / 2) }, { key: 'email', count: Math.floor(maskTotal / 2) }].filter((m) => m.count > 0) : [],
     reminders: REMINDERS.map(([h, title]) => ({ title, due_at: day0 + h * 3600, state: day0 + h * 3600 <= end ? 'fulfilled' : 'armed' })),

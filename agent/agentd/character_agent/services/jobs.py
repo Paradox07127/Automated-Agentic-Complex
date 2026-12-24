@@ -208,10 +208,8 @@ class JobStore:
                     payload['instruction'] = payload['user_request']
                     self._rename('job', [ident], title and payload['user_request'][:200])
                 if read:
-                    payload['unsaid'] = [row[0] for row in self.db.execute('SELECT run_id FROM personal_job_runs WHERE job_id=?', (ident,))
-                                         if state != 'queued' or row[0] != run_id]
-                    for word in payload['added']: word['meant'] = ''  # it may repeat a question about them
-                    if runs is not None: tasks = runs.unsay(payload['unsaid'])
+                    unsaid = self._unsay(payload, ident, state, run_id)
+                    if runs is not None: tasks = runs.unsay(unsaid)
                 self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident))
                 job = self.get(ident)
                 # A run names its task by the whole request, the taken-back words with it.
@@ -222,6 +220,29 @@ class JobStore:
                 asked = json.loads(raw)
                 asked['added'] = [word for word in asked['added'] if word['run_id'] not in run_ids]
                 self.db.execute('UPDATE tasks SET requested_by=? WHERE task_id=?', (encode(asked), ident))
+            self.db.commit()
+        return found
+
+    def _unsay(self, payload, ident, state, run_id):
+        """What the job's runs said, one that waits in line aside, may repeat what is gone: no model reads it again. Those runs."""
+        payload['unsaid'] = [row[0] for row in self.db.execute('SELECT run_id FROM personal_job_runs WHERE job_id=?', (ident,))
+                             if state != 'queued' or row[0] != run_id]
+        for word in payload.get('added', ()): word['meant'] = ''  # it may repeat a question about it
+        return payload['unsaid']
+
+    def forget_facts(self, fact_ids, readers, runs):
+        """The memories fact_ids, which the runs readers have read, are deleted: their jobs go on without them, with every word of the
+        user's. Returns what take_back() does."""
+        found = []
+        with runs.lock, self.lock:
+            for ident, state, run_id, raw in self.db.execute(
+                    "SELECT job_id,state,run_id,payload FROM personal_jobs WHERE payload IS NOT NULL").fetchall():
+                payload = json.loads(raw)
+                own = {row[0] for row in self.db.execute('SELECT run_id FROM personal_job_runs WHERE job_id=?', (ident,))}
+                if readers.isdisjoint(own | {payload.get('resume_run_id')}): continue
+                runs.drop_facts(self._unsay(payload, ident, state, run_id), fact_ids)
+                self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident))
+                found.append((self.get(ident), set(), state in ('running', 'waiting_user')))
             self.db.commit()
         return found
 

@@ -1,4 +1,4 @@
-"""Actual stores: trusted inputs, mutation receipts, erasure and generation visibility."""
+"""Actual stores: trusted inputs, mutation receipts and erasure."""
 from pathlib import Path
 import sys
 import tempfile
@@ -7,9 +7,9 @@ from unittest.mock import Mock
 
 from support import add_episode, lock_fact
 from character_agent.services.memory_service import MemoryTurn
-from character_agent.services.store import RunStore
 from personal.episodes import Episodes
 from personal.memory import Memory
+from personal.quotes import quoted
 from infra.store import open_store
 
 
@@ -20,15 +20,13 @@ class RoleMemoryTests(unittest.TestCase):
         self.now = 1800000000.
         self.memory = Memory(self.db, clock=lambda: self.now)
         self.approve = Mock(return_value=('allowed', None))
-        self.runs = self.memory.runs = RunStore(Path(self.tmp.name) / 'runs.sqlite')
         self.live = True
 
     def tearDown(self):
-        self.runs.close(); self.db.close(); self.tmp.cleanup()
+        self.db.close(); self.tmp.cleanup()
 
     def turn(self, text, run='one', allowed=True):
-        self.runs.begin(run, 'conversation', 'aster', 0)
-        t = MemoryTurn(self.memory, run, text, 'aster', runs=self.runs, approve=self.approve,
+        t = MemoryTurn(self.memory, run, text, 'aster', approve=self.approve,
                        language=lambda: 'zh-Hans', allowed=allowed)
         t.open(lambda: self.live)
         return t
@@ -73,27 +71,17 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(self.approve.call_count, 7)
         self.assertFalse(self.memory.active())
 
-    def test_forget_card_lists_every_fact_its_episode_takes_and_refuses_a_locked_one(self):
+    def test_forgetting_shows_and_takes_the_one_fact_and_leaves_its_neighbours(self):
         episodes = Episodes(self.db, lock=self.memory.lock, clock=lambda: self.now)
         shared = f"episode:{add_episode(episodes, self.now - 1800, self.now - 1200, '写代码')}@2027-01-15"
         kept = self.memory.add('我养了一只橘猫', 'confirmed_by_user', evidence=[shared])
         target = self.memory.add('可能常在晚上写代码', 'inferred_hypothesis', evidence=[shared])
-        forget = {'operation': 'forget', 'fact_id': target, 'expected_version': 1}
         lock_fact(self.memory, kept)
-        self.assertEqual(self.turn('忘掉晚上写代码那条', 'locked').call('memory_propose', forget)['error']['code'], 'memory_locked')
-        self.approve.assert_not_called()
-        self.db.execute('UPDATE fact_marks SET locked=0')
-        grown = lambda *a, **k: self.memory.add('周末去爬山', 'inferred_hypothesis', evidence=[shared]) and ('allowed', None)
-        self.approve.side_effect = grown
-        self.assertEqual(self.turn('忘掉晚上写代码那条', 'grown').call('memory_propose', forget)['error']['code'],
-                         'memory_version_changed')
-        self.assertEqual(self.approve.call_args.args[1], '内容: 可能常在晚上写代码\n我养了一只橘猫')
-        self.assertEqual(len(self.memory.active()), 3)
-        self.approve.side_effect = None
-        self.assertEqual(self.turn('忘掉晚上写代码那条', 'shown').call('memory_propose', forget)['outcome'], 'forgotten')
-        self.assertEqual(sorted(self.approve.call_args.args[1].removeprefix('内容: ').split('\n')),
-                         sorted(['可能常在晚上写代码', '我养了一只橘猫', '周末去爬山']))
-        self.assertFalse(self.memory.active())
+        turn = self.turn('忘掉晚上写代码那条')
+        self.assertEqual(turn.call('memory_propose', {'operation': 'forget', 'fact_id': target, 'expected_version': 1})['outcome'], 'forgotten')
+        self.assertEqual(self.approve.call_args.args[1], '内容: 可能常在晚上写代码')
+        self.assertEqual([f['fact_id'] for f in self.memory.active()], [kept])
+        self.assertEqual(len(episodes.between(0, self.now)), 1)
 
     def test_a_correction_quoting_words_that_are_not_the_new_text_waits_for_the_card(self):
         ident = self.memory.add('My name is Lin', 'asserted_by_user', kind='fact')
@@ -113,35 +101,26 @@ class RoleMemoryTests(unittest.TestCase):
             self.memory.set_paused(paused)
             t = self.turn('请记住：报告先给结论，再给依据', run, allowed)
             self.assertEqual(self.add(t)['error']['code'], 'memory_write_not_allowed')
-            t.finish()
-            self.assertIsNone(self.runs.detail(run)['detail'])
         self.memory.set_paused(False)
         t = self.turn('请记住：报告先给结论，再给依据', 'cancelled')
         self.live = False
         self.assertEqual(self.add(t)['error']['code'], 'memory_write_not_allowed')
-        t.finish()
-        self.assertIsNone(self.runs.detail('cancelled')['detail'])
+        self.assertFalse(self.memory.active())
 
-    def test_the_words_behind_a_fact_are_kept_48_hours_or_until_a_fact_is_forgotten(self):
-        def kept(run):
-            found = self.runs.detail(run)
-            return found['detail'] and found['detail']['proposals'][0]['proposal']['evidence_quote'], found['redacted_reason']
-        for run in ('forgotten', 'expired'):
-            t = self.turn('我住在杭州', run)
-            fact = self.add(t, '我住在杭州')['fact_id']
-            t.finish()
-            self.assertEqual(kept(run), ('我住在杭州', None))
-            if run == 'forgotten':
-                self.memory.delete(fact)
-                self.assertEqual(kept(run), (None, 'memory_changed'))
-        self.runs.db.execute("UPDATE character_runs SET started_at=started_at-49*3600 WHERE run_id='expired'")
-        self.runs.db.commit()
-        self.runs.expire()
-        self.assertEqual(kept('expired'), (None, 'expired'))
+    def test_the_users_words_stay_with_the_fact_until_it_goes(self):
+        quotes = lambda: [ref for fact in self.memory.active() for ref in fact['evidence'] if ref.startswith('quote:')]  # noqa: E731
+        fact = self.add(self.turn('记一下，我住在杭州'), '我住在杭州')['fact_id']
+        other = self.add(self.turn('以后报告先给结论', 'two'), '报告先给结论')['fact_id']
+        said = [quoted(words, self.now) for words in ('我住在杭州', '报告先给结论')]
+        self.assertEqual(quotes(), said)
+        self.memory.correct(other, '报告只给结论')
+        self.now += 90 * 86400
+        self.assertEqual(quotes(), [said[0], said[1].removesuffix('报告先给结论')])
+        self.memory.delete(fact)
+        self.memory.delete(other)
+        self.assertEqual(self.db.execute("SELECT DISTINCT evidence, text FROM facts").fetchall(), [('[]', None)])
 
-    def test_a_forget_during_the_run_keeps_no_word_of_it(self):
-        t = self.turn('我住在杭州')
-        self.add(t, '我住在杭州')
-        self.memory.forget_prompts('context_changed')
-        t.finish()
-        self.assertEqual([self.runs.detail('one')[key] for key in ('detail', 'redacted_reason')], [None, 'context_revoked'])
+    def test_a_quote_that_is_not_in_the_message_leaves_only_its_date(self):
+        self.add(self.turn('我的 WiFi 密码：hunter22secret 别告诉张三，另外我爱喝茶'), '喜欢喝茶', evidence_quote='爱喝茶的人')
+        [fact] = self.memory.active()
+        self.assertEqual((fact['source'], fact['evidence'][1:]), ('inferred_hypothesis', [quoted('', self.now)]))

@@ -195,7 +195,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(reply.result['ok'])
         artifact = reply.result['artifacts'][0]
         self.assertIn('Conclusion', Path(artifact['absolute_path']).read_text(encoding='utf-8'))
-        self.assertIn(ident, [f['fact_id'] for f in reply.facts['trusted']])
+        self.assertIn(ident, [f['fact_id'] for f in reply.facts])
         self.assertEqual(len(self.sessions), 1)
         names = [r[0] for r in self.sessions[0].responses]
         self.assertIn('artifact_read', names); self.assertIn('knowledge_search', names)
@@ -299,7 +299,7 @@ class RuntimeTests(unittest.TestCase):
 
         self.script = read_once
         first = self.run_agent(scope_id=None)
-        self.assertIn(fact, [item['fact_id'] for item in first.facts['trusted']])
+        self.assertIn(fact, [item['fact_id'] for item in first.facts])
         self.assertIsNone(self.run_agent('run-2', scope_id=None).error)
         self.assertIs(turns[1], turns[0])
         self.memory.delete(fact)

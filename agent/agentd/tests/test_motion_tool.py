@@ -136,7 +136,7 @@ class MotionToolTests(unittest.TestCase):
             motion("import", "--source", file, "--take", index, "--title", "moves · %d" % index, *more)
         titles = lambda: [row["title"] for row in motion("list")["motions"]]
         self.assertEqual(titles(), ["moves · 0", "moves · 1"])
-        library.undo(library.last_change()["id"], None)
+        library.undo(library.last_change()["id"])
         self.assertEqual(titles(), [])
 
     @needs_numpy

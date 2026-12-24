@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
+from character_agent.services.knowledge import NOTED_NOTE  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
@@ -129,6 +130,15 @@ class TurnContextTests(unittest.TestCase):
         self.sessions[-1].running = False
         self.prepare('第三句')
         self.assertIn('- 先给结论', self.sessions[-1].calls[-1]['system_prompt'])
+
+    def test_what_she_noted_herself_is_in_the_instructions_of_a_reply_and_of_a_line_of_hers(self):
+        self.server.memory.add('平时用 Blender', 'inferred_hypothesis')
+        self.server.memory.set_quiet(self.server.memory.add('不想聊工作', 'asserted_by_user'), True)
+        self.prepare('你好')
+        self.tap('tap-1')
+        for call in (call for session in self.sessions for call in session.calls):
+            self.assertIn(NOTED_NOTE + '\n- 平时用 Blender', call['system_prompt'])
+            self.assertNotIn('不想聊工作', call['system_prompt'])
 
     def test_a_plug_in_action_line_is_offered_no_tool_and_names_its_action(self):
         offered, factory = [], self.c.engine.session_factory_override

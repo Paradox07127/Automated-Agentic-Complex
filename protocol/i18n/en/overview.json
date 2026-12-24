@@ -117,9 +117,7 @@
       "activeAvg": "Daily Active Avg.",
       "peak": "Peak {{date}} │ {{value}}",
       "daily": "Daily avg. {{value}}",
-      "errLast": "{{title}} failed",
-      "memPending_other": "{{count}} waiting for you to confirm",
-      "memPending_one": "{{count}} waiting for you to confirm"
+      "errLast": "{{title}} failed"
     },
     "side": {
       "label": "Right column",
@@ -292,8 +290,7 @@
         "image_other": "Delivered {{count}} images",
         "file_one": "Delivered {{count}} file",
         "file_other": "Delivered {{count}} files"
-      },
-      "confirm": "Waiting for you to confirm"
+      }
     },
     "quiet": "Do Not Disturb {{time}}",
     "seat": "Sat on top of a window",

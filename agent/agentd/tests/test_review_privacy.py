@@ -103,15 +103,12 @@ class PrivacyWipeTest(unittest.TestCase):
         self.server.clear_history()
         self.assert_gone(marker)
 
-    def test_deleting_a_fact_leaves_no_bytes_of_it_or_the_turns_that_said_it(self):
+    def test_deleting_a_fact_leaves_no_bytes_of_it(self):
         marker = "fact-marker-" + "3b8e04" * 8
         status, body = self.request("POST", "/memory/facts", {"text": marker})
         self.assertEqual(status, 201)
-        for n in range(20):
-            self.turn(marker)
-        self.server.memory.record_uses([(body["fact_id"], 1)], "t", "mentioned")
         self.assertIn(marker.encode(), self.db.read_bytes() + Path(f"{self.db}-wal").read_bytes())
-        self.assertEqual(self.request("DELETE", f"/memory/facts/{body['fact_id']}?expected_version=1&cascade="), (200, {"deleted": True}))
+        self.assertEqual(self.request("DELETE", f"/memory/facts/{body['fact_id']}?expected_version=1"), (200, {"deleted": True}))
         self.assert_gone(marker)
 
     def test_a_blacklisted_app_leaves_no_bytes_of_its_episodes(self):

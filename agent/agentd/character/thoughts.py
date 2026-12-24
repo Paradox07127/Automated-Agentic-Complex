@@ -56,6 +56,7 @@ ASK = ("This is not a conversation: you are watching {user_title}'s desktop and 
        "or 6 words, reply at most 12 characters or 5 words; few ellipses.\n"
        'Return only one JSON object: {"thought": "...", "offer": "..." or null, "reply": "..." or null}, with no other text '
        'or code fence.')
+KNOWN_NOTE = "Use the following only where it fits; never quiz {user_title} about it.\n"
 SCHEMA = closed(thought=TEXT, offer=nullable(TEXT), reply=nullable(TEXT))
 WORK_ASK = "\nWhen work memory names a next step, build the offer around that next step."
 AGENTS = {"claude": "Claude", "codex": "Codex"}
@@ -111,11 +112,11 @@ def session_names(rows, titles=None):
 class Thoughts:
     def __init__(self, gate, publish, semantic, scene=lambda: None, context=lambda: "",
                  sessions=lambda: {"sessions": []}, consent=lambda: False, *, egress, log,
-                 clock=time.time, spawn=_thread, work=lambda cwds: "", user=lambda: PROMPT_USER):
+                 clock=time.time, spawn=_thread, work=lambda cwds: "", user=lambda: PROMPT_USER, known=lambda: ""):
         """consent() -> titles and text may reach the model."""
         self.gate, self.publish, self.semantic, self.user = gate, publish, semantic, user
         self.scene, self.context, self.sessions, self.consent = scene, context, sessions, consent
-        self.work, self.log = work, log
+        self.work, self.known, self.log = work, known, log
         self.egress, self.clock, self.spawn = egress, clock, spawn
         self._lock = threading.Lock()
         self._running = False
@@ -261,7 +262,9 @@ class Thoughts:
                 + "".join(f"\n- {text}" for text in recent)
         observed = self.egress.observed(observed)
         ask = f"{ASK}{WORK_ASK}" if work else ASK
-        return f"<thought>\n{HEAD}{ask}\n</thought>".replace(USER_SLOT, self.user()), {"observed": observed, "reason": trigger}
+        known = self.known()
+        known = f"{KNOWN_NOTE}{known}\n" if known else ""
+        return f"<thought>\n{HEAD}{known}{ask}\n</thought>".replace(USER_SLOT, self.user()), {"observed": observed, "reason": trigger}
 
     def _ask(self, reason, detail, scene, rows, generation):
         """The parsed reply, or None."""

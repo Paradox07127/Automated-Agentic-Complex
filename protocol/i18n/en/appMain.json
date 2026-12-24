@@ -227,7 +227,6 @@
     "noLibrary": "No Operator library folder set up",
     "chooseBgm": "Choose Background Music",
     "chooseBgmMessage": "Audio to play with the motion",
-    "cleanupUnconfirmed": "The background service isn’t running or didn’t confirm the cleanup",
     "packProgress": "{{index}} of {{total}}: {{name}}",
     "exportPack": "Export Operator Pack",
     "outfitFolder": "Choose the original mod folder",

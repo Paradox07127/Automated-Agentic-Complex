@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
-import type { ExportItem, PackageCleanup } from '../../bridge/character';
+import type { ExportItem } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
 import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
@@ -12,7 +12,7 @@ import { Btn, CharacterArt, Empty, ReadIssue, Spinner, Switch } from '../../ui';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { readRunningTasks } from './api';
 import { sizeText } from './labels';
-import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
+import { useFeedback, usePageParams } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { MmdPage } from '../mmd/Page';
 import { MotionGraph } from './graph/MotionGraph';
@@ -29,7 +29,6 @@ import { useImportState } from '../../features/character/useImportState';
 import type { NewOutfit } from './useOutfitImport';
 import { pendingHead, useSwitch } from './useSwitch';
 import styles from './Page.module.css';
-import { useAgentdConnection } from '../../data/runtimeSnapshot';
 import { SAVED_QUERY } from '../../data/settings';
 
 type Roster = CharacterEntry[];
@@ -39,22 +38,6 @@ const opFailure = (e: unknown) => {
   const { code, detail } = bridgeFailure(e);
   return failureLine({ code: code ?? '', detail: detail ?? undefined });
 };
-
-function reportUninstallCleanup(cleanup: PackageCleanup, label: string, toast: Toast, removed = false) {
-  const line = (status: string) => i18next.t(removed ? 'character:page.cleanup.removed' : 'character:page.cleanup.of', { label, status });
-  if (cleanup.stage === 'complete') return toast(line(i18next.t('character:page.cleanup.complete')));
-  if (cleanup.stage === 'superseded') return toast(line(i18next.t('character:page.cleanup.superseded')), { severity: 'warning' });
-  const status = i18next.t(cleanup.stage === 'facts' ? 'character:page.cleanup.facts' : 'character:page.cleanup.unknown');
-  const { id, intent } = cleanup;
-  const unconfirmed = () => toast(i18next.t('character:page.cleanup.unconfirmed', { label }), { severity: 'danger' });
-  toast(line(status), {
-    severity: 'danger',
-    action: { label: i18next.t('character:page.cleanup.retry'), onClick: () => void getBridge().character.removePackage({ id, intent }).then(
-      (r) => r.cleanup ? reportUninstallCleanup(r.cleanup, label, toast) : unconfirmed(),
-      unconfirmed,
-    ) },
-  });
-}
 
 function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) => void }) {
   const { t } = useTranslation('character');
@@ -97,8 +80,8 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
   );
 }
 
-/** How one uninstall went: `reason` is a failure's words, `thrown` a rejected call, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
-type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; unclean?: boolean; reported?: boolean };
+/** How one uninstall went: `reason` is a failure's words. */
+type Outcome = { removed: boolean; reason?: string };
 
 export function CharacterPage() {
   const { t } = useTranslation(['character', 'common', 'features']);
@@ -113,18 +96,6 @@ export function CharacterPage() {
   useMmdSync();
 
   const list = useRoster();
-  const conn = useAgentdConnection();
-  const toast = fb.toast;
-  useEffect(() => {
-    if (conn !== 'connected') return;
-    let closed = false;
-    void getBridge().character.removePackage({ recover: true }).then((r) => {
-      if (!closed) for (const cleanup of r.cleanups ?? []) reportUninstallCleanup(cleanup, cleanup.id, toast);
-    }, (e: unknown) => {
-      if (!closed) toast(t('page.cleanup.readFailed', { reason: opFailure(e) }), { severity: 'danger' });
-    });
-    return () => { closed = true; };
-  }, [conn, toast]);
   // No catalog when the shell does not implement the op.
   const noCatalog = bridgeFailure(list.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;
@@ -224,25 +195,19 @@ export function CharacterPage() {
       (r): Outcome => {
         if (!r.ok) {
           if (r.reason === 'cancelled') return { removed: false };
-          return { removed: false, reason: failureLine({ code: r.reason ?? '', detail: r.detail }), danger: true };
+          const reason = failureLine({ code: r.reason, detail: r.detail });
+          return { removed: false, reason: r.forgotten ? t('page.forgottenOnly', { reason }) : reason };
         }
-        if (r.cleanup) {
-          reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
-          return { removed: true, reported: true };
-        }
-        if (r.forgetFailed) return { removed: true, unclean: true, danger: true };
         return { removed: true };
       },
-      (e: unknown) => ({ removed: false, reason: opFailure(e), danger: true, thrown: true }),
+      (e: unknown) => ({ removed: false, reason: shellReason(e) }),
     );
   const removePackage = (c: CharacterProfile) => {
     const remove = (forget = false) =>
       void removeOne(c, forget).then((o) => {
         refreshCharacters();
         if (o.reason !== undefined) return fb.toast(t('page.removeFailed', { reason: o.reason }), { severity: 'danger' });
-        if (!o.removed) return;
-        if (o.unclean) fb.toast(t('page.removedUnclean', { name: c.name }), { severity: 'danger' });
-        else if (!o.reported) fb.toast(t('page.removed', { name: c.name }));
+        if (o.removed) fb.toast(t('page.removed', { name: c.name }));
       });
     const last = roster?.length === 1;
     let forget = false;
@@ -269,14 +234,10 @@ export function CharacterPage() {
       for (const c of order) outcomes.push(await removeOne(c, forget, outcomes.some((o) => o.removed)));
       refreshCharacters();
       const lines = outcomes.flatMap((o, i) => {
-        const name = order[i]!.name;
-        const line = o.unclean ? t('page.batch.unclean', { name }) : o.reason !== undefined ? t('page.batch.line', { name, reason: o.reason }) : undefined;
-        return line ? [t('page.batch.sep', { line })] : [];
+        return o.reason === undefined ? [] : [t('page.batch.sep', { line: t('page.batch.line', { name: order[i]!.name, reason: o.reason }) })];
       });
       const sum = t('page.batch.sum', { done: outcomes.filter((o) => o.removed).length, count: order.length, lines: lines.join('') });
-      if (outcomes.some((o) => o.danger)) fb.toast(sum, { severity: 'danger' });
-      else if (lines.length > 0) fb.toast(sum, { severity: 'warning' });
-      else fb.toast(sum);
+      fb.toast(sum, lines.length > 0 ? { severity: 'danger' } : undefined);
     };
     fb.ask({
       title: t('page.batch.title', { count: cs.length }),

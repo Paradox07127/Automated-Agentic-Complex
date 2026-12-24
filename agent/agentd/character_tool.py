@@ -132,10 +132,9 @@ def main():
     sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser("last-change", help="the change undo takes back, with the disk space it takes"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser("undo", help="put back what the last change started from"); sub.add_argument("--library", type=Path, required=True); sub.add_argument("--change", required=True, help="its id, as last-change gave it")
-    sub.add_argument("--state-dir", type=Path, help="agentd's, whose open deletion of a removed character's memories goes first")
     sub = commands.add_parser('prune'); sub.add_argument('--catalog', type=Path, required=True)
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
-    sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
+    sub.add_argument("--forget", action="store_true", help="delete her outfit and motion imports too")
     sub.add_argument("--same-change", action="store_true", help="undo takes it back together with the last change")
     sub = commands.add_parser("check", help="what each package among the sources, files or folders, holds and install would do with it")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
@@ -165,13 +164,13 @@ def main():
             result = dict(change=change and dict(id=change["id"], until=change["at"] + UNDO_S, bytes=library.undo_bytes(),
                                                  characters=[dict(id=c["character"], name=c["name"], kind=kind(c)) for c in change["changes"]]))
         elif args.command == "undo":
-            doc, change = Library(args.library).undo(args.change, args.state_dir)
+            doc, change = Library(args.library).undo(args.change)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], undone=change["id"],
                           characters=[c["character"] for c in change["changes"]])
         elif args.command == 'prune':
             result = {'status': Library.prune(args.catalog, lambda line: print(line, file=sys.stderr))}
         elif args.command == "remove":
-            doc = Library(args.library).remove(args.character, args.cleanup, undo=LAST if args.same_change else NEW)
+            doc = Library(args.library).remove(args.character, forget=args.forget, undo=LAST if args.same_change else NEW)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "check":
             library, result, seen = Library(args.library), [], set()

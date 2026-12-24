@@ -13,10 +13,8 @@ import {
   WIRE_FACTS,
   WIRE_MEMORY_RUNS,
   isoAt,
-  memoryRunDetail,
   TODAY,
 } from './fixtures';
-import { factCascadeRoutes } from './factCascade';
 import { pageAsks } from '../ui/pageQuery';
 
 // Memory page endpoints in agentd's shapes (server.py, memory.py, history.py, ca/task_understanding*.py). Writes change
@@ -42,11 +40,6 @@ function evidenceOf(e: WireEpisode) {
 let store = WIRE_FACTS.map((f) => ({ ...f }));
 const facts = () => store;
 const setFacts = (next: WireFact[]) => void (store = next);
-/** server.py `_memory_read`: active facts, then candidates, with state on every row. */
-const wireFacts = (rows: WireFact[]): WireFact[] => [
-  ...rows.filter((f) => f.state !== 'candidate'),
-  ...rows.filter((f) => f.state === 'candidate'),
-];
 let saved: boolean | null = null;
 export const paused = () => saved ?? pageAsks('memory', 'demo') === 'paused';
 let newIds = 0;
@@ -72,14 +65,17 @@ const counts = (rows: WireFact[]) => {
   return out;
 };
 
-/** memory.py `_revise`: version check, then the new version (touched by the user, so observed and inferred become confirmed). */
-function revise(id: string | undefined, body: unknown, newText?: string): MockResponse {
+/** memory.py `correct`: version check, then the new version (observed and inferred become confirmed). */
+function correct(id: string | undefined, body: unknown): MockResponse {
   const b = obj(body);
   const f = facts().find((x) => x.fact_id === id);
   if (!f) return bad('unknown_fact', 404);
   if (f.version !== b.expected_version) return bad('version_conflict', 409, { current_version: f.version });
-  const touched = newText === undefined || f.source === 'observed_context' || f.source === 'inferred_hypothesis';
-  Object.assign(f, { version: f.version + 1, state: 'active', recorded_at: NOW_S, ...(touched ? { source: 'confirmed_by_user' } : {}), ...(newText !== undefined ? { text: newText } : {}) });
+  const seen = f.source === 'observed_context' || f.source === 'inferred_hypothesis';
+  Object.assign(f, {
+    version: f.version + 1, recorded_at: NOW_S, text: b.text, ...(seen ? { source: 'confirmed_by_user' } : {}),
+    evidence: f.evidence.filter((ref) => ref.startsWith('quote:')).map((ref) => ref.slice(0, 'quote:YYYY-MM-DD:'.length)),
+  });
   return ok({ version: f.version });
 }
 
@@ -90,7 +86,7 @@ export const routes: MockRoute[] = [
     handler: ({ query }) => {
       if (pageAsks('memory', 'state') === 'error') return bad('no_memory', 503);
       const rows = ownedBy(query.get('owner'));
-      return ok({ paused: paused(), facts: wireFacts(rows), counts: counts(rows) });
+      return ok({ paused: paused(), facts: rows, counts: counts(rows) });
     },
   },
   {
@@ -111,12 +107,10 @@ export const routes: MockRoute[] = [
       newIds += 1;
       const fact_id = `f0new${String(newIds).padStart(27, '0')}`;
       const source = kind === 'name' || kind === 'birthday' ? 'confirmed_by_user' : 'asserted_by_user';
-      setFacts([{ fact_id, version: 1, owner: null, kind, text: t, source, state: 'active', evidence: [], recorded_at: NOW_S, last_used_at: null, score: 0, quiet: false, use_count: 0, recent_uses: [], occurred_at: null }, ...facts()]);
+      setFacts([{ fact_id, version: 1, owner: null, kind, text: t, source, evidence: [], recorded_at: NOW_S, last_used_at: null, score: 0, quiet: false, use_count: 0, recent_uses: [], occurred_at: null }, ...facts()]);
       return ok({ fact_id }, 201);
     },
   },
-  { method: 'POST', path: '/memory/facts/:id/confirm', handler: ({ params, body }) => revise(params.id, body) },
-  ...factCascadeRoutes(facts, setFacts),
   {
     method: 'PUT',
     path: '/memory/facts/:id/quiet',
@@ -128,21 +122,20 @@ export const routes: MockRoute[] = [
     },
   },
   {
-    method: 'POST', path: '/memory/facts/:id/reject',
-    handler: ({ params, body }) => {
-      const v = obj(body).expected_version, f = facts().find((x) => x.fact_id === params.id && x.state === 'candidate');
+    method: 'DELETE',
+    path: '/memory/facts/:id',
+    handler: ({ params, query }) => {
+      const f = facts().find((x) => x.fact_id === params.id);
       if (!f) return bad('unknown_fact', 404);
-      if (f.version !== v) return bad('version_conflict', 409, { current_version: f.version });
+      if (f.version !== Number(query.get('expected_version'))) return bad('version_conflict', 409, { current_version: f.version });
       setFacts(facts().filter((x) => x !== f));
-      return ok({ rejected: true });
+      return ok({ deleted: true });
     },
   },
   {
     method: 'PATCH',
     path: '/memory/facts/:id',
-    handler: ({ params, body }) => {
-      return revise(params.id, body, (body as { text: string }).text);
-    },
+    handler: ({ params, body }) => correct(params.id, body),
   },
   {
     method: 'DELETE',
@@ -160,14 +153,6 @@ export const routes: MockRoute[] = [
     method: 'GET',
     path: '/memory/runs',
     handler: ({ query }) => ok({ runs: WIRE_MEMORY_RUNS.slice(0, Number(query.get('limit') ?? '50')), paused: null }),
-  },
-  {
-    method: 'GET',
-    path: '/memory/runs/:id',
-    handler: ({ params }) => {
-      const run = memoryRunDetail(params.id ?? '');
-      return run ? ok(run) : bad('unknown_memory_run', 404);
-    },
   },
   {
     method: 'GET',

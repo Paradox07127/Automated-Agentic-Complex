@@ -481,7 +481,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       },
       ...importing.ops,
       removePackage: async (id) => {
-        if (typeof id !== 'string') return { ok: true, cleanups: [] };
         removed.add(id);
         if (id === character) {
           character = avatar.character = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';

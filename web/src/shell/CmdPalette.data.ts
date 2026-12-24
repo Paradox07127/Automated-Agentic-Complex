@@ -228,7 +228,7 @@ export function paletteItems(
         key: `fact-${f.id}`,
         label: f.text,
         icon: 'narrate' as const,
-        hint: f.state === 'candidate' ? t('shell:palette.hit.state', { kind: t('common:nav.memory'), state: t('memory:votes.title') }) : t('common:nav.memory'),
+        hint: t('common:nav.memory'),
         run: { kind: 'nav' as const, target: { page: 'memory', view: 'about', sel: f.id } as NavTarget },
       })),
     ...index.tasks

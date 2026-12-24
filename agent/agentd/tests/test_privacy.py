@@ -128,7 +128,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         s.memory.add("observed kept","observed_context",evidence=[f"episode:{kept}@d"])
         queries={"typed_values":(self.server.timeline.db,"SELECT COUNT(*) FROM timeline WHERE text IS NOT NULL"),
                  "episodes":(s.episodes.db,"SELECT COUNT(*) FROM episodes"),
-                 "facts":(s.memory.db,"SELECT COUNT(DISTINCT fact_id) FROM facts WHERE state IN ('active','candidate')")}
+                 "facts":(s.memory.db,"SELECT COUNT(DISTINCT fact_id) FROM facts WHERE state = 'active'")}
         rows=lambda:{k:conn.execute(sql).fetchone()[0] for k,(conn,sql) in queries.items()}
         sync=lambda **extra:request(self,'POST','/context/privacy/sync',{'revoke':['typed_text','page_text'],**extra},'ui')  # noqa: E731
         before=rows()
@@ -139,7 +139,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         after=rows()
         self.assertEqual({k:dry['counts'][k] for k in queries},{k:before[k]-after[k] for k in queries})
         self.assertEqual({k:dry['counts'][k] for k in queries},
-                         {"typed_values":1,"episodes":2,"facts":2})
+                         {"typed_values":1,"episodes":1,"facts":1})
 
 
 KINDS=('window_text','page_text','screenshots','background_screenshots','typed_text','agent_sessions')

@@ -16,7 +16,7 @@ const PAGE_READS: Record<string, Record<string, object | null>> = {
     '/approvals': { approvals: [] }, '/agent/interactions': { requests: [] }, '/schedules': { schedules: [] }, '/commitments': { commitments: [] },
   },
   diag: { ...SNAPSHOT, '/diag/state': null, '/trace/turns': { turns: [] } },
-  memory: { '/memory': { paused: false, facts: [], counts: { active: 0, candidate: 0, archived: 0 } }, '/memory/runs': { runs: [], paused: null }, '/memory/projects': { projects: [] } },
+  memory: { '/memory': { paused: false, facts: [], counts: { asserted_by_user: 0, observed_context: 0, inferred_hypothesis: 0, confirmed_by_user: 0 } }, '/memory/runs': { runs: [], paused: null }, '/memory/projects': { projects: [] } },
 };
 
 function reply<T>(status: number, body: unknown, error?: BridgeError): AgentdResponse<T> {

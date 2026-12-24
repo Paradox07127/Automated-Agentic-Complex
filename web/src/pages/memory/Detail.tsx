@@ -27,7 +27,7 @@ function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: E
           </>
         }
       >
-        {ev.quote ? t('source.quote', { quote: ev.quote }) : ev.missing}
+        {ev.quote ? t('source.quote', { quote: ev.quote }) : t('source.noQuote')}
       </Quote>
     );
   return (
@@ -35,12 +35,12 @@ function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: E
       meta={
         <>
           <span className="num">{ev.when}</span>
-          <Lnk onClick={() => onJump(ev)}>{t('source.viewBrief')}</Lnk>
+          {ev.episode && <Lnk onClick={() => onJump(ev)}>{t('source.viewBrief')}</Lnk>}
         </>
       }
     >
-      {t('source.obsSummary', { title: ev.title ?? t('source.obsFallback') })}
-      {ev.quote && <span className={styles.apps}>{ev.quote}</span>}
+      {t('source.obsSummary', { title: ev.episode?.title ?? t('source.obsFallback') })}
+      {ev.episode?.apps && <span className={styles.apps}>{ev.episode.apps}</span>}
     </Quote>
   );
 }

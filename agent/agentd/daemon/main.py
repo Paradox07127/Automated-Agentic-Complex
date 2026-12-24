@@ -215,6 +215,7 @@ def main(secret_store=None):
     commitments = Commitments(store_db, lock=store_lock)
     start_optional(server, "recover_commitments", lambda: server.recover_commitments(commitments))
     enter("memory")
+    start_optional(server, "finish_removals", server.finish_removals)
     if light:
         start_optional(server, "memory_pipeline", server.character_agent.memory_pipeline.start)
     if plugins.on("daily_brief"):

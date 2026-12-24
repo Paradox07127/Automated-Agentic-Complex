@@ -15,12 +15,6 @@
           "version": {
             "type": "number"
           },
-          "state": {
-            "enum": [
-              "active",
-              "candidate"
-            ]
-          },
           "owner": {
             "type": [
               "string",
@@ -101,7 +95,6 @@
         "required": [
           "fact_id",
           "version",
-          "state",
           "owner",
           "kind",
           "text",
@@ -156,7 +149,6 @@
         {
           "fact_id": "5651041b-72d4-4e6f-9c5f-8b6df0b9dd24",
           "version": 1,
-          "state": "active",
           "owner": "voice_a",
           "kind": "preference",
           "text": "回答先给结论",

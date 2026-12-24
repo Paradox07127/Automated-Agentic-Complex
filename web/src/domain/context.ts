@@ -21,8 +21,6 @@ export interface Fact {
   kind: FactKind;
   text: string;
   source: MemorySource;
-  /** Present only on candidate rows; absent means active. */
-  state?: 'candidate';
   recorded_at: number;
   /** "怎么得知" line. */
   how: string;
@@ -30,7 +28,7 @@ export interface Fact {
   use_count: number;
   last_used_at: number | null;
   uses: FactUse[];
-  /** Raw evidence refs (`episode:{id}@{date}`, `agent_run:…`). */
+  /** Raw evidence refs (`quote:{date}:{words}`, `episode:{id}@{date}`, `agent_run:…`). */
   evidence: string[];
   /** The `episode:{id}@{date}` refs of `evidence`. */
   episode_refs: Array<{ id: string; date: string }>;

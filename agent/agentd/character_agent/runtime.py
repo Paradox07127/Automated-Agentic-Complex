@@ -40,7 +40,7 @@ class AgentReply:
     failure: dict | None = None
     task_id: str | None = None
     result: dict | None = None
-    facts: dict = field(default_factory=lambda: {"trusted": [], "low_trust": []})
+    facts: list = field(default_factory=list)
     cost_usd: float | None = None
     final_item_id: str | None = None
     # Prompt tokens of the run's last model call; None when unreported.
@@ -386,7 +386,11 @@ class _Run:
             raise
 
     def wait_for_user(self):
-        self.store.finish(self.run_id, 'waiting_user', task_id=self.task_id, dependencies=self.knowledge.dependencies())
+        read = self.knowledge.dependencies()
+        # The question may repeat a memory that only the instructions gave.
+        read += [{'source': 'memory', 'id': fact['fact_id'], 'version': fact['version']} for fact in self.knowledge.facts()
+                 if not any(d['source'] == 'memory' and d['id'] == fact['fact_id'] for d in read)]
+        self.store.finish(self.run_id, 'waiting_user', task_id=self.task_id, dependencies=read)
         if self.task_id and self.runtime.tasks.get(self.task_id)['state'] == 'running':
             self.runtime.tasks.transition(self.task_id, 'waiting_user')
 
@@ -772,12 +776,6 @@ class PersonalAgentRuntime:
             if sdk_result is None or not sdk_result.get("success"):
                 raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")
             final_text, result, outcome = run.verify(sdk_result['text'], language)
-            facts = {"trusted": [], "low_trust": []}
-            ids = {d.get("id") for d in dependencies if d.get("source") == "memory"}
-            for fact in knowledge.memory.visible(knowledge.character_id) if ids else ():
-                if fact["fact_id"] in ids or "memory:" + fact["fact_id"] in ids:
-                    key = "trusted" if fact["source"] in ("asserted_by_user", "confirmed_by_user") else "low_trust"
-                    facts[key].append(fact)
             guide_actions = [action for source in offer.sources for action in source.guide_actions]
             stored_result = {**(result or {}), "guide_actions": guide_actions} if guide_actions else result
             context_tokens = sdk_result.get("context_tokens")
@@ -805,7 +803,7 @@ class PersonalAgentRuntime:
                      **({"effort": effort} if effort is not None else {}),
                      **({"reasoning_tokens": reasoning} if isinstance(reasoning, int) else {}))
             reply = AgentReply(final_text, sdk_result.get("model") or actual_model,
-                               sdk_result.get("usage") or {}, task_id=run.task_id, result=stored_result, facts=facts,
+                               sdk_result.get("usage") or {}, task_id=run.task_id, result=stored_result, facts=knowledge.facts(),
                                cost_usd=sdk_result.get("cost_usd"),
                                final_item_id=run.items.final_id(final_text), context_tokens=context_tokens,
                                guide_actions=guide_actions, prompt_truncated=truncated)
@@ -857,8 +855,6 @@ class PersonalAgentRuntime:
         finally:
             try:
                 run.items.close()
-                if memory is not None:
-                    memory.finish()
             finally:
                 spent = None
                 with self._lock:

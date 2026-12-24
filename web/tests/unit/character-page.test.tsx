@@ -107,12 +107,6 @@ it('offers in the ··· to take the last change back, with the disk space it ta
   await waitFor(() => expect(screen.queryByRole('menuitem', { name: /撤销/ })).toBeNull());
 });
 
-it('says so when the uninstall cleanup check fails', async () => {
-  vi.spyOn(bridge.character, 'removePackage').mockRejectedValue({ code: 'internal_error', detail: 'internal_error' });
-  await mount();
-  expect(await screen.findByText(/^未能读取卸载清理进度：/)).toBeTruthy();
-});
-
 it('hides the page around her; the back key top left or Esc brings it back', async () => {
   await mount();
   const bare = () => document.querySelector('[data-view="operator"]')!.hasAttribute('data-bare');

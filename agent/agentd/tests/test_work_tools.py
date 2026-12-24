@@ -371,7 +371,7 @@ class WorkToolTests(unittest.TestCase):
     def test_work_goes_on_without_a_word_from_a_history_the_user_cleared(self):
         self.goes_on_without(lambda topic, used: self.server.clear_history())
 
-    def test_work_goes_on_without_a_word_from_a_memory_the_user_deleted(self):
+    def test_work_goes_on_without_a_word_from_a_memory_gone_with_what_she_saw(self):
         def forget(topic, used):
             self.server.memory.delete(used[0]['id']); self.server._memories_changed([used[0]['id']])
         self.goes_on_without(forget, lambda: [{'source': 'memory', 'version': 1,
@@ -380,6 +380,36 @@ class WorkToolTests(unittest.TestCase):
     def test_work_goes_on_without_a_word_taken_back_with_what_she_saw(self):
         self.goes_on_without(lambda topic, used: self.controller.cancel('context_changed', since=0),
                              lambda: [{'source': 'observations', 'id': 'frame', 'version': 1}])
+
+    def test_work_that_read_a_memory_the_user_deleted_ends_its_question_and_goes_on_without_it(self):
+        fact, sent = self.server.memory.add('张三的工资是五千', 'asserted_by_user'), []
+
+        def script(session, prompt, options):
+            if 'background_assignment' in prompt:
+                sent.append(prompt + str(options))
+                if len(sent) == 1:
+                    yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': fact})
+                    yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': '周报'})
+                    self.controller.store.item({'run_id': options['run_id'], 'item_id': 'said', 'seq': 99, 'kind': 'assistant_text',
+                                                'status': 'completed', 'text': '张三拿五千'})
+                    yield from session.use(options, 'ask_user', {'questions': [{'id': 'use', 'question': '张三的五千给谁看？'}]})
+            yield {'type': 'result', 'success': True, 'text': '好了'}
+        self.script, jobs, store = script, self.controller.jobs.store, self.controller.store
+        ident = self.controller.submit_job('周报', '写周报', '写周报', conversation_id=None)['job_id']
+        until(self, lambda: jobs.get(ident)['state'] == 'waiting_user' and not self.controller._background_runtimes, HANG)
+        self.server.memory.delete(fact)
+        self.server._facts_deleted([fact])
+        self.assertEqual((jobs.get(ident)['state'], self.controller.interactions.list()), ('interrupted', []))
+        self.assertEqual(self.server.say('给老板看')[0], 202)
+        self.settled()
+        [turn] = self.server.history.conversations.turns(self.server.history.conversations.active)['turns']
+        self.assertEqual((turn['user_text'], turn['reply'], turn['state']), ('给老板看', '好了', 'completed'))
+        self.assertNotIn('result', self.manage('read', work_id=ident))
+        self.assertEqual(self.manage('send', said='接着做', work_id=ident)['message'], SENT['resumed'])
+        until(self, lambda: jobs.get(ident)['state'] in ('succeeded', 'failed'), HANG)
+        self.assertEqual((jobs.get(ident)['state'], len(sent)), ('succeeded', 2))
+        for kept in ('写周报', '接着做', 'report.md'): self.assertIn(kept, sent[1])
+        self.assertNotIn('张三', sent[1])
 
     def answered_task(self, said, *, read=()):
         """Work that asked for whom it is, after it read the words read said in a topic of their own; the user then answers with

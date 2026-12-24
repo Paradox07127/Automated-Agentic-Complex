@@ -91,7 +91,7 @@ Background observation, daily/weekly reports, proactive speech, background tasks
 
 ### Memory
 
-**Memory** (`⌘3` / `Ctrl+3`) holds user-confirmed facts, project notes, and sourced records that you can add, confirm, edit, delete, or trace back to their source. Facts extracted automatically from activity enter as candidates until you confirm them.
+**Memory** (`⌘3` / `Ctrl+3`) holds what she remembers about the user, project notes, and sourced records that you can add, edit, delete, or trace back to their source. What she extracts from chats and activity takes effect at once and names its source.
 
 ---
 

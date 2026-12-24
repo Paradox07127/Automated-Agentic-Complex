@@ -8,29 +8,24 @@ from sessions.registry import remember
 
 LOG = logging.getLogger(__name__)
 
-# what a proactive line's reason kind or code picks facts by; None: by activity alone
-FACT_QUERIES = {"back": "回来", "birthday": "生日", "morning": "早上 早安"}
-
 
 class MemorySyncMixin:
-    def _fact_query(self, text, source, reason):
-        if source not in ("proactive", "tap"):
-            return text
-        kind = reason and (reason.get("kind") or reason.get("code"))
-        scene = self.activity()
-        return " ".join(filter(None, (FACT_QUERIES.get(kind), scene and scene["activity"])))
-
-    def _use_facts(self, trace, cancel, mouth, query, source):
-        derived = trace["remember"] and self.page_text_allowed() and source not in ("proactive", "tap")
-        facts = mouth.pick_facts(query, derived=derived, character_id=self.character)
-        used = [(f["fact_id"], f["version"]) for f in facts["trusted"] + facts["low_trust"]]
+    def _use_facts(self, trace, cancel, facts):
+        """facts: those the reply was given; which of them it says is recorded once its words are known."""
         with self._write_lock:
-            self._turn_facts = {"line_id": trace["turn_id"], "cancel": cancel, "facts": set(used),
-                                "texts": {}}
-            if self.memory is not None and used:
-                self._turn_facts["texts"] = {fact_id: self.memory.text(fact_id) for fact_id, _ in used}
-                self.memory.touch(fact_id for fact_id, _ in used)
-                self.memory.record_uses(used, trace["turn_id"], "injected")
+            self._turn_facts = {"line_id": trace["turn_id"], "cancel": cancel,
+                                "facts": [(fact["fact_id"], fact["version"], fact["text"]) for fact in facts]}
+
+    def _facts_deleted(self, fact_ids):
+        self.delete_facts(fact_ids, lambda: None)
+
+    def delete_facts(self, fact_ids, delete):
+        """By the user: what was said and done with them stays. The work that read them stops before delete() takes them, so
+        that a failure leaves them to be deleted again."""
+        if self.character_agent is not None:
+            self.character_agent.forget_facts(set(fact_ids))
+        delete()
+        checkpoint(self.memory)
 
     def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed", hides=None, revoked=()):
         """episode_ids None: from any; hides, revoked: from windows it hides and under those permissions too. wait False: the turns go on a thread, for a caller that may hold _mouth_lock."""
@@ -50,31 +45,21 @@ class MemorySyncMixin:
                 threading.Thread(target=self._memories_changed, args=(facts,), kwargs={"reason": reason}, daemon=True).start()
         return facts
 
-    def _memories_changed(self, fact_ids, said=None, *, reason="memory_changed"):
-        """The facts are deleted. said: the line_ids whose reply said one, None to read them from memory."""
+    def _memories_changed(self, fact_ids, *, reason="memory_changed"):
+        """The facts went with what was seen: the words made from them go too."""
         fact_ids = set(fact_ids)
-        revoked = self.memory.revoked_with(fact_ids) if self.memory is not None else set()
-        for fact_id in revoked - fact_ids:
-            self.feed.publish('memory', {'action': 'deleted', 'fact_id': fact_id})
-            if said is not None:
-                said = said + self.memory.lines(fact_id)
-        fact_ids |= revoked
-        if self.memory is not None and (gone := {f"episode:{ident}" for ident in self.memory.gone_episodes(fact_ids)}):
-            self.worklog.forget_days(gone.__contains__)
         speaking = set() if self.character_agent is None else self.character_agent.cancel(reason, fact_ids=fact_ids)
         with self._write_lock:
             for run_id in speaking:
                 remember(self._erased, run_id, True, LINE_ENTRIES)
+        said = [line_id for fact_id in fact_ids for line_id in self.memory.lines(fact_id)]
         turn = self._turn_facts
-        if turn is not None and not fact_ids & {used for used, _ in turn["facts"]}:
-            turn = None
-        if said is None:
-            said = [line_id for fact_id in fact_ids for line_id in self.memory.lines(fact_id)] \
-                if self.memory is not None else []
-        if turn is None and not said and not speaking:
+        if turn is not None and turn["cancel"] in self._live_lines and fact_ids & {fact_id for fact_id, *_ in turn["facts"]}:
+            said.append(turn["line_id"])
+        if not said and not speaking:
             return
         with self._mouth_lock:
-            line_ids = list(dict.fromkeys(said + ([turn["line_id"]] if turn is not None else [])))
+            line_ids = list(dict.fromkeys(said))
             for line_id in line_ids:
                 with self._write_lock:  # before the retract: a receipt after it keeps nothing of the line
                     self._cut_lines.pop(line_id, None)

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { C1, F1 } from '../../src/mock/fixtures/ids';
-import { WIRE_EPISODES, WIRE_MEMORY_RUNS } from '../../src/mock/fixtures/wire/memory';
+import { WIRE_EPISODES } from '../../src/mock/fixtures/wire/memory';
 import { WIRE_TASK_RUN_IDS, WIRE_TASK_RUNS } from '../../src/mock/fixtures/wire/runs';
 import { problems, type Schema } from './schema';
 
@@ -25,7 +25,6 @@ const PARAMS: Record<string, string> = { conversation_id: C1, task_id: 'task-hos
 const PATHS: Record<string, string> = {
   '/agent/runs/:run_id/items': `/agent/runs/${WIRE_TASK_RUNS[0]!.run_id}/items`,
   '/agent/tasks/:task_id/detail': `/agent/tasks/${Object.keys(WIRE_TASK_RUN_IDS)[0]!}/detail`,
-  '/memory/runs/:run_id': `/memory/runs/${WIRE_MEMORY_RUNS[0]!.run_id}`,
   '/character/models': '/character/models?kernel=codex',
 };
 /** Not in the fake: no page reads them over agentd. Outside programs read /integration, the shell reads /running, saves /memory/export and pushes

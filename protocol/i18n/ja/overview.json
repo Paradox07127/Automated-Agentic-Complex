@@ -114,8 +114,7 @@
       "activeAvg": "PC前の時間 │ 1日平均",
       "peak": "最多 {{date}} │ {{value}}",
       "daily": "1日平均 {{value}}",
-      "errLast": "{{title}}が失敗",
-      "memPending_other": "{{count}} 件が確認待ち"
+      "errLast": "{{title}}が失敗"
     },
     "side": {
       "label": "右列の内容",
@@ -280,8 +279,7 @@
         "doc_other": "文書 {{count}} 件を納品",
         "image_other": "画像 {{count}} 枚を納品",
         "file_other": "ファイル {{count}} 件を納品"
-      },
-      "confirm": "確認待ち"
+      }
     },
     "quiet": "サイレント {{time}}",
     "seat": "ウィンドウの上に座った",

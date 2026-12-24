@@ -25,8 +25,9 @@ from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.settings import ACCOUNT, COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
-from character_agent.services.taken_back import blank_titles
+from character_agent.services.taken_back import blank_titles, stop_readers
 from personal.history import is_conversation_id
+from personal.memory import TRUSTED
 from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness.registry import native_web
@@ -35,7 +36,6 @@ from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, W
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from infra import paths, plugins
 from infra.secrets import MemorySecrets
-from infra.store import checkpoint
 from motion.performer import MOVE_TOOL, move_spec
 from observation.facing_decisions import FACING_TOOL
 from personal.worklog import work_row_allowed
@@ -536,9 +536,8 @@ class CharacterAgentController:
         if source in ('sessions', 'tasks', 'days'):
             return work_row_allowed(server, row or {'requires': []})
         if source == "memory":
-            if row and row.get("source") not in ("asserted_by_user", "confirmed_by_user"):
-                return server.page_text_allowed() and not server.observation_paused()
-            return True
+            needed = server.memory.requires(row["evidence"]) if row and row["source"] not in TRUSTED else ()
+            return not needed or not server.observation_paused() and all(map(server.consent.snapshot()[0].get, needed))
         if source == 'episodes' and row:
             requirements = {r for t in row.get('threads',[]) for r in t.get('requires',[])}
             if requirements and server.observation_paused(): return False
@@ -568,7 +567,7 @@ class CharacterAgentController:
     def knowledge(self, temporary=False, character_id=None):
         s = self.server
         permitted = (lambda source, row=None: source == "memory" and
-                     (row is None or row.get("source") in ("asserted_by_user", "confirmed_by_user"))) if temporary else self._permitted
+                     (row is None or row["source"] in TRUSTED)) if temporary else self._permitted
         return KnowledgeService(s.memory, s.history if plugins.on('light_ai') else None, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.commitments,
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
             tasks=self.observations.tasks if not temporary and self.observations and character_id in (None, s.character) else None,
@@ -835,6 +834,22 @@ class CharacterAgentController:
         with self.server._turn_lock:
             return self._cancel(reason, fact_ids=fact_ids, context_kind=context_kind, scope_id=scope_id, since=since)
 
+    def forget_facts(self, fact_ids):
+        """The user deleted these facts: background work, and a question that waits, stop when they read one, and go on without it
+        when told to. A reply under way ends as it would."""
+        with self.server._turn_lock:
+            with self._lock: runtimes = [runtime for _, runtime in self._background_runtimes.values()]
+            read = self.store.fact_readers(fact_ids)
+            for runtime in runtimes:
+                with runtime._lock:
+                    if runtime._active and fact_ids & runtime._active['knowledge'].fact_ids(): read.add(runtime._active['run_id'])
+            store = self.jobs.store if self.jobs else JobStore(self.server.memory)
+            stopped = stop_readers(self.server, store.forget_facts(fact_ids, read, self.store), 'memory_changed', self.jobs)
+            self.store.drop_facts(stopped, fact_ids)  # one that was under way may have kept a checkpoint since
+            for run_id in read:
+                run = self.store.get(run_id)
+                if run and run['state'] == 'waiting_user': self._cancel_waiting_run(run, 'memory_changed')
+
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
         if reason == 'context_changed' and context_kind is None and self.observations:
             self.observations.clear()
@@ -856,6 +871,7 @@ class CharacterAgentController:
                 with self.store.lock:
                     rows = self.store.db.execute('SELECT run_id,dependencies FROM character_runs').fetchall()
                 affected.update(run_id for run_id, raw in rows if any(stale(d) for d in json.loads(raw)))
+                affected.update(line_id for fact_id in fact_ids for line_id in self.server.memory.lines(fact_id))
             if context_kind is not None:
                 affected.update(run_id for run_id, kinds in tuple(self.server._line_context.values()) if context_kind in kinds
                                 and (ran is None or run_id in ran or self.store.get(run_id) is None))
@@ -874,8 +890,8 @@ class CharacterAgentController:
             for runtime in runtimes:
                 with runtime._lock:
                     active = runtime._active
-                    if active and any(fact_ids is not None and stale(d) or since is not None and d.get('source') in DERIVED
-                                      for d in active['knowledge'].dependencies()):
+                    if active and (fact_ids is not None and fact_ids & active['knowledge'].fact_ids() or since is not None and
+                                   any(d.get('source') in DERIVED for d in active['knowledge'].dependencies())):
                         affected.add(active['run_id'])
                     if fact_ids is not None and (runtime is foreground or runtime in sides):
                         runtime.renew(affected)
@@ -1137,7 +1153,7 @@ class CharacterAgentController:
         product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
-        memory = MemoryTurn(server.memory, line_id, egress.user_text(text), server.character, runs=self.store, knowledge=knowledge,
+        memory = MemoryTurn(server.memory, line_id, egress.user_text(text), server.character, knowledge=knowledge,
             approve=self._card(line_id, 'memory_propose', current), language=lambda: server.ui_language,
             allowed=source in ("text", "voice") and trace.get("remember", True))
         config = runtime.config
@@ -1191,9 +1207,8 @@ class CharacterAgentController:
         if self.deliveries:
             self.deliveries.produce(line_id, remember=trace.get('remember', True), summary=answer.text)
         for fact_id, deleted in memory.changed:
-            checkpoint(server.memory)
             server.feed.publish("memory", {"action": "deleted" if deleted else "corrected", "fact_id": fact_id})
-            if deleted: server._memories_changed([fact_id])
+        if memory.changed: server._facts_deleted({fact_id for fact_id, deleted in memory.changed if deleted})
         for fact_id in memory.stored:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
         provider, channel = account(config)

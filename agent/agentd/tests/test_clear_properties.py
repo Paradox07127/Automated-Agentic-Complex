@@ -330,11 +330,9 @@ class Run:
             return world.request("DELETE", f"/conversations/{target}", {"expected_version": self.revision})
         if kind == "episode":
             return world.request("DELETE", f"/episodes/{target}")
-        status, body = world.request("GET", f"/memory/facts/{target}/cascade")
-        cascade = ",".join(body["fact_ids"]) if status == 200 else ""
         with world.server.memory.lock:
             version = world.db.execute("SELECT MAX(version) FROM facts WHERE fact_id=?", (target,)).fetchone()[0] or 1
-        return world.request("DELETE", f"/memory/facts/{target}?expected_version={version}&cascade={cascade}")
+        return world.request("DELETE", f"/memory/facts/{target}?expected_version={version}")
 
     def target(self, kind, pick):
         """The id a clear of one conversation, fact or summary names: the active conversation, else the item stored

@@ -453,7 +453,6 @@ export interface Resources {
       "noLibrary": "未配置角色库目录",
       "chooseBgm": "选择背景音乐",
       "chooseBgmMessage": "与动作同步播放的背景音乐",
-      "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
       "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
       "exportPack": "导出角色包",
       "outfitFolder": "选择原来的模组文件夹",
@@ -1182,17 +1181,6 @@ export interface Resources {
       }
     },
     "page": {
-      "cleanup": {
-        "removed": "已卸载 {{label}}，{{status}}",
-        "of": "{{label}} 的卸载清理，{{status}}",
-        "complete": "记忆已清理",
-        "superseded": "这次清理已作废",
-        "facts": "记忆清理未完成",
-        "unknown": "清理进度尚未确认",
-        "unconfirmed": "{{label}} 的清理进度尚未确认",
-        "retry": "重试清理",
-        "readFailed": "未能读取卸载清理进度：{{reason}}"
-      },
       "forget": "同时删除 {{name}} 的记忆，以及你导入的外观和动作（记忆无法撤销）",
       "forgetAll_other": "同时删除这 {{count}} 个角色的记忆，以及你导入的外观和动作（记忆无法撤销）",
       "chosen": "要卸载的角色",
@@ -1202,7 +1190,7 @@ export interface Resources {
       "restarting": "正在重启角色画面…",
       "restartFailed": "未能重启角色画面：{{reason}}",
       "removeFailed": "卸载未完成：{{reason}}",
-      "removedUnclean": "已卸载 {{name}}，但数据清理未完成",
+      "forgottenOnly": "记忆已经删除，但角色还留在本机。{{reason}}",
       "removed": "已卸载 {{name}}",
       "remove": {
         "title": "卸载 {{name}}？",
@@ -1214,7 +1202,6 @@ export interface Resources {
       },
       "batch": {
         "line": "{{name}}：{{reason}}",
-        "unclean": "{{name}}：已卸载，数据清理未完成",
         "sep": "；{{line}}",
         "sum_other": "已卸载 {{done}}/{{count}} 个角色{{lines}}",
         "title_other": "卸载 {{count}} 个角色？",
@@ -2706,10 +2693,6 @@ export interface Resources {
       "reason": "没有可撤销的角色包改动",
       "next": "改动后过了 7 天或又有新改动，就不能再撤销"
     },
-    "cleanup_unfinished": {
-      "reason": "这个角色的记忆还没有删完",
-      "next": "等后台服务就绪后再试"
-    },
     "file_in_use": {
       "reason": "有别的程序正在使用角色包的文件",
       "next": "关闭那个程序或稍等片刻，再试一次"
@@ -3751,7 +3734,6 @@ export interface Resources {
     "page": {
       "now": "现在",
       "mainPages": "主要页面",
-      "factsDot_other": "{{count}} 条待处理",
       "noticeDot_other": "{{name}}，{{count}} 条未读",
       "mailDot_other": "{{name}}，{{count}} 封未读",
       "news": {
@@ -3853,7 +3835,6 @@ export interface Resources {
       "exportNone": "尚无可导出的记忆",
       "exportFile": "记忆.json",
       "clearMenu": "清空记忆…",
-      "pendingMark": "存在待确认项",
       "viewTabs": "记忆视图",
       "record": "自动记录",
       "resume": "继续记录",
@@ -3877,9 +3858,7 @@ export interface Resources {
     "toast": {
       "conflict": "已在其他位置更新，已重新读取",
       "failed": {
-        "remember": "未能记住：{{reason}}",
         "correct": "未能修改：{{reason}}",
-        "ignore": "未能忽略：{{reason}}",
         "delete": "未能删除：{{reason}}",
         "quiet": "未能设为不再提及：{{reason}}",
         "unquiet": "未能恢复提及：{{reason}}",
@@ -3892,10 +3871,7 @@ export interface Resources {
         "offline": "后台服务未运行，请等它恢复后再导出",
         "failed": "后台服务未能提供导出内容，或文件未能写入所选位置；请再试一次，若已选过保存位置请换一个"
       },
-      "remembered": "已记住：{{text}}",
-      "rememberedEdited": "已按修改内容记住：{{text}}",
       "updated": "已更新记忆，后续对话将按新内容生效",
-      "ignored": "已忽略：{{text}}",
       "deleted": "已删除：{{text}}",
       "quieted": "已设为不再提及：{{text}} │ 记忆仍保留",
       "unquieted": "已恢复提及：{{text}}",
@@ -3923,6 +3899,7 @@ export interface Resources {
       "inferred": "由系统推断生成",
       "confirmedObserved": "来自屏幕观察，经你确认保留",
       "confirmedInferred": "由系统推断，经你确认保留",
+      "confirmedExternal": "由外部智能体提出，经你允许保留",
       "manual": "由手动添加，并非来自对话或观察",
       "confirmedManual": "由你亲自填写或修改"
     },
@@ -3934,8 +3911,7 @@ export interface Resources {
     },
     "fact": {
       "name": "称呼：{{text}}",
-      "birthday": "生日：{{text}}",
-      "confirmedHow": "经系统推断，并由你确认保留"
+      "birthday": "生日：{{text}}"
     },
     "day": {
       "today": "今天",
@@ -3967,19 +3943,19 @@ export interface Resources {
     },
     "archive": {
       "scope": "当前仅显示 {{who}} 的专属记忆",
-      "deleteFailed": "未能删除：{{reason}}",
       "emptyTitle": "尚未记录你的相关信息",
       "emptyDesc": "你在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。",
       "goChat": "前往对话",
       "noMatch": "无匹配的记忆条目",
       "clearFilter": "清除条件",
-      "listLabel": "已确认记忆",
+      "listLabel": "记忆列表",
       "all": "全部",
       "categories": "分类",
       "search": "搜索记忆",
       "sort": "排序",
       "add": "新增",
-      "detailLabel": "记忆详情"
+      "detailLabel": "记忆详情",
+      "off": "记忆功能已关闭或后台服务未运行，当前无法操作"
     },
     "detail": {
       "editKeys": "Enter 保存 │ Esc 取消",
@@ -3998,32 +3974,16 @@ export interface Resources {
       "loadFailed": "未能读取出处信息",
       "chatMeta": "对话 │ <num>{{when}}</num>",
       "viewChat": "查看对话原文 ›",
-      "expired": "原文仅保留 48 小时，该片段已过期清理",
-      "cleared": "原文已清理（{{why}}），这条记忆本身不受影响",
-      "clearedAny": "原文已清理，这条记忆本身不受影响",
       "noQuote": "这次记录没有保存原话，这条记忆本身不受影响",
-      "aiOff": "AI 对话已关闭，暂时无法显示对话原文；在「功能」中开启后即可查看",
       "viewBrief": "在简报中查看此段 ›",
       "obsSummary": "观察摘要：{{title}}",
       "obsFallback": "屏幕观察片段",
-      "external": "由外部智能体接入工具写入，无对话或屏幕观察出处",
-      "quote": "「{{quote}}」",
-      "redactedWhy": {
-        "context_revoked": "来源权限已撤回",
-        "scope_revoked": "资料授权已撤回",
-        "context_changed": "隐私设置已变更",
-        "memory_changed": "关联记忆已更正或删除",
-        "history_cleared": "聊天记录已清除"
-      }
+      "quote": "「{{quote}}」"
     },
     "papers": {
       "deleteTitle": "删除该条记忆？",
       "deleteNoCite": "删除后将不再被引用，也不会从同一来源再次自动记录。以前的对话记录不会一起删除，{{ta}}翻看旧对话时仍可能读到你当时的原话。",
       "deleteFinal": "删除后无法恢复。",
-      "gone": {
-        "delete": "该条目与以下内容出自同一段屏幕观察总结；删除该条后，该总结及关联记忆将一并删除且无法恢复。"
-      },
-      "goneMore_other": "另有 <num>{{count}}</num> 条不在当前列表中",
       "clearOneTitle": "清空「{{who}}」的专属记忆？",
       "clearAllTitle": "清空全部记忆？",
       "clearOneBody_other": "将删除仅属于 {{who}} 的 <b>{{count}}</b> 条记忆（共享记忆与其他角色的记忆保留）。请输入「{{word}}」确认。",
@@ -4100,61 +4060,6 @@ export interface Resources {
       "imageAlt": "该片段引用的原始截图",
       "raw": "原文",
       "continue": "继续读取"
-    },
-    "votes": {
-      "ignored": "已忽略该条，将不再记录",
-      "undoLate": "操作已提交，无法撤销",
-      "undone": "已撤销，条目已恢复至待处理列表",
-      "noneOpen": "当前无待确认记忆",
-      "confirmAll": "全部确认",
-      "result": {
-        "keep": "已确认记住",
-        "fix": "修改并记住",
-        "no": "不记录"
-      },
-      "cardLabel": "待确认记忆：{{text}}",
-      "editLabel": "修改内容",
-      "actions": "待确认操作",
-      "keep": "确认并记住",
-      "deny": "不记录",
-      "off": "记忆功能已关闭或后台服务未运行，当前无法操作",
-      "title": "等你确认",
-      "emptyText": "先在右边填上要记住的这一句",
-      "whereFrom": "{{ta}}是从这里知道的",
-      "said": "你在对话里说：「{{quote}}」",
-      "saw": "{{ta}}在{{when}}「{{title}}」时看到的。",
-      "newCount_other": "{{total}} 条里有 {{count}} 条是新的",
-      "from": {
-        "chat": {
-          "inferred": "从{{when}} 的对话里推断",
-          "seen": "从{{when}} 的对话里看到",
-          "said": "从{{when}} 的对话里记下"
-        },
-        "obs": {
-          "inferred": "从{{when}} 的观察里推断",
-          "seen": "从{{when}} 的观察里看到",
-          "said": "从{{when}} 的观察里记下"
-        },
-        "none": {
-          "inferred": "{{when}} 推断",
-          "seen": "{{when}} 观察所得",
-          "said": "{{when}} 记下"
-        }
-      },
-      "kind": {
-        "about": "档案",
-        "pref": "偏好",
-        "deal": "约定",
-        "exp": "经历",
-        "other": "线索"
-      },
-      "lead": {
-        "about": "{{ta}}打算记住这一条。确认后，{{ta}}以后会按它来认识你。",
-        "pref": "{{ta}}打算记住这一条。确认后，{{ta}}以后会照这个偏好来。",
-        "deal": "{{ta}}打算记住这一条。确认后，{{ta}}以后会照这条约定做。",
-        "exp": "{{ta}}打算记住这一条。确认后，{{ta}}以后聊到相关的事会想起它。",
-        "other": "{{ta}}打算记住这一条。确认后，{{ta}}以后做相关的事会参考它。"
-      }
     }
   };
   "menus": {
@@ -5296,8 +5201,7 @@ export interface Resources {
         "activeAvg": "日均使用时长",
         "peak": "峰值 {{date}} │ {{value}}",
         "daily": "日均 {{value}}",
-        "errLast": "{{title}}出错",
-        "memPending_other": "{{count}} 条等你确认"
+        "errLast": "{{title}}出错"
       },
       "side": {
         "label": "右栏内容",
@@ -5462,8 +5366,7 @@ export interface Resources {
           "doc_other": "交付 {{count}} 份文档",
           "image_other": "交付 {{count}} 张图片",
           "file_other": "交付 {{count}} 个文件"
-        },
-        "confirm": "等你确认"
+        }
       },
       "quiet": "免打扰 {{time}}",
       "seat": "坐到窗口顶上",
@@ -8205,7 +8108,7 @@ export interface Resources {
         "character": "切换角色、外观、动作、声线与设定",
         "dance": "导入与播放舞蹈",
         "chat": "与{{ta}}对话，回顾历史记录",
-        "memory": "查看{{ta}}已记住的内容与待确认条目",
+        "memory": "查看{{ta}}记住的内容",
         "tasks": "管理待处理、进行中与定时任务",
         "features": "开启或关闭各项功能模块",
         "inbox": "查看最近的消息和每个版本的更新内容",

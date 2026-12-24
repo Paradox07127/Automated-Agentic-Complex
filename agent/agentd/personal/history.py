@@ -7,6 +7,7 @@ import uuid
 
 from character_agent.services.deliveries import forget_index
 from character_agent.services.jobs import JobStore
+from personal.quotes import forget_quotes
 
 COLUMNS = ("id", "event_id", "turn_id", "source", "character_id", "persona_revision", "user_text", "reply",
            "state", "started_at", "ended_at", "raw_reply")
@@ -171,6 +172,7 @@ class History:
         with self.lock, self.db:
             remembered = self.db.execute(f"SELECT 1 FROM history_turns WHERE turn_id = ? AND {HEARD}", (turn_id,)).fetchone()
             if blank:
+                forget_quotes(self.db, {turn_id})
                 self.db.execute("DELETE FROM conversation_settings WHERE key IN"
                                 " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", (QUOTE, turn_id))
                 said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
@@ -208,6 +210,7 @@ class History:
                 self.db.execute(f"DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE {settled})")
                 self.db.execute(f"DELETE FROM tasks WHERE {settled}")
                 forget_index(self.db, run_ids)
+                forget_quotes(self.db)
                 self.db.execute("DELETE FROM history_turns")
                 self.db.execute("DELETE FROM history_fts")
                 conversations = self.conversations
@@ -402,6 +405,7 @@ class Conversations:
             if runs is not None:
                 runs.forget_runs(run_ids, conversation_id=ident)
             with self.db:
+                forget_quotes(self.db, run_ids)
                 self._delete_jobs('conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)', (QUOTE, ident))

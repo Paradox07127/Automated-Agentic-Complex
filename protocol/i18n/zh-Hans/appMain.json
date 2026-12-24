@@ -226,7 +226,6 @@
     "noLibrary": "未配置角色库目录",
     "chooseBgm": "选择背景音乐",
     "chooseBgmMessage": "与动作同步播放的背景音乐",
-    "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
     "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
     "exportPack": "导出角色包",
     "outfitFolder": "选择原来的模组文件夹",

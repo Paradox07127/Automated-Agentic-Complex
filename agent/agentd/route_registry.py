@@ -22,7 +22,6 @@ CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-s
 CHARACTER_PREVIEW_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/preview$")
 CHARACTER_PROFILE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/profile$")
 INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64})$")
-MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
 OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
 BRIEF_PATH = re.compile(r"^/observation/briefs/(daily|weekly)-(\d{4}-\d{2}-\d{2})$")
 CHARACTER_TASK_PATH = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
@@ -153,9 +152,6 @@ REGISTRY = (
           user_data=True),
     Route("GET", "/memory/export", UI, ("main",), action="_memory_read", response="memory-export.json",
           user_data=True),
-    Route("GET", re.compile(r"^/memory/facts/([^/]{1,64})/cascade$"), UI, ("main",),
-          templates=("/memory/facts/:fact_id/cascade",), action="_fact_cascade_get", response="memory-cascade.json",
-          user_data=True),
     Route("GET", "/diag/state", UI, ("main", "onboarding"), action="_diag_state", response="diag-state.json"),
     Route("GET", "/diag/stream", UI, (), action="_diag_stream"),
     Route("GET", "/blacklist", UI, ("main",), action="_blacklist_get", response="blacklist.json"),
@@ -255,8 +251,6 @@ REGISTRY = (
     Route("GET", RUN_ITEMS_PATH, UI, ("main",), templates=("/agent/runs/:run_id/items",), owner=AGENT_HTTP,
           response="agent-run-items.json"),
     Route("GET", "/memory/runs", UI, ("main",), owner=AGENT_HTTP, response="memory-runs.json"),
-    Route("GET", MEMORY_RUN_PATH, UI, ("main",), templates=("/memory/runs/:run_id",), owner=AGENT_HTTP,
-          response="memory-run.json"),
     Route("GET", "/agent/tasks", UI, ("main",), owner=AGENT_HTTP, response="agent-tasks.json"),
     Route("GET", CANONICAL_TASK_DETAIL_PATH, UI, ("main",), templates=("/agent/tasks/:task_id/detail",),
           owner=AGENT_HTTP, response="agent-task-detail.json"),
@@ -461,12 +455,6 @@ REGISTRY = (
           request="session-message-request.json", response="session-command.json"),
     Route("POST", re.compile(r"^/sessions/([^/]{1,200})/(interrupt)$"), UI, ("main",),
           templates=("/sessions/:session_id/interrupt",), action="_sessions_post", response="session-command.json"),
-    Route("POST", re.compile(r"^/memory/facts/([^/]{1,64})/confirm$"), UI, ("main",),
-          templates=("/memory/facts/:fact_id/confirm",), action="_memory_post",
-          request="memory-fact-version-request.json", response="memory-fact-version.json", user_data=True),
-    Route("POST", re.compile(r"^/memory/facts/([^/]{1,64})/reject$"), UI, ("main",),
-          templates=("/memory/facts/:fact_id/reject",), action="_memory_post",
-          request="memory-fact-version-request.json", response="memory-fact-rejected.json", user_data=True),
     Route("POST", re.compile(r"^/commitments/([^/]{1,64})/(cancel|complete)$"), UI, ("main", "stack"),
           templates=("/commitments/:commitment_id/cancel", "/commitments/:commitment_id/complete"),
           action="_commitment_action", response="commitment.json"),

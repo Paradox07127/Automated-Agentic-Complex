@@ -1,5 +1,6 @@
 // Memory, episodes and attention as agentd sends them.
 import type { WireAttention, WireEpisode, WireFact } from '../../../domain/wire';
+import { dayKey } from '../../../domain/time';
 import { at, DAY, isoAt, NOW, seeded, TODAY } from '../clock';
 import { CHARACTER, E1, E2, E3, E4, E5, v31Id } from '../ids';
 
@@ -18,17 +19,11 @@ interface Seed {
   n14: number;
   idle: number;
   origin: Origin;
-  candidate?: boolean;
   /** The character it is private to; absent: shared. */
   owner?: string;
-  /** A candidate first recorded this many days before today and seen again since; absent: first seen today. */
-  since?: number;
 }
 
 const S = (ms: number) => ms / 1000;
-const day = (m: number, d: number, h: number, min: number) => new Date(2026, m - 1, d, h, min).getTime();
-/** The chat line (agent_run ref and memory run id) a chat-sourced fact was read from. */
-const lineOf = (key: string) => `turn-${key}`;
 
 /** Use counts per day over 14 days (index 13 = today), seeded by key, the last `idle` days empty. */
 function spark(key: string, n: number, idle: number): number[] {
@@ -64,7 +59,10 @@ function useTimes(seed: Seed): number[] {
 }
 
 function evidenceOf(s: Seed): string[] {
-  if ('chat' in s.origin) return [`agent_run:${lineOf(s.key)}`];
+  if ('chat' in s.origin) {
+    const [m, d, h, min, quote] = s.origin.chat;
+    return [`agent_run:turn-${s.key}`, `quote:${dayKey(new Date(2026, m - 1, d, h, min).getTime())}:${quote}`];
+  }
   return [`episode:${s.origin.ep}@${s.origin.date ?? TODAY}`];
 }
 
@@ -81,10 +79,9 @@ function wire(s: Seed): WireFact {
     kind: s.kind,
     text: s.text,
     source: s.src,
-    state: s.candidate ? 'candidate' : 'active',
     evidence: evidenceOf(s),
     occurred_at: null,
-    recorded_at: S(s.candidate ? recordedCandidate(s) : recorded),
+    recorded_at: S(recorded),
     last_used_at: times[0] != null ? S(times[0]) : null,
     score: s.src === 'observed_context' || s.src === 'inferred_hypothesis' ? 0.58 : 0,
     quiet: QUIET.includes(s.key),
@@ -92,8 +89,6 @@ function wire(s: Seed): WireFact {
     recent_uses: times.slice(0, 5).map((t, i) => ({ line_id: `l-${s.key}-${i}`, at: S(t), mode: i % 3 === 2 ? 'mentioned' : 'injected' })),
   };
 }
-
-const recordedCandidate = (s: Seed) => ('chat' in s.origin ? day(...(s.origin.chat.slice(0, 4) as [number, number, number, number])) : at(11, 30) - (s.since ?? 0) * DAY);
 
 const chat = (m: number, d: number, h: number, min: number, quote: string): Origin => ({ chat: [m, d, h, min, quote] });
 
@@ -114,20 +109,19 @@ const SEEDS: Seed[] = [
   { key: 'x2', kind: 'experience', text: '近期在调 Metal 角色渲染的帧率', src: 'inferred_hypothesis', upd: 0, uses: 1, n14: 1, idle: 0, origin: chat(10, 29, 10, 7, '帧率掉到 40 了，帮我看看 P95。') },
   { key: 'x3', kind: 'experience', text: '周报 v1 按日期分组，曾被要求重写', src: 'confirmed_by_user', upd: 6, uses: 2, n14: 2, idle: 6, origin: chat(10, 23, 17, 45, '按日期分不好看，重写。') },
   { key: 'x4', kind: 'experience', text: '10 月中旬搬家', src: 'asserted_by_user', upd: 32, uses: 2, n14: 0, idle: 32, origin: chat(10, 15, 22, 20, '下周搬家，帮我列个清单。') },
+  { key: 'c1', kind: 'agreement', text: '周报按项目分组，不按日期', src: 'inferred_hypothesis', upd: 0, uses: 0, n14: 0, idle: 0, origin: chat(10, 29, 14, 22, '按项目分组，不要按日期。') },
+  { key: 'c2', kind: 'preference', text: '写代码时减少主动发言', src: 'inferred_hypothesis', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 } },
+  { key: 'c3', kind: 'fact', text: '构建习惯用 swift build -c release', src: 'observed_context', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 } },
   { key: 'o1', kind: 'preference', text: '提醒我时只说一句，不展开', src: 'asserted_by_user', upd: 4, uses: 2, n14: 2, idle: 1, origin: chat(10, 25, 9, 20, '你提醒我的时候一句话就行。'), owner: CHARACTER },
   { key: 'o2', kind: 'agreement', text: '约好：周五下班前一起收个尾', src: 'confirmed_by_user', upd: 3, uses: 1, n14: 1, idle: 2, origin: chat(10, 26, 18, 5, '周五下班前我们一起收个尾。'), owner: CHARACTER },
-  { key: 'c1', kind: 'agreement', text: '周报按项目分组，不按日期', src: 'inferred_hypothesis', upd: 0, uses: 0, n14: 0, idle: 0, origin: chat(10, 29, 14, 22, '按项目分组，不要按日期。'), candidate: true },
-  { key: 'c2', kind: 'preference', text: '写代码时减少主动发言', src: 'inferred_hypothesis', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 }, candidate: true },
-  { key: 'c3', kind: 'fact', text: '构建习惯用 swift build -c release', src: 'observed_context', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 }, candidate: true, since: 1 },
 ];
 
-/** `GET /memory` facts (active and candidates). */
+/** `GET /memory` facts. */
 export const WIRE_FACTS: WireFact[] = SEEDS.map(wire);
 
-type Op = ['add' | 'correct' | 'forget', string | null, string, string?];
-
-const extractRun = (id: string, finished: number, ops: Op[]) => ({
-  run_id: id,
+/** `GET /memory/runs` rows, newest first. */
+export const WIRE_MEMORY_RUNS = [at(14, 20), at(11, 52), at(21, 30) - DAY].map((finished, i) => ({
+  run_id: `mrun-0${i}`,
   backend: 'claude_agent_sdk',
   model: 'claude-haiku-4-5',
   character_id: CHARACTER,
@@ -135,48 +129,7 @@ const extractRun = (id: string, finished: number, ops: Op[]) => ({
   finished_at: S(finished),
   state: 'committed',
   purpose: 'memory_extract',
-  redacted_reason: null,
-  detail: {
-    user_input: '',
-    proposals: ops.map(([operation, key, text, was]) => ({
-      proposal: { operation, text, evidence_quote: '', ...(was ? { target_quote: was } : {}) },
-      receipt: { outcome: operation === 'forget' ? 'deleted' : 'stored', fact_id: key ? v31Id(key) : null, version: 1 },
-    })),
-  },
-});
-
-const R3 = extractRun('mrun-00', at(14, 20), [
-  ['add', 'x2', '近期在调 Metal 角色渲染的帧率'],
-  ['add', 'p4', '查文档常用 developer.apple.com'],
-  ['correct', 'a3', '在 demo-app 仓库开发角色应用，主要改 app/ 和 agent/', '在 demo-app 仓库工作'],
-]);
-const R2 = extractRun('mrun-01', at(11, 52), [
-  ['add', 'x1', '10-27 改了 HostLink 心跳超时，之后开始断线'],
-  ['forget', null, '在用 Xcode 15 beta'],
-]);
-const R1 = extractRun('mrun-02', at(21, 30) - DAY, [
-  ['correct', 'g1', '每周五下午写周报', '周五写周报'],
-  ['correct', 'p3', '长测试交给 Codex，重构交给 Claude Code', '常用 Codex'],
-]);
-
-/** The chat turn each chat-sourced fact was read from, as a conversation run whose detail quotes the line. */
-const CHAT_RUNS = SEEDS.flatMap((s) => {
-  if (!('chat' in s.origin)) return [];
-  const [m, d, h, min, quote] = s.origin.chat;
-  const started = S(day(m, d, h, min));
-  const proposal = { proposal: { operation: 'add', text: s.text, evidence_quote: quote }, receipt: { outcome: s.candidate ? 'candidate' : 'stored', fact_id: v31Id(s.key), version: 1 } };
-  return [{ ...extractRun(lineOf(s.key), day(m, d, h, min), []), started_at: started, finished_at: started + 9, state: 'completed', purpose: 'conversation', detail: { user_input: quote, proposals: [proposal] } }];
-});
-
-const DETAILS = [R3, R2, R1, ...CHAT_RUNS];
-const listRow = ({ detail: _d, redacted_reason: _r, ...row }: (typeof DETAILS)[number]) => row;
-const newestFirst = (a: { started_at: number }, b: { started_at: number }) => b.started_at - a.started_at;
-
-/** `GET /memory/runs` rows, newest first. */
-export const WIRE_MEMORY_RUNS = [R3, R2, R1, ...CHAT_RUNS].sort(newestFirst).map(listRow);
-
-/** `GET /memory/runs/{id}` of any run above. */
-export const memoryRunDetail = (id: string) => DETAILS.find((r) => r.run_id === id) ?? null;
+}));
 
 const episode = (n: number, start: [number, number], end: [number, number], title: string, apps: string[], hosts?: string[]): WireEpisode => ({
   id: n,

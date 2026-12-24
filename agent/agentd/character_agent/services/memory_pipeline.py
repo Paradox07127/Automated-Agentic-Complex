@@ -8,6 +8,7 @@ import uuid
 
 from personal.episodes import _body
 from personal.memory import TRUSTED, WINDOWS, normalized_text
+from personal.quotes import QUOTE, quoted
 from infra.canonical_json import digest
 from infra.localtime import day_span
 from infra.schema import TEXT, array_of, closed, nullable
@@ -326,7 +327,7 @@ class MemoryPipeline:
             nonlocal findings
             try: findings = self.validate_day(value, sources)
             except ValueError as exc: findings = exc
-        facts = [f for f in memory.visible(s.character) + [f for f in memory.candidates() if f['owner'] in (None, s.character)] if c._permitted('memory', f)]
+        facts = [f for f in memory.visible(s.character) if c._permitted('memory', f)]
         existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in sorted(facts, key=lambda f: f['recorded_at'])[-100:]]
         shown = [{k:v for k,v in source.items() if k not in ('version','requires','windows')} for source in sources]
         run = None
@@ -471,10 +472,10 @@ class MemoryPipeline:
             owner = sources[0]['character_id'] if item['scope'] == 'character' else None
             named = item['kind'] == 'name'
             same_as = None if named else item.get('same_as')
-            old = db.execute("SELECT fact_id,version FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
+            old = db.execute("SELECT fact_id,version FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state='active'",
                              (same_as,item['kind'],owner)).fetchone() if isinstance(same_as,str) else None
             if old is None:
-                old = next((row for row in db.execute("SELECT fact_id,version,text,state FROM facts WHERE kind=? AND owner IS ? AND state IN ('active','candidate')", (item['kind'],owner))
+                old = next((row for row in db.execute("SELECT fact_id,version,text FROM facts WHERE kind=? AND owner IS ? AND state='active'", (item['kind'],owner))
                             if (row[2] == text if named else normalized_text(row[2]) == normalized_text(text))), None)
             renamed = occurred = None
             supported = {ref['source_id'] for ref in item['evidence']}
@@ -486,14 +487,14 @@ class MemoryPipeline:
                     findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
                 old = renamed = current[:2] if current else None
             elif old is None and isinstance(item.get('supersedes'),str):
-                replaced = db.execute("SELECT fact_id,version,source,recorded_at FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
+                replaced = db.execute("SELECT fact_id,version,source,recorded_at FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state='active'",
                                       (item['supersedes'],item['kind'],owner)).fetchone()
                 if replaced and replaced[3] > said:
                     findings['rejected'].append({'proposal':item,'reason':'stale_supersede'}); continue
                 # An observation or inference never retires what the user said.
                 if replaced and (replaced[2] not in TRUSTED or item['source'] in TRUSTED):
                     old = renamed = replaced[:2]
-            elif old and item['source'] in TRUSTED and db.execute("SELECT source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (old[0],)).fetchone()[0] not in TRUSTED:
+            elif old and item['source'] in TRUSTED and db.execute("SELECT source FROM facts WHERE fact_id=? AND state='active'", (old[0],)).fetchone()[0] not in TRUSTED:
                 renamed = old[:2]
             if old and memory._locked(old[0]):
                 findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
@@ -504,21 +505,27 @@ class MemoryPipeline:
                                            for src in seen if src['source_id'] in episodes]
                                           + [f'requires:{kind}' for src in seen for kind in src['requires']]
                                           + ['agent_run:'+run['run_id']])) + ([WINDOWS+json.dumps(windows,ensure_ascii=False)] if windows else [])
+            by_id = {src['source_id']:src for src in sightings if src['kind'] == 'conversation'}
+            heard = [(by_id[ref['source_id']],ref['quote']) for ref in item['evidence'] if ref['source_id'] in by_id]
+            # The user's own words before hers.
+            quotes = [quoted(quote,src['at']) for src,quote in sorted(heard, key=lambda pair: pair[1] not in pair[0]['user'])[:1]]
             if old and not renamed:
                 ident, version = old[:2]
-                prior, trust = db.execute("SELECT evidence,source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()
+                prior, trust = db.execute("SELECT evidence,source FROM facts WHERE fact_id=? AND state='active'", (ident,)).fetchone()
+                prior = json.loads(prior)
+                if any(ref.startswith(QUOTE) for ref in prior): quotes = []
                 # A confirmed fact what was seen only reinforced stays when that is forgotten.
                 if trust in TRUSTED: evidence = [ref for ref in evidence if ref.startswith('agent_run:')]
-                db.execute("UPDATE facts SET state='active',evidence=?,reinforcement=reinforcement+1,reinforced_at=? WHERE fact_id=? AND state IN ('active','candidate')",
-                           (json.dumps(list(dict.fromkeys(json.loads(prior)+evidence))), self.clock(), ident))
+                db.execute("UPDATE facts SET evidence=?,reinforcement=reinforcement+1,reinforced_at=? WHERE fact_id=? AND state='active'",
+                           (json.dumps(list(dict.fromkeys(prior+evidence+quotes)),ensure_ascii=False), self.clock(), ident))
             else:
                 ident, version = (renamed[0], renamed[1]+1) if renamed else (str(uuid.uuid4()), 1)
                 if renamed: memory._supersede(ident)
-                memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,owner=owner,by='pipeline')
-                db.executemany('INSERT INTO fact_sightings VALUES(?,?,?,1)',
-                               [(ident, src['source_id'], dt.date.fromtimestamp(src['at']).isoformat()) for src in sightings])
+                memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence+quotes,ensure_ascii=False),occurred,owner=owner,by='pipeline')
+            db.executemany('INSERT OR IGNORE INTO fact_sightings VALUES(?,?,?,1)',
+                           [(ident, src['source_id'], dt.date.fromtimestamp(src['at']).isoformat()) for src in sightings])
             [source] = db.execute("SELECT source FROM facts WHERE fact_id=? AND state='active'", (ident,)).fetchone()
-            commits.append({'fact_id':ident,'version':version,'text':text,'source':source,'state':'active','evidence':item['evidence']})
+            commits.append({'fact_id':ident,'version':version,'text':text,'source':source})
         return commits
 
     def commit(self, run, sources, findings, valid, day=None):
@@ -531,6 +538,10 @@ class MemoryPipeline:
                 marks = [day] if day else [(r['source_id'], r['version']) for r in sources]
                 if any(db.execute('SELECT version FROM agent_memory_processed WHERE source_id=?',(ident,)).fetchone() == (version,) for ident, version in marks):
                     raise ValueError('memory_sources_already_processed')
+                # The user took back a fact read from one of them, which the model may have read again.
+                if db.execute("SELECT 1 FROM agent_memory_processed WHERE version='forgotten' AND source_id IN (SELECT value FROM json_each(?))",
+                              (json.dumps([r['source_id'] for r in sources]),)).fetchone():
+                    raise ValueError('memory_sources_changed')
                 episode, commits = None, []
                 if day:
                     kept = {}
@@ -546,14 +557,11 @@ class MemoryPipeline:
                 history_ids = [item['_history_id'] for item in sources if '_history_id' in item]
                 if history_ids:
                     db.execute("INSERT OR REPLACE INTO memory_settings VALUES('agent_memory_history_cursor',?)", (str(max(history_ids)),))
-                proposals = [{'proposal':{'operation':'add','text':item['text'],
-                    'evidence_quote':'\n'.join(ref['quote'] for ref in item['evidence'])},
-                    'receipt':{'outcome':'stored','fact_id':item['fact_id'],'version':item['version']}} for item in commits]
                 if not valid(): raise ValueError('memory_sources_changed')
                 db.commit(); memory.revision += bool(commits)
             except Exception:
                 db.rollback(); raise
         outcome = 'no_new_knowledge' if findings['noop'] else 'committed'
-        self.controller.store.keep_detail(run['run_id'], {'sources':sources,'proposals':proposals}, valid, outcome=outcome)
+        self.controller.store.keep_detail(run['run_id'], {'sources':sources}, valid, outcome=outcome)
         s.feed.publish('memory',{'action':'extracted','run_id':run['run_id'],'count':len(commits)})
         return {'run_id':run['run_id'],'state':outcome,'episode_id':episode,'memories':commits,'rejected':findings['rejected']}

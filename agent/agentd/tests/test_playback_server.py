@@ -92,7 +92,8 @@ class CutLineFactTest(PlaybackCase):
                          ("interrupted", self.FIRST, shown(self.server, line_id)))
         self.line("再说一句")
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        self.assertEqual(self.request("DELETE", f"/memory/facts/{self.fact_id}?expected_version=1&cascade="), (200, {"deleted": True}))
+        self.server.memory.delete(self.fact_id)
+        self.server._memories_changed([self.fact_id])  # as when it goes with what was seen
         [row] = [r for r in self.rows() if r["turn_id"] == line_id]
         self.assertEqual(row["state"], "cancelled")
         self.assertEqual([turn[0]["content"] for _, turn in self.server.window()], ["再说一句"])

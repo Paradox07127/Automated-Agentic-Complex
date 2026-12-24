@@ -22,7 +22,7 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Suggest a reminder | A card appears, and the reminder is saved only if you allow it. If nobody answers within 10 minutes, it is dropped | Yes |
 | Check whether a reminder was accepted | Only for reminders it suggested itself | No |
 | Search what she remembers about you | At most 10 results at a time | No |
-| Suggest something to remember | It goes to “To Confirm” on the [Memory](../talk/memory.en.md) page first | Yes |
+| Suggest something to remember | A card pops up; once you allow it, it is on the [Memory](../talk/memory.en.md) page | Yes |
 | Look up which apps you used recently | See below | No |
 
 They cannot read your chats with her, control your computer, or change settings.

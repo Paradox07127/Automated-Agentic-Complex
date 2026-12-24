@@ -39,11 +39,8 @@ class WriteBodiesTest(unittest.TestCase):
         fact = self.fixture.params["fact_id"]
         for status in (201, 200):  # added, then the same fact again
             self.call("POST", "/memory/facts", {"text": "喜欢咖啡", "kind": "preference"}, status=status)
-        other = self.server.memory.add("周报周五交", "inferred_hypothesis", state="candidate")
-        self.call("POST", f"/memory/facts/{other}/reject", {"expected_version": 1})
         self.call("PATCH", f"/memory/facts/{fact}", {"text": "回答先给结论再展开", "expected_version": 1})
-        cascade = ",".join(self.fixture.get(f"/memory/facts/{fact}/cascade", c6.UI)[1]["fact_ids"])
-        self.call("DELETE", f"/memory/facts/{fact}?expected_version=2&cascade={cascade}")
+        self.call("DELETE", f"/memory/facts/{fact}?expected_version=2")
         self.call("DELETE", "/memory?scope=history")
         [episode] = [e for e in self.server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract"]
         self.call("DELETE", f"/episodes/{episode['id']}")

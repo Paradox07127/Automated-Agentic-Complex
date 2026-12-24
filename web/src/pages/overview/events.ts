@@ -85,7 +85,7 @@ export function dayEvents({ day, pending, dev }: EventInput): DayEvent[] {
     out.push({ key: `seat:${s.start}`, at: secToMs(s.start), kind: 'seat', who: t('who.her'), title: t('seat'), note: dur((s.end - s.start) / 60) });
   }
   for (const m of day.memories) {
-    out.push({ key: `mem:${m.at}`, at: secToMs(m.at), kind: 'mem', who: t('who.mem'), title: m.text, note: m.pending ? t('note.confirm') : '', open: { page: 'memory', view: 'about' } });
+    out.push({ key: `mem:${m.at}`, at: secToMs(m.at), kind: 'mem', who: t('who.mem'), title: m.text, note: '', open: { page: 'memory', view: 'about' } });
   }
   for (const q of day.focus.quiet) {
     out.push({ key: `you:quiet:${q.start}`, at: secToMs(q.start), kind: 'you', who: t('who.you'), title: t('quiet', { time: dur((q.end - q.start) / 60) }), note: t('note.until', { time: formatClock(secToMs(q.end)) }) });

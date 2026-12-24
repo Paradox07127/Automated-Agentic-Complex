@@ -355,11 +355,31 @@ class CharacterUpdateTests(unittest.TestCase):
         self.library.remove("fixture", undo=NEW)
         self.assertEqual(tree(folder), ["cloth.dds"])
         self.library.undo(); before = self.content()
-        self.library.remove("fixture", [str(self.root), "0" * 8 + "-0000-0000-0000-" + "0" * 12], undo=NEW)
+        self.library.remove("fixture", forget=True, undo=NEW)
         self.assertFalse((self.library.root / "user/fixture").exists())
-        receipt = self.library.uninstall_path("fixture"); write_json(receipt, dict(read_json(receipt), stage="complete"))
         self.library.undo()
         self.assertEqual(self.content(), before)
+
+    def test_her_data_held_open_as_she_is_removed_goes_at_the_next_prune_unless_she_is_back(self):
+        for back in (None, "undone", "installed"):
+            with self.subTest(back):
+                self.library.install(self.package("1.0.0"), replace=True)
+                folder = outfit_tool.source_dir(self.library, "fixture", "mod_a"); folder.mkdir(parents=True, exist_ok=True)
+                (folder / "cloth.dds").write_bytes(b"mod")
+                rmtree, held = shutil.rmtree, PermissionError(13, "in use"); held.winerror = 32
+                def refused(path, *args, **kwargs):
+                    if folder.is_relative_to(path): raise held
+                    rmtree(path, *args, **kwargs)
+                with mock.patch("character_library.shutil.rmtree", refused):
+                    self.library.remove("fixture", forget=True, undo=NEW)
+                    self.assertTrue(folder.exists())
+                    if back == "undone": self.library.undo()
+                    if back == "installed": self.library.install(self.package("1.0.0"))
+                if back == "installed":  # removed again, her imports kept this time
+                    self.library.remove("fixture")
+                Library.prune(self.library.root / "current.json", self.fail)
+                self.assertEqual(folder.exists(), back is not None)
+                self.assertEqual((self.library.root / "user/fixture").exists(), back is not None)
 
     def test_undo_puts_back_the_package_the_outfits_and_their_folders_once(self):
         self.dressed()
@@ -517,20 +537,6 @@ class CharacterUpdateTests(unittest.TestCase):
         self.run_tool("import", "--appearance", "mod_outfit", "--source", self.mod("雨衣"))
         self.library.undo()
         self.assertEqual((self.library.package("fixture").version, tree(self.index.parent)), ("1.0.1", ["imports.json"]))
-
-    def test_undo_waits_for_the_deletion_of_her_memories_where_there_are_any_to_delete(self):
-        other, state = self.root / "other", self.root / "state"; fixture(other, "other"); self.library.install(pack(other))
-        def deleted_elsewhere(): pass
-        def deleted_without_a_store(): return state
-        def being_deleted(): state.mkdir(); (state / "agentd.sqlite").touch(); return state
-        for case in (deleted_elsewhere, deleted_without_a_store, being_deleted):
-            self.library.remove("other", [str(state), "0" * 8 + "-0000-0000-0000-" + "0" * 12], undo=NEW)
-            at = case() or self.root
-            if case is being_deleted:
-                with self.assertRaisesRegex(ValueError, "cleanup_unfinished"): self.library.undo(None, at)
-                receipt = self.library.uninstall_path("other"); write_json(receipt, dict(read_json(receipt), stage="complete"))
-            self.library.undo(None, at)
-            self.assertIsNotNone(self.library.package("other"), case.__name__)
 
     def test_a_change_after_a_stopped_undo_keeps_its_files_and_is_refused_while_they_are_held(self):
         other = self.root / "other"; fixture(other, "other"); third = self.root / "third"; fixture(third, "third")

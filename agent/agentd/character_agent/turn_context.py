@@ -78,13 +78,8 @@ LORE_LABELS = {
     "fanon": f"Lore (your desktop life on {USER_MACHINE}, apart from the game story)",
 }
 
-PROFILE_LIMIT = 12
-PROFILE_CHARS = 2000
-PROFILE_NOTE = "What you know about the user (their own stated preferences and agreements; follow the agreements):"
 LORE_TOPICS_NOTE = ("Topics of your own past and world (a topic's note comes in the turn's material when it comes up{}; "
                     "never recite one unasked):")
-RELATED_FACTS = 4
-RELATED_FACTS_CHARS = 1200
 RECALLED_EPISODE_CHARS = 1500
 OBSERVATIONS_NOTE = "Screen observations (inferred, not facts: never state them as fact{}):"
 OBSERVATIONS_LOOK = "; look further back with knowledge_search or knowledge_read, source observations, or observation_image"
@@ -149,7 +144,7 @@ def her_work(controller, server, now):
 
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                          source, side, resume_run_id, lore, egress, card, offered, knowledge, profile):
+                          source, side, resume_run_id, lore, egress, card, offered, knowledge):
     used = []
     directives = []
     quoted = []
@@ -216,11 +211,6 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     server._line_context[cancel] = (line_id, {kind for kind, _ in used})
     # Stable material (lore) precedes dynamic per-turn context and Local time to maximize prompt prefix reuse.
     parts = [part for part in (lore_block, dynamic_context) if part]
-    facts = knowledge.related_facts(text, {item["id"] for item in profile},
-                                    limit=RELATED_FACTS, max_chars=RELATED_FACTS_CHARS)
-    if facts:
-        parts.append("Facts the user stated or confirmed that share words with this message:\n" +
-                     "\n".join(f"- {fact['text']}" for fact in facts))
     episode = knowledge.recalled_episode(text, max_chars=RECALLED_EPISODE_CHARS)
     if episode:
         parts.append("An earlier episode this message may recall (a summary of what was seen then, not the user's words): " +
@@ -245,10 +235,9 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
                        source, side, resume_run_id, scope_id, setting, card, motion, embodied, own_model, mouth,
                        history, lore, unheard, egress, offer, knowledge):
     phrases = server.motion.phrases() if motion and server.motion is not None else []
-    server.sync_privacy()  # a consent revoked in the saved config holds for the profile and observation context too
+    server.sync_privacy()  # a consent revoked in the saved config holds for the facts and observation context too
     mode, offered = offer.mode, {definition['name'] for definition in offer.definitions}
     knowledge.lore = mouth.lore
-    profile = knowledge.profile(limit=PROFILE_LIMIT, max_chars=PROFILE_CHARS)
     voice = None if server.speech is None else ENGINE_INFO[server.speech.engine.provider]
     sounds = voice is not None and voice.breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
     spoken_zh = voice is not None and not server.muted and not voice.reads_english
@@ -260,8 +249,8 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         system += ("\nNothing in this turn enters long-term memory, so propose no memory changes, write no files, take no desktop "
                    "actions and start no background work; only answer and read existing knowledge.")
     # Nothing here changes from turn to turn, so the prompt prefix stays cached.
-    if profile:
-        system += "\n" + PROFILE_NOTE + "".join(f"\n- {item['text']}" for item in profile)
+    if known := knowledge.known():
+        system += "\n" + known
     if mouth.lore is not None and mouth.lore.entries:
         system += "\n" + LORE_TOPICS_NOTE.format(", or read it with lore_read" if "lore_read" in offered else "") + \
             "".join(f"\n- {entry['keys'][0]}" for entry in mouth.lore.entries)
@@ -292,7 +281,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         json.dumps(missed, ensure_ascii=False) if missed else None
     context, quoted, directives = assemble_turn_context(
         controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-        source, side, resume_run_id, lore, egress, card, offered, knowledge, profile)
+        source, side, resume_run_id, lore, egress, card, offered, knowledge)
     if scope_id:
         scope = controller.workspace.get_scope(scope_id)
         names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]

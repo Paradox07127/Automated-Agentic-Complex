@@ -354,12 +354,11 @@ class FeedTest(FeedServerCase):
 
 
 class FakeMouth:
+    facts = ()
+
     def __init__(self, chunks, delay=0.0, error=None):
         self.chunks, self.delay, self.error, self.calls = chunks, delay, error, []
         self.max_turns = 8
-
-    def pick_facts(self, *_args, **_kwargs):
-        return {"trusted": [], "low_trust": []}
 
     def stream(self, text, context):
         self.calls.append((text, context))
@@ -421,6 +420,9 @@ class KernelLines:
     def refresh_presentation(self):
         pass
 
+    def forget_facts(self, fact_ids):
+        pass  # no background work here
+
     def busy(self):
         return False
 
@@ -464,34 +466,19 @@ class Script:
         return [m["content"] for turn in window for m in turn] + [text]
 
 
-def picked_facts(memory, query, derived=False, character_id=None):
-    """The facts a character agent reply carries for query, split as its runtime splits the memory it read: the turn's
-    profile and related facts, and with derived the unconfirmed facts a search for query finds."""
-    from character_agent.services.knowledge import KnowledgeService
-    from character_agent.turn_context import PROFILE_CHARS, PROFILE_LIMIT, RELATED_FACTS, RELATED_FACTS_CHARS
-    from personal.memory import TRUSTED
-    knowledge = KnowledgeService(memory=memory, permitted=lambda source, row: True, character_id=character_id)
-    profile = knowledge.profile(limit=PROFILE_LIMIT, max_chars=PROFILE_CHARS)
-    read = profile + knowledge.related_facts(query, {item["id"] for item in profile}, limit=RELATED_FACTS,
-                                             max_chars=RELATED_FACTS_CHARS)
-    if derived and query.strip():
-        read += [item for item in knowledge.call("knowledge_search", {"query": query, "sources": ["memory"]})["items"]
-                 if "note" in item and "quiet" not in item]
-    ids = {item["id"] for item in read}
-    facts = [fact for fact in memory.visible(character_id) if fact["fact_id"] in ids]
-    return {"trusted": [f for f in facts if f["source"] in TRUSTED], "low_trust": [f for f in facts if f["source"] not in TRUSTED]}
-
-
 class ScriptedMouth(Mouth):
     """A Mouth (lore) whose stream plays a Script; window: the turns the line was prepared with.
-    memory: a memory.Memory whose facts the line picks (picked_facts), as the character agent's reply carries them."""
+    memory: a memory.Memory whose shared facts the line is given."""
     model = "scripted-model"
 
     def __init__(self, script, memory=None, character=None, **options):
         super().__init__(**{**support.dev_character(character), **options})
         self.script, self.dispatch_allowed, self.usage = script, lambda: True, None
-        self.pick_facts = lambda query, derived=False, character_id=None: \
-            picked_facts(memory, query, derived, character_id) if memory is not None else {"trusted": [], "low_trust": []}
+        self.memory = memory
+
+    @property
+    def facts(self):
+        return [] if self.memory is None else self.memory.visible(None)
 
     def stream(self, text, context):
         self.script.calls.append((text, context, self.window))
@@ -836,8 +823,7 @@ class AvatarVisibilityTest(FeedServerCase):
             yield "好久没动了。下"
             self.assertEqual(hide(), 200)  # while the line is still generated
             yield "次再说。"
-        self.server.mouth = SimpleNamespace(stream=hiding_mouth, history=[], max_turns=8,
-                                            pick_facts=lambda *_a, **_k: {"trusted": [], "low_trust": []})
+        self.server.mouth = SimpleNamespace(stream=hiding_mouth, history=[], max_turns=8, facts=[])
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         self.assertEqual(self.server.speech.calls, [("speak", "p-1", "好久没动了。"), ("cancel", "client_cancel", True)])

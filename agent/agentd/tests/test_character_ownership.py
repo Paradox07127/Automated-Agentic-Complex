@@ -57,7 +57,7 @@ class OwnershipTest(unittest.TestCase):
             traces[role] = server._open_trace(role, 1, 'text', marker, detached=True)['trace_id']
             self.c.store.begin(role, topic['id'], role, 1)
             self.c.store.finish(role, 'completed')
-            self.c.store.keep_detail(role, {'user_input': marker, 'proposals': [], 'sources': []}, lambda: True)
+            self.c.store.keep_detail(role, {'user_input': marker, 'sources': []}, lambda: True)
         server.memory.add('independent fact', 'asserted_by_user', manual=True)
         target, retained = topics['aster'], topics['birch']
         path, body = '/conversations/' + target['id'], {'expected_version': target['revision']}
@@ -83,22 +83,18 @@ class OwnershipTest(unittest.TestCase):
             if scope == 'character':
                 args['scope'] = scope
             self.assertEqual(turn.call('memory_propose', args).get('outcome'), 'stored')
-            turn.finish()
         private, shared = self.server.memory.active()
         self.server.memory.correct(private['fact_id'], 'tea is our secret nickname')
         for cid, expected in [('aster', {private['fact_id'], shared['fact_id']}), ('birch', {shared['fact_id']})]:
             knowledge = self.c.knowledge(character_id=cid)
-            profile = knowledge.profile(limit=12, max_chars=4000)
-            related = knowledge.related_facts('tea', set(), limit=5, max_chars=4000)
-            for rows in (profile, related):
-                self.assertEqual({row['id'] for row in rows}, expected)
+            self.assertIn(shared['text'], knowledge.known())
+            self.assertEqual({row['fact_id'] for row in knowledge.facts()}, expected)
+            self.assertEqual({row['id'] for row in knowledge.call('knowledge_search', {'query': 'tea'})['items']}, expected)
             self.server.set_character(cid)
             turn = self.c.prepare('prompt-' + cid, 'tea', threading.Event(), self.server.turn_generation,
                                   'text', {'remember': True, 'history': -1})
             self.assertIsNone(turn.error)
-            # The profile is in the system prompt, the related facts in the turn's material.
-            call = self.sessions[-1].calls[-1]
-            prompt = call['system_prompt'] + call['prompt']
+            prompt = self.sessions[-1].calls[-1]['system_prompt']
             self.assertIn(shared['text'], prompt)
             self.assertEqual('tea is our secret nickname' in prompt, cid == 'aster')
         for route in ('/memory', '/memory/export'):

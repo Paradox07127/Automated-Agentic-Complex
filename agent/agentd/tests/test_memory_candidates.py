@@ -10,6 +10,7 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from character_agent.services.memory_pipeline import MemoryPipeline
+from daemon.start_storage import remember_candidates
 from infra.store import open_store
 from observation.blacklist import Blacklist
 from personal.episodes import Episodes
@@ -109,6 +110,86 @@ class DailyPassTests(unittest.TestCase):
         self.run_previous_day()
         self.assertEqual(self.sent(), ['history:kept'])
 
+    def test_one_of_two_memories_of_an_episode_goes_alone_and_no_later_day_brings_it_back(self):
+        source = self.summary(self.day, '写作', '在写长篇小说，用 Blender 做封面')
+        self.turn('said', '我住在杭州，养了一只猫', self.day)
+        self.caught_up()
+        memories = [{'scope': 'shared', 'kind': 'fact', 'text': text, 'evidence': [{'source_id': ident, 'quote': quote}]}
+                    for text, ident, quote in (('写长篇小说', source, '在写长篇小说'), ('用 Blender', source, '用 Blender 做封面'),
+                                               ('住在杭州', 'history:said', '我住在杭州'), ('养猫', 'history:said', '养了一只猫'))]
+        self.reply = {'no_new_knowledge': False, 'memories': memories,
+                      'episodes': [{'title': '写小说', 'summary': '写了一章。', 'sources': [source]}]}
+        self.run_previous_day()
+        facts = {f['text']: f for f in self.memory.active()}
+        self.assertEqual([ref for ref in facts['养猫']['evidence'] if ref.startswith('quote:')], ['quote:2026-12-16:养了一只猫'])
+        self.memory.delete(facts['写长篇小说']['fact_id'])
+        self.memory.delete(facts['住在杭州']['fact_id'])
+        left = [('用 Blender', facts['用 Blender']['evidence']), ('养猫', facts['养猫']['evidence'])]
+        self.assertEqual([(f['text'], f['evidence']) for f in self.memory.active()], left)
+        self.assertEqual([(e['title'], e['apps']) for e in self.server.episodes.day(datetime.date(2026, 12, 16))], [('写小说', ['Code'])])
+        self.assertEqual([t['user_text'] for t in self.server.history.page()[0]], ['我住在杭州，养了一只猫'])
+        self.db.execute("DELETE FROM agent_memory_processed WHERE source_id LIKE 'day:%'")
+        self.db.commit()
+        self.memory.set_setting('agent_memory_day_cursor', None)
+        self.calls.clear()
+        self.run_previous_day()
+        self.assertEqual(self.calls, [])  # what they were read from is not read again
+        self.assertEqual([(f['text'], f['evidence']) for f in self.memory.active()], left)
+
+    def test_a_memory_loses_the_words_of_a_turn_whose_conversation_is_deleted_and_no_others(self):
+        history = self.server.history
+        topics = {}
+        for turn_id, text, at in (('first', '我住在杭州', self.day - 86400), ('second', '我养了一只猫', self.day)):
+            topics[turn_id] = history.conversations.create()['id']
+            history.record(turn_id=turn_id, source='text', character_id='c1', persona_revision=1, user_text=text, reply='好的',
+                           state='completed', started_at=at, conversation_id=topics[turn_id])
+        self.caught_up()
+        item = lambda text, turn_id, quote, **more: {'scope': 'shared', 'kind': 'fact', 'text': text,  # noqa: E731
+                                                     'evidence': [{'source_id': 'history:' + turn_id, 'quote': quote}], **more}
+        self.pipeline.validate_day = lambda value, sources: {'projects': [], 'rejected': [], 'noop': False, 'episodes': [], 'accepted': [
+            {**item, 'source': 'inferred_hypothesis'} for item in value['memories'] if item['evidence'][0]['source_id'] in {s['source_id'] for s in sources}]}
+        self.reply = {'memories': [item('住在杭州', 'first', '我住在杭州')]}
+        self.now = datetime.datetime(2026, 12, 16, 5, 0).timestamp()
+        self.pipeline.run_day()
+        [home] = self.memory.active()
+        self.reply = {'memories': [item('住在杭州', 'second', '我养了一只猫', same_as=home['fact_id']), item('养猫', 'second', '我养了一只猫')]}
+        self.run_previous_day()
+        quotes = lambda: {f['text']: [r for r in f['evidence'] if r.startswith('quote:')] for f in self.memory.active()}  # noqa: E731
+        self.assertEqual(quotes(), {'住在杭州': ['quote:2026-12-15:我住在杭州'], '养猫': ['quote:2026-12-16:我养了一只猫']})
+        delete = lambda ident: history.conversations.delete(ident, {'expected_version': history.conversations.get(ident)['revision']})  # noqa: E731
+        delete(topics['second'])
+        self.assertEqual(quotes(), {'住在杭州': ['quote:2026-12-15:我住在杭州'], '养猫': ['quote:2026-12-16:']})
+        delete(topics['first'])
+        self.assertEqual(quotes(), {'住在杭州': ['quote:2026-12-15:'], '养猫': ['quote:2026-12-16:']})
+
+    def test_an_edit_while_the_day_is_read_does_not_stop_it(self):
+        other = self.memory.add('喜欢绿茶', 'asserted_by_user', manual=True)
+        self.turn('said', '我平时用 Blender', self.day)
+        self.caught_up()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'fact', 'text': '平时用 Blender', 'evidence': [{'source_id': 'history:said', 'quote': '平时用 Blender'}]}]}
+        self.during_run = lambda: self.memory.correct(other, '喜欢红茶')
+        self.run_previous_day()
+        self.assertEqual({f['text'] for f in self.memory.active()}, {'喜欢红茶', '平时用 Blender'})
+
+    def test_words_the_user_takes_back_while_the_day_is_read_are_not_kept(self):
+        self.turn('said', '我住在杭州', self.day)
+        self.caught_up()
+        told = self.memory.add('住在杭州', 'asserted_by_user', manual=True)
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'fact', 'text': '家在杭州', 'evidence': [{'source_id': 'history:said', 'quote': '我住在杭州'}]}]}
+        self.during_run = lambda: self.memory.delete(told)
+        self.assertEqual(self.run_previous_day()['reason'], 'memory_sources_changed')
+        self.assertEqual(self.memory.active(), [])
+
+    def test_memories_an_earlier_version_kept_waiting_are_remembered_at_the_next_start(self):
+        ident = self.memory.add('可能喜欢爵士乐', 'inferred_hypothesis')
+        self.db.execute("UPDATE facts SET state='candidate'")
+        self.db.commit()
+        self.assertEqual(self.memory.active(), [])
+        remember_candidates(self.memory)
+        self.assertEqual([(f['fact_id'], f['source']) for f in self.memory.active()], [(ident, 'inferred_hypothesis')])
+
     def test_a_day_whose_reply_stays_malformed_is_not_asked_again(self):
         self.summary(self.day, '深夜开发', '23 点后仍在提交代码。')
         self.db.commit()
@@ -146,9 +227,8 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual(self.memory.learned(['history:first', 'history:again'], 'c1'),
                          {'history:first': [{'id': fact['fact_id'], 'text': '平时用 Blender'}]})
 
-    def test_a_rejected_candidate_is_not_kept_in_another_spelling_and_a_confirmed_fact_outlives_the_summary_that_repeated_it(self):
-        candidate = self.memory.add('喜欢 Markdown 简洁报告', 'inferred_hypothesis', kind='preference', state='candidate')
-        self.memory.reject(candidate, expected_version=1)
+    def test_a_deleted_memory_is_not_kept_in_another_spelling_and_a_confirmed_fact_outlives_the_summary_that_repeated_it(self):
+        self.memory.delete(self.memory.add('喜欢 Markdown 简洁报告', 'inferred_hypothesis', kind='preference'))
         confirmed = self.memory.add('喜欢简洁的报告', 'confirmed_by_user', kind='preference', manual=True)
         source = self.summary(self.day, '报告格式', '报告写简洁一些，周五前交初稿')
         self.db.commit()

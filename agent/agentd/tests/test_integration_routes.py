@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from api.integration import SESSION  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
@@ -97,7 +98,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual((kept["id"], kept["text"], kept["due_at"]), (accepted["commitment_id"], "交周报", reminder["due_at"]))
 
     def test_a_reminder_nobody_allowed_in_time_leaves_one_message_and_no_reminder(self):
-        with unittest.mock.patch("api.integration.REMINDER_WINDOW", .05):
+        with unittest.mock.patch("api.integration.CARD_WINDOW", .05):
             asked = self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 3600, "source": "codex"})[1]
         state = lambda: self.call("GET", f"/integration/reminders/{asked['request_id']}")[1]["state"]  # noqa: E731
         support.until(self, lambda: state() == "expired")
@@ -108,16 +109,44 @@ class IntegrationRoutesTest(unittest.TestCase):
 
     # memory
 
+    def test_a_memory_nobody_allowed_in_time_leaves_one_message_and_is_not_kept(self):
+        with unittest.mock.patch("api.integration.CARD_WINDOW", .05):
+            self.call("POST", "/integration/memory", {"text": "用户用 fish", "source": "codex"})
+        [row] = support.until(self, lambda: self.server.inbox.view()["recent"])
+        self.assertIn("用户用 fish", row["text"])
+        self.assertEqual(self.server.memory.active(), [])
+
+    def test_a_memory_of_another_program_is_kept_only_after_the_user_allows_its_card(self):
+        def answered(decision):
+            status, body = self.call("POST", "/integration/memory", {"text": "用户用 fish", "kind": "preference", "source": "codex"})
+            self.assertEqual((status, body["state"], self.server.memory.active()), (202, "pending", []))
+            [card] = self.request("GET", "/approvals")[1]["approvals"]
+            self.assertEqual((card["request_id"], card["source"], card["title"], card["tool_summary"]),
+                             (body["request_id"], "codex", "添加一条记忆", "用户用 fish"))
+            if decision:
+                answer = {"decision": decision, "generation": card["generation"]}
+                self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", answer)[0], 200)
+            else:
+                self.server.broker.cancel_session("codex", SESSION)
+        for decision in ("deny", None):
+            answered(decision)
+            support.until(self, lambda: not self.request("GET", "/approvals")[1]["approvals"])
+            self.assertEqual(self.server.memory.active(), [])
+        answered("allow")
+        support.until(self, self.server.memory.active)
+        [fact] = self.server.memory.active()
+        self.assertEqual((fact["text"], fact["kind"], fact["source"], fact["evidence"]),
+                         ("用户用 fish", "preference", "confirmed_by_user", ["integration:codex"]))
+
     def test_memory_proposals_respect_pause_rejection_and_kinds(self):
         memory = self.server.memory
-        fact_id = memory.add("用户讨厌香菜", "inferred_hypothesis", state="candidate")
-        memory.reject(fact_id, expected_version=1)
+        memory.delete(memory.add("用户讨厌香菜", "inferred_hypothesis"))
         self.assertEqual(self.call("POST", "/integration/memory", {"text": "用户讨厌香菜"}),
                          (409, {"error": "rejected_before"}))
         self.assertEqual(self.call("POST", "/integration/memory", {"text": "x", "kind": "name"})[0], 400)
         memory.set_paused(True)
         self.assertEqual(self.call("POST", "/integration/memory", {"text": "用户用 fish"}), (200, {"paused": True}))
-        self.assertEqual([f["text"] for f in memory.candidates()], [])
+        self.assertEqual((memory.active(), self.request("GET", "/approvals")[1]["approvals"]), ([], []))
 
     def test_nothing_can_be_looked_up_during_do_not_disturb(self):
         self.server.memory.add("用户用 fish", "asserted_by_user")

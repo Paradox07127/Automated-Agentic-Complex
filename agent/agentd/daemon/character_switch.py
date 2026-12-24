@@ -1,14 +1,19 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import logging
 import math
+import os
 import secrets
+import shutil
 import threading
 
 from brain import persona
 from daemon.error_record import exception_detail
 from character.binding import effective, motion_service_available
+from character_library import ID, read_json
 from motion.chooser import MotionChooser, SEEDS
 from motion.edits import motion_graph
+from motion.performer import TRIED_DIR
+from personal.memory import CHARACTER_OWNER_PREFIX
 from infra import plugins
 from infra.localtime import wall
 from voice.voice_provider import NoVoice, unsupported
@@ -32,6 +37,46 @@ class CharacterSwitchMixin:
     def history_retention(self):
         """Seconds trace events are kept; None keeps them all."""
         return None if self.character_agent is None else self.character_agent.retention()
+
+    def forget_character(self, cid):
+        """(status, reply). What only she remembers goes, with the motions tried on her."""
+        with self._switch_lock:
+            # The last one has nobody to give way to, and a damaged one may have no renderer to switch with.
+            if cid == self.character and self.characters.ids() != [cid] and self.characters.available(cid):
+                return 409, {"error": "character_changed"}
+            if self.memory is None:
+                return 503, {"error": "no_memory"}
+            tried = self.state_dir / TRIED_DIR / cid
+            if tried.exists():
+                shutil.rmtree(tried)
+            hers = "all", CHARACTER_OWNER_PREFIX + cid
+            facts = self.memory.ids(*hers)
+            self.delete_facts(facts, lambda: self.memory.clear(*hers))
+        return 200, {"facts_deleted": len(facts)}
+
+    def finish_removals(self):
+        """Characters an earlier version took out of the library before it had deleted their memories as asked."""
+        library = self.characters.catalog and self.characters.library()
+        if library is None or not (folder := library.root / ".uninstall-cleanup").exists():
+            return
+        try:
+            current = library.snapshot()
+        except (OSError, ValueError):
+            return
+        if current["revision"] < 1 or current["unread"]:  # a catalog that is gone or damaged does not say she was removed
+            return
+        state_dir = os.path.normcase(str(self.state_dir.resolve()))
+        installed = {entry["id"] for entry in current["characters"]}
+        for path in folder.glob("character-*.json"):
+            record, cid = read_json(path), path.stem.removeprefix("character-")
+            if record.get("state_dir") != state_dir:
+                continue
+            if record.get("stage") in ("facts", "state") and ID.fullmatch(cid) and cid not in installed \
+                    and self.forget_character(cid)[0] != 200:
+                return
+            path.unlink()
+        with suppress(OSError):
+            folder.rmdir()
 
     def set_character(self, cid):
         """ValueError or FileNotFoundError for a character that does not load, before anything is cancelled; whether she changed."""

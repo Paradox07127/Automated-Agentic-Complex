@@ -2,8 +2,8 @@
 is cut or taken back."""
 from contextlib import closing
 import datetime
-import errno
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -11,13 +11,11 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
-from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from brain.characters import Repository  # noqa: E402
-import character_library  # noqa: E402
 from character_library import Library  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import HANG, add_episode, give_stores, pack, wait_for  # noqa: E402
@@ -133,9 +131,9 @@ class ManualFactTest(MemoryServerCase):
     def test_stale_fact_mutations_are_rejected(self):
         _, created = self.request('POST', '/memory/facts', {'text':'original'})
         path = '/memory/facts/' + created['fact_id']
-        self.assertEqual(self.request('PATCH', path, {'text':'latest','expected_version':1,'cascade':[]})[0], 200)
-        for method, target, body in [('PATCH',path,{'text':'stale','expected_version':1,'cascade':[]}),
-                ('POST',path+'/confirm',{'expected_version':1}), ('DELETE',path+'?expected_version=1&cascade=',None)]:
+        self.assertEqual(self.request('PATCH', path, {'text':'latest','expected_version':1})[0], 200)
+        for method, target, body in [('PATCH',path,{'text':'stale','expected_version':1}),
+                ('DELETE',path+'?expected_version=1',None)]:
             self.assertEqual(self.request(method,target,body), (409, {'error':'version_conflict','current_version':2}))
         self.assertEqual(self.request('PATCH',path,{'text':'unversioned'})[0], 400)
         self.assertEqual(self.request('DELETE',path)[0], 400)
@@ -162,172 +160,145 @@ class ChangedSourceTest(MemoryServerCase):
         self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         return fact_id, [self.line(text)[0]["line_id"] for text in self.SAID]
 
-    def test_deleting_a_fact_takes_back_every_turn_that_said_it_and_empties_them(self):
+    def assertSaid(self, lines):
+        self.assertEqual([(row["state"], row["user_text"]) for row in map(self.row, lines)],
+                         [("completed", text) for text in self.SAID])
+        self.assertEqual([self.in_window(text) for text in self.SAID], [True, True])
+
+    def test_deleting_a_fact_leaves_every_turn_that_said_it(self):
         fact_id, lines = self.said()
-        self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
+        self.assertEqual(self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1"), (200, {"deleted": True}))
+        self.assertSaid(lines)
+        self.assertEqual(self.facts(), [])
+
+    def test_clearing_the_memories_leaves_the_conversation(self):
+        _, lines = self.said()
+        self.assertEqual(self.request("DELETE", "/memory?scope=facts"), (200, {"facts_deleted": 1}))
+        self.assertSaid(lines)
+
+    def test_the_turns_that_said_a_fact_that_went_with_what_was_seen_leave_no_words_on_the_disk(self):
+        fact_id, lines = self.said()
+        self.memory.delete(fact_id)
+        self.server._memories_changed([fact_id])
         for row in map(self.row, lines):
             self.assertEqual((row["state"], row["user_text"], row["reply"], row["raw_reply"]), ("cancelled", "", "", None))
         self.assertEqual([self.in_window(text) for text in self.SAID], [False, False])
-
-    def test_the_turns_a_fact_forgotten_in_chat_takes_back_leave_no_words_on_the_disk(self):
-        fact_id, _ = self.said()
-        self.memory.delete(fact_id)  # as her memory tool does; no request follows that empties the log
-        self.server._memories_changed([fact_id])
         self.assertEqual([path.name for path in Path(self.data.name).rglob("*.sqlite*") if "你养了一只橘猫".encode() in path.read_bytes()], [])
 
-    def test_with_chat_off_a_deleted_fact_and_the_cleared_history_still_take_the_stored_turns(self):
-        fact_id, lines = self.said()
+    def test_with_chat_off_the_cleared_history_still_takes_the_stored_turns(self):
+        self.said()
         self.server.history = History(self.memory.db, character_id=None)  # as agentd starts with chat off
         self.server.mouth = None
-        self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
-        for row in map(self.row, lines):
-            self.assertEqual((row["state"], row["user_text"], row["reply"]), ("cancelled", "", ""))
         self.assertEqual(self.request("DELETE", "/memory?scope=history"), (200, {"facts_deleted": 0}))
         with closing(open_store(self.db)) as db:
             self.assertEqual(history_rows(History(db, character_id=None)), [])
 
     def test_correcting_a_fact_leaves_every_turn_that_said_it(self):
         fact_id, lines = self.said()
-        self.assertEqual(self.request("PATCH", f"/memory/facts/{fact_id}", {"expected_version": 1, "text": "我养了一只狗", "cascade": []}),
+        self.assertEqual(self.request("PATCH", f"/memory/facts/{fact_id}", {"expected_version": 1, "text": "我养了一只狗"}),
                          (200, {"version": 2}))
-        self.assertEqual([(row["state"], row["user_text"]) for row in map(self.row, lines)],
-                         [("completed", text) for text in self.SAID])
-        self.assertEqual([self.in_window(text) for text in self.SAID], [True, True])
+        self.assertSaid(lines)
 
 
-class UninstallCleanupTest(MemoryServerCase):
-    scope = "/memory?scope=uninstalled_character"
+class ForgetCharacterTest(MemoryServerCase):
+    """Deleting what only a character remembers, before her package goes."""
+    route = "/memory?scope=character&character=shared"
 
     def setUp(self):
         super().setUp()
         self.server.state_dir = root = Path(self.data.name)
         self.library = Library(root / "library")
         text_fixture(root / "shared", "shared")
-        self.source = pack(root / "shared")
-        self.library.install(self.source)
+        self.library.install(pack(root / "shared"))
         self.server.characters = Repository(self.library.root / "current.json")
-        self.add_fact("private", "shared")
-        self.add_fact("profile", "shared", kind="name")
-        self.add_fact("aster", "aster")
-        self.add_fact("global", None)
-
-    def add_fact(self, ident, owner, kind="fact"):
-        with self.memory.lock:
-            self.memory._insert(ident, 1, kind, ident, "asserted_by_user", "[]", None, owner=owner, by="user")
-            self.memory.db.commit()
-
-    def remove(self):
-        intent = str(uuid4())
-        self.library.remove("shared", (self.server.state_dir, intent))
-        return f"{self.scope}&character=shared&intent={intent}"
-
-    def fact_ids(self):
-        return {f["fact_id"] for f in self.facts()}
-
-    def test_cleanup_requires_a_persisted_valid_catalog_after_a_pre_replace_failure(self):
-        intent = str(uuid4())
-        path = f"{self.scope}&character=shared&intent={intent}"
-        catalog = self.library.root / "current.json"
-        previous = catalog.read_bytes()
-        write = character_library.fsutil.atomic_write_text
-
-        def refuse_replace(destination, text, mode=None):
-            if destination == catalog:
-                raise OSError(errno.ENOSPC, "catalog replace refused")
-            write(destination, text, mode=mode)
-
-        with patch.object(character_library.fsutil, "atomic_write_text", side_effect=refuse_replace):
-            with self.assertRaisesRegex(OSError, "catalog replace refused"):
-                self.library.remove("shared", (self.server.state_dir, intent))
-        self.assertEqual(catalog.read_bytes(), previous)
-        self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
-        status, body = self.request("DELETE", path)
-        self.assertEqual((status, body["stage"]), (409, "superseded"))
-        receipt = self.library.uninstall_path("shared")
-        original = receipt.read_bytes()
-        catalog.unlink()
-        for contents in (None, b"{"):
-            with self.subTest(contents=contents):
-                if contents is not None:
-                    catalog.write_bytes(contents)
-                status, body = self.request("DELETE", path)
-                self.assertEqual((status, body["stage"]), (503, "facts"))
-                status, body = self.request("DELETE", self.scope)
-                self.assertEqual((status, [item["stage"] for item in body["cleanups"]]), (200, ["facts"]))
-                self.assertEqual(receipt.read_bytes(), original)
-                self.assertEqual(self.fact_ids(), {"private", "profile", "aster", "global"})
-
-        catalog.write_bytes(previous)
-        self.library.remove("shared", (self.server.state_dir, intent))
-        status, body = self.request("DELETE", path)
-        self.assertEqual((status, body["stage"]), (200, "complete"))
-        self.assertEqual(self.fact_ids(), {"profile", "aster", "global"})
-
-    def test_cleanup_deletes_the_removed_characters_tried_motions_only(self):
-        tried = self.server.state_dir / TRIED_DIR
         for cid in ("shared", "aster"):
-            (tried / cid / "sha" / "m1").mkdir(parents=True)
-        self.assertEqual(self.request("DELETE", self.remove())[1]["stage"], "complete")
-        self.assertEqual([p.name for p in tried.iterdir()], ["aster"])
+            (root / TRIED_DIR / cid / "sha" / "m1").mkdir(parents=True)
+        for ident, owner, kind in (("private", "shared", "fact"), ("nickname", "shared", "name"), ("aster", "aster", "fact"),
+                                   ("global", None, "fact")):
+            with self.memory.lock:
+                self.memory._insert(ident, 1, kind, ident, "asserted_by_user", "[]", None, owner=owner, by="user")
+                self.memory.db.commit()
 
-    def test_a_cleanup_the_version_before_left_at_her_state_ends(self):
-        tried = self.server.state_dir / TRIED_DIR / "shared"
-        tried.mkdir(parents=True)
-        path = self.remove()
-        receipt = self.library.uninstall_path("shared")
-        receipt.write_text(json.dumps({**json.loads(receipt.read_text(encoding="utf-8")), "stage": "state"}), encoding="utf-8")
-        status, body = self.request("DELETE", path)
-        self.assertEqual((status, body["stage"], tried.exists()), (200, "complete", False))
+    def left(self):
+        """(the facts, the characters with tried motions)"""
+        return {f["fact_id"] for f in self.facts()}, {path.name for path in (self.server.state_dir / TRIED_DIR).iterdir()}
 
-    def test_503_before_the_facts_can_be_retried_in_a_later_process(self):
-        path = self.remove()
+    ALL = {"private", "nickname", "aster", "global"}, {"shared", "aster"}
+    HERS_GONE = {"aster", "global"}, {"aster"}
+
+    def test_what_only_she_remembers_goes_and_all_else_stays(self):
+        self.assertEqual(self.request("DELETE", self.route), (200, {"facts_deleted": 2}))
+        self.assertEqual(self.left(), self.HERS_GONE)
+
+    def test_the_character_on_the_desktop_keeps_her_memories_unless_her_package_is_damaged(self):
+        root = self.server.state_dir
+        text_fixture(root / "other", "other")
+        self.library.install(pack(root / "other"))
+        self.server.character = "shared"
+        self.assertEqual(self.request("DELETE", self.route), (409, {"error": "character_changed"}))
+        self.assertEqual(self.left(), self.ALL)
+        self.server.characters.package("shared").path.write_bytes(b"damaged")  # nothing to switch away from her with
+        self.assertEqual(self.request("DELETE", self.route)[0], 200)
+        self.assertEqual(self.left(), self.HERS_GONE)
+
+    def test_the_only_character_loses_her_memories_while_on_the_desktop(self):
+        self.server.character = "shared"
+        self.assertEqual(self.request("DELETE", self.route)[0], 200)
+        self.assertEqual(self.left(), self.HERS_GONE)
+
+    def test_a_deletion_that_failed_while_the_work_that_read_them_was_stopped_is_done_whole_the_next_time(self):
+        for route, facts in ((self.route, {"private", "nickname"}), ("/memory/facts/aster?expected_version=1", {"aster"}),
+                             ("/memory?scope=facts", {"global"})):
+            with self.subTest(route), patch.object(self.server.character_agent, "forget_facts", side_effect=[RuntimeError("disk"), None]) as stop:
+                before = self.left()[0]
+                with patch("sys.stderr"):
+                    self.assertEqual(self.request("DELETE", route)[0], 500)
+                self.assertEqual(self.left()[0], before)
+                self.assertEqual(self.request("DELETE", route)[0], 200)
+                self.assertEqual((self.left()[0], stop.call_args.args[0]), (before - facts, facts))
+
+    def test_a_store_that_is_not_open_stops_it_before_anything_is_deleted(self):
         with patch.object(self.server, "memory", None):
-            status, body = self.request("DELETE", path)
-            self.assertEqual((status, body["stage"]), (503, "facts"))
-        self.assertEqual(self.fact_ids(), {"private", "profile", "aster", "global"})
-        # A later process needs only the saved library record and the configured data directory.
-        self.server.characters = Repository(self.library.root / "current.json")
-        status, body = self.request("DELETE", self.scope)
-        self.assertEqual((status, [r["stage"] for r in body["cleanups"]]), (200, ["complete"]))
-        self.assertEqual(self.fact_ids(), {"profile", "aster", "global"})
-        self.assertEqual(self.request("DELETE", path), (200, body["cleanups"][0]))
-        self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
-        self.assertEqual(self.request("DELETE", "/memory?scope=facts&owner=shared"),
-                         (200, {"facts_deleted": 1}))
-        self.assertEqual(self.fact_ids(), {"profile", "aster"})
+            self.assertEqual(self.request("DELETE", self.route)[0], 503)
+        self.assertEqual(self.left(), self.ALL)
 
-    def test_reinstall_with_identical_bytes_and_retaining_removal_expire_the_old_intent(self):
-        path = self.remove()
-        with patch.object(self.server, "memory", None):
-            self.assertEqual(self.request("DELETE", path)[0], 503)
-        self.library.install(self.source)
-        self.add_fact("reinstalled", "shared")
-        self.assertEqual(self.request("DELETE", path)[1]["stage"], "superseded")
+    def record(self, stage="facts", state_dir=None):
+        folder = self.library.root / ".uninstall-cleanup"
+        folder.mkdir(exist_ok=True)
+        path = folder / "character-shared.json"
+        path.write_text(json.dumps({"intent": "0", "stage": stage, "imports": True, "state_dir":
+                                    os.path.normcase(str(state_dir or self.server.state_dir.resolve()))}), encoding="utf-8")
+        return path
+
+    def test_a_removal_an_earlier_version_left_half_done_is_finished_at_the_next_start(self):
+        record = self.record()
+        self.server.finish_removals()  # she is in the library again: her memories are hers
+        self.assertEqual((self.left(), record.exists()), (self.ALL, False))
         self.library.remove("shared")
-        self.assertEqual(self.request("DELETE", path)[1]["stage"], "superseded")
-        self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
-        self.assertIn("reinstalled", self.fact_ids())
-
-    def test_other_data_directory_and_other_intent_cannot_use_the_authorization(self):
-        path = self.remove()
-        with patch.object(self.server, "state_dir", self.server.state_dir / "different-profile"):
-            self.assertEqual(self.request("DELETE", path)[0], 409)
-            self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
-        self.assertEqual(self.request("DELETE", path.rsplit('=', 1)[0] + '=' + str(uuid4()))[0], 409)
-        self.assertEqual(self.request("DELETE", path + "&owner=shared")[0], 400)
-        self.assertIn("private", self.fact_ids())
+        record = self.record(state_dir=self.server.state_dir / "another")
+        self.server.finish_removals()
+        self.assertEqual((self.left(), record.exists()), (self.ALL, True))
+        catalog = self.library.root / "current.json"
+        kept, record = catalog.read_bytes(), self.record()
+        catalog.write_text("{", encoding="utf-8")
+        self.server.finish_removals()  # a damaged catalog does not say that she is gone
+        self.assertEqual((self.left(), record.exists()), (self.ALL, True))
+        catalog.write_bytes(kept)
+        self.server.finish_removals()
+        self.assertEqual((self.left(), record.parent.exists()), (self.HERS_GONE, False))
 
     def test_private_archive_and_shared_archive_name_different_rows_for_installed_role(self):
         for endpoint in ('/memory', '/memory/export'):
             status, private = self.request('GET', endpoint + '?owner=character%3Ashared')
-            self.assertEqual((status, {f['fact_id'] for f in private['facts']}), (200, {'private', 'profile'}))
+            self.assertEqual((status, {f['fact_id'] for f in private['facts']}), (200, {'private', 'nickname'}))
             status, shared = self.request('GET', endpoint + '?owner=shared')
             self.assertEqual((status, {f['fact_id'] for f in shared['facts']}), (200, {'global'}))
-        self.assertEqual(self.request('DELETE', self.scope + '&character=shared')[0], 400)
-        archive = '/memory?scope=character_facts&character=shared'
-        self.assertEqual(self.request('DELETE', archive + '&owner=shared')[0], 400)
-        self.assertEqual(self.request('DELETE', archive), (200, {'facts_deleted': 1}))
-        self.assertEqual(self.fact_ids(), {'profile', 'aster', 'global'})
+        for query in ("scope=character", "scope=character&character=Shared", "scope=character&character=shared&owner=shared"):
+            self.assertEqual(self.request('DELETE', "/memory?" + query)[0], 400, query)
+        self.assertEqual(self.left(), self.ALL)
+        # The archive's own clearing takes the facts and leaves the rest of her.
+        self.assertEqual(self.request('DELETE', '/memory?scope=character_facts&character=shared'), (200, {'facts_deleted': 1}))
+        self.assertEqual(self.left(), ({"nickname", "aster", "global"}, self.ALL[1]))
 
 
 class DerivedFactsTest(MemoryServerCase):
@@ -353,11 +324,11 @@ class DerivedFactsTest(MemoryServerCase):
         return f"episode:{row_id}@{datetime.date.fromtimestamp(start).isoformat()}"
 
     def derive(self, evidence, kept):
-        """Two days ago: an inferred fact and a candidate from evidence, and a fact from kept; then a line says the
-        inferred one again. ({inferred, candidate}, kept fact, line_id, its trace event count)."""
+        """Two days ago: two facts from evidence and one from kept; then a line says the first again.
+        ({the two}, kept fact, line_id, its trace event count)."""
         self.now -= 2 * 86400
         facts = {self.memory.add("我养了一只橘猫", "inferred_hypothesis", evidence=evidence),
-                 self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=evidence, state="candidate")}
+                 self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=evidence)}
         other = self.memory.add("在写 agentd", "observed_context", evidence=kept)
         self.now += 2 * 86400
         self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
@@ -385,7 +356,7 @@ class DerivedFactsTest(MemoryServerCase):
         facts, other, _, _ = self.derive([old], [old])
         status, body = self.request("DELETE", "/observation?range=1h")
         self.assertEqual((status, body["episodes"], body["facts"]), (200, 1, 0))
-        self.assertEqual({f["fact_id"] for f in [*self.memory.active(), *self.memory.candidates()]}, facts | {other})
+        self.assertEqual({f["fact_id"] for f in self.memory.active()}, facts | {other})
         self.assertEqual(self.deleted(), set())
 
     def test_blacklisting_an_app_takes_the_facts_of_its_episodes(self):
@@ -412,37 +383,16 @@ class DerivedFactsTest(MemoryServerCase):
         self.assertTrue(wait_for(lambda: not self.in_window(CAT)))
         self.assertDerivedGone(facts, other, line_id, count)
 
-    def grown_cascade(self):
-        """A and B share an episode; after the preview of A shows B, consolidation links B to a new episode C cites.
-        (A, B, C)."""
+    def test_a_fact_is_deleted_or_edited_alone(self):
         shared = self.episode(self.now - 1800)
-        first = self.memory.add("我养了一只橘猫", "inferred_hypothesis", evidence=[shared])
-        sibling = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=[shared])
-        self.assertEqual(self.request("GET", f"/memory/facts/{first}/cascade"), (200, {"fact_ids": [sibling]}))
-        later = self.episode(self.now - 1200)
-        third = self.memory.add("周末去爬山", "inferred_hypothesis", evidence=[later])
-        with self.memory.lock:
-            self.memory.db.execute("UPDATE facts SET evidence = ? WHERE fact_id = ?", (json.dumps([shared, later]), sibling))
-            self.memory.db.commit()
-        return first, sibling, third
-
-    def test_a_delete_refuses_a_cascade_that_grew_after_its_preview(self):
-        first, sibling, third = self.grown_cascade()
-        self.assertEqual(self.request("DELETE", f"/memory/facts/{first}?expected_version=1&cascade={sibling}"),
-                         (409, {"error": "cascade_changed", "fact_ids": sorted([sibling, third])}))
-        self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, third})
-        self.assertEqual(len(self.episodes.between(0, self.now)), 2)
-        both = ",".join(sorted([sibling, third]))
-        self.assertEqual(self.request("DELETE", f"/memory/facts/{first}?expected_version=1&cascade={both}"),
-                         (200, {"deleted": True}))
-        self.assertEqual(self.facts(), [])
-
-    def test_a_patch_supersedes_only_the_edited_fact(self):
-        first, sibling, third = self.grown_cascade()
-        body = {"expected_version": 1, "text": "我养了一只狗", "cascade": [sibling]}
-        self.assertEqual(self.request("PATCH", f"/memory/facts/{first}", body), (200, {"version": 2}))
-        self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, third})
-        self.assertEqual(len(self.episodes.between(0, self.now)), 2)
+        first, second, third = (self.memory.add(text, "inferred_hypothesis", evidence=[shared])
+                                for text in ("我养了一只橘猫", "可能常在晚上写代码", "周末去爬山"))
+        self.assertEqual(self.request("DELETE", f"/memory/facts/{first}?expected_version=1"), (200, {"deleted": True}))
+        self.assertEqual(self.request("PATCH", f"/memory/facts/{second}", {"expected_version": 1, "text": "早上写代码"}),
+                         (200, {"version": 2}))
+        self.assertEqual({(f["fact_id"], f["text"]) for f in self.facts()}, {(second, "早上写代码"), (third, "周末去爬山")})
+        self.assertEqual([thread["subject"] for episode in self.episodes.between(0, self.now) for thread in episode["threads"]],
+                         ["写代码"])
 
     def test_clearing_one_owner_keeps_the_others_facts_on_a_shared_episode(self):
         shared, own = self.episode(self.now - 1800), self.episode(self.now - 1200)
@@ -457,7 +407,7 @@ class DerivedFactsTest(MemoryServerCase):
                          (200, {"facts_deleted": 2}))
         self.assertEqual({f["fact_id"] for f in self.facts()}, {"theirs", "common"})
         self.assertEqual(self.deleted(), set())  # no other fact is retracted along with them
-        self.assertEqual([e["id"] for e in self.episodes.between(0, self.now)], [int(shared.split(":")[1].split("@")[0])])
+        self.assertEqual(len(self.episodes.between(0, self.now)), 2)  # what was seen stays: only the memories were named
 
 
 if __name__ == "__main__":

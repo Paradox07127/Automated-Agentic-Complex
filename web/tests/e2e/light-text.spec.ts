@@ -89,11 +89,14 @@ test('no text melts into its ground in the light theme', async ({ page }) => {
     await page.waitForTimeout(800);
     const texts = await contrasts(page);
     expect(texts.length, at).toBeGreaterThan(8);
-    await page.evaluate(() => document.querySelectorAll('*').forEach((e) => e.scrollTo({ top: e.scrollHeight, behavior: 'instant' })));
-    await page.waitForTimeout(200);
-    // A list fades out at its edges: a text there counts by its place in the other scroll position.
+    // A list fades out at its edges: a text there counts by its place in the other scroll positions.
+    for (const part of [0.5, 1]) {
+      await page.evaluate((part) => document.querySelectorAll('*').forEach((e) => e.scrollTo({ top: (e.scrollHeight - e.clientHeight) * part, behavior: 'instant' })), part);
+      await page.waitForTimeout(200);
+      texts.push(...(await contrasts(page)));
+    }
     const best = new Map<string, number>();
-    for (const x of [...texts, ...(await contrasts(page))]) best.set(x.text, Math.max(x.ratio, best.get(x.text) ?? 0));
+    for (const x of texts) best.set(x.text, Math.max(x.ratio, best.get(x.text) ?? 0));
     lost.push(...[...best].filter(([, ratio]) => ratio < 1.3).map(([text, ratio]) => `${at}: ${text} (${ratio.toFixed(2)})`));
   }
   expect(lost).toEqual([]);

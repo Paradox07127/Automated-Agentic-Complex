@@ -2,7 +2,6 @@
   "page": {
     "now": "现在",
     "mainPages": "主要页面",
-    "factsDot_other": "{{count}} 条待处理",
     "noticeDot_other": "{{name}}，{{count}} 条未读",
     "mailDot_other": "{{name}}，{{count}} 封未读",
     "news": {

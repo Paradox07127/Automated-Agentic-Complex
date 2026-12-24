@@ -3,16 +3,20 @@
     {
       "type": "object",
       "properties": {
-        "fact_id": {
+        "request_id": {
           "type": "string"
         },
         "state": {
-          "const": "candidate"
+          "const": "pending"
+        },
+        "expires_in_s": {
+          "type": "integer"
         }
       },
       "required": [
-        "fact_id",
-        "state"
+        "request_id",
+        "state",
+        "expires_in_s"
       ],
       "additionalProperties": false
     },
@@ -31,8 +35,9 @@
   ],
   "examples": [
     {
-      "fact_id": "570f7809-aa81-4309-8a01-7083b5b0935b",
-      "state": "candidate"
+      "request_id": "9a1b2c3d4e5f",
+      "state": "pending",
+      "expires_in_s": 600
     }
   ]
 }

@@ -672,56 +672,50 @@ over('removing her when the character switched to meanwhile left the library too
   assert.deepEqual([f.switcher.current, f.restarts], [null, ['agentd held=true', 'avatar held=true']]);
 });
 
-/** agentd that answers each cleanup with `stage`, or loses the reply; `calls` are its deletions. */
-function cleaning(stage: string, calls: string[] = []): OpsContext['agentd'] {
-  return { runtimePath: join(tmpdir(), 'ui-runtime.json'), json: async (method: string, path: string) => {
+/** agentd that answers a deletion of memories with `status`, 0 for none; `calls` are its deletions. */
+function forgetting(status: number, calls: string[]): OpsContext['agentd'] {
+  return { json: async (method: string, path: string) => {
     if (method === 'GET') return { status: 200, body: { character: 'si' } };
     calls.push(`${method} ${path}`);
-    if (stage === 'unknown') throw new Error('test disconnect');
-    const query = new URLSearchParams(path.split('?')[1]);
-    return { status: stage === 'complete' ? 200 : 503, body: { id: query.get('character'), intent: query.get('intent'), stage } };
+    if (status === 0) throw new Error('test disconnect');
+    return { status, body: status === 200 ? { facts_deleted: 1 } : { error: 'no_memory' } };
   } } as unknown as OpsContext['agentd'];
 }
 
-for (const stage of ['complete', 'facts', 'unknown']) {
-  over(`forgetting a removed character reports the cleanup stage ${stage} under the intent the tool recorded`, async (f) => {
+const deletions: string[] = [];
+over('what she remembers is deleted once she is off the desktop, and then her package with her imports', async (f) => {
+  catalog(f, ['aster', 'si'], 'si');
+  f.switcher.switchOutcome = async (id) => (deletions.push(`switch ${id}`), f.switcher.current = id, { kind: 'switched' });
+  f.tool = () => (deletions.push('remove'), removed(['aster']));
+  assert.deepEqual(await f.call('character.removePackage', 'si', true), { ok: true });
+  assert.deepEqual(deletions, ['switch aster', 'DELETE /memory?scope=character&character=si', 'remove']);
+  assert.deepEqual(f.tools, [['character_tool.py', 'remove', 'si', '--library', f.library, '--forget']]);
+  // A package that stays then: her memories are gone all the same, and the page says so.
+  f.tool = () => refused('package_busy: in use\n');
+  assert.deepEqual(await f.call('character.removePackage', 'aster', true), { ok: false, reason: 'package_busy', detail: 'in use', forgotten: true });
+}, { agentd: forgetting(200, deletions) });
+
+for (const [status, code] of [[503, 'no_memory'], [0, 'offline']] as const) {
+  over(`a removal whose memories are not deleted (${code}) keeps the package and says why`, async (f) => {
     catalog(f, ['aster', 'si'], 'si');
-    f.tool = () => removed(['si']);
-    const r = await f.call('character.removePackage', 'aster', true) as { ok: boolean; forgetFailed?: string; cleanup: { stage: string; intent: string } };
-    assert.deepEqual([r.ok, r.cleanup.stage, r.forgetFailed === undefined], [true, stage, stage === 'complete']);
-    assert.equal(f.tools[0]?.at(-1), r.cleanup.intent);
-  }, { agentd: cleaning(stage) });
+    assert.deepEqual(await f.call('character.removePackage', 'aster', true), { error: code });
+    assert.deepEqual([f.tools, f.switcher.held], [[], false]);
+  }, { agentd: forgetting(status, []) });
 }
-
-over('a cleanup answered for another removal does not count as hers', async (f) => {
-  catalog(f, ['aster', 'si'], 'si');
-  f.tool = () => removed(['si']);
-  const r = await f.call('character.removePackage', 'aster', true) as { forgetFailed?: string; cleanup: { stage: string } };
-  assert.deepEqual([r.cleanup.stage, r.forgetFailed !== undefined], ['unknown', true]);
-}, { agentd: { runtimePath: join(tmpdir(), 'ui-runtime.json'),
-  json: async () => ({ status: 200, body: { character: 'si', id: 'aster', intent: 'other', stage: 'complete' } }) } as unknown as OpsContext['agentd'] });
-
-const retried: string[] = [];
-over('a cleanup retry carries the original intent and never removes a package again', async (f) => {
-  const intent = 'd36d45b1-e291-46ea-8215-5933cf6f4091';
-  catalog(f, ['aster', 'si'], 'si');
-  await f.call('character.removePackage', { id: 'aster', intent });
-  assert.deepEqual([retried, f.tools], [[`DELETE /memory?scope=uninstalled_character&character=aster&intent=${intent}`], []]);
-}, { agentd: cleaning('complete', retried) });
 
 over('a damaged package is removed as any other, though no renderer is up to switch away from her', async (f) => {
   catalog(f, ['si', 'aster'], 'si');
   f.damaged = ['si'];
   f.tool = () => removed(['aster']);
   f.switcher.switchOutcome = async () => ({ kind: 'failed', stage: 'avatar', reason: 'load_failed' });
-  assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
-  assert.deepEqual(f.ran('remove').map((t) => t.slice(2)), [['si', '--library', f.library]]);
+  assert.deepEqual(await f.call('character.removePackage', 'si', true), { ok: true });
+  assert.deepEqual(f.ran('remove').map((t) => t.slice(2)), [['si', '--library', f.library, '--forget']]);
   assert.deepEqual(f.restarts, ['agentd held=true', 'avatar held=true']);
   // With one up she is left first, so agentd no longer speaks as her when her memories go.
   f.restarts.length = 0;
   f.switcher.switchOutcome = async (id) => (f.switcher.current = id, { kind: 'switched' });
   assert.deepEqual([await f.call('character.removePackage', 'si'), f.switcher.current, f.restarts], [{ ok: true }, 'aster', []]);
-});
+}, { agentd: forgetting(200, []) });
 
 over('character.exportPackage replaces the chosen file only once the export succeeded, and leaves no partial one', async (f) => {
   catalog(f, ['si']);

@@ -8,7 +8,6 @@
     "exportNone": "No memories to export yet",
     "exportFile": "memory.json",
     "clearMenu": "Clear Memories…",
-    "pendingMark": "Pending confirmation",
     "viewTabs": "Memory views",
     "record": "Auto Record",
     "resume": "Resume recording",
@@ -32,9 +31,7 @@
   "toast": {
     "conflict": "it was updated elsewhere and has been read again",
     "failed": {
-      "remember": "Couldn’t remember it: {{reason}}",
       "correct": "Couldn’t edit: {{reason}}",
-      "ignore": "Couldn’t ignore: {{reason}}",
       "delete": "Couldn’t delete: {{reason}}",
       "quiet": "Couldn’t stop mentioning it: {{reason}}",
       "unquiet": "Couldn’t allow mentioning it again: {{reason}}",
@@ -47,10 +44,7 @@
       "offline": "the background service isn’t running; export again once it’s back",
       "failed": "the background service couldn’t provide the export, or the file couldn’t be written to the chosen place; try again, and pick another location if you had chosen one"
     },
-    "remembered": "Remembered: {{text}}",
-    "rememberedEdited": "Remembered as edited: {{text}}",
     "updated": "Memory updated; later chats use the new version",
-    "ignored": "Ignored: {{text}}",
     "deleted": "Deleted: {{text}}",
     "quieted": "Won’t be mentioned: {{text}} │ The memory is kept",
     "unquieted": "Can be mentioned again: {{text}}",
@@ -80,6 +74,7 @@
     "inferred": "Inferred by the system",
     "confirmedObserved": "From screen observations; kept after you confirmed it",
     "confirmedInferred": "Inferred by the system; kept after you confirmed it",
+    "confirmedExternal": "Proposed by an external agent and allowed by you",
     "manual": "Added by hand, not from a chat or an observation",
     "confirmedManual": "Entered or edited by you"
   },
@@ -91,8 +86,7 @@
   },
   "fact": {
     "name": "Name: {{text}}",
-    "birthday": "Birthday: {{text}}",
-    "confirmedHow": "Inferred, then confirmed by you"
+    "birthday": "Birthday: {{text}}"
   },
   "day": {
     "today": "Today",
@@ -124,19 +118,19 @@
   },
   "archive": {
     "scope": "Showing only {{who}}’s own memories",
-    "deleteFailed": "Couldn’t delete: {{reason}}",
     "emptyTitle": "Nothing about you is recorded yet",
     "emptyDesc": "Preferences, agreements and experiences you share in chats are recorded here; send “Remember …” to save one right away.",
     "goChat": "Go to Chat",
     "noMatch": "No matching memories",
     "clearFilter": "Clear Filter",
-    "listLabel": "Confirmed memories",
+    "listLabel": "Memories",
     "all": "All",
     "categories": "Categories",
     "search": "Search memories",
     "sort": "Sort",
     "add": "Add",
-    "detailLabel": "Memory details"
+    "detailLabel": "Memory details",
+    "off": "Memory is off or the background service isn’t running"
   },
   "detail": {
     "editKeys": "Enter to save │ Esc to cancel",
@@ -155,33 +149,16 @@
     "loadFailed": "Couldn’t load source details",
     "chatMeta": "Chat │ <num>{{when}}</num>",
     "viewChat": "View Original Chat ›",
-    "expired": "Originals are kept for 48 hours; this one has been cleared",
-    "cleared": "The original was cleared ({{why}}); this memory itself is kept",
-    "clearedAny": "The original was cleared; this memory itself is kept",
     "noQuote": "No original was saved with this record; this memory itself is kept",
-    "aiOff": "AI Chat is off, so the original chat can’t be shown. Turn it on in Features to see it",
     "viewBrief": "View in Daily Report ›",
     "obsSummary": "Observation summary: {{title}}",
     "obsFallback": "Screen observation segment",
-    "external": "Written by an external agent tool; no chat or screen observation source",
-    "quote": "“{{quote}}”",
-    "redactedWhy": {
-      "context_revoked": "source permission revoked",
-      "scope_revoked": "data access revoked",
-      "context_changed": "privacy settings changed",
-      "memory_changed": "a linked memory was corrected or deleted",
-      "history_cleared": "chat history cleared"
-    }
+    "quote": "“{{quote}}”"
   },
   "papers": {
     "deleteTitle": "Delete this memory?",
     "deleteNoCite": "Once deleted, it won’t be used again or recorded again from the same source. Past chats are not deleted with it; the Operator may still read your own words there.",
     "deleteFinal": "This can’t be undone.",
-    "gone": {
-      "delete": "This entry and the items below come from the same screen observation summary; deleting it also deletes that summary and the linked memories, and this can’t be undone."
-    },
-    "goneMore_one": "<num>{{count}}</num> more isn’t in the current list",
-    "goneMore_other": "<num>{{count}}</num> more aren’t in the current list",
     "clearOneTitle": "Clear {{who}}’s own memories?",
     "clearAllTitle": "Clear all memories?",
     "clearOneBody_one": "This deletes <b>{{count}}</b> memory that belongs only to {{who}} (shared memories and other Operators’ memories are kept). Type “{{word}}” to confirm.",
@@ -262,61 +239,5 @@
     "imageAlt": "Original screenshot cited by this segment",
     "raw": "Original Text",
     "continue": "Continue Reading"
-  },
-  "votes": {
-    "ignored": "Ignored; it won’t be recorded",
-    "undoLate": "Already sent; it can’t be undone",
-    "undone": "Undone; the item is back in Pending",
-    "noneOpen": "No memories pending confirmation",
-    "confirmAll": "Confirm All",
-    "result": {
-      "keep": "Confirmed and remembered",
-      "fix": "Edited and remembered",
-      "no": "Not kept"
-    },
-    "cardLabel": "Pending memory: {{text}}",
-    "editLabel": "Edited content",
-    "actions": "Actions to confirm",
-    "keep": "Confirm & Remember",
-    "deny": "Don’t Keep",
-    "off": "Memory is off or the background service isn’t running",
-    "title": "To Confirm",
-    "emptyText": "Type the sentence to remember on the right first",
-    "whereFrom": "Where the Operator learned it",
-    "said": "You said in a chat: “{{quote}}”",
-    "saw": "The Operator saw it during “{{title}}”, {{when}}.",
-    "newCount_one": "{{count}} of {{total}} is new",
-    "newCount_other": "{{count}} of {{total}} are new",
-    "from": {
-      "chat": {
-        "inferred": "Inferred from a chat, {{when}}",
-        "seen": "Seen in a chat, {{when}}",
-        "said": "Noted from a chat, {{when}}"
-      },
-      "obs": {
-        "inferred": "Inferred from what was seen, {{when}}",
-        "seen": "Seen on screen, {{when}}",
-        "said": "Noted from what was seen, {{when}}"
-      },
-      "none": {
-        "inferred": "Inferred {{when}}",
-        "seen": "Seen {{when}}",
-        "said": "Noted {{when}}"
-      }
-    },
-    "kind": {
-      "about": "Profile",
-      "pref": "Pref",
-      "deal": "Agreed",
-      "exp": "Past",
-      "other": "Clue"
-    },
-    "lead": {
-      "about": "The Operator wants to remember this. Once confirmed, the Operator will know you by it.",
-      "pref": "The Operator wants to remember this. Once confirmed, the Operator will follow this preference.",
-      "deal": "The Operator wants to remember this. Once confirmed, the Operator will keep this agreement.",
-      "exp": "The Operator wants to remember this. Once confirmed, the Operator will recall it when it comes up.",
-      "other": "The Operator wants to remember this. Once confirmed, the Operator will use it in related work."
-    }
   }
 }

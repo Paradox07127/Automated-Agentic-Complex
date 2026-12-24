@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AgentdConnection, type DesktopState } from '../../bridge';
 import { useDiagState } from '../../data/diag';
-import { useMemory } from '../../data/memory';
 import { useMessages } from '../../data/messages';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
@@ -37,7 +36,6 @@ import { failed } from '../character/operatorScene';
 import { useLook } from '../../features/character/useLook';
 import { noteTitle } from '../inbox/notes';
 import { dayText } from '../inbox/when';
-import { isCandidate } from '../memory/model';
 import { toast } from '../../shell/toast';
 import { dealCards } from '../../surfaces/desktop/cards/deal';
 import { ConfigErrorBar } from '../settings/ConfigErrorBar';
@@ -151,8 +149,6 @@ export function HomePage() {
         toast(t('page.quit.failed'), { severity: 'danger' });
       });
   };
-  // 记忆's red dot, 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
-  const facts = useMemory({ enabled: plugins.light_ai });
   const pending = useMemo(
     () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[versionOf(p)])).filter((p) => !isExpired(p, now, snap.now)),
     [snap, now, act.decided],
@@ -178,8 +174,6 @@ export function HomePage() {
   useEffect(() => getBridge().desktop.onState(setDesk), []);
   const quietOn = desk?.quiet === true;
   const liveOn = desk?.live?.on === true || desk?.live?.phase === 'starting';
-  // A disabled read still returns what it cached while 档案 was on.
-  const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
 
   // The watch's keys, banner, card and bar are built again only when what they show changes, not on each minute of `now`.
   const leftKeys = useMemo(() => {
@@ -187,7 +181,7 @@ export function HomePage() {
       const r = listed(id);
       const closed = r && routeBlock(r, plugins);
       if (!r?.icon) return [];
-      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey, dot: id === 'memory' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined };
+      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
       // The tasks page says why it is off and carries the switch.
       if (id === 'tasks') return [{ ...base, dormant: closed.reason, onClick: () => go({ page: 'tasks' }) }];
@@ -197,12 +191,12 @@ export function HomePage() {
       <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
         {left.map((t, i) => {
           const k = LEFT_KEYS[i]!;
-          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} dot={t.dot} g={LEFT_G[i]} onClick={t.onClick} />;
+          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
         })}
       </div>
     );
     // `listed` reads `routes`.
-  }, [routes, plugins, asks, t]);
+  }, [routes, plugins, t]);
   const right = useMemo(() => {
     return RIGHT.flatMap((k): ListKey[] => {
       const { to } = k;

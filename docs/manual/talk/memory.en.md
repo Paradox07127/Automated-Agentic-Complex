@@ -30,27 +30,19 @@ With [Screen Awareness](app:features/plugins.screen_awareness) on, the early-mor
 
 Sorting this out uses the model and costs a little of your quota.
 
-## To Confirm
-
-This holds memories from earlier that were never confirmed, and those suggested by [external agents](../tasks/external-agents.en.md); what she remembers herself does not pass through here. Each one says where she learned it.
-
-![“To Confirm”: categories on the left, three memories waiting in the middle, on the right the line she learned it from, and below “Don’t Keep” and “Confirm & Remember”](../../images/memory-confirm.webp)
-
-- **Confirm & Remember**: she starts using it. If the wording is wrong, you can edit it first.
-- **Don’t Keep**: it is dropped, and the same thing will not be kept again. If you clicked by mistake, you can undo within 4 seconds.
-
 ## Edit, delete, don’t mention
 
 When there are many entries, use “Search memories” at the top, or sort by “Newest”, “Most Used” or “Unused Longest”.
 
-Open a memory and click “Edit”, or choose under “More”:
+Open a memory and click “Edit”, or choose one of the other two under “More”:
 
 | Action | Afterwards |
 | --- | --- |
+| Edit | She goes by the new text from her next reply. Chats, tasks and reports that used the old one stay as they are |
 | Don’t Mention | She does not bring it up herself, but it can still be found when you ask. Click “Mention Again” to undo |
-| Delete | Gone for good and cannot be restored. She also will not keep the same thing again by herself |
+| Delete | Only this one goes, and it cannot be restored. She also will not keep the same thing again by herself. Past chats, tasks and reports stay as they are; an unfinished task that read it stops, and goes on without it when you tell her to continue |
 
-When it is open, you can also see its **Source**: which line or which screen record she learned it from. The original screen record is kept only 48 hours. After that, only the memory itself is left.
+When it is open, you can also see its **Source**: which line or which screen record she learned it from. That line is kept with the memory, up to 200 characters, with passwords and keys written in it masked. Once you edit the memory or delete that chat, only the date is left; the memory itself stays.
 
 A memory you locked in an earlier version stays that way: she neither changes nor deletes it, not even when you ask her to in chat. Edit or delete it here.
 
@@ -61,7 +53,7 @@ A memory you locked in an earlier version stays that way: she neither changes no
 
 All Operators know things about you. Things only between you and one Operator, such as nicknames and jokes, are known only to that Operator.
 
-When you chat, the app sends your name, up to 12 memories about you, and a few memories related to your message to the model you chose. With a local model, they do not leave your computer.
+When you chat, the app sends your name and the memories about you to the model you chose, newest first, up to about 6000 characters; she looks up older ones when she needs them. With a local model, they do not leave your computer.
 
 ## Projects and Recap
 
@@ -74,7 +66,7 @@ For how to view them, how long they are kept and how to delete them, see [Recap 
 
 Click “Manage” at the right of the bottom bar in “Profile”:
 
-- **Export All Memories**: saves them as a JSON file. There is no matching import. It cannot be clicked when nothing is remembered (entries in “To Confirm” do not count).
+- **Export All Memories**: saves them as a JSON file. There is no matching import. It cannot be clicked when nothing is remembered.
 - **Clear Memories…**: type the word shown in the dialog (“DELETE” in English) to confirm. This cannot be undone. Your name and birthday are kept. When there are no memories besides your name and birthday, this item is not in the menu.
 
 ## Make her stop remembering

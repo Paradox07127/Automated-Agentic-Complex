@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
+import { GameSeg, GameTabs, GameWheel, LoadBar, OptionStack, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
 import { Select } from '../../src/ui';
 
 afterEach(() => {
@@ -39,17 +39,6 @@ it('a list of values closes when its setting is locked while it is open', () => 
   expect(screen.getByRole('listbox')).toBeTruthy();
   rerender(list(true));
   expect(screen.queryByRole('listbox')).toBeNull();
-});
-
-it('MailNote: Esc that cancels an input-method candidate keeps the edited sentence', () => {
-  const onText = vi.fn();
-  render(<MailNote title="t" kind="k" time="1" lead="l" quote={{ title: 'q', body: 'b' }} text="改过的句子ni" original="原句" textLabel="句子" onText={onText} />);
-  const box = screen.getByRole('textbox', { name: '句子' });
-  fireEvent.keyDown(box, { key: 'Escape', isComposing: true });
-  fireEvent.keyDown(box, { key: 'Escape', keyCode: 229 });
-  expect(onText).not.toHaveBeenCalled();
-  fireEvent.keyDown(box, { key: 'Escape' });
-  expect(onText).toHaveBeenCalledWith('原句');
 });
 
 it.each([false, true])('LoadBar at 100 %% reports the end once, so the bar goes away (reduced motion: %s)', (calm) => {

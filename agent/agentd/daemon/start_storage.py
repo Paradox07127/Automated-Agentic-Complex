@@ -31,6 +31,12 @@ def remember_goals(memory):
             memory.db.commit()
 
 
+def remember_candidates(memory):
+    """The memories an earlier version kept waiting for the user's word count as remembered."""
+    with memory.lock, memory.db:
+        memory.db.execute("UPDATE facts SET state = 'active' WHERE state = 'candidate'")
+
+
 def follow_work_records(memory):
     """Drops the copies an earlier version kept of her own tasks, which are in the task ledger, and unties the work records
     it tied to typed_text for a prompt in them. Only a day report made from ten-minute
@@ -90,6 +96,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     server.proactive_log.prune()
     server.episodes.reindex()
     remember_goals(memory)
+    remember_candidates(memory)
     follow_work_records(memory)
     if server.character is not None:
         server.character_since = memory.character_came(server.character)

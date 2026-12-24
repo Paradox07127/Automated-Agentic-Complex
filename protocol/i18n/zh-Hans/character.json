@@ -539,17 +539,6 @@
     }
   },
   "page": {
-    "cleanup": {
-      "removed": "已卸载 {{label}}，{{status}}",
-      "of": "{{label}} 的卸载清理，{{status}}",
-      "complete": "记忆已清理",
-      "superseded": "这次清理已作废",
-      "facts": "记忆清理未完成",
-      "unknown": "清理进度尚未确认",
-      "unconfirmed": "{{label}} 的清理进度尚未确认",
-      "retry": "重试清理",
-      "readFailed": "未能读取卸载清理进度：{{reason}}"
-    },
     "forget": "同时删除 {{name}} 的记忆，以及你导入的外观和动作（记忆无法撤销）",
     "forgetAll_other": "同时删除这 {{count}} 个角色的记忆，以及你导入的外观和动作（记忆无法撤销）",
     "chosen": "要卸载的角色",
@@ -559,7 +548,7 @@
     "restarting": "正在重启角色画面…",
     "restartFailed": "未能重启角色画面：{{reason}}",
     "removeFailed": "卸载未完成：{{reason}}",
-    "removedUnclean": "已卸载 {{name}}，但数据清理未完成",
+    "forgottenOnly": "记忆已经删除，但角色还留在本机。{{reason}}",
     "removed": "已卸载 {{name}}",
     "remove": {
       "title": "卸载 {{name}}？",
@@ -571,7 +560,6 @@
     },
     "batch": {
       "line": "{{name}}：{{reason}}",
-      "unclean": "{{name}}：已卸载，数据清理未完成",
       "sep": "；{{line}}",
       "sum_other": "已卸载 {{done}}/{{count}} 个角色{{lines}}",
       "title_other": "卸载 {{count}} 个角色？",

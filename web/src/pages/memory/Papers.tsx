@@ -7,31 +7,14 @@ import { GameSeg, Pop } from '../../ui/game';
 import { ADD_CATS, catName, catOf, CATS, factText, SRC } from './model';
 import styles from './Papers.module.css';
 
-/** 删除: the alarm strip says it can't be undone, then the fact itself and what deleting it does;
- * `gone`: the other memories that go with it, null for one this view did not read. */
-export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; gone: Array<Fact | null>; onCancel: () => void; onConfirm: () => void }) {
+/** 删除: the alarm strip says it can't be undone, then the fact itself and what deleting it does. */
+export function DeleteCard({ fact, onCancel, onConfirm }: { fact: Fact; onCancel: () => void; onConfirm: () => void }) {
   const { t } = useTranslation(['memory', 'common']);
-  const shown = gone.filter((f) => f != null);
   return (
     <Confirm danger tail="del" title={t('papers.deleteTitle')} alarm={t('papers.deleteFinal')} confirmLabel={t('common:actions.delete')} onCancel={onCancel} onConfirm={onConfirm}>
       <div className={styles.paper}>
         <q>{factText(fact)}</q>
         <p>{t('papers.deleteNoCite')}</p>
-        {gone.length > 0 && (
-          <>
-            <p>{t('papers.gone.delete')}</p>
-            <ul>
-              {shown.map((f) => (
-                <li key={f.id}>{factText(f)}</li>
-              ))}
-              {shown.length < gone.length && (
-                <li>
-                  <Trans t={t} i18nKey="papers.goneMore" count={gone.length - shown.length} components={{ num: <span className="num" /> }} />
-                </li>
-              )}
-            </ul>
-          </>
-        )}
       </div>
     </Confirm>
   );

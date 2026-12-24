@@ -2,7 +2,6 @@
   "page": {
     "now": "現在",
     "mainPages": "主なページ",
-    "factsDot_other": "未対応 {{count}} 件",
     "noticeDot_other": "{{name}}、未読 {{count}} 件",
     "mailDot_other": "{{name}}、未読 {{count}} 件",
     "news": {

@@ -36,7 +36,7 @@ import type { Character, Roster } from '../roster.ts';
 import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS } from './avatar.ts';
 import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
-import type { ImportedMotion, MmdDetail, ModelOrigin, MotionFileResult, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
+import type { ImportedMotion, MmdDetail, ModelOrigin, MotionFileResult } from '../../../../../web/src/bridge/protocol.ts';
 import { watch } from './events.ts';
 import { holding, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
@@ -55,9 +55,6 @@ const NO_LIBRARY_DIR = () => i18n.t('appMain:shared.noLibraryDir');
 const CHANGED = () => i18n.t('appMain:shared.changed');
 const BUSY = () => i18n.t('appMain:shared.switchingOrImporting');
 const STALE_CHECK = () => i18n.t('appMain:shared.staleScan');
-const CLEANUP_PATH = '/memory?scope=uninstalled_character';
-const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const CLEANUP_STAGES: readonly unknown[] = ['facts', 'complete', 'superseded'];
 
 const fail = (reason: string, detail = '') => new MotionFailureError({ reason, detail });
 /** A `{ok: false}` reply whose reason is a finished sentence (BridgeFailure's `failed`). */
@@ -131,12 +128,6 @@ async function answered<T>(work: Promise<T>): Promise<T | { ok: false; reason: s
     if (e instanceof BridgeFailure && e.code === 'busy') return refusal(e.detail);
     throw e;
   }
-}
-
-function cleanupReply(body: unknown): PackageCleanup | null {
-  if (!isObject(body) || typeof body.id !== 'string' || typeof body.intent !== 'string' || !CLEANUP_STAGES.includes(body.stage)) return null;
-  const { id, intent, stage } = body, detail = body.detail ?? body.error;
-  return { id, intent, stage: stage as PackageCleanup['stage'], ...(typeof detail === 'string' && { detail }) };
 }
 
 interface PickOptions { title: string; message: string; extensions: string[] }
@@ -558,22 +549,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }));
   }
 
-  /** Agentd finishes only the cleanup recorded by this removal, even if a retry outlives the package. */
-  async function forgetCharacter(id: string, intent: string): Promise<PackageCleanup> {
-    let detail: string = i18n.t('appMain:character.cleanupUnconfirmed');
-    try {
-      const reply = await ctx.agentd.json('DELETE', `${CLEANUP_PATH}&character=${id}&intent=${intent}`);
-      const cleanup = cleanupReply(reply.body);
-      if (cleanup?.id === id && cleanup.intent === intent) return cleanup;
-      detail = `HTTP ${reply.status}`;
-    } catch { /* The request may have completed before the reply was lost. */ }
-    return { id, intent, stage: 'unknown', detail };
-  }
-
-  async function recoverUninstallCleanups() {
-    const reply = await ctx.agentd.json('DELETE', CLEANUP_PATH).catch(() => null);
-    if (reply?.status !== 200 || !Array.isArray(reply.body?.cleanups)) return refusal(i18n.t('appMain:character.cleanupUnconfirmed'));
-    return { ok: true, cleanups: reply.body.cleanups.map(cleanupReply).filter((c) => c !== null) };
+  /** What only `id` remembers goes; rejects, with everything of hers kept, when agentd does not do it. */
+  async function forgetCharacter(id: string): Promise<void> {
+    const { status, body } = await ctx.agentd.json('DELETE', `/memory?scope=character&character=${id}`)
+      .catch(() => { throw new BridgeFailure('offline', 'agentd is unreachable'); });
+    if (status !== 200) throw new BridgeFailure(agentdError(status, body).code, `DELETE /memory status ${status}`);
   }
 
   /** A package not imported: a log line and an `import_failed` record. */
@@ -889,14 +869,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   function undoChange(catalog: string, change: string): Promise<OpAnswer<'character.undo'>> {
     const library = ['--library', dirname(catalog)];
     return answered(holding(ctx, async (switchTo) => {
-      // A deletion of memories the user asked for ends before she comes back.
-      await recoverUninstallCleanups();
       const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
       const changed = (last?.characters ?? []) as { id: string; kind: string }[];
       const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), switchTo);
       if ('refused' in left) return left.refused;
       const had = asObject(readDoc(keptSwitches(dirname(catalog))));
-      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change, '--state-dir', dirname(ctx.agentd.runtimePath)]) as { ids: string[]; characters: string[] };
+      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]) as { ids: string[]; characters: string[] };
       if (had) {
         configStore.update(ctx.config.path, (config) => {
           const all = { ...asObject(config.mod_settings) }, before = asObject(had.mod_settings);
@@ -917,21 +895,20 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }));
   }
 
-  /** Uninstalls `id`; `intent`: agentd's record under which it also deletes her memory; `more`: undo takes it back with the last change. */
-  function removePackage(catalog: string, id: string, intent: string | null, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
+  /** Uninstalls `id`; `forget`: what she remembers goes first, then her imports with the package; `more`: undo takes it back with the last change. */
+  function removePackage(catalog: string, id: string, forget: boolean, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
     return answered(holding(ctx, async (switchTo) => {
       const wasDamaged = await ctx.library.roster.damaged(id), left = await leave(readCatalogDocument(catalog), [id], switchTo);
       // A damaged one may be current with no renderer up to switch with; the restart below takes her away.
       if ('refused' in left && !wasDamaged) return left.refused;
       const current = 'refused' in left ? await currentCharacter(ctx) : left.current;
-      const args = ['remove', id, '--library', dirname(catalog), ...(more ? ['--same-change'] : [])];
-      if (intent !== null) args.push('--cleanup', dirname(ctx.agentd.runtimePath), intent);
-      const ids = (await run(ctx, 'character_tool', args)).ids as string[];
+      if (forget) await forgetCharacter(id);
+      const args = ['remove', id, '--library', dirname(catalog), ...(forget ? ['--forget'] : []), ...(more ? ['--same-change'] : [])];
+      const done = await answered(run(ctx, 'character_tool', args).then(({ ids }) => ({ ok: true as const, ids: ids as string[] })));
+      if (!done.ok) return { ...done, ...(forget && { forgotten: true }) };
       rosterChanged();
-      // Before the restart below, which takes agentd away.
-      const cleanup = intent === null ? null : await forgetCharacter(id, intent);
-      if (!restartedWithout(ids, current, `character ${id} removed`) && wasDamaged) startStopped();
-      return { ok: true as const, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
+      if (!restartedWithout(done.ids, current, `character ${id} removed`) && wasDamaged) startStopped();
+      return { ok: true as const };
     }));
   }
 
@@ -990,17 +967,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (typeof change !== 'string' || !/^[0-9a-f]+$/.test(change)) throw new BridgeFailure('bad_args', 'character.undo');
       return ctx.library.catalog ? undoChange(ctx.library.catalog, change) : refusal(NO_LIBRARY_DIR());
     },
-    /** Of `id`; `{id, intent}`, the memory cleanup of an earlier
-     *  removal again; `{recover: true}`, every cleanup agentd still has. With `forget` agentd also deletes her memory and state;
-     *  `more`: undo takes it back with the last change. */
     'character.removePackage': async ([of, forget, more]) => {
-      const o = asObject(of), id = motionID(o ? o.id : of);
-      if (o?.recover === true) return recoverUninstallCleanups();
-      if (id !== null && typeof o?.intent === 'string' && CLEANUP_INTENT.test(o.intent)) return { ok: true, cleanup: await forgetCharacter(id, o.intent) };
-      if (id === null || o) throw new BridgeFailure('bad_args', 'character.removePackage');
+      const id = motionID(of);
+      if (id === null) throw new BridgeFailure('bad_args', 'character.removePackage');
       const catalog = ctx.library.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
-      return removePackage(catalog, id, forget === true ? randomUUID() : null, more === true);
+      return removePackage(catalog, id, forget === true, more === true);
     },
     'character.exportContents': ([of]) => {
       const id = motionID(of);

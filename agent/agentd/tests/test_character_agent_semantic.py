@@ -1,4 +1,5 @@
 """Domain integration: selected harness, full receipts, rich memories and revocation."""
+from contextlib import suppress
 import json
 from pathlib import Path
 import tempfile
@@ -11,6 +12,7 @@ from support import open_timeline, give_stores, enable_plugins, dev_character, m
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
+from character_agent.services.memory_service import MemoryTurn
 from observation.blacklist import Blacklist
 from observation.timeline import FROM_PAGE
 from personal.history import PAGE_MAX
@@ -111,7 +113,6 @@ class SemanticTests(unittest.TestCase):
                           (line,'我喜欢每天被打扰。',{}),(line,'我叫小明',{'kind':'name','text':'小明'}))
         self.assertEqual([(f['text'],f['source']) for f in self.server.memory.active()],
             [('用户每天早上喝咖啡','inferred_hypothesis'),('建议改用更短的报告。','inferred_hypothesis'),('小明','confirmed_by_user')])
-        self.assertFalse(self.server.memory.candidates())
         self.assertEqual([r['reason'] for r in result['rejected']],['unsupported_memory_quote'])
 
     def test_permission_change_during_model_run_cannot_commit_or_restore_logs(self):
@@ -135,60 +136,65 @@ class SemanticTests(unittest.TestCase):
         episode = lambda source, title: {'title': title, 'summary': title, 'sources': [source]}  # noqa: E731
         result = self.daily((first, '报告先给证据', {}), (first, '会议使用中文', {}), episodes=[episode(first, '定了约定')])
         sibling = result['memories'][1]['fact_id']
-        self.server.memory.correct(sibling, None)  # Every old version must be erased as well.
+        self.server.memory.correct(sibling, '会议都用中文')
         independent = self.server.memory.add('独立确认的格式约定', 'confirmed_by_user')
         separate = self.daily((second, '周末不安排会议', {}), episodes=[episode(second, '定了周末')])
         return result, sibling, independent, separate
 
-    def test_forgetting_shared_episode_retracts_dependent_facts_but_preserves_independent_sources(self):
+    def test_deleting_or_correcting_a_memory_of_an_episode_leaves_its_neighbours_and_the_episode(self):
         result, sibling, independent, separate = self.shared_memory_batch()
-        original = result['memories'][0]['fact_id']
-        self.server.memory.delete(original)
-        self.assertIsNone(self.server.episodes.get(result['episode_id']))
-        self.assertEqual(self.db.execute('SELECT text,state FROM facts WHERE fact_id=?', (sibling,)).fetchall(),
-                         [(None, 'deleted'), (None, 'deleted')])
-        self.assertEqual({f['fact_id'] for f in self.server.memory.active()},
-                         {independent, separate['memories'][0]['fact_id']})
-        self.assertIsNotNone(self.server.episodes.get(separate['episode_id']))
-        self.assertEqual(self.server.memory.revoked_with({original}), {original, sibling})
-        self.assertIsNone(self.c.store.detail(result['run_id'])['detail'])
-        self.assertFalse(self.pipeline.sources())
-
-    def test_correcting_shared_episode_keeps_new_user_claim_and_preserves_sibling_versions(self):
-        result, sibling, independent, separate = self.shared_memory_batch()
-        original = result['memories'][0]['fact_id']
-        self.assertEqual(self.server.memory.tombstoned(original), [sibling])
-        self.assertIsNotNone(self.server.episodes.get(result['episode_id']))
+        original, apart = result['memories'][0]['fact_id'], separate['memories'][0]['fact_id']
+        texts = lambda: {f['fact_id']: f['text'] for f in self.server.memory.active()}  # noqa: E731
+        kept = {sibling: '会议都用中文', independent: '独立确认的格式约定', apart: '周末不安排会议'}
         self.server.memory.correct(original, '报告改为先给结论')
-        self.assertEqual(self.server.memory.text(original), '报告改为先给结论')
-        self.assertEqual(self.server.memory.text(sibling), '会议使用中文')
-        self.assertIsNotNone(self.server.episodes.get(result['episode_id']))
-        self.assertEqual(self.server.memory.revoked_with({original}), set())
+        self.assertEqual(texts(), {original: '报告改为先给结论', **kept})
         current = next(f for f in self.server.memory.active() if f['fact_id'] == original)
-        self.assertNotIn('episode:' + str(result['episode_id']) + '@', '\n'.join(current['evidence']))
-        self.assertEqual({f['fact_id'] for f in self.server.memory.active()},
-                         {original, sibling, independent, separate['memories'][0]['fact_id']})
+        self.assertNotIn('episode:', '\n'.join(current['evidence']))
+        self.server.memory.delete(original)
+        self.assertEqual(texts(), kept)
+        self.assertEqual(self.db.execute('SELECT DISTINCT text,evidence FROM facts WHERE fact_id=?', (original,)).fetchall(), [(None, '[]')])
+        for batch in (result, separate):
+            self.assertIsNotNone(self.server.episodes.get(batch['episode_id']))
+        self.assertIsNone(self.c.store.detail(result['run_id'])['detail'])  # what the model read to find it
+        self.assertIsNotNone(self.c.store.detail(separate['run_id'])['detail'])
 
-    def test_deleting_a_shared_memory_lets_its_reader_finish_and_erases_the_delivered_text(self):
-        result, sibling, _, _ = self.shared_memory_batch()
-        original = result['memories'][0]['fact_id']
-        line_id, run_id = 'sibling-delivery', 'sibling-reader'
-        private = self.server.memory.text(sibling)
+    def test_a_memory_deleted_while_the_day_is_read_does_not_come_back_in_other_words(self):
+        memory = self.server.memory
+        def by_her(ident):
+            turn = MemoryTurn(memory, 'forgets', '忘掉我住哪', 'aster')
+            turn.open(lambda: True)
+            self.assertEqual(turn.call('memory_propose', {'operation': 'forget', 'fact_id': ident, 'expected_version': 1})['outcome'], 'forgotten')
+            self.assertIn('fact_id', turn.call('memory_propose', {'operation': 'add', 'text': '喜欢下雨'}))
+        for way, (take, left) in {'the user': (memory.delete, []), 'her, asked in a chat': (by_her, ['喜欢下雨']),
+                                  'a correction': (lambda ident: memory.correct(ident, '我住慕尼黑'), ['我住慕尼黑'])}.items():
+            with self.subTest(way):
+                ident = memory.add('我住柏林', 'asserted_by_user')
+                turn = f'turn-{len(way)}'
+                self.source('柏林今天下雨了，我得带伞出门', ident=turn)
+                self.during = lambda: take(ident)
+                with suppress(ValueError):
+                    self.daily(('history:' + turn, '柏林今天下雨了，我得带伞出门', {'kind': 'fact', 'text': '用户住在柏林', 'same_as': ident}))
+                self.assertEqual([f['text'] for f in memory.active()], left)
+                memory.clear('all')
+
+    def test_deleting_an_episode_takes_the_memories_made_from_it(self):
+        result, _, independent, separate = self.shared_memory_batch()
+        [apart] = separate['memories']
+        self.server.memory.delete_derived([result['episode_id']])
+        self.assertEqual({f['fact_id'] for f in self.server.memory.active()} - {independent, apart['fact_id']},
+                         {result['memories'][1]['fact_id']})  # the user had put that one in their own words
+
+    def test_deleting_a_memory_lets_the_reply_that_reads_it_finish_and_leaves_the_conversation(self):
+        ident = self.server.memory.add('会议使用中文', 'asserted_by_user')
+        line_id, run_id, private = 'delivered', 'reader', '会议使用中文'
         self.server.history.record(turn_id=line_id, source='text', character_id='aster', persona_revision='v1',
             user_text='复述约定', reply=private, raw_reply=private, state='completed', started_at=time.time())
-        self.server.memory.record_uses([(sibling, 2)], line_id, 'mentioned')
-        self.server._open_trace(line_id, self.server.turn_generation, 'text', private)
-        self.server.trace.flush()
-        before = self.server.activity_db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
-        self.assertTrue(before)
-        self.assertTrue(any(private in row[0] for row in before))
+        self.server.memory.record_uses([(ident, 1)], line_id, 'mentioned')
         read, release, replies = threading.Event(), threading.Event(), []
         def factory(definitions):
             def work(session, prompt, options):
-                value = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': sibling})
+                value = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': ident})
                 self.assertEqual(value['text'], private)
-                yield {'type': 'item', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'started'}
-                yield {'type': 'text_delta', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'delta', 'text': private}
                 read.set(); release.wait(3)
                 yield {'type': 'result', 'success': True, 'text': private}
             return FakeSession(work)
@@ -200,21 +206,25 @@ class SemanticTests(unittest.TestCase):
         worker.start()
         try:
             self.assertTrue(read.wait(2))
-            self.assertEqual(self.c.store.get(run_id)['state'], 'running')
-            self.server.memory.delete(original)
-            self.server._memories_changed([original])
+            self.server.memory.delete(ident)
+            self.server._facts_deleted([ident])
         finally:
             release.set(); worker.join(3)
         self.assertFalse(worker.is_alive())
-        self.assertEqual((replies[0].error, replies[0].text), (None, private))  # she finishes what she was saying
+        self.assertEqual((replies[0].error, replies[0].text, replies[0].facts), (None, private, []))
         self.assertEqual(self.c.store.get(run_id)['state'], 'completed')
-        self.assertEqual([(item['text'], item['summary']) for item in self.c.store.items(run_id)], [('', None)])
         row = next(row for row in self.server.history.page(limit=PAGE_MAX, model=True)[0] if row['turn_id'] == line_id)
-        self.assertEqual((row['state'], row['user_text'], row['reply'], row['raw_reply']), ('cancelled', '', '', None))
-        self.server.trace.flush()
-        traced = self.server.activity_db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
-        self.assertEqual(len(traced), len(before))
-        self.assertTrue(all(private not in event and text is None for event, text in traced))
+        self.assertEqual((row['state'], row['user_text'], row['reply']), ('completed', '复述约定', private))
+
+    def test_what_was_said_in_chat_is_read_with_the_screen_permissions_off_and_what_was_seen_is_not(self):
+        self.server.share_page_text = True
+        self.source('我平时用 Blender')
+        said, seen = self.daily(('history:turn-one', '我平时用 Blender', {}), (self.seen('页面里说周五交稿'), '周五交稿', {}))['memories']
+        texts = lambda: {row['text'] for row in self.c.knowledge().call('knowledge_search', {'sources': ['memory']})['items']}  # noqa: E731
+        self.assertEqual(texts(), {said['text'], seen['text']})
+        self.server.share_page_text = False
+        self.assertEqual(texts(), {said['text']})
+        self.assertNotIn(seen['text'], self.c.knowledge().known())
 
     def test_page_text_off_at_startup_deletes_only_page_text_summaries_and_their_facts(self):
         self.server.share_page_text=self.server.share_typed_text=True

@@ -139,7 +139,6 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `character_definition_too_large` | library | The Operator Pack’s Operator definition file is too large | Import a valid Operator Pack instead | Import Operator Pack |
 | `invalid_package` | library | The Operator Pack is damaged or in the wrong format | Re-import this Operator Pack | Import Operator Pack |
 | `nothing_to_undo` | library | There is no Operator Pack change to undo | A change can’t be undone once 7 days have passed or a newer change is made | — |
-| `cleanup_unfinished` | library | The deletion of this Operator’s memories hasn’t finished | Try again once the background service is ready | — |
 | `file_in_use` | library | Another program is using a file of the Operator Pack | Close that program or wait a moment, then try again | — |
 | `upgrade_base_changed` | library | This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect | Upgrade again | — |
 | `runtime_symlink` | library | The Operator Pack contains links or shortcuts | Import an Operator Pack without links instead | Import Operator Pack |

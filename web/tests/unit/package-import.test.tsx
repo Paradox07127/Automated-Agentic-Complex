@@ -193,7 +193,7 @@ describe('the character page', () => {
     const ask = screen.getByRole('alertdialog', { name: `卸载 ${cur.name}？` });
     expect(ask.textContent).toContain('卸载前会先切换到其他角色');
     await click(within(ask).getByRole('button', { name: '取消' }));
-    expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([]);
+    expect(remove.mock.calls).toEqual([]);
     await click(screen.getByRole('button', { name: `卸载 ${other.name}` }));
     const reads = list.mock.calls.length;
     await click(within(screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' }));
@@ -224,7 +224,7 @@ describe('the character page', () => {
     await click(ask.getByRole('radio', { name: '删除' }));
     await click(ask.getByRole('button', { name: '卸载 2 个' }));
     await waitFor(() => expect(screen.getByText('已卸载 2/2 个角色')).toBeTruthy());
-    expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', true, false], ['cedar', true, true]]);
+    expect(remove.mock.calls).toEqual([['voice_a', true, false], ['cedar', true, true]]);
   });
 
   it('reports the one that failed in the batch summary while the others are removed, hers last', async () => {
@@ -240,7 +240,7 @@ describe('the character page', () => {
     await click(within(ask).getByRole('button', { name: '卸载 3 个' }));
     const sum = await screen.findByText(/^已卸载 2\/3 个角色；佩丽卡：/);
     expect(sum.closest('[role="alert"]')).not.toBeNull();
-    expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', false, false], ['cedar', false, false], ['si', false, true]]);
+    expect(remove.mock.calls).toEqual([['voice_a', false, false], ['cedar', false, false], ['si', false, true]]);
     await waitFor(() => expect(pane.getAllByRole('listitem').map((r) => r.textContent?.slice(0, 3))).toEqual(['佩丽卡']));
   });
 
@@ -275,15 +275,14 @@ describe('the character page', () => {
     const pane = await openManage();
     expect(pane.getByText('角色包损坏')).toBeTruthy();
     expect(pane.queryByRole('button', { name: `导出 ${other.name}` })).toBeNull();
-    const removals = () => remove.mock.calls.filter(([request]) => typeof request === 'string');
     for (const answer of ['取消', '卸载']) {
       await click(pane.getByRole('button', { name: `卸载 ${other.name}` }));
       const ask = screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` });
       expect(ask.textContent).toContain('撤销卸载放回来的仍是损坏的角色包');
-      expect(removals()).toEqual([]);
+      expect(remove.mock.calls).toEqual([]);
       await click(within(ask).getByRole('button', { name: answer }));
     }
-    expect(removals()).toEqual([[other.id, false, false]]);
+    expect(remove.mock.calls).toEqual([[other.id, false, false]]);
     expect(await screen.findByText(`已卸载 ${other.name}`)).toBeTruthy();
     await click(pane.getByRole('button', { name: '多选' }));
     await click(screen.getByRole('button', { name: '全选' }));
@@ -291,29 +290,22 @@ describe('the character page', () => {
     expect(screen.getByRole('alertdialog').textContent).toContain('其中有损坏的角色包，撤销卸载放回来的仍是损坏的');
   });
 
-  it('reports the unfinished phase and retries the same authorization after the roster no longer contains that character', async () => {
+  it('says why an uninstall that was to delete her memories did nothing, and that they are gone when only the package stayed', async () => {
     const [other] = (await bridge.character.list()).filter((c) => !c.active);
-    const { id, name } = other!;
-    const intent = 'd36d45b1-e291-46ea-8215-5933cf6f4091';
-    const realRemove = bridge.character.removePackage.bind(bridge.character);
-    const remove = vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request, forget) => {
-      if (typeof request !== 'string') {
-        if ('recover' in request) return { ok: true, cleanups: [] };
-        return { ok: true, cleanup: { id, intent, stage: 'complete' } };
-      }
-      await realRemove(request, forget);
-      return { ok: true, cleanup: { id, intent, stage: 'facts' } };
-    });
+    const { name } = other!;
+    const remove = vi.spyOn(bridge.character, 'removePackage').mockRejectedValue(Object.assign(new Error(), { code: 'offline' }));
     const pane = await openManage();
-    await click(pane.getByRole('button', { name: `卸载 ${name}` }));
-    const confirm = within(screen.getByRole('alertdialog', { name: `卸载 ${name}？` }));
-    await click(confirm.getByRole('switch'));
-    await click(confirm.getByRole('button', { name: '卸载' }));
-    expect(await screen.findByText(`已卸载 ${name}，记忆清理未完成`)).toBeTruthy();
-    expect((await bridge.character.list()).some((c) => c.id === id)).toBe(false);
-    await click(screen.getByRole('button', { name: '重试清理' }));
-    expect(remove).toHaveBeenLastCalledWith({ id, intent });
-    expect(await screen.findByText(`${name} 的卸载清理，记忆已清理`)).toBeTruthy();
+    const uninstall = async () => {
+      await click(pane.getByRole('button', { name: `卸载 ${name}` }));
+      const confirm = within(screen.getByRole('alertdialog', { name: `卸载 ${name}？` }));
+      await click(confirm.getByRole('switch'));
+      await click(confirm.getByRole('button', { name: '卸载' }));
+    };
+    await uninstall();
+    expect(await screen.findByText('卸载未完成：后台服务未运行')).toBeTruthy();
+    remove.mockResolvedValue({ ok: false, reason: 'package_busy', detail: 'in use', forgotten: true });
+    await uninstall();
+    expect(await screen.findByText(/^卸载未完成：记忆已经删除，但/)).toBeTruthy();
   });
 
   it('only the latest of two inspections shows, with its own 覆盖 choices', async () => {

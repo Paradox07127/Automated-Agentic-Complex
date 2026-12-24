@@ -56,7 +56,8 @@ TOOLS = {
         schema({"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 10}}, ["query"]),
         True),
     "memory_propose": (
-        "Propose a fact about the user for the app to remember. It stays a candidate the user confirms or rejects.",
+        "Propose a fact about the user for the app to remember. The user allows or declines it on a card; it is not kept "
+        "before that.",
         schema({"text": {"type": "string", "maxLength": 500},
                  "kind": {"type": "string", "enum": ["fact", "preference", "experience"]}}, ["text"]), False),
     "timeline_query": (
@@ -194,7 +195,7 @@ def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="agentic-complex", description=__doc__.split("\n")[0])
     parser.add_argument("--state-dir", type=Path, default=paths.app_state_dir(), help="agentd's state directory")
-    parser.add_argument("--source", default="cli", help="the caller's name on cards and memory candidates")
+    parser.add_argument("--source", default="cli", help="the caller's name on cards")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("mcp", help="serve the tools over MCP stdio")
     for name, (description, schema, _) in TOOLS.items():

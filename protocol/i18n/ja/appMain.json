@@ -226,7 +226,6 @@
     "noLibrary": "オペレーターライブラリのフォルダが未設定です",
     "chooseBgm": "BGMを選択",
     "chooseBgmMessage": "モーションと一緒に再生する音声",
-    "cleanupUnconfirmed": "バックグラウンドサービスが停止しているか、クリーンアップの結果を確認できていません",
     "packProgress": "{{index}}/{{total}} 件目：{{name}}",
     "exportPack": "オペレーターパックをエクスポート",
     "outfitFolder": "元のMODフォルダを選択",

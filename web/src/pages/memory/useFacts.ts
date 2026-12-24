@@ -5,13 +5,12 @@ import { isConflict } from '../../domain/errorText';
 import type { MemoryFactAddedResponse, MemoryFactVersionResponse } from '../../bridge/agentd-routes.generated';
 import { FACTS_KEY, factsKey, type MemoryView } from '../../data/memory';
 import { factWrite, type Fact, type FactKind } from '../../domain';
-import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { errorText } from '../../features/error/recordError';
-import { factText, isCandidate } from './model';
+import { factText } from './model';
 
 /** `toast.failed.*`: what a failed write could not do. */
-type FailVerb = 'remember' | 'correct' | 'ignore' | 'delete' | 'quiet' | 'unquiet' | 'save';
+type FailVerb = 'correct' | 'delete' | 'quiet' | 'unquiet' | 'save';
 
 /** Writes to `/memory/facts…` with the row's version. The cached row takes the reply until `GET /memory` is read again. Each says
  *  in a toast how it went and resolves true when agentd took it. */
@@ -37,22 +36,9 @@ export function useWrites(owner: string | null) {
   }
 
   return {
-    confirm: (f: Fact) =>
-      run('remember', async () => {
-        const r = await post<MemoryFactVersionResponse>(`/memory/facts/${seg(f.id)}/confirm`, factWrite(f));
-        setRow(f.id, ({ state: _candidate, ...x }) => ({ ...x, version: r.version, source: 'confirmed_by_user', how: i18next.t('memory:fact.confirmedHow') }));
-        return t('toast.remembered', { text: f.text });
-      }),
-    reject: (f: Fact) =>
-      run('ignore', async () => {
-        await post(`/memory/facts/${seg(f.id)}/reject`, factWrite(f));
-        setRow(f.id, () => null);
-        return t('toast.ignored', { text: f.text });
-      }),
-    /** `gone`: the ids the card showed; agentd refuses with 409 when it would now delete others. */
-    forget: (f: Fact, gone: string[]) =>
+    forget: (f: Fact) =>
       run('delete', async () => {
-        await del(`/memory/facts/${seg(f.id)}?expected_version=${f.version}&cascade=${gone.map(seg).join(',')}`);
+        await del(`/memory/facts/${seg(f.id)}?expected_version=${f.version}`);
         setRow(f.id, () => null);
         return t('toast.deleted', { text: factText(f) });
       }),
@@ -60,7 +46,7 @@ export function useWrites(owner: string | null) {
       run('correct', async () => {
         const r = await patch<MemoryFactVersionResponse>(`/memory/facts/${seg(f.id)}`, factWrite(f, text));
         setRow(f.id, (x) => ({ ...x, text, version: r.version }));
-        return isCandidate(f) ? t('toast.rememberedEdited', { text }) : t('toast.updated');
+        return t('toast.updated');
       }),
     /** 不再提及: kept, never brought up unasked. */
     quiet: (f: Fact, on: boolean) =>

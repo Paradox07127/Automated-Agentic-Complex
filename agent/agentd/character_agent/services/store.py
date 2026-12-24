@@ -149,6 +149,22 @@ class RunStore:
             self.db.commit()
         return tasks
 
+    def fact_readers(self, fact_ids):
+        """The runs that read one of these memories."""
+        with self.lock:
+            rows = self.db.execute('SELECT run_id,dependencies FROM character_runs').fetchall()
+        return {run_id for run_id, raw in rows if any(d['source'] == 'memory' and d['id'] in fact_ids for d in json.loads(raw))}
+
+    def drop_facts(self, run_ids, fact_ids):
+        """What goes on from these runs no longer needs these memories."""
+        with self.lock:
+            for run_id in run_ids:
+                for raw, in self.db.execute('SELECT data FROM character_checkpoints WHERE run_id=?', (run_id,)).fetchall():
+                    data = json.loads(raw)
+                    data['dependencies'] = [d for d in data['dependencies'] if d['source'] != 'memory' or d['id'] not in fact_ids]
+                    self.db.execute('UPDATE character_checkpoints SET data=? WHERE run_id=?', (json.dumps(data, ensure_ascii=False), run_id))
+            self.db.commit()
+
     def items(self, run_id):
         with self.lock:
             rows = [dict(row) for row in self.db.execute(
@@ -277,9 +293,12 @@ class RunStore:
                              None if kept or detail is None else "context_revoked", outcome, outcome, run_id))
             self.db.commit()
 
-    def redact_details(self, reason):
+    def redact_details(self, reason, run_ids=None):
+        """run_ids None: of every run."""
         with self.lock:
-            self.db.execute("UPDATE character_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL", (reason,))
+            self.db.execute("UPDATE character_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL"
+                            " AND (? IS NULL OR run_id IN (SELECT value FROM json_each(?)))",
+                            (reason, *[None if run_ids is None else json.dumps(list(run_ids))] * 2))
             self.db.commit()
             self.db.truncate_wal()
 

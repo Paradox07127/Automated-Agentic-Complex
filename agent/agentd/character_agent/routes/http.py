@@ -10,7 +10,7 @@ from character_agent.engine import KernelNotReady
 from brain.language import localized
 from infra.secrets import ModelError
 from route_registry import (CANONICAL_TASK_DETAIL_PATH, CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, INTERACTION_PATH,
-                            JOB_ACTION_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
+                            JOB_ACTION_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
 
 CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
                  "en": "Please continue this task and check the result.",
@@ -18,9 +18,8 @@ CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
 
 
 def _memory_run(run):
-    kept = {key: run[key] for key in ("detail", "redacted_reason") if key in run}
     return {**{key: run[key] for key in ("run_id", "purpose", "backend", "model", "character_id", "started_at")},
-            "finished_at": run["ended_at"], "state": (run["result"] or {}).get("outcome", run["state"]), **kept}
+            "finished_at": run["ended_at"], "state": (run["result"] or {}).get("outcome", run["state"])}
 
 
 def _guard(server):
@@ -65,7 +64,6 @@ def snapshot_part(server, part):
 
 def route(handler, method, path):
     task, scope = CHARACTER_TASK_PATH.fullmatch(path), SCOPE_REVOKE_PATH.fullmatch(path)
-    memory_run = MEMORY_RUN_PATH.fullmatch(path)
     interaction = INTERACTION_PATH.fullmatch(path)
     job = JOB_ACTION_PATH.fullmatch(path)
     run = RUN_CANCEL_PATH.fullmatch(path)
@@ -122,10 +120,7 @@ def route(handler, method, path):
                     if str(error) not in model_list.ERRORS:
                         raise
                     return reply(503, {"error": str(error)})
-            if path == "/memory/runs" or memory_run:
-                if memory_run:
-                    value = controller.store.detail(memory_run[1])
-                    return reply(200, _memory_run(value)) if value is not None else reply(404, {"error": "unknown_memory_run"})
+            if path == "/memory/runs":
                 query = parse_qs(urlparse(h.path).query)
                 try:
                     limit = int(query.get("limit", ["50"])[0])

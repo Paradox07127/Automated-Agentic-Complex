@@ -552,17 +552,6 @@
     }
   },
   "page": {
-    "cleanup": {
-      "removed": "Uninstalled {{label}}; {{status}}",
-      "of": "Uninstall cleanup for {{label}}: {{status}}",
-      "complete": "memories cleared",
-      "superseded": "this cleanup no longer applies",
-      "facts": "memory cleanup didn’t finish",
-      "unknown": "cleanup progress isn’t confirmed yet",
-      "unconfirmed": "Cleanup progress for {{label}} isn’t confirmed yet",
-      "retry": "Retry Cleanup",
-      "readFailed": "Couldn’t read the uninstall cleanup progress: {{reason}}"
-    },
     "forget": "Also delete {{name}}’s memories, and the appearances and motions you imported (memories cannot be undone)",
     "forgetAll_one": "Also delete the memories of this {{count}} Operator, and the appearances and motions you imported (memories cannot be undone)",
     "forgetAll_other": "Also delete the memories of these {{count}} Operators, and the appearances and motions you imported (memories cannot be undone)",
@@ -573,7 +562,7 @@
     "restarting": "Restarting the Operator view…",
     "restartFailed": "Couldn’t restart the Operator view: {{reason}}",
     "removeFailed": "Uninstall didn’t finish: {{reason}}",
-    "removedUnclean": "Uninstalled {{name}}, but cleanup didn’t finish",
+    "forgottenOnly": "the memories are deleted, but the Operator is still installed. {{reason}}",
     "removed": "Uninstalled {{name}}",
     "remove": {
       "title": "Uninstall {{name}}?",
@@ -586,7 +575,6 @@
     },
     "batch": {
       "line": "{{name}}: {{reason}}",
-      "unclean": "{{name}}: uninstalled, but cleanup didn’t finish",
       "sep": "; {{line}}",
       "sum_one": "Uninstalled {{done}}/{{count}} Operator{{lines}}",
       "sum_other": "Uninstalled {{done}}/{{count}} Operators{{lines}}",

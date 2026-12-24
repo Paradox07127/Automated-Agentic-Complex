@@ -108,11 +108,8 @@ class SpeechControlMixin:
         return self.history.window(self.character, self.mouth.max_turns, names)
 
     def _line_facts(self, line_id):
-        turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
-        if turn is None:
-            return []
-        return [(fact_id, version, turn["texts"][fact_id]) for fact_id, version in turn["facts"]
-                if turn["texts"].get(fact_id)]
+        turn = self._turn_facts
+        return turn["facts"] if turn is not None and turn["line_id"] == line_id else []
 
     def _dropped(self, voiced):
         if voiced is None:
